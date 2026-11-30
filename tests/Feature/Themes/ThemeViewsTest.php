@@ -89,6 +89,14 @@ describe('a theme that covers every page', function () {
         $this->get('/')->assertOk()->assertSee('THEME full: home')->assertSee('<h1>Welcome home</h1>', escape: false);
     });
 
+    it('indexes the theme home while no page is chosen, and keeps Hata\'s introduction out', function () {
+        $this->get('/')->assertOk()->assertSee('THEME full: home')->assertDontSee('name="robots" content="noindex', escape: false);
+
+        themeForViews('partial');
+
+        $this->get('/')->assertOk()->assertSee('data-test="hata-intro"', escape: false)->assertSee('name="robots" content="noindex', escape: false);
+    });
+
     it('costs no query more than the built-in views', function () {
         publicRecord('pages', 'About us', ['body' => '<p>Text</p>']);
 

@@ -10,6 +10,8 @@ use Hata\Support\Content\ContentTypes;
 use Hata\Support\Content\HomePage;
 use Hata\Support\Content\Types\PagesType;
 use Hata\Support\Localization\ContentLocales;
+use Hata\Themes\Themes;
+use Hata\Themes\ThemeViews;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 
@@ -23,13 +25,15 @@ class Sitemap
         private readonly ContentLocales $locales,
         private readonly ContentTypes $types,
         private readonly HomePage $home,
+        private readonly Themes $themes,
+        private readonly ThemeViews $views,
     ) {}
 
     /**
      * The settings whose change changes the sitemap. Others are left out: the media probe rewrites its stored-only
      * settings every 30 minutes to a day.
      */
-    public const array SETTINGS = ['home_page', 'content_locales', 'content_default_locale', 'content_disabled_types'];
+    public const array SETTINGS = ['home_page', 'content_locales', 'content_default_locale', 'content_disabled_types', Themes::SETTING];
 
     /**
      * A stored-only setting `SiteSettings::put()` rewrites whenever one of SETTINGS is stored or removed: a removed
@@ -91,14 +95,15 @@ class Sitemap
 
     /**
      * Every active language's home, with the others as alternates; none while no page is chosen (the Hata
-     * introduction is not indexed).
+     * introduction is not indexed), unless the stored theme has its own home view (no query: the theme comes with the
+     * stored settings, and one file check finds its view).
      *
      * @param  array<string, array<string, CarbonImmutable>>  $newest  type => locale => latest change
      * @return Generator<int, string>
      */
     private function homes(array $newest): Generator
     {
-        if ($this->home->id() === null) {
+        if ($this->home->id() === null && ! $this->themeHasHome()) {
             return;
         }
 
@@ -114,6 +119,13 @@ class Sitemap
 
             yield $this->url($this->locales->route('home', [], $language->code), $latest, count($alternates) > 1 ? $alternates : []);
         }
+    }
+
+    private function themeHasHome(): bool
+    {
+        $theme = $this->themes->current();
+
+        return $theme !== null && $this->views->hasHome($theme);
     }
 
     /**

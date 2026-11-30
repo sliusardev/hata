@@ -141,6 +141,15 @@ final class ThemeViews
     }
 
     /**
+     * Whether a theme has its own `home` view: one existence check in its folder, without putting it in use (the
+     * sitemap lists the homes for it).
+     */
+    public function hasHome(ThemeManifest $theme): bool
+    {
+        return $this->found(new FileViewFinder(app('files'), [$theme->path]), 'home');
+    }
+
+    /**
      * The page drawn with `$view`, the view a chain chose; a theme view that throws while rendering is logged once
      * and the page is drawn with `$fallback`, the built-in view, from the same variables and with the head as it was
      * before the theme view ran. Deliberate HTTP control flow from a theme view (`abort()`, an

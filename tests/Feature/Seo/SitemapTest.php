@@ -146,6 +146,18 @@ it('leaves the homes out while no page is chosen, since the introduction is not 
     expect(sitemapLocs(sitemap()))->toBe([url('/about')]);
 });
 
+it('lists the homes while no page is chosen when the stored theme has a home of its own', function () {
+    sitemapEntry('pages', 'about');
+    app(SiteSettings::class)->put(['theme' => 'full']);
+
+    expect(sitemapLocs(sitemap()))->toContain(url('/'), url('/uk'), url('/de'), url('/about'));
+
+    // `partial` has no home: the introduction is drawn, so the homes stay out
+    app(SiteSettings::class)->put(['theme' => 'partial']);
+
+    expect(sitemapLocs(sitemap()))->toBe([url('/about')]);
+});
+
 it('lists the chosen home page as the home and not at its own address', function () {
     $home = sitemapEntry('pages', 'welcome');
     app(SiteSettings::class)->put(['home_page' => $home->id]);

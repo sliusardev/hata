@@ -13,7 +13,7 @@ use Illuminate\Http\Response;
 /**
  * The site's address in every language: the chosen page when it is public in the language; the plain home (the site
  * name and description, indexed) where a page is chosen but not public; the Hata introduction (not indexed) while no
- * page is chosen at all. The alternates stay each active language's home address.
+ * page is chosen at all, unless the theme in use has its own home, which is indexed. The alternates stay each active language's home address.
  */
 class HomeController extends Controller
 {
@@ -38,9 +38,7 @@ class HomeController extends Controller
         $meta
             ->setTitle((string) config('app.name'))
             ->setOgTitle((string) config('app.name'))
-            ->setCanonical($url)
-            // The introduction is Hata's, not the site's: kept out of search results (and out of the sitemap).
-            ->setNoindex(! $chosen);
+            ->setCanonical($url);
 
         $hint = null;
 
@@ -49,8 +47,13 @@ class HomeController extends Controller
         }
 
         $builtIn = $chosen ? 'hata::site.home-plain' : 'hata::site.home';
+        $view = $views->home(null, $builtIn);
+
+        // The introduction is Hata's, not the site's: kept out of search results (and out of the sitemap). A theme's
+        // own home is the site's, indexed whether or not a page is chosen.
+        $meta->setNoindex($view === 'hata::site.home');
 
         // `entry` is null for a theme's home: no page is chosen, or it is not public here
-        return $views->response($views->home(null, $builtIn), $builtIn, ['hint' => $hint, 'entry' => null]);
+        return $views->response($view, $builtIn, ['hint' => $hint, 'entry' => null]);
     }
 }
