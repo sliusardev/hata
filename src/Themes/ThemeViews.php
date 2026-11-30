@@ -78,6 +78,7 @@ final class ThemeViews
 
         $own = $record->type()->isTaxonomy() ? $this->term($record) : $this->entry($record);
 
+        // the record's template heads its own chain too; listed again on purpose, so it beats `home`
         return $this->first([...$this->template($record), 'home'], $own);
     }
 

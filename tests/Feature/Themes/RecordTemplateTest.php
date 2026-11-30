@@ -4,6 +4,7 @@ use App\Models\User;
 use Hata\Models\Entry;
 use Hata\Support\Content\ContentTypes;
 use Hata\Support\Settings\SiteSettings;
+use Illuminate\Support\Facades\File;
 use Livewire\Livewire;
 use Tests\Fixtures\BrandsType;
 use Tests\Fixtures\ProductsType;
@@ -203,4 +204,39 @@ it('draws no template select without a theme and without a stored value', functi
 
     $this->get(route('admin.content.edit', ['type' => 'pages', 'entry' => $page->id]))->assertOk()
         ->assertDontSee('data-test="entry-template"', escape: false);
+});
+
+it('reads the templates from the manifest in the admin, never running the theme\'s code', function () {
+    useThemesFolder(['coded' => <<<'PHP'
+        <?php
+
+        return [
+            'name' => 'Coded',
+            'class' => 'Themes\Coded\Theme',
+            'templates' => ['landing' => ['label' => 'Coded landing']],
+        ];
+        PHP]);
+    $folder = config('hata.themes.path').'/coded';
+    File::put("{$folder}/functions.php", "<?php\n\napp()->instance('themes.coded.functions', true);\n");
+    File::ensureDirectoryExists("{$folder}/src");
+    File::put("{$folder}/src/Theme.php", "<?php\n\nnamespace Themes\\Coded;\n\nclass Theme extends \\Hata\\Themes\\Theme\n{\n    public function boot(): void\n    {\n        app()->instance('themes.coded.boots', true);\n    }\n}\n");
+    themeForTemplates('coded');
+    $this->actingAs(templateEditor());
+    $page = templatedRecord('pages', 'About');
+
+    $this->get(route('admin.content.edit', ['type' => 'pages', 'entry' => $page->id]))->assertOk()->assertSee('Coded landing');
+
+    Livewire::test('hata::admin.content.edit', ['type' => 'pages', 'entry' => $page])
+        ->set('form.template', 'nope')
+        ->call('save')
+        ->assertHasErrors('form.template');
+
+    Livewire::test('hata::admin.content.edit', ['type' => 'pages', 'entry' => $page])
+        ->set('form.template', 'landing')
+        ->call('save')
+        ->assertHasNoErrors();
+
+    expect($page->fresh()->template)->toBe('landing')
+        ->and(app()->bound('themes.coded.boots'))->toBeFalse()
+        ->and(app()->bound('themes.coded.functions'))->toBeFalse();
 });

@@ -68,7 +68,7 @@ final class EntryInput
      * them (a translation created by an actor who may not edit the type leaves the group's values alone).
      *
      * `template` is returned only when the data carries it (the writer leaves the stored value alone otherwise). A
-     * changed value must be a template the theme in use offers for the type; `$keptTemplate` (by default the saved
+     * changed value must be a template the current theme offers for the type; `$keptTemplate` (by default the saved
      * record's stored value; a new translation passes its source's) may always be sent back unchanged, whatever the
      * theme, so switching themes never makes a record unsavable or loses its choice.
      *
@@ -239,8 +239,9 @@ final class EntryInput
     }
 
     /**
-     * A template of the theme in use offered for the type, or the kept value unchanged. The theme is the one this
-     * request already decided (`Themes::inUse()`, once per request); without one only the kept value passes.
+     * A template of the current theme offered for the type, or the kept value unchanged. The theme is the one this
+     * request decided (`Themes::current()`): only its manifest is read, its code is never run by a save. Without one
+     * only the kept value passes.
      */
     private static function templateRule(ContentType $type, ?string $keptTemplate): Closure
     {
@@ -249,7 +250,7 @@ final class EntryInput
                 return;
             }
 
-            $templates = app(Themes::class)->inUse()?->manifest()->templatesFor($type->key()) ?? [];
+            $templates = app(Themes::class)->current()?->templatesFor($type->key()) ?? [];
 
             // a numeric key ('2024') is an int array key
             if (! in_array($value, array_map(strval(...), array_keys($templates)), true)) {

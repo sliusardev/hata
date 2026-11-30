@@ -199,9 +199,15 @@ particular theme (theme independence):
 - **Form.** The "Attributes" card shows a "Template" select (`data-test="entry-template"`) when the theme in use offers
   a template for the type or the record already holds one: "Default" (`''`, the type's chain), the theme's templates,
   and the stored value when the theme lacks it, as the extra option `content.form.template_missing` (":key: not in
-  this theme"), so saving never loses it. The theme is `Themes::inUse()`, decided once per request (one manifest read
-  and the theme put in use once; the options and the validation share it).
-- **Validation** (`EntryInput`): a changed value must be a template the theme in use offers for the type
-  (`content.entry.template_invalid` on `form.template`); the stored value (for a new translation, its source's) may be
-  sent back unchanged whatever the theme. Without a theme only the stored value or "Default" passes.
+  this theme"), so saving never loses it.
+- **The admin reads the manifest only.** The form's options and the validation take the templates from
+  `Themes::current()?->templatesFor()` (one manifest read per request, shared by both), never `inUse()`: rendering the
+  form or saving a record never runs a theme's `functions.php`, `src/` or `boot()` (a test asserts it). `current()`
+  includes a preview (Task 9), so an admin previewing a theme sees that theme's templates in the form, as intended. A
+  theme broken at boot (its manifest fine, its code throwing) may still offer its templates in the form; the public
+  chain, which uses `inUse()`, skips them.
+- **Validation** (`EntryInput`): a changed value must be a template the current theme offers for the type
+  (`content.entry.template_invalid` on `form.template`); the stored value (for a new translation, its source's,
+  always of the same type: `CreateEntry` refuses a source of another type) may be sent back unchanged whatever the
+  theme. Without a theme only the stored value or "Default" passes.
 - **Translations.** `Entry::copyFor()` carries the value; linking, unlinking and a language change leave it alone.

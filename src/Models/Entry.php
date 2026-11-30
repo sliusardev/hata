@@ -427,8 +427,8 @@ class Entry extends Model implements UsesMedia
 
     /**
      * The form data of a new translation of this record into a language: a copy of its texts, image, author, SEO,
-     * fields (shared ones carry the group's values) and theme template, the parent's translation in that language (or none), an
-     * empty slug and the draft status. Nothing is stored.
+     * fields (shared ones carry the group's values) and theme template, the parent's translation in that language
+     * (or none), an empty slug and the draft status. Nothing is stored.
      *
      * @return array<string, mixed>
      */

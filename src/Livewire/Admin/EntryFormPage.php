@@ -45,7 +45,7 @@ use Livewire\Component;
  * @property-read array<int, Media> $readOnlyMedia
  * @property-read string $addressPrefix
  * @property-read list<Language> $localeChoices
- * @property-read array<string, string> $templateOptions
+ * @property-read array<array-key, string> $templateOptions
  */
 abstract class EntryFormPage extends Component
 {
@@ -210,16 +210,17 @@ abstract class EntryFormPage extends Component
      * What the "Template" select offers besides "Default", key => label: the templates the theme in use offers for
      * the type, and the template the record holds (for a new translation, its source's) when that theme lacks it,
      * labelled as not in this theme, so saving keeps it. Empty, and the select is not drawn, when there is neither.
-     * The theme is the one the request decided (`Themes::inUse()`, once per request); no query beyond the source.
+     * The theme is the one the request decided (`Themes::current()`, the preview included): only its manifest is
+     * read, its code never runs in the admin. No query beyond the source.
      *
-     * @return array<string, string>
+     * @return array<array-key, string>
      */
     #[Computed]
     public function templateOptions(): array
     {
         $options = [];
 
-        foreach (app(Themes::class)->inUse()?->manifest()->templatesFor($this->type) ?? [] as $key => $label) {
+        foreach (app(Themes::class)->current()?->templatesFor($this->type) ?? [] as $key => $label) {
             // a numeric key ('2024') is an int array key
             $options[(string) $key] = $label;
         }
