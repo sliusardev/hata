@@ -85,6 +85,21 @@ describe('starting', function () {
         expect(session('toast.text'))->toBe(__('hata::themes.preview.failed', ['name' => 'Boot fails']));
     });
 
+    it('drops an old failure once a fixed theme previews, so the themes page keeps the preview and the card its new state', function () {
+        // the developer's loop: the theme failed to boot earlier, was fixed, and is previewed again
+        Cache::put(Themes::FAILURE_CACHE_PREFIX.'full', 'It failed before the fix.', 3600);
+        previewBrowseAs(previewManager());
+
+        $this->post(route('admin.themes.preview.start'), ['key' => 'full'])->assertRedirect();
+
+        expect(Cache::get(Themes::FAILURE_CACHE_PREFIX.'full'))->toBeNull();
+
+        $this->get(route('admin.themes.index'))->assertOk()->assertDontSee('It failed before the fix.');
+
+        expect(session(ThemePreview::SESSION_KEY))->toBe('full')
+            ->and(isPreviewPage($this->get('/')->assertOk()->assertSee('THEME full: home')))->toBeTrue();
+    });
+
     it('is refused without themes.manage', function () {
         $user = User::factory()->withPermissions(['admin.access'])->create();
         previewBrowseAs($user);

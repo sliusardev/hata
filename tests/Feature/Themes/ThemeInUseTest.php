@@ -4,7 +4,10 @@ use Hata\Support\Settings\SiteSettings;
 use Hata\Themes\ActiveTheme;
 use Hata\Themes\ThemeRepository;
 use Hata\Themes\Themes;
+use Illuminate\Cache\Events\KeyWritten;
+use Illuminate\Cache\Events\RetrievingKey;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Lang;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\View;
@@ -189,6 +192,30 @@ it('logs a broken theme once a day, not once a request', function () {
     app(Themes::class)->inUse();
 
     Log::shouldHaveReceived('warning')->twice();
+});
+
+it('costs a broken theme one cache read per request and no write once it is recorded', function () {
+    Log::spy();
+    chooseTheme('boot-fails');
+    $writes = [];
+    $reads = [];
+    Event::listen(KeyWritten::class, function (KeyWritten $event) use (&$writes): void {
+        str_starts_with($event->key, 'hata.theme') && $writes[] = $event->key;
+    });
+    Event::listen(RetrievingKey::class, function (RetrievingKey $event) use (&$reads): void {
+        str_starts_with($event->key, 'hata.theme') && $reads[] = $event->key;
+    });
+
+    $this->get('/')->assertOk();
+    expect($writes)->toBe([Themes::FAILURE_CACHE_PREFIX.'boot-fails']);
+
+    $writes = [];
+    $reads = [];
+    $this->get('/')->assertOk();
+
+    expect($writes)->toBe([])
+        ->and($reads)->toBe([Themes::FAILURE_CACHE_PREFIX.'boot-fails']);
+    Log::shouldHaveReceived('warning')->once();
 });
 
 it('refuses code in a theme whose key starts with a digit', function (string $code) {

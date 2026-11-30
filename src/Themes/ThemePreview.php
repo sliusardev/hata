@@ -24,7 +24,8 @@ final readonly class ThemePreview
     /**
      * Start previewing a theme: the user may manage themes, the key names a listed, unbroken theme other than the
      * stored one, and the theme can be put in use (its code is loaded here, behind the guard, so a theme that fails to
-     * boot is refused with its reason in `Themes::failure()`). Refused, too, when another theme's code was already put
+     * boot is refused with its reason in `Themes::failure()`; one that boots drops a failure recorded earlier, so a
+     * fixed theme previews at once). Refused, too, when another theme's code was already put
      * in use in this request: two themes' code in one request could declare one function twice.
      */
     public function start(AdminUser $user, string $key): bool
@@ -41,6 +42,9 @@ final readonly class ThemePreview
         }
 
         session()->put(self::SESSION_KEY, $key);
+
+        // it boots now: an old failure record would drop the preview on the themes page and keep its old reason
+        $this->themes->forgetFailure($key);
 
         return true;
     }

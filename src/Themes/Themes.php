@@ -456,6 +456,11 @@ final class Themes
         });
     }
 
+    /**
+     * One cache record is both the readable reason (failure()) and the once-a-day marker of the log line: a request
+     * that fails for the reason already recorded reads it and writes nothing, so a broken active theme costs one
+     * cache read per request, not a write.
+     */
     private function fail(string $key, string $reason): void
     {
         if (isset($this->failed[$key])) {
@@ -464,27 +469,36 @@ final class Themes
 
         $this->failed[$key] = $reason;
 
-        // on the failure path only: a healthy request never reads or writes it
-        try {
-            Cache::put(self::FAILURE_CACHE_PREFIX.$key, $reason, self::LOG_SECONDS);
-        } catch (Throwable) {
-            // the page then shows manifest-level problems only
-        }
-
-        $this->warnOnce($key, $reason, "Theme \"{$key}\" is not in use: {$reason}");
+        $this->recordOnce(self::FAILURE_CACHE_PREFIX.$key, $reason, "Theme \"{$key}\" is not in use: {$reason}");
     }
 
     private function warnOnce(string $key, string $reason, string $message): void
     {
-        // read only on a failure path, never on a healthy request
+        $this->recordOnce('hata.theme_broken.'.$key.'.'.md5($reason), $reason, $message);
+    }
+
+    /**
+     * Log the message unless the record already holds this reason; then (re)write the record for a day. On a failure
+     * path only, never on a healthy request.
+     */
+    private function recordOnce(string $cacheKey, string $reason, string $message): void
+    {
         try {
-            $first = Cache::add('hata.theme_broken.'.$key.'.'.md5($reason), true, self::LOG_SECONDS);
+            $recorded = Cache::get($cacheKey);
         } catch (Throwable) {
-            $first = true;
+            $recorded = null;
         }
 
-        if ($first) {
-            Log::warning($message);
+        if ($recorded === $reason) {
+            return;
         }
+
+        try {
+            Cache::put($cacheKey, $reason, self::LOG_SECONDS);
+        } catch (Throwable) {
+            // the page then shows manifest-level problems only, and the line may be logged again
+        }
+
+        Log::warning($message);
     }
 }
