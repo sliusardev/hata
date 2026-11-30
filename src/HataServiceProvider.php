@@ -62,18 +62,22 @@ use Hata\Support\Seo\PageMeta;
 use Hata\Support\Seo\Sitemap;
 use Hata\Support\Settings\SiteSettings;
 use Hata\Support\Translation\VendorTranslations;
+use Hata\Themes\ThemeErrorPages;
 use Hata\Themes\ThemeRepository;
 use Hata\Themes\Themes;
 use Hata\Themes\ThemeViews;
 use Illuminate\Console\Events\CommandFinished;
 use Illuminate\Console\Events\CommandStarting;
 use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Contracts\Foundation\CachesConfiguration;
 use Illuminate\Contracts\Foundation\CachesRoutes;
 use Illuminate\Contracts\Http\Kernel as HttpKernel;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Foundation\Application;
+use Illuminate\Foundation\Exceptions\Handler;
 use Illuminate\Foundation\Http\Kernel;
+use Illuminate\Http\Request;
 use Illuminate\Queue\Events\JobProcessing;
 use Illuminate\Session\Middleware\StartSession;
 use Illuminate\Support\Facades\Blade;
@@ -88,6 +92,8 @@ use Illuminate\Translation\FileLoader;
 use Illuminate\View\Compilers\BladeCompiler;
 use Laravel\Fortify\Features;
 use Livewire\Livewire;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 class HataServiceProvider extends ServiceProvider
 {
@@ -154,6 +160,7 @@ class HataServiceProvider extends ServiceProvider
         $this->app->scoped(HomePage::class);
 
         $this->registerLocalizedRoutes();
+        $this->registerThemeErrorPages();
         $this->registerFluxOverrides();
         $this->registerMorphMap();
 
@@ -477,6 +484,20 @@ class HataServiceProvider extends ServiceProvider
                 ->group($routes);
 
             Route::middleware(SetContentLocale::class)->group($routes);
+        });
+    }
+
+    /**
+     * Public error pages drawn with the theme in use (ThemeErrorPages decides when). A renderer on the exception
+     * handler, so it answers a 404 thrown before the session as well as after it. Renderers run in the order they
+     * were registered, so a site's own renderer registered before it still answers first.
+     */
+    private function registerThemeErrorPages(): void
+    {
+        $this->callAfterResolving(ExceptionHandler::class, function (ExceptionHandler $handler): void {
+            if ($handler instanceof Handler) {
+                $handler->renderable(fn (HttpExceptionInterface $e, Request $request): ?Response => ThemeErrorPages::render($e, $request));
+            }
         });
     }
 

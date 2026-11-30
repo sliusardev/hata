@@ -146,7 +146,7 @@ it('tells which kinds of page a theme has its own view for, without putting it i
     expect($views->coverage($repository->find('partial')))
         ->toBe(['entry' => true, 'list' => false, 'term' => false, 'home' => false, 'error' => false])
         ->and($views->coverage($repository->find('full')))
-        ->toBe(['entry' => true, 'list' => true, 'term' => true, 'home' => true, 'error' => false])
+        ->toBe(['entry' => true, 'list' => true, 'term' => true, 'home' => true, 'error' => true])
         ->and(array_key_exists('theme', View::getFinder()->getHints()))->toBeFalse();
 });
 

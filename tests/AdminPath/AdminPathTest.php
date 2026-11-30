@@ -44,3 +44,10 @@ it('never names the custom admin path in robots.txt, which still points to the s
         ->and($body)->not->toContain('admin')
         ->and($body)->toContain('Sitemap: '.url('sitemap.xml'));
 });
+
+it('leaves a miss under the configured admin path to Laravel, and draws one under the freed slug with the theme', function () {
+    app(SiteSettings::class)->put(['theme' => 'full']);
+
+    $this->get('/cp-7f3k/nope')->assertNotFound()->assertDontSee('THEME full');
+    $this->get('/admin/nope')->assertNotFound()->assertSee('THEME full: 404');
+});

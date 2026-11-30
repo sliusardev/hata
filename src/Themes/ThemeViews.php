@@ -83,6 +83,21 @@ final class ThemeViews
     }
 
     /**
+     * An error page: `theme::errors.<status>` when the theme in use has it, else null (Laravel's own page). No chain
+     * beyond that: a theme without a view for the status, and a site without a theme, keep Laravel's error pages.
+     */
+    public function error(int $status): ?string
+    {
+        if ($status < 100 || $status > 599) {
+            return null;
+        }
+
+        $view = $this->first(["errors.{$status}"], '');
+
+        return $view === '' ? null : $view;
+    }
+
+    /**
      * The step a record's own template adds to its chain: `templates.<key>` when the record holds a key that the
      * theme in use offers for its type, else nothing. A stored value belongs to no theme: one the theme in use lacks
      * (the theme was switched or deleted), offers for another type only, or that is not a key at all is skipped,
