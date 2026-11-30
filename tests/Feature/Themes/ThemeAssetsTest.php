@@ -27,6 +27,25 @@ function useTemporaryPublicPath(): string
     return $path;
 }
 
+/**
+ * A themes folder of its own with these themes, each with a clean `assets/css/site.css`, and a theme without assets
+ * (`bare`); returns the folder.
+ *
+ * @param  list<string>  $keys
+ */
+function cleanThemes(array $keys): string
+{
+    useThemesFolder([...array_fill_keys($keys, '<?php return [];'), 'bare' => '<?php return [];']);
+    $path = config('hata.themes.path');
+
+    foreach ($keys as $key) {
+        File::ensureDirectoryExists("{$path}/{$key}/assets/css");
+        File::put("{$path}/{$key}/assets/css/site.css", 'body {}');
+    }
+
+    return $path;
+}
+
 describe('the asset route', function () {
     it('serves a file of the theme with its type, nosniff and a week of caching for the current version', function () {
         $mtime = filemtime(fullThemeCss());
@@ -106,6 +125,13 @@ describe('the asset route', function () {
         'to a dot file' => ['inner.txt', '{theme}/assets/.inner'],
     ]);
 
+    it('serves no PHP-like file', function (string $name) {
+        $themes = cleanThemes(['clean']);
+        File::put("{$themes}/clean/assets/{$name}", '<?php');
+
+        $this->get("/themes/clean/{$name}")->assertNotFound();
+    })->with(['x.php5', 'x.php7', 'x.PHPS', 'x.pht', 'x.Phtml', 'x.phar']);
+
     it('serves nothing of a broken theme', function () {
         useThemesFolder(['bad' => '<?php throw new RuntimeException("no");']);
         File::ensureDirectoryExists(config('hata.themes.path').'/bad/assets');
@@ -147,21 +173,82 @@ describe('the asset address', function () {
 });
 
 describe('themes:link', function () {
-    it('links each theme that has assets, once', function () {
+    it('links each clean theme that has assets, once', function () {
+        $public = useTemporaryPublicPath();
+        $themes = cleanThemes(['clean']);
+
+        $this->artisan('themes:link')
+            ->expectsOutputToContain('clean: linked')
+            ->assertSuccessful();
+
+        expect(is_link("{$public}/themes/clean"))->toBeTrue()
+            ->and(readlink("{$public}/themes/clean"))->toBe("{$themes}/clean/assets")
+            ->and(file_exists("{$public}/themes/bare"))->toBeFalse();
+
+        $this->artisan('themes:link')
+            ->expectsOutputToContain('clean: the link already exists')
+            ->assertSuccessful();
+    });
+
+    it('refuses to link assets holding a dot file or PHP, and the route still serves the theme', function () {
         $public = useTemporaryPublicPath();
 
         $this->artisan('themes:link')
-            ->expectsOutputToContain('full: linked')
+            ->expectsOutputToContain('full: not linked')
             ->assertSuccessful();
 
-        expect(is_link("{$public}/themes/full"))->toBeTrue()
-            ->and(readlink("{$public}/themes/full"))->toBe(dirname(__DIR__, 2).'/fixtures/themes/full/assets')
-            ->and(file_exists("{$public}/themes/partial"))->toBeFalse()
-            ->and(file_exists("{$public}/themes/broken"))->toBeFalse();
+        expect(file_exists("{$public}/themes/full"))->toBeFalse();
+
+        $this->get('/themes/full/css/site.css')->assertOk();
+    });
+
+    it('refuses to link assets the web server could run or expose', function (string $name, ?string $target) {
+        $public = useTemporaryPublicPath();
+        $themes = cleanThemes(['clean']);
+        File::put("{$themes}/clean/secret.txt", 'secret');
+
+        if ($target === null) {
+            File::ensureDirectoryExists(dirname("{$themes}/clean/assets/{$name}"));
+            File::put("{$themes}/clean/assets/{$name}", 'x');
+        } else {
+            symlink(str_replace('{theme}', "{$themes}/clean", $target), "{$themes}/clean/assets/{$name}");
+        }
 
         $this->artisan('themes:link')
-            ->expectsOutputToContain('full: the link already exists')
+            ->expectsOutputToContain('clean: not linked')
             ->assertSuccessful();
+
+        expect(file_exists("{$public}/themes/clean"))->toBeFalse();
+    })->with([
+        'php5' => ['old.php5', null],
+        'phps' => ['source.PHPS', null],
+        'pht' => ['x.pht', null],
+        'dot folder' => ['.git/config', null],
+        'link outside' => ['out.txt', '{theme}/secret.txt'],
+        'dangling link' => ['gone.css', '{theme}/nothing.css'],
+    ]);
+
+    it('removes the link of a theme that is no longer clean', function () {
+        $public = useTemporaryPublicPath();
+        $themes = cleanThemes(['clean']);
+        $this->artisan('themes:link')->assertSuccessful();
+        File::put("{$themes}/clean/assets/run.php", '<?php');
+
+        $this->artisan('themes:link')
+            ->expectsOutputToContain('clean: not linked')
+            ->assertSuccessful();
+
+        expect(file_exists("{$public}/themes/clean"))->toBeFalse();
+    });
+
+    it('treats an assets folder that is a link as the theme\'s assets', function () {
+        $public = useTemporaryPublicPath();
+        $themes = cleanThemes(['clean']);
+        File::moveDirectory("{$themes}/clean/assets", "{$themes}/clean/built");
+        symlink("{$themes}/clean/built", "{$themes}/clean/assets");
+
+        $this->artisan('themes:link')->expectsOutputToContain('clean: linked')->assertSuccessful();
+        $this->get('/themes/clean/css/site.css')->assertOk();
     });
 
     it('removes a link whose theme is gone and leaves real folders alone', function () {
@@ -180,26 +267,28 @@ describe('themes:link', function () {
 
     it('leaves a real folder in place of a theme link alone', function () {
         $public = useTemporaryPublicPath();
-        File::ensureDirectoryExists("{$public}/themes/full");
+        cleanThemes(['clean']);
+        File::ensureDirectoryExists("{$public}/themes/clean");
 
         $this->artisan('themes:link')
-            ->expectsOutputToContain('full: public/themes/full exists and is not a link')
+            ->expectsOutputToContain('clean: public/themes/clean exists and is not a link')
             ->assertSuccessful();
 
-        expect(is_dir("{$public}/themes/full"))->toBeTrue()
-            ->and(is_link("{$public}/themes/full"))->toBeFalse();
+        expect(is_dir("{$public}/themes/clean"))->toBeTrue()
+            ->and(is_link("{$public}/themes/clean"))->toBeFalse();
     });
 
     it('removes the links with --remove, never a real folder', function () {
         $public = useTemporaryPublicPath();
+        cleanThemes(['clean']);
         $this->artisan('themes:link')->assertSuccessful();
         File::ensureDirectoryExists("{$public}/themes/own");
 
         $this->artisan('themes:link --remove')
-            ->expectsOutputToContain('full: removed the link')
+            ->expectsOutputToContain('clean: removed the link')
             ->assertSuccessful();
 
-        expect(file_exists("{$public}/themes/full"))->toBeFalse()
+        expect(file_exists("{$public}/themes/clean"))->toBeFalse()
             ->and(is_dir("{$public}/themes/own"))->toBeTrue();
     });
 });

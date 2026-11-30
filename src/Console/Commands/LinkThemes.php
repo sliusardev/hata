@@ -2,6 +2,7 @@
 
 namespace Hata\Console\Commands;
 
+use Hata\Themes\ThemeAssetPaths;
 use Hata\Themes\ThemeRepository;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
@@ -13,7 +14,9 @@ use Throwable;
  * Makes `public/themes/<key>` a link to `<theme>/assets` for every usable theme that has an `assets/` folder, so the
  * web server serves its files and the `theme.asset` route is not called; the addresses are the same either way. A
  * link whose theme folder is gone is removed (theme independence: a deleted theme leaves nothing that answers), and
- * `--remove` removes every theme link. Only links named by a theme key are touched: a real folder or file in
+ * `--remove` removes every theme link. A folder the web server could run or expose through the link (a dot-led
+ * path, a PHP-like file, a symlink resolving outside it, `ThemeAssetPaths::unsafeEntry()`) is not linked, and its old
+ * link is removed: the route, which checks every request, keeps serving it. Only links named by a theme key are touched: a real folder or file in
  * `public/themes` is never deleted. A hosting that refuses links gets one line per theme and the route keeps serving.
  */
 #[Signature('themes:link {--remove : Remove the theme links in public/themes}')]
@@ -44,6 +47,19 @@ class LinkThemes extends Command
 
             $linked++;
             $link = $this->publicPath($theme->key);
+            $root = realpath($target);
+            $unsafe = $root === false ? 'assets' : ThemeAssetPaths::unsafeEntry($root);
+
+            if ($unsafe !== null) {
+                $this->components->warn("{$theme->key}: not linked, assets/ holds {$unsafe}, which the web server could run or expose; the theme.asset route keeps serving the theme.");
+
+                if (is_link($link) && ! $this->unlink($link)) {
+                    $this->components->error("{$theme->key}: could not remove the link public/themes/{$theme->key}.");
+                    $failed = true;
+                }
+
+                continue;
+            }
 
             if (is_link($link) && realpath($link) === realpath($target)) {
                 $this->components->twoColumnDetail($theme->key.': the link already exists', "public/themes/{$theme->key}");
@@ -172,7 +188,8 @@ class LinkThemes extends Command
         }
 
         try {
-            if (! @unlink($link) && is_link($link)) {
+            // a junction on Windows is removed as a folder
+            if (! @unlink($link) && PHP_OS_FAMILY === 'Windows' && is_link($link)) {
                 @rmdir($link);
             }
         } catch (Throwable) {

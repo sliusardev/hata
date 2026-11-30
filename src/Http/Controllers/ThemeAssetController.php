@@ -2,6 +2,7 @@
 
 namespace Hata\Http\Controllers;
 
+use Hata\Themes\ThemeAssetPaths;
 use Hata\Themes\ThemeRepository;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
@@ -36,23 +37,18 @@ class ThemeAssetController extends Controller
     ];
 
     /**
-     * Extensions never served, so a PHP file left in `assets/` is never handed out as source.
-     */
-    private const array FORBIDDEN = ['php', 'phtml', 'phar'];
-
-    /**
      * `/themes/{key}/{path}`: a file of a theme's `assets/`, for when the `public/themes/<key>` link is missing and the
      * web server did not answer the address itself. Any theme with a valid manifest is served (an inactive one too:
      * its screenshot shows on the themes page); a key that is not a key, a missing or broken theme is 404. Only a
      * regular file whose real path is inside the real `assets/` folder qualifies, with no path segment (asked or real)
-     * starting with a dot and no PHP extension; nothing is read before those checks pass. No query and no session (the
+     * starting with a dot and no PHP-like extension (`ThemeAssetPaths`, the rule `themes:link` checks too); nothing is read before those checks pass. No query and no session (the
      * route runs without the `web` group), and no theme is decided or booted: the repository reads one manifest.
      */
     public function __invoke(Request $request, ThemeRepository $themes, string $key, string $path): BinaryFileResponse
     {
         $theme = $themes->isKey($key) ? $themes->find($key) : null;
 
-        abort_if($theme === null || $theme->isBroken() || ! $this->allowed($path), 404);
+        abort_if($theme === null || $theme->isBroken() || ! ThemeAssetPaths::allowed($path), 404);
 
         $root = realpath($theme->path.DIRECTORY_SEPARATOR.'assets');
         $file = $root === false ? false : realpath($root.DIRECTORY_SEPARATOR.$path);
@@ -61,7 +57,7 @@ class ThemeAssetController extends Controller
             $root === false
                 || $file === false
                 || ! str_starts_with($file, $root.DIRECTORY_SEPARATOR)
-                || ! $this->allowed(substr($file, strlen($root) + 1))
+                || ! ThemeAssetPaths::allowed(substr($file, strlen($root) + 1))
                 || ! is_file($file),
             404,
         );
@@ -78,23 +74,5 @@ class ThemeAssetController extends Controller
         $response->isNotModified($request);
 
         return $response;
-    }
-
-    /**
-     * A relative path with no empty, dot-led (`.hidden`, `..`) segment and no forbidden extension.
-     */
-    private function allowed(string $path): bool
-    {
-        if ($path === '' || str_contains($path, "\0")) {
-            return false;
-        }
-
-        foreach (preg_split('#[/\\\\]#', $path) ?: [] as $segment) {
-            if ($segment === '' || str_starts_with($segment, '.')) {
-                return false;
-            }
-        }
-
-        return ! in_array(strtolower(pathinfo($path, PATHINFO_EXTENSION)), self::FORBIDDEN, true);
     }
 }

@@ -229,9 +229,12 @@ two ways, so it never changes when a link appears or goes:
 
 The route serves only a regular file whose `realpath` is inside `realpath(<theme>/assets)`, where no segment of the
 asked path or of the resolved path inside `assets/` is empty or starts with a dot (`.hidden`, `..`; also after
-`%2e%2e` is decoded), no null byte, and whose extension (asked and resolved, any case) is not `php`, `phtml` or `phar`;
-a symlink inside `assets/` that leaves it, or that points at a dot file or a PHP file in it, is 404. Nothing is read
-before these checks pass. The response:
+`%2e%2e` is decoded), no null byte, and whose extension (asked and resolved) is not PHP-like
+(`ThemeAssetPaths::PHP_LIKE`, `/^ph(p\d*|tml|ar|ps|t)$/i`: php, php5, php7, phtml, phar, phps, pht, in any case); a
+symlink inside `assets/` that leaves it, or that points at a dot file or a PHP-like file in it, is 404. Nothing is read
+before these checks pass. `Hata\Themes\ThemeAssetPaths` holds the rule once, for the route and for `themes:link`. An
+`assets` folder that is itself a symlink (to a build folder, say) is the developer's choice and is served: containment
+is checked against the folder it resolves to. The response:
 
 - `Content-Type` by extension from a fixed map (css, js, mjs, json, map, svg, png, jpg, jpeg, gif, webp, avif, ico,
   woff, woff2, ttf, otf, eot, mp4, webm, txt), `application/octet-stream` otherwise; `X-Content-Type-Options: nosniff`;
@@ -249,8 +252,12 @@ Windows) for every theme that is not broken and has an `assets/` folder, one lin
 already exists`, `linked again` (a link of that name that pointed elsewhere), or a warning when `public/themes/<key>`
 is a real folder or file (left as it is). First it removes each link named by a theme key whose target is missing or
 whose theme is gone (`removed the link, the theme is gone`), so a deleted theme leaves nothing that answers (theme
-independence). `--remove` removes every theme link it finds. Only symlinks named by a theme key are ever removed,
-never a real folder or file in `public/themes`, never what a link points to. Where links are not allowed (some
+independence). A link hands the whole folder to the web server, which skips the route's checks (Apache
+serves dot files, and a server may run a `.php` file there), so before linking it scans the resolved `assets/`
+recursively (`ThemeAssetPaths::unsafeEntry()`) and refuses a theme whose folder holds a dot-led path, a PHP-like file, or
+a symlink that does not resolve to an allowed path inside it: one warning line (`not linked, assets/ holds …; the
+theme.asset route keeps serving the theme`), an existing link of that theme removed, exit code 0. `--remove` removes every theme link it finds. Only symlinks named by a theme key are ever removed,
+never a real folder or file in `public/themes`, never what a link points to (a link is removed with `unlink`; `rmdir` only on Windows, for a junction). Where links are not allowed (some
 hostings), each theme gets an error line instead of a stack trace and the exit code is 1; the route keeps serving the
 files. The public folder is Laravel's `public_path()` (tests set it with `usePublicPath()`).
 
