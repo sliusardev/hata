@@ -18,12 +18,12 @@
     @else
         @php
             $holdsCurrent = $isCurrent || collect($row['children'])->contains(fn ($child) => $child->isCurrent());
-            $submenuId = 'menu-sub-'.str_replace('.', '-', $item->key);
+            $submenuId = 'menu-sub-'.$item->key;
         @endphp
 
         <div data-menu-parent="{{ $item->key }}" @if ($holdsCurrent) data-menu-current @endif class="grid">
             <div class="relative">
-                <flux:sidebar.item :icon="$item->icon" :icon:variant="$isCurrent || $holdsCurrent ? 'solid' : 'outline'" :href="$item->url()" :current="$isCurrent" wire:navigate wire:key="nav-{{ $item->key }}" class="pe-9">
+                <flux:sidebar.item :icon="$item->icon" :icon:variant="$holdsCurrent ? 'solid' : 'outline'" :href="$item->url()" :current="$isCurrent" wire:navigate wire:key="nav-{{ $item->key }}" class="pe-9">
                     {{ __($item->label) }}
                 </flux:sidebar.item>
 

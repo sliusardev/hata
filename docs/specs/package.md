@@ -99,7 +99,8 @@ All backward compatible: nothing to run and nothing to change on a site.
 
 - **Submenus in the admin menu** (`docs/specs/admin-menu.md`, "Submenus"): a menu item with children is drawn as a
   parent with a collapsible submenu. The parent keeps its link, a chevron folds its children, and the section you are
-  in is open. A menu that registers no children looks as before.
+  in is open. A menu that registers no children looks as before; Hata's taxonomies and any item a site or module
+  registered with `parent` are now folded under their parent unless you are in that section.
 - **Theme settings in tabs** (`docs/specs/themes.md`, "Settings in tabs"): a theme's `settings` may be a map of tabs
   (`key => ['label' => …, 'icon' => …, 'fields' => [...]]`) instead of a list of fields; the theme's settings page
   then has the Site settings layout, and Save stores only the open tab's fields, keeping the other tabs' values. A

@@ -31,8 +31,8 @@ final readonly class ThemeManifest
         public ?string $class = null,
         public array $templates = [],
         public array $settings = [],
-        public array $settingTabs = [],
         public ?string $broken = null,
+        public array $settingTabs = [],
     ) {}
 
     public static function broken(string $key, string $path, string $reason, ?string $name = null): self

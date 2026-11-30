@@ -33,6 +33,18 @@ it('reads every entry of a manifest', function () {
         ->and(array_map(fn ($field) => $field->name, $theme->settingsOf(null)))->toBe(['phone', 'footer_text', 'show_prices']);
 });
 
+it('refuses tabs written as a list, saying tabs need string keys', function () {
+    useThemesFolder(['listed' => <<<'PHP'
+        <?php
+
+        use Hata\Support\Content\Fields\Text;
+
+        return ['settings' => [Text::make('phone'), ['label' => 'Look', 'fields' => [Text::make('accent')]]]];
+        PHP]);
+
+    expect(app(ThemeRepository::class)->find('listed')->broken)->toBe('settings: a list must hold only fields; tabs need string keys.');
+});
+
 it('reads settings in tabs, keeping every field in the flat list', function () {
     useThemesFolder(['tabbed' => <<<'PHP'
         <?php

@@ -40,7 +40,7 @@ nesting, so nothing shows they belong to Posts. With more types and taxonomies t
   item's name).
 - Children are drawn indented, with a thin vertical guide line, in the same item style; the current child is highlighted
   as items are today; the parent row of the current section gets a subtle "in section" state.
-- State: folded parents are a list of item keys in `localStorage` under `hata.menu.folded-items`, applied by the same
+- State: opened parents are a list of item keys in `localStorage` under `hata.menu.open-items` (folded is the default), applied by the same
   kind of inline script the groups use, before paint. The current section is always unfolded regardless of storage.
   Default for a parent never touched: folded unless current.
 - A child whose parent is hidden from the user (the existing rule: a child is shown even when its parent is hidden) is

@@ -66,15 +66,15 @@ it('draws the submenu open for the section you are in and folded elsewhere', fun
         $html = $this->get($url)->assertOk()->getContent();
 
         expect($html)->toMatch('/data-menu-parent="content.posts"\s+data-menu-current/')
-            ->toContain('aria-controls="menu-sub-content-posts"')
-            ->toMatch('/<div id="menu-sub-content-posts" data-menu-submenu\s+class=/')
-            ->toMatch('/id="menu-sub-content-posts"[^>]*>.*?'.preg_quote(route('admin.content.index', 'categories', false), '/').'/s');
+            ->toContain('aria-controls="menu-sub-content.posts"')
+            ->toMatch('/<div id="menu-sub-content\.posts" data-menu-submenu\s+class=/')
+            ->toMatch('/id="menu-sub-content\.posts"[^>]*>.*?'.preg_quote(route('admin.content.index', 'categories', false), '/').'/s');
     }
 
     $html = $this->get(route('admin.content.index', 'pages'))->getContent();
 
     expect($html)->not->toMatch('/data-menu-parent="content.posts"\s+data-menu-current/')
-        ->toMatch('/<div id="menu-sub-content-posts" data-menu-submenu\s+hidden/')
+        ->toMatch('/<div id="menu-sub-content\.posts" data-menu-submenu\s+hidden/')
         ->toContain('aria-expanded="false"');
 });
 

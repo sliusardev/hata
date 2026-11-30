@@ -197,7 +197,11 @@ final class ThemeRepository
 
         $names = [];
 
-        if (array_is_list($settings) && array_filter($settings, fn (mixed $entry): bool => is_array($entry)) === []) {
+        if (array_is_list($settings)) {
+            if (array_filter($settings, fn (mixed $entry): bool => is_array($entry)) !== []) {
+                throw new InvalidArgumentException('settings: a list must hold only fields; tabs need string keys.');
+            }
+
             return [$this->fields($settings, 'settings', $names), []];
         }
 
