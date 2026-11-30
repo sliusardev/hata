@@ -66,6 +66,9 @@ abstract class TestCase extends BaseTestCase
             'session.serialization' => 'json',
             'cache.serializable_classes' => false,
         ]);
+
+        // the fixture themes (full, partial, broken and a folder that is not a key), never the host's themes/
+        $app['config']->set('hata.themes.path', __DIR__.'/fixtures/themes');
     }
 
     /**

@@ -328,4 +328,21 @@ return [
 
     ],
 
+    'themes' => [
+
+        /*
+        |--------------------------------------------------------------------------
+        | Themes Folder
+        |--------------------------------------------------------------------------
+        |
+        | Where the site's themes live: one folder per theme, named by its key
+        | (lowercase letters, digits and hyphens), each with a theme.php
+        | manifest. A folder of another name is not a theme.
+        |
+        */
+
+        'path' => base_path('themes'),
+
+    ],
+
 ];

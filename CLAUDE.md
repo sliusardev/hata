@@ -172,6 +172,7 @@ Short specs for each section of the site. Read the relevant one before changing 
 - [Admin extension points](docs/specs/admin-extensions.md): the shared registry base (verbs, keys, order, permission, mistakes, provider order), `Hata\Admin`, `HataAdminServiceProvider`, `hata:admin`, the top bar, the dashboard widgets and `make:dashboard-widget`, the targets, list columns, filters, row and bulk actions, the form cards (`FormExtension`), `AssertsListQueries` and `without()`, with Hata's own keys and orders
 - [Package](docs/specs/package.md): installing Hata into a site (public repository, `hata:install`), updating, the published config, what a site accepts, the extension API for sites and modules (including adding a settings section), developing Hata with the demo
 - [Maintenance page](docs/specs/maintenance.md): migrations, seeders and cache commands from the admin, the run journal, the log viewer, the reserved `maintenance.run` permission
+- [Themes](docs/specs/themes.md): the themes folder, theme keys, the manifest (`theme.php`), `ThemeRepository` and broken themes
 
 ===
 
