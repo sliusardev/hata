@@ -65,7 +65,7 @@ Two site settings, applied over config like the others (`docs/specs/site-setting
   `Cache-Control: no-cache`: after the default changes, that prefix is a real address, so a browser must not
   keep the redirect for good.
 - A language that is off, or not added to the site: **404**. Switching a language on works at once.
-- Not localized: `admin/*`, `settings/*`, `dashboard`, Fortify's routes, `media/*`, `storage/*`, Livewire's
+- Not localized: `admin/*`, `settings/*`, `dashboard`, Fortify's routes, `media/*`, `storage/*`, `themes/*`, Livewire's
   routes.
 
 ### Routing
@@ -154,7 +154,7 @@ default, so the first change also stores what was derived until then.
 when a slug is saved: every catalogue code (not only the added ones), the first segment of every route that
 is not a localized public one (computed from the router; a first segment that is a parameter, as in the content
 route, is skipped), and `hata.content.reserved_slugs` (what the web server
-answers itself: `storage`, `build`, `robots.txt`, …). Nothing calls it on a public request.
+answers itself: `storage`, `build`, `themes`, `robots.txt`, …). Nothing calls it on a public request.
 
 ## Performance
 

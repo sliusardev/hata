@@ -6,6 +6,7 @@ use Hata\Http\Controllers\MediaController;
 use Hata\Http\Controllers\RobotsController;
 use Hata\Http\Controllers\SitemapController;
 use Hata\Http\Controllers\StaticMediaFallbackController;
+use Hata\Http\Controllers\ThemeAssetController;
 use Hata\Http\Middleware\LookUpContent;
 use Hata\Support\Content\ContentRouter;
 use Illuminate\Http\Request;
@@ -62,6 +63,16 @@ Route::get('storage/media/{path}', StaticMediaFallbackController::class)
     ->where('path', '.+')
     ->withoutMiddleware('web')
     ->name('media.static');
+
+/*
+| A file of a theme's `assets/`, for when the `public/themes/<key>` link is missing and the web server does not answer
+| the address itself. Without the "web" middleware, like the media files: no session, cookies or query. The controller
+| decides the key and the path (only regular files inside `assets/`, no dot files, no PHP).
+*/
+Route::get('themes/{key}/{path}', ThemeAssetController::class)
+    ->where('path', '.+')
+    ->withoutMiddleware('web')
+    ->name('theme.asset');
 
 require __DIR__.'/admin.php';
 require __DIR__.'/settings.php';

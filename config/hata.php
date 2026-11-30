@@ -214,7 +214,7 @@ return [
         */
 
         'reserved_slugs' => [
-            'storage', 'build', 'vendor', 'index.php', 'favicon.ico', 'favicon.svg', 'apple-touch-icon.png',
+            'storage', 'build', 'vendor', 'themes', 'index.php', 'favicon.ico', 'favicon.svg', 'apple-touch-icon.png',
             'robots.txt', 'sitemap.xml', '.well-known',
         ],
 

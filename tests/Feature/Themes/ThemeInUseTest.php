@@ -130,8 +130,8 @@ it('answers the helpers with a theme', function () {
     expect(theme())->toBeInstanceOf(ActiveTheme::class)
         ->and(theme()->key())->toBe('with-code')
         ->and(theme('phone', 'x'))->toBe('x')
-        ->and(theme_asset('css/site.css'))->toBe('/themes/with-code/css/site.css')
-        ->and(theme_asset('/css/site.css'))->toBe('/themes/with-code/css/site.css');
+        ->and(theme_asset('css/site.css'))->toBe(url('/themes/with-code/css/site.css'))
+        ->and(theme_asset('/css/site.css'))->toBe(url('/themes/with-code/css/site.css'));
 });
 
 it('runs no query to put the theme in use', function () {

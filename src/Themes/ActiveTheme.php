@@ -28,10 +28,25 @@ final readonly class ActiveTheme
     }
 
     /**
-     * The address of a file in the theme's `assets/`.
+     * The address of a file in the theme's `assets/`: `/themes/<key>/<path>?v=<the file's mtime>`, answered by the
+     * web server through the `public/themes/<key>` link or by the `theme.asset` route. A missing file gets no `?v=`
+     * (and no error). One `filemtime` per call, no query.
      */
     public function asset(string $path): string
     {
-        return '/themes/'.$this->manifest->key.'/'.ltrim($path, '/');
+        $path = ltrim($path, '/');
+
+        if ($path === '') {
+            return url('themes/'.$this->manifest->key);
+        }
+
+        $file = $this->manifest->path.DIRECTORY_SEPARATOR.'assets'.DIRECTORY_SEPARATOR.$path;
+        $mtime = ! str_contains($path, "\0") && is_file($file) ? filemtime($file) : false;
+
+        return route('theme.asset', [
+            'key' => $this->manifest->key,
+            'path' => $path,
+            ...($mtime === false ? [] : ['v' => $mtime]),
+        ]);
     }
 }

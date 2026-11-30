@@ -8,6 +8,7 @@ use Hata\Console\Commands\AdminRegistriesCommand;
 use Hata\Console\Commands\CheckContentAddresses;
 use Hata\Console\Commands\CreateAdmin;
 use Hata\Console\Commands\InstallCommand;
+use Hata\Console\Commands\LinkThemes;
 use Hata\Console\Commands\MakeContentType;
 use Hata\Console\Commands\MakeDashboardWidget;
 use Hata\Console\Commands\MoveMediaDisk;
@@ -261,6 +262,7 @@ class HataServiceProvider extends ServiceProvider
             ReindexContentSearch::class,
             CreateAdmin::class,
             InstallCommand::class,
+            LinkThemes::class,
             MakeContentType::class,
             MakeDashboardWidget::class,
             MoveMediaDisk::class,

@@ -125,7 +125,7 @@ registered once per view factory when a theme is first put in use):
 
 - `key()`, `manifest()`;
 - `setting($name, $default = null)`: the default until theme settings are stored (Task 7);
-- `asset($path)`: `/themes/<key>/<path>` (the route arrives with Task 5).
+- `asset($path)`: the file's address, `/themes/<key>/<path>?v=<mtime>` (see Assets).
 
 Global helpers (`src/Themes/helpers.php`, autoloaded through `composer.json` → `autoload.files`, each guarded by
 `function_exists`): `theme()` returns the `ActiveTheme` or null; `theme('phone', 'x')` the setting of the theme in
@@ -211,3 +211,48 @@ particular theme (theme independence):
   always of the same type: `CreateEntry` refuses a source of another type) may be sent back unchanged whatever the
   theme. Without a theme only the stored value or "Default" passes.
 - **Translations.** `Entry::copyFor()` carries the value; linking, unlinking and a language change leave it alone.
+
+## Assets
+
+Files in a theme's `assets/` are public; nothing else of a theme ever is. `ActiveTheme::asset('css/site.css')` and
+`theme_asset('css/site.css')` return `route('theme.asset')`: `/themes/<key>/css/site.css?v=<the file's mtime>` (one
+`filemtime` per call, no query); a missing file gets the address without `?v=` and no error. The address is answered
+two ways, so it never changes when a link appears or goes:
+
+- **The link.** `public/themes/<key>` → `<theme>/assets`, made by `php artisan themes:link`: then the web server serves
+  the file and PHP is not called.
+- **The route** `theme.asset`, `GET themes/{key}/{path}` (`ThemeAssetController`), declared before the content
+  fallback and without the `web` middleware group, like `media.static` (decision 51): no session, no cookie, no query,
+  and no theme is decided or booted (it never calls `Themes::inUse()`); the repository reads the one manifest. It serves
+  any theme with a valid manifest, an inactive one too (its screenshot shows on the themes page); a key that is not a
+  key (`Not-A-Key`), an unknown or deleted theme and a broken one are 404.
+
+The route serves only a regular file whose `realpath` is inside `realpath(<theme>/assets)`, where no segment of the
+asked path or of the resolved path inside `assets/` is empty or starts with a dot (`.hidden`, `..`; also after
+`%2e%2e` is decoded), no null byte, and whose extension (asked and resolved, any case) is not `php`, `phtml` or `phar`;
+a symlink inside `assets/` that leaves it, or that points at a dot file or a PHP file in it, is 404. Nothing is read
+before these checks pass. The response:
+
+- `Content-Type` by extension from a fixed map (css, js, mjs, json, map, svg, png, jpg, jpeg, gif, webp, avif, ico,
+  woff, woff2, ttf, otf, eot, mp4, webm, txt), `application/octet-stream` otherwise; `X-Content-Type-Options: nosniff`;
+- `Cache-Control: public, max-age=604800` when `v` equals the file's mtime, else `no-cache`;
+- `Last-Modified` (the mtime), and 304 to a matching `If-Modified-Since`; byte ranges as Symfony's
+  `BinaryFileResponse` answers them.
+
+A theme's SVG is served as an image with no sandbox header, unlike an uploaded SVG in the media library: a theme's
+files are the site developer's code, not uploads.
+
+### `themes:link`
+
+`php artisan themes:link` links `public/themes/<key>` → `<theme>/assets` (an absolute link, `File::link`, a junction on
+Windows) for every theme that is not broken and has an `assets/` folder, one line per theme: `linked`, `the link
+already exists`, `linked again` (a link of that name that pointed elsewhere), or a warning when `public/themes/<key>`
+is a real folder or file (left as it is). First it removes each link named by a theme key whose target is missing or
+whose theme is gone (`removed the link, the theme is gone`), so a deleted theme leaves nothing that answers (theme
+independence). `--remove` removes every theme link it finds. Only symlinks named by a theme key are ever removed,
+never a real folder or file in `public/themes`, never what a link points to. Where links are not allowed (some
+hostings), each theme gets an error line instead of a stack trace and the exit code is 1; the route keeps serving the
+files. The public folder is Laravel's `public_path()` (tests set it with `usePublicPath()`).
+
+`themes` is reserved as the first segment of a page's address: it is the route's first segment (so `ReservedSlugs`
+finds it) and is listed in `hata.content.reserved_slugs`, since the web server answers `public/themes` itself.
