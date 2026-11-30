@@ -3,7 +3,7 @@
     off. Receives $entry, $preview, $languageOff and $editUrl.
 --}}
 @if ($preview)
-    <x-hata::site.strip test="preview-strip">
+    <x-hata::site.strip test="preview-strip" modifier="draft">
         <p>
             <span class="font-semibold">
                 @if ($languageOff && $entry->isPublic())

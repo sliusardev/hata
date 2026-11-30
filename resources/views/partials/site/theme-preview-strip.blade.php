@@ -9,8 +9,8 @@
 @if ($previewedTheme !== null)
     @php($previewedName = Hata\Themes\ThemePreview::name($previewedTheme))
     @php($previewFailed = app(Hata\Themes\Themes::class)->previewing() === null)
-    <div data-test="theme-preview-strip" role="region" aria-label="{{ __('hata::themes.preview.strip_label') }}" style="position: relative; z-index: 2147483000; background: #18181b; color: #fafafa; font: 14px/1.4 ui-sans-serif, system-ui, sans-serif; border-bottom: 1px solid #3f3f46;">
-        <div style="max-width: 72rem; margin: 0 auto; padding: 10px 16px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px;">
+    <div class="hata-strip hata-strip--theme-preview" data-test="theme-preview-strip" role="region" aria-label="{{ __('hata::themes.preview.strip_label') }}" style="position: relative; z-index: 2147483000; background: #18181b; color: #fafafa; font: 14px/1.4 ui-sans-serif, system-ui, sans-serif; border-bottom: 1px solid #3f3f46;">
+        <div class="hata-strip__inner" style="max-width: 72rem; margin: 0 auto; padding: 10px 16px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px;">
             @if ($previewFailed)
                 <p style="margin: 0;" data-test="theme-preview-failed">{{ __('hata::themes.preview.strip_failed', ['name' => $previewedName]) }} <span style="color: #a1a1aa;">· {{ __('hata::themes.preview.strip_failed_note') }}</span></p>
             @else

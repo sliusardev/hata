@@ -41,7 +41,8 @@
                         @elseif ($field instanceof Hata\Support\Content\Fields\Select)
                             {{ __($field->options[(string) $value] ?? (string) $value) }}
                         @elseif ($field instanceof Hata\Support\Content\Fields\Date)
-                            <time datetime="{{ $value }}">{{ Illuminate\Support\Carbon::parse($value)->isoFormat('LL') }}</time>
+                            {{-- A malformed stored date is printed as it is, never an error. --}}
+                            <time datetime="{{ $value }}">{{ rescue(fn () => Illuminate\Support\Carbon::parse((string) $value)->isoFormat('LL'), (string) $value, false) }}</time>
                         @elseif ($field instanceof Hata\Support\Content\Fields\Color && preg_match('/^#[0-9a-fA-F]{6}$/', (string) $value))
                             <span class="swatch" style="background: {{ $value }}"></span> {{ $value }}
                         @elseif ($field instanceof Hata\Support\Content\Fields\RichText)

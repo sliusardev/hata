@@ -10,8 +10,10 @@ use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
+use RuntimeException;
 use Symfony\Component\Console\Formatter\OutputFormatter;
 use Symfony\Component\Finder\SplFileInfo;
+use Throwable;
 
 /**
  * Writes a working starter theme into the site's themes folder (`config('hata.themes.path')`) from `stubs/theme`: a
@@ -31,7 +33,7 @@ class MakeTheme extends Command
      */
     private const string LANG_STUB = 'lang/theme.php';
 
-    public function handle(ThemeRepository $themes, ContentLocales $locales): int
+    public function handle(ThemeRepository $themes): int
     {
         $key = (string) $this->argument('key');
 
@@ -56,10 +58,43 @@ class MakeTheme extends Command
             '__THEME_NAMESPACE__' => 'Themes\\'.Str::studly($key),
         ];
 
-        $stubs = Hata::path('stubs/theme');
-        $codes = array_values(array_unique([...$locales->codes(), (string) config('app.fallback_locale', 'en')]));
+        // Written into a dot-led sibling (never listed: not a key) and renamed at the end, so a failed run leaves
+        // no half-written theme that would block a retry.
+        $temporary = dirname($folder).DIRECTORY_SEPARATOR.".{$key}-tmp-".Str::lower(Str::random(8));
 
-        foreach (File::allFiles($stubs) as $stub) {
+        try {
+            $this->writeStarter($temporary, $replace);
+
+            if (file_exists($folder) || ! @rename($temporary, $folder)) {
+                throw new RuntimeException("could not move the theme into {$this->relative($folder)}.");
+            }
+        } catch (Throwable $e) {
+            File::deleteDirectory($temporary);
+            $this->components->error("The theme could not be written: {$e->getMessage()} Nothing was left behind.");
+
+            return self::FAILURE;
+        }
+
+        $this->components->info("Theme [{$key}] created in {$this->relative($folder)}.");
+        $this->line('  Next steps:');
+        $this->line('  - Open Admin > Themes, preview "'.OutputFormatter::escape($name).'" or activate it.');
+        $this->line('  - Its settings (colour scheme, accent colour, footer text) are under Settings on its card.');
+        $this->line('  - Optional: php artisan themes:link, so the web server serves its assets/ folder itself.');
+
+        return self::SUCCESS;
+    }
+
+    /**
+     * Every stub into `$folder`, the theme's strings once per content language and the fallback locale (the admin
+     * reads the settings' labels in the interface language, then the fallback). Throws when a write fails.
+     *
+     * @param  array<string, string>  $replace
+     */
+    private function writeStarter(string $folder, array $replace): void
+    {
+        $codes = array_values(array_unique([...app(ContentLocales::class)->codes(), (string) config('app.fallback_locale', 'en')]));
+
+        foreach (File::allFiles(Hata::path('stubs/theme')) as $stub) {
             $relative = Str::beforeLast(str_replace('\\', '/', $stub->getRelativePathname()), '.stub');
             $contents = $this->contents($stub, $replace);
 
@@ -73,14 +108,6 @@ class MakeTheme extends Command
 
             $this->write("{$folder}/{$relative}", $contents);
         }
-
-        $this->components->info("Theme [{$key}] created in {$this->relative($folder)}.");
-        $this->line('  Next steps:');
-        $this->line('  - Open Admin > Themes, preview "'.OutputFormatter::escape($name).'" or activate it.');
-        $this->line('  - Its settings (colour scheme, accent colour, footer text) are under Settings on its card.');
-        $this->line('  - Optional: php artisan themes:link, so the web server serves its assets/ folder itself.');
-
-        return self::SUCCESS;
     }
 
     /**
@@ -98,8 +125,15 @@ class MakeTheme extends Command
 
     private function write(string $path, string $contents): void
     {
-        File::ensureDirectoryExists(dirname($path));
-        File::put($path, $contents);
+        $directory = dirname($path);
+
+        if (! is_dir($directory) && ! @mkdir($directory, 0755, true) && ! is_dir($directory)) {
+            throw new RuntimeException("could not create {$this->relative($directory)}.");
+        }
+
+        if (@file_put_contents($path, $contents) === false) {
+            throw new RuntimeException("could not write {$this->relative($path)}.");
+        }
     }
 
     private function relative(string $path): string

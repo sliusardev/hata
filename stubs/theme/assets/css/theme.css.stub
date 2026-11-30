@@ -275,18 +275,19 @@ h3 {
     font-weight: 600;
 }
 
-/* Hata's strips for editors (a draft's preview, the home page's hint). */
+/* Hata's strips for editors (hata::partials.site.preview-strip over a draft, home-hint over the home page), by their
+   stable classes. The theme preview's strip (hata-strip--theme-preview) is styled by Hata itself. */
 
-[data-test="preview-strip"],
-[data-test="home-hint"] {
+.hata-strip--draft,
+.hata-strip--home-hint {
     border-bottom: 1px solid #f2d58a;
     background: #fdf6e3;
     color: #6b4e07;
     font-size: 0.9rem;
 }
 
-[data-test="preview-strip"] > div,
-[data-test="home-hint"] > div {
+.hata-strip--draft .hata-strip__inner,
+.hata-strip--home-hint .hata-strip__inner {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -297,13 +298,13 @@ h3 {
     padding: 0.6rem 1rem;
 }
 
-[data-test="preview-strip"] p,
-[data-test="home-hint"] p {
+.hata-strip--draft p,
+.hata-strip--home-hint p {
     margin: 0;
 }
 
-[data-test="preview-strip"] a,
-[data-test="home-hint"] a {
+.hata-strip--draft a,
+.hata-strip--home-hint a {
     color: inherit;
     font-weight: 600;
 }

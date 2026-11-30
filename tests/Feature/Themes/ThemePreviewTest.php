@@ -29,7 +29,7 @@ function previewBrowseAs(User $user): void
 
 function isPreviewPage(TestResponse $response): bool
 {
-    return str_contains((string) $response->getContent(), 'data-test="theme-preview-strip"')
+    return str_contains((string) $response->getContent(), 'class="hata-strip hata-strip--theme-preview" data-test="theme-preview-strip"')
         && str_contains((string) $response->getContent(), 'name="robots" content="noindex')
         && str_contains((string) $response->headers->get('Cache-Control'), 'no-store');
 }

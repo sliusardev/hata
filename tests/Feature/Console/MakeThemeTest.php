@@ -14,6 +14,7 @@ use Hata\Themes\ThemeSettings;
 use Hata\Themes\ThemeViews;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
+use Livewire\Livewire;
 use Tests\Fixtures\ProductsType;
 
 beforeEach(function () {
@@ -136,6 +137,9 @@ describe('with the generated theme active', function () {
 
         $this->artisan('make:theme', ['key' => 'starter'])->assertSuccessful();
         app(SiteSettings::class)->put(['theme' => 'starter']);
+
+        // Livewire remembers between tests that a component was rendered and would inject its assets
+        Livewire::flushState();
     });
 
     it('draws every kind of page with its own markup and stylesheet', function () {
@@ -156,7 +160,9 @@ describe('with the generated theme active', function () {
             $this->get($uri)->assertOk()
                 ->assertSee('class="site-header"', escape: false)
                 ->assertSee('/themes/starter/css/theme.css?v=', escape: false)
-                ->assertSee($text, escape: false);
+                ->assertSee($text, escape: false)
+                ->assertDontSee('wire:', escape: false)
+                ->assertDontSee('livewire', escape: false);
         }
 
         $this->get('/no-such-page')->assertNotFound()
@@ -174,6 +180,10 @@ describe('with the generated theme active', function () {
             ->assertSee('<dt>Subtitle</dt>', escape: false)
             ->assertSee('Handmade in Lviv')
             ->assertSee('Large');
+
+        // a malformed stored date is printed as it is, never an error
+        starterRecord('products', 'Cup', ['fields' => ['released' => 'someday']]);
+        $this->get('/products/cup')->assertOk()->assertSee('someday');
 
         $home = starterRecord('pages', 'Welcome home', ['body' => '<p>Glad you came.</p>']);
         config(['hata.content.home_page' => $home->id]);
@@ -219,4 +229,39 @@ test('it refuses an existing folder and a key that is not a key, writing nothing
 
     expect(File::directories($this->themesRoot))->toBe([$this->themesRoot.'/my-site'])
         ->and(File::files($this->themesRoot))->toBe([]);
+});
+
+test('a failed write leaves nothing behind, so a retry works', function () {
+    chmod($this->themesRoot, 0555);
+
+    try {
+        $this->artisan('make:theme', ['key' => 'my-site'])
+            ->expectsOutputToContain('could not')
+            ->assertFailed();
+
+        expect(scandir($this->themesRoot))->toBe(['.', '..']);
+    } finally {
+        chmod($this->themesRoot, 0755);
+    }
+
+    $this->artisan('make:theme', ['key' => 'my-site'])->assertSuccessful();
+    expect(app(ThemeRepository::class)->find('my-site')?->broken)->toBeNull()
+        ->and(scandir($this->themesRoot))->toBe(['.', '..', 'my-site']);
+});
+
+test('a language code with a region gets a lang folder the translator loads', function () {
+    app(SiteSettings::class)->put([
+        'content_locales' => [['code' => 'en', 'active' => true], ['code' => 'pt-br', 'active' => true]],
+        'content_default_locale' => 'en',
+    ]);
+
+    $this->artisan('make:theme', ['key' => 'starter'])->assertSuccessful();
+    $file = $this->themesRoot.'/starter/lang/pt-br/theme.php';
+    expect($file)->toBeFile();
+    file_put_contents($file, str_replace("'Skip to content'", "'Pular para o conteudo'", (string) file_get_contents($file)));
+
+    app(SiteSettings::class)->put(['theme' => 'starter']);
+
+    $this->get('/pt-br')->assertOk()->assertSee('Pular para o conteudo');
+    $this->get('/')->assertOk()->assertSee('Skip to content');
 });

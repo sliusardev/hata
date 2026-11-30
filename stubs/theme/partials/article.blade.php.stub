@@ -42,9 +42,10 @@
     @foreach ($galleries as $name => $images)
         <ul class="gallery" data-test="gallery-{{ $name }}">
             @foreach ($images as $image)
+                @php($alt = $image->altFor(app()->getLocale()))
                 <li>
-                    <a href="{{ $image->url() }}">
-                        <img src="{{ $image->thumbUrl() ?? $image->url() }}" alt="{{ $image->altFor(app()->getLocale()) }}" loading="lazy" decoding="async">
+                    <a href="{{ $image->url() }}" aria-label="{{ $alt !== '' ? $alt : $entry->title }}">
+                        <img src="{{ $image->thumbUrl() ?? $image->url() }}" alt="{{ $alt }}" loading="lazy" decoding="async">
                     </a>
                 </li>
             @endforeach

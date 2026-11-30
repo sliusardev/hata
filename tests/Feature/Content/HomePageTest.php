@@ -100,6 +100,7 @@ describe('the Hata introduction, while no page is chosen', function () {
     it('shows a user who may edit the settings the hint to choose a home page', function () {
         $this->actingAs(homeSettingsEditor())->get('/')->assertOk()
             ->assertSee('data-test="home-hint"', escape: false)
+            ->assertSee('class="hata-strip hata-strip--home-hint ', escape: false)
             ->assertSeeText(__('hata::content.public.home.choose', [], 'uk'))
             ->assertSee(route('admin.settings.edit', ['tab' => 'site']), escape: false);
     });

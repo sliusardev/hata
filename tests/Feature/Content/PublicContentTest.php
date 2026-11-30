@@ -219,6 +219,7 @@ describe('preview', function () {
         $response = $this->get('/draft')->assertOk()
             ->assertSeeText('Чернетка')
             ->assertSee('data-test="preview-strip"', escape: false)
+            ->assertSee('class="hata-strip hata-strip--draft ', escape: false)
             ->assertSeeText(__('hata::content.public.draft', locale: 'uk'))
             ->assertSee('<meta name="robots" content="noindex">', escape: false)
             ->assertSee('href="'.route('admin.content.edit', ['type' => 'pages', 'entry' => $draft->id]).'"', escape: false);

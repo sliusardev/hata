@@ -315,6 +315,13 @@ Every `theme::` view also receives `$theme` (see above). The head is printed wit
 Hata's partials (`hata::partials.site.language-switcher`, `hata::partials.site.preview-strip`, `hata::partials.site.theme-preview-strip`,
 `hata::partials.site.record-cards`).
 
+**Stable classes of Hata's strips** (part of the contract; a theme styles them by these, never by the Tailwind classes
+or the `data-test` hooks, which are for tests): every strip has `hata-strip` on its outer element and
+`hata-strip__inner` on the row inside it, plus a modifier: `hata-strip--draft` (`preview-strip`: a draft, a scheduled
+record, or a page of a language that is off), `hata-strip--home-hint` (`home-hint`), `hata-strip--theme-preview`
+(`theme-preview-strip`, styled inline by Hata, so a theme need not style it). The amber strips come from the component
+`<x-hata::site.strip test="…" modifier="…">`.
+
 ## A template for one record
 
 `entries.template` (nullable, 64 characters; migration `2026_11_26_000001_add_template_to_entries_table`) holds a key
@@ -493,12 +500,17 @@ into `config('hata.themes.path')/<key>` from `stubs/theme/**` (each stub's name 
 - **Refuses**, writing nothing: a key that is not a key (`ThemeRepository::isKey()`: `Bad_Key`, `Nyam`, `..`,
   `a/b`, `a--b`) or that does not start with a letter (`2024`, `1st-theme`: the starter has `src/Theme.php`, and a
   namespace cannot start with a digit), and a folder (or file, or link) that already exists.
+- **Writes atomically**: everything goes into a dot-led sibling folder (`themes/.<key>-tmp-<random>`, never listed,
+  since it is not a key), renamed to `themes/<key>` at the end; on any failure (a write, the rename, a folder that
+  appeared meanwhile) the temporary folder is deleted and the command fails with the reason, so a failed run leaves
+  nothing that blocks a retry. Every write checks its result.
 - **Writes** the manifest (`name` from `--name`, else the key in title case, written with `var_export`; `class`
   `Themes\<StudlyKey>\Theme`; the template `wide` for every type; the settings below), `src/Theme.php` (namespace
   `Themes\<StudlyKey>`, an empty `boot()` with a commented composer example), `layouts/main`, `home`, `entry`,
   `list`, `term`, `errors/404`, `templates/wide`, `partials/{header,footer,article,fields,record-card,pagination}`,
   `assets/css/theme.css`, and `lang/<code>/theme.php` (English) for every content language of the site plus
-  `app.fallback_locale` (the admin reads the settings' labels in the interface language, then the fallback). Only the
+  `app.fallback_locale`, the folder named exactly by the code (`pt-br`), which is the locale the translator is given
+  (the admin reads the settings' labels in the interface language, then the fallback). Only the
   PHP stubs carry placeholders (`__THEME_NAME__`, `__THEME_NAMESPACE__`); Blade and CSS are copied as they are.
 - **Prints** the next steps: open Admin > Themes, preview or activate it, its settings, and `themes:link` (optional).
 
@@ -512,12 +524,12 @@ The starter (plain Blade and CSS, no build step, no Livewire, Flux or admin Java
 - **Layout**: `@hataHead`, Hata's favicons, `theme_asset('css/theme.css')`, then in `<body>` first
   `hata::partials.site.theme-preview-strip`, the `strip` section (Hata's `preview-strip` on records and terms,
   `home-hint` on the home without a page), a skip link, the header (the site logo for the scheme, else the site's
-  name; `hata::partials.site.language-switcher`, styled by the theme's CSS), `main` (the reading column, or the wide
+  name; `hata::partials.site.language-switcher`, styled by the theme's CSS; Hata's strips by their stable classes), `main` (the reading column, or the wide
   one with `@section('width', 'wide')`) and the footer (`footer_text` in the page's language, else a copyright line).
 - **Pages**: `entry`, `templates/wide` and `home` with a chosen page include `partials/article` (title, date for a flat
   type, excerpt, image, body, `partials/fields`, galleries, terms); `partials/fields` lists the type's fields
   (`$type->fields()` with `$entry->fieldValue()`, skipping `MediaFile` and `Gallery` and empty values) as a
-  definition list, by kind (Toggle yes/no, Select its option label, Date `LL`, Color a swatch, RichText through
+  definition list, by kind (Toggle yes/no, Select its option label, Date `LL` (a malformed stored date as it is), Color a swatch, RichText through
   `BodyRenderer`, Textarea with line breaks), a field without a translated label shown by its name in words; `list`
   and `term` show `partials/record-card` cards and `partials/pagination` (newer / older); `errors/404` sets the
   head's title. `ThemeViews::coverage()` of the starter is all true.
