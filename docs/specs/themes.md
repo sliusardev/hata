@@ -154,10 +154,15 @@ A per-record template (`theme::templates.<key>`) heads the record, term and home
 rendering (a broken include, a composer's exception, a translation file's error) never takes the page down: the page
 is answered with the built-in view of that page from the same variables, and `Themes::renderFailed()` writes
 `Theme "<key>" could not render <view>: <reason>` once a day per theme, view and reason (the same `Cache::add` guard as
-a failed theme). The theme stays in use for its other views.
+a failed theme). The head (`PageMeta`) is put back as it was before the theme view ran (`PageMeta::restore()` of a
+copy taken first), so a theme view that changed the title or `noindex` and then threw leaks nothing into the fallback.
+The theme stays in use for its other views. Deliberate HTTP control flow is not a failure: when the exception's chain
+(Blade wraps it in a `ViewException`) holds a Symfony `HttpExceptionInterface` (`abort(404)`) or an
+`HttpResponseException` (a redirect), that exception is thrown on as it was, with no fallback and no warning.
 
 `coverage($manifest)` tells which kinds of page a theme has its own view for (`entry`, `list`, `term`, `home`, and
-`error` for any `errors/<status>` view), for the themes page; the rest fall back to the built-in views, which keep the
+`error` for any `errors/<status>.blade.php` or `.php` view, found by listing the folder, never by a glob of the
+theme's path), for the themes page; the rest fall back to the built-in views, which keep the
 built-in look (Hata's layout and stylesheet). It reads only that theme's folder with a finder of its own: it never
 puts the theme in use or loads its code.
 

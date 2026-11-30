@@ -142,6 +142,16 @@ class PageMeta
     }
 
     /**
+     * Put back what a copy taken earlier (`clone`) held, e.g. after a theme view changed the head and then failed.
+     */
+    public function restore(self $snapshot): void
+    {
+        foreach (get_object_vars($snapshot) as $property => $value) {
+            $this->{$property} = $value;
+        }
+    }
+
+    /**
      * Plain text of at most 160 characters: tags stripped, entities decoded, whitespace collapsed, cut on a word
      * boundary with an ellipsis. Null when nothing is left.
      */

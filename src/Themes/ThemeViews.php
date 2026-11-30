@@ -4,9 +4,12 @@ namespace Hata\Themes;
 
 use Hata\Models\Entry;
 use Hata\Support\Content\ContentType;
+use Hata\Support\Seo\PageMeta;
+use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\Response;
 use Illuminate\View\FileViewFinder;
 use InvalidArgumentException;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Throwable;
 
 /**
@@ -90,21 +93,16 @@ final class ThemeViews
             $coverage[$kind] = $this->found($finder, $view);
         }
 
-        $coverage['error'] = false;
-
-        foreach ($finder->getExtensions() as $extension) {
-            if (glob($theme->path.DIRECTORY_SEPARATOR.'errors'.DIRECTORY_SEPARATOR.'[1-5][0-9][0-9].'.$extension) ?: []) {
-                $coverage['error'] = true;
-                break;
-            }
-        }
+        $coverage['error'] = $this->hasErrorViews($theme->path.DIRECTORY_SEPARATOR.'errors');
 
         return $coverage;
     }
 
     /**
      * The page drawn with `$view`, the view a chain chose; a theme view that throws while rendering is logged once
-     * and the page is drawn with `$fallback`, the built-in view, from the same variables.
+     * and the page is drawn with `$fallback`, the built-in view, from the same variables and with the head as it was
+     * before the theme view ran. Deliberate HTTP control flow from a theme view (`abort()`, an
+     * `HttpResponseException`) is not a failure: it is thrown on as it was.
      *
      * @param  array<string, mixed>  $data
      */
@@ -114,14 +112,39 @@ final class ThemeViews
             return response()->view($view, $data);
         }
 
+        // resolved here, not held: PageMeta is scoped to the request
+        $meta = app(PageMeta::class);
+        $snapshot = clone $meta;
+
         try {
             // Response::setContent() renders the view at once, so a failure surfaces here
             return response()->view($view, $data);
         } catch (Throwable $e) {
+            $deliberate = self::httpControlFlow($e);
+
+            if ($deliberate !== null) {
+                throw $deliberate;
+            }
+
             $this->themes->renderFailed($view, $e);
+            $meta->restore($snapshot);
 
             return response()->view($fallback, $data);
         }
+    }
+
+    /**
+     * The HTTP exception in an exception's chain (Blade wraps what a view throws in a `ViewException`), or null.
+     */
+    private static function httpControlFlow(Throwable $e): ?Throwable
+    {
+        for ($current = $e; $current !== null; $current = $current->getPrevious()) {
+            if ($current instanceof HttpExceptionInterface || $current instanceof HttpResponseException) {
+                return $current;
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -149,6 +172,25 @@ final class ThemeViews
         }
 
         return $this->chosen[$chain] = $view;
+    }
+
+    /**
+     * Whether a theme's `errors/` folder holds a view for a status: `<3 digits>.blade.php` or `.php`. Listed, not
+     * globbed, so the theme's path is never read as a pattern.
+     */
+    private function hasErrorViews(string $folder): bool
+    {
+        if (! is_dir($folder)) {
+            return false;
+        }
+
+        foreach (scandir($folder) ?: [] as $file) {
+            if (preg_match('/^[1-5][0-9]{2}(\.blade)?\.php$/D', $file) === 1 && is_file($folder.DIRECTORY_SEPARATOR.$file)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private function found(FileViewFinder $finder, string $view): bool

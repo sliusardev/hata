@@ -2,6 +2,7 @@
 
 use Hata\Models\Entry;
 use Hata\Support\Content\ContentTypes;
+use Hata\Support\Content\EntryPage;
 use Hata\Support\Content\Types\CategoriesType;
 use Hata\Support\Content\Types\PostsType;
 use Hata\Support\Content\Types\TagsType;
@@ -147,4 +148,89 @@ it('tells which kinds of page a theme has its own view for, without putting it i
         ->and($views->coverage($repository->find('full')))
         ->toBe(['entry' => true, 'list' => true, 'term' => true, 'home' => true, 'error' => false])
         ->and(array_key_exists('theme', View::getFinder()->getHints()))->toBeFalse();
+});
+
+/**
+ * A theme in a temporary themes folder with the given views (name => Blade source).
+ *
+ * @param  array<string, string>  $views
+ */
+function themeWithViews(string $key, array $views): void
+{
+    useThemesFolder([$key => "<?php\n\nreturn ['name' => 'Temporary'];\n"]);
+
+    foreach ($views as $name => $source) {
+        $file = config('hata.themes.path')."/{$key}/".str_replace('.', '/', $name).'.blade.php';
+        File::ensureDirectoryExists(dirname($file));
+        File::put($file, $source);
+    }
+
+    themeForViews($key);
+}
+
+describe('deliberate HTTP responses from a theme view', function () {
+    it('answers an abort with its status, without falling back or logging', function () {
+        themeWithViews('aborts', ['entry' => "<p>THEME aborts</p>\n@php abort(404) @endphp\n"]);
+        publicRecord('pages', 'About us');
+        Log::spy();
+
+        $this->get('/about-us')->assertNotFound()->assertDontSee('<h1 class="text-3xl', escape: false);
+
+        Log::shouldNotHaveReceived('warning');
+    });
+
+    it('answers the response of an HttpResponseException', function () {
+        themeWithViews('redirects', ['entry' => "@php throw new \\Illuminate\\Http\\Exceptions\\HttpResponseException(redirect('/elsewhere')) @endphp\n"]);
+        publicRecord('pages', 'About us');
+
+        $this->get('/about-us')->assertRedirect('/elsewhere');
+    });
+});
+
+it('puts the head back as it was before a theme view that changed it and then threw', function () {
+    themeWithViews('meta-fails', ['entry' => "@php app(\\Hata\\Support\\Seo\\PageMeta::class)->setTitle('Theme title')->setNoindex(true) @endphp\n@include('theme::partials.missing')\n"]);
+    publicRecord('pages', 'About us');
+
+    $this->get('/about-us')->assertOk()
+        ->assertSee('<h1 class="text-3xl', escape: false)
+        ->assertDontSee('Theme title')
+        ->assertDontSee('noindex');
+});
+
+it('counts only status views in errors/ as error coverage, whatever the themes path holds', function () {
+    $path = sys_get_temp_dir().'/hata-[themes]*-'.bin2hex(random_bytes(4));
+    File::ensureDirectoryExists("{$path}/with-errors/errors");
+    File::ensureDirectoryExists("{$path}/notes-only/errors");
+    File::put("{$path}/with-errors/theme.php", "<?php\n\nreturn ['name' => 'With errors'];\n");
+    File::put("{$path}/with-errors/errors/404.blade.php", 'Not found');
+    File::put("{$path}/notes-only/theme.php", "<?php\n\nreturn ['name' => 'Notes only'];\n");
+    File::put("{$path}/notes-only/errors/404.txt", 'Not a view');
+    config(['hata.themes.path' => $path]);
+    $this->beforeApplicationDestroyed(fn () => File::deleteDirectory($path));
+
+    $repository = app(ThemeRepository::class);
+
+    expect(app(ThemeViews::class)->coverage($repository->find('with-errors'))['error'])->toBeTrue()
+        ->and(app(ThemeViews::class)->coverage($repository->find('notes-only'))['error'])->toBeFalse();
+});
+
+it('keeps a site override of the built-in view without a theme', function () {
+    $path = sys_get_temp_dir().'/hata-views-'.bin2hex(random_bytes(4));
+    File::ensureDirectoryExists("{$path}/vendor/hata/site");
+    File::put("{$path}/vendor/hata/site/entry.blade.php", '<p>SITE override: {{ $entry->title }}</p>');
+    $this->beforeApplicationDestroyed(fn () => File::deleteDirectory($path));
+    // where loadViewsFrom() puts resources/views/vendor/hata: ahead of the package's own views
+    View::prependNamespace('hata', "{$path}/vendor/hata");
+    publicRecord('pages', 'About us');
+
+    $this->get('/about-us')->assertOk()->assertSee('SITE override: About us');
+});
+
+it('draws a theme home through a term chain when the record is a term', function () {
+    themeWithViews('terms-only', ['term' => '<p>THEME terms-only: term {{ $entry->title }}</p>']);
+    $acme = publicRecord('brands', 'Acme');
+
+    expect(app(ThemeViews::class)->home($acme, 'hata::site.home'))->toBe('theme::term')
+        ->and(app(EntryPage::class)->response($acme, null, preview: false, languageOff: false, home: true)->getContent())
+        ->toContain('THEME terms-only: term Acme');
 });
