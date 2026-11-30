@@ -24,6 +24,11 @@ return [
         'home' => 'Back to the home page',
     ],
 
+    'tabs' => [
+        'look' => 'Look',
+        'footer' => 'Footer',
+    ],
+
     'settings' => [
         'scheme' => 'Colour scheme',
         'scheme_light' => 'Light',

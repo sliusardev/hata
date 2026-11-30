@@ -29,13 +29,27 @@ return [
     ],
 
     // Settings an administrator edits in Admin > Themes > Settings, read in a view with $theme->setting('name')
-    // or theme('name'). More field kinds: Text, Number, Toggle, Date, RichText, MediaFile, Gallery, e.g.
+    // or theme('name'). Each tab is saved on its own; a plain list of fields instead of tabs gives one form.
+    // A tab's 'icon' is optional, a Flux icon name. More field kinds: Text, Number, Toggle, Date, RichText,
+    // MediaFile, Gallery, e.g.
     // \Hata\Support\Content\Fields\MediaFile::make('hero_image')->label('theme::theme.settings.hero_image'),
     'settings' => [
-        Select::make('scheme')
-            ->label('theme::theme.settings.scheme')
-            ->options(['light' => 'theme::theme.settings.scheme_light', 'dark' => 'theme::theme.settings.scheme_dark']),
-        Color::make('accent')->label('theme::theme.settings.accent'),
-        Textarea::make('footer_text')->label('theme::theme.settings.footer_text')->translatable(),
+        'look' => [
+            'label' => 'theme::theme.tabs.look',
+            'icon' => 'swatch',
+            'fields' => [
+                Select::make('scheme')
+                    ->label('theme::theme.settings.scheme')
+                    ->options(['light' => 'theme::theme.settings.scheme_light', 'dark' => 'theme::theme.settings.scheme_dark']),
+                Color::make('accent')->label('theme::theme.settings.accent'),
+            ],
+        ],
+        'footer' => [
+            'label' => 'theme::theme.tabs.footer',
+            'icon' => 'bars-3-bottom-left',
+            'fields' => [
+                Textarea::make('footer_text')->label('theme::theme.settings.footer_text')->translatable(),
+            ],
+        ],
     ],
 ];

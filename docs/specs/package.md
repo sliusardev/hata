@@ -87,6 +87,19 @@ Hata's `/sitemap.xml` and `/robots.txt` routes for a site that serves its own fi
 so set them before the routes load). The first two are stored by Site settings. `content.home_page` is the chosen home
 page's record id, also stored by Site settings.
 
+### What changed for v0.6.2 (submenus, theme settings in tabs)
+
+Both are backward compatible: nothing to run and nothing to change on a site.
+
+- **Submenus in the admin menu** (`docs/specs/admin-menu.md`, "Submenus"): a menu item with children is drawn as a
+  parent with a collapsible submenu. The parent keeps its link, a chevron folds its children, and the section you are
+  in is open. A menu that registers no children looks as before.
+- **Theme settings in tabs** (`docs/specs/themes.md`, "Settings in tabs"): a theme's `settings` may be a map of tabs
+  (`key => ['label' => …, 'icon' => …, 'fields' => [...]]`) instead of a list of fields; the theme's settings page
+  then has the Site settings layout, and Save stores only the open tab's fields, keeping the other tabs' values. A
+  list of fields keeps working as one form. A theme made with `make:theme` now starts with the tabs Look and Footer;
+  the settings page also asks before leaving with unsaved changes.
+
 ### What changed for v0.6.0 (themes)
 
 - **Themes** (`docs/specs/themes.md`): a folder per theme in the site's `themes/` (`config('hata.themes.path')`),
@@ -358,22 +371,35 @@ the manifest `theme.php`, `src/Theme.php`, a layout, a view for every kind of pa
 for every content language. Open Admin → Themes: the theme is listed; "Preview" shows the site drawn by it, for you
 only, and "Activate" makes it the site's. Everything below is an edit of these files; nothing in `vendor/` changes.
 
-**2. Add settings.** In `theme.php` → `settings`, with the content field classes:
+**2. Add settings.** In `theme.php` → `settings`, with the content field classes, in tabs (the starter has `look`
+and `footer`; a plain list of fields instead of tabs gives one form):
 
 ```php
 use Hata\Support\Content\Fields\MediaFile;
 use Hata\Support\Content\Fields\Text;
 
 'settings' => [
-    // ... the starter's scheme, accent and footer_text
-    Text::make('phone')->label('theme::theme.settings.phone'),
-    Text::make('tagline')->label('theme::theme.settings.tagline')->translatable(),
-    MediaFile::make('hero_image')->label('theme::theme.settings.hero_image'),
+    'contacts' => [
+        'label' => 'theme::theme.tabs.contacts',
+        'icon' => 'phone',  // optional, a Flux icon name
+        'fields' => [
+            Text::make('phone')->label('theme::theme.settings.phone'),
+        ],
+    ],
+    'home' => [
+        'label' => 'theme::theme.tabs.home',
+        'fields' => [
+            Text::make('tagline')->label('theme::theme.settings.tagline')->translatable(),
+            MediaFile::make('hero_image')->label('theme::theme.settings.hero_image'),
+        ],
+    ],
+    // ... the starter's look (scheme, accent) and footer (footer_text) tabs
 ],
 ```
 
-Add the labels to `lang/en/theme.php` (and the other languages): `'settings' => ['phone' => 'Phone', ...]`. Admin →
-Themes → Studio → Settings now shows the fields (`tagline` once per content language) and saves them. A view reads
+Add the labels to `lang/en/theme.php` (and the other languages): `'tabs' => ['contacts' => 'Contacts', ...]` and
+`'settings' => ['phone' => 'Phone', ...]`. Field names are unique across the tabs. Admin → Themes → Studio → Settings
+now shows a tab each (`tagline` once per content language); Save stores the open tab and keeps the others. A view reads
 them with `theme('phone')` or `$theme->setting('phone')`, at no query cost:
 
 ```blade

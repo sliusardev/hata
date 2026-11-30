@@ -11,6 +11,7 @@ use Hata\Support\Content\Types\TagsType;
 use Hata\Support\Settings\SiteSettings;
 use Hata\Themes\ThemeRepository;
 use Hata\Themes\ThemeSettings;
+use Hata\Themes\ThemeTexts;
 use Hata\Themes\ThemeViews;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
@@ -113,6 +114,12 @@ test('the generated manifest loads unbroken, with its settings and template', fu
         ->and($theme->templatesFor('pages'))->toHaveKey('wide')
         ->and($theme->templatesFor('posts'))->toHaveKey('wide')
         ->and(array_values(array_map(fn ($field) => $field->name, $theme->settings)))->toBe(['scheme', 'accent', 'footer_text'])
+        ->and($theme->settingTabs)->toBe([
+            'look' => ['label' => 'theme::theme.tabs.look', 'icon' => 'swatch', 'fields' => ['scheme', 'accent']],
+            'footer' => ['label' => 'theme::theme.tabs.footer', 'icon' => 'bars-3-bottom-left', 'fields' => ['footer_text']],
+        ])
+        ->and((new ThemeTexts)->text($theme, 'theme::theme.tabs.look'))->toBe('Look')
+        ->and((new ThemeTexts)->text($theme, 'theme::theme.tabs.footer'))->toBe('Footer')
         ->and($theme->setting('scheme'))->toBeInstanceOf(Select::class)
         ->and($theme->setting('accent'))->toBeInstanceOf(Color::class)
         ->and($theme->setting('footer_text'))->toBeInstanceOf(Textarea::class)
