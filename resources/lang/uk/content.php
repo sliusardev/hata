@@ -108,7 +108,6 @@ return [
         'locale' => 'Мова',
         'term_all' => ':taxonomy: усі',
         'locale_all' => 'Усі мови',
-        'locale_option' => 'Мова: :name',
         'off' => 'вимкнена',
         'tree_order' => 'Порядок дерева',
         'columns' => [

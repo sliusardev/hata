@@ -91,6 +91,8 @@ page's record id, also stored by Site settings.
 
 All backward compatible: nothing to run and nothing to change on a site.
 
+- **The content list's language filter** lists the languages by name only ("Українська", not "Мова: Українська");
+  the translation key `hata::content.list.locale_option` is gone (a site that overrode it can delete its line).
 - **`LinkTranslations::handle($actor, $entry, $joining)`**: the docblock now says what the action always did — the
   third record moves into the second one's group — and the parameter is named `$joining` (was `$other`). A script that
   calls it with a named argument `other:` must use `joining:`; positional calls are unchanged.

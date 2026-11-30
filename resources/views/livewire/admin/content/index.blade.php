@@ -97,7 +97,7 @@ new #[Layout('hata::layouts.app')] class extends EntryListPage {
                 <flux:select.option value="">{{ __('hata::content.list.locale_all') }}</flux:select.option>
                 @foreach ($this->languages as $language)
                     <flux:select.option :value="$language->code" wire:key="locale-{{ $language->code }}">
-                        {{ __('hata::content.list.locale_option', ['name' => $language->native]) }}{{ in_array($language->code, $activeCodes, true) ? '' : ' ('.__('hata::content.list.off').')' }}
+                        {{ $language->native }}{{ in_array($language->code, $activeCodes, true) ? '' : ' ('.__('hata::content.list.off').')' }}
                     </flux:select.option>
                 @endforeach
             </flux:select>

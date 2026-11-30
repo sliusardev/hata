@@ -108,7 +108,6 @@ return [
         'locale' => 'Language',
         'term_all' => ':taxonomy: all',
         'locale_all' => 'All languages',
-        'locale_option' => 'Language: :name',
         'off' => 'off',
         'tree_order' => 'Tree order',
         'columns' => [
