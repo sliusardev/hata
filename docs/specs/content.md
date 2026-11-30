@@ -205,7 +205,9 @@ range on MySQL is 1970 to 2038. `parent_id` has no explicit
 index: MySQL creates one for its foreign key; on SQLite the column has none. The
 path index is 307 characters wide, which fits MySQL's limit on utf8mb4 (checked on MySQL 8). Deleting a user
 nulls `author_id`, deleting a media file nulls `image_id`, deleting a parent nulls `parent_id`, deleting an entry
-for good removes its redirects.
+for good removes its redirects. `template` (nullable, 64; migration `add_template_to_entries_table`) holds the key
+of a theme's per-record template, belonging to no particular theme: a key the theme in use lacks is kept and skipped at render
+(`docs/specs/themes.md`, "A template for one record").
 
 `Hata\Models\EntryGroup`: casts `shared` to an array; `entries()`; `takenLocales($groupId)` (the languages the group
 holds a record in, trashed ones included) and `recordIn($groupId, $locale)` (that record, trashed or not) are the one
@@ -836,7 +838,11 @@ the base existed cannot be reached. The form refuses such new slugs (`isReserved
 lists the stored ones (in every language, trashed ones included) and fails when there are any, and
 `make:content-type` says to run it.
 
-**Templates** (a folder of their own so a theme can replace them):
+**Templates.** Every public page is rendered through `Hata\Themes\ThemeViews` (`EntryPage::response()`,
+`ContentController::listOf()`, `HomeController`): with a theme in use, the theme's view of the page wins (a chain from
+the record's template to the type's view to the theme's general one), and Hata's built-in view below is always the
+last step, also when a theme view throws while rendering (`docs/specs/themes.md`, "Choosing the template"). Without a
+theme the built-in views draw every page, as before. Hata's built-in views:
 
 - `layouts/site.blade.php`: `<html lang dir>` from the content language, the whole head from `@hataHead`
   (`partials/site/head.blade.php`, printed from the request's `Hata\Support\Seo\PageMeta`, which `EntryPage` and

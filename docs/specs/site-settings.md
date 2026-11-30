@@ -23,7 +23,7 @@ The registry is `Hata\Support\Admin\SettingsSections` (a singleton on the shared
 | `content` | Content types | 30 | `content` | switches for the registered content types (applied at once, no Save) |
 | `access` | Access | 40 | `access` | public registration, role of new users |
 | `mail` | Email | 50 | `mail` | sending method, SMTP, sender, test email |
-| `appearance` | Appearance | 60 | `appearance` | the light and dark logo, the color scheme |
+| `appearance` | Appearance | 60 | `appearance` | the light and dark logo, the color scheme (the admin's only) |
 | `media` | Media | 70 | `media` | optimization, limits, storage (this server or S3) |
 
 Sections are listed by order (ties keep the order they were added in), at the side (`flux:navlist`, sticky) from a tablet up and as a row that scrolls (`flux:navbar`) on a phone; Flux free has no tabs component. The open section is in the query string (`?tab=<key>`; kept under the name `tab` so old links work). An unknown key, or one the user may not open, opens the user's first section. These keys of the earlier tabs are aliases: `general` opens `site`, `logo` and `colors` open `appearance` (`SettingsSections::ALIASES`; a section that registers one of those keys itself wins over the alias).
@@ -64,6 +64,7 @@ Sections are listed by order (ties keep the order they were added in), at the si
 | `media_storage` | `hata.media.disk` (`public` or `s3`; the form never offers the private `local` mode, see "Saving the section" under Media) | Media |
 | `media_s3_endpoint`, `media_s3_region`, `media_s3_bucket`, `media_s3_key`, `media_s3_secret` (encrypted), `media_s3_path_style` (bool), `media_s3_public_url`, `media_s3_prefix` | `filesystems.disks.s3.endpoint`, `.region`, `.bucket`, `.key`, `.secret`, `.use_path_style_endpoint`, `.url`, `.root` | Media |
 | `media_direct_state`, `media_direct_url`, `media_direct_checked_at`, `media_direct_attempted_at`, `media_direct_attempted_url` | none (stored only: the direct-serving probe, written without re-applying config) | none |
+| `theme` (`Themes::SETTING`) | none (stored only: the active theme's key, null for Hata's built-in views; stored by Admin → Themes → Activate, read by `Hata\Themes\Themes` from `stored()`, see [themes](themes.md)) | none |
 | `sitemap_changed_at` (`Sitemap::CHANGED_SETTING`, int) | none (stored only: `SiteSettings::put()` rewrites it in the same transaction whenever one of `Sitemap::SETTINGS` is stored with a new value or removed, because a removed row leaves no `updated_at` for the sitemap's `Last-Modified`) | none |
 
 ## Fields

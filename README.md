@@ -70,8 +70,8 @@ through the app, only slower). Hata's assets are static files under `/vendor/hat
 **Apache:** copy `vendor/sliusardev/hata/stubs/htaccess` to `public/.htaccess`. It is Laravel's file plus a week of
 caching and `X-Content-Type-Options: nosniff` for images under `storage/media/`, and a year of
 `Cache-Control: public, max-age=31536000, immutable` for Hata's assets under `vendor/hata/assets/`, whose names carry
-a content hash (both rules assume the site is at the domain root). A site that keeps its own `.htaccess` copies the two
-`mod_headers` blocks from the end of the stub.
+a content hash, and a week of caching for a theme's files under `themes/` (all rules assume the site is at the domain
+root). A site that keeps its own `.htaccess` copies the three `mod_headers` blocks from the end of the stub.
 
 **nginx:** add to the site's `server` block, before the generic `location /` (an `add_header` inside a `location`
 replaces the ones inherited from the `server` block, so keep both lines):
@@ -87,10 +87,18 @@ location ^~ /vendor/hata/assets/ {
     add_header Cache-Control "public, max-age=31536000, immutable";
     try_files $uri =404;
 }
+
+location ^~ /themes/ {
+    add_header Cache-Control "public, max-age=604800";
+    add_header X-Content-Type-Options nosniff;
+    try_files $uri /index.php?$query_string;
+}
 ```
 
 The media fallback sends a request for a missing file to Laravel, so an address handed out before the link broke still
-answers. Without these rules browsers still cache the files, because the file names change with every edit.
+answers; the themes block does the same, so a theme's files are served by Hata's route until `php artisan themes:link`
+links them (re-run it after every deploy and asset build: it checks the folder only when it links it, and refuses one
+holding dot files or PHP files). The `^~` prefix keeps nginx's PHP location away from `/themes/`. Without these rules browsers still cache the files, because the file names change with every edit.
 
 ### Deploying
 
@@ -182,12 +190,15 @@ built-in catalogue. The installer stores the interface default as the first one.
   Optional S3-compatible storage (S3, R2, B2, Spaces, MinIO) is set up under Site settings → Media, and existing
   files move between disks with Admin → Media → Move or `php artisan media:move-disk s3|public`. Details:
   `docs/specs/media.md`.
+- **Themes:** Admin → Themes lists the themes in the site's `themes/` folder, activates one (or Hata's built-in
+  look), previews an inactive one for you only, and edits each theme's settings (permission `themes.manage`). See
+  "Themes" below.
 - **Maintenance** (super admin only; the permission `maintenance.run` is reserved): run pending migrations, one of
   the site's seeders, clear or rebuild the caches, read and delete log files; every run is journaled. If "Rebuild
   caches" ever leaves the site unable to open, delete the files in `bootstrap/cache/` (keep `.gitignore`).
 
 Commands: `hata:install`, `admin:create`, `permissions:sync [--prune]`, `make:content-type`, `content:check`, `content:reindex-search`,
-`content:prune-trash`, `media:optimize`, `media:move-disk`, `media:prune-deleted`.
+`content:prune-trash`, `media:optimize`, `media:move-disk`, `media:prune-deleted`, `make:theme`, `themes:link`.
 
 ## Extending Hata
 
@@ -281,17 +292,34 @@ A full-page Livewire component uses `#[Layout('hata::layouts.app')]`; a Blade pa
 `<x-hata::layouts.focus>`, and the Livewire media picker `hata::media-picker`. Menu details:
 `docs/specs/admin-menu.md`.
 
-### Theme and view overrides
+### Themes
+
+A theme gives the public site its own look, as in WordPress or Joomla, without editing or overriding a Hata file. It
+is a folder in the site, `themes/<key>/`, with a `theme.php` manifest, Blade views (`layouts/`, `entry`, `list`,
+`term`, `home`, `types/<type>/…`, `terms/<taxonomy>`, `templates/<key>` for one record, `errors/404`), its own strings
+in `lang/<locale>/<group>.php`, plain CSS and images in `assets/`, and optionally its own classes (`src/`) and settings
+fields. Every kind of page a theme does not draw keeps Hata's built-in view, and deleting a theme never breaks another
+one or the site.
+
+```bash
+php artisan make:theme studio --name="Studio"   # a working starter theme in themes/studio
+php artisan themes:link                         # optional: let the web server serve the themes' assets/
+```
+
+Then Admin → Themes: preview it, edit its settings, activate it. The guide with a worked example is in
+`docs/specs/package.md` ("Making a theme"); the reference is `docs/specs/themes.md`.
+
+### View overrides
 
 The public pages are Blade views: `hata::layouts.site`, `hata::site.entry` (a record), `hata::site.list` (a type's
 list), `hata::site.term` (a term) and `hata::site.home` (the home page when none is chosen). Laravel lets a site override any of Hata's Blade
 views, components and layouts by putting a file at the same path under `resources/views/vendor/hata/`, for example
-`resources/views/vendor/hata/site/entry.blade.php`. A theme's layout prints the head with `@hataHead` and a theme's
-controller fills `Hata\Support\Seo\PageMeta` (see `docs/specs/package.md`).
+`resources/views/vendor/hata/site/entry.blade.php`. A layout of your own prints the head with `@hataHead`, and a
+controller of your own fills `Hata\Support\Seo\PageMeta` (see `docs/specs/package.md`).
 
 **An overridden view stops receiving Hata's fixes:** your copy is used from then on, whatever Hata changes in its own.
-Prefer the extension points above; override the public `site/*` and `layouts/site` views for a theme, and admin views
-only with a good reason. Livewire pages (the admin's screens under `resources/views/livewire`) cannot be overridden
+Prefer the extension points above, and a theme for the look of the public pages; override a public view only for a
+small change on a site without a theme (a theme's view outranks it), and admin views only with a good reason. Livewire pages (the admin's screens under `resources/views/livewire`) cannot be overridden
 this way.
 
 ### Seeders and migrations

@@ -79,12 +79,44 @@ by-hand lines. The report is always printed.
 - Then `php artisan migrate` (Admin → Maintenance can run it) and `php artisan db:seed --force` or
   `php artisan permissions:sync` when the update adds permissions (both are safe to rerun).
 - After changing `.env` or `config/hata.php` on a site that caches: `php artisan optimize`.
+- An update never writes into `themes/`: a theme is the site's code, and only `make:theme` writes there.
 
 `seo` holds `description` (`[code => text]`, the site description per content language), `image` (a media id, the share
 image), `sitemap` (`HATA_SITEMAP`, default true) and `robots` (`HATA_ROBOTS`, default true): the last two switch off
 Hata's `/sitemap.xml` and `/robots.txt` routes for a site that serves its own files (read while the routes register,
 so set them before the routes load). The first two are stored by Site settings. `content.home_page` is the chosen home
 page's record id, also stored by Site settings.
+
+### What changed for v0.6.0 (themes)
+
+- **Themes** (`docs/specs/themes.md`): a folder per theme in the site's `themes/` (`config('hata.themes.path')`),
+  listed, activated, previewed and configured in Admin → Themes. With no theme chosen the public site renders as
+  before (a site's overrides in `resources/views/vendor/hata/site/…` keep working), apart from the colour change
+  below. New commands: `php artisan make:theme <key> [--name=]` (a working starter theme) and
+  `php artisan themes:link [--remove]` (optional: lets the web server serve a theme's `assets/`; re-run after every
+  deploy and asset build). See "Making a theme" below.
+- **The public pages no longer take the admin's colour scheme.** The colour scheme of Site settings → Appearance now
+  applies to the admin and sign-in pages only: the built-in public pages keep one neutral palette whatever the scheme,
+  and themes bring their own colours. A site that relied on the scheme tinting its public pages sees the neutral
+  palette.
+- **A new migration**, `add_template_to_entries_table` (`entries.template`, a record's per-record template): run
+  `php artisan migrate` (or Admin → Maintenance → Run migrations).
+- **A new permission**, `themes.manage` (group `themes`): run `php artisan permissions:sync`; the `admin` role gets it
+  on the next `php artisan db:seed --force` (it is an ordinary permission, so the role's `*` includes it). A super
+  admin has it at once.
+- **`themes` is a reserved first segment** of a page's address (the asset route `/themes/<key>/…` and the web
+  server's `public/themes`): the form refuses a new slug `themes`. A page stored at `themes` (or under it) before the
+  update may stop answering (the asset route and `public/themes` take those addresses first); give it another slug.
+- **Hata's strips have stable classes** for a theme to style: `hata-strip`, `hata-strip__inner` and the modifiers
+  `hata-strip--draft`, `hata-strip--home-hint`, `hata-strip--theme-preview` (a site that overrode a strip's view keeps
+  its own markup). The amber strips come from the new component `<x-hata::site.strip>`.
+- **`<x-hata::confirm-modal>` takes `variant`** for its confirm button: `danger` (the default, as before) or `primary`
+  for a confirmation that destroys nothing.
+- New: a `Color` content field (`#rrggbb`, usable by content types) and the field option `translatable()` (theme
+  settings only; a content type with a translatable field is refused on registration).
+- The record form's "Attributes" card shows a "Template" select when the theme in use offers templates for the type.
+- Web server: `stubs/htaccess` and the README's nginx section have a block for `/themes/` (a week of caching and
+  `nosniff`); a site that keeps its own `.htaccess` copies it if it uses `themes:link`.
 
 ### What changed for v0.5.0 (admin extension points, release 2)
 
@@ -154,8 +186,12 @@ Breaking for code that reached into the old settings page; a site that only inst
 - What runs automatically: the assets publish (every install, update and dump-autoload) and, on `composer update`,
   every package's `laravel-assets` and `view:clear`. The deploy script also runs `php artisan migrate --force` and
   `php artisan optimize` (and `db:seed --force` when an update adds permissions, `queue:restart` with a worker).
-- Web server: `stubs/htaccess` caches `/storage/media/` images for a week and `/vendor/hata/assets/` (hashed names) for
-  a year with `immutable`; the README has the same two nginx `location` blocks.
+- Web server: `stubs/htaccess` caches `/storage/media/` images for a week, `/vendor/hata/assets/` (hashed names) for
+  a year with `immutable`, and a theme's files under `/themes/` for a week; the README has the same three nginx
+  `location` blocks.
+- Themes: a deploy that ships the site's `themes/` folder and uses links runs `php artisan themes:link` after the code
+  and any asset build are in place (a link is absolute and is checked only when it is made); a theme built with the
+  site's Vite needs the site's `npm run build` (or an uploaded `public/build`).
 
 ## Admin path
 
@@ -167,7 +203,8 @@ A bad value throws an `InvalidArgumentException` naming the reason. Route names 
 
 ## Config
 
-One published file, `config/hata.php` (tag `hata-config`), sections `admin`, `content`, `media`, `seo`.
+One published file, `config/hata.php` (tag `hata-config`), sections `admin`, `content`, `media`, `seo`, `themes`
+(`themes.path`, the themes folder, default `base_path('themes')`).
 `Hata\Support\Config\HataConfig::merge()` puts the site's file over the package's defaults: nested maps merge key by
 key (a site's file from an older Hata still gets newer keys), lists (`content.types`, `content.reserved_slugs`)
 replace the default list whole, and `admin.interface_locales` replaces whole (a site can drop `uk`). Data that is not
@@ -192,7 +229,8 @@ neither `config/permission.php` nor `config/fortify.php`.
 These are Hata features, not defaults a site can opt out of:
 
 - Routes: `/` (`home`), the content fallback route (`->fallback()`, so any route of the site wins), Fortify's
-  sign-in routes, `/settings/*`, the admin group, `/dashboard`, the media routes (`/media/…`, `/storage/media/…`).
+  sign-in routes, `/settings/*`, the admin group, `/dashboard`, the media routes (`/media/…`, `/storage/media/…`), the
+  theme asset route (`/themes/<key>/…`).
 - `SetLocale` appended to the `web` group (and a Livewire persistent middleware); `LookUpContent` before
   `StartSession` in the middleware priority.
 - Site settings written over `app.name`, `app.locale`, `mail.*`, `filesystems.disks.s3.*` and `hata.*` at boot and
@@ -220,6 +258,11 @@ These are Hata features, not defaults a site can opt out of:
   `Hata\Policies\UserPolicy` (Hata's admin calls its abilities) and registers it with `Gate::policy()` in its own
   `AppServiceProvider::boot()`, which runs after Hata's.
 - The schedule entries `media:prune-deleted` and `content:prune-trash` (daily).
+- A renderer on the exception handler (`Hata\Themes\ThemeErrorPages`): on a public address, while the theme in use
+  has an `errors/<status>` view, that view draws the error page, ahead of a site's own `resources/views/errors/…`; on
+  every other address, and without such a view, Laravel's page is drawn as before.
+- An autoloader per theme in use (`Themes\<StudlyKey>\` → `themes/<key>/src/`), registered only when that theme is put
+  in use, and the global helpers `theme()` and `theme_asset()` (each guarded by `function_exists`).
 
 A site that must change one of these config values sets it in its own `AppServiceProvider` (`register()` for the
 Fortify keys, `boot()` for the others): application providers register and boot after package providers. Hata
@@ -275,11 +318,13 @@ register through it.
   `hata::layouts.site`.
 - **Livewire:** pages `hata::admin.{users,roles,content,media,settings,themes,maintenance}.*`, `hata::settings.*`;
   components `hata::media-picker`, `hata::translation-picker`.
-- **Overriding views (themes):** a Blade view, component or layout is overridden at
-  `resources/views/vendor/hata/<same path>` (e.g. `site/entry.blade.php` for the public record page). An overridden
-  view stops receiving Hata's fixes, so the supported way is an extension point above; override public `site/*` and
-  `layouts/site` views for a theme, admin views only with a reason. Livewire SFC pages (`resources/views/livewire/…`)
-  cannot be overridden this way.
+- **Themes:** the look of the public pages is a theme in `themes/<key>/` (see "Making a theme" below and
+  `docs/specs/themes.md`); a theme never edits or overrides a Hata file.
+- **Overriding views:** a Blade view, component or layout is overridden at `resources/views/vendor/hata/<same path>`
+  (e.g. `site/entry.blade.php` for the public record page). An overridden view stops receiving Hata's fixes, so the
+  supported way is an extension point above, and a theme for the public look; override a public `site/*` view only for
+  a small change on a site without a theme (a theme's view outranks it), admin views only with a reason. Livewire SFC
+  pages (`resources/views/livewire/…`) cannot be overridden this way.
 - **Translations:** a site's line in `lang/vendor/hata/<locale>/<group>.php` wins over Hata's.
 - **Seeders:** the site's `DatabaseSeeder` calls `Hata\Database\Seeders\HataSeeder` (no `WithoutModelEvents` around
   it); the site's own seeders follow. The maintenance page lists the site's seeders (`docs/specs/maintenance.md`).
@@ -288,6 +333,133 @@ register through it.
   skipped when they exist. A site must not publish Fortify's two-factor migration or laravel/passkeys' migration after
   Hata's ran: Hata already ships those columns and that table, so the published one fails on a second create.
   From the first release on, a shipped migration is never edited.
+
+## Making a theme
+
+A theme is a folder in the site, `themes/<key>/`; the reference is `docs/specs/themes.md`. This guide makes one for a
+small studio site with pages, posts, categories and tags.
+
+**1. Write the starter.**
+
+```bash
+php artisan make:theme studio --name="Studio"
+```
+
+It writes `themes/studio/` (the key is the folder name: lowercase letters, digits and hyphens, starting with a letter):
+the manifest `theme.php`, `src/Theme.php`, a layout, a view for every kind of page (`home`, `entry`, `list`, `term`,
+`errors/404`), a per-record template `templates/wide`, partials, `assets/css/theme.css` and `lang/<code>/theme.php`
+for every content language. Open Admin → Themes: the theme is listed; "Preview" shows the site drawn by it, for you
+only, and "Activate" makes it the site's. Everything below is an edit of these files; nothing in `vendor/` changes.
+
+**2. Add settings.** In `theme.php` → `settings`, with the content field classes:
+
+```php
+use Hata\Support\Content\Fields\MediaFile;
+use Hata\Support\Content\Fields\Text;
+
+'settings' => [
+    // ... the starter's scheme, accent and footer_text
+    Text::make('phone')->label('theme::theme.settings.phone'),
+    Text::make('tagline')->label('theme::theme.settings.tagline')->translatable(),
+    MediaFile::make('hero_image')->label('theme::theme.settings.hero_image'),
+],
+```
+
+Add the labels to `lang/en/theme.php` (and the other languages): `'settings' => ['phone' => 'Phone', ...]`. Admin →
+Themes → Studio → Settings now shows the fields (`tagline` once per content language) and saves them. A view reads
+them with `theme('phone')` or `$theme->setting('phone')`, at no query cost:
+
+```blade
+{{-- partials/header.blade.php --}}
+@if (filled(theme('phone')))
+    <a class="site-phone" href="tel:{{ preg_replace('/[^\d+]/', '', theme('phone')) }}">{{ theme('phone') }}</a>
+@endif
+<p class="site-tagline">{{ theme('tagline') }}</p>
+```
+
+A media setting holds a file id: `Hata\Models\Media::find(theme('hero_image'))?->url()` (one query, in the view that
+needs it).
+
+**3. Draw one type differently.** `types/posts/entry.blade.php` draws a post (pages keep `entry.blade.php`), with the
+posts type's own `gallery` field in `$galleries['gallery']` and the terms it is filed under in `$terms`:
+
+```blade
+@extends('theme::layouts.main')
+
+@section('strip')
+    @include('hata::partials.site.preview-strip')
+@endsection
+
+@section('content')
+    <article class="post">
+        <h1>{{ $entry->title }}</h1>
+        <div class="prose">{{ $body }}</div>
+
+        @foreach ($galleries['gallery'] ?? [] as $image)
+            <img src="{{ $image->thumbUrl() ?? $image->url() }}" alt="{{ $image->altFor(app()->getLocale()) }}" loading="lazy">
+        @endforeach
+
+        @foreach ($terms['categories'] ?? [] as $category)
+            <a class="tag" href="{{ $category->url() }}">{{ $category->title }}</a>
+        @endforeach
+    </article>
+@endsection
+```
+
+A type's own field of a site type (say `subtitle`) is `$entry->fieldValue('subtitle')`; the starter's
+`partials/fields` lists every field. `types/posts/list.blade.php` draws the list at `/posts`, `terms/tags.blade.php` a
+tag's page.
+
+**4. Offer a template for one page.** In `theme.php` → `templates`:
+
+```php
+'landing' => ['label' => 'Landing page', 'types' => ['pages']],
+```
+
+and write `templates/landing.blade.php` (it receives the record's variables, as `entry` does). An editor now picks
+"Landing page" in a page's form ("Attributes" → "Template"); the other pages keep the chain.
+
+**5. Give a view data of its own.** In `src/Theme.php` (`namespace Themes\Studio;`), register a view composer in
+`boot()`; it runs only when that view is drawn:
+
+```php
+use Hata\Models\Entry;
+use Hata\Support\Localization\ContentLocales;
+use Illuminate\Support\Facades\View;
+
+public function boot(): void
+{
+    View::composer('theme::home', function ($view): void {
+        $view->with('latest', Entry::query()
+            ->ofType('posts')
+            ->inLocale(app(ContentLocales::class)->current()->code)
+            ->public()
+            ->orderByDesc('published_at')
+            ->limit(3)
+            ->get(['id', 'type', 'locale', 'title', 'path', 'published_at']));
+    });
+}
+```
+
+`home.blade.php` then lists `$latest ?? []` with `$post->url()`. That is one query on the home page only. Plain
+helpers go in `functions.php`, inside `namespace Themes\Studio;`.
+
+**6. Style it.** Edit `assets/css/theme.css` (plain CSS, no build step); the layout links it with
+`theme_asset('css/theme.css')`, whose `?v=` changes with the file. Hata's strips are styled by their stable classes
+(`.hata-strip`, `.hata-strip__inner`, `.hata-strip--draft`, `.hata-strip--home-hint`). A theme that wants Tailwind or
+bundled JavaScript uses the site's own Vite, with its inputs guarded so that removing the theme never breaks the
+build (`docs/specs/themes.md`, "Building with Vite").
+
+**7. Ship it.** The theme is site code: commit `themes/studio/` with the site. On a server that allows symlinks,
+`php artisan themes:link` lets the web server serve `assets/` (run it after every deploy and asset build); without it
+Hata's route serves them, cached for a week.
+
+**Rules a theme keeps.** It refers only to its own files (`theme::`, `theme_asset()`, `Themes\Studio\…`) and to
+Hata's (`hata::`, Hata's classes), never to another theme's, so deleting any theme never breaks another one or the
+site. It prints `@hataHead` in its layout's `<head>` and `@include('hata::partials.site.theme-preview-strip')` first
+in `<body>`. Public pages stay plain Blade: no Livewire, Flux or admin JavaScript. Its `theme.php` declares no
+functions or classes. A theme that throws while it boots or renders is logged once a day and the page is drawn by
+Hata's built-in view, so a mistake never takes the site down; Admin → Themes shows why.
 
 ## Adding a settings section
 

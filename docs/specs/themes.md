@@ -11,17 +11,33 @@ The themes folder is `config('hata.themes.path')`, by default `base_path('themes
 
 ```
 themes/nyam/
-  theme.php                       the manifest: what makes a folder a theme
-  functions.php                   optional: plain functions, required once when the theme is in use
-  src/                            optional: the theme's classes, namespace Themes\Nyam\
-  layouts/, home.blade.php, entry.blade.php, list.blade.php, term.blade.php, types/, terms/, templates/,
-  errors/, partials/, lang/, assets/
+  theme.php                       the manifest: what makes a folder a theme (required)
+  functions.php                   optional: plain functions, required once when the theme is put in use
+  src/                            optional: the theme's classes, namespace Themes\Nyam\ (Theme.php: the class)
+  layouts/main.blade.php          the theme's own layouts (any names; views extend theme::layouts.main)
+  home.blade.php, entry.blade.php, list.blade.php, term.blade.php
+  types/<type key>/entry.blade.php, types/<type key>/list.blade.php
+  terms/<taxonomy key>.blade.php
+  templates/<template key>.blade.php   per-record templates declared in the manifest
+  errors/<status>.blade.php       public error pages (404, 500, 503, ...)
+  partials/                       anything the theme includes
+  lang/<locale>/<group>.php       the theme's strings: __('theme::<group>.<key>') (Laravel's namespaced layout)
+  assets/                         public files: CSS, JS, images, fonts, the screenshot
 ```
+
+Only `theme.php` is required: a theme of one `layouts/` file and one `entry` view is a theme, and every kind of page
+it does not draw keeps Hata's built-in view. The theme's strings follow Laravel's layout for a namespace,
+`lang/<locale>/<group>.php` (`lang/en/theme.php`, `lang/pt-br/theme.php`, the folder named exactly by the content
+language's code), never `lang/<locale>.php`. A theme refers only to its own files (`theme::`, `theme_asset()`) and to
+Hata's (`hata::`), never to another theme's (see "Theme independence").
 
 ## Keys
 
 The key is the folder name and must match `ThemeRepository::KEY_PATTERN`, `/^[a-z0-9]+(-[a-z0-9]+)*$/D` (lowercase
-letters and digits, joined by single hyphens; the `D` modifier refuses a trailing newline). A numeric template key
+letters and digits, joined by single hyphens; the `D` modifier refuses a trailing newline). **A theme with code** (a
+`class` or a `src/` folder) **needs a key that starts with a letter**, since a PHP namespace (`Themes\<StudlyKey>`)
+cannot start with a digit: such a theme with a digit-led key is broken when put in use (see "The guard"), and
+`make:theme` refuses the key. A theme of templates only may have a key like `2024`. A numeric template key
 such as `2024` is accepted although PHP keeps it as an int array key; code reading `templates` or `templatesFor()`
 compares keys as strings (`(string) $key`). A folder of any other name (`Nyam`, `my_theme`)
 is not a theme: it is not listed and `find()` returns null for it. A value that is not a key (`..`, `a/b`) is never
@@ -84,8 +100,8 @@ request, on the first call that needs it; nothing is bound at boot:
 - `previewed()`: the previewed theme's manifest whether or not it could be put in use (null without a preview);
   `failedNow($key)`: why putting a theme in use failed in this request only (never a recorded failure).
 - `inUse()`: `current()` put in use (an `Hata\Themes\ActiveTheme`), or null. It runs no query.
-- `use($manifest)`: puts a theme in use behind the guard (below); false when it fails. Task 8 calls it on a candidate
-  before activating.
+- `use($manifest)`: puts a theme in use behind the guard (below); false when it fails. Activate and Preview call it on
+  the candidate before storing anything.
 - `using()`: the theme the `theme` namespaces point at now (the last one `use()` succeeded with).
 - `brokenReason()`: why the stored theme is not in use; null when it is or none is stored. While another theme is
   previewed the stored one is never tried in the request, so its reason is decided on its own without putting it in
@@ -132,7 +148,7 @@ registered once per view factory when a theme is first put in use):
 
 - `key()`, `manifest()`;
 - `setting($name, $default = null)`: the stored value of a declared setting (see Theme settings), or the default;
-- `asset($path)`: the file's address, `/themes/<key>/<path>?v=<mtime>` (see Assets).
+- `asset($path)`: the file's absolute address, ending in `/themes/<key>/<path>?v=<mtime>` (see Assets).
 
 Global helpers (`src/Themes/helpers.php`, autoloaded through `composer.json` → `autoload.files`, each guarded by
 `function_exists`): `theme()` returns the `ActiveTheme` or null; `theme('phone', 'x')` the setting of the theme in
@@ -215,14 +231,15 @@ Each theme's row is read and written only for that theme: settings of one theme 
 of an inactive theme are kept when another is activated. The row of a deleted or broken theme is inert (never read on
 a public request for another theme).
 
-**Files.** A field that holds media (`MediaFile`, `Gallery`, `RichText`) records its usage against the row's
-`Setting` model with the field `theme.<key>.<name>` (as the logos do, decision 49); usages of fields that left the
-manifest are removed on `put()`. The library names it "Theme setting: <field label>" (`hata::themes.settings.usage`),
-the label being the field's `labelText()` when it names a label or a content translation has one, else the raw
-`<key>.<name>` (also when the theme or the field is gone: "Theme setting: nyam.hero_image"); it links to the theme's
-settings page (`admin.themes.settings`) for a viewer with `themes.manage` while the theme is there. Deleting the file empties that value inside the delete's transaction (`Setting::forgetMedia()` →
-`ThemeSettings::forgetMedia()`: the field's `withoutMedia()`, or, when the theme or field is gone, the id taken out of
-the stored value as it is); the library never errors on a deleted theme's usage.
+**Files.** A field that holds media (`MediaFile`, `Gallery`, `RichText`) records its usage against the row's `Setting`
+model with the field `theme.<key>.<name>` (as the logos do, decision 49); usages of fields that left the manifest are
+removed on `put()`. The library names it "Theme setting: <field label>" (`hata::themes.settings.usage`), the label
+being the field's `labelText()` when it names a label or a content translation has one, else the raw `<key>.<name>`
+(also when the theme or the field is gone: "Theme setting: nyam.hero_image"); it links to the theme's settings page
+(`admin.themes.settings`) for a viewer with `themes.manage` while the theme is there. Deleting the file empties that
+value inside the delete's transaction (`Setting::forgetMedia()` → `ThemeSettings::forgetMedia()`: the field's
+`withoutMedia()`, or, when the theme or field is gone, the id taken out of the stored value as it is); the library
+never errors on a deleted theme's usage.
 
 ## Choosing the template
 
@@ -312,8 +329,8 @@ The same variables the built-in views receive:
 | The home page without a chosen public page | `hint` (`'choose'`, `'unpublished'` or null: the hint strip for `settings.edit`), `entry` (null) |
 
 Every `theme::` view also receives `$theme` (see above). The head is printed with `@hataHead`; a theme may include
-Hata's partials (`hata::partials.site.language-switcher`, `hata::partials.site.preview-strip`, `hata::partials.site.theme-preview-strip`,
-`hata::partials.site.record-cards`).
+Hata's partials (`hata::partials.site.language-switcher`, `hata::partials.site.preview-strip`,
+`hata::partials.site.theme-preview-strip`, `hata::partials.site.record-cards`).
 
 **Stable classes of Hata's strips** (part of the contract; a theme styles them by these, never by the Tailwind classes
 or the `data-test` hooks, which are for tests): every strip has `hata-strip` on its outer element and
@@ -384,22 +401,82 @@ files are the site developer's code, not uploads.
 
 ### `themes:link`
 
-`php artisan themes:link` links `public/themes/<key>` → `<theme>/assets` (an absolute link, `File::link`, a junction on
-Windows) for every theme that is not broken and has an `assets/` folder, one line per theme: `linked`, `the link
+`php artisan themes:link` links `public/themes/<key>` → `<theme>/assets` (an absolute link, `File::link`, a junction
+on Windows) for every theme that is not broken and has an `assets/` folder, one line per theme: `linked`, `the link
 already exists`, `linked again` (a link of that name that pointed elsewhere), or a warning when `public/themes/<key>`
 is a real folder or file (left as it is). First it removes each link named by a theme key whose target is missing or
 whose theme is gone (`removed the link, the theme is gone`), so a deleted theme leaves nothing that answers (theme
-independence). A link hands the whole folder to the web server, which skips the route's checks (Apache
-serves dot files, and a server may run a `.php` file there), so before linking it scans the resolved `assets/`
-recursively (`ThemeAssetPaths::unsafeEntry()`) and refuses a theme whose folder holds a dot-led path, a PHP-like file, or
-a symlink that does not resolve to an allowed path inside it: one warning line (`not linked, assets/ holds …; the
-theme.asset route keeps serving the theme`), an existing link of that theme removed, exit code 0. `--remove` removes every theme link it finds. Only symlinks named by a theme key are ever removed,
-never a real folder or file in `public/themes`, never what a link points to (a link is removed with `unlink`; `rmdir` only on Windows, for a junction). Where links are not allowed (some
-hostings), each theme gets an error line instead of a stack trace and the exit code is 1; the route keeps serving the
-files. The public folder is Laravel's `public_path()` (tests set it with `usePublicPath()`).
+independence). A link hands the whole folder to the web server, which skips the route's checks (Apache serves dot
+files, and a server may run a `.php` file there), so before linking it scans the resolved `assets/` recursively
+(`ThemeAssetPaths::unsafeEntry()`) and refuses a theme whose folder holds a dot-led path, a PHP-like file, or a
+symlink that does not resolve to an allowed path inside it: one warning line (`not linked, assets/ holds …; the
+theme.asset route keeps serving the theme`), an existing link of that theme removed, exit code 0. `--remove` removes
+every theme link it finds. Only symlinks named by a theme key are ever removed, never a real folder or file in
+`public/themes`, never what a link points to (a link is removed with `unlink`; `rmdir` only on Windows, for a
+junction). Where links are not allowed (some hostings), each theme gets an error line instead of a stack trace and the
+exit code is 1; the route keeps serving the files. The public folder is Laravel's `public_path()` (tests set it with
+`usePublicPath()`).
+
+**Re-run `themes:link` after every deploy and every asset build.** The scan runs only when the link is made: a file
+added to a linked `assets/` later (a build, a copy, a pull) is served by the web server unchecked, and a deploy into a
+new release folder leaves the absolute link pointing at the old one. Running the command again checks the folder
+again, removes the link when the folder now holds something unsafe, and points it at the current folder. Without a
+link nothing of this applies: the route checks every request.
+
+**Residual risks of a link** (the route has neither): a hard link inside `assets/` to a file elsewhere looks like an
+ordinary file to the scan and is served; and a server that hands a file to a handler by any of its extensions
+(Apache's `AddHandler`, so `x.php.png` would run as PHP) is not covered, since the scan looks at the last extension
+only. Both need someone who can already write into the theme's folder, which is site code. A site on such a server
+keeps the link off, or adds a rule that never runs scripts under `/themes/`.
+
+**Web server.** A linked file is served by the web server with its own headers; the README has a block for nginx and
+`stubs/htaccess` one for Apache that give files under `/themes/` a week of caching (`public, max-age=604800`) and
+`X-Content-Type-Options: nosniff`, as the route does. The address changes with the file's mtime, so a changed file
+always gets a new one. Both rules apply only to a file the server serves itself; a request it sends on to Laravel keeps
+the route's headers (`no-cache` for a stale `v`).
 
 `themes` is reserved as the first segment of a page's address: it is the route's first segment (so `ReservedSlugs`
 finds it) and is listed in `hata.content.reserved_slugs`, since the web server answers `public/themes` itself.
+
+## Building with Vite (optional)
+
+Hata takes no part in a theme's build: plain CSS in `assets/` needs none, and the starter has none. A theme that wants
+Tailwind, Sass or bundled JavaScript uses **the site's own Vite and npm**. Its sources sit in the theme (for example
+`themes/nyam/resources/css/theme.css`), the site's `vite.config.js` lists them, the built files land in the site's
+`public/build` like the site's own, and the theme's layout prints Laravel's `@vite([...])` instead of
+`theme_asset()`. **The site's config lists a theme's inputs only while the theme's files exist**, so deleting a theme
+never breaks `npm run build` (theme independence):
+
+```js
+import { existsSync, readdirSync } from 'node:fs';
+import { defineConfig } from 'vite';
+import laravel, { refreshPaths } from 'laravel-vite-plugin';
+import tailwindcss from '@tailwindcss/vite';
+
+// Every theme's own entries, only those that exist: a deleted theme (or one without a build) adds nothing.
+const themeInputs = existsSync('themes')
+    ? readdirSync('themes')
+          .flatMap((key) => [`themes/${key}/resources/css/theme.css`, `themes/${key}/resources/js/theme.js`])
+          .filter((path) => existsSync(path))
+    : [];
+
+export default defineConfig({
+    plugins: [
+        laravel({
+            input: ['resources/css/app.css', 'resources/js/app.js', ...themeInputs],
+            refresh: [...refreshPaths, 'themes/**/*.blade.php'],
+        }),
+        tailwindcss(),
+    ],
+});
+```
+
+In the theme's layout: `@vite('themes/nyam/resources/css/theme.css')`. With Tailwind 4 the theme's CSS names its own
+sources (`@import "tailwindcss" source(none);` and `@source "../../**/*.blade.php";`), so it scans only that theme's
+views. A theme whose entry is not in the site's manifest (added but not built yet) makes `@vite` throw while the page
+renders: the render guard answers with the built-in view and logs it once a day, so the site stays up until
+`npm run build` runs. The site's build is the site's deploy step; a hosting without npm builds elsewhere and uploads
+`public/build`.
 
 ## The Themes page
 
@@ -441,8 +518,8 @@ gets it through `*`). Menu item `themes` in the group `administration`, order 35
   the card), then stores `theme` with `SiteSettings::put()` (null for the built-in), flashes the success toast
   (`Hata\Support\Toast`, decision 8) and redirects to the page (`navigate`), so no admin view renders in the request
   that ran the candidate's `boot()` and composers. The confirmation's button is primary (`<x-hata::confirm-modal
-  variant="primary">`; the component's `variant` defaults to `danger`). It refuses too if another theme's code was already put in use in the request (a safeguard: the
-  admin loads none).
+  variant="primary">`; the component's `variant` defaults to `danger`). It refuses too if another theme's code was
+  already put in use in the request (a safeguard: the admin loads none).
 - **The strip's "Activate"** opens `admin.themes.index?activate=<key>`: `mount()` calls `confirmActivate()` with it,
   so the usual confirmation opens (or a danger toast for a key that is not a listed, unbroken theme).
 - **Asset links** card: whether `public/themes/<key>` links the active theme's `assets/` (or that it has none, or that
@@ -479,8 +556,9 @@ stateless; the state is the session value `hata.theme_preview`, `ThemePreview::S
   the folder key). The admin's record form (`Themes::current()`) offers the previewed theme's
   templates while previewing (see "A template for one record").
 - **Every public page under a preview** (`ThemeViews::response()`, the one place every record, list and home page is
-  rendered, whether by a theme view or a built-in fallback; decided by `Themes::previewed()`) gets `PageMeta::setNoindex()` and `Cache-Control:
-  no-store`; a theme's error page under a preview gets `no-store` too (it is `noindex` already).
+  rendered, whether by a theme view or a built-in fallback; decided by `Themes::previewed()`) gets
+  `PageMeta::setNoindex()` and `Cache-Control: no-store`; a theme's error page under a preview gets `no-store` too (it
+  is `noindex` already).
 - **The strip** `hata::partials.site.theme-preview-strip` (`data-test="theme-preview-strip"`): "You are previewing
   the theme …" with "Stop preview" (a plain form, `DELETE`, with the CSRF token: public pages have no Livewire) and
   "Activate" (a link to the themes page's confirmation). It renders nothing unless `Themes::previewing()` names a
@@ -524,14 +602,87 @@ The starter (plain Blade and CSS, no build step, no Livewire, Flux or admin Java
 - **Layout**: `@hataHead`, Hata's favicons, `theme_asset('css/theme.css')`, then in `<body>` first
   `hata::partials.site.theme-preview-strip`, the `strip` section (Hata's `preview-strip` on records and terms,
   `home-hint` on the home without a page), a skip link, the header (the site logo for the scheme, else the site's
-  name; `hata::partials.site.language-switcher`, styled by the theme's CSS; Hata's strips by their stable classes), `main` (the reading column, or the wide
-  one with `@section('width', 'wide')`) and the footer (`footer_text` in the page's language, else a copyright line).
-- **Pages**: `entry`, `templates/wide` and `home` with a chosen page include `partials/article` (title, date for a flat
-  type, excerpt, image, body, `partials/fields`, galleries, terms); `partials/fields` lists the type's fields
-  (`$type->fields()` with `$entry->fieldValue()`, skipping `MediaFile` and `Gallery` and empty values) as a
-  definition list, by kind (Toggle yes/no, Select its option label, Date `LL` (a malformed stored date as it is), Color a swatch, RichText through
-  `BodyRenderer`, Textarea with line breaks), a field without a translated label shown by its name in words; `list`
-  and `term` show `partials/record-card` cards and `partials/pagination` (newer / older); `errors/404` sets the
-  head's title. `ThemeViews::coverage()` of the starter is all true.
+  name; `hata::partials.site.language-switcher`, styled by the theme's CSS; Hata's strips by their stable classes),
+  `main` (the reading column, or the wide one with `@section('width', 'wide')`) and the footer (`footer_text` in the
+  page's language, else a copyright line).
+- **Pages**: `entry`, `templates/wide` and `home` with a chosen page include `partials/article` (title, date for a
+  flat type, excerpt, image, body, `partials/fields`, galleries, terms); `partials/fields` lists the type's fields
+  (`$type->fields()` with `$entry->fieldValue()`, skipping `MediaFile` and `Gallery` and empty values) as a definition
+  list, by kind (Toggle yes/no, Select its option label, Date `LL` (a malformed stored date as it is), Color a swatch,
+  RichText through `BodyRenderer`, Textarea with line breaks), a field without a translated label shown by its name in
+  words; `list` and `term` show `partials/record-card` cards and `partials/pagination` (newer / older); `errors/404`
+  sets the head's title. `ThemeViews::coverage()` of the starter is all true.
 - **Cost**: the starter adds no query of its own beyond what its fields ask for (a shared field reads the record's
   group, as `fieldValue()` does anywhere; a rich text field with images runs the renderer's one query).
+
+## Cost per request
+
+- **A public page** (a record, a term, a list, the home page): the active key and the theme's settings come from the
+  rows `SiteSettings::stored()` already holds, so **no query**; no folder is scanned (the path is `themes/<key>`); the
+  manifest of the theme in use is one `require` (opcache holds it); the chain is at most four `view()->exists()` per
+  page, remembered for the request; compiled views are cached as any Blade view. Putting the theme in use runs its
+  `functions.php` and `boot()`, whatever they cost; a composer registered in `boot()` runs only when its view is drawn.
+  The page-view query bound of decisions 59 and 76 is unchanged: tests assert that a record page and a guest 404 make
+  exactly as many queries with a theme as without one.
+- **A theme's own queries** are its own: a shared field (`fieldValue()` reads the record's group) or a rich text
+  field with images (the renderer's one query) costs the starter one query each, as anywhere.
+- **A public 404**: the exclusion checks are constant time (no route list is read); the theme is decided only for a
+  public address, and a cookieless 404 starts no session.
+- **An asset through the route**: no session, no cookie, no query, no theme booted; one manifest read and a few
+  `stat`s. With the link, PHP is not called.
+- **A guest during someone's preview**: nothing; the session is read only when its cookie came with the request.
+- **Without a theme**: one read of the stored settings already in memory; every chain is its last step.
+- **The admin**: the record form reads the manifest only (`Themes::current()`); the themes page reads every manifest
+  and lists each theme's folder, on that page only.
+
+## Theme independence
+
+The user's requirement (2026-11-30): "кожна тема має бути незалежною від іншої. щоб при видаленні однієї не ламалася
+інша". Every theme is self-contained; deleting any theme folder, active or not, never breaks another theme or the
+site. Each piece guarantees it:
+
+- **Views and strings.** A chain never falls back to another theme: its last step is always Hata's built-in view. The
+  `theme` view and translation namespaces point only at the theme in use. There are no parent or child themes.
+- **Code.** Listing themes and computing coverage `require` each manifest in its own guard and look at files; they
+  never load another theme's `functions.php`, `src/` or class. At most one theme's code is put in use per request
+  (Activate and Preview refuse when another theme's code is already loaded), and each theme's classes are autoloaded
+  from its own `Themes\<StudlyKey>\` namespace only. A theme's `functions.php` declares `namespace
+  Themes\<StudlyKey>;` (the starter writes classes only, in that namespace), so two themes, or two copies of one,
+  never declare one global function twice.
+- **Deleting the active theme.** The site uses the built-in views at once (no error, the stored key is inert); the
+  themes page says the active theme is missing, and every other theme stays listed and activatable.
+- **Deleting an inactive theme.** Nothing reads it: it simply leaves the list.
+- **Its settings row** (`theme.<key>`) stays in `settings` and is never read for another theme; its media usages are
+  labelled with the raw key ("Theme setting: nyam.hero_image"), and deleting such a file still empties the value.
+- **Its links.** `themes:link` removes a `public/themes/<key>` link whose theme is gone; the asset route answers 404
+  for a deleted theme.
+- **A preview session** naming a deleted theme is ignored and dropped on the next visit to the themes page.
+- **Per-record template keys** belong to no theme: a key the theme in use lacks is skipped at render and kept on save.
+- **Vite.** A theme's inputs are listed in the site's `vite.config.js` only while they exist (see "Building with
+  Vite").
+
+**The rule for theme authors:** a theme refers only to its own files (`theme::…`, `theme_asset()`, its own
+`Themes\<StudlyKey>\` classes) and to Hata's (`hata::…`, Hata's classes and helpers), never to another theme's views,
+assets, classes or settings; it keeps its functions in its namespace; and a build input of a theme is guarded so that
+removing the theme does not break the site's build. Two themes that should share markup each carry a copy.
+
+## Known limits
+
+- **What PHP cannot catch** is outside the guard: a compile-time fatal in a theme's file, a function declared twice,
+  `exit`. What a failed `functions.php` or partly run `boot()` registered stays registered for the request.
+- **A failure record is cleared by a successful activation only**, not by every healthy request (that would write to
+  the cache on each public page). After fixing a theme whose boot failed, its card shows the old reason for up to a
+  day unless the admin activates it again; a preview of such a theme is dropped from the session on the next visit to
+  the themes page while the record lasts.
+- **Octane** (not supported nor tested; Hata targets PHP-FPM): Livewire keeps a static "a component rendered in this
+  request" flag, which on a long-lived worker could carry over from an admin request and make Livewire inject its
+  assets into a public page that follows. The suite resets it with `Livewire::flushState()`; under FPM it never
+  outlives the request.
+- **A theme's error page** is drawn only for a public address; a miss under a reserved first segment (`/media/…`,
+  `/settings/…`) shows Laravel's own page. `message` for other statuses than 404 may be internal text.
+- **A link's residual risks** (hard links, multi-extension handlers; see "Assets") and the need to re-run
+  `themes:link` after a deploy or build.
+- **One theme's strings in one request**: the translator keeps loaded groups, so if two themes' `theme::` strings
+  were read in one request (only possible in an admin request that activates a candidate), the first's lines would
+  stay. The admin redirects right after a candidate's boot, so nothing renders them.
+- **Template labels** in the record form are printed as written (not translated).
