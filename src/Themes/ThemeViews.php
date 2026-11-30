@@ -199,6 +199,11 @@ final class ThemeViews
             $this->themes->renderFailed($view, $e);
             $meta->restore($snapshot);
 
+            // Hata's introduction is never indexed, also when it stands in for a theme's home that failed
+            if ($fallback === 'hata::site.home') {
+                $meta->setNoindex(true);
+            }
+
             return response()->view($fallback, $data);
         }
     }

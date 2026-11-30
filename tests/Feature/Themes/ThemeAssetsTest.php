@@ -4,6 +4,7 @@ use Hata\Rules\EntrySlug;
 use Hata\Support\Content\ContentTypes;
 use Hata\Support\Localization\ReservedSlugs;
 use Hata\Support\Settings\SiteSettings;
+use Hata\Themes\ThemeAssetPaths;
 use Hata\Themes\ThemeRepository;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
@@ -138,6 +139,16 @@ describe('the asset route', function () {
         'a trailing space' => 'x.css ',
         'x.shtml', 'x.cgi', 'x.pl', 'x.asp', 'x.ASPX', 'x.jsp',
     ]);
+
+    it('serves a file whose middle part only looks like a server-executed extension', function () {
+        $themes = cleanThemes(['clean']);
+        File::put("{$themes}/clean/assets/bootstrap-datepicker.pl.min.js", 'js');
+        File::put("{$themes}/clean/assets/messages.pl.json", '{}');
+
+        $this->get('/themes/clean/bootstrap-datepicker.pl.min.js')->assertOk();
+        $this->get('/themes/clean/messages.pl.json')->assertOk();
+        expect(ThemeAssetPaths::unsafeEntry(realpath("{$themes}/clean/assets")))->toBeNull();
+    });
 
     it('serves a file whose name only starts like PHP', function () {
         $themes = cleanThemes(['clean']);

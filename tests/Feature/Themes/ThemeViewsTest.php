@@ -147,6 +147,17 @@ it('answers with the built-in view when a theme view throws while rendering', fu
     Log::shouldHaveReceived('warning')->once()->withArgs(fn (string $message): bool => str_contains($message, 'Theme "render-fails" could not render theme::entry'));
 });
 
+it('keeps Hata\'s introduction out of the index when it stands in for a theme home that throws', function () {
+    useThemesFolder(['home-fails' => "<?php\n\nreturn ['name' => 'Home fails'];\n"]);
+    File::put(config('hata.themes.path').'/home-fails/home.blade.php', "<p>THEME home-fails</p>\n@include('theme::partials.missing')\n");
+    themeForViews('home-fails');
+
+    $this->get('/')->assertOk()
+        ->assertDontSee('THEME home-fails')
+        ->assertSee('data-test="hata-intro"', escape: false)
+        ->assertSee('name="robots" content="noindex', escape: false);
+});
+
 it('tells which kinds of page a theme has its own view for, without putting it in use', function () {
     $views = app(ThemeViews::class);
     $repository = app(ThemeRepository::class);

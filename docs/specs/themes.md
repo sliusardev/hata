@@ -412,9 +412,10 @@ The route serves only a regular file whose `realpath` is inside `realpath(<theme
 asked path or of the resolved path inside `assets/` is empty or starts with a dot (`.hidden`, `..`; also after
 `%2e%2e` is decoded), no null byte, and no segment (asked and resolved) a web server could run
 (`ThemeAssetPaths::isExecutable()`): any dot-separated part of the name after the first is PHP-like
-(`ThemeAssetPaths::PHP_LIKE`, `/^ph(p\d*|tml|ar|ps|t)$/i`: php, php5, php7, phtml, phar, phps, pht) or
-server-executed (`ThemeAssetPaths::SERVER_EXECUTED`: shtml, cgi, pl, asp, aspx, jsp), in any case, so `x.php.png`
-(which Apache's `AddHandler` runs as PHP) is refused while `php.svg` is not; and the name does not end in a dot or a
+(`ThemeAssetPaths::PHP_LIKE`, `/^ph(p\d*|tml|ar|ps|t)$/i`: php, php5, php7, phtml, phar, phps, pht), or the last
+extension is server-executed (`ThemeAssetPaths::SERVER_EXECUTED`: shtml, cgi, pl, asp, aspx, jsp), in any case, so
+`x.php.png` (which Apache's `AddHandler` runs as PHP) is refused while `php.svg` and a locale part such as
+`datepicker.pl.min.js` are not; and the name does not end in a dot or a
 space (Windows servers drop them, so `x.php.` is `x.php`). A symlink inside `assets/` that leaves it, or that points
 at a dot file or such a file in it, is 404. Nothing is read
 before these checks pass. `Hata\Themes\ThemeAssetPaths` holds the rule once, for the route and for `themes:link`. An

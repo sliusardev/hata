@@ -26,9 +26,11 @@ final class ThemeAssetPaths
     public const string SERVER_EXECUTED = '/^(shtml|cgi|pl|aspx?|jsp)$/i';
 
     /**
-     * Whether a file name is one a web server could run: any of its dot-separated parts after the first is PHP-like or
-     * server-executed (`x.php.png` runs as PHP under Apache's `AddHandler`), or the name ends in a dot or a space
-     * (Windows servers drop those, so `x.php.` is `x.php`).
+     * Whether a file name is one a web server could run: any of its dot-separated parts after the first is PHP-like
+     * (`x.php.png` runs as PHP under Apache's `AddHandler`), its last extension is server-executed (`x.cgi`), or the
+     * name ends in a dot or a space (Windows servers drop those, so `x.php.` is `x.php`). Server-executed names are
+     * checked on the last extension only, because a middle part such as the locale in `datepicker.pl.min.js` is
+     * common and harmless.
      */
     public static function isExecutable(string $name): bool
     {
@@ -36,15 +38,17 @@ final class ThemeAssetPaths
             return true;
         }
 
-        foreach (array_slice(explode('.', $name), 1) as $part) {
-            $part = rtrim($part);
+        $parts = array_slice(explode('.', $name), 1);
 
-            if (preg_match(self::PHP_LIKE, $part) === 1 || preg_match(self::SERVER_EXECUTED, $part) === 1) {
+        foreach ($parts as $part) {
+            if (preg_match(self::PHP_LIKE, rtrim($part)) === 1) {
                 return true;
             }
         }
 
-        return false;
+        $last = end($parts);
+
+        return $last !== false && preg_match(self::SERVER_EXECUTED, rtrim($last)) === 1;
     }
 
     /**
