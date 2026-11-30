@@ -87,6 +87,7 @@ it('shows hata\'s sections to a super admin in today\'s order', function () {
             sidebarItem('Users', '/admin/users', 'users'),
             sidebarItem('Roles', '/admin/roles', 'shield-check'),
             sidebarItem('Site settings', '/admin/settings', 'adjustments-horizontal'),
+            sidebarItem('Themes', '/admin/themes', 'swatch'),
             sidebarItem('Maintenance', '/admin/maintenance', 'wrench-screwdriver'),
         ],
         'Account' => [sidebarItem('My profile', '/settings/profile', 'user-circle')],
@@ -274,11 +275,11 @@ it('shows each kind of user only the items they may open', function (callable $u
 })->with([
     'super admin' => [
         fn () => User::factory()->withRole('super-admin')->create(),
-        ['Dashboard', 'Pages', 'Media', 'Users', 'Roles', 'Site settings', 'Maintenance', 'My profile'],
+        ['Dashboard', 'Pages', 'Media', 'Users', 'Roles', 'Site settings', 'Themes', 'Maintenance', 'My profile'],
     ],
     'admin (maintenance is reserved)' => [
         fn () => User::factory()->withRole('admin')->create(),
-        ['Dashboard', 'Pages', 'Media', 'Users', 'Roles', 'Site settings', 'My profile'],
+        ['Dashboard', 'Pages', 'Media', 'Users', 'Roles', 'Site settings', 'Themes', 'My profile'],
     ],
     'users.view without roles.view' => [
         fn () => User::factory()->withPermissions(['admin.access', 'users.view'])->create(),

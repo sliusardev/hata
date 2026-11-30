@@ -1,6 +1,75 @@
 <?php
 
 return [
+    'title' => 'Themes',
+    'description' => 'How the public site looks. Choose a theme, or keep the built-in look of Hata.',
+    'empty' => 'There are no themes in the themes folder of the site yet. A theme added there appears here.',
+    'active' => 'Active',
+    'version' => 'Version :version',
+    'author' => 'By :author',
+    'no_screenshot' => 'No preview image',
+
+    'builtin' => [
+        'name' => 'Hata (built-in)',
+        'description' => 'The plain, readable look that comes with Hata. It is used while no theme is chosen, and for every kind of page a theme does not draw itself.',
+    ],
+
+    'actions' => [
+        'activate' => 'Activate',
+        'settings' => 'Settings',
+    ],
+
+    'broken' => [
+        'heading' => 'This theme cannot be used',
+    ],
+
+    'fallbacks' => [
+        'heading' => 'Uses the built-in look for',
+        'none' => 'Draws every kind of page itself',
+    ],
+
+    'kinds' => [
+        'entry' => 'Records',
+        'list' => 'Lists',
+        'term' => 'Terms',
+        'home' => 'Home page',
+        'error' => 'Error pages',
+    ],
+
+    'active_missing' => [
+        'heading' => 'The active theme is missing',
+        'text' => 'The theme ":key" is chosen, but its folder is gone. The site uses the built-in look until you activate another theme.',
+    ],
+
+    'active_broken' => [
+        'heading' => 'The active theme cannot be used',
+        'text' => 'The theme ":name" is chosen, but it cannot be loaded. The site uses the built-in look until the theme is fixed or you activate another one.',
+    ],
+
+    'confirm' => [
+        'heading' => 'Activate the theme?',
+        'text' => 'From now on the public site is drawn by ":name" for every visitor.',
+        'builtin_text' => 'From now on the public site uses the built-in look of Hata for every visitor.',
+        'submit' => 'Activate',
+    ],
+
+    'activated' => 'The theme ":name" is active.',
+    'activated_builtin' => 'The site uses the built-in look.',
+    'activate_failed' => 'The theme ":name" could not be loaded, so it was not activated.',
+    'not_available' => 'That theme is not available.',
+
+    'links' => [
+        'title' => 'Asset links',
+        'description' => 'The web server can serve the CSS, scripts and images of a theme straight from public/themes, which is faster than through the app. The addresses of the files stay the same either way.',
+        'linked' => 'The files of ":name" are served by the web server.',
+        'not_linked' => 'The files of ":name" are served by the app.',
+        'no_assets' => 'The theme ":name" has no assets folder, so there is nothing to link.',
+        'no_theme' => 'No theme is active. Linking still prepares the files of every theme in the folder.',
+        'button' => 'Link assets',
+        'done' => 'The theme files are linked.',
+        'served_by_app' => 'Not every theme could be linked: this server may not allow links, or the assets folder of a theme holds files the web server should not serve. The app keeps serving those files, so the site works as before.',
+    ],
+
     'settings' => [
         'too_large' => "The theme's settings are too large to store (at most 60,000 bytes). Shorten the longest texts.",
         'usage' => 'Theme setting: :label',

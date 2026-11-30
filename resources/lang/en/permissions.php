@@ -9,6 +9,7 @@ return [
         'media' => 'Media library',
         'settings' => 'Site settings',
         'maintenance' => 'Maintenance',
+        'themes' => 'Themes',
         'pages' => 'Pages',
         'posts' => 'Posts',
         'categories' => 'Categories',
@@ -42,6 +43,9 @@ return [
         ],
         'maintenance' => [
             'run' => 'Run migrations, seeders and cache commands',
+        ],
+        'themes' => [
+            'manage' => "Choose the site's theme and edit its settings",
         ],
         'pages' => [
             'view' => 'View pages',

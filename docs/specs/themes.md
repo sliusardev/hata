@@ -355,3 +355,39 @@ files. The public folder is Laravel's `public_path()` (tests set it with `usePub
 
 `themes` is reserved as the first segment of a page's address: it is the route's first segment (so `ReservedSlugs`
 finds it) and is listed in `hata.content.reserved_slugs`, since the web server answers `public/themes` itself.
+
+## The Themes page
+
+`/admin/themes` (`admin.themes.index`, `hata::admin.themes.index`, logic in `Hata\Livewire\Admin\ThemesPage`), behind
+`themes.manage` (the group `themes` in `config/internal/permissions.php`; an ordinary permission, so the `admin` role
+gets it through `*`). Menu item `themes` in the group `administration`, order 35, icon `swatch`.
+
+- **Cards**, in a responsive grid: "Hata (built-in)" first (it stands for no theme), then `ThemeRepository::all()`
+  (sorted by name). A card shows the screenshot (through `route('theme.asset', …)` with `?v=` its mtime, only when
+  the manifest names an allowed path inside `assets/` that exists; otherwise a neutral placeholder), the name,
+  version, author and description, an "Active" badge on the stored theme, and the kinds of page (records, lists,
+  terms, home page, error pages) that fall back to the built-in views (`ThemeViews::coverage()`), or "Draws every
+  kind of page itself". A broken theme shows its reason (English, technical) under a translated heading in a danger
+  callout and has no Activate button. "Settings" links to `admin.themes.settings` for a theme that declares
+  settings, once that route exists.
+- **Listing loads no theme code**: only each manifest (in its own guard) and the theme's folder are read. A manifest
+  text written as `theme::group.key` is looked up in the theme's own `lang/<locale>/<group>.php` (interface language,
+  then the fallback locale), required as data inside a guard with its output dropped, without registering the
+  theme's translations or loading `functions.php`, `src/` or its class; a missing line or a file that throws shows
+  the text as written.
+- **The stored theme's status** comes from its manifest only, never by putting it in use (that would load its code,
+  and a second theme's code in the same request could declare a global function twice, which PHP cannot catch):
+  its folder gone → "The active theme is missing" (the site uses the built-in views; every other theme stays
+  listed and activatable); its manifest broken → "The active theme cannot be used" with the reason. A failure of
+  its `functions.php`, class or `boot()` is logged by the public request's guard; the page does not show it.
+- **Activate** (`confirmActivate()` opens `<x-hata::confirm-modal>`, `activate(string $key)`, `''` = built-in):
+  authorizes `themes.manage` on every call, refuses (danger toast, setting unchanged) a key that is not a listed,
+  unbroken theme (`Not-A-Key`, `../full`, a missing folder, a broken manifest), puts the theme in use first
+  (`Themes::use()`, the guard) and refuses with its reason when that fails (`Themes::failure()`; the reason shows on
+  the card for the rest of the visit), then stores `theme` with `SiteSettings::put()` (null for the built-in) and a
+  success toast. It refuses too if another theme's code was already put in use in the request (a safeguard: the
+  admin loads none).
+- **Asset links** card: whether `public/themes/<key>` links the active theme's `assets/` (or that it has none, or that
+  no theme is active), and "Link assets", which runs `themes:link` through `ArtisanRunner`. When the command fails
+  (no links on the hosting) or the active theme's assets stay unlinked (the link scan refused its folder), a calm
+  note says the app keeps serving those files; it is not an error.

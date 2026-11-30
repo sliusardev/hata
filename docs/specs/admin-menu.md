@@ -1,7 +1,7 @@
 # Admin menu
 
 The admin sidebar is built from a registry, `Hata\Support\Admin\AdminMenu` (a singleton, on the shared base of `docs/specs/admin-extensions.md`; reached as `Admin::menu()`). Hata's own sections
-(dashboard, content types with their taxonomies, media, users, roles, site settings, maintenance, the account link)
+(dashboard, content types with their taxonomies, media, users, roles, site settings, themes, maintenance, the account link)
 register through it in `HataServiceProvider::registerAdminMenu()` and `ContentServiceProvider`; a module registers
 its own in a provider's `boot()`. The sidebar (`layouts/app/sidebar.blade.php`) renders `AdminMenu::for($user)`.
 

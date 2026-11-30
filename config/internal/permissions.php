@@ -25,6 +25,7 @@ return [
         'media' => ['view', 'upload', 'edit', 'delete'],
         'settings' => ['edit'],
         'maintenance' => ['run'],
+        'themes' => ['manage'],
     ],
 
     /*

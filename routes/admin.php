@@ -47,6 +47,7 @@ Route::middleware(['auth', 'verified', 'can:admin.access'])
         Route::livewire('roles/{role}/edit', 'hata::admin.roles.edit')->name('roles.edit');
 
         Route::livewire('settings', 'hata::admin.settings.edit')->name('settings.edit');
+        Route::livewire('themes', 'hata::admin.themes.index')->middleware('can:themes.manage')->name('themes.index');
         Route::livewire('maintenance', 'hata::admin.maintenance.index')->middleware('can:maintenance.run')->name('maintenance');
         Route::post('maintenance/run', MaintenanceRunController::class)->middleware('can:maintenance.run')->name('maintenance.run');
         Route::get('maintenance/logs/{key}', MaintenanceLogChunkController::class)->where('key', '[a-f0-9]{32}')->middleware('can:maintenance.run')->name('maintenance.logs.chunk');

@@ -142,6 +142,15 @@ final class Themes
     }
 
     /**
+     * Why putting that theme in use failed in this request (use() returned false); null when it did not fail or was
+     * not tried. Unlike brokenReason() it puts nothing in use, so the themes page can ask it after activating one.
+     */
+    public function failure(string $key): ?string
+    {
+        return $this->failed[$key] ?? null;
+    }
+
+    /**
      * A view of the theme in use threw while rendering and the page was answered with the built-in view: logged once
      * a day per theme, view and reason. The theme stays in use for its other views.
      */

@@ -273,7 +273,7 @@ register through it.
   `<x-hata::app-logo>`, `<x-hata::settings.layout>`, …; layouts `<x-hata::layouts.app>`, `…app.sidebar`,
   `…app.header`, `…auth` (`.simple`, `.card`, `.split`), `…focus`; views `hata::layouts.app`, `hata::layouts.focus`,
   `hata::layouts.site`.
-- **Livewire:** pages `hata::admin.{users,roles,content,media,settings,maintenance}.*`, `hata::settings.*`;
+- **Livewire:** pages `hata::admin.{users,roles,content,media,settings,themes,maintenance}.*`, `hata::settings.*`;
   components `hata::media-picker`, `hata::translation-picker`.
 - **Overriding views (themes):** a Blade view, component or layout is overridden at
   `resources/views/vendor/hata/<same path>` (e.g. `site/entry.blade.php` for the public record page). An overridden

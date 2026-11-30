@@ -16,6 +16,7 @@ return [
     'users' => 'Користувачі',
     'site_settings' => 'Налаштування сайту',
     'maintenance' => 'Обслуговування',
+    'themes' => 'Теми',
     'content' => 'Контент',
     'media' => 'Медіа',
     'roles' => 'Ролі',
