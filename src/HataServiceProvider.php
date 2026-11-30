@@ -94,7 +94,7 @@ use Illuminate\View\Compilers\BladeCompiler;
 use Laravel\Fortify\Features;
 use Livewire\Livewire;
 use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
+use Throwable;
 
 class HataServiceProvider extends ServiceProvider
 {
@@ -499,7 +499,7 @@ class HataServiceProvider extends ServiceProvider
     {
         $this->callAfterResolving(ExceptionHandler::class, function (ExceptionHandler $handler): void {
             if ($handler instanceof Handler) {
-                $handler->renderable(fn (HttpExceptionInterface $e, Request $request): ?Response => ThemeErrorPages::render($e, $request));
+                $handler->renderable(fn (Throwable $e, Request $request): ?Response => ThemeErrorPages::render($e, $request));
             }
         });
     }
