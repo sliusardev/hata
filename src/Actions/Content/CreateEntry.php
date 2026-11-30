@@ -74,7 +74,8 @@ class CreateEntry
         }
 
         try {
-            $input = EntryInput::validate($type, $locale, null, $data, withSharedFields: $source === null || $mayEdit);
+            // A translation may keep its source's template even when the theme in use lacks it.
+            $input = EntryInput::validate($type, $locale, null, $data, withSharedFields: $source === null || $mayEdit, keptTemplate: $source?->template);
             $input['author_id'] ??= $actor->id;
 
             // Making a term on the fly needs the right to create in that taxonomy.

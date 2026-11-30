@@ -8,6 +8,7 @@ use Hata\Enums\EntryStatus;
 use Hata\Models\Entry;
 use Hata\Rules\EntrySlug;
 use Hata\Rules\MediaSelection;
+use Hata\Themes\Themes;
 use Illuminate\Contracts\Validation\DataAwareRule;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Support\Facades\Date;
@@ -35,6 +36,7 @@ use Illuminate\Validation\ValidationException;
  *     fields: array<string, mixed>,
  *     terms: list<int>,
  *     new_terms: array<string, list<string>>,
+ *     template?: string|null,
  * }
  */
 final class EntryInput
@@ -65,15 +67,21 @@ final class EntryInput
      * Without `$withSharedFields` the type's shared fields are neither validated nor returned: the caller ignores
      * them (a translation created by an actor who may not edit the type leaves the group's values alone).
      *
+     * `template` is returned only when the data carries it (the writer leaves the stored value alone otherwise). A
+     * changed value must be a template the theme in use offers for the type; `$keptTemplate` (by default the saved
+     * record's stored value; a new translation passes its source's) may always be sent back unchanged, whatever the
+     * theme, so switching themes never makes a record unsavable or loses its choice.
+     *
      * @param  array<string, mixed>  $data
      * @return EntryData
      *
      * @throws ValidationException
      */
-    public static function validate(ContentType $type, string $locale, ?Entry $entry, array $data, bool $withSharedFields = true): array
+    public static function validate(ContentType $type, string $locale, ?Entry $entry, array $data, bool $withSharedFields = true, ?string $keptTemplate = null): array
     {
         $parent = self::parentResolver($type, $locale, $entry);
-        $validated = Validator::make($data, self::buildRules($type, $locale, $entry, $parent, $withSharedFields))->validate();
+        $keptTemplate ??= $entry?->exists ? $entry->getRawOriginal('template') : null;
+        $validated = Validator::make($data, self::buildRules($type, $locale, $entry, $parent, $withSharedFields, $keptTemplate))->validate();
 
         $fields = [];
 
@@ -81,7 +89,7 @@ final class EntryInput
             $fields[$field->name] = $validated['fields'][$field->name] ?? null;
         }
 
-        return [
+        $input = [
             'title' => trim((string) $validated['title']),
             'slug' => (string) $validated['slug'],
             'parent' => $type->hierarchical() ? $parent($validated['parent_id'] ?? null) : null,
@@ -97,6 +105,12 @@ final class EntryInput
             'terms' => array_values(array_unique(array_map(intval(...), (array) ($validated['terms'] ?? [])))),
             'new_terms' => self::newTerms($type, $validated['new_terms'] ?? []),
         ];
+
+        if (array_key_exists('template', $validated)) {
+            $input['template'] = is_string($validated['template']) && $validated['template'] !== '' ? $validated['template'] : null;
+        }
+
+        return $input;
     }
 
     /**
@@ -140,7 +154,7 @@ final class EntryInput
      * @param  Closure(mixed): ?Entry  $parent
      * @return array<string, list<mixed>>
      */
-    private static function buildRules(ContentType $type, string $locale, ?Entry $entry, Closure $parent, bool $withSharedFields = true): array
+    private static function buildRules(ContentType $type, string $locale, ?Entry $entry, Closure $parent, bool $withSharedFields, ?string $keptTemplate): array
     {
         $rules = [
             'title' => ['required', 'string', 'max:255'],
@@ -206,6 +220,7 @@ final class EntryInput
             'new_terms' => ['nullable', 'array'],
             'new_terms.*' => ['array', 'max:20'],
             'new_terms.*.*' => ['string', 'max:100'],
+            'template' => ['bail', 'nullable', 'string', 'max:64', self::templateRule($type, $keptTemplate)],
         ];
 
         foreach ($withSharedFields ? $type->fields() : $type->localFields() as $field) {
@@ -221,6 +236,26 @@ final class EntryInput
         }
 
         return $rules;
+    }
+
+    /**
+     * A template of the theme in use offered for the type, or the kept value unchanged. The theme is the one this
+     * request already decided (`Themes::inUse()`, once per request); without one only the kept value passes.
+     */
+    private static function templateRule(ContentType $type, ?string $keptTemplate): Closure
+    {
+        return function (string $attribute, mixed $value, Closure $fail) use ($type, $keptTemplate): void {
+            if ($value === $keptTemplate) {
+                return;
+            }
+
+            $templates = app(Themes::class)->inUse()?->manifest()->templatesFor($type->key()) ?? [];
+
+            // a numeric key ('2024') is an int array key
+            if (! in_array($value, array_map(strval(...), array_keys($templates)), true)) {
+                $fail('hata::content.entry.template_invalid')->translate();
+            }
+        };
     }
 
     /**

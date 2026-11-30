@@ -19,6 +19,7 @@ use Hata\Support\Content\HomePage;
 use Hata\Support\Content\Types\PagesType;
 use Hata\Support\Localization\ContentLocales;
 use Hata\Support\Localization\Language;
+use Hata\Themes\Themes;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Computed;
@@ -44,6 +45,7 @@ use Livewire\Component;
  * @property-read array<int, Media> $readOnlyMedia
  * @property-read string $addressPrefix
  * @property-read list<Language> $localeChoices
+ * @property-read array<string, string> $templateOptions
  */
 abstract class EntryFormPage extends Component
 {
@@ -199,6 +201,33 @@ abstract class EntryFormPage extends Component
             }
 
             $options[$key] = array_values($terms->map(fn (Entry $term): array => ['id' => $term->id, 'title' => $term->title, 'depth' => $term->depth()])->all());
+        }
+
+        return $options;
+    }
+
+    /**
+     * What the "Template" select offers besides "Default", key => label: the templates the theme in use offers for
+     * the type, and the template the record holds (for a new translation, its source's) when that theme lacks it,
+     * labelled as not in this theme, so saving keeps it. Empty, and the select is not drawn, when there is neither.
+     * The theme is the one the request decided (`Themes::inUse()`, once per request); no query beyond the source.
+     *
+     * @return array<string, string>
+     */
+    #[Computed]
+    public function templateOptions(): array
+    {
+        $options = [];
+
+        foreach (app(Themes::class)->inUse()?->manifest()->templatesFor($this->type) ?? [] as $key => $label) {
+            // a numeric key ('2024') is an int array key
+            $options[(string) $key] = $label;
+        }
+
+        $kept = $this->localeSource()?->template;
+
+        if (is_string($kept) && $kept !== '' && ! array_key_exists($kept, $options)) {
+            $options[$kept] = __('hata::content.form.template_missing', ['key' => $kept]);
         }
 
         return $options;

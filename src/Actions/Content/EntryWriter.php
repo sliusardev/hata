@@ -67,6 +67,11 @@ class EntryWriter
             $entry->body = $this->sanitizer->clean($input['body']);
         }
 
+        // A caller that sends no template leaves the stored one alone.
+        if (array_key_exists('template', $input)) {
+            $entry->template = $input['template'];
+        }
+
         $local = [];
 
         foreach ($type->localFields() as $field) {

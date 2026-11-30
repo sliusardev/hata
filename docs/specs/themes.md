@@ -141,13 +141,15 @@ overrides in `resources/views/vendor/hata/site/…` keep working.
 
 | Page | Method | Chain (first that exists) |
 |---|---|---|
-| A record | `entry($entry)` | `theme::types.<type>.entry` → `theme::entry` → `hata::site.entry` |
-| A term | `term($term)` | `theme::terms.<taxonomy>` → `theme::term` → `hata::site.term` |
+| A record | `entry($entry)` | `theme::templates.<template>` → `theme::types.<type>.entry` → `theme::entry` → `hata::site.entry` |
+| A term | `term($term)` | `theme::templates.<template>` → `theme::terms.<taxonomy>` → `theme::term` → `hata::site.term` |
 | A type's list | `list($type)` | `theme::types.<type>.list` → `theme::list` → `hata::site.list` |
-| Home, a page is chosen and public | `home($record, …)` | `theme::home` → the record's own chain |
+| Home, a page is chosen and public | `home($record, …)` | `theme::templates.<template>` → `theme::home` → the record's own chain |
 | Home, no page chosen, or not public here | `home(null, $fallback)` | `theme::home` → `hata::site.home` / `hata::site.home-plain` (the caller passes which) |
 
-A per-record template (`theme::templates.<key>`) heads the record, term and home chains from Task 4.
+The `theme::templates.<template>` step is there only when the record's `template` is a key
+(`ThemeRepository::isKey()`) that the theme in use offers for the record's type (`templatesFor()`); see "A template
+for one record".
 
 `EntryPage::response()` (records, terms, and the home page with `home: true`), `ContentController::listOf()` and
 `HomeController` render through `ThemeViews::response($view, $builtIn, $data)`. A theme view that throws while
@@ -182,3 +184,24 @@ The same variables the built-in views receive:
 Every `theme::` view also receives `$theme` (see above). The head is printed with `@hataHead`; a theme may include
 Hata's partials (`hata::partials.site.language-switcher`, `hata::partials.site.preview-strip`,
 `hata::partials.site.record-cards`).
+
+## A template for one record
+
+`entries.template` (nullable, 64 characters; migration `2026_11_26_000001_add_template_to_entries_table`) holds a key
+of a theme's `templates`, chosen by an editor in the record's form (records and terms alike). The value belongs to no
+particular theme (theme independence):
+
+- **Render.** `ThemeViews::entry()`, `term()` and `home($record, …)` put `theme::templates.<key>` first when the
+  stored value is a key, the theme in use offers it for the record's type and the view exists. On the home page the
+  record's template wins over `theme::home`. A value the theme in use lacks (the theme was switched or deleted), one
+  offered for another type only, or one that is not a key is skipped (never an error, never joined into a view name):
+  the page falls through the rest of its chain. No query.
+- **Form.** The "Attributes" card shows a "Template" select (`data-test="entry-template"`) when the theme in use offers
+  a template for the type or the record already holds one: "Default" (`''`, the type's chain), the theme's templates,
+  and the stored value when the theme lacks it, as the extra option `content.form.template_missing` (":key: not in
+  this theme"), so saving never loses it. The theme is `Themes::inUse()`, decided once per request (one manifest read
+  and the theme put in use once; the options and the validation share it).
+- **Validation** (`EntryInput`): a changed value must be a template the theme in use offers for the type
+  (`content.entry.template_invalid` on `form.template`); the stored value (for a new translation, its source's) may be
+  sent back unchanged whatever the theme. Without a theme only the stored value or "Default" passes.
+- **Translations.** `Entry::copyFor()` carries the value; linking, unlinking and a language change leave it alone.

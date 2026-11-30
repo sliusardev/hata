@@ -33,6 +33,7 @@
     $languageCodes = array_map(fn ($language) => $language->code, $languages);
     $present = collect($groupEntries)->whereIn('locale', $languageCodes);
     $formCards = $this->formCards;
+    $templateOptions = $this->templateOptions;
     $card = 'rounded-xl border border-zinc-200 bg-white shadow-xs dark:border-zinc-700 dark:bg-zinc-900/40';
     $config = [
         'readonly' => $readOnly,
@@ -375,7 +376,7 @@
                 </div>
                 @endif
 
-                @if ($contentType->hierarchical() || $contentType->supports('author'))
+                @if ($contentType->hierarchical() || $contentType->supports('author') || $templateOptions !== [])
                 <div class="{{ $card }} space-y-5 p-5">
                     <flux:heading level="2">{{ __('hata::content.form.attributes') }}</flux:heading>
 
@@ -401,6 +402,18 @@
                             <flux:label>{{ __('hata::content.form.author') }}</flux:label>
                             <p class="mt-2 text-sm text-zinc-800 dark:text-zinc-200">{{ $this->authorName ?? '—' }}</p>
                             <flux:error name="form.author_id" />
+                        </div>
+                    @endif
+
+                    @if ($templateOptions !== [])
+                        <div>
+                            <flux:select wire:model="form.template" :label="__('hata::content.form.template')" :disabled="$readOnly" data-test="entry-template">
+                                <flux:select.option value="">{{ __('hata::content.form.template_default') }}</flux:select.option>
+                                @foreach ($templateOptions as $key => $label)
+                                    <flux:select.option :value="(string) $key" wire:key="template-{{ $key }}" data-test="template-option-{{ $key }}">{{ $label }}</flux:select.option>
+                                @endforeach
+                            </flux:select>
+                            <flux:text class="mt-2 text-xs">{{ __('hata::content.form.template_hint') }}</flux:text>
                         </div>
                     @endif
                 </div>

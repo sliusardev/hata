@@ -45,6 +45,11 @@ class EntryForm extends Form
     public string $body = '';
 
     /**
+     * A key of the theme's `templates` ('' for the type's own chain).
+     */
+    public string $template = '';
+
+    /**
      * The type's own fields by name, as each field's `toForm()` gives them.
      *
      * @var array<string, mixed>
@@ -88,6 +93,7 @@ class EntryForm extends Form
             'seo_title' => $entry->seo_title,
             'seo_description' => $entry->seo_description,
             'body' => $entry->body,
+            'template' => $entry->template,
             'fields' => collect($entry->type()->fields())
                 ->mapWithKeys(fn ($field): array => [$field->name => $field->toForm($entry->fieldValue($field->name))])
                 ->all(),
@@ -114,6 +120,7 @@ class EntryForm extends Form
         $this->seo_title = (string) ($data['seo_title'] ?? '');
         $this->seo_description = (string) ($data['seo_description'] ?? '');
         $this->body = (string) ($data['body'] ?? '');
+        $this->template = (string) ($data['template'] ?? '');
         $this->fields = is_array($data['fields'] ?? null) ? $data['fields'] : [];
         $this->terms = array_values(array_map(strval(...), is_array($data['terms'] ?? null) ? $data['terms'] : []));
         $this->newTerms = [];
@@ -148,6 +155,7 @@ class EntryForm extends Form
             'seo_title' => $this->seo_title,
             'seo_description' => $this->seo_description,
             'body' => $this->body,
+            'template' => $this->template,
             'fields' => $this->fields,
             'terms' => $this->terms,
             'new_terms' => $this->newTerms,

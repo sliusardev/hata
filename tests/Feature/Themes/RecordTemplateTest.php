@@ -1,0 +1,206 @@
+<?php
+
+use App\Models\User;
+use Hata\Models\Entry;
+use Hata\Support\Content\ContentTypes;
+use Hata\Support\Settings\SiteSettings;
+use Livewire\Livewire;
+use Tests\Fixtures\BrandsType;
+use Tests\Fixtures\ProductsType;
+
+beforeEach(function () {
+    seedRolesAndPermissions();
+    app(ContentTypes::class)->register(new ProductsType)->register(new BrandsType);
+});
+
+function themeForTemplates(string $key): void
+{
+    app(SiteSettings::class)->put(['theme' => $key]);
+}
+
+/**
+ * @param  array<string, mixed>  $attributes
+ */
+function templatedRecord(string $type, string $title, array $attributes = []): Entry
+{
+    $slug = Str::slug($title);
+
+    return Entry::factory()->published()->create(['type' => $type, 'title' => $title, 'slug' => $slug, 'path' => $slug, ...$attributes]);
+}
+
+function templateEditor(): User
+{
+    return User::factory()->withPermissions(['admin.access', 'pages.view', 'pages.edit', 'pages.create', 'products.view', 'products.edit', 'products.create', 'brands.view', 'brands.edit', 'brands.create'])->create();
+}
+
+describe('rendering', function () {
+    beforeEach(fn () => themeForTemplates('full'));
+
+    it('draws a record with its template, before the type template', function () {
+        templatedRecord('pages', 'Promo', ['template' => 'landing']);
+
+        $this->get('/promo')->assertOk()
+            ->assertSee('THEME full: templates/landing')
+            ->assertDontSee('THEME full: types/pages/entry')
+            ->assertSee('<h1>Promo</h1>', escape: false);
+    });
+
+    it('draws the home page with the record\'s template before the theme home', function () {
+        $page = templatedRecord('pages', 'Welcome', ['template' => 'landing']);
+        config(['hata.content.home_page' => $page->id]);
+
+        $this->get('/')->assertOk()->assertSee('THEME full: templates/landing')->assertDontSee('THEME full: home');
+    });
+
+    it('draws a term with its template', function () {
+        templatedRecord('brands', 'Acme', ['template' => 'wide']);
+
+        $this->get('/brands/acme')->assertOk()->assertSee('THEME full: templates/wide')->assertDontSee('THEME full: terms/brands');
+    });
+
+    it('skips a template the theme does not offer for the type', function () {
+        templatedRecord('products', 'Mug', ['template' => 'landing', 'fields' => ['price' => 5]]);
+
+        $this->get('/products/mug')->assertOk()->assertSee('THEME full: entry')->assertDontSee('templates/landing');
+    });
+
+    it('skips a stored value that is not a key', function () {
+        templatedRecord('pages', 'Odd', ['template' => '../entry']);
+
+        $this->get('/odd')->assertOk()->assertSee('THEME full: types/pages/entry');
+    });
+});
+
+describe('the form', function () {
+    beforeEach(function () {
+        themeForTemplates('full');
+        $this->actingAs(templateEditor());
+    });
+
+    it('offers the theme\'s templates for the type', function () {
+        $page = templatedRecord('pages', 'About');
+        $product = templatedRecord('products', 'Mug', ['fields' => ['price' => 5]]);
+
+        $this->get(route('admin.content.edit', ['type' => 'pages', 'entry' => $page->id]))->assertOk()
+            ->assertSee('data-test="entry-template"', escape: false)
+            ->assertSee('Landing page')
+            ->assertSee('Wide');
+
+        // a type registered by the test is not in the admin routes' pattern, which is built as the routes load
+        Livewire::test('hata::admin.content.edit', ['type' => 'products', 'entry' => $product])
+            ->assertSeeHtml('data-test="entry-template"')
+            ->assertDontSee('Landing page')
+            ->assertSee('Wide');
+    });
+
+    it('stores a template the theme offers and refuses one it does not', function () {
+        $page = templatedRecord('pages', 'About');
+
+        Livewire::test('hata::admin.content.edit', ['type' => 'pages', 'entry' => $page])
+            ->set('form.template', 'nope')
+            ->call('save')
+            ->assertHasErrors('form.template');
+
+        expect($page->fresh()->template)->toBeNull();
+
+        Livewire::test('hata::admin.content.edit', ['type' => 'pages', 'entry' => $page])
+            ->set('form.template', 'wide')
+            ->call('save')
+            ->assertHasNoErrors();
+
+        expect($page->fresh()->template)->toBe('wide');
+
+        Livewire::test('hata::admin.content.edit', ['type' => 'pages', 'entry' => $page->fresh()])
+            ->assertSet('form.template', 'wide')
+            ->set('form.template', '')
+            ->call('save')
+            ->assertHasNoErrors();
+
+        expect($page->fresh()->template)->toBeNull();
+    });
+
+    it('refuses a template offered only for another type', function () {
+        $product = templatedRecord('products', 'Mug', ['fields' => ['price' => 5]]);
+
+        Livewire::test('hata::admin.content.edit', ['type' => 'products', 'entry' => $product])
+            ->set('form.template', 'landing')
+            ->call('save')
+            ->assertHasErrors('form.template');
+    });
+
+    it('creates a record with a template', function () {
+        Livewire::withQueryParams(['locale' => 'en'])->test('hata::admin.content.create', ['type' => 'pages'])
+            ->set('form.title', 'Promo')
+            ->set('form.slug', 'promo')
+            ->set('form.template', 'landing')
+            ->call('save')
+            ->assertHasNoErrors();
+
+        expect(Entry::query()->where('path', 'promo')->value('template'))->toBe('landing');
+    });
+});
+
+describe('a template the theme in use lacks', function () {
+    beforeEach(function () {
+        themeForTemplates('partial');
+        $this->actingAs(templateEditor());
+    });
+
+    it('is shown as an extra option, saved back unchanged and skipped at render', function () {
+        $page = templatedRecord('pages', 'Promo', ['template' => 'landing']);
+
+        $this->get(route('admin.content.edit', ['type' => 'pages', 'entry' => $page->id]))->assertOk()
+            ->assertSee('data-test="entry-template"', escape: false)
+            ->assertSee(__('hata::content.form.template_missing', ['key' => 'landing']));
+
+        Livewire::test('hata::admin.content.edit', ['type' => 'pages', 'entry' => $page])
+            ->assertSet('form.template', 'landing')
+            ->set('form.title', 'Promo page')
+            ->call('save')
+            ->assertHasNoErrors();
+
+        expect($page->fresh()->template)->toBe('landing');
+
+        $this->get('/promo')->assertOk()->assertSee('THEME partial: entry');
+    });
+
+    it('cannot be swapped for another key the theme lacks', function () {
+        $page = templatedRecord('pages', 'Promo', ['template' => 'landing']);
+
+        Livewire::test('hata::admin.content.edit', ['type' => 'pages', 'entry' => $page])
+            ->set('form.template', 'wide')
+            ->call('save')
+            ->assertHasErrors('form.template');
+
+        expect($page->fresh()->template)->toBe('landing');
+    });
+});
+
+it('is carried by a translation copy', function () {
+    $page = templatedRecord('pages', 'Promo', ['template' => 'landing']);
+
+    expect($page->copyFor('uk')['template'])->toBe('landing');
+});
+
+it('keeps a translation\'s template when the theme in use lacks it', function () {
+    app(SiteSettings::class)->put(['content_locales' => [['code' => 'en', 'active' => true], ['code' => 'uk', 'active' => true]], 'content_default_locale' => 'en']);
+    themeForTemplates('partial');
+    $this->actingAs(templateEditor());
+    $page = templatedRecord('pages', 'Promo', ['template' => 'landing', 'locale' => 'en']);
+
+    Livewire::withQueryParams(['locale' => 'uk', 'from' => (string) $page->id])->test('hata::admin.content.create', ['type' => 'pages'])
+        ->assertSet('form.template', 'landing')
+        ->set('form.slug', 'promo-uk')
+        ->call('save')
+        ->assertHasNoErrors();
+
+    expect(Entry::query()->where('locale', 'uk')->value('template'))->toBe('landing');
+});
+
+it('draws no template select without a theme and without a stored value', function () {
+    $this->actingAs(templateEditor());
+    $page = templatedRecord('pages', 'About');
+
+    $this->get(route('admin.content.edit', ['type' => 'pages', 'entry' => $page->id]))->assertOk()
+        ->assertDontSee('data-test="entry-template"', escape: false);
+});

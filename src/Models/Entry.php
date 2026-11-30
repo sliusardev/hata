@@ -45,6 +45,7 @@ use Illuminate\Support\Facades\Gate;
  * @property string|null $seo_description
  * @property int|null $image_id
  * @property array<string, mixed>|null $fields
+ * @property string|null $template
  * @property EntryStatus $status
  * @property Carbon|null $published_at
  * @property string|null $search_index
@@ -58,7 +59,7 @@ use Illuminate\Support\Facades\Gate;
  */
 #[Fillable([
     'entry_group_id', 'type', 'locale', 'parent_id', 'author_id', 'title', 'slug', 'path', 'body', 'excerpt',
-    'seo_title', 'seo_description', 'image_id', 'fields', 'status', 'published_at',
+    'seo_title', 'seo_description', 'image_id', 'fields', 'template', 'status', 'published_at',
 ])]
 #[UseFactory(EntryFactory::class)]
 class Entry extends Model implements UsesMedia
@@ -425,8 +426,8 @@ class Entry extends Model implements UsesMedia
     }
 
     /**
-     * The form data of a new translation of this record into a language: a copy of its texts, image, author, SEO
-     * and fields (shared ones carry the group's values), the parent's translation in that language (or none), an
+     * The form data of a new translation of this record into a language: a copy of its texts, image, author, SEO,
+     * fields (shared ones carry the group's values) and theme template, the parent's translation in that language (or none), an
      * empty slug and the draft status. Nothing is stored.
      *
      * @return array<string, mixed>
@@ -455,6 +456,7 @@ class Entry extends Model implements UsesMedia
             'seo_description' => $this->seo_description,
             'body' => $this->body,
             'fields' => $fields,
+            'template' => $this->template,
         ];
     }
 

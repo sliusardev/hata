@@ -51,6 +51,7 @@ return [
         'locale_has_children' => 'The language cannot be changed while the page has pages under it (in the trash too). Move or delete them first.',
         'parent_invalid' => 'The parent can only be another page in the same language that is not under this one. If it has just been changed, reload the page.',
         'author_invalid' => 'This user cannot be the author of this content.',
+        'template_invalid' => "This template is not offered for this content type by the site's theme.",
         'body_too_long' => 'The text is too long.',
         'publish_forbidden' => 'Publishing or scheduling needs the right to edit this content. Save it as a draft.',
         'trashed' => 'Restore the record from the trash before editing it.',
@@ -264,6 +265,10 @@ return [
         'no_parent' => 'No parent (top level)',
         'author' => 'Author',
         'no_author' => 'No author',
+        'template' => 'Template',
+        'template_default' => 'Default',
+        'template_hint' => 'How the theme draws this record. "Default" uses the theme\'s usual view for this type.',
+        'template_missing' => ':key: not in this theme',
         'trashed' => [
             'badge' => 'In the trash',
             'title' => 'This record is in the trash',

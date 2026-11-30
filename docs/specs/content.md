@@ -348,10 +348,12 @@ box shows a skeleton; if it fails, a message asks to reload.
 A part a type switches off (`without()`) is absent from the form, has no validation rule and is never written: `EntryWriter` leaves the stored value of `author_id`, `image_id`, `excerpt`, the SEO texts or the body as it is. The one exception is a new record: it always gets its creator as `author_id`, whatever the type shows (a term, a type without `author`), as before the parts could be switched off. A type without `publication` always saves as published. **A part that is off is off everywhere**, the public site included, while its stored value is kept: the head's description is the SEO description when the type has `seo`, else the excerpt when it has `excerpt`, else the body when it has `body` (else none); the SEO title (`Entry::documentTitle()`, the share title) counts only with `seo`; cards and the term page print an excerpt only for a type that has `excerpt`; a type without `image` shows no image on its page, on its cards (a list or a term's page) or as its share image (`Entry::loadPublicImage()` does not load it, so it costs no query, and the head falls back to the site's share image); a type without `body` prints no body. The kit types have every part, so their pages are unchanged. The sitemap lists no images. A site hides a kit part by subclassing the kit type, overriding `without()` and listing the subclass in `config/hata.php` in its place (same key, so records, permissions and addresses stay). A switched-off part keeps its stored value, so switching it on again brings it back.
 | `body` | nullable string of at most `EntryInput::BODY_MAX_BYTES` (1 000 000 bytes, under the sanitizer's cut), so a long body is a field error, never cut |
 | `fields.<name>` | each field's own `rules()` |
+| `template` | nullable string of at most 64; when it differs from the kept value it must be a key the theme in use offers for the type (`Themes::inUse()?->manifest()->templatesFor($type->key())`, keys compared as strings), else `content.entry.template_invalid`; the kept value (the saved record's stored `template`, or for a new translation its source's, `validate(..., keptTemplate:)`) may always be sent back unchanged whatever the theme. See `docs/specs/themes.md`, "A template for one record" |
 
 `validate()` throws `ValidationException`, or returns the values: ids as integers, `parent` as the record (the
 lookup is shared by the parent rule, the slug rule and the caller), the status enum, the UTC date, and every field of
-the type by name as its form value.
+the type by name as its form value. `template` is returned only when the data carries the key (`''` becomes null),
+and `EntryWriter` writes it only then, so a caller that sends no template leaves the stored one alone.
 
 `Hata\Support\Content\EntryAuthors::query($type)`: the users who hold `<type>.create` directly or through a role, and
 super admins; `options($type)` gives `id => name` by name.
@@ -414,8 +416,8 @@ same from every other; only the shared fields the validated input carries, none 
 the media usages: `image`, `body` (only ids of existing files) and `fields.<name>` on the
 record, `shared.<name>` on the group (a rich text field's images only when the file exists). A new record with no files makes no usage query.
 
-`Entry::copyFor($locale)` is the form data of a new translation: title, body, excerpt, SEO, image, author and every
-field (shared ones carry the group's values), `parent_id` = the parent's translation in that language or null, an
+`Entry::copyFor($locale)` is the form data of a new translation: title, body, excerpt, SEO, image, author, the theme
+`template` and every field (shared ones carry the group's values), `parent_id` = the parent's translation in that language or null, an
 empty slug, `draft` and no date. Nothing is stored.
 
 `Entry` and `EntryGroup` implement `UsesMedia`. `Entry::mediaUsageLabel()` is "Page: <title>" (the type's label);
@@ -662,7 +664,12 @@ error instead of creating a record outside the group. Save calls
   `accept="image"`). "Attributes": the parent (hierarchical types; a native select in tree order, indented by depth,
   without the record and its descendants, plus "No parent"; one query; a trashed record shows only its actual parent,
   trashed or not, so its read-only prefix is its stored path) and the author (a select of
-  `EntryAuthors::options()` plus the current author; only the name for a user without `edit`). "Move to trash"
+  `EntryAuthors::options()` plus the current author; only the name for a user without `edit`), and the "Template"
+  select (`form.template`, `data-test="entry-template"`, terms too) when `templateOptions()` is not empty: "Default"
+  (`''`), the templates the theme in use offers for the type, and the record's stored template (a new translation's
+  source's) when that theme lacks it, labelled `content.form.template_missing` (":key: not in this theme"). The card is
+  drawn when the type is hierarchical, has an author or has template options. Linking, unlinking and a language
+  change leave `template` alone. "Move to trash"
   (`delete`): `<x-hata::confirm-modal>` naming the subpages going with it, then `TrashEntry`, a toast and the list.
 - **Leaving with unsaved changes** (a link, Back, closing the tab): a dialog offers to stay, to leave without saving
   and, for a saved record, "Save and go": the form is saved and the page the editor was leaving for opens once the

@@ -34,7 +34,8 @@ it('leaves the host\'s roles, permissions, passkeys and user columns in place wh
     $this->artisan('migrate:fresh')->assertSuccessful();
 
     // Hata was installed after the host's own migrations: its migrations are the last batch
-    DB::table('migrations')->where('migration', 'like', '2026_11_20_%')->update(['batch' => 2]);
+    $hata = array_map(fn (string $file): string => basename($file, '.php'), glob(dirname(__DIR__, 2).'/database/migrations/*.php') ?: []);
+    DB::table('migrations')->whereIn('migration', $hata)->update(['batch' => 2]);
 
     $userId = DB::table('users')->insertGetId(['name' => 'Host Person', 'email' => 'host@example.test', 'password' => 'x', 'locale' => 'uk']);
     $roleId = DB::table('roles')->insertGetId(['name' => 'host-role', 'guard_name' => 'web', 'label' => 'Host role']);

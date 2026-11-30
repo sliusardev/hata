@@ -36,22 +36,25 @@ final class ThemeViews
 
     public function __construct(
         private readonly Themes $themes,
+        private readonly ThemeRepository $repository,
     ) {}
 
     /**
-     * A record: `theme::types.<type>.entry` → `theme::entry` → `hata::site.entry`.
+     * A record: its own template (`theme::templates.<key>`) → `theme::types.<type>.entry` → `theme::entry` →
+     * `hata::site.entry`.
      */
     public function entry(Entry $entry): string
     {
-        return $this->first(["types.{$entry->type}.entry", 'entry'], 'hata::site.entry');
+        return $this->first([...$this->template($entry), "types.{$entry->type}.entry", 'entry'], 'hata::site.entry');
     }
 
     /**
-     * A term: `theme::terms.<taxonomy>` → `theme::term` → `hata::site.term`.
+     * A term: its own template (`theme::templates.<key>`) → `theme::terms.<taxonomy>` → `theme::term` →
+     * `hata::site.term`.
      */
     public function term(Entry $term): string
     {
-        return $this->first(["terms.{$term->type}", 'term'], 'hata::site.term');
+        return $this->first([...$this->template($term), "terms.{$term->type}", 'term'], 'hata::site.term');
     }
 
     /**
@@ -63,8 +66,9 @@ final class ThemeViews
     }
 
     /**
-     * The home page: `theme::home`, then, with the chosen record, the record's own chain; without one `$fallback`
-     * (`hata::site.home` or `hata::site.home-plain`, which the caller decides). `$fallback` is not used with a record.
+     * The home page: with the chosen record its own template first, then `theme::home`, then the record's chain;
+     * without one `theme::home`, then `$fallback` (`hata::site.home` or `hata::site.home-plain`, which the caller
+     * decides). `$fallback` is not used with a record.
      */
     public function home(?Entry $record, string $fallback): string
     {
@@ -74,7 +78,29 @@ final class ThemeViews
 
         $own = $record->type()->isTaxonomy() ? $this->term($record) : $this->entry($record);
 
-        return $this->first(['home'], $own);
+        return $this->first([...$this->template($record), 'home'], $own);
+    }
+
+    /**
+     * The step a record's own template adds to its chain: `templates.<key>` when the record holds a key that the
+     * theme in use offers for its type, else nothing. A stored value belongs to no theme: one the theme in use lacks
+     * (the theme was switched or deleted), offers for another type only, or that is not a key at all is skipped,
+     * never an error, and never joined into a view name.
+     *
+     * @return list<string>
+     */
+    private function template(Entry $entry): array
+    {
+        $key = $entry->template;
+
+        if (! $this->repository->isKey($key)) {
+            return [];
+        }
+
+        $offered = $this->themes->inUse()?->manifest()->templatesFor($entry->type) ?? [];
+
+        // a numeric key ('2024') is an int array key
+        return in_array($key, array_map(strval(...), array_keys($offered)), true) ? ["templates.{$key}"] : [];
     }
 
     /**
