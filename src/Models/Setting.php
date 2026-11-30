@@ -6,6 +6,7 @@ use Hata\Contracts\AdminUser;
 use Hata\Contracts\UsesMedia;
 use Hata\Support\Settings\SiteLogo;
 use Hata\Support\Settings\SiteSettings;
+use Hata\Themes\ThemeSettings;
 use Illuminate\Database\Eloquent\Model;
 
 /**
@@ -36,6 +37,10 @@ class Setting extends Model implements UsesMedia
 
     public function mediaUsageLabel(string $field): string
     {
+        if (ThemeSettings::isUsage($this, $field)) {
+            return app(ThemeSettings::class)->usageLabel($this, $field);
+        }
+
         if ($field === 'og_image') {
             return __('hata::site_settings.seo.usage');
         }
@@ -45,15 +50,26 @@ class Setting extends Model implements UsesMedia
 
     public function mediaUsageUrl(string $field, ?AdminUser $viewer): ?string
     {
+        if (ThemeSettings::isUsage($this, $field)) {
+            return app(ThemeSettings::class)->usageUrl($this, $field, $viewer);
+        }
+
         return $viewer?->can('settings.edit') ? route('admin.settings.edit', ['tab' => $field === 'og_image' ? 'site' : 'appearance']) : null;
     }
 
     /**
-     * Stop using a logo or the share image (`og_image`) whose file is being deleted. Runs inside the delete's
-     * transaction; the settings cache and the config are refreshed only after it commits (see SiteSettings::put()).
+     * Stop using a logo, the share image (`og_image`) or a theme's file setting (`theme.<key>.<name>`) whose file is
+     * being deleted. Runs inside the delete's transaction; the settings cache and the config are refreshed only after
+     * it commits (see SiteSettings::put()).
      */
     public function forgetMedia(string $field, int $mediaId): void
     {
+        if (ThemeSettings::isUsage($this, $field)) {
+            app(ThemeSettings::class)->forgetMedia($this, $field, $mediaId);
+
+            return;
+        }
+
         if ($field === 'og_image' && $this->key === $field && (int) $this->value === $mediaId) {
             app(SiteSettings::class)->put([$field => null]);
 

@@ -221,6 +221,8 @@ return [
         'fields_card' => 'Details',
         'select_none' => '—',
         'no_file' => 'No file chosen',
+        'color_pick' => 'Pick a colour: :label',
+        'color_invalid' => 'Enter a colour as #rrggbb, for example #2563eb.',
         'seo' => [
             'title' => 'Search engines',
             'description' => 'How the page may look in search results. Empty fields use the title and the short description.',

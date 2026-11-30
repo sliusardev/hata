@@ -130,6 +130,18 @@ class SiteSettings
         }
     }
 
+    /**
+     * Read the stored rows again on the next stored(), once the enclosing transaction (if any) commits: for a row written
+     * outside put() (a theme's settings), which applies nothing to config.
+     */
+    public function forgetStored(): void
+    {
+        DB::afterCommit(function (): void {
+            Cache::forget(self::CACHE_KEY);
+            $this->memo = null;
+        });
+    }
+
     public function has(string $key): bool
     {
         return array_key_exists($key, $this->stored());

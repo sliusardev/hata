@@ -1,0 +1,343 @@
+<?php
+
+namespace Hata\Themes;
+
+use Hata\Contracts\AdminUser;
+use Hata\Models\MediaUsage;
+use Hata\Models\Setting;
+use Hata\Support\Content\Fields\Field;
+use Hata\Support\Localization\ContentLocales;
+use Hata\Support\Settings\SiteSettings;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Lang;
+use Illuminate\Support\Facades\Route;
+
+/**
+ * A theme's own settings: one row of the `settings` table per theme (`theme.<key>`), its value a JSON object of the
+ * declared fields' stored values (a translatable field's value is `locale => value`). Read from the rows
+ * `SiteSettings::stored()` already holds, so reading costs no query; never a defined site setting, never applied to
+ * config, never moving the sitemap's marker. Only declared fields count: a stored value whose field left the manifest
+ * is ignored, and dropped on the next put(). A theme's row is read and written only for that theme, so the row of an
+ * inactive or deleted theme is kept and inert; its file usages still work in the library.
+ */
+final readonly class ThemeSettings
+{
+    public const string PREFIX = 'theme.';
+
+    public function __construct(
+        private SiteSettings $settings,
+        private ThemeRepository $repository,
+    ) {}
+
+    /**
+     * The stored values of the declared fields only.
+     *
+     * @return array<string, mixed>
+     */
+    public function all(ThemeManifest $theme): array
+    {
+        $stored = $this->row($theme->key);
+        $values = [];
+
+        foreach ($theme->settings as $field) {
+            if (array_key_exists($field->name, $stored) && $stored[$field->name] !== null) {
+                $values[$field->name] = $stored[$field->name];
+            }
+        }
+
+        return $values;
+    }
+
+    /**
+     * One declared field's stored value; null when it is not stored or not declared. A translatable field answers
+     * the given language's value (by default the current content language), else the default language's.
+     */
+    public function get(ThemeManifest $theme, string $name, ?string $locale = null): mixed
+    {
+        $field = $theme->setting($name);
+
+        if ($field === null) {
+            return null;
+        }
+
+        $value = $this->row($theme->key)[$name] ?? null;
+
+        if (! $field->isTranslatable) {
+            return $value;
+        }
+
+        if (! is_array($value)) {
+            return null;
+        }
+
+        $locales = app(ContentLocales::class);
+        $locale ??= $locales->current()->code;
+
+        return $this->filled($value[$locale] ?? null) ? $value[$locale] : ($value[$locales->defaultCode()] ?? null);
+    }
+
+    /**
+     * Store the form values of a theme's declared fields (keyed by name; a translatable field's value keyed by
+     * language code): each through the field's toStorage(), undeclared names and unknown languages dropped, a null
+     * value removed. Fields not given keep their stored value; values whose field left the manifest are dropped. One
+     * row and its file usages, in one transaction; the settings cache is read again after it commits.
+     *
+     * @param  array<string, mixed>  $values
+     */
+    public function put(ThemeManifest $theme, array $values): void
+    {
+        $row = $this->all($theme);
+        $codes = app(ContentLocales::class)->codes();
+
+        foreach ($theme->settings as $field) {
+            if (! array_key_exists($field->name, $values)) {
+                continue;
+            }
+
+            $given = $values[$field->name];
+
+            if ($field->isTranslatable) {
+                $current = is_array($row[$field->name] ?? null) ? $row[$field->name] : [];
+
+                foreach (is_array($given) ? $given : [] as $locale => $value) {
+                    // a numeric array key comes back as an int
+                    $locale = (string) $locale;
+
+                    if (! in_array($locale, $codes, true)) {
+                        continue;
+                    }
+
+                    $stored = $field->toStorage($value);
+
+                    if ($stored === null) {
+                        unset($current[$locale]);
+                    } else {
+                        $current[$locale] = $stored;
+                    }
+                }
+
+                $given = $current === [] ? null : $current;
+            } else {
+                $given = $field->toStorage($given);
+            }
+
+            if ($given === null) {
+                unset($row[$field->name]);
+            } else {
+                $row[$field->name] = $given;
+            }
+        }
+
+        DB::transaction(function () use ($theme, $row): void {
+            $setting = Setting::query()->updateOrCreate(['key' => self::PREFIX.$theme->key], ['value' => $row]);
+            $mediaFields = [];
+
+            foreach ($theme->settings as $field) {
+                if (! $field->holdsMedia()) {
+                    continue;
+                }
+
+                $usage = $this->usageField($theme->key, $field->name);
+                $mediaFields[] = $usage;
+                $stored = $row[$field->name] ?? null;
+                $ids = [];
+
+                foreach ($field->isTranslatable ? (is_array($stored) ? $stored : []) : [$stored] as $value) {
+                    $ids = [...$ids, ...$field->mediaIds($value)];
+                }
+
+                MediaUsage::sync($setting, $usage, $ids);
+            }
+
+            // usages of fields that left the manifest
+            MediaUsage::query()
+                ->where('usable_type', $setting->getMorphClass())
+                ->where('usable_id', $setting->getKey())
+                ->whereNotIn('field', $mediaFields)
+                ->delete();
+        });
+
+        $this->settings->forgetStored();
+    }
+
+    /**
+     * Validation rules of the settings form: `values.<name>`, or `values.<name>.<locale>` per content language for a
+     * translatable field (required, when the field is, only in the default language: the others fall back to it).
+     *
+     * @return array<string, mixed>
+     */
+    public function rules(ThemeManifest $theme): array
+    {
+        $rules = [];
+        $locales = app(ContentLocales::class);
+        $default = $locales->defaultCode();
+
+        foreach ($theme->settings as $field) {
+            if ($field->isTranslatable) {
+                foreach ($locales->codes() as $code) {
+                    $fieldRules = $field->rules();
+
+                    if ($code !== $default && ($fieldRules[0] ?? null) === 'required') {
+                        $fieldRules[0] = 'nullable';
+                    }
+
+                    $rules["values.{$field->name}.{$code}"] = $fieldRules;
+                }
+            } else {
+                $rules["values.{$field->name}"] = $field->rules();
+            }
+        }
+
+        return $rules;
+    }
+
+    /**
+     * What the media library calls a file usage of a theme setting (`theme.<key>.<name>`): "Theme setting: <field
+     * label>", or the raw `<key>.<name>` when the theme, the field or its label is gone.
+     */
+    public function usageLabel(Setting $setting, string $usage): string
+    {
+        [$key, $name] = $this->parse($setting, $usage);
+        $field = $key === null ? null : $this->repository->find($key)?->setting($name);
+
+        return __('hata::themes.settings.usage', ['label' => $field === null ? $this->rawName($key, $name, $usage) : $this->label($field, "{$key}.{$name}")]);
+    }
+
+    /**
+     * Where a viewer who may manage themes edits the setting; null when the theme is gone or the page does not exist.
+     */
+    public function usageUrl(Setting $setting, string $usage, ?AdminUser $viewer): ?string
+    {
+        [$key] = $this->parse($setting, $usage);
+
+        if ($key === null || ! Route::has('admin.themes.settings') || ! $viewer?->can('themes.manage') || $this->repository->find($key) === null) {
+            return null;
+        }
+
+        return route('admin.themes.settings', ['key' => $key]);
+    }
+
+    /**
+     * Empty a theme setting whose file is being deleted. Runs inside the delete's transaction; the settings cache is
+     * read again after it commits. Works for a theme that is inactive, broken or deleted: without its field, the id is
+     * taken out of the stored value as it is.
+     */
+    public function forgetMedia(Setting $setting, string $usage, int $mediaId): void
+    {
+        [$key, $name] = $this->parse($setting, $usage);
+
+        if ($key === null) {
+            return;
+        }
+
+        $row = is_array($setting->value) ? $setting->value : [];
+
+        if (! array_key_exists($name, $row)) {
+            return;
+        }
+
+        $field = $this->repository->find($key)?->setting($name);
+        $value = $row[$name];
+
+        if ($field !== null && $field->holdsMedia() && (! $field->isTranslatable || is_array($value))) {
+            $value = $field->isTranslatable
+                ? array_filter(array_map(fn (mixed $one): mixed => $field->withoutMedia($one, $mediaId), $value), $this->filled(...))
+                : $field->withoutMedia($value, $mediaId);
+        } else {
+            $value = $this->withoutId($value, $mediaId);
+        }
+
+        if ($value === null || $value === []) {
+            unset($row[$name]);
+        } else {
+            $row[$name] = $value;
+        }
+
+        $setting->forceFill(['value' => $row])->save();
+        $this->settings->forgetStored();
+    }
+
+    /**
+     * Whether a usage field belongs to a theme's row: the row is `theme.<key>` and the field `theme.<key>.<name>`.
+     */
+    public static function isUsage(Setting $setting, string $usage): bool
+    {
+        return str_starts_with($setting->key, self::PREFIX) && str_starts_with($usage, $setting->key.'.') && strlen($usage) > strlen($setting->key) + 1;
+    }
+
+    private function usageField(string $key, string $name): string
+    {
+        return self::PREFIX.$key.'.'.$name;
+    }
+
+    /**
+     * @return array{0: string|null, 1: string} the theme key (null when it is not a key) and the field name
+     */
+    private function parse(Setting $setting, string $usage): array
+    {
+        if (! self::isUsage($setting, $usage)) {
+            return [null, $usage];
+        }
+
+        $key = substr($setting->key, strlen(self::PREFIX));
+        $name = substr($usage, strlen($setting->key) + 1);
+
+        return [$this->repository->isKey($key) ? $key : null, $name];
+    }
+
+    private function rawName(?string $key, string $name, string $usage): string
+    {
+        return $key === null ? $usage : "{$key}.{$name}";
+    }
+
+    /**
+     * The field's label; the raw name when the field names none and no content translation has one (a theme's own
+     * translations are loaded only while it is in use).
+     */
+    private function label(Field $field, string $raw): string
+    {
+        if ($field->labelKey !== null) {
+            return $field->labelText();
+        }
+
+        return Lang::has("content.fields.{$field->name}") || Lang::has("hata::content.fields.{$field->name}") ? $field->labelText() : $raw;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function row(string $key): array
+    {
+        $row = $this->settings->stored()[self::PREFIX.$key] ?? null;
+
+        return is_array($row) ? $row : [];
+    }
+
+    private function filled(mixed $value): bool
+    {
+        return $value !== null && $value !== '' && $value !== [];
+    }
+
+    /**
+     * The stored value without that id, for a field that is no longer declared: a number equal to it becomes null and
+     * is taken out of a list or a map.
+     */
+    private function withoutId(mixed $value, int $mediaId): mixed
+    {
+        if (! is_array($value)) {
+            return is_numeric($value) && (int) $value === $mediaId ? null : $value;
+        }
+
+        $kept = [];
+
+        foreach ($value as $index => $one) {
+            $one = $this->withoutId($one, $mediaId);
+
+            if ($this->filled($one)) {
+                $kept[$index] = $one;
+            }
+        }
+
+        return array_is_list($value) ? array_values($kept) : $kept;
+    }
+}

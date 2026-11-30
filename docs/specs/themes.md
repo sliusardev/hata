@@ -124,12 +124,56 @@ Every `theme::` view receives `$theme`, the `ActiveTheme` of the theme in use (a
 registered once per view factory when a theme is first put in use):
 
 - `key()`, `manifest()`;
-- `setting($name, $default = null)`: the default until theme settings are stored (Task 7);
+- `setting($name, $default = null)`: the stored value of a declared setting (see Theme settings), or the default;
 - `asset($path)`: the file's address, `/themes/<key>/<path>?v=<mtime>` (see Assets).
 
 Global helpers (`src/Themes/helpers.php`, autoloaded through `composer.json` → `autoload.files`, each guarded by
 `function_exists`): `theme()` returns the `ActiveTheme` or null; `theme('phone', 'x')` the setting of the theme in
 use, or the default without a theme; `theme_asset('css/site.css')` the asset's address, or `''` without a theme.
+
+## Theme settings
+
+A theme declares its settings in the manifest's `settings` with the content field classes (`Text`, `Textarea`,
+`RichText`, `Number`, `Date`, `Toggle`, `Select`, `MediaFile`, `Gallery`, and `Color`: a `#rrggbb` value, drawn as
+the browser's colour picker beside the hex value, both bound to the same property; validated against
+`/^#[0-9a-fA-F]{6}$/`, message `content.form.color_invalid`; stored lowercase; usable by content types too).
+`translatable()` keeps a field's value per content language; it is for theme settings only, and a content type with
+such a field is refused on registration (`ContentTypes::register()` throws `InvalidArgumentException` naming the
+field and the type), since a record is already one per language.
+
+`Hata\Themes\ThemeSettings` stores them:
+
+- One row of the `settings` table per theme, key `theme.<key>` (`ThemeSettings::PREFIX`), value a JSON object of the
+  declared fields' stored values (`toStorage()` per field; a translatable one is `locale => value`). The row is not a
+  defined site setting: it is never applied to config, `SiteSettings::put()` is not used for it, and writing it never
+  moves `sitemap_changed_at`. After a write the settings cache is read again once the transaction commits
+  (`SiteSettings::forgetStored()`).
+- `all($theme)`: the stored values of the declared fields only. `get($theme, $name, $locale = null)`: one declared
+  field's value, null when not stored or not declared; a translatable field answers the given language's value (by
+  default the current content language), else the default content language's when that language's is empty. Both
+  read `SiteSettings::stored()`, already loaded, so `theme('phone')` on a public page costs no query (asserted with
+  the query log).
+- `put($theme, $values)`: form values keyed by field name (a translatable one keyed by language code; codes that are
+  not among the site's content languages are dropped). Undeclared names are not stored; a value whose field left the
+  manifest is ignored when read and dropped on the next `put()`; a field not given keeps its stored value; a null
+  (or empty) value removes it. One row and its file usages in one transaction.
+- `rules($theme)`: `values.<name>` => the field's rules, or `values.<name>.<code>` per content language for a
+  translatable field, required (when the field is) only in the default language, since the others fall back to it
+  (the settings form of Task 9 validates with it).
+
+Each theme's row is read and written only for that theme: settings of one theme never touch another's, and the values
+of an inactive theme are kept when another is activated. The row of a deleted or broken theme is inert (never read on
+a public request for another theme).
+
+**Files.** A field that holds media (`MediaFile`, `Gallery`, `RichText`) records its usage against the row's
+`Setting` model with the field `theme.<key>.<name>` (as the logos do, decision 49); usages of fields that left the
+manifest are removed on `put()`. The library names it "Theme setting: <field label>" (`hata::themes.settings.usage`),
+the label being the field's `labelText()` when it names a label or a content translation has one, else the raw
+`<key>.<name>` (also when the theme or the field is gone: "Theme setting: nyam.hero_image"); it links to the theme's
+settings page (`admin.themes.settings`) for a viewer with `themes.manage` once that page exists and the theme is
+there. Deleting the file empties that value inside the delete's transaction (`Setting::forgetMedia()` →
+`ThemeSettings::forgetMedia()`: the field's `withoutMedia()`, or, when the theme or field is gone, the id taken out of
+the stored value as it is); the library never errors on a deleted theme's usage.
 
 ## Choosing the template
 

@@ -156,8 +156,12 @@ cached. The command only writes files; it runs no migration and writes nothing t
 ## Fields
 
 `Hata\Support\Content\Fields\Field` (`Text`, `Textarea`, `RichText`, `Number`, `Date`, `Toggle`, `Select`,
-`MediaFile`, `Gallery`) is built with `Field::make($name)` and chained `label($key)`, `shared()` (the value is
-the same in every language of a record group) and `required()`. `Select` adds `options()`.
+`MediaFile`, `Gallery`, `Color`) is built with `Field::make($name)` and chained `label($key)`, `shared()` (the value is
+the same in every language of a record group) and `required()`. `Select` adds `options()`. `Color` is a `#rrggbb`
+value (the browser's colour picker beside the hex text, both bound to the field; validated against
+`/^#[0-9a-fA-F]{6}$/` with the message `content.form.color_invalid`; stored lowercase). `translatable()` (a value per
+content language) is for theme settings only: registering a content type with a translatable field throws an
+`InvalidArgumentException` naming the field (see `docs/specs/themes.md`).
 
 **Searchable fields.** `searchable()` on a field makes the admin list's search find a record by that field's value:
 `Text::make('sku')->searchable()`. The value is kept in the record's `search_index` next to the title and the slug

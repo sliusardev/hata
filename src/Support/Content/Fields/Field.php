@@ -15,6 +15,8 @@ abstract class Field
 
     public bool $isSearchable = false;
 
+    public bool $isTranslatable = false;
+
     public ?string $labelKey = null;
 
     final public function __construct(public readonly string $name) {}
@@ -73,6 +75,18 @@ abstract class Field
     public function searchText(mixed $stored): string
     {
         return is_string($stored) || is_int($stored) || is_float($stored) ? (string) $stored : '';
+    }
+
+    /**
+     * A value per content language, answering the current language's and falling back to the default language's.
+     * For theme settings only: a content type's record is already one per language, so a content type's field that
+     * calls it is a registration mistake.
+     */
+    public function translatable(): static
+    {
+        $this->isTranslatable = true;
+
+        return $this;
     }
 
     public function required(): static

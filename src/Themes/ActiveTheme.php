@@ -20,11 +20,12 @@ final readonly class ActiveTheme
     }
 
     /**
-     * One of the theme's settings; the default until theme settings are stored.
+     * One of the theme's settings (a translatable one in the current content language, else the default language's);
+     * the default when it is not stored or not declared. Read from the settings already loaded: no query.
      */
     public function setting(string $name, mixed $default = null): mixed
     {
-        return $default;
+        return app(ThemeSettings::class)->get($this->manifest, $name) ?? $default;
     }
 
     /**

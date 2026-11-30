@@ -46,6 +46,12 @@ class ContentTypes
             throw new InvalidArgumentException("The content type [{$type->key()}] is already registered.");
         }
 
+        foreach ($type->fields() as $field) {
+            if ($field->isTranslatable) {
+                throw new InvalidArgumentException("The field [{$field->name}] of the content type [{$type->key()}] is translatable: only theme settings may be (a record is already one per language).");
+            }
+        }
+
         $this->types[$type->key()] = $type;
         $this->permissions->register($type->key(), self::ACTIONS, "{$type->translationPrefix()}permissions");
 
