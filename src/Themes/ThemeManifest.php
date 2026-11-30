@@ -11,8 +11,8 @@ use Hata\Support\Content\Fields\Field;
 final readonly class ThemeManifest
 {
     /**
-     * @param  string|null  $class  the class that boots the theme, as written (not checked: the theme's autoloader is
-     *                              registered only for the theme in use)
+     * @param  class-string<Theme>|null  $class  the class that boots the theme, as written (checked only when the theme
+     *                                           is put in use, since its autoloader is registered only then)
      * @param  array<string, array{label: string, types: list<string>|null}>  $templates  what an editor may pick for a
      *                                                                                    record; `types` null = every type
      * @param  list<Field>  $settings

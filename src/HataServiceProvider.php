@@ -62,6 +62,7 @@ use Hata\Support\Seo\Sitemap;
 use Hata\Support\Settings\SiteSettings;
 use Hata\Support\Translation\VendorTranslations;
 use Hata\Themes\ThemeRepository;
+use Hata\Themes\Themes;
 use Illuminate\Console\Events\CommandFinished;
 use Illuminate\Console\Events\CommandStarting;
 use Illuminate\Console\Scheduling\Schedule;
@@ -141,6 +142,7 @@ class HataServiceProvider extends ServiceProvider
         $this->app->singleton(FormCards::class);
         $this->app->singleton(FormExtensions::class);
         $this->app->singleton(ThemeRepository::class);
+        $this->app->scoped(Themes::class);
         $this->app->scoped(HataVite::class, fn ($app): HataVite => HataAssets::makeVite(
             $app->bound('hata.hot_file') ? $app->make('hata.hot_file') : Hata::path('hot'),
         ));
@@ -231,6 +233,9 @@ class HataServiceProvider extends ServiceProvider
         // Search and sharing
         $settings->define('site_description', 'hata.seo.description', 'array');
         $settings->define('og_image', 'hata.seo.image', 'int');
+
+        // Themes: the active theme's key, read by Themes itself (no config path)
+        $settings->define(Themes::SETTING);
     }
 
     public function boot(): void

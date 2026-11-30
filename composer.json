@@ -39,7 +39,10 @@
             "Hata\\": "src/",
             "Hata\\Database\\Factories\\": "database/factories/",
             "Hata\\Database\\Seeders\\": "database/seeders/"
-        }
+        },
+        "files": [
+            "src/Themes/helpers.php"
+        ]
     },
     "autoload-dev": {
         "psr-4": {

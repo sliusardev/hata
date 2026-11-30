@@ -66,3 +66,57 @@ than an array, or has an entry of the wrong shape makes that theme broken and ne
 `settings: the name "phone" is used twice.`, `templates: "Bad Key" is not a key …`), its name (or key), and no
 templates or settings. A broken theme is listed with its reason and cannot be activated; nothing is thrown. What
 PHP cannot catch (a compile-time fatal in `theme.php`) is outside the guard.
+
+## The theme in use
+
+The site setting `theme` (stored-only, defined with `SiteSettings::define(Themes::SETTING)`, no config path) holds
+the active theme's key. `Hata\Themes\Themes` (scoped: one instance per request) decides from it, lazily and once per
+request, on the first call that needs it; nothing is bound at boot:
+
+- `activeKey()`: the stored `theme` when it is a key (`ThemeRepository::isKey()`), else null. It reads the rows
+  `SiteSettings::stored()` already holds: no query.
+- `current()`: the theme's manifest (`ThemeRepository::find()`, no folder scan); null for the built-in views, also
+  when the key is not a key, the folder or its `theme.php` is missing, the manifest is broken, or putting it in use
+  failed in this request.
+- `inUse()`: `current()` put in use (an `Hata\Themes\ActiveTheme`), or null. It runs no query.
+- `use($manifest)`: puts a theme in use behind the guard (below); false when it fails. Task 8 calls it on a candidate
+  before activating.
+- `using()`: the theme the `theme` namespaces point at now (the last one `use()` succeeded with).
+- `brokenReason()`: why the stored theme is not in use, for the themes page; null when it is or none is stored.
+
+Putting a theme in use does, in this order: `View::replaceNamespace('theme', <path>)` (replacing a previous theme's,
+and flushing the view finder's remembered paths when it does), `Lang::addNamespace('theme', <path>/lang)`, one
+autoloader (registered once per process per namespace) mapping only `Themes\<StudlyKey>\` to `<path>/src/` (a class
+name that is not a plain identifier path is ignored, so nothing outside `src/` is required), `require_once` of
+`functions.php` when present, then `new ($manifest->class)($manifest)` and `boot()` when `class` is set. A theme
+already put in use in the request only gets its namespaces back (it boots once). At most one theme's code is in use
+per request, and Composer never loads a theme's classes.
+
+The theme's translations follow Laravel's namespaced layout: `__('theme::words.hello')` reads
+`<theme>/lang/<locale>/words.php`.
+
+`Hata\Themes\Theme` is the base of a theme's `class`: built with the manifest, one hook `boot(): void`, called once
+per request when the theme is put in use; a theme registers its view composers there.
+
+### The guard
+
+Everything `use()` does runs inside one `try { … } catch (Throwable)`. A broken manifest, a missing folder, a
+`class` that does not exist or does not extend `Hata\Themes\Theme`, or anything `functions.php`, the class or
+`boot()` throws makes the theme unused for the request: the view namespace (and a previous translation namespace)
+is put back as it was, the built-in views are used, `brokenReason()` holds the one-line reason, and one warning
+(`Theme "<key>" is not in use: <reason>`) is logged per theme per request. A value that is not a key logs nothing and
+is never joined into a path. What PHP cannot catch (a function declared twice, a compile-time fatal) is outside the
+guard: keep a theme's functions in its namespace (`namespace Themes\Nyam;` in `functions.php`).
+
+### In templates and code
+
+Every `theme::` view receives `$theme`, the `ActiveTheme` of the theme in use (a `View::composer('theme::*', …)`
+registered once per view factory when a theme is first put in use):
+
+- `key()`, `manifest()`;
+- `setting($name, $default = null)`: the default until theme settings are stored (Task 7);
+- `asset($path)`: `/themes/<key>/<path>` (the route arrives with Task 5).
+
+Global helpers (`src/Themes/helpers.php`, autoloaded through `composer.json` → `autoload.files`, each guarded by
+`function_exists`): `theme()` returns the `ActiveTheme` or null; `theme('phone', 'x')` the setting of the theme in
+use, or the default without a theme; `theme_asset('css/site.css')` the asset's address, or `''` without a theme.

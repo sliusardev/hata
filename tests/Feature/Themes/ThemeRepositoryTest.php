@@ -4,25 +4,6 @@ use Hata\Support\Content\Fields\Text;
 use Hata\Support\Content\Fields\Toggle;
 use Hata\Themes\ThemeManifest;
 use Hata\Themes\ThemeRepository;
-use Illuminate\Support\Facades\File;
-
-/**
- * A themes folder of its own for a test that needs manifests the shared fixtures do not have.
- *
- * @param  array<string, string>  $manifests  key => the PHP source of its theme.php
- */
-function useThemesFolder(array $manifests): void
-{
-    $path = sys_get_temp_dir().'/hata-themes-'.getmypid().'-'.bin2hex(random_bytes(4));
-
-    foreach ($manifests as $key => $source) {
-        File::ensureDirectoryExists("{$path}/{$key}");
-        File::put("{$path}/{$key}/theme.php", $source);
-    }
-
-    config(['hata.themes.path' => $path]);
-    test()->beforeApplicationDestroyed(fn () => File::deleteDirectory($path));
-}
 
 it('reads every entry of a manifest', function () {
     $theme = app(ThemeRepository::class)->find('full');
@@ -101,7 +82,7 @@ it('offers the templates meant for a type and those meant for every type', funct
 
 it('lists the themes of the folder by name and skips folders that are not keys', function () {
     expect(array_map(fn (ThemeManifest $theme) => $theme->key, app(ThemeRepository::class)->all()))
-        ->toBe(['broken', 'full', 'partial']);
+        ->toBe(['boot-fails', 'broken', 'full', 'partial', 'with-code']);
 });
 
 it('lists no themes when the folder does not exist', function () {

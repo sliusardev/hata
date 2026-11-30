@@ -6,6 +6,7 @@ use Hata\Support\Media\DirectServing;
 use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
 use Tests\Fixtures\CustomAdminPathTestCase;
 use Tests\Fixtures\RecordingDisk;
@@ -202,4 +203,22 @@ function usePublicMediaDisk(bool $direct = false): void
     if ($direct) {
         DirectServing::fake();
     }
+}
+
+/**
+ * A themes folder of its own for a test that needs manifests the shared fixtures do not have.
+ *
+ * @param  array<string, string>  $manifests  key => the PHP source of its theme.php
+ */
+function useThemesFolder(array $manifests): void
+{
+    $path = sys_get_temp_dir().'/hata-themes-'.getmypid().'-'.bin2hex(random_bytes(4));
+
+    foreach ($manifests as $key => $source) {
+        File::ensureDirectoryExists("{$path}/{$key}");
+        File::put("{$path}/{$key}/theme.php", $source);
+    }
+
+    config(['hata.themes.path' => $path]);
+    test()->beforeApplicationDestroyed(fn () => File::deleteDirectory($path));
 }

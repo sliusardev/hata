@@ -104,6 +104,9 @@ final class ThemeRepository
         $name = is_string($name) && trim($name) !== '' ? trim($name) : $name;
 
         try {
+            /** @var class-string<Theme>|null $class checked when the theme is put in use, once its autoloader is registered */
+            $class = $this->optionalString($manifest, 'class');
+
             if ($name !== null && ! is_string($name)) {
                 throw new InvalidArgumentException('"name" must be a string.');
             }
@@ -116,7 +119,7 @@ final class ThemeRepository
                 version: $this->optionalString($manifest, 'version'),
                 author: $this->optionalString($manifest, 'author'),
                 screenshot: $this->optionalString($manifest, 'screenshot'),
-                class: $this->optionalString($manifest, 'class'),
+                class: $class,
                 templates: $this->templates($manifest['templates'] ?? []),
                 settings: $this->settings($manifest['settings'] ?? []),
             );

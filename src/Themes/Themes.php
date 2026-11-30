@@ -1,0 +1,317 @@
+<?php
+
+namespace Hata\Themes;
+
+use Hata\Support\Settings\SiteSettings;
+use Illuminate\Contracts\View\Factory;
+use Illuminate\Support\Facades\Lang;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\View;
+use Illuminate\Support\Str;
+use Illuminate\View\FileViewFinder;
+use Throwable;
+use UnexpectedValueException;
+use WeakMap;
+
+/**
+ * Which theme a request uses, and putting it in use (scoped: decided once per request, lazily, on the first call that
+ * needs it). The stored setting `theme` names it; it comes with the site settings already loaded, so deciding costs
+ * no query and no folder scan. Putting a theme in use runs inside a guard: whatever it throws leaves the site on the
+ * built-in views, logged once per theme for the request. At most one theme's code is in use: the `theme` view and
+ * translation namespaces point at the last theme put in use, and each theme's autoloader maps only its own namespace.
+ */
+final class Themes
+{
+    public const string SETTING = 'theme';
+
+    /**
+     * The `src/` folder of every theme namespace an autoloader was registered for in this process, so a theme put in
+     * use again (another request of a long-running process, a test) registers no second autoloader.
+     *
+     * @var array<string, string> namespace prefix => folder
+     */
+    private static array $sources = [];
+
+    /**
+     * The view factories the `$theme` composer is registered on.
+     *
+     * @var WeakMap<Factory, true>|null
+     */
+    private static ?WeakMap $composed = null;
+
+    private bool $decided = false;
+
+    private ?ThemeManifest $current = null;
+
+    private bool $resolved = false;
+
+    private ?ActiveTheme $inUse = null;
+
+    /**
+     * The theme the `theme` namespaces point at now: the last one use() succeeded with.
+     */
+    private ?ActiveTheme $using = null;
+
+    /**
+     * Themes booted in this request, so one put in use again only gets its namespaces back.
+     *
+     * @var array<string, ActiveTheme>
+     */
+    private array $booted = [];
+
+    /**
+     * Why a theme could not be put in use in this request.
+     *
+     * @var array<string, string> key => reason
+     */
+    private array $failed = [];
+
+    public function __construct(
+        private readonly ThemeRepository $repository,
+        private readonly SiteSettings $settings,
+    ) {}
+
+    /**
+     * The stored setting `theme` when it is a key, else null.
+     */
+    public function activeKey(): ?string
+    {
+        $key = $this->settings->value(self::SETTING);
+
+        return $this->repository->isKey($key) ? $key : null;
+    }
+
+    /**
+     * The theme this request uses; null for the built-in views, also when the theme is missing, broken or failed to
+     * be put in use.
+     */
+    public function current(): ?ThemeManifest
+    {
+        if (! $this->decided) {
+            $this->decided = true;
+            $this->current = $this->decide();
+        }
+
+        return $this->current !== null && ! isset($this->failed[$this->current->key]) ? $this->current : null;
+    }
+
+    /**
+     * current() put in use, or null.
+     */
+    public function inUse(): ?ActiveTheme
+    {
+        if (! $this->resolved) {
+            $this->resolved = true;
+            $theme = $this->current();
+            $this->inUse = $theme !== null && $this->use($theme) ? $this->using : null;
+        }
+
+        return $this->inUse;
+    }
+
+    /**
+     * The theme the `theme` namespaces point at now (what every `theme::` view receives as `$theme`).
+     */
+    public function using(): ?ActiveTheme
+    {
+        return $this->using;
+    }
+
+    /**
+     * Why the stored theme is not in use, for the admin; null when it is, or when none is stored.
+     */
+    public function brokenReason(): ?string
+    {
+        $this->inUse();
+        $key = $this->activeKey();
+
+        return $key === null ? null : ($this->failed[$key] ?? null);
+    }
+
+    /**
+     * Put a theme in use: its views and translations as the `theme` namespaces (replacing a previous theme's), its
+     * `src/` autoloaded as `Themes\<StudlyKey>\`, its `functions.php` required, its class built and booted. False,
+     * logged once, when the manifest is broken or anything throws; the namespaces are then put back as they were.
+     */
+    public function use(ThemeManifest $theme): bool
+    {
+        if (isset($this->failed[$theme->key])) {
+            return false;
+        }
+
+        if ($theme->broken !== null) {
+            $this->fail($theme->key, $theme->broken);
+
+            return false;
+        }
+
+        return $this->guard($theme);
+    }
+
+    private function decide(): ?ThemeManifest
+    {
+        $key = $this->activeKey();
+
+        if ($key === null) {
+            return null;
+        }
+
+        $theme = $this->repository->find($key);
+
+        if ($theme === null) {
+            $this->fail($key, "The theme \"{$key}\" is not in the themes folder.");
+
+            return null;
+        }
+
+        if ($theme->broken !== null) {
+            $this->fail($key, $theme->broken);
+
+            return null;
+        }
+
+        return $theme;
+    }
+
+    /**
+     * The whole of putting a theme in use, inside one try.
+     */
+    private function guard(ThemeManifest $theme): bool
+    {
+        $finder = View::getFinder();
+        $views = $finder instanceof FileViewFinder ? ($finder->getHints()['theme'] ?? null) : null;
+        $lang = Lang::getLoader()->namespaces()['theme'] ?? null;
+
+        try {
+            $this->registerNamespaces($theme, replacing: $views !== null);
+
+            if (! isset($this->booted[$theme->key])) {
+                $this->registerAutoloader($theme);
+                $this->requireFunctions($theme);
+                $this->bootClass($theme);
+                $this->booted[$theme->key] = new ActiveTheme($theme);
+            }
+
+            $this->using = $this->booted[$theme->key];
+            $this->composeThemeViews();
+
+            return true;
+        } catch (Throwable $e) {
+            try {
+                View::replaceNamespace('theme', $views ?? []);
+                View::getFinder()->flush();
+
+                if ($lang !== null) {
+                    Lang::addNamespace('theme', $lang);
+                }
+            } catch (Throwable) {
+                // the theme is refused either way
+            }
+
+            $this->fail($theme->key, trim((string) preg_replace('/\s+/', ' ', $e->getMessage())) ?: $e::class);
+
+            return false;
+        }
+    }
+
+    private function registerNamespaces(ThemeManifest $theme, bool $replacing): void
+    {
+        View::replaceNamespace('theme', $theme->path);
+
+        if ($replacing) {
+            // the finder remembers where it found a view; a previous theme's answers must not stick
+            View::getFinder()->flush();
+        }
+
+        Lang::addNamespace('theme', $theme->path.DIRECTORY_SEPARATOR.'lang');
+    }
+
+    private function registerAutoloader(ThemeManifest $theme): void
+    {
+        $source = $theme->path.DIRECTORY_SEPARATOR.'src'.DIRECTORY_SEPARATOR;
+
+        if (! is_dir($source)) {
+            return;
+        }
+
+        $prefix = 'Themes\\'.Str::studly($theme->key).'\\';
+
+        if (! isset(self::$sources[$prefix])) {
+            spl_autoload_register(static function (string $class) use ($prefix): void {
+                if (! str_starts_with($class, $prefix) || ! isset(self::$sources[$prefix])) {
+                    return;
+                }
+
+                $relative = substr($class, strlen($prefix));
+
+                // a class name never holds a dot or a slash, so nothing outside src/ is ever required
+                if (preg_match('/^[A-Za-z_][A-Za-z0-9_]*(\\\\[A-Za-z_][A-Za-z0-9_]*)*$/D', $relative) !== 1) {
+                    return;
+                }
+
+                $file = self::$sources[$prefix].str_replace('\\', DIRECTORY_SEPARATOR, $relative).'.php';
+
+                if (is_file($file)) {
+                    require_once $file;
+                }
+            });
+        }
+
+        self::$sources[$prefix] = $source;
+    }
+
+    private function requireFunctions(ThemeManifest $theme): void
+    {
+        $file = $theme->path.DIRECTORY_SEPARATOR.'functions.php';
+
+        if (is_file($file)) {
+            (static function (string $file): void {
+                require_once $file;
+            })($file);
+        }
+    }
+
+    private function bootClass(ThemeManifest $theme): void
+    {
+        $class = $theme->class;
+
+        if ($class === null) {
+            return;
+        }
+
+        if (! is_subclass_of($class, Theme::class)) {
+            throw new UnexpectedValueException("The theme class \"{$class}\" does not exist or does not extend ".Theme::class.'.');
+        }
+
+        (new $class($theme))->boot();
+    }
+
+    /**
+     * `$theme` for every `theme::` view, registered once per view factory; it asks the request's instance when the
+     * view is drawn, so a long-running process never hands one request's theme to the next.
+     */
+    private function composeThemeViews(): void
+    {
+        $factory = app(Factory::class);
+        self::$composed ??= new WeakMap;
+
+        if (isset(self::$composed[$factory])) {
+            return;
+        }
+
+        self::$composed[$factory] = true;
+        $factory->composer('theme::*', function (\Illuminate\Contracts\View\View $view): void {
+            $view->with('theme', app(self::class)->using());
+        });
+    }
+
+    private function fail(string $key, string $reason): void
+    {
+        if (isset($this->failed[$key])) {
+            return;
+        }
+
+        $this->failed[$key] = $reason;
+        Log::warning("Theme \"{$key}\" is not in use: {$reason}");
+    }
+}
