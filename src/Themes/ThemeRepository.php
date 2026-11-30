@@ -14,7 +14,10 @@ use Throwable;
  */
 final class ThemeRepository
 {
-    public const string KEY_PATTERN = '/^[a-z0-9]+(-[a-z0-9]+)*$/';
+    /**
+     * `D`: a trailing newline is not part of a key.
+     */
+    public const string KEY_PATTERN = '/^[a-z0-9]+(-[a-z0-9]+)*$/D';
 
     /**
      * Manifests read in this process, by their folder (so a changed themes path reads again).
@@ -25,8 +28,7 @@ final class ThemeRepository
 
     public function isKey(mixed $key): bool
     {
-        // `D`: a trailing newline is not part of a key
-        return is_string($key) && preg_match(self::KEY_PATTERN.'D', $key) === 1;
+        return is_string($key) && preg_match(self::KEY_PATTERN, $key) === 1;
     }
 
     /**
@@ -80,6 +82,7 @@ final class ThemeRepository
     private function load(string $key, string $path): ThemeManifest
     {
         // whatever the manifest prints is dropped, so it never lands in the page that lists the themes
+        $level = ob_get_level();
         ob_start();
 
         try {
@@ -87,7 +90,10 @@ final class ThemeRepository
         } catch (Throwable $e) {
             return ThemeManifest::broken($key, $path, $this->oneLine($e->getMessage()) ?: $e::class);
         } finally {
-            ob_end_clean();
+            // also the buffers a manifest opened and left open
+            while (ob_get_level() > $level) {
+                ob_end_clean();
+            }
         }
 
         if (! is_array($manifest)) {
@@ -145,6 +151,9 @@ final class ThemeRepository
         $read = [];
 
         foreach ($templates as $key => $template) {
+            // PHP stores a numeric string key such as '2024' as an int
+            $key = (string) $key;
+
             if (! $this->isKey($key)) {
                 throw new InvalidArgumentException("templates: \"{$key}\" is not a key (lowercase letters, digits and hyphens).");
             }

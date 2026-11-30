@@ -20,14 +20,17 @@ themes/nyam/
 
 ## Keys
 
-The key is the folder name and must match `ThemeRepository::KEY_PATTERN`, `^[a-z0-9]+(-[a-z0-9]+)*$` (lowercase
-letters and digits, joined by single hyphens; no trailing newline). A folder of any other name (`Nyam`, `my_theme`)
+The key is the folder name and must match `ThemeRepository::KEY_PATTERN`, `/^[a-z0-9]+(-[a-z0-9]+)*$/D` (lowercase
+letters and digits, joined by single hyphens; the `D` modifier refuses a trailing newline). A numeric template key
+such as `2024` is accepted although PHP keeps it as an int array key; code reading `templates` or `templatesFor()`
+compares keys as strings (`(string) $key`). A folder of any other name (`Nyam`, `my_theme`)
 is not a theme: it is not listed and `find()` returns null for it. A value that is not a key (`..`, `a/b`) is never
 joined into a path: `ThemeRepository::isKey()` is checked first, and `path($key)` is called only with a key.
 
 ## The manifest
 
-`theme.php` returns an array (PHP, so settings use the content field classes):
+`theme.php` returns an array (PHP, so settings use the content field classes). It must declare no functions or
+classes, since it may be read more than once in one process (put them in `functions.php` or `src/`):
 
 | Entry | Shape | When missing |
 |---|---|---|

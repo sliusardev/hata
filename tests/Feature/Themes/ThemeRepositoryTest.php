@@ -157,3 +157,26 @@ it('drops what a manifest prints', function () {
 
     expect($theme->name)->toBe('Loud')->and($printed)->toBe('');
 });
+
+it('reads a numeric template key as a key', function () {
+    useThemesFolder(['years' => '<?php return ["templates" => ["2024" => ["label" => "Year"]]];']);
+
+    $theme = app(ThemeRepository::class)->find('years');
+
+    expect($theme->isBroken())->toBeFalse()
+        ->and($theme->templates)->toBe(['2024' => ['label' => 'Year', 'types' => null]])
+        ->and(array_map('strval', array_keys($theme->templatesFor('pages'))))->toBe(['2024']);
+});
+
+it('drops what a manifest prints into a buffer it leaves open', function () {
+    useThemesFolder(['open' => '<?php ob_start(); echo "printed"; return ["name" => "Open"];']);
+
+    $level = ob_get_level();
+    ob_start();
+    $theme = app(ThemeRepository::class)->find('open');
+    $printed = ob_get_clean();
+
+    expect($theme->name)->toBe('Open')
+        ->and($printed)->toBe('')
+        ->and(ob_get_level())->toBe($level);
+});
