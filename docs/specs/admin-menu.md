@@ -41,6 +41,17 @@ routeParameters = [])`:
 - `parent`: the key of an item in the same group it is nested under; it is listed right after its parent whatever its
   own order (taxonomies under their type).
 
+## Submenus
+
+An item with children is drawn as a parent with a collapsible submenu (`AdminMenu::tree()` folds a group's visible items
+into rows: an item with its visible children). The parent keeps its link; a chevron button on its right
+(`data-menu-submenu-toggle`, `aria-expanded`, `aria-controls="menu-sub-<key>"`, labelled `hata::common.menu.toggle_submenu`)
+folds and unfolds the children, drawn indented with a thin guide line. The section you are in (the parent or a child is
+the current page, `data-menu-current` on `[data-menu-parent]`) is open on the server; any other submenu is folded unless
+the browser kept it open: the open parents are a list of item keys in `localStorage` under `hata.menu.open-items`,
+applied by the sidebar's inline script before paint. A child whose parent is hidden from the user is a row of its own,
+with no toggle. One partial (`hata::partials.admin.menu-items`) draws the rows of both group kinds. No server cost.
+
 ## The site settings item
 
 The "Site settings" item (Administration group, `admin.settings.edit`) has no fixed permission: it is shown when the

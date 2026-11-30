@@ -118,6 +118,38 @@ final class AdminMenu extends Registry
         return $menu;
     }
 
+    /**
+     * One group's visible items (from for(), already in tree order) folded into rows: each top-level item with its
+     * visible children. A child whose parent is not among the items (hidden from this user) is a row of its own.
+     *
+     * @param  list<AdminMenuItem>  $items
+     * @return list<array{item: AdminMenuItem, children: list<AdminMenuItem>}>
+     */
+    public function tree(array $items): array
+    {
+        $present = [];
+
+        foreach ($items as $item) {
+            $present[$item->key] = true;
+        }
+
+        $rows = [];
+        $index = [];
+
+        foreach ($items as $item) {
+            if ($item->parent !== null && isset($present[$item->parent], $index[$item->parent])) {
+                $rows[$index[$item->parent]]['children'][] = $item;
+
+                continue;
+            }
+
+            $index[$item->key] = count($rows);
+            $rows[] = ['item' => $item, 'children' => []];
+        }
+
+        return $rows;
+    }
+
     protected function extraEntries(): iterable
     {
         foreach ($this->providers as $provider) {

@@ -37,6 +37,10 @@ return [
         'password' => 'Пароль',
     ],
 
+    'menu' => [
+        'toggle_submenu' => 'Показати або сховати «:label»',
+    ],
+
     'flux' => [
         'character_count' => 'Символ {current} з {total}',
         'choose_file' => 'Оберіть файл',

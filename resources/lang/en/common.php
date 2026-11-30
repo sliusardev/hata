@@ -41,6 +41,10 @@ return [
     | Literal strings used inside Flux UI components. Mapped by
     | Hata\Support\Translation\VendorTranslations.
     */
+    'menu' => [
+        'toggle_submenu' => 'Show or hide :label',
+    ],
+
     'flux' => [
         'character_count' => 'Character {current} of {total}',
         'choose_file' => 'Choose file',

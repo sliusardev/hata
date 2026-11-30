@@ -15,7 +15,8 @@
             @endphp
 
             <flux:sidebar.nav class="gap-6 px-3 py-5">
-                @foreach (app(Hata\Support\Admin\AdminMenu::class)->for(auth()->user()) as $groupKey => $group)
+                @php $menu = app(Hata\Support\Admin\AdminMenu::class); @endphp
+                @foreach ($menu->for(auth()->user()) as $groupKey => $group)
                     @php $holdsCurrent = collect($group['items'])->contains(fn ($item) => $item->isCurrent()); @endphp
                     @if ($group['collapsible'])
                         <div class="grid" data-flux-sidebar-group data-menu-group="{{ $groupKey }}" @if ($holdsCurrent) data-menu-current @endif>
@@ -31,22 +32,12 @@
                             </button>
 
                             <div id="menu-group-{{ $groupKey }}" data-menu-items class="flex min-w-0 flex-col">
-                                @foreach ($group['items'] as $item)
-                                    @php $isCurrent = $item->isCurrent(); @endphp
-                                    <flux:sidebar.item :icon="$item->icon" :icon:variant="$isCurrent ? 'solid' : 'outline'" :href="$item->url()" :current="$isCurrent" wire:navigate wire:key="nav-{{ $item->key }}">
-                                        {{ __($item->label) }}
-                                    </flux:sidebar.item>
-                                @endforeach
+                                @include('hata::partials.admin.menu-items', ['rows' => $menu->tree($group['items'])])
                             </div>
                         </div>
                     @else
                         <flux:sidebar.group :heading="__($group['label'])" :class="$groupClasses" data-menu-group="{{ $groupKey }}">
-                            @foreach ($group['items'] as $item)
-                                @php $isCurrent = $item->isCurrent(); @endphp
-                                <flux:sidebar.item :icon="$item->icon" :icon:variant="$isCurrent ? 'solid' : 'outline'" :href="$item->url()" :current="$isCurrent" wire:navigate wire:key="nav-{{ $item->key }}">
-                                    {{ __($item->label) }}
-                                </flux:sidebar.item>
-                            @endforeach
+                            @include('hata::partials.admin.menu-items', ['rows' => $menu->tree($group['items'])])
                         </flux:sidebar.group>
                     @endif
                 @endforeach
@@ -95,6 +86,47 @@
                             }
 
                             write(list);
+                        });
+                    });
+
+                    const openKey = 'hata.menu.open-items';
+                    const readOpen = () => {
+                        try {
+                            const list = JSON.parse(localStorage.getItem(openKey));
+
+                            return Array.isArray(list) ? list : [];
+                        } catch (e) {
+                            return [];
+                        }
+                    };
+                    const opened = readOpen();
+
+                    document.querySelectorAll('[data-menu-parent]').forEach((parent) => {
+                        const name = parent.dataset.menuParent;
+                        const button = parent.querySelector('[data-menu-submenu-toggle]');
+                        const submenu = parent.querySelector('[data-menu-submenu]');
+                        const show = (open) => {
+                            submenu.hidden = ! open;
+                            button.setAttribute('aria-expanded', open ? 'true' : 'false');
+                        };
+
+                        if (opened.includes(name)) {
+                            show(true);
+                        }
+
+                        button.addEventListener('click', () => {
+                            const open = submenu.hidden;
+                            const list = readOpen().filter((item) => item !== name);
+
+                            show(open);
+
+                            if (open) {
+                                list.push(name);
+                            }
+
+                            try {
+                                localStorage.setItem(openKey, JSON.stringify(list));
+                            } catch (e) {}
                         });
                     });
                 })();
