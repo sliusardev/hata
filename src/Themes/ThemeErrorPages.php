@@ -87,7 +87,7 @@ final class ThemeErrorPages
             ], $status, $e->getHeaders());
 
             // a previewed theme's page is one user's view of the site: never cached
-            return app(Themes::class)->previewing() !== null ? $response->header('Cache-Control', 'no-store') : $response;
+            return app(Themes::class)->previewed() !== null ? $response->header('Cache-Control', 'no-store') : $response;
         } catch (Throwable $failure) {
             app(Themes::class)->renderFailed($view, $failure);
 

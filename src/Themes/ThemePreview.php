@@ -45,6 +45,16 @@ final readonly class ThemePreview
         return true;
     }
 
+    /**
+     * A theme's name as the admin shows it: a `theme::` line read from its lang files as data, else the folder key.
+     */
+    public static function name(ThemeManifest $theme): string
+    {
+        $name = (new ThemeTexts)->text($theme, $theme->name) ?? $theme->key;
+
+        return str_starts_with($name, 'theme::') ? $theme->key : $name;
+    }
+
     public function stop(): void
     {
         session()->forget(self::SESSION_KEY);
@@ -80,7 +90,7 @@ final readonly class ThemePreview
 
     /**
      * Drop the session value when it no longer names a usable theme (not a key, the folder gone, the manifest broken,
-     * or the stored theme itself). Called by the themes page, so a stale preview ends on the next visit there.
+     * a failure to boot recorded in the last day, or the stored theme itself). Called by the themes page, so a stale preview ends on the next visit there.
      */
     public function forgetUnusable(): void
     {
@@ -93,7 +103,8 @@ final readonly class ThemePreview
         $key = $session->get(self::SESSION_KEY);
         $theme = $this->repository->isKey($key) ? $this->repository->find($key) : null;
 
-        if ($theme === null || $theme->isBroken() || $key === $this->themes->activeKey()) {
+        // a theme that failed to be put in use (recorded in the last day) would leave an invisible preview
+        if ($theme === null || $theme->isBroken() || $key === $this->themes->activeKey() || $this->themes->failure($key) !== null) {
             $this->stop();
         }
     }

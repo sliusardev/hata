@@ -153,7 +153,8 @@ final class ThemeViews
     {
         // resolved here, not held: PageMeta is scoped to the request
         $meta = app(PageMeta::class);
-        $previewing = $this->themes->previewing() !== null;
+        // also when the previewed theme failed to boot: the page is still that user's preview, under the strip
+        $previewing = $this->themes->previewed() !== null;
 
         if ($previewing) {
             // a theme preview is one user's view of the site: never indexed, never cached

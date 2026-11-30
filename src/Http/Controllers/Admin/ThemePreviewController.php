@@ -9,7 +9,6 @@ use Hata\Support\Toast;
 use Hata\Themes\ThemePreview;
 use Hata\Themes\ThemeRepository;
 use Hata\Themes\Themes;
-use Hata\Themes\ThemeTexts;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 
@@ -20,18 +19,18 @@ use Illuminate\Http\Request;
 class ThemePreviewController extends Controller
 {
     /**
-     * Start the preview and open the site; refused (the reason, when the theme failed to boot, on its card) back on
-     * the themes page. The candidate's code is loaded in this request only, which then just redirects.
+     * Start the preview and open the site; refused back on the themes page ("could not be loaded" only when putting
+     * it in use failed in this request, its reason then on its card; otherwise "not available"). The candidate's code is loaded in this request only, which then just redirects.
      */
     public function store(Request $request, ThemePreview $preview, ThemeRepository $repository, Themes $themes): RedirectResponse
     {
         $key = $request->input('key');
         $user = $request->user();
         $theme = is_string($key) && $repository->isKey($key) ? $repository->find($key) : null;
-        $name = $theme === null ? null : ((new ThemeTexts)->text($theme, $theme->name) ?? $theme->key);
+        $name = $theme === null ? null : ThemePreview::name($theme);
 
         if ($theme === null || ! $user instanceof AdminUser || ! $preview->start($user, $theme->key)) {
-            Toast::danger($theme !== null && $themes->failure($theme->key) !== null
+            Toast::danger($theme !== null && $themes->failedNow($theme->key) !== null
                 ? __('hata::themes.preview.failed', ['name' => $name])
                 : __('hata::themes.not_available'));
 

@@ -81,6 +81,8 @@ request, on the first call that needs it; nothing is bound at boot:
   the manifest is broken, or putting it in use failed in this request. A previewed theme that fails to be put in use
   leaves the request on the built-in views, not the stored theme (part of its code may already be loaded).
 - `previewing()`: the previewed theme's manifest when this request is drawn by it (put in use), else null.
+- `previewed()`: the previewed theme's manifest whether or not it could be put in use (null without a preview);
+  `failedNow($key)`: why putting a theme in use failed in this request only (never a recorded failure).
 - `inUse()`: `current()` put in use (an `Hata\Themes\ActiveTheme`), or null. It runs no query.
 - `use($manifest)`: puts a theme in use behind the guard (below); false when it fails. Task 8 calls it on a candidate
   before activating.
@@ -453,10 +455,15 @@ stateless; the state is the session value `hata.theme_preview`, `ThemePreview::S
   a key. `Themes::decide()` asks it first: a key naming a listed, unbroken theme other than the stored one is the
   theme of the request; a key that is not a key, a missing or broken theme is ignored (the stored theme or the
   built-in views are used) and dropped from the session on the next visit to the themes page
-  (`ThemePreview::forgetUnusable()`). The admin's record form (`Themes::current()`) offers the previewed theme's
+  (`ThemePreview::forgetUnusable()`, which also drops a theme with a failure to boot recorded in the last day). A
+  previewed theme that fails to boot mid-session leaves the page on the built-in views but still a preview: the strip
+  says the theme could not be loaded (with "Stop preview", no "Activate"), `noindex` and `no-store`. The start
+  request's refusal says "could not be loaded" only when `use()` failed in that request (`failedNow()`), else "not
+  available". The strip names the theme as the admin does (`ThemePreview::name()`: a `theme::` line read as data, else
+  the folder key). The admin's record form (`Themes::current()`) offers the previewed theme's
   templates while previewing (see "A template for one record").
 - **Every public page under a preview** (`ThemeViews::response()`, the one place every record, list and home page is
-  rendered, whether by a theme view or a built-in fallback) gets `PageMeta::setNoindex()` and `Cache-Control:
+  rendered, whether by a theme view or a built-in fallback; decided by `Themes::previewed()`) gets `PageMeta::setNoindex()` and `Cache-Control:
   no-store`; a theme's error page under a preview gets `no-store` too (it is `noindex` already).
 - **The strip** `hata::partials.site.theme-preview-strip` (`data-test="theme-preview-strip"`): "You are previewing
   the theme …" with "Stop preview" (a plain form, `DELETE`, with the CSRF token: public pages have no Livewire) and

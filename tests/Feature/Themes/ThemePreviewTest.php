@@ -6,6 +6,7 @@ use Hata\Support\Settings\SiteSettings;
 use Hata\Themes\ThemePreview;
 use Hata\Themes\Themes;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Testing\TestResponse;
 use Livewire\Livewire;
 
@@ -71,6 +72,18 @@ describe('starting', function () {
 
         expect(session()->has(ThemePreview::SESSION_KEY))->toBeFalse();
     })->with(['boot fails' => 'boot-fails', 'broken' => 'broken', 'not a key' => 'Not-A-Key', 'missing' => 'gone', 'a path' => '../full']);
+
+    it('says the theme could not be loaded only when it failed in this request, not for a failure recorded earlier', function () {
+        app(SiteSettings::class)->put(['theme' => 'full']);
+        Cache::put(Themes::FAILURE_CACHE_PREFIX.'full', 'An old failure.', 3600);
+        previewBrowseAs(previewManager());
+
+        $this->post(route('admin.themes.preview.start'), ['key' => 'full'])->assertRedirect(route('admin.themes.index'));
+        expect(session('toast.text'))->toBe(__('hata::themes.not_available'));
+
+        $this->post(route('admin.themes.preview.start'), ['key' => 'boot-fails'])->assertRedirect(route('admin.themes.index'));
+        expect(session('toast.text'))->toBe(__('hata::themes.preview.failed', ['name' => 'Boot fails']));
+    });
 
     it('is refused without themes.manage', function () {
         $user = User::factory()->withPermissions(['admin.access'])->create();
@@ -141,6 +154,35 @@ describe('everyone else', function () {
 
         expect(session()->has(ThemePreview::SESSION_KEY))->toBeFalse();
     })->with(['not a key' => 'Not-A-Key', 'missing' => 'gone', 'broken' => 'broken', 'a path' => '../full']);
+});
+
+describe('a previewed theme that fails to boot', function () {
+    it('keeps the preview visible with the strip saying so, noindex and no-store, and the themes page drops it', function () {
+        previewBrowseAs(previewManager());
+        session()->put(ThemePreview::SESSION_KEY, 'boot-fails');
+
+        $home = $this->get('/')->assertOk()
+            ->assertSee('data-test="theme-preview-failed"', escape: false)
+            ->assertSee('data-test="theme-preview-stop"', escape: false)
+            ->assertDontSee('data-test="theme-preview-activate"', escape: false);
+
+        expect(isPreviewPage($home))->toBeTrue();
+
+        $this->get(route('admin.themes.index'))->assertOk();
+
+        expect(session()->has(ThemePreview::SESSION_KEY))->toBeFalse();
+    });
+});
+
+it('names the theme in the strip by its folder key when its theme:: name has no line', function () {
+    useThemesFolder(['nameless' => "<?php\n\nreturn ['name' => 'theme::meta.missing'];\n"]);
+    previewBrowseAs(previewManager());
+    session()->put(ThemePreview::SESSION_KEY, 'nameless');
+
+    $home = $this->get('/')->assertOk()->assertDontSee('theme::meta.missing');
+
+    expect(isPreviewPage($home))->toBeTrue()
+        ->and((string) $home->getContent())->toContain(e(__('hata::themes.preview.strip', ['name' => 'nameless'])));
 });
 
 describe('stopping', function () {

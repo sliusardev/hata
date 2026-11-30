@@ -86,6 +86,8 @@ return [
         'failed' => 'The theme ":name" could not be loaded, so it cannot be previewed.',
         'strip' => 'You are previewing the theme ":name"',
         'strip_note' => 'only you see the site this way',
+        'strip_failed' => 'The theme ":name" could not be loaded, so this page uses the built-in look',
+        'strip_failed_note' => 'the themes page says why',
         'strip_label' => 'Theme preview',
         'stop' => 'Stop preview',
         'activate' => 'Activate',

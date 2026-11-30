@@ -145,6 +145,26 @@ final class Themes
     }
 
     /**
+     * The theme the user previews in this request, whether or not it could be put in use (a theme that fails to boot
+     * leaves the page on the built-in views, still marked as a preview); null without a preview.
+     */
+    public function previewed(): ?ThemeManifest
+    {
+        $this->inUse();
+
+        return $this->previewKey !== null ? $this->current : null;
+    }
+
+    /**
+     * Why putting a theme in use failed in this request; null when it did not fail or was not tried. Unlike failure()
+     * it never answers a failure recorded by an earlier request.
+     */
+    public function failedNow(string $key): ?string
+    {
+        return $this->failed[$key] ?? null;
+    }
+
+    /**
      * The previewed theme when this request is drawn by it (put in use); null otherwise, also for the stored theme.
      */
     public function previewing(): ?ThemeManifest
@@ -172,7 +192,7 @@ final class Themes
         if ($this->previewKey !== null) {
             $theme = $this->repository->find($key);
 
-            return $theme === null ? "The theme \"{$key}\" is not in the themes folder." : ($theme->broken ?? $this->failure($key));
+            return $theme === null ? self::missingReason($key) : ($theme->broken ?? $this->failure($key));
         }
 
         $this->inUse();
@@ -247,6 +267,11 @@ final class Themes
         return $this->guard($theme);
     }
 
+    private static function missingReason(string $key): string
+    {
+        return "The theme \"{$key}\" is not in the themes folder.";
+    }
+
     private function decide(): ?ThemeManifest
     {
         $key = $this->activeKey();
@@ -272,7 +297,7 @@ final class Themes
         $theme = $this->repository->find($key);
 
         if ($theme === null) {
-            $this->fail($key, "The theme \"{$key}\" is not in the themes folder.");
+            $this->fail($key, self::missingReason($key));
 
             return null;
         }
