@@ -27,6 +27,7 @@ test('it creates the system roles with their default permissions', function () {
             'roles.edit',
             'roles.view',
             'settings.edit',
+            'themes.manage',
             'users.create',
             'users.delete',
             'users.edit',
