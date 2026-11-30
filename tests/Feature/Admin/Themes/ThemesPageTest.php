@@ -182,6 +182,22 @@ it('shows a theme:: text as written when its lang file holds code', function () 
     expect(function_exists($function))->toBeFalse();
 });
 
+it('shows a theme:: text as written when its lang file exits or runs a shell command', function (string $code) {
+    useThemesFolder(['coded' => "<?php\n\nreturn ['name' => 'theme::meta.name'];\n"]);
+    $path = config('hata.themes.path').'/coded';
+    File::ensureDirectoryExists("{$path}/lang/en");
+    File::put("{$path}/lang/en/meta.php", "<?php\n\n{$code}\n\nreturn ['name' => 'Coded look'];\n");
+
+    $this->actingAs(themesManager())->get(route('admin.themes.index'))
+        ->assertOk()
+        ->assertSee('theme::meta.name')
+        ->assertDontSee('Coded look');
+})->with([
+    'exit' => 'exit;',
+    'die' => "die('x');",
+    'a backtick' => '$out = `true`;',
+]);
+
 it('draws the activate confirmation with a primary button, and every other confirmation stays danger', function () {
     $activate = Blade::render('<x-hata::confirm-modal heading="H" confirm-label="Go" confirm-action="go" variant="primary">Body</x-hata::confirm-modal>');
     $default = Blade::render('<x-hata::confirm-modal heading="H" confirm-label="Go" confirm-action="go">Body</x-hata::confirm-modal>');

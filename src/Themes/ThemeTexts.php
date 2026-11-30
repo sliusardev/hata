@@ -75,9 +75,10 @@ final class ThemeTexts
     }
 
     /**
-     * Whether a lang file holds nothing but data: no function, class, interface, trait or enum declared, no file
-     * included, no `eval` and no object built. Requiring such a file runs no code of the theme beyond building the
-     * array; any other file is not required and its texts show as written.
+     * Whether a lang file passes a token filter: no function, class, interface, trait or enum declared, no file
+     * included, no `eval`, no object built, no `exit`/`die` and no backtick shell command. It filters declarations,
+     * includes and the obvious escapes, not every side effect (a call to an existing function still runs); a file that
+     * fails it is not required and its texts show as written.
      */
     private static function isPlainData(string $file): bool
     {
@@ -87,11 +88,11 @@ final class ThemeTexts
             return false;
         }
 
-        $forbidden = [T_FUNCTION, T_FN, T_CLASS, T_INTERFACE, T_TRAIT, T_ENUM, T_INCLUDE, T_INCLUDE_ONCE, T_REQUIRE, T_REQUIRE_ONCE, T_EVAL, T_NEW, T_HALT_COMPILER];
+        $forbidden = [T_FUNCTION, T_FN, T_CLASS, T_INTERFACE, T_TRAIT, T_ENUM, T_INCLUDE, T_INCLUDE_ONCE, T_REQUIRE, T_REQUIRE_ONCE, T_EVAL, T_NEW, T_HALT_COMPILER, T_EXIT];
 
         try {
             foreach (token_get_all($source, TOKEN_PARSE) as $token) {
-                if (is_array($token) && in_array($token[0], $forbidden, true)) {
+                if ($token === '`' || (is_array($token) && in_array($token[0], $forbidden, true))) {
                     return false;
                 }
             }

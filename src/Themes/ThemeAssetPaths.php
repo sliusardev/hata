@@ -20,14 +20,36 @@ final class ThemeAssetPaths
      */
     public const string PHP_LIKE = '/^ph(p\d*|tml|ar|ps|t)$/i';
 
-    public static function isPhpLike(string $path): bool
+    /**
+     * Other extensions a web server may run: server-side includes, CGI, Perl, ASP and JSP, in any case.
+     */
+    public const string SERVER_EXECUTED = '/^(shtml|cgi|pl|aspx?|jsp)$/i';
+
+    /**
+     * Whether a file name is one a web server could run: any of its dot-separated parts after the first is PHP-like or
+     * server-executed (`x.php.png` runs as PHP under Apache's `AddHandler`), or the name ends in a dot or a space
+     * (Windows servers drop those, so `x.php.` is `x.php`).
+     */
+    public static function isExecutable(string $name): bool
     {
-        return preg_match(self::PHP_LIKE, pathinfo($path, PATHINFO_EXTENSION)) === 1;
+        if (str_ends_with($name, '.') || str_ends_with($name, ' ')) {
+            return true;
+        }
+
+        foreach (array_slice(explode('.', $name), 1) as $part) {
+            $part = rtrim($part);
+
+            if (preg_match(self::PHP_LIKE, $part) === 1 || preg_match(self::SERVER_EXECUTED, $part) === 1) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
      * A relative path inside `assets/` that may be public: no empty or dot-led segment (`.hidden`, `..`), no null
-     * byte and no PHP-like extension.
+     * byte, and no segment a web server could run (isExecutable()).
      */
     public static function allowed(string $path): bool
     {
@@ -36,12 +58,12 @@ final class ThemeAssetPaths
         }
 
         foreach (preg_split('#[/\\\\]#', $path) ?: [] as $segment) {
-            if ($segment === '' || str_starts_with($segment, '.')) {
+            if ($segment === '' || str_starts_with($segment, '.') || self::isExecutable($segment)) {
                 return false;
             }
         }
 
-        return ! self::isPhpLike($path);
+        return true;
     }
 
     /**

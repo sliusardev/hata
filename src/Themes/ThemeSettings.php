@@ -5,6 +5,7 @@ namespace Hata\Themes;
 use Hata\Contracts\AdminUser;
 use Hata\Models\MediaUsage;
 use Hata\Models\Setting;
+use Hata\Support\Content\BodySanitizer;
 use Hata\Support\Content\Fields\Color;
 use Hata\Support\Content\Fields\Date;
 use Hata\Support\Content\Fields\Field;
@@ -219,21 +220,39 @@ final readonly class ThemeSettings
         }
 
         if (! $field->isTranslatable) {
-            return $this->fits($field, $value) ? $value : null;
+            return $this->fits($field, $value) ? $this->safe($field, $value) : null;
         }
 
         if (! is_array($value) || array_is_list($value)) {
             return null;
         }
 
-        $kept = array_filter($value, fn (mixed $one, int|string $code): bool => is_string($code) && $this->fits($field, $one), ARRAY_FILTER_USE_BOTH);
+        $kept = [];
+
+        foreach ($value as $code => $one) {
+            $one = is_string($code) && $this->fits($field, $one) ? $this->safe($field, $one) : null;
+
+            if ($one !== null) {
+                $kept[$code] = $one;
+            }
+        }
 
         return $kept === [] ? null : $kept;
     }
 
     /**
+     * A rich text value through the body sanitizer again, as it is printed unescaped: text stored while the field was
+     * another kind (a theme update turned a Text into a RichText) must never reach the page raw. Stored rich text is
+     * already clean, so it comes back as it was; the cost is one sanitizer pass per rich text value read.
+     */
+    private function safe(Field $field, mixed $value): mixed
+    {
+        return $field instanceof RichText && is_string($value) ? app(BodySanitizer::class)->clean($value) : $value;
+    }
+
+    /**
      * Whether one plain value has the shape the field stores: a list of ids for a gallery, an id for a file, a number,
-     * a yes/no, text for the text kinds, and anything but an array for a field class Hata does not know.
+     * a yes/no, a `#rrggbb` colour, text for the text kinds, and anything but an array for a field class Hata does not know.
      */
     private function fits(Field $field, mixed $value): bool
     {
@@ -242,8 +261,9 @@ final readonly class ThemeSettings
             $field instanceof MediaFile => is_int($value),
             $field instanceof Number => is_int($value) || is_float($value),
             $field instanceof Toggle => is_bool($value),
+            $field instanceof Color => is_string($value) && preg_match(Color::PATTERN, $value) === 1,
             $field instanceof Text, $field instanceof Textarea, $field instanceof RichText, $field instanceof Date,
-            $field instanceof Select, $field instanceof Color => is_string($value),
+            $field instanceof Select => is_string($value),
             default => ! is_array($value),
         };
     }
@@ -286,9 +306,10 @@ final readonly class ThemeSettings
     public function usageLabel(Setting $setting, string $usage): string
     {
         [$key, $name] = $this->parse($setting, $usage);
-        $field = $key === null ? null : $this->repository->find($key)?->setting($name);
+        $theme = $key === null ? null : $this->repository->find($key);
+        $field = $theme?->setting($name);
 
-        return __('hata::themes.settings.usage', ['label' => $field === null ? $this->rawName($key, $name, $usage) : $this->label($field, "{$key}.{$name}")]);
+        return __('hata::themes.settings.usage', ['label' => $theme === null || $field === null ? $this->rawName($key, $name, $usage) : $this->label($theme, $field, "{$key}.{$name}")]);
     }
 
     /**
@@ -379,11 +400,18 @@ final readonly class ThemeSettings
     }
 
     /**
-     * The field's label; the raw name when the field names none and no content translation has one (a theme's own
-     * translations are loaded only while it is in use).
+     * The field's label: a `theme::` label read from the theme's lang files as data (its translations are loaded only
+     * while it is in use, and the library never puts it in use), else the label as written; the raw name when the
+     * `theme::` line is missing, or when the field names no label and no content translation has one.
      */
-    private function label(Field $field, string $raw): string
+    private function label(ThemeManifest $theme, Field $field, string $raw): string
     {
+        if ($field->labelKey !== null && str_starts_with($field->labelKey, 'theme::')) {
+            $text = (new ThemeTexts)->text($theme, $field->labelKey);
+
+            return $text === null || $text === $field->labelKey ? $raw : $text;
+        }
+
         if ($field->labelKey !== null) {
             return $field->labelText();
         }

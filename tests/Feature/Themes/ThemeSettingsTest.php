@@ -176,6 +176,24 @@ it('records a file setting in the library and empties it when the file is delete
     expect(MediaUsage::query()->count())->toBe(0);
 });
 
+it('labels a file setting in the library with the theme\'s translated label, else its raw name', function () {
+    $root = config('hata.themes.path');
+    File::put("{$root}/nyam/theme.php", str_replace("->label('Hero image')", "->label('theme::settings.hero')", NYAM_MANIFEST));
+    File::ensureDirectoryExists("{$root}/nyam/lang/en");
+    File::put("{$root}/nyam/lang/en/settings.php", "<?php\n\nreturn ['hero' => 'Big picture'];\n");
+    app()->forgetInstance(ThemeRepository::class);
+
+    $media = themeMedia();
+    themeSettings()->put(nyam(), ['hero_image' => $media->id]);
+    $usage = MediaUsage::query()->where('media_id', $media->id)->sole();
+
+    expect($usage->label())->toBe('Theme setting: Big picture');
+
+    File::delete("{$root}/nyam/lang/en/settings.php");
+
+    expect(MediaUsage::query()->where('media_id', $media->id)->sole()->label())->toBe('Theme setting: nyam.hero_image');
+});
+
 it('keeps the usages of a deleted theme working: the raw name as the label, and the delete still empties it', function () {
     $media = themeMedia();
     themeSettings()->put(nyam(), ['phone' => '1', 'hero_image' => $media->id]);
@@ -280,6 +298,22 @@ it('treats a value whose shape no longer fits its field as not stored, and drops
     themeSettings()->put(nyam(), ['accent' => '#445566']);
 
     expect(Setting::query()->where('key', 'theme.nyam')->sole()->value)->toBe(['accent' => '#445566']);
+});
+
+it('never hands out text stored under another kind raw as rich text, nor a colour that is not #rrggbb', function () {
+    themeSettings()->put(nyam(), ['phone' => '<script>alert(1)</script><p>Call us</p>']);
+    Setting::query()->where('key', 'theme.nyam')->update(['value' => json_encode([
+        'phone' => '<script>alert(1)</script><p>Call us</p>',
+        'accent' => 'red;}</style><script>',
+    ])]);
+    app(SiteSettings::class)->forgetStored();
+
+    // a theme update turned `phone` from a Text into a RichText
+    File::put(config('hata.themes.path').'/nyam/theme.php', str_replace("Text::make('phone')", "Hata\\Support\\Content\\Fields\\RichText::make('phone')", NYAM_MANIFEST));
+    app()->forgetInstance(ThemeRepository::class);
+
+    expect(themeSettings()->get(nyam(), 'phone'))->toBe('<p>Call us</p>')
+        ->and(themeSettings()->get(nyam(), 'accent'))->toBeNull();
 });
 
 it('refuses a row larger than the column holds, storing nothing', function () {

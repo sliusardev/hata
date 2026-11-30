@@ -129,8 +129,24 @@ describe('the asset route', function () {
         $themes = cleanThemes(['clean']);
         File::put("{$themes}/clean/assets/{$name}", '<?php');
 
-        $this->get("/themes/clean/{$name}")->assertNotFound();
-    })->with(['x.php5', 'x.php7', 'x.PHPS', 'x.pht', 'x.Phtml', 'x.phar']);
+        $this->get('/themes/clean/'.rawurlencode($name))->assertNotFound();
+    })->with([
+        'x.php5', 'x.php7', 'x.PHPS', 'x.pht', 'x.Phtml', 'x.phar',
+        'a php part before the extension' => 'x.php.png',
+        'a php part in the middle' => 'x.PHP5.min.css',
+        'a trailing dot' => 'x.css.',
+        'a trailing space' => 'x.css ',
+        'x.shtml', 'x.cgi', 'x.pl', 'x.asp', 'x.ASPX', 'x.jsp',
+    ]);
+
+    it('serves a file whose name only starts like PHP', function () {
+        $themes = cleanThemes(['clean']);
+        File::put("{$themes}/clean/assets/php.svg", '<svg/>');
+        File::put("{$themes}/clean/assets/php-logo.png", 'png');
+
+        $this->get('/themes/clean/php.svg')->assertOk();
+        $this->get('/themes/clean/php-logo.png')->assertOk();
+    });
 
     it('serves nothing of a broken theme', function () {
         useThemesFolder(['bad' => '<?php throw new RuntimeException("no");']);
@@ -223,6 +239,10 @@ describe('themes:link', function () {
         'php5' => ['old.php5', null],
         'phps' => ['source.PHPS', null],
         'pht' => ['x.pht', null],
+        'a php part before the extension' => ['x.php.png', null],
+        'a trailing dot' => ['x.css.', null],
+        'server-side includes' => ['page.shtml', null],
+        'cgi' => ['run.cgi', null],
         'dot folder' => ['.git/config', null],
         'link outside' => ['out.txt', '{theme}/secret.txt'],
         'dangling link' => ['gone.css', '{theme}/nothing.css'],
