@@ -4,6 +4,7 @@ use Hata\Hata;
 use Hata\Support\Translation\VendorTranslations;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\File;
+use Illuminate\Translation\Translator;
 
 /**
  * Load every lang/{locale}/*.php file as a flat map of "file.dot.key" => value.
@@ -158,6 +159,15 @@ test('no Hata translation key is used without the hata:: namespace', function ()
 });
 
 /**
+ * Laravel's own English lines, found next to the framework's Translator class, never through base_path(): the
+ * Testbench skeleton has no vendor folder of its own (a local symlink hid that, CI has none).
+ */
+function frameworkEnglishPath(): string
+{
+    return dirname((string) (new ReflectionClass(Translator::class))->getFileName()).'/lang/en';
+}
+
+/**
  * Laravel's own English for the framework groups, with Hata's additions (the form field names in
  * `validation.attributes`) on top: the source the other languages of `resources/lang-framework` follow.
  *
@@ -167,7 +177,7 @@ function frameworkEnglish(): array
 {
     $lines = [];
 
-    foreach (File::files(base_path('vendor/laravel/framework/src/Illuminate/Translation/lang/en')) as $file) {
+    foreach (File::files(frameworkEnglishPath()) as $file) {
         foreach (Arr::dot(require $file->getPathname()) as $key => $value) {
             $lines["{$file->getFilenameWithoutExtension()}.{$key}"] = $value;
         }
@@ -181,7 +191,7 @@ function frameworkEnglish(): array
 
 test('every language of lang-framework has the framework groups and the keys of Laravel\'s English', function () {
     $english = array_keys(frameworkEnglish());
-    $groups = array_map(fn (SplFileInfo $file): string => $file->getFilename(), File::files(base_path('vendor/laravel/framework/src/Illuminate/Translation/lang/en')));
+    $groups = array_map(fn (SplFileInfo $file): string => $file->getFilename(), File::files(frameworkEnglishPath()));
     sort($groups);
 
     foreach (translatedLocales() as $locale) {

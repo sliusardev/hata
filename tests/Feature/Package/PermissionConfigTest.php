@@ -4,37 +4,30 @@ namespace Tests\Feature\Package;
 
 use Hata\Models\Role;
 use Illuminate\Foundation\Application;
-use Illuminate\Support\ServiceProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\PermissionRegistrar;
 use Tests\TestCase;
 
 /**
- * A fresh host has no config/permission.php: the environment holds only the one value the host sets (the cache
- * lifetime) before the providers register, and spatie's defaults must come from Hata. A class of its own, because
- * the environment is built before any Pest closure runs.
+ * A fresh host has no config/permission.php: its config holds only the one value the host sets (the cache lifetime)
+ * before any provider registers, and spatie's defaults must come from Hata. A class of its own, because the
+ * configuration is loaded before any Pest closure runs.
  */
-class SeedsHostPermissionConfig extends ServiceProvider
-{
-    public function register(): void
-    {
-        config(['permission' => ['cache' => ['expiration_time' => 1234]]]);
-    }
-}
-
 class PermissionConfigTest extends TestCase
 {
     /**
-     * Testbench sets the environment after the providers have registered, so the host's config is seeded by a
-     * provider that registers before every other one, as the host's own config files are loaded before them.
+     * A host's config files are loaded before every provider registers. Testbench calls this right after it loads
+     * the configuration and before the providers register, so the order of the providers (which differs between a
+     * fresh install and a long-lived checkout) does not matter.
      *
      * @param  Application  $app
-     * @return list<class-string>
      */
-    protected function getPackageProviders($app): array
+    protected function resolveApplicationConfiguration($app): void
     {
-        return [SeedsHostPermissionConfig::class, ...parent::getPackageProviders($app)];
+        parent::resolveApplicationConfiguration($app);
+
+        $app['config']->set('permission', ['cache' => ['expiration_time' => 1234]]);
     }
 
     #[Test]

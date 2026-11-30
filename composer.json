@@ -46,6 +46,7 @@
             "App\\": "workbench/app/",
             "Database\\Factories\\": "workbench/database/factories/",
             "Database\\Seeders\\": "workbench/database/seeders/",
+            "Tests\\Fixtures\\": "tests/fixtures/",
             "Tests\\": "tests/"
         }
     },
