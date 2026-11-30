@@ -3,6 +3,7 @@
 use App\Models\User;
 use Hata\Models\Entry;
 use Hata\Support\Admin\AdminMenu;
+use Hata\Support\Admin\AdminMenuItem;
 use Hata\Support\Content\ContentTypes;
 use Hata\Support\Content\Types\CategoriesType;
 use Hata\Support\Content\Types\PostsType;
@@ -45,6 +46,16 @@ it('makes a child whose parent the user cannot see a row of its own', function (
     $html = $this->actingAs($user)->get(route('admin.content.index', 'categories'))->getContent();
 
     expect($html)->not->toContain('aria-controls="menu-sub-');
+});
+
+it('keeps a grandchild as a row of its own (one level of submenus)', function () {
+    $menu = app(AdminMenu::class);
+    $item = fn (string $key, ?string $parent = null) => new AdminMenuItem($key, $key, 'folder', 'admin.dashboard', null, 'content', parent: $parent);
+
+    $rows = $menu->tree([$item('a'), $item('b', 'a'), $item('c', 'b')]);
+
+    expect(array_map(fn (array $row) => [$row['item']->key, array_map(fn ($child) => $child->key, $row['children'])], $rows))
+        ->toBe([['a', ['b']], ['c', []]]);
 });
 
 it('draws the submenu open for the section you are in and folded elsewhere', function () {

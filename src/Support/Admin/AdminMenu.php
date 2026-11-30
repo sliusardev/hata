@@ -133,21 +133,24 @@ final class AdminMenu extends Registry
             $present[$item->key] = true;
         }
 
-        $rows = [];
-        $index = [];
+        /** @var list<AdminMenuItem> $roots */
+        $roots = [];
+        /** @var array<string, list<AdminMenuItem>> $children */
+        $children = [];
+
+        $isRoot = [];
 
         foreach ($items as $item) {
-            if ($item->parent !== null && isset($present[$item->parent], $index[$item->parent])) {
-                $rows[$index[$item->parent]]['children'][] = $item;
-
-                continue;
+            // A child goes under its parent only when the parent is itself a row (one level of submenus)
+            if ($item->parent !== null && isset($present[$item->parent], $isRoot[$item->parent])) {
+                $children[$item->parent][] = $item;
+            } else {
+                $roots[] = $item;
+                $isRoot[$item->key] = true;
             }
-
-            $index[$item->key] = count($rows);
-            $rows[] = ['item' => $item, 'children' => []];
         }
 
-        return $rows;
+        return array_map(fn (AdminMenuItem $item): array => ['item' => $item, 'children' => $children[$item->key] ?? []], $roots);
     }
 
     protected function extraEntries(): iterable
