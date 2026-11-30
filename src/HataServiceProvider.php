@@ -11,6 +11,7 @@ use Hata\Console\Commands\InstallCommand;
 use Hata\Console\Commands\LinkThemes;
 use Hata\Console\Commands\MakeContentType;
 use Hata\Console\Commands\MakeDashboardWidget;
+use Hata\Console\Commands\MakeTheme;
 use Hata\Console\Commands\MoveMediaDisk;
 use Hata\Console\Commands\OptimizeMedia;
 use Hata\Console\Commands\PruneContentTrash;
@@ -272,6 +273,7 @@ class HataServiceProvider extends ServiceProvider
             LinkThemes::class,
             MakeContentType::class,
             MakeDashboardWidget::class,
+            MakeTheme::class,
             MoveMediaDisk::class,
             OptimizeMedia::class,
             PruneContentTrash::class,

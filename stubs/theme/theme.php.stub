@@ -1,0 +1,41 @@
+<?php
+
+/*
+ * The theme's manifest: what makes this folder a theme. It returns an array and must declare no functions or classes
+ * (put those in src/ or functions.php). Texts written as 'theme::group.key' are read from lang/<locale>/<group>.php.
+ */
+
+use Hata\Support\Content\Fields\Color;
+use Hata\Support\Content\Fields\Select;
+use Hata\Support\Content\Fields\Textarea;
+
+return [
+    'name' => __THEME_NAME__,
+    'description' => 'A simple, clean theme for pages, posts, categories and tags.',
+    'version' => '1.0.0',
+    'author' => null,
+
+    // A picture of the theme for its card in Admin > Themes: a file in assets/, such as 'screenshot.png'.
+    'screenshot' => null,
+
+    // Boots the theme on every public request it draws (src/Theme.php): view composers and the like.
+    'class' => \__THEME_NAMESPACE__\Theme::class,
+
+    // Templates an editor may pick for one record in its form. Without 'types' a template is offered for every type;
+    // with them only for those, e.g. 'landing' => ['label' => 'Landing page', 'types' => ['pages']]
+    // (and its view templates/landing.blade.php).
+    'templates' => [
+        'wide' => ['label' => 'Wide'],
+    ],
+
+    // Settings an administrator edits in Admin > Themes > Settings, read in a view with $theme->setting('name')
+    // or theme('name'). More field kinds: Text, Number, Toggle, Date, RichText, MediaFile, Gallery, e.g.
+    // \Hata\Support\Content\Fields\MediaFile::make('hero_image')->label('theme::theme.settings.hero_image'),
+    'settings' => [
+        Select::make('scheme')
+            ->label('theme::theme.settings.scheme')
+            ->options(['light' => 'theme::theme.settings.scheme_light', 'dark' => 'theme::theme.settings.scheme_dark']),
+        Color::make('accent')->label('theme::theme.settings.accent'),
+        Textarea::make('footer_text')->label('theme::theme.settings.footer_text')->translatable(),
+    ],
+];

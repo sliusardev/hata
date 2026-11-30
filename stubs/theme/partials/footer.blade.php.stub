@@ -1,0 +1,14 @@
+{{--
+    The site's footer: the theme's 'footer_text' setting in the page's language (it falls back to the default
+    language's), else a copyright line.
+--}}
+@php($footerText = $theme->setting('footer_text'))
+<footer class="site-footer">
+    <div class="site-footer__inner">
+        @if (is_string($footerText) && trim($footerText) !== '')
+            <p>{!! nl2br(e($footerText)) !!}</p>
+        @else
+            <p>{{ __('theme::theme.copyright', ['year' => now()->year, 'name' => config('app.name')]) }}</p>
+        @endif
+    </div>
+</footer>

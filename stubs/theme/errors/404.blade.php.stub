@@ -1,0 +1,17 @@
+{{--
+    A page that does not exist, on a public address. Add errors/403, 500 or 503 the same way if the theme wants them.
+    Receives $status, $message (empty for a 404), $exception and $errors.
+--}}
+@extends('theme::layouts.main')
+
+{{-- The head's title; the page is noindex already. --}}
+@php(app(Hata\Support\Seo\PageMeta::class)->setTitle(__('theme::theme.not_found.title').' - '.config('app.name')))
+
+@section('content')
+    <section class="hero" data-test="starter-404">
+        <p class="hero__kicker">{{ $status }}</p>
+        <h1 class="hero__title">{{ __('theme::theme.not_found.title') }}</h1>
+        <p class="hero__text">{{ __('theme::theme.not_found.text') }}</p>
+        <p><a class="button" href="{{ app(Hata\Support\Localization\ContentLocales::class)->route('home') }}">{{ __('theme::theme.not_found.home') }}</a></p>
+    </section>
+@endsection

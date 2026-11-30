@@ -1,0 +1,16 @@
+{{--
+    "Newer" and "Older" links under a list. Receives $records, a simple paginator (no page count, so no count query).
+--}}
+@if ($records->previousPageUrl() !== null || $records->hasMorePages())
+    <nav class="pagination" aria-label="{{ __('theme::theme.pages') }}">
+        @if ($records->previousPageUrl() !== null)
+            <a class="button" href="{{ $records->previousPageUrl() }}" rel="prev">&larr; {{ __('theme::theme.newer') }}</a>
+        @else
+            <span></span>
+        @endif
+
+        @if ($records->hasMorePages())
+            <a class="button" href="{{ $records->nextPageUrl() }}" rel="next">{{ __('theme::theme.older') }} &rarr;</a>
+        @endif
+    </nav>
+@endif

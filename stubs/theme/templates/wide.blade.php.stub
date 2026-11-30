@@ -1,0 +1,16 @@
+{{--
+    The template "Wide" of the manifest's 'templates': an editor picks it in a record's form (for every type, since
+    the manifest names no 'types'). The same article as entry, in the wide column.
+    Receives the record's variables, as entry does.
+--}}
+@extends('theme::layouts.main')
+
+@section('width', 'wide')
+
+@section('strip')
+    @include('hata::partials.site.preview-strip')
+@endsection
+
+@section('content')
+    @include('theme::partials.article')
+@endsection

@@ -483,3 +483,43 @@ stateless; the state is the session value `hata.theme_preview`, `ThemePreview::S
 - **Everyone else pays nothing**: a guest (no session cookie) gets the stored theme, no strip, no `no-store`, and a
   cookieless 404 still starts no session and sets no cookie; a signed-in user without `themes.manage` whose session
   holds a key (forged or left over) gets the stored theme.
+
+## `make:theme`
+
+`php artisan make:theme <key> [--name="My Site"]` (`Hata\Console\Commands\MakeTheme`) writes a working starter theme
+into `config('hata.themes.path')/<key>` from `stubs/theme/**` (each stub's name minus `.stub`; ASCII names,
+`PackageFilesTest`). It is the only way Hata writes into `themes/`.
+
+- **Refuses**, writing nothing: a key that is not a key (`ThemeRepository::isKey()`: `Bad_Key`, `Nyam`, `..`,
+  `a/b`, `a--b`) or that does not start with a letter (`2024`, `1st-theme`: the starter has `src/Theme.php`, and a
+  namespace cannot start with a digit), and a folder (or file, or link) that already exists.
+- **Writes** the manifest (`name` from `--name`, else the key in title case, written with `var_export`; `class`
+  `Themes\<StudlyKey>\Theme`; the template `wide` for every type; the settings below), `src/Theme.php` (namespace
+  `Themes\<StudlyKey>`, an empty `boot()` with a commented composer example), `layouts/main`, `home`, `entry`,
+  `list`, `term`, `errors/404`, `templates/wide`, `partials/{header,footer,article,fields,record-card,pagination}`,
+  `assets/css/theme.css`, and `lang/<code>/theme.php` (English) for every content language of the site plus
+  `app.fallback_locale` (the admin reads the settings' labels in the interface language, then the fallback). Only the
+  PHP stubs carry placeholders (`__THEME_NAME__`, `__THEME_NAMESPACE__`); Blade and CSS are copied as they are.
+- **Prints** the next steps: open Admin > Themes, preview or activate it, its settings, and `themes:link` (optional).
+
+The starter (plain Blade and CSS, no build step, no Livewire, Flux or admin JavaScript; a test asserts no `wire:` or
+`flux:` in what it writes):
+
+- **Settings**: `scheme` (`Select`: `light`, `dark`), `accent` (`Color`; the layout uses `#0f766e` when not set or
+  not `#rrggbb`), `footer_text` (`Textarea`, `translatable()`); labels `theme::theme.settings.*`. The layout prints
+  `data-scheme` on `<html>` and `--accent` / `--on-accent` (dark or white text by the accent's brightness) in a
+  `<style>`; `theme.css` holds the palettes of both schemes.
+- **Layout**: `@hataHead`, Hata's favicons, `theme_asset('css/theme.css')`, then in `<body>` first
+  `hata::partials.site.theme-preview-strip`, the `strip` section (Hata's `preview-strip` on records and terms,
+  `home-hint` on the home without a page), a skip link, the header (the site logo for the scheme, else the site's
+  name; `hata::partials.site.language-switcher`, styled by the theme's CSS), `main` (the reading column, or the wide
+  one with `@section('width', 'wide')`) and the footer (`footer_text` in the page's language, else a copyright line).
+- **Pages**: `entry`, `templates/wide` and `home` with a chosen page include `partials/article` (title, date for a flat
+  type, excerpt, image, body, `partials/fields`, galleries, terms); `partials/fields` lists the type's fields
+  (`$type->fields()` with `$entry->fieldValue()`, skipping `MediaFile` and `Gallery` and empty values) as a
+  definition list, by kind (Toggle yes/no, Select its option label, Date `LL`, Color a swatch, RichText through
+  `BodyRenderer`, Textarea with line breaks), a field without a translated label shown by its name in words; `list`
+  and `term` show `partials/record-card` cards and `partials/pagination` (newer / older); `errors/404` sets the
+  head's title. `ThemeViews::coverage()` of the starter is all true.
+- **Cost**: the starter adds no query of its own beyond what its fields ask for (a shared field reads the record's
+  group, as `fieldValue()` does anywhere; a rich text field with images runs the renderer's one query).

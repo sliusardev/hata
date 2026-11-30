@@ -1,0 +1,222 @@
+<?php
+
+use Hata\Models\Entry;
+use Hata\Support\Content\ContentTypes;
+use Hata\Support\Content\Fields\Color;
+use Hata\Support\Content\Fields\Select;
+use Hata\Support\Content\Fields\Textarea;
+use Hata\Support\Content\Types\CategoriesType;
+use Hata\Support\Content\Types\PostsType;
+use Hata\Support\Content\Types\TagsType;
+use Hata\Support\Settings\SiteSettings;
+use Hata\Themes\ThemeRepository;
+use Hata\Themes\ThemeSettings;
+use Hata\Themes\ThemeViews;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Str;
+use Tests\Fixtures\ProductsType;
+
+beforeEach(function () {
+    $this->themesRoot = sys_get_temp_dir().'/make-theme-'.Str::random(12);
+    File::ensureDirectoryExists($this->themesRoot);
+    config(['hata.themes.path' => $this->themesRoot]);
+
+    app(SiteSettings::class)->put([
+        'content_locales' => [['code' => 'en', 'active' => true], ['code' => 'uk', 'active' => true]],
+        'content_default_locale' => 'en',
+    ]);
+});
+
+afterEach(function () {
+    File::deleteDirectory($this->themesRoot);
+});
+
+/**
+ * The files of a generated theme, relative to its folder, sorted.
+ *
+ * @return list<string>
+ */
+function starterFiles(string $folder): array
+{
+    return collect(File::allFiles($folder, true))
+        ->map(fn (SplFileInfo $file) => str_replace('\\', '/', Str::after($file->getPathname(), $folder.DIRECTORY_SEPARATOR)))
+        ->sort()
+        ->values()
+        ->all();
+}
+
+/**
+ * @param  array<string, mixed>  $attributes
+ */
+function starterRecord(string $type, string $title, array $attributes = []): Entry
+{
+    $slug = Str::slug($title);
+
+    return Entry::factory()->published()->create(['type' => $type, 'title' => $title, 'slug' => $slug, 'path' => $slug, ...$attributes]);
+}
+
+test('it writes the starter theme and prints the next steps', function () {
+    $this->artisan('make:theme', ['key' => 'my-site'])
+        ->expectsOutputToContain('themes')
+        ->expectsOutputToContain('Admin > Themes')
+        ->assertSuccessful();
+
+    $folder = $this->themesRoot.'/my-site';
+
+    expect(starterFiles($folder))->toBe([
+        'assets/css/theme.css',
+        'entry.blade.php',
+        'errors/404.blade.php',
+        'home.blade.php',
+        'lang/en/theme.php',
+        'lang/uk/theme.php',
+        'layouts/main.blade.php',
+        'list.blade.php',
+        'partials/article.blade.php',
+        'partials/fields.blade.php',
+        'partials/footer.blade.php',
+        'partials/header.blade.php',
+        'partials/pagination.blade.php',
+        'partials/record-card.blade.php',
+        'src/Theme.php',
+        'templates/wide.blade.php',
+        'term.blade.php',
+        'theme.php',
+    ]);
+
+    foreach (['theme.php', 'src/Theme.php', 'lang/en/theme.php', 'lang/uk/theme.php'] as $php) {
+        exec('php -l '.escapeshellarg($folder.'/'.$php).' 2>&1', $output, $status);
+        expect($status)->toBe(0);
+    }
+
+    expect(file_get_contents($folder.'/src/Theme.php'))->toContain('namespace Themes\MySite;')
+        ->and(file_get_contents($folder.'/layouts/main.blade.php'))
+        ->toContain('@hataHead')
+        ->toContain("@include('hata::partials.site.theme-preview-strip')")
+        ->toContain("theme_asset('css/theme.css')");
+
+    foreach (starterFiles($folder) as $file) {
+        expect(file_get_contents($folder.'/'.$file))->not->toContain('wire:')->not->toContain('flux:')->not->toContain('livewire');
+    }
+});
+
+test('the generated manifest loads unbroken, with its settings and template', function () {
+    $this->artisan('make:theme', ['key' => 'my-site', '--name' => 'Our "Site"'])->assertSuccessful();
+
+    $theme = app(ThemeRepository::class)->find('my-site');
+
+    expect($theme)->not->toBeNull()
+        ->and($theme->broken)->toBeNull()
+        ->and($theme->name)->toBe('Our "Site"')
+        ->and($theme->class)->toBe('Themes\MySite\Theme')
+        ->and($theme->templatesFor('pages'))->toHaveKey('wide')
+        ->and($theme->templatesFor('posts'))->toHaveKey('wide')
+        ->and(array_values(array_map(fn ($field) => $field->name, $theme->settings)))->toBe(['scheme', 'accent', 'footer_text'])
+        ->and($theme->setting('scheme'))->toBeInstanceOf(Select::class)
+        ->and($theme->setting('accent'))->toBeInstanceOf(Color::class)
+        ->and($theme->setting('footer_text'))->toBeInstanceOf(Textarea::class)
+        ->and($theme->setting('footer_text')->isTranslatable)->toBeTrue()
+        ->and(array_keys($theme->setting('scheme')->options))->toBe(['light', 'dark'])
+        ->and(app(ThemeViews::class)->coverage($theme))->each->toBeTrue();
+});
+
+test('the name defaults to the key in title case', function () {
+    $this->artisan('make:theme', ['key' => 'my-site'])->assertSuccessful();
+
+    expect(app(ThemeRepository::class)->find('my-site')->name)->toBe('My Site');
+});
+
+describe('with the generated theme active', function () {
+    beforeEach(function () {
+        app(ContentTypes::class)
+            ->register(new ProductsType)
+            ->register(new PostsType)
+            ->register(new CategoriesType)
+            ->register(new TagsType);
+
+        $this->artisan('make:theme', ['key' => 'starter'])->assertSuccessful();
+        app(SiteSettings::class)->put(['theme' => 'starter']);
+    });
+
+    it('draws every kind of page with its own markup and stylesheet', function () {
+        starterRecord('pages', 'About us', ['body' => '<p>We make things.</p>']);
+        $category = starterRecord('categories', 'News');
+        $post = starterRecord('posts', 'Hello world', ['excerpt' => 'The first post.']);
+        $post->terms()->attach($category);
+
+        $pages = [
+            '/' => 'data-test="starter-home"',
+            '/about-us' => 'We make things.',
+            '/posts' => 'Hello world',
+            '/categories/news' => 'Hello world',
+            '/posts/hello-world' => 'href="'.$category->url().'"',
+        ];
+
+        foreach ($pages as $uri => $text) {
+            $this->get($uri)->assertOk()
+                ->assertSee('class="site-header"', escape: false)
+                ->assertSee('/themes/starter/css/theme.css?v=', escape: false)
+                ->assertSee($text, escape: false);
+        }
+
+        $this->get('/no-such-page')->assertNotFound()
+            ->assertSee('class="site-header"', escape: false)
+            ->assertSee('/themes/starter/css/theme.css?v=', escape: false)
+            ->assertSee('data-test="starter-404"', escape: false)
+            ->assertSee('<title>Page not found - ', escape: false);
+    });
+
+    it('prints a record\'s own fields and the chosen page on the home', function () {
+        starterRecord('products', 'Mug', ['fields' => ['subtitle' => 'Handmade in Lviv', 'price' => 5, 'size' => 'l', 'featured' => true]]);
+
+        $this->get('/products/mug')->assertOk()
+            ->assertSee('data-test="entry-fields"', escape: false)
+            ->assertSee('<dt>Subtitle</dt>', escape: false)
+            ->assertSee('Handmade in Lviv')
+            ->assertSee('Large');
+
+        $home = starterRecord('pages', 'Welcome home', ['body' => '<p>Glad you came.</p>']);
+        config(['hata.content.home_page' => $home->id]);
+
+        $this->get('/')->assertOk()->assertSee('Welcome home')->assertSee('Glad you came.');
+    });
+
+    it('prints its settings: the scheme, the accent and the footer text per language', function () {
+        $theme = app(ThemeRepository::class)->find('starter');
+        app(ThemeSettings::class)->put($theme, [
+            'scheme' => 'dark',
+            'accent' => '#123abc',
+            'footer_text' => ['en' => 'Made with care', 'uk' => 'Зроблено з турботою'],
+        ]);
+
+        $this->get('/')->assertOk()
+            ->assertSee('data-scheme="dark"', escape: false)
+            ->assertSee('--accent: #123abc', escape: false)
+            ->assertSee('Made with care');
+
+        $this->get('/uk')->assertOk()->assertSee('Зроблено з турботою');
+    });
+
+    it('uses the default accent and the light scheme without settings', function () {
+        $this->get('/')->assertOk()
+            ->assertSee('data-scheme="light"', escape: false)
+            ->assertSee('--accent: #0f766e', escape: false);
+    });
+});
+
+test('it refuses an existing folder and a key that is not a key, writing nothing', function () {
+    $this->artisan('make:theme', ['key' => 'my-site'])->assertSuccessful();
+    file_put_contents($this->themesRoot.'/my-site/theme.php', 'mine');
+
+    $this->artisan('make:theme', ['key' => 'my-site'])
+        ->expectsOutputToContain('already exists')
+        ->assertFailed();
+    expect(file_get_contents($this->themesRoot.'/my-site/theme.php'))->toBe('mine');
+
+    foreach (['Bad_Key', 'Nyam', '..', 'a/b', '2024', '1st-theme', 'a--b'] as $key) {
+        $this->artisan('make:theme', ['key' => $key])->assertFailed();
+    }
+
+    expect(File::directories($this->themesRoot))->toBe([$this->themesRoot.'/my-site'])
+        ->and(File::files($this->themesRoot))->toBe([]);
+});

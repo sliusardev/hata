@@ -1,0 +1,47 @@
+{{--
+    The theme's one layout. A view extends it with @extends('theme::layouts.main') and fills:
+      - 'content': the page, inside the reading column (or the wide column with @section('width', 'wide'));
+      - 'strip' (optional): a strip over the page, such as Hata's preview strip for a draft.
+    The head (title, description, canonical, sharing tags, hreflang) is printed by @hataHead from what the page set.
+    The theme's settings 'scheme' and 'accent' become the page's CSS variables; assets/css/theme.css uses them.
+    Plain HTML and CSS: no Livewire, no Flux, no build step.
+--}}
+@php
+    $contentLocales = app(Hata\Support\Localization\ContentLocales::class);
+    $language = $contentLocales->current();
+    $scheme = $theme->setting('scheme') === 'dark' ? 'dark' : 'light';
+    $accent = (string) $theme->setting('accent', '#0f766e');
+    $accent = preg_match('/^#[0-9a-fA-F]{6}$/', $accent) ? strtolower($accent) : '#0f766e';
+
+    // Text on the accent colour: dark on a light accent, white on a dark one (perceived brightness).
+    [$red, $green, $blue] = sscanf($accent, '#%02x%02x%02x');
+    $onAccent = ($red * 299 + $green * 587 + $blue * 114) / 1000 > 150 ? '#111827' : '#ffffff';
+@endphp
+<!DOCTYPE html>
+<html lang="{{ $language->hreflang() }}" dir="{{ $language->direction() }}" data-scheme="{{ $scheme }}">
+    <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+
+        @hataHead
+
+        @include('hata::partials.favicons')
+
+        <link rel="stylesheet" href="{{ theme_asset('css/theme.css') }}">
+        <style>:root { --accent: {{ $accent }}; --on-accent: {{ $onAccent }}; }</style>
+    </head>
+    <body>
+        @include('hata::partials.site.theme-preview-strip')
+        @yield('strip')
+
+        <a class="skip-link" href="#content">{{ __('theme::theme.skip') }}</a>
+
+        @include('theme::partials.header')
+
+        <main id="content" @class(['site-main', 'site-main--wide' => trim($__env->yieldContent('width')) === 'wide'])>
+            @yield('content')
+        </main>
+
+        @include('theme::partials.footer')
+    </body>
+</html>

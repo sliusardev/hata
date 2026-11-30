@@ -1,0 +1,68 @@
+{{--
+    A record's article: title, date, excerpt, image, body, the type's own fields, galleries and terms. Included by
+    entry, home (with the chosen page) and templates/wide. Receives the record's variables: $entry, $type, $body,
+    $galleries, $terms, $preview and $editUrl.
+--}}
+<article class="entry">
+    <header class="entry__header">
+        <h1 class="entry__title">{{ $entry->title }}</h1>
+
+        @if ($type->supports('publication') && ! $type->hierarchical() && $entry->published_at !== null)
+            <time class="entry__date" datetime="{{ $entry->published_at->toDateString() }}">{{ $entry->published_at->tz(config('hata.admin.timezone'))->isoFormat('LL') }}</time>
+        @endif
+
+        @if ($editUrl !== null && ! $preview)
+            <a class="button button--small" href="{{ $editUrl }}">{{ __('theme::theme.edit') }}</a>
+        @endif
+    </header>
+
+    @if ($type->supports('excerpt') && filled($entry->excerpt))
+        <p class="entry__lead">{{ $entry->excerpt }}</p>
+    @endif
+
+    @if ($type->supports('image') && $entry->image?->isImage())
+        <img
+            class="entry__image"
+            src="{{ $entry->image->url() }}"
+            @if ($entry->image->width !== null && $entry->image->height !== null)
+                width="{{ $entry->image->width }}"
+                height="{{ $entry->image->height }}"
+            @endif
+            alt="{{ $entry->image->altFor(app()->getLocale()) }}"
+        >
+    @endif
+
+    @if ($body->toHtml() !== '')
+        {{-- The body is cleaned by Hata when it is saved, so it is printed as it is. --}}
+        <div class="prose">{{ $body }}</div>
+    @endif
+
+    @include('theme::partials.fields')
+
+    @foreach ($galleries as $name => $images)
+        <ul class="gallery" data-test="gallery-{{ $name }}">
+            @foreach ($images as $image)
+                <li>
+                    <a href="{{ $image->url() }}">
+                        <img src="{{ $image->thumbUrl() ?? $image->url() }}" alt="{{ $image->altFor(app()->getLocale()) }}" loading="lazy" decoding="async">
+                    </a>
+                </li>
+            @endforeach
+        </ul>
+    @endforeach
+
+    @if ($terms !== [])
+        <dl class="entry-terms">
+            @foreach ($terms as $taxonomyTerms)
+                <div class="entry-terms__row">
+                    <dt>{{ $taxonomyTerms[0]->type()->pluralLabel() }}</dt>
+                    <dd>
+                        @foreach ($taxonomyTerms as $term)
+                            <a class="tag" href="{{ $term->url() }}">{{ $term->title }}</a>
+                        @endforeach
+                    </dd>
+                </div>
+            @endforeach
+        </dl>
+    @endif
+</article>

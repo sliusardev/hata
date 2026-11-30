@@ -1,0 +1,20 @@
+<?php
+
+namespace __THEME_NAMESPACE__;
+
+use Hata\Themes\Theme as BaseTheme;
+
+/**
+ * Boots the theme once per request it draws. Classes in this folder are autoloaded as __THEME_NAMESPACE__\…, only
+ * while the theme is in use. Register view composers here, as the last step, so a query runs only when its view is
+ * drawn, e.g.:
+ *
+ *     \Illuminate\Support\Facades\View::composer('theme::home', fn ($view) => $view->with('latest', …));
+ */
+class Theme extends BaseTheme
+{
+    public function boot(): void
+    {
+        //
+    }
+}

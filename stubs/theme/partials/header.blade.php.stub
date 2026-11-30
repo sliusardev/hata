@@ -1,0 +1,24 @@
+{{--
+    The site's header: the logo chosen in Site settings > Appearance (the one for the theme's scheme), else the site's
+    name, and Hata's language switcher (shown only when the site has more than one active language).
+--}}
+@php
+    $logo = Hata\Support\Settings\SiteLogo::isCustom()
+        ? Hata\Support\Settings\SiteLogo::url($scheme === 'dark' ? 'dark' : 'light')
+        : null;
+@endphp
+<header class="site-header">
+    <div class="site-header__inner">
+        <a class="site-brand" href="{{ app(Hata\Support\Localization\ContentLocales::class)->route('home') }}">
+            @if ($logo !== null)
+                <img class="site-brand__logo" src="{{ $logo }}" alt="{{ config('app.name') }}">
+            @else
+                <span class="site-brand__name">{{ config('app.name') }}</span>
+            @endif
+        </a>
+
+        <div class="site-languages">
+            @include('hata::partials.site.language-switcher')
+        </div>
+    </div>
+</header>

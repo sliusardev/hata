@@ -1,0 +1,29 @@
+{{--
+    One record in a list: its image, title, date and excerpt, the whole card a link to it. Receives $record (from a
+    list's paginator: the image is loaded, so the card makes no query).
+--}}
+<li class="card">
+    <a class="card__link" href="{{ $record->url() }}">
+        @if ($record->type()->supports('image') && $record->image?->isImage())
+            <img
+                class="card__image"
+                src="{{ $record->image->thumbUrl() ?? $record->image->url() }}"
+                alt="{{ $record->image->altFor(app()->getLocale()) }}"
+                loading="lazy"
+                decoding="async"
+            >
+        @endif
+
+        <span class="card__body">
+            <span class="card__title">{{ $record->title }}</span>
+
+            @if ($record->published_at !== null)
+                <time class="card__date" datetime="{{ $record->published_at->toDateString() }}">{{ $record->published_at->tz(config('hata.admin.timezone'))->isoFormat('LL') }}</time>
+            @endif
+
+            @if ($record->type()->supports('excerpt') && filled($record->excerpt))
+                <span class="card__excerpt">{{ $record->excerpt }}</span>
+            @endif
+        </span>
+    </a>
+</li>

@@ -1,0 +1,32 @@
+{{--
+    The home page. With a page chosen in Site settings > Site (and public in this language) it receives that page's
+    variables, as entry does; a template picked for that page wins over this file. Without one, $entry is null and
+    $hint says why (a strip for those who may change the settings): the site's name and description are shown.
+--}}
+@extends('theme::layouts.main')
+
+@section('strip')
+    @if ($entry !== null)
+        @include('hata::partials.site.preview-strip')
+    @else
+        @include('hata::partials.site.home-hint', ['hint' => $hint ?? null])
+    @endif
+@endsection
+
+@section('content')
+    <div data-test="starter-home">
+        @if ($entry !== null)
+            @include('theme::partials.article')
+        @else
+            @php($description = app(Hata\Support\Seo\PageMeta::class)->description())
+
+            <section class="hero">
+                <h1 class="hero__title">{{ config('app.name') }}</h1>
+
+                @if ($description !== null)
+                    <p class="hero__text">{{ $description }}</p>
+                @endif
+            </section>
+        @endif
+    </div>
+@endsection

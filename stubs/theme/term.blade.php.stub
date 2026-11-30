@@ -1,0 +1,37 @@
+{{--
+    A term's page (a category, a tag): its name, its description and the records filed under it, a page at a time.
+    A closer one: terms/<taxonomy key>.blade.php. Receives $entry (the term), $type, $records (a simple paginator),
+    $preview, $languageOff and $editUrl.
+--}}
+@extends('theme::layouts.main')
+
+@section('strip')
+    @include('hata::partials.site.preview-strip')
+@endsection
+
+@section('content')
+    <header class="page-header">
+        <p class="page-header__kicker">{{ $type->label() }}</p>
+        <h1 class="page-header__title">{{ $entry->title }}</h1>
+
+        @if ($type->supports('excerpt') && filled($entry->excerpt))
+            <p class="page-header__text">{{ $entry->excerpt }}</p>
+        @endif
+
+        @if ($editUrl !== null && ! $preview)
+            <a class="button button--small" href="{{ $editUrl }}">{{ __('theme::theme.edit') }}</a>
+        @endif
+    </header>
+
+    @if ($records->isEmpty())
+        <p class="muted">{{ __('theme::theme.empty') }}</p>
+    @else
+        <ul class="cards">
+            @foreach ($records as $record)
+                @include('theme::partials.record-card', ['record' => $record])
+            @endforeach
+        </ul>
+
+        @include('theme::partials.pagination', ['records' => $records])
+    @endif
+@endsection

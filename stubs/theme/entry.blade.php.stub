@@ -1,0 +1,15 @@
+{{--
+    A record (a page, a post, a record of any type) without a closer template. Closer ones, first that exists:
+    templates/<template>.blade.php (picked in the record's form), types/<type key>/entry.blade.php, then this file.
+    Receives $entry, $type, $body (the rendered body), $galleries (field name => images), $terms (taxonomy key =>
+    terms), $preview, $languageOff and $editUrl; and $theme.
+--}}
+@extends('theme::layouts.main')
+
+@section('strip')
+    @include('hata::partials.site.preview-strip')
+@endsection
+
+@section('content')
+    @include('theme::partials.article')
+@endsection
