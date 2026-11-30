@@ -20,6 +20,7 @@ use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\ViewErrorBag;
+use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 
 const NYAM_MANIFEST = <<<'PHP'
@@ -253,4 +254,51 @@ it('refuses a translatable field on a content type', function () {
     };
 
     expect(fn () => app(ContentTypes::class)->register($type))->toThrow(InvalidArgumentException::class, 'caption');
+});
+
+it('treats a value whose shape no longer fits its field as not stored, and drops it on the next save', function () {
+    themedPages();
+    app(SiteSettings::class)->put(['theme' => 'nyam']);
+    themeSettings()->put(nyam(), ['phone' => '1']);
+
+    // a theme update made `phone` translatable-shaped data, `footer_text` plain, `hero_image` text
+    Setting::query()->where('key', 'theme.nyam')->update(['value' => json_encode([
+        'phone' => ['uk' => 'array where text is printed'],
+        'footer_text' => 'a plain value of a translatable field',
+        'hero_image' => 'not an id',
+        'accent' => '#112233',
+    ])]);
+    app(SiteSettings::class)->forgetStored();
+
+    expect(themeSettings()->get(nyam(), 'phone'))->toBeNull()
+        ->and(themeSettings()->get(nyam(), 'footer_text'))->toBeNull()
+        ->and(themeSettings()->get(nyam(), 'hero_image'))->toBeNull()
+        ->and(themeSettings()->all(nyam()))->toBe(['accent' => '#112233']);
+
+    $this->get('/about')->assertOk()->assertSee('phone: none');
+
+    themeSettings()->put(nyam(), ['accent' => '#445566']);
+
+    expect(Setting::query()->where('key', 'theme.nyam')->sole()->value)->toBe(['accent' => '#445566']);
+});
+
+it('refuses a row larger than the column holds, storing nothing', function () {
+    themeSettings()->put(nyam(), ['phone' => '1']);
+
+    expect(fn () => themeSettings()->put(nyam(), ['footer_text' => ['uk' => str_repeat('я', 31000)]]))
+        ->toThrow(ValidationException::class, __('hata::themes.settings.too_large'));
+
+    expect(Setting::query()->where('key', 'theme.nyam')->sole()->value)->toBe(['phone' => '1']);
+});
+
+it('merges a save into the row as stored, not as the settings cache last saw it', function () {
+    themeSettings()->put(nyam(), ['phone' => '1']);
+    app(SiteSettings::class)->stored();
+
+    // another server saved meanwhile; this process's cache still holds the old row
+    Setting::query()->where('key', 'theme.nyam')->update(['value' => json_encode(['phone' => '1', 'accent' => '#abcdef'])]);
+
+    themeSettings()->put(nyam(), ['phone' => '2']);
+
+    expect(Setting::query()->where('key', 'theme.nyam')->sole()->value)->toBe(['phone' => '2', 'accent' => '#abcdef']);
 });

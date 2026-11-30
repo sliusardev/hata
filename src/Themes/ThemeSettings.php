@@ -5,12 +5,23 @@ namespace Hata\Themes;
 use Hata\Contracts\AdminUser;
 use Hata\Models\MediaUsage;
 use Hata\Models\Setting;
+use Hata\Support\Content\Fields\Color;
+use Hata\Support\Content\Fields\Date;
 use Hata\Support\Content\Fields\Field;
+use Hata\Support\Content\Fields\Gallery;
+use Hata\Support\Content\Fields\MediaFile;
+use Hata\Support\Content\Fields\Number;
+use Hata\Support\Content\Fields\RichText;
+use Hata\Support\Content\Fields\Select;
+use Hata\Support\Content\Fields\Text;
+use Hata\Support\Content\Fields\Textarea;
+use Hata\Support\Content\Fields\Toggle;
 use Hata\Support\Localization\ContentLocales;
 use Hata\Support\Settings\SiteSettings;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Lang;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Validation\ValidationException;
 
 /**
  * A theme's own settings: one row of the `settings` table per theme (`theme.<key>`), its value a JSON object of the
@@ -24,6 +35,11 @@ final readonly class ThemeSettings
 {
     public const string PREFIX = 'theme.';
 
+    /**
+     * The most a theme's row may take as JSON: the `settings.value` column is a MySQL `text`, 64 KB.
+     */
+    public const int MAX_BYTES = 60000;
+
     public function __construct(
         private SiteSettings $settings,
         private ThemeRepository $repository,
@@ -36,16 +52,7 @@ final readonly class ThemeSettings
      */
     public function all(ThemeManifest $theme): array
     {
-        $stored = $this->row($theme->key);
-        $values = [];
-
-        foreach ($theme->settings as $field) {
-            if (array_key_exists($field->name, $stored) && $stored[$field->name] !== null) {
-                $values[$field->name] = $stored[$field->name];
-            }
-        }
-
-        return $values;
+        return $this->declared($theme, $this->row($theme->key));
     }
 
     /**
@@ -60,16 +67,13 @@ final readonly class ThemeSettings
             return null;
         }
 
-        $value = $this->row($theme->key)[$name] ?? null;
+        $value = $this->fitted($field, $this->row($theme->key)[$name] ?? null);
 
-        if (! $field->isTranslatable) {
+        if ($value === null || ! $field->isTranslatable) {
             return $value;
         }
 
-        if (! is_array($value)) {
-            return null;
-        }
-
+        /** @var array<string, mixed> $value */
         $locales = app(ContentLocales::class);
         $locale ??= $locales->current()->code;
 
@@ -86,7 +90,57 @@ final readonly class ThemeSettings
      */
     public function put(ThemeManifest $theme, array $values): void
     {
-        $row = $this->all($theme);
+        DB::transaction(function () use ($theme, $values): void {
+            // the row as it is now, locked, not the settings cache: a save on another server is never overwritten
+            Setting::query()->createOrFirst(['key' => self::PREFIX.$theme->key], ['value' => []]);
+            $setting = Setting::query()->where('key', self::PREFIX.$theme->key)->lockForUpdate()->firstOrFail();
+
+            $row = $this->merge($theme, $this->declared($theme, is_array($setting->value) ? $setting->value : []), $values);
+
+            if (strlen(json_encode($row, JSON_THROW_ON_ERROR)) > self::MAX_BYTES) {
+                throw ValidationException::withMessages(['values' => __('hata::themes.settings.too_large')]);
+            }
+
+            $setting->forceFill(['value' => $row])->save();
+            $mediaFields = [];
+
+            foreach ($theme->settings as $field) {
+                if (! $field->holdsMedia()) {
+                    continue;
+                }
+
+                $usage = $this->usageField($theme->key, $field->name);
+                $mediaFields[] = $usage;
+                $stored = $row[$field->name] ?? null;
+                $ids = [];
+
+                foreach ($field->isTranslatable ? (is_array($stored) ? $stored : []) : [$stored] as $value) {
+                    $ids = [...$ids, ...$field->mediaIds($value)];
+                }
+
+                MediaUsage::sync($setting, $usage, $ids);
+            }
+
+            // usages of fields that left the manifest
+            MediaUsage::query()
+                ->where('usable_type', $setting->getMorphClass())
+                ->where('usable_id', $setting->getKey())
+                ->whereNotIn('field', $mediaFields)
+                ->delete();
+        });
+
+        $this->settings->forgetStored();
+    }
+
+    /**
+     * The row with the given form values put over it.
+     *
+     * @param  array<string, mixed>  $row
+     * @param  array<string, mixed>  $values
+     * @return array<string, mixed>
+     */
+    private function merge(ThemeManifest $theme, array $row, array $values): array
+    {
         $codes = app(ContentLocales::class)->codes();
 
         foreach ($theme->settings as $field) {
@@ -128,36 +182,70 @@ final readonly class ThemeSettings
             }
         }
 
-        DB::transaction(function () use ($theme, $row): void {
-            $setting = Setting::query()->updateOrCreate(['key' => self::PREFIX.$theme->key], ['value' => $row]);
-            $mediaFields = [];
+        return $row;
+    }
 
-            foreach ($theme->settings as $field) {
-                if (! $field->holdsMedia()) {
-                    continue;
-                }
+    /**
+     * The values of a stored row whose field is declared and whose shape still fits it.
+     *
+     * @param  array<array-key, mixed>  $stored
+     * @return array<string, mixed>
+     */
+    private function declared(ThemeManifest $theme, array $stored): array
+    {
+        $values = [];
 
-                $usage = $this->usageField($theme->key, $field->name);
-                $mediaFields[] = $usage;
-                $stored = $row[$field->name] ?? null;
-                $ids = [];
+        foreach ($theme->settings as $field) {
+            $value = $this->fitted($field, $stored[$field->name] ?? null);
 
-                foreach ($field->isTranslatable ? (is_array($stored) ? $stored : []) : [$stored] as $value) {
-                    $ids = [...$ids, ...$field->mediaIds($value)];
-                }
-
-                MediaUsage::sync($setting, $usage, $ids);
+            if ($value !== null) {
+                $values[$field->name] = $value;
             }
+        }
 
-            // usages of fields that left the manifest
-            MediaUsage::query()
-                ->where('usable_type', $setting->getMorphClass())
-                ->where('usable_id', $setting->getKey())
-                ->whereNotIn('field', $mediaFields)
-                ->delete();
-        });
+        return $values;
+    }
 
-        $this->settings->forgetStored();
+    /**
+     * A stored value as its field may hold it, or null when its shape no longer fits (a theme update changed the
+     * field's kind or made it translatable or plain): such a value counts as not stored, so a template never receives
+     * an array where it prints text, and the next put() drops it. A translatable field holds a map `code => value`
+     * (a plain value stored before counts as not stored), keeping only the languages whose value fits.
+     */
+    private function fitted(Field $field, mixed $value): mixed
+    {
+        if ($value === null) {
+            return null;
+        }
+
+        if (! $field->isTranslatable) {
+            return $this->fits($field, $value) ? $value : null;
+        }
+
+        if (! is_array($value) || array_is_list($value)) {
+            return null;
+        }
+
+        $kept = array_filter($value, fn (mixed $one, int|string $code): bool => is_string($code) && $this->fits($field, $one), ARRAY_FILTER_USE_BOTH);
+
+        return $kept === [] ? null : $kept;
+    }
+
+    /**
+     * Whether one plain value has the shape the field stores: a list of ids for a gallery, an id for a file, a number,
+     * a yes/no, text for the text kinds, and anything but an array for a field class Hata does not know.
+     */
+    private function fits(Field $field, mixed $value): bool
+    {
+        return match (true) {
+            $field instanceof Gallery => is_array($value) && array_is_list($value) && array_filter($value, fn (mixed $id): bool => ! is_int($id)) === [],
+            $field instanceof MediaFile => is_int($value),
+            $field instanceof Number => is_int($value) || is_float($value),
+            $field instanceof Toggle => is_bool($value),
+            $field instanceof Text, $field instanceof Textarea, $field instanceof RichText, $field instanceof Date,
+            $field instanceof Select, $field instanceof Color => is_string($value),
+            default => ! is_array($value),
+        };
     }
 
     /**

@@ -156,7 +156,18 @@ field and the type), since a record is already one per language.
 - `put($theme, $values)`: form values keyed by field name (a translatable one keyed by language code; codes that are
   not among the site's content languages are dropped). Undeclared names are not stored; a value whose field left the
   manifest is ignored when read and dropped on the next `put()`; a field not given keeps its stored value; a null
-  (or empty) value removes it. One row and its file usages in one transaction.
+  (or empty) value removes it. One row and its file usages in one transaction. The row is re-read inside the
+  transaction with `lockForUpdate()` (created first with `createOrFirst()` when missing), never from the settings
+  cache, so two saves on different servers merge instead of overwriting each other. A row whose JSON would exceed
+  60 000 bytes (`ThemeSettings::MAX_BYTES`; `settings.value` is a MySQL `text`, 64 KB) is refused with a
+  `ValidationException` on `values` (`hata::themes.settings.too_large`) and nothing is stored.
+- **Stale shapes.** A stored value whose shape no longer fits its field (a theme update changed the field's kind, or
+  made it translatable or plain) counts as not stored: `get()` answers null (so `theme('x', 'default')` the default),
+  `all()` leaves it out, and the next `put()` drops it, so a template never receives an array where it prints text.
+  The shapes: `Gallery` a list of ints, `MediaFile` an int, `Number` an int or float, `Toggle` a bool, `Text`,
+  `Textarea`, `RichText`, `Date`, `Select` and `Color` a string, any other field class anything but an array. A
+  translatable field holds a map `code => value`, keeping only the languages whose value fits; a plain value stored
+  for it before it became translatable counts as not stored (it is not taken as the default language's).
 - `rules($theme)`: `values.<name>` => the field's rules, or `values.<name>.<code>` per content language for a
   translatable field, required (when the field is) only in the default language, since the others fall back to it
   (the settings form of Task 9 validates with it).
