@@ -130,9 +130,12 @@ starts with a digit (a PHP namespace cannot; a theme of templates only may have 
 as it was, the translation namespace is put back to the previous theme's or, when there was none, pointed at a folder
 that does not exist (`Themes::INERT_LANG_PATH`), so `__('theme::…')` never reads the failed theme's files; the
 built-in views are used and `brokenReason()` holds the one-line reason. The warning
-(`Theme "<key>" is not in use: <reason>`) is written once a day per theme and reason (`Cache::add` of
-`hata.theme_broken.<key>.<md5(reason)>` for a day, read only on the failure path, never on a healthy request), so a
-broken active theme does not grow the log by one line per request. A value that is not a key logs nothing and is
+(`Theme "<key>" is not in use: <reason>`) is written once a day per theme and reason: one cache record,
+`hata.theme_failure.<key>`, is both the readable reason (`failure()`) and the marker. A failing request reads it and,
+only when it does not hold the current reason, writes it for a day and logs the line; while the theme stays broken
+each request costs one cache read and no write (on the database store one select, not an upsert), and a healthy
+request neither reads nor writes it. So a broken active theme does not grow the log by one line per request. With
+`CACHE_STORE=array` nothing outlives the request, so the line is written once per request. A value that is not a key logs nothing and is
 never joined into a path.
 
 The guard cannot take back what already ran: whatever `functions.php` or a partly run `boot()` registered (view
@@ -196,8 +199,11 @@ field and the type), since a record is already one per language.
 - **Stale shapes.** A stored value whose shape no longer fits its field (a theme update changed the field's kind, or
   made it translatable or plain) counts as not stored: `get()` answers null (so `theme('x', 'default')` the default),
   `all()` leaves it out, and the next `put()` drops it, so a template never receives an array where it prints text.
-  The shapes: `Gallery` a list of ints, `MediaFile` an int, `Number` an int or float, `Toggle` a bool, `Text`,
-  `Textarea`, `RichText`, `Date`, `Select` and `Color` a string, any other field class anything but an array. A
+  The shapes: `Gallery` a list of ints, `MediaFile` an int, `Number` an int or float, `Toggle` a bool, `Color` a
+  `#rrggbb` string (`Color::PATTERN`), `Text`, `Textarea`, `RichText`, `Date` and `Select` a string, any other field
+  class anything but an array. A `RichText` value goes through `BodySanitizer::clean()` again on every read, since it
+  is printed unescaped: text stored while the field was a `Text` never reaches a page raw (stored rich text is already
+  clean and comes back as it was; the cost is one sanitizer pass per rich text value read). A
   translatable field holds a map `code => value`, keeping only the languages whose value fits; a plain value stored
   for it before it became translatable counts as not stored (it is not taken as the default language's).
 - `rules($theme)`: `values.<name>` => the field's rules, or `values.<name>.<code>` per content language for a
@@ -234,7 +240,9 @@ a public request for another theme).
 **Files.** A field that holds media (`MediaFile`, `Gallery`, `RichText`) records its usage against the row's `Setting`
 model with the field `theme.<key>.<name>` (as the logos do, decision 49); usages of fields that left the manifest are
 removed on `put()`. The library names it "Theme setting: <field label>" (`hata::themes.settings.usage`), the label
-being the field's `labelText()` when it names a label or a content translation has one, else the raw `<key>.<name>`
+being a `theme::` label read from the theme's lang files as data (`ThemeTexts`, without putting the theme in use),
+else the field's `labelText()` when it names a label or a content translation has one, else the raw `<key>.<name>`
+(also when a `theme::` line is missing)
 (also when the theme or the field is gone: "Theme setting: nyam.hero_image"); it links to the theme's settings page
 (`admin.themes.settings`) for a viewer with `themes.manage` while the theme is there. Deleting the file empties that
 value inside the delete's transaction (`Setting::forgetMedia()` → `ThemeSettings::forgetMedia()`: the field's
@@ -258,6 +266,12 @@ overrides in `resources/views/vendor/hata/site/…` keep working.
 | Home, no page chosen, or not public here | `home(null, $fallback)` | `theme::home` → `hata::site.home` / `hata::site.home-plain` (the caller passes which) |
 | An error on a public address | `error($status)` | `theme::errors.<status>` → null (Laravel's own page); see "Error pages" |
 
+The home page without a chosen public page is `noindex` only when the view drawn is `hata::site.home` (Hata's
+introduction); a theme's own `home` is the site's page and is indexed whether or not a page is chosen. The sitemap
+lists the homes while no page is chosen when the stored theme has a `home` view (`Themes::current()` and one existence
+check in its folder, `ThemeViews::hasHome()`; no query), and `theme` is one of `Sitemap::SETTINGS`, so switching the
+theme moves the sitemap's `Last-Modified`.
+
 The `theme::templates.<template>` step is there only when the record's `template` is a key
 (`ThemeRepository::isKey()`) that the theme in use offers for the record's type (`templatesFor()`); see "A template
 for one record".
@@ -279,13 +293,14 @@ theme's path), for the themes page; the rest fall back to the built-in views, wh
 built-in look (Hata's layout and stylesheet). It reads only that theme's folder with a finder of its own: it never
 puts the theme in use or loads its code.
 
-Cost: no query; at most a few `file_exists` per page for the chain, remembered for the request. A test asserts that a
+Cost: no query; per chain step that is missing, `view()->exists()` costs up to four `file_exists` (one per view
+extension Laravel knows) and a caught exception; each chain's answer is remembered for the request. A test asserts that a
 record page with a theme makes exactly as many queries as without one.
 
 ### Error pages
 
 `Hata\Themes\ThemeErrorPages::render()` is a renderer on the exception handler (registered by `HataServiceProvider`
-as soon as the handler is resolved), so it answers an HTTP exception wherever it was thrown: a 404 of `LookUpContent`
+as soon as the handler is resolved, typed `Throwable`), so it answers an exception wherever it was thrown: a 404 of `LookUpContent`
 or of the router (no route matched) before the session, or one thrown after it. It answers with
 `theme::errors.<status>` (variables `status`, `message`, `exception`, `errors`; the exception's status and headers
 kept) only when all of these hold, checked in this order and each in constant time (no request reads the route
@@ -295,8 +310,11 @@ collection), else it returns null and Laravel's own page is drawn as before:
 2. the first path segment (lowercased) is not the admin path (`hata.admin.path`, custom or not) and not one of
    `ThemeErrorPages::RESERVED_SEGMENTS` (`settings`, `login`, `logout`, `register`, `forgot-password`,
    `reset-password`, `two-factor-challenge`, `user`, `confirm-password`, `email`, `dashboard`, `media`, `storage`,
-   `themes`, `livewire`, `.well-known`) and does not start with `livewire-` (Livewire's prefix). This is checked
-   before the theme is decided, so such a miss never boots it; it matters because the content route's wildcard takes
+   `themes`, `build`, `vendor`, `livewire`, `.well-known`) and does not start with `livewire-` (Livewire's prefix),
+   and the last segment does not name a static file (`ThemeErrorPages::STATIC_EXTENSIONS`: css, js, mjs, map, png,
+   jpg, jpeg, gif, webp, avif, svg, ico, woff, woff2, ttf, otf, eot, txt, xml, json, in any case), so a missing asset
+   such as `/favicon.ico` gets Laravel's page. This is checked before the theme is decided, so such a miss never
+   boots it; it matters because the content route's wildcard takes
    `/admin/nope`. A path Fortify adds later would merely show the theme's 404 there (cosmetic);
 3. no route matched, or the route matched carries `SetContentLocale` (`$route->gatherMiddleware()`): a module's own
    route outside `Route::localized()`, named or not, keeps Laravel's page, and its public route inside it is themed;
@@ -305,6 +323,15 @@ collection), else it returns null and Laravel's own page is drawn as before:
 
 `message` is empty for a 404 (a `ModelNotFoundException`'s text names a model class); for other statuses it is the
 exception's text, which may be internal, so a theme should print it with care.
+
+**Server errors.** Any other exception on a public address (the same four checks) is answered with
+`theme::errors.500` while `app.debug` is off: status 500, `message` empty, `exception` an `HttpException(500)` with the
+original as its previous. With `app.debug` on, Laravel's own page shows the error. Exceptions Laravel answers in its
+own way are left to it: `AuthenticationException` (the redirect to the login), `ValidationException` and
+`HttpResponseException`; those Laravel maps to a status (`ModelNotFoundException` → 404, `AuthorizationException` →
+403, `TokenMismatchException` → 419, and the like) reach the renderer already as HTTP exceptions and follow the rules
+above. Reporting is unchanged: the handler reports the exception before it renders it. Whatever fails while drawing
+the page (deciding the theme, its view) leaves Laravel's own page.
 
 Before rendering it sets the content language from the address as `SetContentLocale` would (an active prefix, else the
 default language; a language that is off or not added is the default here), unless that middleware already ran (it
@@ -383,9 +410,13 @@ two ways, so it never changes when a link appears or goes:
 
 The route serves only a regular file whose `realpath` is inside `realpath(<theme>/assets)`, where no segment of the
 asked path or of the resolved path inside `assets/` is empty or starts with a dot (`.hidden`, `..`; also after
-`%2e%2e` is decoded), no null byte, and whose extension (asked and resolved) is not PHP-like
-(`ThemeAssetPaths::PHP_LIKE`, `/^ph(p\d*|tml|ar|ps|t)$/i`: php, php5, php7, phtml, phar, phps, pht, in any case); a
-symlink inside `assets/` that leaves it, or that points at a dot file or a PHP-like file in it, is 404. Nothing is read
+`%2e%2e` is decoded), no null byte, and no segment (asked and resolved) a web server could run
+(`ThemeAssetPaths::isExecutable()`): any dot-separated part of the name after the first is PHP-like
+(`ThemeAssetPaths::PHP_LIKE`, `/^ph(p\d*|tml|ar|ps|t)$/i`: php, php5, php7, phtml, phar, phps, pht) or
+server-executed (`ThemeAssetPaths::SERVER_EXECUTED`: shtml, cgi, pl, asp, aspx, jsp), in any case, so `x.php.png`
+(which Apache's `AddHandler` runs as PHP) is refused while `php.svg` is not; and the name does not end in a dot or a
+space (Windows servers drop them, so `x.php.` is `x.php`). A symlink inside `assets/` that leaves it, or that points
+at a dot file or such a file in it, is 404. Nothing is read
 before these checks pass. `Hata\Themes\ThemeAssetPaths` holds the rule once, for the route and for `themes:link`. An
 `assets` folder that is itself a symlink (to a build folder, say) is the developer's choice and is served: containment
 is checked against the folder it resolves to. The response:
@@ -408,11 +439,12 @@ is a real folder or file (left as it is). First it removes each link named by a 
 whose theme is gone (`removed the link, the theme is gone`), so a deleted theme leaves nothing that answers (theme
 independence). A link hands the whole folder to the web server, which skips the route's checks (Apache serves dot
 files, and a server may run a `.php` file there), so before linking it scans the resolved `assets/` recursively
-(`ThemeAssetPaths::unsafeEntry()`) and refuses a theme whose folder holds a dot-led path, a PHP-like file, or a
-symlink that does not resolve to an allowed path inside it: one warning line (`not linked, assets/ holds …; the
+(`ThemeAssetPaths::unsafeEntry()`, the same rule as the route) and refuses a theme whose folder holds a dot-led path,
+a file a web server could run (`isExecutable()`), or a symlink that does not resolve to an allowed path inside it: one warning line (`not linked, assets/ holds …; the
 theme.asset route keeps serving the theme`), an existing link of that theme removed, exit code 0. `--remove` removes
-every theme link it finds. Only symlinks named by a theme key are ever removed, never a real folder or file in
-`public/themes`, never what a link points to (a link is removed with `unlink`; `rmdir` only on Windows, for a
+every theme link it finds. Any symlink in `public/themes` whose name is a key but not a listed theme is removed too
+(the folder is reserved for theme links). Only symlinks named by a key are ever removed, never a real folder or file
+in `public/themes`, never what a link points to (a link is removed with `unlink`; `rmdir` only on Windows, for a
 junction). Where links are not allowed (some hostings), each theme gets an error line instead of a stack trace and the
 exit code is 1; the route keeps serving the files. The public folder is Laravel's `public_path()` (tests set it with
 `usePublicPath()`).
@@ -423,11 +455,9 @@ new release folder leaves the absolute link pointing at the old one. Running the
 again, removes the link when the folder now holds something unsafe, and points it at the current folder. Without a
 link nothing of this applies: the route checks every request.
 
-**Residual risks of a link** (the route has neither): a hard link inside `assets/` to a file elsewhere looks like an
-ordinary file to the scan and is served; and a server that hands a file to a handler by any of its extensions
-(Apache's `AddHandler`, so `x.php.png` would run as PHP) is not covered, since the scan looks at the last extension
-only. Both need someone who can already write into the theme's folder, which is site code. A site on such a server
-keeps the link off, or adds a rule that never runs scripts under `/themes/`.
+**Residual risk of a link** (the route does not have it): a hard link inside `assets/` to a file elsewhere looks like
+an ordinary file to the scan and is served. It needs someone who can already write into the theme's folder, which is
+site code.
 
 **Web server.** A linked file is served by the web server with its own headers; the README has a block for nginx and
 `stubs/htaccess` one for Apache that give files under `/themes/` a week of caching (`public, max-age=604800`) and
@@ -498,8 +528,10 @@ gets it through `*`). Menu item `themes` in the group `administration`, order 35
   text written as `theme::group.key` is looked up in the theme's own `lang/<locale>/<group>.php` (interface language,
   then the fallback locale), required as data inside a guard with its output dropped, without registering the
   theme's translations or loading `functions.php`, `src/` or its class. The file is tokenized first and required only
-  when it declares no function, closure, class, interface, trait or enum, includes nothing, and has no `eval`, `new`
-  or `__halt_compiler`; a missing line, a file with any of those, or a file that throws shows the text as written.
+  when it declares no function, closure, class, interface, trait or enum, includes nothing, and has no `eval`, `new`,
+  `exit`/`die`, backtick shell command or `__halt_compiler`; a missing line, a file with any of those, or a file that
+  throws shows the text as written. This is a filter of declarations, includes and the obvious escapes, not of every
+  side effect: a call to an existing function in a lang file still runs.
 - **The stored theme's status** is decided without putting it in use (that would load its code, and a second theme's
   code in the same request could declare a global function twice, which PHP cannot catch): its folder gone → "The
   active theme is missing" (the site uses the built-in views; every other theme stays listed and activatable); its
@@ -509,8 +541,8 @@ gets it through `*`). Menu item `themes` in the group `administration`, order 35
   so a `functions.php`, class or `boot()` failure seen by a public request shows on the page. Such a theme (active
   or not) shows the reason on its card under "This theme could not be put in use", a red "Active" badge with an
   `x-circle` icon, and an Activate button, so after a fix the admin activates it again; a successful activate
-  removes the record (`Themes::forgetFailure()`). The record is not cleared by every successful `use()`, which would
-  write to the cache on each public request; it expires after a day.
+  removes the record (`Themes::forgetFailure()`), and so does a successful preview start. The record is not cleared
+  by every successful `use()`, which would write to the cache on each public request; it expires after a day.
 - **Activate** (`confirmActivate()` opens `<x-hata::confirm-modal>`, `activate(string $key)`, `''` = built-in):
   authorizes `themes.manage` on every call, refuses (danger toast, setting unchanged) a key that is not a listed,
   unbroken theme (`Not-A-Key`, `../full`, a missing folder, a broken manifest), puts the theme in use first
@@ -537,7 +569,9 @@ stateless; the state is the session value `hata.theme_preview`, `ThemePreview::S
   anything that is not a listed, unbroken theme (`Not-A-Key`, `../full`, a missing folder, a broken manifest), and a
   request in which another theme's code was already put in use; then it puts the theme in use behind the guard
   (`Themes::use()`), so a theme that fails to boot is refused with its reason (recorded by `Themes::failure()`, shown
-  on its card). Only then is the key stored in the session. A started preview flashes a success toast and redirects to
+  on its card). Only then is the key stored in the session, and a failure recorded earlier is removed
+  (`Themes::forgetFailure()`), so a fixed theme previews at once: the themes page keeps the preview and the card loses
+  the old reason. A started preview flashes a success toast and redirects to
   the site's home; a refusal flashes a danger toast and redirects to the themes page. The request that loaded the
   candidate's code only redirects.
 - **Stop**: `DELETE admin/themes/preview` (`admin.themes.preview.stop`, `ThemePreviewController::destroy`) forgets the
@@ -620,14 +654,17 @@ The starter (plain Blade and CSS, no build step, no Livewire, Flux or admin Java
 - **A public page** (a record, a term, a list, the home page): the active key and the theme's settings come from the
   rows `SiteSettings::stored()` already holds, so **no query**; no folder is scanned (the path is `themes/<key>`); the
   manifest of the theme in use is one `require` (opcache holds it); the chain is at most four `view()->exists()` per
-  page, remembered for the request; compiled views are cached as any Blade view. Putting the theme in use runs its
+  page, remembered for the request, each missing step up to four `file_exists` (one per view extension) and a caught
+  exception; compiled views are cached as any Blade view. Putting the theme in use runs its
   `functions.php` and `boot()`, whatever they cost; a composer registered in `boot()` runs only when its view is drawn.
   The page-view query bound of decisions 59 and 76 is unchanged: tests assert that a record page and a guest 404 make
   exactly as many queries with a theme as without one.
 - **A theme's own queries** are its own: a shared field (`fieldValue()` reads the record's group) or a rich text
   field with images (the renderer's one query) costs the starter one query each, as anywhere.
 - **A public 404**: the exclusion checks are constant time (no route list is read); the theme is decided only for a
-  public address, and a cookieless 404 starts no session.
+  public address (a missing static file never decides it), and a cookieless 404 starts no session.
+- **A broken active theme**: one cache read per public request (the failure record), no write until the reason
+  changes or the record expires a day later.
 - **An asset through the route**: no session, no cookie, no query, no theme booted; one manifest read and a few
   `stat`s. With the link, PHP is not called.
 - **A guest during someone's preview**: nothing; the session is read only when its cookie came with the request.
@@ -670,18 +707,19 @@ removing the theme does not break the site's build. Two themes that should share
 
 - **What PHP cannot catch** is outside the guard: a compile-time fatal in a theme's file, a function declared twice,
   `exit`. What a failed `functions.php` or partly run `boot()` registered stays registered for the request.
-- **A failure record is cleared by a successful activation only**, not by every healthy request (that would write to
-  the cache on each public page). After fixing a theme whose boot failed, its card shows the old reason for up to a
-  day unless the admin activates it again; a preview of such a theme is dropped from the session on the next visit to
-  the themes page while the record lasts.
+- **A failure record is cleared by a successful activation or preview start only**, not by every healthy request (that
+  would write to the cache on each public page). After fixing an active theme whose boot failed, its card shows the
+  old reason for up to a day unless the admin activates or previews it again.
+- **With `CACHE_STORE=array`** the once-a-day log line is once per request, and the themes page never sees a failure
+  recorded by a public request: nothing outlives the request.
 - **Octane** (not supported nor tested; Hata targets PHP-FPM): Livewire keeps a static "a component rendered in this
   request" flag, which on a long-lived worker could carry over from an admin request and make Livewire inject its
   assets into a public page that follows. The suite resets it with `Livewire::flushState()`; under FPM it never
   outlives the request.
 - **A theme's error page** is drawn only for a public address; a miss under a reserved first segment (`/media/…`,
-  `/settings/…`) shows Laravel's own page. `message` for other statuses than 404 may be internal text.
-- **A link's residual risks** (hard links, multi-extension handlers; see "Assets") and the need to re-run
-  `themes:link` after a deploy or build.
+  `/settings/…`) or of a static file shows Laravel's own page. `message` for other statuses than 404 and 500 may be
+  internal text. A server error is themed only while `app.debug` is off.
+- **A link's residual risk** (hard links; see "Assets") and the need to re-run `themes:link` after a deploy or build.
 - **One theme's strings in one request**: the translator keeps loaded groups, so if two themes' `theme::` strings
   were read in one request (only possible in an admin request that activates a candidate), the first's lines would
   stay. The admin redirects right after a candidate's boot, so nothing renders them.

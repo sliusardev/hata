@@ -98,7 +98,8 @@ location ^~ /themes/ {
 The media fallback sends a request for a missing file to Laravel, so an address handed out before the link broke still
 answers; the themes block does the same, so a theme's files are served by Hata's route until `php artisan themes:link`
 links them (re-run it after every deploy and asset build: it checks the folder only when it links it, and refuses one
-holding dot files or PHP files). The `^~` prefix keeps nginx's PHP location away from `/themes/`. Without these rules browsers still cache the files, because the file names change with every edit.
+holding dot files or files a server could run). The `^~` prefix keeps nginx's PHP location away from `/themes/`.
+Without these rules browsers still cache the files, because the file names change with every edit.
 
 ### Deploying
 
@@ -312,15 +313,16 @@ Then Admin → Themes: preview it, edit its settings, activate it. The guide wit
 ### View overrides
 
 The public pages are Blade views: `hata::layouts.site`, `hata::site.entry` (a record), `hata::site.list` (a type's
-list), `hata::site.term` (a term) and `hata::site.home` (the home page when none is chosen). Laravel lets a site override any of Hata's Blade
-views, components and layouts by putting a file at the same path under `resources/views/vendor/hata/`, for example
-`resources/views/vendor/hata/site/entry.blade.php`. A layout of your own prints the head with `@hataHead`, and a
-controller of your own fills `Hata\Support\Seo\PageMeta` (see `docs/specs/package.md`).
+list), `hata::site.term` (a term) and `hata::site.home` (the home page when none is chosen). Laravel lets a site
+override any of Hata's Blade views, components and layouts by putting a file at the same path under
+`resources/views/vendor/hata/`, for example `resources/views/vendor/hata/site/entry.blade.php`. A layout of your own
+prints the head with `@hataHead`, and a controller of your own fills `Hata\Support\Seo\PageMeta` (see
+`docs/specs/package.md`).
 
 **An overridden view stops receiving Hata's fixes:** your copy is used from then on, whatever Hata changes in its own.
 Prefer the extension points above, and a theme for the look of the public pages; override a public view only for a
-small change on a site without a theme (a theme's view outranks it), and admin views only with a good reason. Livewire pages (the admin's screens under `resources/views/livewire`) cannot be overridden
-this way.
+small change on a site without a theme (a theme's view outranks it), and admin views only with a good reason.
+Livewire pages (the admin's screens under `resources/views/livewire`) cannot be overridden this way.
 
 ### Seeders and migrations
 

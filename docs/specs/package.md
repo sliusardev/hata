@@ -117,6 +117,13 @@ page's record id, also stored by Site settings.
 - The record form's "Attributes" card shows a "Template" select when the theme in use offers templates for the type.
 - Web server: `stubs/htaccess` and the README's nginx section have a block for `/themes/` (a week of caching and
   `nosniff`); a site that keeps its own `.htaccess` copies it if it uses `themes:link`.
+- **Two new global helpers**, `theme()` and `theme_asset()` (`src/Themes/helpers.php`, autoloaded by Composer, each
+  declared only when no function of that name exists). A site that declares its own `theme()` or `theme_asset()`
+  without a `function_exists()` guard fails with a fatal "cannot redeclare" on upgrade: rename it or guard it. A
+  guarded function of that name from another package that loads first wins over Hata's, and Hata's themes then call
+  that one.
+- **A theme's `errors/500`** is drawn for a server error on a public address while `app.debug` is off (reporting is
+  unchanged); a theme's own `home` is indexed and listed in the sitemap while no page is chosen.
 
 ### What changed for v0.5.0 (admin extension points, release 2)
 
@@ -457,7 +464,9 @@ Hata's route serves them, cached for a week.
 **Rules a theme keeps.** It refers only to its own files (`theme::`, `theme_asset()`, `Themes\Studio\…`) and to
 Hata's (`hata::`, Hata's classes), never to another theme's, so deleting any theme never breaks another one or the
 site. It prints `@hataHead` in its layout's `<head>` and `@include('hata::partials.site.theme-preview-strip')` first
-in `<body>`. Public pages stay plain Blade: no Livewire, Flux or admin JavaScript. Its `theme.php` declares no
+in `<body>`. Two strips, two places: `hata::partials.site.theme-preview-strip` (first in `<body>`) marks the preview of
+a whole theme, while `hata::partials.site.preview-strip` (inside `@section('strip')`) marks one record's draft or
+scheduled preview. Public pages stay plain Blade: no Livewire, Flux or admin JavaScript. Its `theme.php` declares no
 functions or classes. A theme that throws while it boots or renders is logged once a day and the page is drawn by
 Hata's built-in view, so a mistake never takes the site down; Admin → Themes shows why.
 
