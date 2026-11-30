@@ -13,24 +13,28 @@ use Illuminate\Support\Facades\Gate;
 class LinkTranslations
 {
     /**
-     * Makes an existing record the translation of another in its language: the record leaves its own group (its
-     * former translations stay linked to each other) and joins the other's, taking that group's shared values. A
-     * group left empty goes with its file usages.
+     * Moves `$joining` into the group of `$entry`, so it becomes `$entry`'s translation in its own language (what the
+     * form's "Choose" does: `$entry` is the record being edited, `$joining` the record chosen for another language).
+     * `$joining` leaves its own group (its former translations stay linked to each other) and takes `$entry`'s group's
+     * shared values; `$entry` and its group do not move. A group left empty goes with its file usages.
+     *
+     * @param  Entry  $entry  the record whose group is joined; it stays where it is
+     * @param  Entry  $joining  the record that moves into that group
      *
      * @throws ProtectedActionException when the records are of different types, already linked, in the trash, or
      *                                  the group already has a record in that language (in the trash too)
      */
-    public function handle(AdminUser $actor, Entry $entry, Entry $other): void
+    public function handle(AdminUser $actor, Entry $entry, Entry $joining): void
     {
         Gate::forUser($actor)->authorize('update', $entry);
-        Gate::forUser($actor)->authorize('update', $other);
+        Gate::forUser($actor)->authorize('update', $joining);
 
-        if ($entry->type !== $other->type || $entry->entry_group_id === $other->entry_group_id || $entry->trashed() || $other->trashed()) {
+        if ($entry->type !== $joining->type || $entry->entry_group_id === $joining->entry_group_id || $entry->trashed() || $joining->trashed()) {
             throw ProtectedActionException::because('hata::content.link.invalid');
         }
 
         try {
-            DB::transaction(fn () => $this->link($entry, $other));
+            DB::transaction(fn () => $this->link($entry, $joining));
         } catch (UniqueConstraintViolationException) {
             throw ProtectedActionException::because('hata::content.link.overlap');
         }
@@ -40,20 +44,20 @@ class LinkTranslations
      * Locks the records of both groups in id order (so two links never wait on each other) and decides from what
      * the lock shows, not from the records the caller loaded.
      */
-    private function link(Entry $entry, Entry $other): void
+    private function link(Entry $entry, Entry $joining): void
     {
         $rows = Entry::withTrashed()
-            ->whereIn('entry_group_id', [$entry->entry_group_id, $other->entry_group_id])
+            ->whereIn('entry_group_id', [$entry->entry_group_id, $joining->entry_group_id])
             ->orderBy('id')
             ->lockForUpdate()
             ->get(['id', 'entry_group_id', 'locale', 'deleted_at']);
 
         $mine = $rows->firstWhere('id', $entry->id);
-        $theirs = $rows->firstWhere('id', $other->id);
+        $theirs = $rows->firstWhere('id', $joining->id);
 
         // Either was linked, unlinked, moved to another language or trashed meanwhile.
         if ($mine === null || $theirs === null || $mine->trashed() || $theirs->trashed()
-            || $mine->entry_group_id !== $entry->entry_group_id || $theirs->entry_group_id !== $other->entry_group_id) {
+            || $mine->entry_group_id !== $entry->entry_group_id || $theirs->entry_group_id !== $joining->entry_group_id) {
             throw ProtectedActionException::because('hata::content.link.invalid');
         }
 

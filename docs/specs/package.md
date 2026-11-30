@@ -89,7 +89,11 @@ page's record id, also stored by Site settings.
 
 ### What changed for v0.6.2 (submenus, theme settings in tabs)
 
-Both are backward compatible: nothing to run and nothing to change on a site.
+All backward compatible: nothing to run and nothing to change on a site.
+
+- **`LinkTranslations::handle($actor, $entry, $joining)`**: the docblock now says what the action always did — the
+  third record moves into the second one's group — and the parameter is named `$joining` (was `$other`). A script that
+  calls it with a named argument `other:` must use `joining:`; positional calls are unchanged.
 
 - **Submenus in the admin menu** (`docs/specs/admin-menu.md`, "Submenus"): a menu item with children is drawn as a
   parent with a collapsible submenu. The parent keeps its link, a chevron folds its children, and the section you are
