@@ -4,6 +4,7 @@ namespace Hata\Themes;
 
 use Hata\Support\Settings\SiteSettings;
 use Illuminate\Contracts\View\Factory;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Lang;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\View;
@@ -17,12 +18,24 @@ use WeakMap;
  * Which theme a request uses, and putting it in use (scoped: decided once per request, lazily, on the first call that
  * needs it). The stored setting `theme` names it; it comes with the site settings already loaded, so deciding costs
  * no query and no folder scan. Putting a theme in use runs inside a guard: whatever it throws leaves the site on the
- * built-in views, logged once per theme for the request. At most one theme's code is in use: the `theme` view and
+ * built-in views, logged once a day per theme and reason. At most one theme's code is in use: the `theme` view and
  * translation namespaces point at the last theme put in use, and each theme's autoloader maps only its own namespace.
  */
 final class Themes
 {
     public const string SETTING = 'theme';
+
+    /**
+     * Where the `theme` translation namespace points after a failed theme when no theme had it before: a folder that
+     * does not exist, so a later `__('theme::…')` never reads the failed theme's files.
+     */
+    public const string INERT_LANG_PATH = __DIR__.DIRECTORY_SEPARATOR.'no-theme'.DIRECTORY_SEPARATOR.'lang';
+
+    /**
+     * How long one failure (theme and reason) stays logged, so a broken active theme writes one line a day, not one
+     * per request.
+     */
+    private const int LOG_SECONDS = 86400;
 
     /**
      * The `src/` folder of every theme namespace an autoloader was registered for in this process, so a theme put in
@@ -139,8 +152,10 @@ final class Themes
             return false;
         }
 
-        if ($theme->broken !== null) {
-            $this->fail($theme->key, $theme->broken);
+        $reason = $theme->broken ?? $this->codeWithoutNamespace($theme);
+
+        if ($reason !== null) {
+            $this->fail($theme->key, $reason);
 
             return false;
         }
@@ -201,9 +216,7 @@ final class Themes
                 View::replaceNamespace('theme', $views ?? []);
                 View::getFinder()->flush();
 
-                if ($lang !== null) {
-                    Lang::addNamespace('theme', $lang);
-                }
+                Lang::addNamespace('theme', $lang ?? self::INERT_LANG_PATH);
             } catch (Throwable) {
                 // the theme is refused either way
             }
@@ -212,6 +225,21 @@ final class Themes
 
             return false;
         }
+    }
+
+    /**
+     * A theme's code lives in `Themes\<StudlyKey>\`, and a namespace cannot start with a digit: such a key is fine
+     * for a theme of templates only.
+     */
+    private function codeWithoutNamespace(ThemeManifest $theme): ?string
+    {
+        if (! ctype_digit($theme->key[0])) {
+            return null;
+        }
+
+        return $theme->class !== null || is_dir($theme->path.DIRECTORY_SEPARATOR.'src')
+            ? 'A theme with code (a "class" or src/) needs a key that starts with a letter.'
+            : null;
     }
 
     private function registerNamespaces(ThemeManifest $theme, bool $replacing): void
@@ -312,6 +340,16 @@ final class Themes
         }
 
         $this->failed[$key] = $reason;
-        Log::warning("Theme \"{$key}\" is not in use: {$reason}");
+
+        // read only on this failure path, never on a healthy request
+        try {
+            $first = Cache::add('hata.theme_broken.'.$key.'.'.md5($reason), true, self::LOG_SECONDS);
+        } catch (Throwable) {
+            $first = true;
+        }
+
+        if ($first) {
+            Log::warning("Theme \"{$key}\" is not in use: {$reason}");
+        }
     }
 }

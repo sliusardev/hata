@@ -162,3 +162,53 @@ it('replaces the namespaces of a theme put in use before', function () {
         ->and(view('theme::entry')->render())->toBe('second')
         ->and(View::getFinder()->getHints()['theme'])->toHaveCount(1);
 });
+
+it('never reads a failed theme\'s translations', function () {
+    chooseTheme('boot-fails');
+
+    expect(app(Themes::class)->inUse())->toBeNull()
+        ->and(__('theme::words.hello', [], 'en'))->toBe('theme::words.hello')
+        ->and(Lang::getLoader()->namespaces()['theme'])->toBe(Themes::INERT_LANG_PATH)
+        ->and(is_dir(Themes::INERT_LANG_PATH))->toBeFalse();
+});
+
+it('logs a broken theme once a day, not once a request', function () {
+    Log::spy();
+    chooseTheme('boot-fails');
+
+    app(Themes::class)->inUse();
+    app()->forgetScopedInstances();
+    app(Themes::class)->inUse();
+    app()->forgetScopedInstances();
+
+    expect(app(Themes::class)->brokenReason())->toBe('The theme fails to boot on purpose.');
+    Log::shouldHaveReceived('warning')->once();
+
+    $this->travel(25)->hours();
+    app()->forgetScopedInstances();
+    app(Themes::class)->inUse();
+
+    Log::shouldHaveReceived('warning')->twice();
+});
+
+it('refuses code in a theme whose key starts with a digit', function (string $code) {
+    Log::spy();
+    useThemesFolder(['2024' => $code === 'class' ? '<?php return ["class" => "Themes\\\\Y2024\\\\Theme"];' : '<?php return [];']);
+
+    if ($code === 'src') {
+        mkdir(config('hata.themes.path').'/2024/src');
+    }
+
+    chooseTheme('2024');
+
+    expect(app(Themes::class)->inUse())->toBeNull()
+        ->and(app(Themes::class)->brokenReason())->toContain('needs a key that starts with a letter')
+        ->and(themeNamespacesRegistered())->toBeFalse();
+})->with(['class', 'src']);
+
+it('uses a theme of templates only whose key starts with a digit', function () {
+    useThemesFolder(['2024' => '<?php return [];']);
+    chooseTheme('2024');
+
+    expect(app(Themes::class)->inUse()?->key())->toBe('2024');
+});

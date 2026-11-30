@@ -101,12 +101,22 @@ per request when the theme is put in use; a theme registers its view composers t
 ### The guard
 
 Everything `use()` does runs inside one `try { … } catch (Throwable)`. A broken manifest, a missing folder, a
-`class` that does not exist or does not extend `Hata\Themes\Theme`, or anything `functions.php`, the class or
-`boot()` throws makes the theme unused for the request: the view namespace (and a previous translation namespace)
-is put back as it was, the built-in views are used, `brokenReason()` holds the one-line reason, and one warning
-(`Theme "<key>" is not in use: <reason>`) is logged per theme per request. A value that is not a key logs nothing and
-is never joined into a path. What PHP cannot catch (a function declared twice, a compile-time fatal) is outside the
-guard: keep a theme's functions in its namespace (`namespace Themes\Nyam;` in `functions.php`).
+`class` that does not exist or does not extend `Hata\Themes\Theme`, code (a `class` or `src/`) in a theme whose key
+starts with a digit (a PHP namespace cannot; a theme of templates only may have such a key), or anything
+`functions.php`, the class or `boot()` throws makes the theme unused for the request: the view namespace is put back
+as it was, the translation namespace is put back to the previous theme's or, when there was none, pointed at a folder
+that does not exist (`Themes::INERT_LANG_PATH`), so `__('theme::…')` never reads the failed theme's files; the
+built-in views are used and `brokenReason()` holds the one-line reason. The warning
+(`Theme "<key>" is not in use: <reason>`) is written once a day per theme and reason (`Cache::add` of
+`hata.theme_broken.<key>.<md5(reason)>` for a day, read only on the failure path, never on a healthy request), so a
+broken active theme does not grow the log by one line per request. A value that is not a key logs nothing and is
+never joined into a path.
+
+The guard cannot take back what already ran: whatever `functions.php` or a partly run `boot()` registered (view
+composers, event listeners, functions) stays registered after a failure and runs outside the guard. A theme registers
+its composers and listeners as the last step of `boot()`, after anything that may throw. What PHP cannot catch (a
+function declared twice, a compile-time fatal) is outside the guard too: keep a theme's functions in its namespace
+(`namespace Themes\Nyam;` in `functions.php`).
 
 ### In templates and code
 

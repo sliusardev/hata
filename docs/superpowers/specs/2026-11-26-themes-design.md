@@ -85,7 +85,7 @@ themes/nyam/
   templates/<name>.blade.php      templates an editor may pick for one record
   errors/404.blade.php            (and 403, 500, 503 if the theme wants them)
   partials/…                      whatever the theme includes
-  lang/<locale>.php               the theme's strings
+  lang/<locale>/<group>.php       the theme's strings
   assets/…                        css, js, images, fonts; the screenshot
 ```
 
@@ -232,7 +232,7 @@ nothing: the check reads the session only when a session cookie came with the re
 ## `make:theme`
 
 `php artisan make:theme nyam [--name="Nyam"]` writes `themes/nyam/` with a manifest, `layouts/main`, `home`,
-`entry`, `list`, `term`, `errors/404`, `partials/header` and `footer`, `assets/css/theme.css`, `lang/en.php`
+`entry`, `list`, `term`, `errors/404`, `partials/header` and `footer`, `assets/css/theme.css`, `lang/en/<group>.php`
 and the site's other content languages, and a commented example of one setting, one per-record template and
 `src/Theme.php`. The starter declares two colour presets and an accent `Color` setting and prints them as CSS
 variables in its layout, as the example of a theme's own colour scheme. It is a simple, clean, readable theme in plain CSS that shows a type's fields, the
