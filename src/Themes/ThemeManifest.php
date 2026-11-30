@@ -15,7 +15,9 @@ final readonly class ThemeManifest
      *                                           is put in use, since its autoloader is registered only then)
      * @param  array<string, array{label: string, types: list<string>|null}>  $templates  what an editor may pick for a
      *                                                                                    record; `types` null = every type
-     * @param  list<Field>  $settings
+     * @param  list<Field>  $settings  every field, in the order declared (across the tabs)
+     * @param  array<string, array{label: string, icon: string|null, fields: list<string>}>  $settingTabs  the tabs
+     *                                                                                                     in order, each with its fields' names; empty when the manifest lists its fields without tabs
      * @param  string|null  $broken  why the theme cannot be used, null when it can
      */
     public function __construct(
@@ -29,6 +31,7 @@ final readonly class ThemeManifest
         public ?string $class = null,
         public array $templates = [],
         public array $settings = [],
+        public array $settingTabs = [],
         public ?string $broken = null,
     ) {}
 
@@ -58,6 +61,22 @@ final readonly class ThemeManifest
         }
 
         return $templates;
+    }
+
+    /**
+     * The fields of one tab, in their order; every field when the manifest has no tabs; none for an unknown tab.
+     *
+     * @return list<Field>
+     */
+    public function settingsOf(?string $tab): array
+    {
+        if ($this->settingTabs === []) {
+            return $this->settings;
+        }
+
+        $names = $this->settingTabs[$tab ?? '']['fields'] ?? [];
+
+        return array_values(array_filter($this->settings, fn (Field $field): bool => in_array($field->name, $names, true)));
     }
 
     public function setting(string $name): ?Field

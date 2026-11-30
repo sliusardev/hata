@@ -84,7 +84,7 @@ final readonly class ThemeSettings
     /**
      * Store the form values of a theme's declared fields (keyed by name; a translatable field's value keyed by
      * language code): each through the field's toStorage(), undeclared names and unknown languages dropped, a null
-     * value removed. Fields not given keep their stored value; values whose field left the manifest are dropped. One
+     * value removed. Fields not given keep their stored value (a save of one tab gives only that tab's fields); values whose field left the manifest are dropped. One
      * row and its file usages, in one transaction; the settings cache is read again after it commits.
      *
      * @param  array<string, mixed>  $values
@@ -271,16 +271,22 @@ final readonly class ThemeSettings
     /**
      * Validation rules of the settings form: `values.<name>`, or `values.<name>.<locale>` per content language for a
      * translatable field (required, when the field is, only in the default language: the others fall back to it).
+     * Given names, only those fields' rules (the open tab of the settings page).
      *
+     * @param  list<string>|null  $names
      * @return array<string, mixed>
      */
-    public function rules(ThemeManifest $theme): array
+    public function rules(ThemeManifest $theme, ?array $names = null): array
     {
         $rules = [];
         $locales = app(ContentLocales::class);
         $default = $locales->defaultCode();
 
         foreach ($theme->settings as $field) {
+            if ($names !== null && ! in_array($field->name, $names, true)) {
+                continue;
+            }
+
             if ($field->isTranslatable) {
                 foreach ($locales->codes() as $code) {
                     $fieldRules = $field->rules();

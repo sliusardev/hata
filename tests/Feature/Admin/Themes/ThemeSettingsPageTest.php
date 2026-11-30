@@ -7,6 +7,7 @@ use Hata\Support\Settings\SiteSettings;
 use Hata\Themes\ThemeRepository;
 use Hata\Themes\ThemeSettings;
 use Illuminate\Support\Facades\File;
+use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
 use Livewire\Livewire;
 
 const SETTINGS_PAGE_MANIFEST = <<<'PHP'
@@ -26,12 +27,30 @@ return [
 ];
 PHP;
 
+const TABBED_SETTINGS_MANIFEST = <<<'PHP'
+<?php
+
+use Hata\Support\Content\Fields\Color;
+use Hata\Support\Content\Fields\Text;
+use Hata\Support\Content\Fields\Textarea;
+
+return [
+    'name' => 'Tabbed',
+    'settings' => [
+        'contacts' => ['label' => 'theme::settings.tabs.contacts', 'icon' => 'phone', 'fields' => [Text::make('phone'), Text::make('email')]],
+        'look' => ['label' => 'Look', 'icon' => 'no-such-icon-anywhere', 'fields' => [Color::make('accent')]],
+        'footer' => ['label' => 'Footer', 'fields' => [Textarea::make('footer_text')->translatable()]],
+    ],
+];
+PHP;
+
 beforeEach(function () {
     seedRolesAndPermissions();
 
     useThemesFolder([
         'nyam' => SETTINGS_PAGE_MANIFEST,
         'bare' => "<?php\n\nreturn ['name' => 'Bare'];\n",
+        'tabbed' => TABBED_SETTINGS_MANIFEST,
     ]);
 
     $path = config('hata.themes.path').'/nyam';
@@ -145,4 +164,74 @@ it('links the theme card and a file usage to the page', function () {
         ->toBe(route('admin.themes.settings', ['key' => 'nyam']))
         ->and(app(ThemeSettings::class)->usageUrl($setting, 'theme.nyam.hero', User::factory()->withPermissions(['admin.access'])->create()))
         ->toBeNull();
+});
+
+it('draws a tabbed theme with the tabs at the side, the theme\'s tab labels, and only the open tab\'s fields', function (?string $tab) {
+    $path = config('hata.themes.path').'/tabbed';
+    File::ensureDirectoryExists("{$path}/lang/en");
+    File::put("{$path}/lang/en/settings.php", "<?php\n\nreturn ['tabs' => ['contacts' => 'Contacts and phones']];\n");
+
+    $this->actingAs(themeSettingsManager())
+        ->get(route('admin.themes.settings', array_filter(['key' => 'tabbed', 'tab' => $tab])))
+        ->assertOk()
+        ->assertSee('data-test="theme-settings-tabs"', escape: false)
+        ->assertSee('data-test="theme-settings-tab-look"', escape: false)
+        ->assertSee('Contacts and phones')
+        ->assertSee(route('admin.themes.settings', ['key' => 'tabbed', 'tab' => 'footer']))
+        ->assertSee('wire:model="values.phone"', escape: false)
+        ->assertSee('wire:model="values.email"', escape: false)
+        ->assertDontSee('wire:model="values.accent"', escape: false)
+        ->assertDontSee('wire:model="values.footer_text.uk"', escape: false);
+})->with(['no tab' => null, 'an unknown tab' => 'nope', 'not a key' => '../x']);
+
+it('opens the tab named in the address, drawing a tab whose icon Flux lacks without one', function () {
+    $this->actingAs(themeSettingsManager())
+        ->get(route('admin.themes.settings', ['key' => 'tabbed', 'tab' => 'look']))
+        ->assertOk()
+        ->assertSee('wire:model="values.accent"', escape: false)
+        ->assertDontSee('wire:model="values.phone"', escape: false);
+});
+
+it('validates and saves only the open tab, keeping the other tabs\' stored values and ignoring a forged value of theirs', function () {
+    $settings = app(ThemeSettings::class);
+    $theme = app(ThemeRepository::class)->find('tabbed');
+    $settings->put($theme, ['phone' => '123', 'footer_text' => ['uk' => 'Київ']]);
+    $this->actingAs(themeSettingsManager());
+
+    Livewire::withQueryParams(['tab' => 'look'])
+        ->test('hata::admin.themes.settings', ['key' => 'tabbed'])
+        ->assertSet('tab', 'look')
+        ->assertSet('values', ['accent' => null])
+        ->set('values.accent', '#1A2B3C')
+        ->set('values.phone', 'forged')
+        ->set('values.footer_text', ['uk' => 'forged'])
+        ->call('save')
+        ->assertHasNoErrors()
+        ->assertSet('saved.accent', '#1A2B3C')
+        ->assertDispatched('toast-show', fn (string $name, array $params): bool => ($params['dataset']['variant'] ?? null) === 'success');
+
+    expect(Setting::query()->where('key', 'theme.tabbed')->sole()->value)
+        ->toBe(['phone' => '123', 'footer_text' => ['uk' => 'Київ'], 'accent' => '#1a2b3c']);
+});
+
+it('does not validate the other tabs\' fields, and keeps the open tab fixed for the page', function () {
+    File::put(config('hata.themes.path').'/tabbed/theme.php', str_replace("Text::make('email')", "Text::make('email')->required()", TABBED_SETTINGS_MANIFEST));
+    $this->actingAs(themeSettingsManager());
+
+    $component = Livewire::withQueryParams(['tab' => 'look'])
+        ->test('hata::admin.themes.settings', ['key' => 'tabbed'])
+        ->set('values.accent', '#000000')
+        ->call('save')
+        ->assertHasNoErrors();
+
+    expect(fn () => $component->set('tab', 'contacts'))->toThrow(CannotUpdateLockedPropertyException::class);
+});
+
+it('draws a theme whose settings are a list without a tab bar', function () {
+    $this->actingAs(themeSettingsManager())
+        ->get(route('admin.themes.settings', ['key' => 'nyam']))
+        ->assertOk()
+        ->assertDontSee('data-test="theme-settings-tabs"', escape: false)
+        ->assertDontSee('data-test="theme-settings-tabs-row"', escape: false)
+        ->assertSee('data-theme-settings-form', escape: false);
 });

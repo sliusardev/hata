@@ -104,6 +104,8 @@ final class ThemeRepository
         $name = is_string($name) && trim($name) !== '' ? trim($name) : $name;
 
         try {
+            [$settings, $settingTabs] = $this->settings($manifest['settings'] ?? []);
+
             /** @var class-string<Theme>|null $class checked when the theme is put in use, once its autoloader is registered */
             $class = $this->optionalString($manifest, 'class');
 
@@ -121,7 +123,8 @@ final class ThemeRepository
                 screenshot: $this->optionalString($manifest, 'screenshot'),
                 class: $class,
                 templates: $this->templates($manifest['templates'] ?? []),
-                settings: $this->settings($manifest['settings'] ?? []),
+                settings: $settings,
+                settingTabs: $settingTabs,
             );
         } catch (InvalidArgumentException $e) {
             return ThemeManifest::broken($key, $path, $e->getMessage(), is_string($name) && $name !== '' ? $name : null);
@@ -181,19 +184,78 @@ final class ThemeRepository
     }
 
     /**
-     * @return list<Field>
+     * The settings: a list of fields (one form, no tabs), or a map of tabs `key => [label, icon, fields]`. Field names
+     * are unique across the tabs, since every field shares the theme's one settings row.
+     *
+     * @return array{0: list<Field>, 1: array<string, array{label: string, icon: string|null, fields: list<string>}>}
      */
     private function settings(mixed $settings): array
     {
-        if (! is_array($settings) || ! array_is_list($settings)) {
-            throw new InvalidArgumentException('"settings" must be a list of fields.');
+        if (! is_array($settings)) {
+            throw new InvalidArgumentException('"settings" must be a list of fields or a map of tabs.');
         }
 
         $names = [];
 
-        foreach ($settings as $index => $field) {
+        if (array_is_list($settings) && array_filter($settings, fn (mixed $entry): bool => is_array($entry)) === []) {
+            return [$this->fields($settings, 'settings', $names), []];
+        }
+
+        $fields = [];
+        $tabs = [];
+
+        foreach ($settings as $key => $tab) {
+            // PHP stores a numeric string key such as '2024' as an int
+            $key = (string) $key;
+
+            if (! $this->isKey($key)) {
+                throw new InvalidArgumentException("settings: the tab \"{$key}\" is not a key (lowercase letters, digits and hyphens).");
+            }
+
+            if (! is_array($tab)) {
+                throw new InvalidArgumentException("settings: the tab \"{$key}\" must be an array of label, icon and fields.");
+            }
+
+            $label = $tab['label'] ?? null;
+
+            if (! is_string($label) || trim($label) === '') {
+                throw new InvalidArgumentException("settings: the tab \"{$key}\" needs a \"label\" string.");
+            }
+
+            $icon = $tab['icon'] ?? null;
+
+            if ($icon !== null && (! is_string($icon) || ! $this->isKey($icon))) {
+                throw new InvalidArgumentException("settings: the \"icon\" of the tab \"{$key}\" must be an icon name (lowercase letters, digits and hyphens).");
+            }
+
+            $tabFields = $tab['fields'] ?? null;
+
+            if (! is_array($tabFields) || ! array_is_list($tabFields) || $tabFields === []) {
+                throw new InvalidArgumentException("settings: the tab \"{$key}\" needs \"fields\", a list of at least one field.");
+            }
+
+            $tabFields = $this->fields($tabFields, "settings: the tab \"{$key}\"", $names);
+            $fields = [...$fields, ...$tabFields];
+            $tabs[$key] = [
+                'label' => $label,
+                'icon' => $icon,
+                'fields' => array_map(fn (Field $field): string => $field->name, $tabFields),
+            ];
+        }
+
+        return [$fields, $tabs];
+    }
+
+    /**
+     * @param  list<mixed>  $fields
+     * @param  array<string, true>  $names  the names taken so far, across every tab
+     * @return list<Field>
+     */
+    private function fields(array $fields, string $where, array &$names): array
+    {
+        foreach ($fields as $index => $field) {
             if (! $field instanceof Field) {
-                throw new InvalidArgumentException("settings: entry {$index} is not a field (".Field::class.').');
+                throw new InvalidArgumentException("{$where}: entry {$index} is not a field (".Field::class.').');
             }
 
             if (isset($names[$field->name])) {
@@ -203,7 +265,8 @@ final class ThemeRepository
             $names[$field->name] = true;
         }
 
-        return $settings;
+        /** @var list<Field> $fields */
+        return $fields;
     }
 
     private function oneLine(string $text): string

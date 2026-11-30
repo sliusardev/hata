@@ -1,5 +1,6 @@
 <?php
 
+use Hata\Support\Content\Fields\Color;
 use Hata\Support\Content\Fields\Text;
 use Hata\Support\Content\Fields\Toggle;
 use Hata\Themes\ThemeManifest;
@@ -27,7 +28,38 @@ it('reads every entry of a manifest', function () {
         ->and(array_map(fn ($field) => $field->name, $theme->settings))->toBe(['phone', 'footer_text', 'show_prices'])
         ->and($theme->setting('phone'))->toBeInstanceOf(Text::class)
         ->and($theme->setting('show_prices'))->toBeInstanceOf(Toggle::class)
-        ->and($theme->setting('missing'))->toBeNull();
+        ->and($theme->setting('missing'))->toBeNull()
+        ->and($theme->settingTabs)->toBe([])
+        ->and(array_map(fn ($field) => $field->name, $theme->settingsOf(null)))->toBe(['phone', 'footer_text', 'show_prices']);
+});
+
+it('reads settings in tabs, keeping every field in the flat list', function () {
+    useThemesFolder(['tabbed' => <<<'PHP'
+        <?php
+
+        use Hata\Support\Content\Fields\Color;
+        use Hata\Support\Content\Fields\Text;
+        use Hata\Support\Content\Fields\Textarea;
+
+        return ['settings' => [
+            'contacts' => ['label' => 'theme::settings.tabs.contacts', 'icon' => 'phone', 'fields' => [Text::make('phone'), Text::make('email')]],
+            'look' => ['label' => 'Look', 'fields' => [Color::make('accent')]],
+            '2024' => ['label' => 'Year', 'fields' => [Textarea::make('footer_text')]],
+        ]];
+        PHP]);
+
+    $theme = app(ThemeRepository::class)->find('tabbed');
+
+    expect($theme->isBroken())->toBeFalse()
+        ->and(array_map(fn ($field) => $field->name, $theme->settings))->toBe(['phone', 'email', 'accent', 'footer_text'])
+        ->and($theme->settingTabs)->toBe([
+            'contacts' => ['label' => 'theme::settings.tabs.contacts', 'icon' => 'phone', 'fields' => ['phone', 'email']],
+            'look' => ['label' => 'Look', 'icon' => null, 'fields' => ['accent']],
+            '2024' => ['label' => 'Year', 'icon' => null, 'fields' => ['footer_text']],
+        ])
+        ->and(array_map(fn ($field) => $field->name, $theme->settingsOf('contacts')))->toBe(['phone', 'email'])
+        ->and($theme->settingsOf('missing'))->toBe([])
+        ->and($theme->setting('accent'))->toBeInstanceOf(Color::class);
 });
 
 it('names a theme by its key when the manifest gives no name', function () {
@@ -112,6 +144,18 @@ it('marks a manifest of the wrong shape as broken, naming the entry', function (
     'a template without a label' => ['<?php return ["templates" => ["wide" => ["types" => ["pages"]]]];', 'wide'],
     'a template whose types are not a list of strings' => ['<?php return ["templates" => ["wide" => ["label" => "Wide", "types" => "pages"]]];', 'wide'],
     'a setting that is not a field' => ['<?php return ["settings" => ["phone"]];', 'settings'],
+    'settings that are not an array' => ['<?php return ["settings" => "phone"];', 'settings'],
+    'a tab key that is not a key' => ['<?php return ["settings" => ["Look" => ["label" => "Look", "fields" => [Hata\\Support\\Content\\Fields\\Text::make("a")]]]];', 'Look'],
+    'a tab that is not an array' => ['<?php return ["settings" => ["look" => "Look"]];', 'look'],
+    'a tab without a label' => ['<?php return ["settings" => ["look" => ["fields" => [Hata\\Support\\Content\\Fields\\Text::make("a")]]]];', 'look'],
+    'a tab with an empty label' => ['<?php return ["settings" => ["look" => ["label" => " ", "fields" => [Hata\\Support\\Content\\Fields\\Text::make("a")]]]];', 'look'],
+    'a tab icon that is not a name' => ['<?php return ["settings" => ["look" => ["label" => "Look", "icon" => "Bad Icon", "fields" => [Hata\\Support\\Content\\Fields\\Text::make("a")]]]];', 'look'],
+    'a tab without fields' => ['<?php return ["settings" => ["look" => ["label" => "Look", "fields" => []]]];', 'look'],
+    'a tab field that is not a field' => ['<?php return ["settings" => ["look" => ["label" => "Look", "fields" => ["accent"]]]];', 'look'],
+    'one name in two tabs' => [
+        '<?php return ["settings" => ["look" => ["label" => "Look", "fields" => [Hata\\Support\\Content\\Fields\\Text::make("phone")]], "contacts" => ["label" => "Contacts", "fields" => [Hata\\Support\\Content\\Fields\\Text::make("phone")]]]];',
+        'phone',
+    ],
     'a class that is not a string' => ['<?php return ["class" => 5];', 'class'],
     'a name that is not a string' => ['<?php return ["name" => ["Nyam"]];', 'name'],
     'a manifest that is not an array' => ['<?php return "Nyam";', 'array'],

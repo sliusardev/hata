@@ -55,11 +55,32 @@ classes, since it may be read more than once in one process (put them in `functi
 | `screenshot` | string, a file in `assets/` | null |
 | `class` | string, a class extending `Hata\Themes\Theme` | null (only stored here; not checked, since the theme's autoloader is registered only for the theme in use) |
 | `templates` | `key => ['label' => string, 'types' => list<string>?]`; keys match `KEY_PATTERN`; no `types` = every type | none |
-| `settings` | a list of `Hata\Support\Content\Fields\Field` with unique names | none |
+| `settings` | a list of `Hata\Support\Content\Fields\Field` with unique names, or a map of tabs (below) | none |
+
+**Settings in tabs.** `settings` may instead be a map `tabKey => ['label' => string, 'icon' => ?string, 'fields' =>
+list<Field>]`, drawn as tabs on the settings page:
+
+```php
+'settings' => [
+    'contacts' => ['label' => 'theme::settings.tabs.contacts', 'icon' => 'phone', 'fields' => [Text::make('phone')]],
+    'look' => ['label' => 'theme::settings.tabs.look', 'icon' => 'swatch', 'fields' => [Color::make('accent')]],
+],
+```
+
+Tab keys match `KEY_PATTERN` (a numeric key such as `2024` is read as the string); `label` is a non-empty string (a
+literal or a `theme::` key, read as data like the theme's other admin labels); `icon` is optional, a Flux icon name
+(lowercase letters, digits and hyphens; one Flux does not have is drawn without an icon); `fields` is a list of at
+least one field. Field names are unique across all tabs, since every field shares the theme's one settings row and
+`theme('name')`. A plain list stays valid (one form, no tab bar). A list is told from a map by its entries: a list
+whose entries are all non-arrays is a list of fields, anything else is read as tabs. Any mistake makes the theme
+broken with a one-line reason naming the entry (`settings: the tab "look" needs a "label" string.`).
 
 `Hata\Themes\ThemeManifest` (readonly) holds what was read: the entries above plus `key`, `path` and `broken`;
 `templatesFor($typeKey)` gives the templates offered for one content type (`key => label`), `setting($name)` one
-setting's field.
+setting's field. `settings` is always the flat list of every field in declared order (across the tabs), so every
+reader (`theme()`, `ThemeSettings`, media usages) ignores tabs; `settingTabs` holds the tabs in order, `key =>
+['label', 'icon', 'fields' => list of names]`, empty for a list; `settingsOf($tab)` gives one tab's fields (every
+field for a list, none for an unknown tab).
 
 ## Reading themes
 
@@ -206,9 +227,9 @@ field and the type), since a record is already one per language.
   clean and comes back as it was; the cost is one sanitizer pass per rich text value read). A
   translatable field holds a map `code => value`, keeping only the languages whose value fits; a plain value stored
   for it before it became translatable counts as not stored (it is not taken as the default language's).
-- `rules($theme)`: `values.<name>` => the field's rules, or `values.<name>.<code>` per content language for a
-  translatable field, required (when the field is) only in the default language, since the others fall back to it
-  (the settings page validates with it).
+- `rules($theme, $names = null)`: `values.<name>` => the field's rules, or `values.<name>.<code>` per content language
+  for a translatable field, required (when the field is) only in the default language, since the others fall back to
+  it (the settings page validates with it); given names, only those fields' rules (the open tab).
 
 ### The settings page
 
@@ -218,7 +239,15 @@ field and the type), since a record is already one per language.
 is not a listed theme, a broken theme and a theme without settings are 404 too (also when the theme goes away while the
 page is open). It works for an inactive theme, under a note that its settings apply once it is activated.
 
-- **One card** with every declared field, drawn with the entry form's field views
+- **Tabs.** A manifest with tabs gets the Site settings layout: the tabs as a `flux:navlist` at the side from a tablet
+  up (`md`), a scrolling `flux:navbar` row on a phone, each with its icon and its label (read as the theme's texts).
+  The open tab is `?tab=<key>` (`#[Url]`, `#[Locked]`: set on mount, never by a later request); a missing or unknown
+  tab opens the first. The open tab's label heads its card. Switching tabs is navigation (`wire:navigate`), and the
+  page loads only the open tab's fields into the form. A list-shaped manifest shows no tab bar and one card.
+- **Unsaved changes.** The form keeps the copy it was loaded or last saved as (`saved`, locked); leaving the page or
+  switching tabs with a changed field asks first (a Flux modal for navigation, the browser's own prompt for a reload
+  or a closed tab), the same guard as the Site settings page; Back and Forward are not guarded.
+- **One card** with the open tab's fields (every field for a list), drawn with the entry form's field views
   (`partials/admin/content/fields/*`, `model` `values.<name>`); a translatable field once per content language
   (`ContentLocales::all()`, the site's order), model `values.<name>.<code>`, labelled ":label (:language native
   name)" (`hata::themes.settings_page.in_language`). The field views take two optional variables for this page:
@@ -229,8 +258,10 @@ page is open). It works for an inactive theme, under a note that its settings ap
   data (`Hata\Themes\ThemeTexts`, the same reader as the themes page's names); another key goes through the
   translator; a field without a label uses the content field label when one exists, else its name in words
   ("footer_text" → "Footer text"). The page never puts the theme in use (no `functions.php`, `src/` or class).
-- **Save** validates with `ThemeSettings::rules()` (errors under each field, named by its label; nothing stored when
-  any fails), stores with `put()` (its `too_large` refusal shows under the card), shows a success toast and stays on
+- **Save** validates the open tab's fields with `ThemeSettings::rules($theme, $names)` (errors under each field, named
+  by its label; nothing stored when any fails; another tab's required field is not checked), stores only those fields
+  with `put()`, merged into the stored row so the other tabs keep their values (a value of another tab's field sent
+  with the request is ignored) (its `too_large` refusal shows under the card), shows a success toast and stays on
   the page.
 
 Each theme's row is read and written only for that theme: settings of one theme never touch another's, and the values
@@ -630,8 +661,10 @@ into `config('hata.themes.path')/<key>` from `stubs/theme/**` (each stub's name 
 The starter (plain Blade and CSS, no build step, no Livewire, Flux or admin JavaScript; a test asserts no `wire:` or
 `flux:` in what it writes):
 
-- **Settings**: `scheme` (`Select`: `light`, `dark`), `accent` (`Color`; the layout uses `#0f766e` when not set or
-  not `#rrggbb`), `footer_text` (`Textarea`, `translatable()`); labels `theme::theme.settings.*`. The layout prints
+- **Settings**, in two tabs: `look` (`theme::theme.tabs.look`, icon `swatch`) with `scheme` (`Select`: `light`,
+  `dark`) and `accent` (`Color`; the layout uses `#0f766e` when not set or not `#rrggbb`), and `footer`
+  (`theme::theme.tabs.footer`, icon `bars-3-bottom-left`) with `footer_text` (`Textarea`, `translatable()`); labels
+  `theme::theme.settings.*`. The layout prints
   `data-scheme` on `<html>` and `--accent` / `--on-accent` (dark or white text by the accent's brightness) in a
   `<style>`; `theme.css` holds the palettes of both schemes.
 - **Layout**: `@hataHead`, Hata's favicons, `theme_asset('css/theme.css')`, then in `<body>` first

@@ -336,3 +336,21 @@ it('merges a save into the row as stored, not as the settings cache last saw it'
 
     expect(Setting::query()->where('key', 'theme.nyam')->sole()->value)->toBe(['phone' => '2', 'accent' => '#abcdef']);
 });
+
+it('stores one tab\'s fields and keeps the stored values of the others, file usages included', function () {
+    $media = themeMedia();
+    themeSettings()->put(nyam(), ['phone' => '1', 'footer_text' => ['uk' => 'Текст'], 'hero_image' => $media->id]);
+
+    themeSettings()->put(nyam(), ['accent' => '#ABCDEF']);
+
+    expect(Setting::query()->where('key', 'theme.nyam')->sole()->value)
+        ->toBe(['phone' => '1', 'footer_text' => ['uk' => 'Текст'], 'hero_image' => $media->id, 'accent' => '#abcdef'])
+        ->and(MediaUsage::query()->where('media_id', $media->id)->count())->toBe(1);
+});
+
+it('gives the rules of the named fields only', function () {
+    expect(array_keys(themeSettings()->rules(nyam(), ['footer_text', 'accent'])))
+        ->toBe(['values.footer_text.uk', 'values.footer_text.en', 'values.accent'])
+        ->and(array_keys(themeSettings()->rules(nyam())))
+        ->toBe(['values.phone', 'values.footer_text.uk', 'values.footer_text.en', 'values.hero_image', 'values.accent']);
+});

@@ -19,11 +19,15 @@ use Illuminate\Support\Facades\Lang;
 use Illuminate\Support\Str;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Locked;
+use Livewire\Attributes\Url;
 use Livewire\Component;
 
 /**
  * A theme's settings page (`/admin/themes/{key}`): the form of the fields its manifest declares, drawn with the entry
- * form's field views and saved together through ThemeSettings. Works for an inactive theme, so its settings can be
+ * form's field views and saved through ThemeSettings. A manifest with tabs gets the Site settings layout: the open tab
+ * is `?tab=` (an unknown one opens the first), only its fields are loaded, and Save validates and stores only them,
+ * merged into the stored row so the other tabs keep their values; switching tabs is navigation, under the page's
+ * unsaved-changes guard. Works for an inactive theme, so its settings can be
  * prepared before it goes live. Reads the manifest only: the theme is never put in use here, and its `theme::` labels
  * are read from its lang files as data (ThemeTexts). A class rather than logic in the SFC: PHPStan doesn't analyse SFC
  * files (decision 32).
@@ -37,11 +41,26 @@ abstract class ThemeSettingsPage extends Component
     public string $key = '';
 
     /**
-     * The form: a field's value by name; a translatable field's by name and language code.
+     * The open tab's key; empty for a manifest without tabs. Set from `?tab=` on mount, never by a later request.
+     */
+    #[Url]
+    #[Locked]
+    public string $tab = '';
+
+    /**
+     * The form of the open tab: a field's value by name; a translatable field's by name and language code.
      *
      * @var array<string, mixed>
      */
     public array $values = [];
+
+    /**
+     * The form as it was loaded or last saved, for the browser's unsaved-changes check.
+     *
+     * @var array<string, mixed>
+     */
+    #[Locked]
+    public array $saved = [];
 
     private ?ThemeTexts $texts = null;
 
@@ -51,10 +70,11 @@ abstract class ThemeSettingsPage extends Component
         $this->key = $key;
 
         $theme = $this->theme;
+        $this->tab = $theme->settingTabs === [] ? '' : (array_key_exists($this->tab, $theme->settingTabs) ? $this->tab : (string) array_key_first($theme->settingTabs));
         $stored = app(ThemeSettings::class)->all($theme);
         $codes = app(ContentLocales::class)->codes();
 
-        foreach ($theme->settings as $field) {
+        foreach ($this->openFields() as $field) {
             $value = $stored[$field->name] ?? null;
 
             if ($field->isTranslatable) {
@@ -67,21 +87,26 @@ abstract class ThemeSettingsPage extends Component
                 $this->values[$field->name] = $field->toForm($value);
             }
         }
+
+        $this->saved = $this->values;
     }
 
     /**
-     * Validate every field with ThemeSettings::rules() and store them in one row; the page stays open.
+     * Validate the open tab's fields with ThemeSettings::rules() and store only them, merged into the theme's row;
+     * the page stays open. A value of another tab's field sent with the request is ignored.
      */
     public function save(): void
     {
         $this->authorizeThemes();
         $theme = $this->theme;
         $settings = app(ThemeSettings::class);
+        $names = array_map(fn (Field $field): string => $field->name, $this->openFields());
 
-        $validated = $this->validate($settings->rules($theme), [], $this->attributeNames($theme));
+        $validated = $this->validate($settings->rules($theme, $names), [], $this->attributeNames());
         $values = $validated['values'] ?? [];
 
-        $settings->put($theme, is_array($values) ? $values : []);
+        $settings->put($theme, array_intersect_key(is_array($values) ? $values : [], array_flip($names)));
+        $this->saved = $this->values;
 
         Flux::toast(variant: 'success', text: __('hata::themes.settings_page.saved'));
     }
@@ -99,6 +124,37 @@ abstract class ThemeSettingsPage extends Component
         abort_if($theme === null || $theme->isBroken() || $theme->settings === [], 404);
 
         return $theme;
+    }
+
+    /**
+     * The fields of the open tab (every field for a manifest without tabs).
+     *
+     * @return list<Field>
+     */
+    protected function openFields(): array
+    {
+        return $this->theme->settingsOf($this->tab === '' ? null : $this->tab);
+    }
+
+    /**
+     * The tabs for the tab bar, in order, labels read as the theme's texts and an icon only when Flux has it (a
+     * misspelt icon must not break the page); empty for a manifest without tabs.
+     *
+     * @return list<array{key: string, label: string, icon: string|null}>
+     */
+    protected function tabs(): array
+    {
+        $tabs = [];
+
+        foreach ($this->theme->settingTabs as $key => $tab) {
+            $tabs[] = [
+                'key' => (string) $key,
+                'label' => (string) $this->text($tab['label']),
+                'icon' => $tab['icon'] !== null && Flux::componentExists('icon.'.$tab['icon']) ? $tab['icon'] : null,
+            ];
+        }
+
+        return $tabs;
     }
 
     /**
@@ -161,7 +217,7 @@ abstract class ThemeSettingsPage extends Component
         $sanitizer = app(BodySanitizer::class);
         $ids = [];
 
-        foreach ($this->theme->settings as $field) {
+        foreach ($this->openFields() as $field) {
             if (! $field instanceof RichText) {
                 continue;
             }
@@ -187,7 +243,7 @@ abstract class ThemeSettingsPage extends Component
 
     protected function hasRichText(): bool
     {
-        foreach ($this->theme->settings as $field) {
+        foreach ($this->openFields() as $field) {
             if ($field instanceof RichText) {
                 return true;
             }
@@ -206,11 +262,11 @@ abstract class ThemeSettingsPage extends Component
      *
      * @return array<string, string>
      */
-    private function attributeNames(ThemeManifest $theme): array
+    private function attributeNames(): array
     {
         $names = [];
 
-        foreach ($theme->settings as $field) {
+        foreach ($this->openFields() as $field) {
             if ($field->isTranslatable) {
                 foreach ($this->languages() as $language) {
                     $names["values.{$field->name}.{$language->code}"] = $this->languageLabel($field, $language);
