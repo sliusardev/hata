@@ -178,24 +178,31 @@ record page with a theme makes exactly as many queries as without one.
 as soon as the handler is resolved), so it answers an HTTP exception wherever it was thrown: a 404 of `LookUpContent`
 or of the router (no route matched) before the session, or one thrown after it. It answers with
 `theme::errors.<status>` (variables `status`, `message`, `exception`, `errors`; the exception's status and headers
-kept) only when all of these hold, else it returns null and Laravel's own page is drawn as before:
+kept) only when all of these hold, checked in this order and each in constant time (no request reads the route
+collection), else it returns null and Laravel's own page is drawn as before:
 
-- the request is a GET or HEAD that does not expect JSON;
-- it is a public address: the route matched is one of `Route::localized()` (it carries `SetContentLocale`) or no
-  route matched, and the first segment of the path is not the first segment of a route that is not public (the admin
-  path, custom or not, `settings`, the Fortify pages, Livewire, `media`, `storage`, `themes`, `sitemap.xml`, …). The
-  segment check matters because the content route's wildcard takes `/admin/nope`. The segments are read from the route
-  collection once per collection (a `WeakMap`), and only after the theme was found to have the view, so a site
-  without a theme pays a route check and nothing else;
-- the theme in use has the view (`ThemeViews::error()`); a theme with no view for the status, and no theme, keep
-  Laravel's page. There is no chain to a built-in view.
+1. the request is a GET or HEAD that does not expect JSON;
+2. the first path segment (lowercased) is not the admin path (`hata.admin.path`, custom or not) and not one of
+   `ThemeErrorPages::RESERVED_SEGMENTS` (`settings`, `login`, `logout`, `register`, `forgot-password`,
+   `reset-password`, `two-factor-challenge`, `user`, `confirm-password`, `email`, `dashboard`, `media`, `storage`,
+   `themes`, `livewire`, `.well-known`) and does not start with `livewire-` (Livewire's prefix). This is checked
+   before the theme is decided, so such a miss never boots it; it matters because the content route's wildcard takes
+   `/admin/nope`. A path Fortify adds later would merely show the theme's 404 there (cosmetic);
+3. no route matched, or the route matched carries `SetContentLocale` (`$route->gatherMiddleware()`): a module's own
+   route outside `Route::localized()`, named or not, keeps Laravel's page, and its public route inside it is themed;
+4. the theme in use has the view (`ThemeViews::error()`); a theme with no view for the status, and no theme, keep
+   Laravel's page. There is no chain to a built-in view.
+
+`message` is empty for a 404 (a `ModelNotFoundException`'s text names a model class); for other statuses it is the
+exception's text, which may be internal, so a theme should print it with care.
 
 Before rendering it sets the content language from the address as `SetContentLocale` would (an active prefix, else the
-default language; a language that is off or not added is the default here), unless that middleware already ran (a
-prefixed route whose `locale` parameter was consumed): `setCurrent()`, `app()->setLocale()` and the translator's
-fallback, so `<html lang>` and `__()` follow the address. It sets `noindex` on `PageMeta`, so the head prints no
-sharing tags and looks up no share image. A theme error view that throws (whatever it throws, `abort()` included) is
-logged once through `Themes::renderFailed()` and the page is Laravel's own, with the same status.
+default language; a language that is off or not added is the default here), unless that middleware already ran (it
+sets the request attribute `SetContentLocale::APPLIED`; an editor's preview in a language that is off keeps it):
+`setCurrent()`, `app()->setLocale()` and the translator's fallback, so `<html lang>` and `__()` follow the address. It
+sets `noindex` on `PageMeta`, so the head prints no sharing tags and looks up no share image. A theme error view that
+throws (whatever it throws, `abort()` included) is logged once through `Themes::renderFailed()` and the page is
+Laravel's own, with the same status.
 
 Cost and privacy: deciding the theme reads the settings already loaded (no query; a test asserts a guest 404 makes as
 many queries with a theme as without); nothing touches the session, so a 404 answered before the session still starts

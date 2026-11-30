@@ -21,6 +21,12 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class SetContentLocale
 {
+    /**
+     * The request attribute set once this middleware has decided the content language (read by ThemeErrorPages, so
+     * an error page answered after it keeps the language it chose).
+     */
+    public const string APPLIED = 'hata.content_locale_applied';
+
     public function __construct(private readonly ContentLocales $locales) {}
 
     /**
@@ -58,6 +64,7 @@ class SetContentLocale
 
         // A string the content language has no translation for shows in the site's default interface language.
         app('translator')->setFallback($this->locales->interfaceDefault());
+        $request->attributes->set(self::APPLIED, true);
 
         if (! $fromLivewire && $request->hasSession() && $request->session()->get(ContentLocales::SESSION_KEY) !== $code) {
             $request->session()->put(ContentLocales::SESSION_KEY, $code);

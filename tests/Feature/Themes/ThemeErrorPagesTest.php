@@ -2,10 +2,13 @@
 
 use App\Models\User;
 use Hata\Support\Settings\SiteSettings;
+use Hata\Themes\Themes;
 use Hata\Themes\ThemeViews;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\View;
 
 beforeEach(function () {
     app(SiteSettings::class)->put([
@@ -77,10 +80,41 @@ describe('a theme with a 404 view', function () {
             ->withCookie((string) config('session.cookie'), 'a-session');
 
         $this->get($uri)->assertNotFound()->assertDontSee('THEME full');
-    })->with(['/admin/nope', '/admin/users/999999/edit', '/settings/nope', '/login/nope', '/media/nope', '/themes/full/nope.css']);
+    })->with([
+        '/admin/nope', '/admin/users/999999/edit', '/settings/nope', '/login/nope', '/user/nope', '/two-factor-challenge/x',
+        '/dashboard/nope', '/media/nope', '/storage/foo.png', '/themes/full/nope.css', '/livewire-5d8e1895/nope',
+    ]);
 
-    it('leaves the admin path to Laravel\'s own page for a guest', function () {
+    it('leaves the admin path to Laravel\'s own page for a guest, without booting the theme', function () {
         $this->get('/admin/nope')->assertNotFound()->assertDontSee('THEME full');
+
+        expect(array_key_exists('theme', View::getFinder()->getHints()))->toBeFalse()
+            ->and(app(Themes::class)->using())->toBeNull();
+    });
+
+    it('boots the theme for a public miss', function () {
+        $this->get('/no-such-page')->assertNotFound();
+
+        expect(app(Themes::class)->using()?->key())->toBe('full');
+    });
+
+    it('leaves a module\'s own route outside Route::localized() to Laravel, and draws one inside it', function () {
+        Route::get('module-private/{id}', fn () => abort(404));
+        Route::localized(fn () => Route::get('module-public/{id}', fn () => abort(404, 'No query results for model [App\\Models\\Secret] 7')));
+
+        $this->get('/module-private/1')->assertNotFound()->assertDontSee('THEME full');
+        $this->get('/module-public/1')->assertNotFound()->assertSee('THEME full: 404')->assertDontSee('Secret');
+    });
+
+    it('keeps the language SetContentLocale chose when the 404 comes after it', function () {
+        seedRolesAndPermissions();
+        $this->actingAs(User::factory()->withRole('editor')->create())
+            ->withCookie((string) config('session.cookie'), 'a-session');
+
+        // pl is off: an editor's request for a record address in it passes the middleware as a preview, then misses
+        $this->get('/pl/no-such-page')->assertNotFound()
+            ->assertSee('THEME full: 404')
+            ->assertSee('<html lang="pl">', escape: false);
     });
 
     it('leaves a request that expects JSON to Laravel', function () {
