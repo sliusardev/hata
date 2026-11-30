@@ -1,6 +1,7 @@
 /*
- * The theme both stylesheets share: the admin (app.css) and the public site (site.css). Color schemes override these
- * variables at run time (partials/color-scheme, Hata\Support\ColorScheme).
+ * The theme both stylesheets share: the admin (app.css) and the public site (site.css). In the admin, color schemes
+ * override these variables at run time (partials/color-scheme, Hata\Support\ColorScheme); the public site never gets
+ * a scheme, so these values are its fixed neutral palette.
  */
 @custom-variant dark (&:where(.dark, .dark *));
 

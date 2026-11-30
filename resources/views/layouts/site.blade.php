@@ -1,8 +1,9 @@
 <!DOCTYPE html>
 {{--
     The neutral layout of the public site until themes replace it. Plain HTML: no Livewire, no Flux scripts and no
-    admin JavaScript; only the site's own CSS (resources/css/site.css, not the admin's app.css), the color scheme and
-    a two-line appearance check for dark mode.
+    admin JavaScript; only the site's own CSS (resources/css/site.css, not the admin's app.css) and a two-line
+    appearance check for dark mode. The admin's colour scheme (Site settings -> Appearance) is the admin's only and is
+    not printed here: the built-in pages keep the neutral palette of theme.css, and a theme brings its own colours.
     The head's title, description, canonical, Open Graph and hreflang come from PageMeta through @hataHead (a
     controller fills it); a section 'strip' is optional. The strip of a theme preview (ThemePreview) comes first, also
     over a page a previewed theme leaves to the built-in views.
@@ -26,7 +27,6 @@
         @hataFonts
 
         @hataAssets(['resources/css/site.css'])
-        @include('hata::partials.color-scheme')
 
         {{-- Dark mode as the admin sets it (Flux's stored choice, else the system's), without loading Flux. --}}
         <style>:root.dark { color-scheme: dark; }</style>

@@ -138,6 +138,15 @@ Global helpers (`src/Themes/helpers.php`, autoloaded through `composer.json` →
 `function_exists`): `theme()` returns the `ActiveTheme` or null; `theme('phone', 'x')` the setting of the theme in
 use, or the default without a theme; `theme_asset('css/site.css')` the asset's address, or `''` without a theme.
 
+## Colours
+
+The colour scheme of Site settings → Appearance is the admin's only (the user's ruling): it is printed by
+`partials/color-scheme` from `partials/head` (the admin and sign-in layouts) and never on a public page. A theme
+brings its own colours and, when it wants schemes, offers them through its settings (a `Select` of its presets, or the
+`Color` field), printed by its layout as its own CSS variables. Hata's built-in public layout does not include the
+scheme either and keeps the fixed neutral palette of `resources/css/theme.css`, so nothing on the public side changes
+with the admin setting (`tests/Feature/Themes/PublicColourSchemeTest.php`).
+
 ## Theme settings
 
 A theme declares its settings in the manifest's `settings` with the content field classes (`Text`, `Textarea`,

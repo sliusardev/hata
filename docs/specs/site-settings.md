@@ -95,7 +95,7 @@ Sections are listed by order (ties keep the order they were added in), at the si
 
 ## Appearance: colors
 
-- **Scope:** the admin panel and the sign-in pages (every layout that includes `partials/head`). Public themes come later.
+- **Scope:** the admin's only: the admin panel and the sign-in pages (every layout that includes `partials/head`). It never reaches a public page: the built-in public layout (`layouts/site`) does not include `partials/color-scheme` and keeps the fixed neutral palette of `resources/css/theme.css`, and a theme brings its own colours (offering its own schemes through its settings, e.g. a `Select` of presets or the `Color` field; see the themes spec). `PublicColourSchemeTest` pins both sides.
 - **Presets** (`ColorScheme::PRESETS`, key → company color + base gray): neutral (stock look, no overrides), blue, indigo, violet, rose, orange, amber, emerald, teal.
 - **Custom** (one per site): company color (`#rrggbb`, color picker + text field) and base gray (neutral, zinc, slate, stone, gray). The company color is kept when a preset is chosen, so switching back restores it.
 - **Tint the sidebar** (on by default, hidden for neutral): light shade (step 50, border 100) in the light theme, deep shade (950, border 900) in the dark theme; off uses the base gray.

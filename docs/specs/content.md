@@ -844,8 +844,8 @@ lists the stored ones (in every language, trashed ones included) and fails when 
   title, " - " and the site name; the form's search preview uses the same rule and separator), the description
   (`seo_description`, else the excerpt, else the start of the body, else the site's), `noindex` in preview, the
   canonical (built from the record, never from the request; `?page=N` kept for N > 1; none in preview), Open Graph and
-  Twitter tags (none in preview) and `hreflang`), the favicons, the public stylesheet only (`@hataAssets(['resources/css/site.css'])`, from Hata's prebuilt `dist/`, below), the color scheme
-  (`partials.color-scheme`), a small inline script that sets the `dark` class from the stored appearance (Flux's
+  Twitter tags (none in preview) and `hreflang`), the favicons, the public stylesheet only (`@hataAssets(['resources/css/site.css'])`, from Hata's prebuilt `dist/`, below), never the admin's
+  color scheme (it is the admin's only; the page keeps the neutral palette of `theme.css`), a small inline script that sets the `dark` class from the stored appearance (Flux's
   `flux.appearance`, when the visitor has used the admin) or else the visitor's system light/dark preference (no Flux,
   Livewire or admin JavaScript is loaded),
   and a header with the site logo (when one is chosen) or the site name linking to the home page in that language, and
