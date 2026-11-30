@@ -23,6 +23,10 @@ return [
         'heading' => 'This theme cannot be used',
     ],
 
+    'failed' => [
+        'heading' => 'This theme could not be put in use',
+    ],
+
     'fallbacks' => [
         'heading' => 'Uses the built-in look for',
         'none' => 'Draws every kind of page itself',
@@ -43,7 +47,7 @@ return [
 
     'active_broken' => [
         'heading' => 'The active theme cannot be used',
-        'text' => 'The theme ":name" is chosen, but it cannot be loaded. The site uses the built-in look until the theme is fixed or you activate another one.',
+        'text' => 'The theme ":name" is chosen, but it cannot be loaded. The site uses the built-in look until the theme is fixed and activated again, or you activate another one.',
     ],
 
     'confirm' => [

@@ -5,6 +5,7 @@ namespace Hata\Livewire\Admin;
 use Flux\Flux;
 use Hata\Support\Maintenance\ArtisanRunner;
 use Hata\Support\Settings\SiteSettings;
+use Hata\Support\Toast;
 use Hata\Themes\ThemeAssetPaths;
 use Hata\Themes\ThemeManifest;
 use Hata\Themes\ThemeRepository;
@@ -25,7 +26,7 @@ use Throwable;
  * activated: two themes' code in one request could declare one global function twice, which PHP cannot catch. A class
  * rather than logic in the SFC: PHPStan doesn't analyse SFC files (decision 32).
  *
- * @property-read list<array{key: string, name: string, description: string|null, version: string|null, author: string|null, screenshot: string|null, broken: string|null, fallbacks: list<string>, settingsUrl: string|null}> $themes
+ * @property-read list<array{key: string, name: string, description: string|null, version: string|null, author: string|null, screenshot: string|null, broken: string|null, failed: string|null, fallbacks: list<string>, settingsUrl: string|null}> $themes
  * @property-read array{key: string|null, state: string, reason: string|null, name: string|null} $active
  * @property-read array{key: string, hasAssets: bool, linked: bool}|null $assetLinks
  */
@@ -101,7 +102,8 @@ abstract class ThemesPage extends Component
 
         if ($key === '') {
             app(SiteSettings::class)->put([Themes::SETTING => null]);
-            Flux::toast(variant: 'success', text: __('hata::themes.activated_builtin'));
+            Toast::success(__('hata::themes.activated_builtin'));
+            $this->redirectRoute('admin.themes.index', navigate: true);
 
             return;
         }
@@ -125,8 +127,12 @@ abstract class ThemesPage extends Component
         }
 
         unset($this->failures[$key]);
+        $themes->forgetFailure($key);
         app(SiteSettings::class)->put([Themes::SETTING => $key]);
-        Flux::toast(variant: 'success', text: __('hata::themes.activated', ['name' => $this->text($theme, $theme->name)]));
+        Toast::success(__('hata::themes.activated', ['name' => $this->text($theme, $theme->name)]));
+
+        // a fresh request draws the page: nothing of the admin renders after the theme's boot() and composers ran here
+        $this->redirectRoute('admin.themes.index', navigate: true);
     }
 
     /**
@@ -157,17 +163,18 @@ abstract class ThemesPage extends Component
     /**
      * Every theme of the folder, as its card shows it.
      *
-     * @return list<array{key: string, name: string, description: string|null, version: string|null, author: string|null, screenshot: string|null, broken: string|null, fallbacks: list<string>, settingsUrl: string|null}>
+     * @return list<array{key: string, name: string, description: string|null, version: string|null, author: string|null, screenshot: string|null, broken: string|null, failed: string|null, fallbacks: list<string>, settingsUrl: string|null}>
      */
     #[Computed]
     public function themes(): array
     {
         $views = app(ThemeViews::class);
+        $themes = app(Themes::class);
         $settingsPage = Route::has('admin.themes.settings');
         $cards = [];
 
         foreach (app(ThemeRepository::class)->all() as $theme) {
-            $broken = $theme->broken ?? $this->failures[$theme->key] ?? null;
+            $failed = $theme->isBroken() ? null : ($this->failures[$theme->key] ?? $themes->failure($theme->key));
             $coverage = $theme->isBroken() ? [] : $views->coverage($theme);
 
             $cards[] = [
@@ -177,7 +184,8 @@ abstract class ThemesPage extends Component
                 'version' => $theme->version,
                 'author' => $theme->author,
                 'screenshot' => $this->screenshot($theme),
-                'broken' => $broken,
+                'broken' => $theme->broken,
+                'failed' => $failed,
                 'fallbacks' => $theme->isBroken() ? [] : array_values(array_filter(self::KINDS, fn (string $kind): bool => ! ($coverage[$kind] ?? false))),
                 'settingsUrl' => $settingsPage && $theme->settings !== [] && ! $theme->isBroken() ? route('admin.themes.settings', ['key' => $theme->key]) : null,
             ];
@@ -187,8 +195,9 @@ abstract class ThemesPage extends Component
     }
 
     /**
-     * The stored theme and whether it can be used, read from its manifest only (never put in use here): `none` (the
-     * built-in views), `ok`, `missing` (its folder is gone) or `broken` (its manifest threw or has the wrong shape).
+     * The stored theme and whether it can be used, never put in use here: `none` (the built-in views), `ok`, `missing`
+     * (its folder is gone) or `broken` (its manifest threw or has the wrong shape, or putting it in use failed in the
+     * last day: `Themes::failure()`).
      *
      * @return array{key: string|null, state: string, reason: string|null, name: string|null}
      */
@@ -207,10 +216,13 @@ abstract class ThemesPage extends Component
             return ['key' => $key, 'state' => 'missing', 'reason' => null, 'name' => $key];
         }
 
+        // a failure recorded when the theme was last put in use (a public request's guard), read without booting it
+        $reason = $theme->broken ?? app(Themes::class)->failure($key);
+
         return [
             'key' => $key,
-            'state' => $theme->isBroken() ? 'broken' : 'ok',
-            'reason' => $theme->broken,
+            'state' => $reason !== null ? 'broken' : 'ok',
+            'reason' => $reason,
             'name' => $this->text($theme, $theme->name) ?? $key,
         ];
     }
@@ -253,6 +265,34 @@ abstract class ThemesPage extends Component
         $theme = app(ThemeRepository::class)->find($key);
 
         return $theme === null || $theme->isBroken() ? null : $theme;
+    }
+
+    /**
+     * Whether a lang file holds nothing but data: no function, class, interface, trait or enum declared, no file
+     * included, no `eval` and no object built. Requiring such a file runs no code of the theme beyond building the
+     * array; any other file is not required and its texts show as written.
+     */
+    private function isPlainData(string $file): bool
+    {
+        $source = @file_get_contents($file);
+
+        if ($source === false) {
+            return false;
+        }
+
+        $forbidden = [T_FUNCTION, T_FN, T_CLASS, T_INTERFACE, T_TRAIT, T_ENUM, T_INCLUDE, T_INCLUDE_ONCE, T_REQUIRE, T_REQUIRE_ONCE, T_EVAL, T_NEW, T_HALT_COMPILER];
+
+        try {
+            foreach (token_get_all($source, TOKEN_PARSE) as $token) {
+                if (is_array($token) && in_array($token[0], $forbidden, true)) {
+                    return false;
+                }
+            }
+        } catch (Throwable) {
+            return false;
+        }
+
+        return true;
     }
 
     private function refuse(): void
@@ -315,7 +355,7 @@ abstract class ThemesPage extends Component
         $file = $theme->path.DIRECTORY_SEPARATOR.'lang'.DIRECTORY_SEPARATOR.$locale.DIRECTORY_SEPARATOR.$group.'.php';
         $lines = [];
 
-        if (preg_match('/^[A-Za-z_-]+$/D', $locale) === 1 && is_file($file)) {
+        if (preg_match('/^[A-Za-z_-]+$/D', $locale) === 1 && is_file($file) && $this->isPlainData($file)) {
             $level = ob_get_level();
             ob_start();
 

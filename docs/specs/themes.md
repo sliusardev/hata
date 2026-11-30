@@ -373,19 +373,28 @@ gets it through `*`). Menu item `themes` in the group `administration`, order 35
 - **Listing loads no theme code**: only each manifest (in its own guard) and the theme's folder are read. A manifest
   text written as `theme::group.key` is looked up in the theme's own `lang/<locale>/<group>.php` (interface language,
   then the fallback locale), required as data inside a guard with its output dropped, without registering the
-  theme's translations or loading `functions.php`, `src/` or its class; a missing line or a file that throws shows
-  the text as written.
-- **The stored theme's status** comes from its manifest only, never by putting it in use (that would load its code,
-  and a second theme's code in the same request could declare a global function twice, which PHP cannot catch):
-  its folder gone → "The active theme is missing" (the site uses the built-in views; every other theme stays
-  listed and activatable); its manifest broken → "The active theme cannot be used" with the reason. A failure of
-  its `functions.php`, class or `boot()` is logged by the public request's guard; the page does not show it.
+  theme's translations or loading `functions.php`, `src/` or its class. The file is tokenized first and required only
+  when it declares no function, closure, class, interface, trait or enum, includes nothing, and has no `eval`, `new`
+  or `__halt_compiler`; a missing line, a file with any of those, or a file that throws shows the text as written.
+- **The stored theme's status** is decided without putting it in use (that would load its code, and a second theme's
+  code in the same request could declare a global function twice, which PHP cannot catch): its folder gone → "The
+  active theme is missing" (the site uses the built-in views; every other theme stays listed and activatable); its
+  manifest broken, or a failure recorded when it was last put in use → "The active theme cannot be used" with the
+  reason. `Themes::fail()` (the failure path of the guard only; a healthy request neither reads nor writes it) keeps
+  the readable reason a day under the cache key `hata.theme_failure.<key>`, and `Themes::failure($key)` returns it,
+  so a `functions.php`, class or `boot()` failure seen by a public request shows on the page. Such a theme (active
+  or not) shows the reason on its card under "This theme could not be put in use", a red "Active" badge with an
+  `x-circle` icon, and an Activate button, so after a fix the admin activates it again; a successful activate
+  removes the record (`Themes::forgetFailure()`). The record is not cleared by every successful `use()`, which would
+  write to the cache on each public request; it expires after a day.
 - **Activate** (`confirmActivate()` opens `<x-hata::confirm-modal>`, `activate(string $key)`, `''` = built-in):
   authorizes `themes.manage` on every call, refuses (danger toast, setting unchanged) a key that is not a listed,
   unbroken theme (`Not-A-Key`, `../full`, a missing folder, a broken manifest), puts the theme in use first
   (`Themes::use()`, the guard) and refuses with its reason when that fails (`Themes::failure()`; the reason shows on
-  the card for the rest of the visit), then stores `theme` with `SiteSettings::put()` (null for the built-in) and a
-  success toast. It refuses too if another theme's code was already put in use in the request (a safeguard: the
+  the card), then stores `theme` with `SiteSettings::put()` (null for the built-in), flashes the success toast
+  (`Hata\Support\Toast`, decision 8) and redirects to the page (`navigate`), so no admin view renders in the request
+  that ran the candidate's `boot()` and composers. The confirmation's button is primary (`<x-hata::confirm-modal
+  variant="primary">`; the component's `variant` defaults to `danger`). It refuses too if another theme's code was already put in use in the request (a safeguard: the
   admin loads none).
 - **Asset links** card: whether `public/themes/<key>` links the active theme's `assets/` (or that it has none, or that
   no theme is active), and "Link assets", which runs `themes:link` through `ArtisanRunner`. When the command fails

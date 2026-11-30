@@ -46,7 +46,7 @@ new #[Layout('hata::layouts.app')] class extends ThemesPage {
 
     <div class="grid gap-5 sm:grid-cols-2 xl:grid-cols-3" data-test="themes-grid">
         {{-- The built-in views: no theme --}}
-        @php($builtinActive = $active['key'] === null)
+        @php $builtinActive = $active['key'] === null; @endphp
         <div
             class="{{ $cardClasses }} {{ $builtinActive ? 'border-accent ring-1 ring-accent' : 'border-zinc-200 dark:border-white/10' }}"
             wire:key="theme-card-builtin"
@@ -78,9 +78,13 @@ new #[Layout('hata::layouts.app')] class extends ThemesPage {
         </div>
 
         @foreach ($themes as $theme)
-            @php($isActive = $active['key'] === $theme['key'])
+            @php
+                $isActive = $active['key'] === $theme['key'];
+                $problem = $theme['broken'] ?? $theme['failed'];
+                $activatable = $theme['broken'] === null && (! $isActive || $theme['failed'] !== null);
+            @endphp
             <div
-                class="{{ $cardClasses }} {{ $isActive && $theme['broken'] === null ? 'border-accent ring-1 ring-accent' : 'border-zinc-200 dark:border-white/10' }}"
+                class="{{ $cardClasses }} {{ $isActive && $problem === null ? 'border-accent ring-1 ring-accent' : 'border-zinc-200 dark:border-white/10' }}"
                 wire:key="theme-card-{{ $theme['key'] }}"
                 data-test="theme-card-{{ $theme['key'] }}"
             >
@@ -105,7 +109,7 @@ new #[Layout('hata::layouts.app')] class extends ThemesPage {
                         <div class="flex flex-wrap items-center gap-2">
                             <flux:heading level="2" class="break-words">{{ $theme['name'] }}</flux:heading>
                             @if ($isActive)
-                                <flux:badge size="sm" :color="$theme['broken'] === null ? 'green' : 'red'" icon="check" data-test="theme-active-{{ $theme['key'] }}">{{ __('hata::themes.active') }}</flux:badge>
+                                <flux:badge size="sm" :color="$problem === null ? 'green' : 'red'" :icon="$problem === null ? 'check' : 'x-circle'" data-test="theme-active-{{ $theme['key'] }}">{{ __('hata::themes.active') }}</flux:badge>
                             @endif
                         </div>
 
@@ -123,10 +127,10 @@ new #[Layout('hata::layouts.app')] class extends ThemesPage {
                         @endif
                     </div>
 
-                    @if ($theme['broken'] !== null)
+                    @if ($problem !== null)
                         <flux:callout variant="danger" icon="x-circle" data-test="theme-broken-{{ $theme['key'] }}">
-                            <flux:callout.heading>{{ __('hata::themes.broken.heading') }}</flux:callout.heading>
-                            <flux:callout.text><span class="font-mono text-xs break-words">{{ $theme['broken'] }}</span></flux:callout.text>
+                            <flux:callout.heading>{{ __($theme['broken'] !== null ? 'hata::themes.broken.heading' : 'hata::themes.failed.heading') }}</flux:callout.heading>
+                            <flux:callout.text><span class="font-mono text-xs break-words">{{ $problem }}</span></flux:callout.text>
                         </flux:callout>
                     @elseif ($theme['fallbacks'] === [])
                         <div class="flex items-center gap-2 text-sm text-zinc-600 dark:text-zinc-400" data-test="theme-covers-all-{{ $theme['key'] }}">
@@ -144,7 +148,7 @@ new #[Layout('hata::layouts.app')] class extends ThemesPage {
                         </div>
                     @endif
 
-                    @if ($theme['settingsUrl'] !== null || ($theme['broken'] === null && ! $isActive))
+                    @if ($theme['settingsUrl'] !== null || $activatable)
                         <div class="mt-auto flex flex-wrap justify-end gap-2">
                             @if ($theme['settingsUrl'] !== null)
                                 <flux:button size="sm" icon="adjustments-horizontal" :href="$theme['settingsUrl']" wire:navigate data-test="theme-settings-{{ $theme['key'] }}">
@@ -152,7 +156,7 @@ new #[Layout('hata::layouts.app')] class extends ThemesPage {
                                 </flux:button>
                             @endif
 
-                            @if ($theme['broken'] === null && ! $isActive)
+                            @if ($activatable)
                                 <flux:button size="sm" variant="primary" wire:click="confirmActivate('{{ $theme['key'] }}')" data-test="theme-activate-{{ $theme['key'] }}">
                                     {{ __('hata::themes.actions.activate') }}
                                 </flux:button>
@@ -209,6 +213,7 @@ new #[Layout('hata::layouts.app')] class extends ThemesPage {
         wire:close="cancelActivate"
         :heading="__('hata::themes.confirm.heading')"
         :confirm-label="__('hata::themes.confirm.submit')"
+        variant="primary"
         :confirm-action="'activate('.\Illuminate\Support\Js::from((string) $confirming).')'"
     >
         {{ $confirming === '' ? __('hata::themes.confirm.builtin_text') : __('hata::themes.confirm.text', ['name' => (string) $confirmingName]) }}

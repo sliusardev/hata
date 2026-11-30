@@ -4,6 +4,9 @@ use App\Models\User;
 use Hata\Models\Role;
 use Hata\Support\Maintenance\ArtisanRunner;
 use Hata\Support\Settings\SiteSettings;
+use Hata\Themes\Themes;
+use Illuminate\Support\Facades\Blade;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\File;
 use Livewire\Livewire;
 
@@ -162,6 +165,31 @@ describe('the list', function () {
     });
 });
 
+it('shows a theme:: text as written when its lang file holds code', function () {
+    useThemesFolder([
+        'coded' => "<?php\n\nreturn ['name' => 'theme::meta.name'];\n",
+    ]);
+    $function = 'hata_themes_lang_'.bin2hex(random_bytes(6));
+    $path = config('hata.themes.path').'/coded';
+    File::ensureDirectoryExists("{$path}/lang/en");
+    File::put("{$path}/lang/en/meta.php", "<?php\n\nfunction {$function}(): string { return 'Coded look'; }\n\nreturn ['name' => {$function}()];\n");
+
+    $this->actingAs(themesManager())->get(route('admin.themes.index'))
+        ->assertOk()
+        ->assertSee('theme::meta.name')
+        ->assertDontSee('Coded look');
+
+    expect(function_exists($function))->toBeFalse();
+});
+
+it('draws the activate confirmation with a primary button, and every other confirmation stays danger', function () {
+    $activate = Blade::render('<x-hata::confirm-modal heading="H" confirm-label="Go" confirm-action="go" variant="primary">Body</x-hata::confirm-modal>');
+    $default = Blade::render('<x-hata::confirm-modal heading="H" confirm-label="Go" confirm-action="go">Body</x-hata::confirm-modal>');
+
+    expect($activate)->toContain('data-flux-button')->not->toContain('bg-red-500')
+        ->and($default)->toContain('bg-red-500');
+});
+
 describe('activating', function () {
     it('stores the theme, and the public site uses it', function () {
         $this->actingAs(themesManager());
@@ -171,9 +199,10 @@ describe('activating', function () {
             ->assertSet('confirming', 'full')
             ->call('activate', 'full')
             ->assertHasNoErrors()
-            ->assertDispatched('toast-show');
+            ->assertRedirect(route('admin.themes.index'));
 
-        expect(storedTheme())->toBe('full');
+        expect(storedTheme())->toBe('full')
+            ->and(session('toast'))->not->toBeNull();
 
         $this->get('/')->assertOk()->assertSee('THEME full: home');
     });
@@ -205,7 +234,7 @@ describe('activating', function () {
         app(SiteSettings::class)->put(['theme' => 'full']);
         $this->actingAs(themesManager());
 
-        Livewire::test('hata::admin.themes.index')->call('activate', '')->assertDispatched('toast-show');
+        Livewire::test('hata::admin.themes.index')->call('activate', '')->assertRedirect(route('admin.themes.index'));
 
         expect(storedTheme())->toBeNull()
             ->and(app(SiteSettings::class)->has('theme'))->toBeFalse();
@@ -235,9 +264,40 @@ describe('activating', function () {
         Livewire::test('hata::admin.themes.index')
             ->assertSee('data-test="theme-active-alpha"', escape: false)
             ->call('activate', 'beta')
-            ->assertDispatched('toast-show');
+            ->assertRedirect(route('admin.themes.index'));
 
         expect(storedTheme())->toBe('beta')->and(function_exists($function))->toBeTrue();
+    });
+});
+
+describe('a stored theme that fails to boot', function () {
+    it('shows the reason a public request recorded, without booting it, and lets the admin activate it again', function () {
+        app(SiteSettings::class)->put(['theme' => 'boot-fails']);
+
+        $this->get('/')->assertOk();
+
+        $this->actingAs(themesManager())->get(route('admin.themes.index'))
+            ->assertOk()
+            ->assertSee('data-test="themes-active-unusable"', escape: false)
+            ->assertSee('The theme fails to boot on purpose.')
+            ->assertSee('data-test="theme-broken-boot-fails"', escape: false)
+            ->assertSee('data-test="theme-activate-boot-fails"', escape: false)
+            ->assertSee('data-test="theme-active-boot-fails"', escape: false);
+    });
+
+    it('clears the recorded failure once the theme is activated successfully', function () {
+        useThemesFolder([]);
+        themeWithHome('alpha');
+        app(SiteSettings::class)->put(['theme' => 'alpha']);
+        Cache::put(Themes::FAILURE_CACHE_PREFIX.'alpha', 'It failed yesterday.', 60);
+        $this->actingAs(themesManager());
+
+        $this->get(route('admin.themes.index'))->assertSee('It failed yesterday.');
+
+        Livewire::test('hata::admin.themes.index')->call('activate', 'alpha')->assertRedirect(route('admin.themes.index'));
+
+        expect(Cache::get(Themes::FAILURE_CACHE_PREFIX.'alpha'))->toBeNull();
+        $this->get(route('admin.themes.index'))->assertDontSee('It failed yesterday.')->assertDontSee('data-test="themes-active-unusable"', escape: false);
     });
 });
 
@@ -272,7 +332,7 @@ describe('theme independence', function () {
             ->assertSee('data-test="theme-card-beta"', escape: false)
             ->assertSee('data-test="theme-activate-beta"', escape: false);
 
-        Livewire::test('hata::admin.themes.index')->call('activate', 'beta')->assertDispatched('toast-show');
+        Livewire::test('hata::admin.themes.index')->call('activate', 'beta')->assertRedirect(route('admin.themes.index'));
 
         expect(storedTheme())->toBe('beta');
     });

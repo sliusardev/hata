@@ -38,6 +38,13 @@ final class Themes
     private const int LOG_SECONDS = 86400;
 
     /**
+     * Where the readable reason of the last failure to put a theme in use is kept (`<prefix><key>`, a day), so the themes
+     * page can say why the stored theme is not in use without booting it. Written only on the failure path; read only
+     * by the admin.
+     */
+    public const string FAILURE_CACHE_PREFIX = 'hata.theme_failure.';
+
+    /**
      * The `src/` folder of every theme namespace an autoloader was registered for in this process, so a theme put in
      * use again (another request of a long-running process, a test) registers no second autoloader.
      *
@@ -143,11 +150,35 @@ final class Themes
 
     /**
      * Why putting that theme in use failed in this request (use() returned false); null when it did not fail or was
-     * not tried. Unlike brokenReason() it puts nothing in use, so the themes page can ask it after activating one.
+     * not tried. Else the reason recorded by a failed request of the last day
+     * (a public request whose guard refused the theme). Unlike brokenReason() it puts nothing in use.
      */
     public function failure(string $key): ?string
     {
-        return $this->failed[$key] ?? null;
+        if (isset($this->failed[$key])) {
+            return $this->failed[$key];
+        }
+
+        try {
+            $recorded = Cache::get(self::FAILURE_CACHE_PREFIX.$key);
+        } catch (Throwable) {
+            return null;
+        }
+
+        return is_string($recorded) && $recorded !== '' ? $recorded : null;
+    }
+
+    /**
+     * Drop the recorded failure of a theme: the themes page calls it after the theme was put in use again (activated).
+     * Not done on every successful use(), so a healthy public request writes nothing to the cache.
+     */
+    public function forgetFailure(string $key): void
+    {
+        try {
+            Cache::forget(self::FAILURE_CACHE_PREFIX.$key);
+        } catch (Throwable) {
+            // the record expires within a day anyway
+        }
     }
 
     /**
@@ -361,6 +392,14 @@ final class Themes
         }
 
         $this->failed[$key] = $reason;
+
+        // on the failure path only: a healthy request never reads or writes it
+        try {
+            Cache::put(self::FAILURE_CACHE_PREFIX.$key, $reason, self::LOG_SECONDS);
+        } catch (Throwable) {
+            // the page then shows manifest-level problems only
+        }
+
         $this->warnOnce($key, $reason, "Theme \"{$key}\" is not in use: {$reason}");
     }
 
