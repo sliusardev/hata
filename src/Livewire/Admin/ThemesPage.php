@@ -8,10 +8,11 @@ use Hata\Support\Settings\SiteSettings;
 use Hata\Support\Toast;
 use Hata\Themes\ThemeAssetPaths;
 use Hata\Themes\ThemeManifest;
+use Hata\Themes\ThemePreview;
 use Hata\Themes\ThemeRepository;
 use Hata\Themes\Themes;
+use Hata\Themes\ThemeTexts;
 use Hata\Themes\ThemeViews;
-use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
 use Livewire\Attributes\Computed;
@@ -26,9 +27,10 @@ use Throwable;
  * activated: two themes' code in one request could declare one global function twice, which PHP cannot catch. A class
  * rather than logic in the SFC: PHPStan doesn't analyse SFC files (decision 32).
  *
- * @property-read list<array{key: string, name: string, description: string|null, version: string|null, author: string|null, screenshot: string|null, broken: string|null, failed: string|null, fallbacks: list<string>, settingsUrl: string|null}> $themes
+ * @property-read list<array{key: string, name: string, description: string|null, version: string|null, author: string|null, screenshot: string|null, broken: string|null, failed: string|null, fallbacks: list<string>, settingsUrl: string|null, previewable: bool}> $themes
  * @property-read array{key: string|null, state: string, reason: string|null, name: string|null} $active
  * @property-read array{key: string, hasAssets: bool, linked: bool}|null $assetLinks
+ * @property-read array{key: string, name: string}|null $previewing
  */
 abstract class ThemesPage extends Component
 {
@@ -60,15 +62,23 @@ abstract class ThemesPage extends Component
     public bool $servedByApp = false;
 
     /**
-     * Strings of a theme's `lang/` read on this request: "key|locale|group" => the group's lines.
-     *
-     * @var array<string, array<mixed>>
+     * A theme's texts read on this request (not part of the component's state).
      */
-    private array $themeStrings = [];
+    private ?ThemeTexts $texts = null;
 
     public function mount(): void
     {
         $this->authorizeThemes();
+
+        // a preview of a theme that is gone or broken is inert on the site; it is dropped here
+        app(ThemePreview::class)->forgetUnusable();
+
+        // the "Activate" link of the preview strip opens the confirmation
+        $activate = request()->query('activate');
+
+        if (is_string($activate) && $activate !== '') {
+            $this->confirmActivate($activate);
+        }
     }
 
     public function confirmActivate(string $key): void
@@ -163,7 +173,7 @@ abstract class ThemesPage extends Component
     /**
      * Every theme of the folder, as its card shows it.
      *
-     * @return list<array{key: string, name: string, description: string|null, version: string|null, author: string|null, screenshot: string|null, broken: string|null, failed: string|null, fallbacks: list<string>, settingsUrl: string|null}>
+     * @return list<array{key: string, name: string, description: string|null, version: string|null, author: string|null, screenshot: string|null, broken: string|null, failed: string|null, fallbacks: list<string>, settingsUrl: string|null, previewable: bool}>
      */
     #[Computed]
     public function themes(): array
@@ -171,6 +181,7 @@ abstract class ThemesPage extends Component
         $views = app(ThemeViews::class);
         $themes = app(Themes::class);
         $settingsPage = Route::has('admin.themes.settings');
+        $activeKey = $themes->activeKey();
         $cards = [];
 
         foreach (app(ThemeRepository::class)->all() as $theme) {
@@ -188,6 +199,8 @@ abstract class ThemesPage extends Component
                 'failed' => $failed,
                 'fallbacks' => $theme->isBroken() ? [] : array_values(array_filter(self::KINDS, fn (string $kind): bool => ! ($coverage[$kind] ?? false))),
                 'settingsUrl' => $settingsPage && $theme->settings !== [] && ! $theme->isBroken() ? route('admin.themes.settings', ['key' => $theme->key]) : null,
+                // ThemePreview::start() checks again, and refuses with the reason when the theme fails to boot
+                'previewable' => ! $theme->isBroken() && $theme->key !== $activeKey,
             ];
         }
 
@@ -225,6 +238,20 @@ abstract class ThemesPage extends Component
             'reason' => $reason,
             'name' => $this->text($theme, $theme->name) ?? $key,
         ];
+    }
+
+    /**
+     * The theme this user is previewing on the site (ThemePreview), or null.
+     *
+     * @return array{key: string, name: string}|null
+     */
+    #[Computed]
+    public function previewing(): ?array
+    {
+        $key = app(ThemePreview::class)->key(request());
+        $theme = $key === null ? null : app(ThemeRepository::class)->find($key);
+
+        return $theme === null || $theme->isBroken() ? null : ['key' => $theme->key, 'name' => $this->text($theme, $theme->name) ?? $theme->key];
     }
 
     /**
@@ -267,34 +294,6 @@ abstract class ThemesPage extends Component
         return $theme === null || $theme->isBroken() ? null : $theme;
     }
 
-    /**
-     * Whether a lang file holds nothing but data: no function, class, interface, trait or enum declared, no file
-     * included, no `eval` and no object built. Requiring such a file runs no code of the theme beyond building the
-     * array; any other file is not required and its texts show as written.
-     */
-    private function isPlainData(string $file): bool
-    {
-        $source = @file_get_contents($file);
-
-        if ($source === false) {
-            return false;
-        }
-
-        $forbidden = [T_FUNCTION, T_FN, T_CLASS, T_INTERFACE, T_TRAIT, T_ENUM, T_INCLUDE, T_INCLUDE_ONCE, T_REQUIRE, T_REQUIRE_ONCE, T_EVAL, T_NEW, T_HALT_COMPILER];
-
-        try {
-            foreach (token_get_all($source, TOKEN_PARSE) as $token) {
-                if (is_array($token) && in_array($token[0], $forbidden, true)) {
-                    return false;
-                }
-            }
-        } catch (Throwable) {
-            return false;
-        }
-
-        return true;
-    }
-
     private function refuse(): void
     {
         $this->cancelActivate();
@@ -320,57 +319,10 @@ abstract class ThemesPage extends Component
     }
 
     /**
-     * A manifest text: a `theme::group.key` is looked up in the theme's own `lang/<locale>/<group>.php` (the interface
-     * language, then the fallback), read as data in a guard of its own, without registering the theme's translations
-     * or loading any of its code; shown as written when the line is missing or the file throws.
+     * A manifest text, a `theme::group.key` read from the theme's own lang files as data (ThemeTexts).
      */
     private function text(ThemeManifest $theme, ?string $text): ?string
     {
-        if ($text === null || preg_match('/^theme::([a-z0-9_-]+)\.(.+)$/D', $text, $parts) !== 1) {
-            return $text;
-        }
-
-        foreach (array_unique([app()->getLocale(), (string) config('app.fallback_locale')]) as $locale) {
-            $line = Arr::get($this->themeStrings($theme, $locale, $parts[1]), $parts[2]);
-
-            if (is_string($line) && $line !== '') {
-                return $line;
-            }
-        }
-
-        return $text;
-    }
-
-    /**
-     * @return array<mixed>
-     */
-    private function themeStrings(ThemeManifest $theme, string $locale, string $group): array
-    {
-        $memo = "{$theme->key}|{$locale}|{$group}";
-
-        if (isset($this->themeStrings[$memo])) {
-            return $this->themeStrings[$memo];
-        }
-
-        $file = $theme->path.DIRECTORY_SEPARATOR.'lang'.DIRECTORY_SEPARATOR.$locale.DIRECTORY_SEPARATOR.$group.'.php';
-        $lines = [];
-
-        if (preg_match('/^[A-Za-z_-]+$/D', $locale) === 1 && is_file($file) && $this->isPlainData($file)) {
-            $level = ob_get_level();
-            ob_start();
-
-            try {
-                $read = (static fn (string $file): mixed => require $file)($file);
-                $lines = is_array($read) ? $read : [];
-            } catch (Throwable) {
-                $lines = [];
-            } finally {
-                while (ob_get_level() > $level) {
-                    ob_end_clean();
-                }
-            }
-        }
-
-        return $this->themeStrings[$memo] = $lines;
+        return ($this->texts ??= new ThemeTexts)->text($theme, $text);
     }
 }

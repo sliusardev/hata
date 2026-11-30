@@ -1,5 +1,5 @@
 <!DOCTYPE html>
 <html lang="{{ app()->getLocale() }}">
 <head>@hataHead</head>
-<body>@yield('content')</body>
+<body>@include('hata::partials.site.theme-preview-strip')@yield('content')</body>
 </html>

@@ -17,6 +17,7 @@ return [
     'actions' => [
         'activate' => 'Activate',
         'settings' => 'Settings',
+        'preview' => 'Preview',
     ],
 
     'broken' => [
@@ -77,5 +78,27 @@ return [
     'settings' => [
         'too_large' => "The theme's settings are too large to store (at most 60,000 bytes). Shorten the longest texts.",
         'usage' => 'Theme setting: :label',
+    ],
+
+    'preview' => [
+        'started' => 'You are previewing ":name". Only you see the site this way.',
+        'stopped' => 'The preview has ended.',
+        'failed' => 'The theme ":name" could not be loaded, so it cannot be previewed.',
+        'strip' => 'You are previewing the theme ":name"',
+        'strip_note' => 'only you see the site this way',
+        'strip_label' => 'Theme preview',
+        'stop' => 'Stop preview',
+        'activate' => 'Activate',
+        'callout_heading' => 'You are previewing ":name"',
+        'callout_text' => 'The public pages you open are drawn by this theme, for you only. Visitors see the active theme.',
+        'open_site' => 'Open the site',
+    ],
+
+    'settings_page' => [
+        'title' => 'Settings of :name',
+        'description' => 'What the theme lets you change: texts, colours, images. Saved together.',
+        'inactive' => 'The theme ":name" is not active. Its settings are kept and apply as soon as it is activated, so you can prepare them now.',
+        'in_language' => ':label (:language)',
+        'saved' => 'The theme settings are saved.',
     ],
 ];

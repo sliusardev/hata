@@ -3,6 +3,7 @@
 use Hata\Http\Controllers\Admin\MaintenanceLogChunkController;
 use Hata\Http\Controllers\Admin\MaintenanceRunController;
 use Hata\Http\Controllers\Admin\MediaDirectCheckController;
+use Hata\Http\Controllers\Admin\ThemePreviewController;
 use Hata\Http\Controllers\MediaSourcePreviewController;
 use Hata\Http\Controllers\MediaZipController;
 use Hata\Support\Admin\AdminPath;
@@ -48,6 +49,10 @@ Route::middleware(['auth', 'verified', 'can:admin.access'])
 
         Route::livewire('settings', 'hata::admin.settings.edit')->name('settings.edit');
         Route::livewire('themes', 'hata::admin.themes.index')->middleware('can:themes.manage')->name('themes.index');
+        Route::post('themes/preview', [ThemePreviewController::class, 'store'])->middleware('can:themes.manage')->name('themes.preview.start');
+        Route::delete('themes/preview', [ThemePreviewController::class, 'destroy'])->middleware('can:themes.manage')->name('themes.preview.stop');
+        // the key is the theme's folder name; anything else never reaches the page
+        Route::livewire('themes/{key}', 'hata::admin.themes.settings')->where('key', '[a-z0-9]+(-[a-z0-9]+)*')->middleware('can:themes.manage')->name('themes.settings');
         Route::livewire('maintenance', 'hata::admin.maintenance.index')->middleware('can:maintenance.run')->name('maintenance');
         Route::post('maintenance/run', MaintenanceRunController::class)->middleware('can:maintenance.run')->name('maintenance.run');
         Route::get('maintenance/logs/{key}', MaintenanceLogChunkController::class)->where('key', '[a-f0-9]{32}')->middleware('can:maintenance.run')->name('maintenance.logs.chunk');

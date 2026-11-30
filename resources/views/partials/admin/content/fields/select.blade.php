@@ -1,10 +1,11 @@
 {{--
     A choice of fixed options of a content type. Receives $field, $model (the form property) and $readOnly. Option
-    labels may be translation keys.
+    labels may be translation keys. Optional: $fieldLabel (the label as shown) and $optionLabel (a closure
+    translating an option's label), for a form whose labels are not the site's translations (a theme's settings).
 --}}
-<flux:select wire:model="{{ $model }}" :label="$field->labelText()" :disabled="$readOnly" class="max-w-xs">
+<flux:select wire:model="{{ $model }}" :label="($fieldLabel ?? $field->labelText())" :disabled="$readOnly" class="max-w-xs">
     <flux:select.option value="">{{ __('hata::content.form.select_none') }}</flux:select.option>
-    @foreach ($field->options as $value => $label)
-        <flux:select.option :value="$value" wire:key="{{ $model }}-{{ $value }}">{{ __($label) }}</flux:select.option>
+    @foreach ($field->options as $value => $optionKey)
+        <flux:select.option :value="$value" wire:key="{{ $model }}-{{ $value }}">{{ isset($optionLabel) ? $optionLabel($optionKey) : __($optionKey) }}</flux:select.option>
     @endforeach
 </flux:select>

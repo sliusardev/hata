@@ -4,7 +4,8 @@
     admin JavaScript; only the site's own CSS (resources/css/site.css, not the admin's app.css), the color scheme and
     a two-line appearance check for dark mode.
     The head's title, description, canonical, Open Graph and hreflang come from PageMeta through @hataHead (a
-    controller fills it); a section 'strip' is optional.
+    controller fills it); a section 'strip' is optional. The strip of a theme preview (ThemePreview) comes first, also
+    over a page a previewed theme leaves to the built-in views.
     A view yields 'content' into the narrow reading column, or 'page' for a full-width page with its own sections (the
     neutral home), which also gets the home's paper background and a wider header.
 --}}
@@ -44,6 +45,7 @@
         'bg-white text-zinc-800 dark:bg-zinc-900 dark:text-zinc-200' => ! $wide,
         'bg-home-paper text-home-body' => $wide,
     ])>
+        @include('hata::partials.site.theme-preview-strip')
         @yield('strip')
 
         <header @class(['border-b', 'border-zinc-200 dark:border-zinc-700' => ! $wide, 'border-home-line' => $wide])>

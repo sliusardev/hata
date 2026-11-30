@@ -77,7 +77,7 @@ final class ThemeErrorPages
 
         try {
             // Response::setContent() renders the view at once, so a failure surfaces here
-            return response()->view($view, [
+            $response = response()->view($view, [
                 'status' => $status,
                 // a 404's text may name a model class (ModelNotFoundException); other statuses keep the exception's
                 // text, which is internal and a theme should print with care
@@ -85,6 +85,9 @@ final class ThemeErrorPages
                 'exception' => $e,
                 'errors' => new ViewErrorBag,
             ], $status, $e->getHeaders());
+
+            // a previewed theme's page is one user's view of the site: never cached
+            return app(Themes::class)->previewing() !== null ? $response->header('Cache-Control', 'no-store') : $response;
         } catch (Throwable $failure) {
             app(Themes::class)->renderFailed($view, $failure);
 

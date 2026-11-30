@@ -1,0 +1,238 @@
+<?php
+
+namespace Hata\Livewire\Admin;
+
+use Flux\Flux;
+use Hata\Models\Media;
+use Hata\Support\Content\BodySanitizer;
+use Hata\Support\Content\Fields\Field;
+use Hata\Support\Content\Fields\RichText;
+use Hata\Support\Localization\ContentLocales;
+use Hata\Support\Localization\Language;
+use Hata\Themes\ThemeManifest;
+use Hata\Themes\ThemeRepository;
+use Hata\Themes\Themes;
+use Hata\Themes\ThemeSettings;
+use Hata\Themes\ThemeTexts;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Lang;
+use Illuminate\Support\Str;
+use Livewire\Attributes\Computed;
+use Livewire\Attributes\Locked;
+use Livewire\Component;
+
+/**
+ * A theme's settings page (`/admin/themes/{key}`): the form of the fields its manifest declares, drawn with the entry
+ * form's field views and saved together through ThemeSettings. Works for an inactive theme, so its settings can be
+ * prepared before it goes live. Reads the manifest only: the theme is never put in use here, and its `theme::` labels
+ * are read from its lang files as data (ThemeTexts). A class rather than logic in the SFC: PHPStan doesn't analyse SFC
+ * files (decision 32).
+ *
+ * @property-read ThemeManifest $theme
+ * @property-read array<int, string> $editorImages
+ */
+abstract class ThemeSettingsPage extends Component
+{
+    #[Locked]
+    public string $key = '';
+
+    /**
+     * The form: a field's value by name; a translatable field's by name and language code.
+     *
+     * @var array<string, mixed>
+     */
+    public array $values = [];
+
+    private ?ThemeTexts $texts = null;
+
+    public function mount(string $key): void
+    {
+        $this->authorizeThemes();
+        $this->key = $key;
+
+        $theme = $this->theme;
+        $stored = app(ThemeSettings::class)->all($theme);
+        $codes = app(ContentLocales::class)->codes();
+
+        foreach ($theme->settings as $field) {
+            $value = $stored[$field->name] ?? null;
+
+            if ($field->isTranslatable) {
+                $this->values[$field->name] = [];
+
+                foreach ($codes as $code) {
+                    $this->values[$field->name][$code] = $field->toForm(is_array($value) ? ($value[$code] ?? null) : null);
+                }
+            } else {
+                $this->values[$field->name] = $field->toForm($value);
+            }
+        }
+    }
+
+    /**
+     * Validate every field with ThemeSettings::rules() and store them in one row; the page stays open.
+     */
+    public function save(): void
+    {
+        $this->authorizeThemes();
+        $theme = $this->theme;
+        $settings = app(ThemeSettings::class);
+
+        $validated = $this->validate($settings->rules($theme), [], $this->attributeNames($theme));
+        $values = $validated['values'] ?? [];
+
+        $settings->put($theme, is_array($values) ? $values : []);
+
+        Flux::toast(variant: 'success', text: __('hata::themes.settings_page.saved'));
+    }
+
+    /**
+     * The theme of the page: listed, unbroken and with settings, else 404 (also when it went away since the page
+     * opened).
+     */
+    #[Computed]
+    public function theme(): ThemeManifest
+    {
+        $repository = app(ThemeRepository::class);
+        $theme = $repository->isKey($this->key) ? $repository->find($this->key) : null;
+
+        abort_if($theme === null || $theme->isBroken() || $theme->settings === [], 404);
+
+        return $theme;
+    }
+
+    /**
+     * The theme's name as its card shows it.
+     */
+    protected function themeName(): string
+    {
+        return $this->text($this->theme->name) ?? $this->key;
+    }
+
+    protected function isActive(): bool
+    {
+        return app(Themes::class)->activeKey() === $this->key;
+    }
+
+    /**
+     * A field's label: a `theme::` key from the theme's lang files, another key through the translator, else the
+     * content field label when one exists, else the field's name in words.
+     */
+    protected function fieldLabel(Field $field): string
+    {
+        if ($field->labelKey !== null) {
+            return str_starts_with($field->labelKey, 'theme::') ? (string) $this->text($field->labelKey) : $field->labelText();
+        }
+
+        if (Lang::has("content.fields.{$field->name}") || Lang::has("hata::content.fields.{$field->name}")) {
+            return $field->labelText();
+        }
+
+        return Str::ucfirst(str_replace(['_', '-'], ' ', $field->name));
+    }
+
+    /**
+     * A select option's label: a `theme::` key from the theme's lang files, another through the translator.
+     */
+    protected function optionLabel(string $label): string
+    {
+        return str_starts_with($label, 'theme::') ? (string) $this->text($label) : __($label);
+    }
+
+    /**
+     * Every language of the site, in its order: a translatable field has an input for each.
+     *
+     * @return list<Language>
+     */
+    protected function languages(): array
+    {
+        return app(ContentLocales::class)->all();
+    }
+
+    /**
+     * Current URLs of the images in the rich text fields (id => url), so the editors can show them. One query when
+     * there is any image, none otherwise.
+     *
+     * @return array<int, string>
+     */
+    #[Computed]
+    public function editorImages(): array
+    {
+        $sanitizer = app(BodySanitizer::class);
+        $ids = [];
+
+        foreach ($this->theme->settings as $field) {
+            if (! $field instanceof RichText) {
+                continue;
+            }
+
+            $value = $this->values[$field->name] ?? null;
+
+            foreach ($field->isTranslatable && is_array($value) ? $value : [$value] as $html) {
+                if (is_string($html)) {
+                    $ids = [...$ids, ...$sanitizer->mediaIds($html)];
+                }
+            }
+        }
+
+        if ($ids === []) {
+            return [];
+        }
+
+        return Media::query()->whereIn('id', array_unique($ids))->get()
+            ->filter(fn (Media $media): bool => $media->isImage())
+            ->mapWithKeys(fn (Media $media): array => [$media->id => $media->url()])
+            ->all();
+    }
+
+    protected function hasRichText(): bool
+    {
+        foreach ($this->theme->settings as $field) {
+            if ($field instanceof RichText) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    protected function authorizeThemes(): void
+    {
+        Gate::authorize('themes.manage');
+    }
+
+    /**
+     * The labels validation messages name the fields by.
+     *
+     * @return array<string, string>
+     */
+    private function attributeNames(ThemeManifest $theme): array
+    {
+        $names = [];
+
+        foreach ($theme->settings as $field) {
+            if ($field->isTranslatable) {
+                foreach ($this->languages() as $language) {
+                    $names["values.{$field->name}.{$language->code}"] = $this->languageLabel($field, $language);
+                }
+            } else {
+                $names["values.{$field->name}"] = $this->fieldLabel($field);
+            }
+        }
+
+        return $names;
+    }
+
+    /**
+     * A translatable field's label for one language.
+     */
+    protected function languageLabel(Field $field, Language $language): string
+    {
+        return __('hata::themes.settings_page.in_language', ['label' => $this->fieldLabel($field), 'language' => $language->native]);
+    }
+
+    private function text(?string $text): ?string
+    {
+        return ($this->texts ??= new ThemeTexts)->text($this->theme, $text);
+    }
+}

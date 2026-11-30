@@ -14,6 +14,7 @@ new #[Layout('hata::layouts.app')] class extends ThemesPage {
     $themes = $this->themes;
     $active = $this->active;
     $links = $this->assetLinks;
+    $previewing = $this->previewing;
     $cardClasses = 'flex flex-col overflow-hidden rounded-xl border bg-white dark:bg-zinc-900';
     $iconClasses = 'flex size-10 shrink-0 items-center justify-center rounded-lg bg-zinc-100 text-zinc-700 dark:bg-white/10 dark:text-zinc-200';
     $confirmingName = null;
@@ -28,6 +29,21 @@ new #[Layout('hata::layouts.app')] class extends ThemesPage {
         <flux:heading size="xl" level="1">{{ __('hata::themes.title') }}</flux:heading>
         <flux:subheading>{{ __('hata::themes.description') }}</flux:subheading>
     </div>
+
+    @if ($previewing !== null)
+        <flux:callout icon="eye" variant="secondary" data-test="themes-previewing">
+            <flux:callout.heading>{{ __('hata::themes.preview.callout_heading', ['name' => $previewing['name']]) }}</flux:callout.heading>
+            <flux:callout.text>{{ __('hata::themes.preview.callout_text') }}</flux:callout.text>
+            <x-slot name="actions">
+                <flux:button size="sm" :href="app(Hata\Support\Localization\ContentLocales::class)->route('home')" icon="arrow-top-right-on-square">{{ __('hata::themes.preview.open_site') }}</flux:button>
+                <form method="POST" action="{{ route('admin.themes.preview.stop') }}">
+                    @csrf
+                    @method('DELETE')
+                    <flux:button size="sm" type="submit" data-test="themes-preview-stop">{{ __('hata::themes.preview.stop') }}</flux:button>
+                </form>
+            </x-slot>
+        </flux:callout>
+    @endif
 
     @if ($active['state'] === 'missing')
         <flux:callout variant="danger" icon="exclamation-triangle" data-test="themes-active-missing">
@@ -148,12 +164,23 @@ new #[Layout('hata::layouts.app')] class extends ThemesPage {
                         </div>
                     @endif
 
-                    @if ($theme['settingsUrl'] !== null || $activatable)
+                    @php $previewable = $theme['previewable'] && ($previewing['key'] ?? null) !== $theme['key']; @endphp
+                    @if ($theme['settingsUrl'] !== null || $activatable || $previewable)
                         <div class="mt-auto flex flex-wrap justify-end gap-2">
                             @if ($theme['settingsUrl'] !== null)
                                 <flux:button size="sm" icon="adjustments-horizontal" :href="$theme['settingsUrl']" wire:navigate data-test="theme-settings-{{ $theme['key'] }}">
                                     {{ __('hata::themes.actions.settings') }}
                                 </flux:button>
+                            @endif
+
+                            @if ($previewable)
+                                <form method="POST" action="{{ route('admin.themes.preview.start') }}">
+                                    @csrf
+                                    <input type="hidden" name="key" value="{{ $theme['key'] }}">
+                                    <flux:button size="sm" type="submit" icon="eye" data-test="theme-preview-{{ $theme['key'] }}">
+                                        {{ __('hata::themes.actions.preview') }}
+                                    </flux:button>
+                                </form>
                             @endif
 
                             @if ($activatable)

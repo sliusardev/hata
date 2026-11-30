@@ -75,14 +75,19 @@ request, on the first call that needs it; nothing is bound at boot:
 
 - `activeKey()`: the stored `theme` when it is a key (`ThemeRepository::isKey()`), else null. It reads the rows
   `SiteSettings::stored()` already holds: no query.
-- `current()`: the theme's manifest (`ThemeRepository::find()`, no folder scan); null for the built-in views, also
-  when the key is not a key, the folder or its `theme.php` is missing, the manifest is broken, or putting it in use
-  failed in this request.
+- `current()`: the theme's manifest (`ThemeRepository::find()`, no folder scan): the theme the signed-in user
+  previews (`ThemePreview::key()`, a listed and unbroken theme other than the stored one; see Preview), else the
+  stored one; null for the built-in views, also when the key is not a key, the folder or its `theme.php` is missing,
+  the manifest is broken, or putting it in use failed in this request. A previewed theme that fails to be put in use
+  leaves the request on the built-in views, not the stored theme (part of its code may already be loaded).
+- `previewing()`: the previewed theme's manifest when this request is drawn by it (put in use), else null.
 - `inUse()`: `current()` put in use (an `Hata\Themes\ActiveTheme`), or null. It runs no query.
 - `use($manifest)`: puts a theme in use behind the guard (below); false when it fails. Task 8 calls it on a candidate
   before activating.
 - `using()`: the theme the `theme` namespaces point at now (the last one `use()` succeeded with).
-- `brokenReason()`: why the stored theme is not in use, for the themes page; null when it is or none is stored.
+- `brokenReason()`: why the stored theme is not in use; null when it is or none is stored. While another theme is
+  previewed the stored one is never tried in the request, so its reason is decided on its own without putting it in
+  use: its folder gone, its manifest broken, or `failure($key)`.
 
 Putting a theme in use does, in this order: `View::replaceNamespace('theme', <path>)` (replacing a previous theme's,
 and flushing the view finder's remembered paths when it does), `Lang::addNamespace('theme', <path>/lang)`, one
@@ -170,7 +175,30 @@ field and the type), since a record is already one per language.
   for it before it became translatable counts as not stored (it is not taken as the default language's).
 - `rules($theme)`: `values.<name>` => the field's rules, or `values.<name>.<code>` per content language for a
   translatable field, required (when the field is) only in the default language, since the others fall back to it
-  (the settings form of Task 9 validates with it).
+  (the settings page validates with it).
+
+### The settings page
+
+`/admin/themes/{key}` (`admin.themes.settings`, `hata::admin.themes.settings`, logic in
+`Hata\Livewire\Admin\ThemeSettingsPage`), behind `themes.manage` (route middleware, and again in `mount()` and
+`save()`). The route accepts only a key (`[a-z0-9]+(-[a-z0-9]+)*`), so `Nyam` or `..` is the router's 404; a key that
+is not a listed theme, a broken theme and a theme without settings are 404 too (also when the theme goes away while the
+page is open). It works for an inactive theme, under a note that its settings apply once it is activated.
+
+- **One card** with every declared field, drawn with the entry form's field views
+  (`partials/admin/content/fields/*`, `model` `values.<name>`); a translatable field once per content language
+  (`ContentLocales::all()`, the site's order), model `values.<name>.<code>`, labelled ":label (:language native
+  name)" (`hata::themes.settings_page.in_language`). The field views take two optional variables for this page:
+  `$fieldLabel` (the label as shown) and `$optionLabel` (a closure for a `Select`'s option labels); a media picker's
+  key is `field-picker-<model>`, so one per language never collide. A rich text field gets the editor's images
+  (one query when there are any) and the detached image picker.
+- **Labels** never load the theme: a `theme::group.key` label or option is read from the theme's own lang files as
+  data (`Hata\Themes\ThemeTexts`, the same reader as the themes page's names); another key goes through the
+  translator; a field without a label uses the content field label when one exists, else its name in words
+  ("footer_text" → "Footer text"). The page never puts the theme in use (no `functions.php`, `src/` or class).
+- **Save** validates with `ThemeSettings::rules()` (errors under each field, named by its label; nothing stored when
+  any fails), stores with `put()` (its `too_large` refusal shows under the card), shows a success toast and stays on
+  the page.
 
 Each theme's row is read and written only for that theme: settings of one theme never touch another's, and the values
 of an inactive theme are kept when another is activated. The row of a deleted or broken theme is inert (never read on
@@ -181,8 +209,7 @@ a public request for another theme).
 manifest are removed on `put()`. The library names it "Theme setting: <field label>" (`hata::themes.settings.usage`),
 the label being the field's `labelText()` when it names a label or a content translation has one, else the raw
 `<key>.<name>` (also when the theme or the field is gone: "Theme setting: nyam.hero_image"); it links to the theme's
-settings page (`admin.themes.settings`) for a viewer with `themes.manage` once that page exists and the theme is
-there. Deleting the file empties that value inside the delete's transaction (`Setting::forgetMedia()` →
+settings page (`admin.themes.settings`) for a viewer with `themes.manage` while the theme is there. Deleting the file empties that value inside the delete's transaction (`Setting::forgetMedia()` →
 `ThemeSettings::forgetMedia()`: the field's `withoutMedia()`, or, when the theme or field is gone, the id taken out of
 the stored value as it is); the library never errors on a deleted theme's usage.
 
@@ -274,7 +301,7 @@ The same variables the built-in views receive:
 | The home page without a chosen public page | `hint` (`'choose'`, `'unpublished'` or null: the hint strip for `settings.edit`), `entry` (null) |
 
 Every `theme::` view also receives `$theme` (see above). The head is printed with `@hataHead`; a theme may include
-Hata's partials (`hata::partials.site.language-switcher`, `hata::partials.site.preview-strip`,
+Hata's partials (`hata::partials.site.language-switcher`, `hata::partials.site.preview-strip`, `hata::partials.site.theme-preview-strip`,
 `hata::partials.site.record-cards`).
 
 ## A template for one record
@@ -295,7 +322,7 @@ particular theme (theme independence):
 - **The admin reads the manifest only.** The form's options and the validation take the templates from
   `Themes::current()?->templatesFor()` (one manifest read per request, shared by both), never `inUse()`: rendering the
   form or saving a record never runs a theme's `functions.php`, `src/` or `boot()` (a test asserts it). `current()`
-  includes a preview (Task 9), so an admin previewing a theme sees that theme's templates in the form, as intended. A
+  includes a preview, so an admin previewing a theme sees that theme's templates in the form, as intended. A
   theme broken at boot (its manifest fine, its code throwing) may still offer its templates in the form; the public
   chain, which uses `inUse()`, skips them.
 - **Validation** (`EntryInput`): a changed value must be a template the current theme offers for the type
@@ -368,8 +395,10 @@ gets it through `*`). Menu item `themes` in the group `administration`, order 35
   version, author and description, an "Active" badge on the stored theme, and the kinds of page (records, lists,
   terms, home page, error pages) that fall back to the built-in views (`ThemeViews::coverage()`), or "Draws every
   kind of page itself". A broken theme shows its reason (English, technical) under a translated heading in a danger
-  callout and has no Activate button. "Settings" links to `admin.themes.settings` for a theme that declares
-  settings, once that route exists.
+  callout and has no Activate button. "Settings" links to `admin.themes.settings` for an unbroken theme that declares
+  settings; "Preview" (a plain form posting to `admin.themes.preview.start`) shows on an unbroken theme that is not
+  the stored one and not already previewed. While the user previews a theme, a callout at the top names it, with
+  "Open the site" and "Stop preview".
 - **Listing loads no theme code**: only each manifest (in its own guard) and the theme's folder are read. A manifest
   text written as `theme::group.key` is looked up in the theme's own `lang/<locale>/<group>.php` (interface language,
   then the fallback locale), required as data inside a guard with its output dropped, without registering the
@@ -396,7 +425,45 @@ gets it through `*`). Menu item `themes` in the group `administration`, order 35
   that ran the candidate's `boot()` and composers. The confirmation's button is primary (`<x-hata::confirm-modal
   variant="primary">`; the component's `variant` defaults to `danger`). It refuses too if another theme's code was already put in use in the request (a safeguard: the
   admin loads none).
+- **The strip's "Activate"** opens `admin.themes.index?activate=<key>`: `mount()` calls `confirmActivate()` with it,
+  so the usual confirmation opens (or a danger toast for a key that is not a listed, unbroken theme).
 - **Asset links** card: whether `public/themes/<key>` links the active theme's `assets/` (or that it has none, or that
   no theme is active), and "Link assets", which runs `themes:link` through `ArtisanRunner`. When the command fails
   (no links on the hosting) or the active theme's assets stay unlinked (the link scan refused its folder), a calm
   note says the app keeps serving those files; it is not an error.
+
+## Preview
+
+A user with `themes.manage` opens the site drawn by an inactive theme, for them only (`Hata\Themes\ThemePreview`,
+stateless; the state is the session value `hata.theme_preview`, `ThemePreview::SESSION_KEY`).
+
+- **Start**: `POST admin/themes/preview` (`admin.themes.preview.start`, `ThemePreviewController::store`, `key` in the
+  body), behind `themes.manage`. `start($user, $key)` refuses a user without `themes.manage`, the stored theme's key,
+  anything that is not a listed, unbroken theme (`Not-A-Key`, `../full`, a missing folder, a broken manifest), and a
+  request in which another theme's code was already put in use; then it puts the theme in use behind the guard
+  (`Themes::use()`), so a theme that fails to boot is refused with its reason (recorded by `Themes::failure()`, shown
+  on its card). Only then is the key stored in the session. A started preview flashes a success toast and redirects to
+  the site's home; a refusal flashes a danger toast and redirects to the themes page. The request that loaded the
+  candidate's code only redirects.
+- **Stop**: `DELETE admin/themes/preview` (`admin.themes.preview.stop`, `ThemePreviewController::destroy`) forgets the
+  session value, flashes a toast and redirects to the themes page. Posted by the strip and by the themes page.
+- **Deciding**: `ThemePreview::key($request)` answers the key only when the request came with the session cookie
+  (`config('session.cookie')`), its session has started, the stored value is a key, and the user may manage themes;
+  it never starts a session, reads the session only with the cookie, and resolves the user only when the session holds
+  a key. `Themes::decide()` asks it first: a key naming a listed, unbroken theme other than the stored one is the
+  theme of the request; a key that is not a key, a missing or broken theme is ignored (the stored theme or the
+  built-in views are used) and dropped from the session on the next visit to the themes page
+  (`ThemePreview::forgetUnusable()`). The admin's record form (`Themes::current()`) offers the previewed theme's
+  templates while previewing (see "A template for one record").
+- **Every public page under a preview** (`ThemeViews::response()`, the one place every record, list and home page is
+  rendered, whether by a theme view or a built-in fallback) gets `PageMeta::setNoindex()` and `Cache-Control:
+  no-store`; a theme's error page under a preview gets `no-store` too (it is `noindex` already).
+- **The strip** `hata::partials.site.theme-preview-strip` (`data-test="theme-preview-strip"`): "You are previewing
+  the theme …" with "Stop preview" (a plain form, `DELETE`, with the CSRF token: public pages have no Livewire) and
+  "Activate" (a link to the themes page's confirmation). It renders nothing unless `Themes::previewing()` names a
+  theme. Styled inline, since a theme brings its own CSS. Hata's built-in layout includes it above everything; **a
+  theme's own layout includes it as the first thing in its `<body>`**:
+  `@include('hata::partials.site.theme-preview-strip')` (the starter of `make:theme` does).
+- **Everyone else pays nothing**: a guest (no session cookie) gets the stored theme, no strip, no `no-store`, and a
+  cookieless 404 still starts no session and sets no cookie; a signed-in user without `themes.manage` whose session
+  holds a key (forged or left over) gets the stored theme.

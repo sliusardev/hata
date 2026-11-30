@@ -144,18 +144,36 @@ final class ThemeViews
      * The page drawn with `$view`, the view a chain chose; a theme view that throws while rendering is logged once
      * and the page is drawn with `$fallback`, the built-in view, from the same variables and with the head as it was
      * before the theme view ran. Deliberate HTTP control flow from a theme view (`abort()`, an
-     * `HttpResponseException`) is not a failure: it is thrown on as it was.
+     * `HttpResponseException`) is not a failure: it is thrown on as it was. Under a theme preview (ThemePreview) the
+     * page, whichever view draws it, is `noindex` and `Cache-Control: no-store`.
      *
      * @param  array<string, mixed>  $data
      */
     public function response(string $view, string $fallback, array $data): Response
     {
+        // resolved here, not held: PageMeta is scoped to the request
+        $meta = app(PageMeta::class);
+        $previewing = $this->themes->previewing() !== null;
+
+        if ($previewing) {
+            // a theme preview is one user's view of the site: never indexed, never cached
+            $meta->setNoindex();
+        }
+
+        $response = $this->render($view, $fallback, $data, $meta);
+
+        return $previewing ? $response->header('Cache-Control', 'no-store') : $response;
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    private function render(string $view, string $fallback, array $data, PageMeta $meta): Response
+    {
         if ($view === $fallback || ! str_starts_with($view, 'theme::')) {
             return response()->view($view, $data);
         }
 
-        // resolved here, not held: PageMeta is scoped to the request
-        $meta = app(PageMeta::class);
         $snapshot = clone $meta;
 
         try {

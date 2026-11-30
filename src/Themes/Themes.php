@@ -63,6 +63,11 @@ final class Themes
 
     private ?ThemeManifest $current = null;
 
+    /**
+     * The key of the theme previewed in this request (ThemePreview), once decided; null when the stored theme is used.
+     */
+    private ?string $previewKey = null;
+
     private bool $resolved = false;
 
     private ?ActiveTheme $inUse = null;
@@ -102,8 +107,10 @@ final class Themes
     }
 
     /**
-     * The theme this request uses; null for the built-in views, also when the theme is missing, broken or failed to
-     * be put in use.
+     * The theme this request uses: the one the user previews (ThemePreview, a listed and unbroken theme), else the
+     * stored one; null for the built-in views, also when the theme is missing, broken or failed to be put in use. A
+     * previewed theme that fails to be put in use leaves the request on the built-in views, not the stored theme:
+     * part of its code may already be loaded.
      */
     public function current(): ?ThemeManifest
     {
@@ -138,14 +145,39 @@ final class Themes
     }
 
     /**
-     * Why the stored theme is not in use, for the admin; null when it is, or when none is stored.
+     * The previewed theme when this request is drawn by it (put in use); null otherwise, also for the stored theme.
+     */
+    public function previewing(): ?ThemeManifest
+    {
+        $theme = $this->inUse();
+
+        return $theme !== null && $this->previewKey !== null && $theme->key() === $this->previewKey ? $this->current : null;
+    }
+
+    /**
+     * Why the stored theme is not in use, for the admin; null when it is, or when none is stored. While another theme
+     * is previewed the stored one was never tried in this request, so its reason is decided on its own, without
+     * putting it in use: its folder gone, its manifest broken, or a failure recorded in the last day.
      */
     public function brokenReason(): ?string
     {
-        $this->inUse();
         $key = $this->activeKey();
 
-        return $key === null ? null : ($this->failed[$key] ?? null);
+        if ($key === null) {
+            return null;
+        }
+
+        $this->current();
+
+        if ($this->previewKey !== null) {
+            $theme = $this->repository->find($key);
+
+            return $theme === null ? "The theme \"{$key}\" is not in the themes folder." : ($theme->broken ?? $this->failure($key));
+        }
+
+        $this->inUse();
+
+        return $this->failed[$key] ?? null;
     }
 
     /**
@@ -218,6 +250,20 @@ final class Themes
     private function decide(): ?ThemeManifest
     {
         $key = $this->activeKey();
+
+        // resolved here, not held: it reads the request's session
+        $preview = app(ThemePreview::class)->key(request());
+
+        if ($preview !== null && $preview !== $key) {
+            $theme = $this->repository->find($preview);
+
+            // a previewed theme that is gone or broken is ignored (the themes page drops it from the session)
+            if ($theme !== null && ! $theme->isBroken()) {
+                $this->previewKey = $preview;
+
+                return $theme;
+            }
+        }
 
         if ($key === null) {
             return null;
