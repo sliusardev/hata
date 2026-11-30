@@ -142,6 +142,18 @@ final class Themes
     }
 
     /**
+     * A view of the theme in use threw while rendering and the page was answered with the built-in view: logged once
+     * a day per theme, view and reason. The theme stays in use for its other views.
+     */
+    public function renderFailed(string $view, Throwable $e): void
+    {
+        $key = $this->using?->key() ?? 'unknown';
+        $reason = trim((string) preg_replace('/\s+/', ' ', $e->getMessage())) ?: $e::class;
+
+        $this->warnOnce($key, $view.' '.$reason, "Theme \"{$key}\" could not render {$view}: {$reason}");
+    }
+
+    /**
      * Put a theme in use: its views and translations as the `theme` namespaces (replacing a previous theme's), its
      * `src/` autoloaded as `Themes\<StudlyKey>\`, its `functions.php` required, its class built and booted. False,
      * logged once, when the manifest is broken or anything throws; the namespaces are then put back as they were.
@@ -340,8 +352,12 @@ final class Themes
         }
 
         $this->failed[$key] = $reason;
+        $this->warnOnce($key, $reason, "Theme \"{$key}\" is not in use: {$reason}");
+    }
 
-        // read only on this failure path, never on a healthy request
+    private function warnOnce(string $key, string $reason, string $message): void
+    {
+        // read only on a failure path, never on a healthy request
         try {
             $first = Cache::add('hata.theme_broken.'.$key.'.'.md5($reason), true, self::LOG_SECONDS);
         } catch (Throwable) {
@@ -349,7 +365,7 @@ final class Themes
         }
 
         if ($first) {
-            Log::warning("Theme \"{$key}\" is not in use: {$reason}");
+            Log::warning($message);
         }
     }
 }

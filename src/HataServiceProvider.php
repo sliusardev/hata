@@ -63,6 +63,7 @@ use Hata\Support\Settings\SiteSettings;
 use Hata\Support\Translation\VendorTranslations;
 use Hata\Themes\ThemeRepository;
 use Hata\Themes\Themes;
+use Hata\Themes\ThemeViews;
 use Illuminate\Console\Events\CommandFinished;
 use Illuminate\Console\Events\CommandStarting;
 use Illuminate\Console\Scheduling\Schedule;
@@ -143,6 +144,7 @@ class HataServiceProvider extends ServiceProvider
         $this->app->singleton(FormExtensions::class);
         $this->app->singleton(ThemeRepository::class);
         $this->app->scoped(Themes::class);
+        $this->app->scoped(ThemeViews::class);
         $this->app->scoped(HataVite::class, fn ($app): HataVite => HataAssets::makeVite(
             $app->bound('hata.hot_file') ? $app->make('hata.hot_file') : Hata::path('hot'),
         ));

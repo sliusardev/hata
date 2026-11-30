@@ -6,6 +6,7 @@ use Hata\Support\Content\EntryPage;
 use Hata\Support\Content\HomePage;
 use Hata\Support\Localization\ContentLocales;
 use Hata\Support\Seo\PageMeta;
+use Hata\Themes\ThemeViews;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 
@@ -21,17 +22,17 @@ class HomeController extends Controller
     ) {}
 
     /**
-     * The scoped services (HomePage, PageMeta) arrive as arguments: a route keeps its controller for as long as the
-     * router lives, which may be longer than one request.
+     * The scoped services (HomePage, PageMeta, ThemeViews) arrive as arguments: a route keeps its controller for as
+     * long as the router lives, which may be longer than one request.
      */
-    public function __invoke(Request $request, HomePage $home, EntryPage $entryPage, PageMeta $meta): Response
+    public function __invoke(Request $request, HomePage $home, EntryPage $entryPage, PageMeta $meta, ThemeViews $views): Response
     {
         $url = $this->locales->route('home');
         $chosen = $home->id() !== null;
         $record = $home->recordFor($this->locales->current()->code);
 
         if ($record !== null && $record->isPublic()) {
-            return $entryPage->response($record, $request->user(), preview: false, languageOff: false, canonical: $url);
+            return $entryPage->response($record, $request->user(), preview: false, languageOff: false, canonical: $url, home: true);
         }
 
         $meta
@@ -47,6 +48,9 @@ class HomeController extends Controller
             $hint = $chosen ? 'unpublished' : 'choose';
         }
 
-        return response()->view($chosen ? 'hata::site.home-plain' : 'hata::site.home', ['hint' => $hint]);
+        $builtIn = $chosen ? 'hata::site.home-plain' : 'hata::site.home';
+
+        // `entry` is null for a theme's home: no page is chosen, or it is not public here
+        return $views->response($views->home(null, $builtIn), $builtIn, ['hint' => $hint, 'entry' => null]);
     }
 }

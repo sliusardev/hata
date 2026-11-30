@@ -10,6 +10,7 @@ use Hata\Support\Content\EntryPage;
 use Hata\Support\Content\HomePage;
 use Hata\Support\Localization\ContentLocales;
 use Hata\Support\Seo\PageMeta;
+use Hata\Themes\ThemeViews;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -105,7 +106,10 @@ class ContentController extends Controller
             ->setOgTitle($type->pluralLabel())
             ->setCanonical(EntryPage::withPage($url, $records->currentPage()));
 
-        return response()->view('hata::site.list', [
+        // resolved here, not held: ThemeViews is scoped to the request
+        $views = app(ThemeViews::class);
+
+        return $views->response($views->list($type), 'hata::site.list', [
             'type' => $type,
             'records' => $records,
         ]);

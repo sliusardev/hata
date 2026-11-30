@@ -1,0 +1,164 @@
+<?php
+
+namespace Hata\Themes;
+
+use Hata\Models\Entry;
+use Hata\Support\Content\ContentType;
+use Illuminate\Http\Response;
+use Illuminate\View\FileViewFinder;
+use InvalidArgumentException;
+use Throwable;
+
+/**
+ * Which view draws a public page: the first that exists of a chain that starts in the theme in use and always ends at
+ * Hata's built-in view (never at another theme). Scoped: each answer is remembered for the request. Without a theme
+ * every chain is its last step and no theme is decided or put in use beyond `Themes::inUse()`, which runs no query.
+ */
+final class ThemeViews
+{
+    /**
+     * The views coverage() reports on: the kind of page => the theme's view for it.
+     */
+    private const array COVERAGE = [
+        'entry' => 'entry',
+        'list' => 'list',
+        'term' => 'term',
+        'home' => 'home',
+    ];
+
+    /**
+     * @var array<string, string> chain => the view chosen
+     */
+    private array $chosen = [];
+
+    public function __construct(
+        private readonly Themes $themes,
+    ) {}
+
+    /**
+     * A record: `theme::types.<type>.entry` → `theme::entry` → `hata::site.entry`.
+     */
+    public function entry(Entry $entry): string
+    {
+        return $this->first(["types.{$entry->type}.entry", 'entry'], 'hata::site.entry');
+    }
+
+    /**
+     * A term: `theme::terms.<taxonomy>` → `theme::term` → `hata::site.term`.
+     */
+    public function term(Entry $term): string
+    {
+        return $this->first(["terms.{$term->type}", 'term'], 'hata::site.term');
+    }
+
+    /**
+     * A type's list: `theme::types.<type>.list` → `theme::list` → `hata::site.list`.
+     */
+    public function list(ContentType $type): string
+    {
+        return $this->first(["types.{$type->key()}.list", 'list'], 'hata::site.list');
+    }
+
+    /**
+     * The home page: `theme::home`, then, with the chosen record, the record's own chain; without one `$fallback`
+     * (`hata::site.home` or `hata::site.home-plain`, which the caller decides). `$fallback` is not used with a record.
+     */
+    public function home(?Entry $record, string $fallback): string
+    {
+        if ($record === null) {
+            return $this->first(['home'], $fallback);
+        }
+
+        $own = $record->type()->isTaxonomy() ? $this->term($record) : $this->entry($record);
+
+        return $this->first(['home'], $own);
+    }
+
+    /**
+     * Which kinds of page a theme has its own view for (the rest fall back to the built-in views): its `entry`,
+     * `list`, `term` and `home` views, and `error` for any `errors/<status>` view. Reads only that theme's folder;
+     * never puts it in use or loads its code.
+     *
+     * @return array<string, bool> entry, list, term, home, error => whether the theme has its own
+     */
+    public function coverage(ThemeManifest $theme): array
+    {
+        $finder = new FileViewFinder(app('files'), [$theme->path]);
+        $coverage = [];
+
+        foreach (self::COVERAGE as $kind => $view) {
+            $coverage[$kind] = $this->found($finder, $view);
+        }
+
+        $coverage['error'] = false;
+
+        foreach ($finder->getExtensions() as $extension) {
+            if (glob($theme->path.DIRECTORY_SEPARATOR.'errors'.DIRECTORY_SEPARATOR.'[1-5][0-9][0-9].'.$extension) ?: []) {
+                $coverage['error'] = true;
+                break;
+            }
+        }
+
+        return $coverage;
+    }
+
+    /**
+     * The page drawn with `$view`, the view a chain chose; a theme view that throws while rendering is logged once
+     * and the page is drawn with `$fallback`, the built-in view, from the same variables.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    public function response(string $view, string $fallback, array $data): Response
+    {
+        if ($view === $fallback || ! str_starts_with($view, 'theme::')) {
+            return response()->view($view, $data);
+        }
+
+        try {
+            // Response::setContent() renders the view at once, so a failure surfaces here
+            return response()->view($view, $data);
+        } catch (Throwable $e) {
+            $this->themes->renderFailed($view, $e);
+
+            return response()->view($fallback, $data);
+        }
+    }
+
+    /**
+     * The first of the theme's views that exists, else the built-in view.
+     *
+     * @param  list<string>  $candidates  view names inside the theme
+     */
+    private function first(array $candidates, string $builtIn): string
+    {
+        $chain = implode('|', $candidates).'|'.$builtIn;
+
+        if (isset($this->chosen[$chain])) {
+            return $this->chosen[$chain];
+        }
+
+        $view = $builtIn;
+
+        if ($this->themes->inUse() !== null) {
+            foreach ($candidates as $candidate) {
+                if (view()->exists('theme::'.$candidate)) {
+                    $view = 'theme::'.$candidate;
+                    break;
+                }
+            }
+        }
+
+        return $this->chosen[$chain] = $view;
+    }
+
+    private function found(FileViewFinder $finder, string $view): bool
+    {
+        try {
+            $finder->find($view);
+
+            return true;
+        } catch (InvalidArgumentException) {
+            return false;
+        }
+    }
+}

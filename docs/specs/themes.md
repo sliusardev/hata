@@ -130,3 +130,50 @@ registered once per view factory when a theme is first put in use):
 Global helpers (`src/Themes/helpers.php`, autoloaded through `composer.json` → `autoload.files`, each guarded by
 `function_exists`): `theme()` returns the `ActiveTheme` or null; `theme('phone', 'x')` the setting of the theme in
 use, or the default without a theme; `theme_asset('css/site.css')` the asset's address, or `''` without a theme.
+
+## Choosing the template
+
+`Hata\Themes\ThemeViews` (scoped) answers which view draws a public page: the first that exists of a chain that starts
+in the theme in use and always ends at Hata's built-in view, never at another theme. Existence is `view()->exists()`
+of the `theme::` name; each chain's answer is remembered for the request. Without a theme (none chosen, missing,
+broken, or failed to be put in use) every chain is its last step, so the site renders as before and a site's
+overrides in `resources/views/vendor/hata/site/…` keep working.
+
+| Page | Method | Chain (first that exists) |
+|---|---|---|
+| A record | `entry($entry)` | `theme::types.<type>.entry` → `theme::entry` → `hata::site.entry` |
+| A term | `term($term)` | `theme::terms.<taxonomy>` → `theme::term` → `hata::site.term` |
+| A type's list | `list($type)` | `theme::types.<type>.list` → `theme::list` → `hata::site.list` |
+| Home, a page is chosen and public | `home($record, …)` | `theme::home` → the record's own chain |
+| Home, no page chosen, or not public here | `home(null, $fallback)` | `theme::home` → `hata::site.home` / `hata::site.home-plain` (the caller passes which) |
+
+A per-record template (`theme::templates.<key>`) heads the record, term and home chains from Task 4.
+
+`EntryPage::response()` (records, terms, and the home page with `home: true`), `ContentController::listOf()` and
+`HomeController` render through `ThemeViews::response($view, $builtIn, $data)`. A theme view that throws while
+rendering (a broken include, a composer's exception, a translation file's error) never takes the page down: the page
+is answered with the built-in view of that page from the same variables, and `Themes::renderFailed()` writes
+`Theme "<key>" could not render <view>: <reason>` once a day per theme, view and reason (the same `Cache::add` guard as
+a failed theme). The theme stays in use for its other views.
+
+`coverage($manifest)` tells which kinds of page a theme has its own view for (`entry`, `list`, `term`, `home`, and
+`error` for any `errors/<status>` view), for the themes page; the rest fall back to the built-in views, which keep the
+built-in look (Hata's layout and stylesheet). It reads only that theme's folder with a finder of its own: it never
+puts the theme in use or loads its code.
+
+Cost: no query; at most a few `file_exists` per page for the chain, remembered for the request. A test asserts that a
+record page with a theme makes exactly as many queries as without one.
+
+### What a template receives (the contract)
+
+The same variables the built-in views receive:
+
+| View | Variables |
+|---|---|
+| A record or a term (also `theme::home` with the chosen page) | `entry` (the `Entry`), `type` (its `ContentType`), `body` (the rendered HTML, empty when the type has no body), `galleries` (field name => list of image `Media`), `terms` (taxonomy key => list of term `Entry`), `records` (a term's simple paginator of the records filed under it; null for a record), `preview` (bool), `languageOff` (bool), `editUrl` (string or null) |
+| A type's list | `type`, `records` (a simple paginator) |
+| The home page without a chosen public page | `hint` (`'choose'`, `'unpublished'` or null: the hint strip for `settings.edit`), `entry` (null) |
+
+Every `theme::` view also receives `$theme` (see above). The head is printed with `@hataHead`; a theme may include
+Hata's partials (`hata::partials.site.language-switcher`, `hata::partials.site.preview-strip`,
+`hata::partials.site.record-cards`).

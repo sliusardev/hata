@@ -7,14 +7,15 @@ use Hata\Models\Entry;
 use Hata\Models\Media;
 use Hata\Support\Content\Fields\Gallery;
 use Hata\Support\Seo\PageMeta;
+use Hata\Themes\ThemeViews;
 use Illuminate\Contracts\Pagination\Paginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Http\Response;
 
 /**
- * The public page of one record or term: fills the head's `PageMeta` and renders `site.entry` or `site.term` with
- * what they print. Used by `ContentController` and by the home page.
+ * The public page of one record or term: fills the head's `PageMeta` and renders the view `ThemeViews` chooses (the
+ * theme's, else `site.entry` or `site.term`) with what they print. Used by `ContentController` and by the home page.
  */
 class EntryPage
 {
@@ -31,9 +32,9 @@ class EntryPage
     /**
      * The page of a record, a preview (no index, never cached) when `$preview`. `$canonical` replaces the record's
      * own address (the home page's). The alternates are whatever `ContentLocales` holds: the caller sets them first
-     * when they differ from the default.
+     * when they differ from the default. `$home` draws it through the home page's chain (`theme::home` first).
      */
-    public function response(Entry $entry, ?AdminUser $viewer, bool $preview, bool $languageOff, ?string $canonical = null): Response
+    public function response(Entry $entry, ?AdminUser $viewer, bool $preview, bool $languageOff, ?string $canonical = null, bool $home = false): Response
     {
         $type = $entry->type();
         $taxonomy = $type->isTaxonomy();
@@ -49,8 +50,18 @@ class EntryPage
             ->setType($taxonomy || $type->hierarchical() ? 'website' : 'article')
             ->setNoindex($preview);
 
-        $response = response()->view($taxonomy ? 'hata::site.term' : 'hata::site.entry', [
+        // resolved here, not held, as PageMeta
+        $views = app(ThemeViews::class);
+        $builtIn = $taxonomy ? 'hata::site.term' : 'hata::site.entry';
+        $view = match (true) {
+            $home => $views->home($entry, $builtIn),
+            $taxonomy => $views->term($entry),
+            default => $views->entry($entry),
+        };
+
+        $response = $views->response($view, $builtIn, [
             'entry' => $entry,
+            'type' => $type,
             'records' => $records,
             'terms' => $this->termsOf($entry),
             // A part the type has switched off is not printed; its stored value is kept.
