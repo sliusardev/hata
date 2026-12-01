@@ -16,6 +16,11 @@ return [
         'wide' => ['label' => 'Wide'],
         'gallery' => ['label' => 'Gallery', 'types' => ['posts']],
     ],
+    'positions' => [
+        'header' => 'Header',
+        'sidebar' => 'Sidebar',
+        'footer' => 'Footer',
+    ],
     'settings' => [
         Text::make('phone'),
         Textarea::make('footer_text'),

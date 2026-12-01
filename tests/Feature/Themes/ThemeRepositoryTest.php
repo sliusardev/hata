@@ -30,6 +30,7 @@ it('reads every entry of a manifest', function () {
         ->and($theme->setting('show_prices'))->toBeInstanceOf(Toggle::class)
         ->and($theme->setting('missing'))->toBeNull()
         ->and($theme->settingTabs)->toBe([])
+        ->and($theme->positions)->toBe(['header' => 'Header', 'sidebar' => 'Sidebar', 'footer' => 'Footer'])
         ->and(array_map(fn ($field) => $field->name, $theme->settingsOf(null)))->toBe(['phone', 'footer_text', 'show_prices']);
 });
 

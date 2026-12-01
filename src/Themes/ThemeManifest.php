@@ -19,6 +19,8 @@ final readonly class ThemeManifest
      * @param  array<string, array{label: string, icon: string|null, fields: list<string>}>  $settingTabs  the tabs
      *                                                                                                     in order, each with its fields' names; empty when the manifest lists its fields without tabs
      * @param  string|null  $broken  why the theme cannot be used, null when it can
+     * @param  array<string, string>  $positions  the places where blocks may go, key => label as written (a literal or a
+     *                                            `theme::group.key`; `positionLabels()` gives them for display)
      */
     public function __construct(
         public string $key,
@@ -33,6 +35,7 @@ final readonly class ThemeManifest
         public array $settings = [],
         public ?string $broken = null,
         public array $settingTabs = [],
+        public array $positions = [],
     ) {}
 
     public static function broken(string $key, string $path, string $reason, ?string $name = null): self
@@ -77,6 +80,18 @@ final readonly class ThemeManifest
         $names = $this->settingTabs[$tab ?? '']['fields'] ?? [];
 
         return array_values(array_filter($this->settings, fn (Field $field): bool => in_array($field->name, $names, true)));
+    }
+
+    /**
+     * The positions with their labels in the interface language, read from the theme's own lang files as its name and
+     * its settings tabs are; pass the page's `ThemeTexts` to share what it has read. A position key may be numeric, as
+     * PHP stores `'2024'` as an int key.
+     *
+     * @return array<string, string> key => label
+     */
+    public function positionLabels(ThemeTexts $texts = new ThemeTexts): array
+    {
+        return array_map(fn (string $label): string => (string) $texts->text($this, $label), $this->positions);
     }
 
     public function setting(string $name): ?Field

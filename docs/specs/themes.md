@@ -56,6 +56,7 @@ classes, since it may be read more than once in one process (put them in `functi
 | `class` | string, a class extending `Hata\Themes\Theme` | null (only stored here; not checked, since the theme's autoloader is registered only for the theme in use) |
 | `templates` | `key => ['label' => string, 'types' => list<string>?]`; keys match `KEY_PATTERN`; no `types` = every type | none |
 | `settings` | a list of `Hata\Support\Content\Fields\Field` with unique names, or a map of tabs (below) | none |
+| `positions` | `key => label`: the places where blocks may go (below) | none (`[]`) |
 
 **Settings in tabs.** `settings` may instead be a map `tabKey => ['label' => string, 'icon' => ?string, 'fields' =>
 list<Field>]`, drawn as tabs on the settings page:
@@ -75,12 +76,32 @@ least one field. Field names are unique across all tabs, since every field share
 whose entries are all non-arrays is a list of fields, anything else is read as tabs. Any mistake makes the theme
 broken with a one-line reason naming the entry (`settings: the tab "look" needs a "label" string.`).
 
+**Positions.** `positions` names the places of the theme's layout where blocks may be drawn (see
+[Blocks](blocks.md)), in the order the admin lists them:
+
+```php
+'positions' => ['header' => 'theme::positions.header', 'sidebar' => 'Sidebar', 'footer' => 'Footer'],
+```
+
+A key follows the placement rule, `BlockPlacement::POSITION_PATTERN` (the theme key rule) and at most
+`BlockPlacement::POSITION_MAX` (64) characters, so a position a theme declares can always be stored as a placement; a
+numeric key such as `2024` is read as the string. A label is a non-empty string, a literal or a `theme::` key, stored as
+written. The number of positions is not capped (templates are not either). `positions` must be a map: a list
+(`['header', 'footer']`) is refused, and so is a map PHP cannot tell from one (keys `0`, `1`, … in order). Mistakes
+make the theme broken with a one-line reason: `"positions" must be a map of key => label.`, `positions: "Main
+Header" is not a key (lowercase letters, digits and hyphens).`, `positions: "<key>" is longer than 64 characters.`,
+`positions: "header" needs a label string.`. Positions are read with the manifest, so they cost no file read or query
+of their own.
+
 `Hata\Themes\ThemeManifest` (readonly) holds what was read: the entries above plus `key`, `path` and `broken`;
 `templatesFor($typeKey)` gives the templates offered for one content type (`key => label`), `setting($name)` one
 setting's field. `settings` is always the flat list of every field in declared order (across the tabs), so every
 reader (`theme()`, `ThemeSettings`, media usages) ignores tabs; `settingTabs` holds the tabs in order, `key =>
 ['label', 'icon', 'fields' => list of names]`, empty for a list; `settingsOf($tab)` gives one tab's fields (every
-field for a list, none for an unknown tab).
+field for a list, none for an unknown tab). `positions` holds the positions as written, `key => label`;
+`positionLabels(ThemeTexts $texts = new ThemeTexts)` gives them for display, each label read through `ThemeTexts` as
+the theme's name and its settings tabs are (a `theme::group.key` from the theme's own `lang/` in the interface
+language, else as written); pass the page's `ThemeTexts` to share the files it has read.
 
 ## Reading themes
 
@@ -101,7 +122,7 @@ Each manifest is loaded inside its own guard. A manifest that throws anything (`
 than an array, or has an entry of the wrong shape makes that theme broken and never affects another: `find()` and
 `all()` return it with `broken` set to a one-line reason (the exception's message, or the entry at fault, e.g.
 `settings: the name "phone" is used twice.`, `templates: "Bad Key" is not a key …`), its name (or key), and no
-templates or settings. A broken theme is listed with its reason and cannot be activated; nothing is thrown. What
+templates, settings or positions. A broken theme is listed with its reason and cannot be activated; nothing is thrown. What
 PHP cannot catch (a compile-time fatal in `theme.php`) is outside the guard.
 
 ## The theme in use

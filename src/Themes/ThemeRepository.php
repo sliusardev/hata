@@ -2,6 +2,7 @@
 
 namespace Hata\Themes;
 
+use Hata\Models\BlockPlacement;
 use Hata\Support\Content\Fields\Field;
 use InvalidArgumentException;
 use Throwable;
@@ -125,6 +126,7 @@ final class ThemeRepository
                 templates: $this->templates($manifest['templates'] ?? []),
                 settings: $settings,
                 settingTabs: $settingTabs,
+                positions: $this->positions($manifest['positions'] ?? []),
             );
         } catch (InvalidArgumentException $e) {
             return ThemeManifest::broken($key, $path, $e->getMessage(), is_string($name) && $name !== '' ? $name : null);
@@ -178,6 +180,42 @@ final class ThemeRepository
 
             /** @var list<string>|null $types */
             $read[$key] = ['label' => $label, 'types' => $types];
+        }
+
+        return $read;
+    }
+
+    /**
+     * The places where blocks may go: a map of position key => label, keys under the placement rule
+     * (`BlockPlacement::POSITION_PATTERN`, at most `POSITION_MAX` characters). No cap on their number, as for templates.
+     *
+     * @return array<string, string>
+     */
+    private function positions(mixed $positions): array
+    {
+        if (! is_array($positions) || ($positions !== [] && array_is_list($positions))) {
+            throw new InvalidArgumentException('"positions" must be a map of key => label.');
+        }
+
+        $read = [];
+
+        foreach ($positions as $key => $label) {
+            // PHP stores a numeric string key such as '2024' as an int
+            $key = (string) $key;
+
+            if (preg_match(BlockPlacement::POSITION_PATTERN, $key) !== 1) {
+                throw new InvalidArgumentException("positions: \"{$key}\" is not a key (lowercase letters, digits and hyphens).");
+            }
+
+            if (strlen($key) > BlockPlacement::POSITION_MAX) {
+                throw new InvalidArgumentException("positions: \"{$key}\" is longer than ".BlockPlacement::POSITION_MAX.' characters.');
+            }
+
+            if (! is_string($label) || trim($label) === '') {
+                throw new InvalidArgumentException("positions: \"{$key}\" needs a label string.");
+            }
+
+            $read[$key] = $label;
         }
 
         return $read;
