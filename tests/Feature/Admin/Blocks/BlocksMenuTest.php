@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\User;
+use Hata\Models\Entry;
 use Hata\Support\Admin\AdminMenu;
 use Hata\Support\Content\ContentTypes;
 use Hata\Support\Content\Types\Blocks\ContactsBlock;
@@ -33,37 +34,70 @@ function blockMenuRows(User $user): array
         ->all();
 }
 
-it('shows Blocks after the content types with the block types as its submenu', function () {
+/**
+ * Whether the sidebar link to a path is marked as the current page.
+ */
+function blocksLinkIsCurrent(string $html, string $path): bool
+{
+    $document = new DOMDocument;
+    @$document->loadHTML('<?xml encoding="utf-8"?>'.$html);
+    $link = (new DOMXPath($document))->query('//*[@data-flux-sidebar-item][@href="'.$path.'"]')->item(0);
+
+    return $link instanceof DOMElement && $link->hasAttribute('data-current');
+}
+
+it('shows one Blocks item after the content types, with no submenu, leading to the list of blocks', function () {
     $admin = User::factory()->withRole('super-admin')->create();
 
     expect(blockMenuRows($admin))->toBe([
         'content.pages' => [],
-        'blocks' => ['blocks.positions', 'content.text', 'content.contacts', 'content.slider', 'content.menu'],
+        'blocks' => [],
         'media' => [],
     ]);
 
-    $html = $this->actingAs($admin)->get(route('admin.content.index', 'contacts'))->assertOk()->getContent();
+    $html = $this->actingAs($admin)->get(route('admin.blocks'))->assertOk()->getContent();
 
-    expect($html)->toMatch('/data-menu-parent="blocks"\s+data-menu-current/')
-        ->toContain('href="'.route('admin.blocks.positions', absolute: false).'"');
+    expect($html)->toContain('href="'.route('admin.blocks', absolute: false).'"')
+        ->and(blocksLinkIsCurrent($html, route('admin.blocks', absolute: false)))->toBeTrue();
 });
 
-it('shows each block type to those who may list it, and Blocks only to those who may list one', function () {
+it('marks Blocks as the current item on both tabs and on the forms of block types only', function () {
+    $admin = User::factory()->withRole('super-admin')->create();
+    $block = Entry::factory()->published()->create(['type' => 'text', 'title' => 'Note', 'slug' => 'note', 'path' => 'note']);
+    $page = Entry::factory()->published()->create();
+    $blocks = route('admin.blocks', absolute: false);
+
+    $this->actingAs($admin);
+
+    foreach ([route('admin.blocks.positions'), route('admin.content.create', 'contacts'), route('admin.content.edit', ['type' => 'text', 'entry' => $block->id])] as $url) {
+        expect(blocksLinkIsCurrent($this->get($url)->assertOk()->getContent(), $blocks))->toBeTrue();
+    }
+
+    foreach ([route('admin.content.index', 'pages'), route('admin.content.edit', ['type' => 'pages', 'entry' => $page->id])] as $url) {
+        expect(blocksLinkIsCurrent($this->get($url)->assertOk()->getContent(), $blocks))->toBeFalse();
+    }
+});
+
+it('shows Blocks only to those who may list an active block type', function () {
     $user = User::factory()->withPermissions(['admin.access', 'contacts.view'])->create();
 
-    expect(blockMenuRows($user))->toBe(['blocks' => ['blocks.positions', 'content.contacts']]);
+    expect(blockMenuRows($user))->toBe(['blocks' => []]);
 
     $none = User::factory()->withPermissions(['admin.access', 'pages.view'])->create();
 
     expect(blockMenuRows($none))->toBe(['content.pages' => []]);
+
+    app(SiteSettings::class)->put(['content_disabled_types' => ['contacts']]);
+
+    expect(blockMenuRows($user))->toBe([]);
 });
 
-it('leaves a switched-off block type out, and Blocks out when every block type is off', function () {
+it('leaves Blocks out when every block type is off', function () {
     $admin = User::factory()->withRole('super-admin')->create();
 
     app(SiteSettings::class)->put(['content_disabled_types' => ['text', 'slider']]);
 
-    expect(blockMenuRows($admin)['blocks'])->toBe(['blocks.positions', 'content.contacts', 'content.menu']);
+    expect(blockMenuRows($admin))->toHaveKey('blocks');
 
     app(SiteSettings::class)->put(['content_disabled_types' => ['text', 'contacts', 'slider', 'menu']]);
 

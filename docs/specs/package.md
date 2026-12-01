@@ -160,11 +160,19 @@ After `composer update`:
   row or bulk action or form card a site or module registered for `content.@records` (an "Open on site" action built
   on `Entry::url()`, an SEO card) stays off the block lists and forms, and one registered for `content.*` reaches them
   too: give such an entry a `visibleIn`, or move it to `content.@records`, when it makes no sense for a block. Hata's
-  own Position column is registered on `content.@blocks`.
+  own Type and Position columns are registered on `content.@blocks`. Every block type's records are listed together
+  on one page (below), which resolves `content.*` and `content.@blocks` only: **an entry registered for one block type
+  (`content.<key>`) shows on that type's form, never on the list**. On that list a `ListContext` has `type` null and
+  `types` the listed block types (`ListContext::supports($part)` asks them), so a column written for one type should
+  allow a null `type`.
 - **The admin menu** has a new entry in the Content group, **Blocks** (after the content types, before the media
-  library), with **Positions** (`/admin/blocks/positions`, what is placed where, with reordering) and the block types
-  as its submenu. It shows to a user who may list a block type. A block's form has a **Placement** card and a block
-  type's list a **Position** column.
+  library), one item with no submenu, leading to the Blocks page with two tabs: **All blocks** (`/admin/blocks`: every
+  block of every type the user may list, with filters by type, `?type=<key>`, position, language and search, the
+  content list's tabs, row and bulk actions and trash, and Create offering the types) and **Positions**
+  (`/admin/blocks/positions`, what is placed where, with reordering). It shows to a user who may list an active block
+  type. A block type has no list page of its own: `/admin/content/<key>` of a block type redirects to
+  `/admin/blocks?type=<key>`, and a link to a type's list is `ContentType::adminListUrl()`. A block's form has a
+  **Placement** card.
 - **Themes.** An existing theme shows no blocks until its manifest declares `positions` (`key => label`) and its
   layout prints them with `@hataBlocks('<key>')`; nothing changes on its pages before that, and without a theme the
   built-in pages print no blocks. A theme made with `make:theme` now declares `header` and `footer` and prints them;
@@ -668,9 +676,12 @@ and `$position`, and runs no query:
 @endif
 ```
 
-A block of a type with no view in either place prints nothing and is logged once a day. Editors then write a notice in
-Admin → Blocks → Notices, choose its position and where it shows in the Placement card, and order it on the Positions
-page.
+A block of a type with no view in either place prints nothing and is logged once a day. Editors then find the type on
+Admin → Blocks (All blocks: its records among the other blocks, narrowed with the Type filter, `/admin/blocks?type=notices`,
+and "New block" → Notices to write one; the type gets no menu item or list page of its own), choose its position and
+where it shows in the Placement card, and order it on the Positions tab. Columns, filters and actions for the Blocks
+list are registered on `content.@blocks` (a `visibleIn` or a check on the row's `type` keeps one to the notices); what is
+registered on `content.notices` reaches the notices' form only.
 
 ## Adding a settings section
 

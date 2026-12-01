@@ -214,6 +214,15 @@ abstract class ContentType
         return 20;
     }
 
+    /**
+     * The address of the type's list in the admin (`admin.content.index`); a block type's is the Blocks page narrowed
+     * to it. Every link to a type's list goes through here.
+     */
+    public function adminListUrl(): string
+    {
+        return route('admin.content.index', ['type' => $this->key()]);
+    }
+
     public function permission(string $action): string
     {
         return "{$this->key()}.{$action}";

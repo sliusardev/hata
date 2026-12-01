@@ -20,17 +20,17 @@ use Livewire\Attributes\Computed;
 use Livewire\Component;
 
 /**
- * The Positions page (`/admin/blocks/positions`): what is placed where. One card per position of the theme in use (its
- * manifest only, decision 85), the blocks in each in the public order with up and down buttons, then the blocks whose
- * stored position the theme lacks. Open to a user who may list a block type; only blocks of the types the user may list
- * are shown; a group whose records are all in the trash and a type no longer registered are inert (not listed, not
- * renumbered). Two queries whatever the number of blocks: the placements with their groups' types, then the records
+ * The Positions tab of the Blocks page (`/admin/blocks/positions`): what is placed where. One card per position of the
+ * theme in use (its manifest only, decision 85), the blocks in each in the public order with up and down buttons, then
+ * the blocks whose stored position the theme lacks. Open to a user who may list an active block type, as the All blocks
+ * tab; only blocks of the types the user may list are shown (those of a switched-off type greyed); a group whose
+ * records are all in the trash and a type no longer registered are inert (not listed, not renumbered). Two queries whatever the number of blocks: the placements with their groups' types, then the records
  * of the placed groups of registered block types. A class rather than logic in the SFC: PHPStan doesn't analyse SFC
  * files (decision 32).
  *
  * @phpstan-type Row array{group: int, type: string, typeLabel: string, typeActive: bool, title: string, editUrl: string|null, records: Collection<int, Entry>, published: bool, where: string, fallback: bool}
  *
- * @property-read array{positions: list<array{key: string, label: string, rows: list<Row>, reorderable: bool}>, missing: list<array{key: string, rows: list<Row>}>, lists: list<array{label: string, url: string}>} $overview
+ * @property-read array{positions: list<array{key: string, label: string, rows: list<Row>, reorderable: bool}>, missing: list<array{key: string, rows: list<Row>}>} $overview
  */
 abstract class BlockPositionsPage extends Component
 {
@@ -83,10 +83,10 @@ abstract class BlockPositionsPage extends Component
     }
 
     /**
-     * The page's data: the theme's positions in the manifest's order with their rows, the stored positions the theme
-     * lacks with theirs, and the lists of the active block types the user may open (where unplaced blocks are).
+     * The page's data: the theme's positions in the manifest's order with their rows, and the stored positions the
+     * theme lacks with theirs.
      *
-     * @return array{positions: list<array{key: string, label: string, rows: list<Row>, reorderable: bool}>, missing: list<array{key: string, rows: list<Row>}>, lists: list<array{label: string, url: string}>}
+     * @return array{positions: list<array{key: string, label: string, rows: list<Row>, reorderable: bool}>, missing: list<array{key: string, rows: list<Row>}>}
      */
     #[Computed]
     public function overview(): array
@@ -151,15 +151,7 @@ abstract class BlockPositionsPage extends Component
             }
         }
 
-        $lists = [];
-
-        foreach ($viewable as $key => $type) {
-            if ($types->isActive($key)) {
-                $lists[] = ['label' => $type->pluralLabel(), 'url' => route('admin.content.index', ['type' => $key])];
-            }
-        }
-
-        return ['positions' => $positions, 'missing' => $missing, 'lists' => $lists];
+        return ['positions' => $positions, 'missing' => $missing];
     }
 
     /**
@@ -237,9 +229,14 @@ abstract class BlockPositionsPage extends Component
         );
     }
 
+    /**
+     * The All blocks tab's rule: an active block type the user may list (a switched-off type alone opens nothing).
+     */
     private function authorizePage(): void
     {
-        abort_if($this->viewableTypes() === [], 403);
+        $types = app(ContentTypes::class);
+
+        abort_unless(array_any($this->viewableTypes(), fn (BlockType $type): bool => $types->isActive($type->key())), 403);
     }
 
     private function actor(): AdminUser

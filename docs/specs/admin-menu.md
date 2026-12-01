@@ -1,7 +1,7 @@
 # Admin menu
 
 The admin sidebar is built from a registry, `Hata\Support\Admin\AdminMenu` (a singleton, on the shared base of `docs/specs/admin-extensions.md`; reached as `Admin::menu()`). Hata's own sections
-(dashboard, content types with their taxonomies, blocks with the block types, media, users, roles, site settings, themes,
+(dashboard, content types with their taxonomies, blocks, media, users, roles, site settings, themes,
 maintenance, the account link)
 register through it in `HataServiceProvider::registerAdminMenu()` and `ContentServiceProvider`; a module registers
 its own in a provider's `boot()`. The sidebar (`layouts/app/sidebar.blade.php`) renders `AdminMenu::for($user)`.
@@ -26,7 +26,7 @@ its own in a provider's `boot()`. The sidebar (`layouts/app/sidebar.blade.php`) 
 - `for(AdminUser $user)`: the groups in order, each with the items the user may see; empty groups are dropped.
 
 `AdminMenuItem(key, label, icon, route, permission, group, order = 100, activePattern = null, parent = null,
-routeParameters = [])`:
+routeParameters = [], current = null)`:
 
 - `key`: lowercase letters, digits, hyphens and underscores, in segments joined by dots (`content.blog_posts`): wider than other
   registries, because content type keys have that alphabet.
@@ -41,6 +41,10 @@ routeParameters = [])`:
   them (one `admin.content.index` route serves every content type).
 - `parent`: the key of an item in the same group it is nested under; it is listed right after its parent whatever its
   own order (taxonomies under their type).
+- `current`: a `Closure(): bool` that alone decides whether the item is the current page (`activePattern` and
+  `routeParameters` are then not read), for pages a route name cannot tell apart: Blocks is current on the forms of
+  block types, which share `admin.content.create|edit` with every type. It runs on every admin page, so it must not
+  query.
 
 ## Submenus
 
@@ -55,16 +59,15 @@ with no toggle. One partial (`hata::partials.admin.menu-items`) draws the rows o
 
 ## The Blocks item
 
-The block types ([blocks](blocks.md)) are never items of the Content group of their own: `ContentServiceProvider`
-adds one parent item `blocks` ("Blocks", icon `rectangle-group`, order `ContentServiceProvider::BLOCKS_ORDER`, 800:
-after the content types, before the media library) with **Positions** (`blocks.positions`, icon `squares-2x2`, order
-801, to `admin.blocks.positions`) as its first child and each active block type after it (`content.<key>`, order 802
-on, to the type's list, shown to those who may list it). The parent and Positions are shown to a user with
-`admin.access` who may list at least one active block type, and are left out while every block type is off. The parent
-links to the Positions page ([blocks](blocks.md), "The Positions page"), so it is reachable with the submenu folded too.
-The parent is never the current item itself (its `activePattern` is `admin.blocks`, a name no route has); it is drawn
-open (`data-menu-current`) while the Positions page or a block type's list or form is open, and Positions is the current
-item on its page.
+The block types ([blocks](blocks.md)) are never items of the menu of their own: `ContentServiceProvider` adds one item
+`blocks` ("Blocks", icon `rectangle-group`, order `ContentServiceProvider::BLOCKS_ORDER`, 800: after the content types,
+before the media library) with **no submenu**, to the Blocks page (`admin.blocks`, its tabs All blocks and Positions,
+[blocks](blocks.md), "The Blocks page"). It is shown to a user with `admin.access` who may list at least one active
+block type (asked once per type and user for each build of the menu) and left out while every block type is off. Its
+`current` closure makes it the current item on `admin.blocks`, `admin.blocks.positions` and the create and edit forms
+of block types (by the route's `type`, from the registry: no query), never on another type's pages. Until 2026-12-01 it
+was a parent with Positions and an item per block type as its children; the taxonomies' submenus under their types are
+unchanged.
 
 ## The site settings item
 
@@ -95,5 +98,5 @@ fail. Elsewhere the item is skipped and a warning is logged. Other
 errors (a missing route parameter, for one) are never swallowed.
 
 Tests: `tests/Feature/Admin/AdminMenuTest.php` (an explicit list of today's sidebar, visibility per kind of user,
-current state, and the rules above); `tests/Feature/Admin/Blocks/BlocksMenuTest.php` (the Blocks item and its
-children, per permission and switch, and where its link leads).
+current state, and the rules above); `tests/Feature/Admin/Blocks/BlocksMenuTest.php` (the one Blocks item, per permission
+and switch, where its link leads and where it is current).

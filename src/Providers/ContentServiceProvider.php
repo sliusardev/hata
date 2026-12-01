@@ -6,6 +6,7 @@ use Hata\Contracts\AdminUser;
 use Hata\Models\Entry;
 use Hata\Support\Admin\AdminMenu;
 use Hata\Support\Admin\AdminMenuItem;
+use Hata\Support\Content\BlockType;
 use Hata\Support\Content\ContentType;
 use Hata\Support\Content\ContentTypes;
 use Hata\Support\Content\Types\PagesType;
@@ -100,9 +101,9 @@ class ContentServiceProvider extends ServiceProvider
     }
 
     /**
-     * The "Blocks" entry, after the content types (a parent leading to the Positions page, shown to those who may list
-     * at least one active block type), with "Positions" as its first child and each active block type after it, shown
-     * to those who may list it. None while every block type is off.
+     * The "Blocks" entry, after the content types: one item with no submenu, leading to the list of every block
+     * (`admin.blocks`, its tabs All blocks and Positions), shown to those who may list at least one active block type,
+     * and the current item on both tabs and on the forms of block types. None while every block type is off.
      *
      * @return list<AdminMenuItem>
      */
@@ -114,59 +115,34 @@ class ContentServiceProvider extends ServiceProvider
             return [];
         }
 
-        // The answers are remembered per user for this build of the menu only (the closures are made anew each time
-        // the menu is built, so nothing outlives the request): "Blocks", "Positions" and each type ask the same.
-        $listed = [];
-        $mayList = function (AdminUser $user, ContentType $type) use (&$listed): bool {
-            return $listed[$user->id][$type->key()]
-                ??= Gate::forUser($user)->allows('viewAny', [Entry::class, $type->key()]);
-        };
-
+        // Remembered per user for this build of the menu only (the closure is made anew each time the menu is built,
+        // so nothing outlives the request).
         $listsOne = [];
-        $mayListOne = function (AdminUser $user) use (&$listsOne, $blockTypes, $mayList): bool {
+        $mayListOne = function (AdminUser $user) use (&$listsOne, $blockTypes): bool {
             return $listsOne[$user->id] ??= Gate::forUser($user)->allows('admin.access')
-                && array_any($blockTypes, fn (ContentType $type): bool => $mayList($user, $type));
+                && array_any($blockTypes, fn (ContentType $type): bool => Gate::forUser($user)->allows('viewAny', [Entry::class, $type->key()]));
         };
 
-        $items = [
+        return [
             new AdminMenuItem(
                 key: 'blocks',
                 label: 'hata::navigation.blocks',
                 icon: 'rectangle-group',
-                route: 'admin.blocks.positions',
+                route: 'admin.blocks',
                 permission: $mayListOne,
                 group: 'content',
                 order: self::BLOCKS_ORDER,
-                // never the current item itself (a name no route has): its first child, Positions, is
-                activePattern: 'admin.blocks',
-            ),
-            new AdminMenuItem(
-                key: 'blocks.positions',
-                label: 'hata::blocks.positions.menu',
-                icon: 'squares-2x2',
-                route: 'admin.blocks.positions',
-                permission: $mayListOne,
-                group: 'content',
-                order: self::BLOCKS_ORDER + 1,
-                parent: 'blocks',
+                current: function () use ($registry): bool {
+                    $request = request();
+
+                    if ($request->routeIs('admin.blocks', 'admin.blocks.positions')) {
+                        return true;
+                    }
+
+                    return $request->routeIs('admin.content.create', 'admin.content.edit')
+                        && $registry->find((string) $request->route('type')) instanceof BlockType;
+                },
             ),
         ];
-
-        foreach ($blockTypes as $index => $type) {
-            $items[] = new AdminMenuItem(
-                key: 'content.'.$type->key(),
-                label: $type->pluralLabel(),
-                icon: $type->icon(),
-                route: 'admin.content.index',
-                permission: fn (AdminUser $user): bool => Gate::forUser($user)->allows('admin.access') && $mayList($user, $type),
-                group: 'content',
-                order: self::BLOCKS_ORDER + 2 + $index,
-                activePattern: 'admin.content.*',
-                parent: 'blocks',
-                routeParameters: ['type' => $type->key()],
-            );
-        }
-
-        return $items;
     }
 }

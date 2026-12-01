@@ -59,7 +59,7 @@ class ContentWidget extends Widget
             $rows[] = [
                 'label' => $type->pluralLabel(),
                 'icon' => $type->icon(),
-                'url' => route('admin.content.index', $key),
+                'url' => $type->adminListUrl(),
                 'published' => $published,
                 'drafts' => $drafts,
                 'total' => $published + $drafts,

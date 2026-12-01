@@ -91,13 +91,14 @@ it('leaves block types out of the content dashboard widget', function () {
         ->assertDontSee('Banners');
 });
 
-it('never makes a block type an item of the content group of its own: it is a child of Blocks', function () {
+it('never makes a block type an item of the menu: its records are on the Blocks page', function () {
     $user = User::factory()->withRole('super-admin')->create();
 
     $items = collect(app(AdminMenu::class)->for($user)['content']['items'])->keyBy('key');
 
-    expect($items->keys()->all())->toContain('content.pages', 'blocks', 'content.banners')
-        ->and($items['content.banners']->parent)->toBe('blocks');
+    expect($items->keys()->all())->toContain('content.pages', 'blocks')
+        ->not->toContain('content.banners')
+        ->and(app(ContentTypes::class)->get('banners')->adminListUrl())->toBe(route('admin.blocks', ['type' => 'banners']));
 });
 
 it('reserves no slug for a block: its slug is an internal name, never an address', function () {

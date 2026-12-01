@@ -583,7 +583,7 @@ Routes in `routes/admin.php` (prefix `admin`, `auth`, `verified`, `can:admin.acc
 
 | Route | Name | Page |
 |---|---|---|
-| `admin/content/{type}` | `admin.content.index` | `hata::admin.content.index`, the list; authorizes `viewAny` (`view`, `edit` or `create`) |
+| `admin/content/{type}` | `admin.content.index` | `hata::admin.content.index`, the list; authorizes `viewAny` (`view`, `edit` or `create`). For a block type it redirects (302) to the Blocks page narrowed to the type, `admin.blocks?type=<key>`, which checks the permissions ([blocks](blocks.md), "The Blocks page"); a link to a type's list is built with `ContentType::adminListUrl()`, which makes that choice |
 | `admin/content/{type}/create` | `admin.content.create` | `hata::admin.content.create`, the form for a new record; authorizes `create`, and `view` of the `from` record. Takes `locale` and `from` |
 | `admin/content/{type}/{entry}/edit` | `admin.content.edit` | `hata::admin.content.edit`, the form of a saved record: a record of another type is 404, authorizes `view`; trashed records resolve (`withTrashed()`) and open read-only |
 
@@ -591,7 +591,10 @@ Routes in `routes/admin.php` (prefix `admin`, `auth`, `verified`, `can:admin.acc
 then Media; the group shows when any of them or `media.view` holds.
 
 **List** (`hata::admin.content.index`, a plain full-page component, no islands; its logic is the class
-`Hata\Livewire\Admin\EntryListPage`, which the page extends, so PHPStan analyses it, decision 32):
+`Hata\Livewire\Admin\EntryListPage`, which the page extends, so PHPStan analyses it, decision 32; what it shares with
+the Blocks list, the tabs, search, language, sort, row and bulk actions and trash, is the trait
+`Hata\Livewire\Admin\Concerns\ListsEntries`, and the markup of the tabs, table and dialogs is in the partials
+`hata::partials.admin.content.list-tabs`, `list-table` and `list-dialogs`):
 
 - Header: the type's plural label and description; "Create page" (`create`) links to `admin.content.create` (no
   `locale`: the new form takes the list's remembered language, else the default).

@@ -11,6 +11,14 @@ namespace Hata\Support\Content;
  */
 abstract class BlockType extends ContentType
 {
+    /**
+     * A block type has no list of its own: its records are on the Blocks page, narrowed to the type.
+     */
+    final public function adminListUrl(): string
+    {
+        return route('admin.blocks', ['type' => $this->key()]);
+    }
+
     final public function routable(): bool
     {
         return false;

@@ -30,7 +30,9 @@ Route::middleware(['auth', 'verified', 'can:admin.access'])
         Route::livewire('content/{type}', 'hata::admin.content.index')->where('type', $contentTypes)->name('content.index');
         Route::livewire('content/{type}/create', 'hata::admin.content.create')->where('type', $contentTypes)->name('content.create');
         Route::livewire('content/{type}/{entry}/edit', 'hata::admin.content.edit')->where('type', $contentTypes)->whereNumber('entry')->withTrashed()->name('content.edit');
-        // what is placed where; the page itself checks that the user may list a block type
+        // the Blocks page's two tabs (every block, and what is placed where); each page checks that the user may list
+        // an active block type
+        Route::livewire('blocks', 'hata::admin.blocks.index')->name('blocks');
         Route::livewire('blocks/positions', 'hata::admin.blocks.positions')->name('blocks.positions');
 
         Route::livewire('media', 'hata::admin.media.index')->name('media.index');

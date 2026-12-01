@@ -62,9 +62,7 @@ Details, `AdminMenuItem` and the group API: `docs/specs/admin-menu.md`. Hata's o
 | Group | `account` | 300 | |
 | Item | `dashboard` | 100 (default) | group `platform` |
 | Item | `content.<type>` | 100, 101, … by registry order | group `content`, lazy; taxonomies are nested under their type; never a block type |
-| Item | `blocks` | 800 (`ContentServiceProvider::BLOCKS_ORDER`) | group `content`, lazy; shown to those who may list a block type; route `admin.blocks.positions` |
-| Item | `blocks.positions` | 801 | group `content`, lazy, the first child of `blocks`; route `admin.blocks.positions` |
-| Item | `content.<block type>` | 802, 803, … by registry order | group `content`, lazy, children of `blocks` |
+| Item | `blocks` | 800 (`ContentServiceProvider::BLOCKS_ORDER`) | group `content`, lazy, no children; shown to those who may list an active block type; route `admin.blocks` (the Blocks page); current on its two tabs and on block forms (`current` closure) |
 | Item | `media` | 900 | group `content` |
 | Item | `users` / `roles` / `settings` / `themes` / `maintenance` | 10 / 20 / 30 / 35 / 40 | group `administration` |
 | Item | `profile` | 10 | group `account` |
@@ -175,7 +173,7 @@ A **targeted** registry (`Hata\Support\Admin\Registry\TargetedRegistry`) holds e
 | `content.*` | every content list and entry form |
 | `content.@records` | the lists and forms of ordinary types (records with addresses: pages, posts, a site's own types) |
 | `content.@taxonomies` | the lists and forms of taxonomies |
-| `content.@blocks` | the lists and forms of block types (since v0.7.0; [blocks](blocks.md)). A block has no address, so an entry built on `Entry::url()` belongs on `content.@records`, which blocks never read |
+| `content.@blocks` | the Blocks list (All blocks: every block type in one list) and the forms of block types (since v0.7.0; [blocks](blocks.md)). The list resolves `content.*` and `content.@blocks` only, so **an entry aimed at one block type (`content.<key>`) reaches that type's form, never the list**. A block has no address, so an entry built on `Entry::url()` belongs on `content.@records`, which blocks never read |
 | `content.<type key>` | one type (`content.posts`), key `[a-z0-9_-]+` |
 
 Any other target is a registration mistake (`LogicException` in `local` and `testing`, one logged warning per process elsewhere, and the call is skipped). `Registry` and `TargetedRegistry` report mistakes through one trait (`ReportsMistakes`).
@@ -195,7 +193,7 @@ Any other target is a registration mistake (`LogicException` in `local` and `tes
 
 ## Lists (release 2)
 
-The users list and every content list (`hata::admin.users.index`, `hata::admin.content.index`) take the four list registries through the trait `Hata\Livewire\Admin\Concerns\HasListExtensions`. A page names its target in `listContext()` (a `ListContext`: `target`, `type` or null for users, the open `tab`; `isTrash()`, `isTaxonomy()`) and supplies `recordQuery()` and `forgetList()`. The first column of each list (the name or title with its link, the tree indent, the language chips and badges) and the "⋮" column are fixed and cannot be registered or removed.
+The users list, every content list and the Blocks list (`hata::admin.users.index`, `hata::admin.content.index`, `hata::admin.blocks.index`) take the four list registries through the trait `Hata\Livewire\Admin\Concerns\HasListExtensions` (the two lists of records through `ListsEntries`, which uses it). A page names its target in `listContext()` (a `ListContext`: `target`; `type`, the one content type, null for users and for the Blocks list, which holds several; `types`, the content types the list holds in its current view: `[type]` on a content list, the listed block types on the Blocks list (the one narrowed to with `?type=`, else every active block type the user may list), none for users; the open `tab`; `isTrash()`, `isTaxonomy()`, and `supports($part)`, whether one of `types` has a form part, which Hata's status and author columns read) and supplies `recordQuery()` and `forgetList()`. A column or filter written for one type (`$context->type->…`) should allow `type` to be null on `content.@blocks`. The first column of each list (the name or title with its link, the tree indent, the language chips and badges) and the "⋮" column are fixed and cannot be registered or removed.
 
 **Building entries.** The four list entries take their required arguments first and then the same tail in the same order: `visibleIn`, `permission`, `order`, then each entry's own options. Give the tail as **named arguments** (`permission: 'posts.edit', order: 45`), as every example here does. A `permission` closure receives the user and, as its last argument, the list's `ListContext` (a row action's closure the record in between): `fn (AdminUser $user, ListContext $context): bool`; a closure that takes fewer arguments ignores the rest.
 
@@ -227,6 +225,7 @@ Hata's own columns are registered the same way (`HataServiceProvider::registerLi
 | `content.*` | `author` | 40 | the type has authors |
 | `content.*` | `date` | 50 | not in the trash; sortable |
 | `content.*` | `removal` | 60 | the trash tab |
+| `content.@blocks` | `type` | 3 | while the list has no single type (always on the Blocks list), hidden below `md`: the block's type label, from the registry |
 | `content.@blocks` | `position` | 5 | always (block types only): the block's position (a subquery on `block_placements`, no query of its own) |
 
 ### Filters

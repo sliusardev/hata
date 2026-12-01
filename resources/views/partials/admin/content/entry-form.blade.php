@@ -75,7 +75,7 @@
         {{-- Header --}}
         <div class="flex flex-wrap items-end justify-between gap-4">
             <div class="min-w-0">
-                <a href="{{ route('admin.content.index', ['type' => $type]) }}" wire:navigate class="inline-flex items-center gap-1 text-sm text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-white" data-test="back-to-list">
+                <a href="{{ $contentType->adminListUrl() }}" wire:navigate class="inline-flex items-center gap-1 text-sm text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-white" data-test="back-to-list">
                     <flux:icon.arrow-left variant="micro" class="rtl:-scale-x-100" />
                     {{ $contentType->pluralLabel() }}
                 </a>

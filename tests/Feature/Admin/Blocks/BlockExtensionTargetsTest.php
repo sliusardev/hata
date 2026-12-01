@@ -37,9 +37,14 @@ function extendTarget(string $target, string $key): void
     Admin::formCards($target)->add(new FormCard(key: $key, extension: SubtitleExtension::class));
 }
 
+/**
+ * The list a type's records are on: the content list, or the Blocks page for a block type.
+ */
 function listHtml(string $type): string
 {
-    return Livewire::test('hata::admin.content.index', ['type' => $type])->html();
+    return $type === 'pages'
+        ? Livewire::test('hata::admin.content.index', ['type' => $type])->html()
+        : Livewire::withQueryParams(['type' => $type])->test('hata::admin.blocks.index')->html();
 }
 
 function formHtml(Entry $entry): string
@@ -75,4 +80,11 @@ it('still reaches block types from content.*', function () {
 
     expect(listHtml('text'))->toContain('Column everywhere')
         ->and(formHtml($this->block))->toContain('data-test="form-card-everywhere"');
+});
+
+it('keeps what is registered for one block type on its forms, off the Blocks list', function () {
+    extendTarget('content.text', 'texty');
+
+    expect(listHtml('text'))->not->toContain('Column texty')->not->toContain('Action texty')
+        ->and(formHtml($this->block))->toContain('data-test="form-card-texty"');
 });

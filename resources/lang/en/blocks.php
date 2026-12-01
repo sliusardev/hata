@@ -51,8 +51,27 @@ return [
         'target_missing' => 'This page no longer exists or has no public address. Remove it from the list.',
         'type_invalid' => 'This content type has no public pages.',
     ],
+    'tabs' => [
+        'all' => 'All blocks',
+        'positions' => 'Positions',
+    ],
+    'list' => [
+        'description' => 'Texts, contacts, menus and other pieces the theme draws in its positions.',
+        'columns' => [
+            'type' => 'Type',
+        ],
+        'type_all' => 'All types',
+        'position_all' => 'All positions',
+        'position_none' => 'Not placed',
+        'position_other' => 'Not in this theme',
+        'create' => 'New block',
+        'create_other' => 'Other block types',
+        'empty' => [
+            'title' => 'No blocks yet',
+            'description' => 'A block is a piece of content the theme draws in one of its positions: a footer note, contacts, a menu.',
+        ],
+    ],
     'positions' => [
-        'menu' => 'Positions',
         'title' => 'Block positions',
         'description' => 'What is placed in each place of the theme, in the order visitors see it.',
         'key' => 'Key: :key',
@@ -83,7 +102,8 @@ return [
             'heading' => 'Not in this theme',
             'description' => 'Blocks whose saved position the theme in use does not have. They are not shown now, and are shown again by a theme that has the position.',
         ],
-        'unplaced_hint' => 'Blocks that are not placed anywhere are not listed here; find them in the lists of their types:',
+        'unplaced_hint' => 'Blocks that are not placed anywhere are not listed here.',
+        'unplaced_link' => 'Show the blocks that are not placed',
         'not_in_theme' => 'The theme in use has no such position.',
         'not_in_position' => 'This block is not in that position any more. Reload the page.',
         'reorder_denied' => 'Changing the order of this position needs the right to edit every block in it.',

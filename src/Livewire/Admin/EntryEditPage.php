@@ -308,7 +308,7 @@ abstract class EntryEditPage extends EntryFormPage
             ? trans_choice('hata::content.list.trash.done_with_children', $count)
             : __('hata::content.list.trash.done'));
 
-        $this->redirectRoute('admin.content.index', ['type' => $this->type]);
+        $this->redirect($this->contentType->adminListUrl());
     }
 
     public function restore(RestoreEntry $restoreEntry): void

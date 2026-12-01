@@ -391,8 +391,10 @@ class HataServiceProvider extends ServiceProvider
             ))
             ->add(new TableColumn('removal', 'hata::content.list.columns.removal', $views.'removal', visibleIn: fn (ListContext $context): bool => $context->isTrash(), order: 60, hideBelow: 'lg'));
 
-        // A block's position, read with the rows (a subquery, no query of its own); the block types' lists only.
+        // The Blocks list: a block's type (its label from the registry, no query) while the list holds several types,
+        // and its position, read with the rows (a subquery, no query of its own).
         $this->app->make(TableColumns::class)->on('content.@blocks')
+            ->add(new TableColumn('type', 'hata::blocks.list.columns.type', $views.'type', visibleIn: fn (ListContext $context): bool => $context->type === null, order: 3, hideBelow: 'md'))
             ->add(new TableColumn(
                 'position',
                 'hata::blocks.placement.position',

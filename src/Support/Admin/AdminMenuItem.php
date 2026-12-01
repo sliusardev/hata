@@ -17,6 +17,9 @@ use WeakMap;
  * `$parent` is the key of the item it is nested under: it follows its parent in the list, whatever its own order.
  * `$routeParameters` are passed to `route()`, and the item counts as the current one only while the current route
  * carries the same values for them (one `admin.content.index` route serves every content type).
+ * `$current`, when given, decides alone whether the item is the current one (`activePattern` and `routeParameters` are
+ * then not read): for an item whose pages a route name cannot tell apart, such as Blocks on the forms of block types.
+ * It runs on every admin page, so it must not query.
  */
 final readonly class AdminMenuItem implements Entry
 {
@@ -25,6 +28,7 @@ final readonly class AdminMenuItem implements Entry
     /**
      * @param  string|Closure(AdminUser): bool|null  $permission
      * @param  array<string, string>  $routeParameters
+     * @param  (Closure(): bool)|null  $current
      */
     public function __construct(
         public string $key,
@@ -37,6 +41,7 @@ final readonly class AdminMenuItem implements Entry
         public ?string $activePattern = null,
         public ?string $parent = null,
         public array $routeParameters = [],
+        public ?Closure $current = null,
     ) {}
 
     public function isVisibleTo(AdminUser $user): bool
@@ -57,6 +62,10 @@ final readonly class AdminMenuItem implements Entry
 
     public function isCurrent(): bool
     {
+        if ($this->current !== null) {
+            return ($this->current)();
+        }
+
         $request = request();
 
         if (! $request->routeIs(...explode('|', $this->activePattern ?? $this->route))) {

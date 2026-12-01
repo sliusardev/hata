@@ -7,7 +7,6 @@ use Hata\Enums\SystemRole;
 use Hata\Exceptions\ProtectedActionException;
 use Hata\Models\BlockPlacement;
 use Hata\Models\Entry;
-use Hata\Support\Admin\AdminMenu;
 use Hata\Support\Content\ContentTypes;
 use Hata\Support\Content\Types\Blocks\ContactsBlock;
 use Hata\Support\Content\Types\Blocks\MenuBlock;
@@ -173,7 +172,7 @@ it('lists blocks whose position the theme lacks under "Not in this theme", and l
         ->and($html)->not->toContain('data-position-block="'.$loose->entry_group_id.'"')
         ->not->toContain('data-test="move-up-'.$hero->entry_group_id.'"')
         ->toContain('data-test="positions-unplaced-hint"')
-        ->toContain('href="'.route('admin.content.index', 'text').'"');
+        ->toContain('href="'.route('admin.blocks', ['position' => '_none']).'"');
 });
 
 it('explains that the built-in look has no positions, and still lists what is stored', function () {
@@ -314,33 +313,31 @@ it('lets a leftover placement of a type no longer registered stand aside', funct
         ->and(BlockPlacement::query()->where('entry_group_id', $leftover->entry_group_id)->value('order'))->toBe(15);
 });
 
-it('opens to a user who may view a block type, and is forbidden to everyone else', function () {
+it('opens to a user who may view an active block type, and is forbidden to everyone else', function () {
     $this->actingAs(User::factory()->withPermissions(['admin.access', 'pages.view'])->create())
         ->get(route('admin.blocks.positions'))
         ->assertForbidden();
 
-    $this->actingAs(User::factory()->withPermissions(['admin.access', 'menu.view'])->create())
+    $viewer = User::factory()->withPermissions(['admin.access', 'menu.view'])->create();
+
+    $this->actingAs($viewer)
         ->get(route('admin.blocks.positions'))
         ->assertOk()
         ->assertSee(__('hata::blocks.positions.title'));
+
+    // the only type the user may view is switched off: as on the All blocks tab, nothing to open
+    app(SiteSettings::class)->put(['content_disabled_types' => ['menu']]);
+
+    $this->get(route('admin.blocks.positions'))->assertForbidden();
 });
 
-it('leads the Blocks menu entry to the Positions page, its first child', function () {
-    $menu = app(AdminMenu::class);
-    $rows = collect($menu->tree($menu->for($this->admin)['content']['items']))->keyBy(fn (array $row) => $row['item']->key);
-
-    expect($rows['blocks']['item']->route)->toBe('admin.blocks.positions')
-        ->and(array_map(fn ($child) => $child->key, $rows['blocks']['children']))
-        ->toBe(['blocks.positions', 'content.text', 'content.contacts', 'content.slider', 'content.menu']);
-
+it('is the Positions tab of the Blocks page, beside All blocks', function () {
     $html = positionsHtml($this->admin);
 
-    expect($html)->toMatch('/data-menu-parent="blocks"\s+data-menu-current/');
-
-    $viewer = User::factory()->withPermissions(['admin.access', 'contacts.view'])->create();
-    $rows = collect($menu->tree($menu->for($viewer)['content']['items']))->keyBy(fn (array $row) => $row['item']->key);
-
-    expect(array_map(fn ($child) => $child->key, $rows['blocks']['children']))->toBe(['blocks.positions', 'content.contacts']);
+    expect($html)->toContain('data-test="blocks-tabs"')
+        ->toContain('href="'.route('admin.blocks').'"')
+        ->toMatch('/<flux:heading|<h1[^>]*>\s*'.preg_quote(__('hata::navigation.blocks'), '/').'\s*</')
+        ->toMatch('/data-test="blocks-tab-positions"[^>]*data-current|data-current[^>]*data-test="blocks-tab-positions"/');
 });
 
 it('loads with the same number of queries for 2 blocks as for 10', function () {

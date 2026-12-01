@@ -5,6 +5,7 @@ namespace Hata\Livewire\Admin;
 use Hata\Livewire\Admin\Concerns\ListsEntries;
 use Hata\Models\Entry;
 use Hata\Support\Admin\Lists\ListContext;
+use Hata\Support\Content\BlockType;
 use Hata\Support\Content\ContentType;
 use Hata\Support\Content\ContentTypes;
 use Hata\Support\Content\EntryListQuery;
@@ -54,6 +55,14 @@ abstract class EntryListPage extends Component
     public function mount(string $type): void
     {
         $this->type = $type;
+
+        // A block type has no list of its own: the Blocks page lists it (and checks the permissions).
+        if ($this->contentType instanceof BlockType) {
+            $this->redirect($this->contentType->adminListUrl());
+
+            return;
+        }
+
         $this->authorizeList();
         $this->mountList();
         $this->termFilter = $this->validTerms($this->termFilter);
