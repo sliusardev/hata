@@ -14,6 +14,7 @@ use Hata\Support\Content\Types\Blocks\SliderBlock;
 use Hata\Support\Content\Types\Blocks\TextBlock;
 use Hata\Support\Content\Types\CategoriesType;
 use Hata\Support\Content\Types\PostsType;
+use Hata\Support\Localization\ContentLocales;
 use Hata\Support\Settings\SiteSettings;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -254,13 +255,15 @@ describe('where a block shows', function () {
             ->get('/draft-page')->assertOk()->assertSee('THEME text: On the draft');
     });
 
-    it('shows only the blocks for every page where no page context is set', function () {
+    it('shows the blocks for every page, and those for every page except some, where no page context is set', function () {
         drawnBlock('text', 'Everywhere');
         drawnBlock('text', 'Only about', placement: ['visibility' => 'only', 'targets' => [['group' => $this->about->entry_group_id, 'children' => false]]]);
+        drawnBlock('text', 'Except about', placement: ['visibility' => 'except', 'targets' => [['group' => $this->about->entry_group_id, 'children' => false], 'home']]);
+        drawnBlock('text', 'For posts', placement: ['visibility' => 'types', 'targets' => ['posts']]);
 
         app()->forgetScopedInstances();
 
-        expect(array_map(fn (Entry $block): string => $block->title, app(Blocks::class)->in('footer')))->toBe(['Everywhere']);
+        expect(array_map(fn (Entry $block): string => $block->title, app(Blocks::class)->in('footer')))->toBe(['Everywhere', 'Except about']);
     });
 });
 
@@ -466,6 +469,83 @@ describe('the variables contract', function () {
             ->and($fields['slides'][1]['image'])->toBeNull()
             ->and($fields['slides'][1]['link'])->toBe(['url' => '/two', 'label' => '/two', 'current' => false])
             ->and((string) blocks('sidebar'))->toBe('');
+    });
+});
+
+describe('per request', function () {
+    it('builds the fields of a block only when it is asked for, with the files and links of all loaded at once', function () {
+        $about = drawnPage('About us');
+        $image = Media::factory()->image()->create();
+        $footer = drawnBlock('menu', 'Footer menu', ['fields' => ['items' => [['id' => 'a', 'label' => null, 'link' => ['kind' => 'entry', 'group' => $about->entry_group_id], 'children' => []]]]]);
+        $aside = drawnBlock('slider', 'Aside', ['fields' => ['slides' => [['image' => $image->id, 'title' => 'T', 'text' => null, 'link' => ['kind' => 'entry', 'group' => $about->entry_group_id]]]]], ['position' => 'sidebar']);
+
+        // the list page prints header and footer, never the sidebar
+        $this->get('/posts')->assertOk()->assertSee('THEME blocks: list')->assertSee('About us');
+
+        $prepared = (fn (): array => $this->prepared)->call(app(Blocks::class));
+        $batched = (fn (): array => $this->batched)->call(app(Blocks::class));
+
+        expect(array_keys($prepared))->toBe([$footer->id])
+            ->and(array_keys($batched))->toEqualCanonicalizing([$footer->id, $aside->id]);
+    });
+
+    it('forgets the links built for another language', function () {
+        $about = drawnPage('About us');
+        Entry::factory()->published()->translationOf($about, 'uk')->create(['title' => 'Про нас', 'slug' => 'pro-nas', 'path' => 'pro-nas']);
+        $menu = drawnBlock('menu', 'Menu', ['fields' => ['items' => [['id' => 'a', 'label' => null, 'link' => ['kind' => 'entry', 'group' => $about->entry_group_id], 'children' => []]]]]);
+        $ukMenu = Entry::factory()->published()->translationOf($menu, 'uk')->create(['title' => 'Меню', 'fields' => $menu->fields]);
+
+        app()->forgetScopedInstances();
+        $blocks = app(Blocks::class);
+
+        app(ContentLocales::class)->setCurrent('en');
+        expect($blocks->in('footer')[0]->id)->toBe($menu->id)
+            ->and($blocks->fields($menu)['items'][0]['label'])->toBe('About us');
+
+        app(ContentLocales::class)->setCurrent('uk');
+        expect($blocks->in('footer')[0]->id)->toBe($ukMenu->id)
+            ->and($blocks->fields($ukMenu)['items'][0]['label'])->toBe('Про нас')
+            ->and($blocks->placement($menu))->toBeNull();
+    });
+
+    it('forgets the `current` flags built for another page', function () {
+        $about = drawnPage('About us');
+        $menu = drawnBlock('menu', 'Menu', ['fields' => ['items' => [['id' => 'a', 'label' => null, 'link' => ['kind' => 'entry', 'group' => $about->entry_group_id], 'children' => []]]]]);
+
+        app()->forgetScopedInstances();
+        $blocks = app(Blocks::class);
+
+        app(BlockContext::class)->forRecord($about);
+        expect($blocks->fields($menu)['items'][0]['current'])->toBeTrue();
+
+        app(BlockContext::class)->forError();
+        expect($blocks->fields($menu)['items'][0]['current'])->toBeFalse();
+    });
+
+    it('prints nothing, not even a line break, for a menu whose items lead nowhere and a slider of empty slides', function () {
+        drawnPage('About us');
+        drawnBlock('menu', 'Menu', ['fields' => ['items' => [['id' => 'a', 'label' => 'Gone', 'link' => ['kind' => 'entry', 'group' => 999999], 'children' => []]]]]);
+        drawnBlock('slider', 'Slider', ['fields' => ['slides' => [
+            ['image' => null, 'title' => null, 'text' => null, 'link' => null],
+            ['image' => 999999, 'title' => '', 'text' => null, 'link' => null],
+        ]]]);
+
+        $this->get('/about-us')->assertOk();
+
+        expect((string) blocks('footer'))->toBe('');
+    });
+
+    it('skips an empty slide and keeps the others', function () {
+        drawnPage('About us');
+        drawnBlock('slider', 'Slider', ['fields' => ['slides' => [
+            ['image' => null, 'title' => 'Kept', 'text' => null, 'link' => null],
+            ['image' => null, 'title' => null, 'text' => null, 'link' => null],
+        ]]]);
+
+        $html = positionHtml($this->get('/about-us')->assertOk()->getContent(), 'footer');
+
+        expect(substr_count($html, '<li class="hata-block-slide">'))->toBe(1)
+            ->and($html)->toContain('Kept');
     });
 });
 

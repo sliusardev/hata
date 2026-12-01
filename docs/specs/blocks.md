@@ -119,10 +119,11 @@ exists, public or not, else null), `ContentController` (`forList()` at a type's 
 |---|---|
 | `all` | every public page drawn by the theme, error pages and pages that set no context included |
 | `only` | the targets: `home` on the home page whichever view draws it (the chosen page, the plain home, a theme's home); a `{group, children}` target on the record of that group (also when it is the chosen home page), and with `children` on the records under it (same type and language, by path) |
-| `except` | every page with a context except the targets above |
+| `except` | every page except the targets above, a page that sets no context included (it is none of the targets); never an error page |
 | `types` | a type's records (the home page when the chosen page is of that type), its list at the base, and the term pages of its taxonomies (a taxonomy named itself covers its terms) |
 
-On an error page (404, 500, …) and on a page that sets no context, only `all` blocks show. A preview matches as the
+On an error page (404, 500, …) only `all` blocks show. On a page that sets no context (a module's page drawn in the
+theme's layout, say) `all` and `except` blocks show, and `only` and `types` blocks do not. A preview matches as the
 record it previews.
 
 ### Saving: `SaveBlockPlacement`
@@ -159,7 +160,9 @@ a value left out takes its default). Its rules:
 
 **Printing a position.** A theme's layout prints a position with `@hataBlocks('footer')` (a Blade directive compiled to
 `app(Hata\Blocks\Blocks::class)->render('footer')`, so cached views work) or `{{ blocks('footer') }}` (an
-`HtmlString`); Hata draws there the blocks placed in it that show on the page, with no wrapper of its own.
+`HtmlString`); Hata draws there the blocks placed in it that show on the page, with no wrapper of its own; each block's HTML is
+trimmed, so a block that prints nothing (a menu whose items all lead nowhere, a slider without slides) adds nothing, not
+even a line break, and a theme's `:empty` rule on the position's wrapper matches.
 `blocks_in('footer')` hands a theme the records to draw itself. `Hata\Blocks\Blocks` (scoped: resolve it per call,
 never hold it) does the work.
 
@@ -242,7 +245,7 @@ script (decision 59) and no styles of their own: a theme styles their stable cla
 |---|---|
 | Text | `div.hata-block-text` > `div.hata-block-body` (the body) |
 | Contacts | `ul.hata-block-phones` (one `li` per phone line, an `<a href="tel:…">` whose address keeps the digits and a leading `+`), `p.hata-block-email` (`mailto:`), `address.hata-block-address` and `p.hata-block-hours` (line breaks kept), `p.hata-block-map` (an `<a rel="noopener">` "Show on the map", printed only for an allowed `http(s)://` address) |
-| Slider | `div.hata-block-slider` > `ul.hata-block-slides` > `li.hata-block-slide` with `img.hata-block-slide-image`, `p.hata-block-slide-title`, `p.hata-block-slide-text`, `a.hata-block-slide-link`; a plain list, no script; nothing without slides |
+| Slider | `div.hata-block-slider` > `ul.hata-block-slides` > `li.hata-block-slide` with `img.hata-block-slide-image`, `p.hata-block-slide-title`, `p.hata-block-slide-text`, `a.hata-block-slide-link`; a plain list, no script; a slide with no image, title, text or link (an empty row, or one whose file is gone and that has nothing else) is skipped; nothing without slides |
 | Menu | `nav.hata-block-menu` (`aria-label` = the block's title) > `ul.hata-menu` > `li.hata-menu-item` (`is-current` and `aria-current="page"` on the page's item) > `ul.hata-menu-children` …; nothing without items |
 
 ### The guard
@@ -265,6 +268,14 @@ layout's sections and stacks), so `Hata\Blocks\BlockView` puts that state back b
   together; `BodyRenderer::render()` takes the loaded files), only when some block uses a file.
 - **At most one more** for the ancestors of the record shown (their groups, by its path), only when a rule in play
   includes the pages under a target that is not the record itself and the record has a parent.
+- **PHP work only for what is printed.** The first block drawn loads the ids of every block shown in the theme's
+  positions on the page (so the links and files queries above stay one each), but a block's `fields` and `body` (its
+  menu resolved item by item, its body's images) are built only when the block is drawn or asked for (`fields()`,
+  `body()`): a block in a position this page does not print costs its share of the ids and nothing more.
+- **Remembered per language and page.** The candidates are remembered for the request's language, and what was built
+  from them (placements, fields, links) for that language and page context: a change of either (a language switch
+  inside one request, or a 500 page drawn after a failed render) builds them again, so `current` and the links follow
+  the page drawn.
 - Never a query per block, per slide or per menu item: the tests assert a record page with text, contacts and two
   menus of ten items in two positions costs exactly two queries more than the same page without a theme, a theme that
   prints no position (and no theme) none, a theme with empty positions one, files one more and a `children` rule one

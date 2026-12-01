@@ -61,9 +61,24 @@ final class Blocks
     private ?MenuResolver $links = null;
 
     /**
-     * @var array<int, array{fields: array<string, mixed>, body: HtmlString}> entry id => what its view gets
+     * @var array<int, array{fields: array<string, mixed>, body: HtmlString}> entry id => what its view gets, built
+     *                                                                        when the block is first asked for
      */
     private array $prepared = [];
+
+    /**
+     * The blocks whose files and link targets are loaded (entry id => true): every block shown in a declared position
+     * on the page, collected on the first ask, so the files and the links cost one query each whatever is printed.
+     *
+     * @var array<int, true>
+     */
+    private array $batched = [];
+
+    /**
+     * The page context `$prepared` and `$links` were built for (`BlockContext::version()`): `current` flags and the
+     * chosen home page's group depend on it.
+     */
+    private ?int $preparedFor = null;
 
     /**
      * @var array<string, bool> view => whether it exists
@@ -157,6 +172,10 @@ final class Blocks
         return $theme === null ? [] : array_map(strval(...), array_keys($theme->manifest()->positions));
     }
 
+    /**
+     * One block drawn, trimmed: a view that prints nothing (a menu whose items all lead nowhere, a slider without
+     * slides) leaves an empty string, so a theme's `:empty` rule matches its wrapper.
+     */
     private function draw(Entry $block, string $position): string
     {
         $themeView = 'theme::blocks.'.$block->type;
@@ -167,7 +186,7 @@ final class Blocks
 
             if ($this->exists($themeView)) {
                 try {
-                    return $this->view->render($themeView, $data);
+                    return trim($this->view->render($themeView, $data));
                 } catch (Throwable $e) {
                     $this->themes->renderFailed($themeView, $e);
                 }
@@ -179,7 +198,7 @@ final class Blocks
                 return '';
             }
 
-            return $this->view->render($hataView, $data);
+            return trim($this->view->render($hataView, $data));
         } catch (Throwable $e) {
             $reason = trim((string) preg_replace('/\s+/', ' ', $e->getMessage())) ?: $e::class;
             $this->failed($hataView, $reason, "Block \"{$block->id}\" of type \"{$block->type}\" could not be drawn: {$reason}");
@@ -198,8 +217,9 @@ final class Blocks
     }
 
     /**
-     * Whether a placement's rule matches the page. With no page set, and on an error page, only the blocks for every
-     * page show.
+     * Whether a placement's rule matches the page. On an error page only the blocks for every page show; on a page
+     * that set no context (a module's own page drawn in the theme's layout) the blocks for every page and those for
+     * every page except some targets show, since such a page is none of the targets.
      */
     private function shows(BlockPlacement $placement): bool
     {
@@ -209,8 +229,12 @@ final class Blocks
             return true;
         }
 
-        if ($kind === BlockContext::NONE || $kind === BlockContext::ERROR) {
+        if ($kind === BlockContext::ERROR) {
             return false;
+        }
+
+        if ($kind === BlockContext::NONE) {
+            return $placement->visibility === 'except';
         }
 
         $targets = $placement->targets ?? [];
@@ -292,8 +316,11 @@ final class Blocks
             return $this->positions;
         }
 
+        // another language: the blocks, their placements, what was built from them and the links are all its own
         $this->locale = $locale;
         $this->positions = [];
+        $this->placements = [];
+        $this->forgetPrepared();
         $declared = $this->declared();
         $types = array_map(fn (ContentType $type): string => $type->key(), $this->types->blocks());
 
@@ -367,23 +394,49 @@ final class Blocks
     }
 
     /**
-     * What a block's view gets. The first call prepares every block shown in the theme's positions on this page (the
-     * block asked for included, whatever it is): the files of all of them in one query and the records their links
-     * lead to in one query, each only when needed.
+     * What a block's view gets, built on its first ask. The first ask loads for every block shown in the theme's
+     * positions on this page (the block asked for included, whatever it is) the files in one query and the records
+     * their links lead to in one query, each only when needed; the fields and body of a block are then built only for
+     * a block that is asked for, so a block in a position this page does not print costs no PHP work beyond its ids.
      *
      * @return array{fields: array<string, mixed>, body: HtmlString}
      */
     private function prepare(Entry $block): array
     {
+        // the candidates of the request's language first: a new language forgets what was built for the old one
+        $this->candidates();
+
+        if ($this->preparedFor !== $this->context->version()) {
+            $this->forgetPrepared();
+            $this->preparedFor = $this->context->version();
+        }
+
         if (isset($this->prepared[$block->id])) {
             return $this->prepared[$block->id];
         }
 
+        $links = $this->links ??= new MenuResolver($this->locales->current()->code, $this->context, $this->types, $this->locales);
+
+        if (! isset($this->batched[$block->id])) {
+            $this->batch($block, $links);
+        }
+
+        $fields = new BlockFields($this->media, $links, $this->renderer);
+
+        return $this->prepared[$block->id] = ['fields' => $fields->of($block), 'body' => $fields->body($block)];
+    }
+
+    /**
+     * Loads the files and link targets of the block and of every block shown on the page not loaded yet: at most one
+     * query for the files and one for the links.
+     */
+    private function batch(Entry $block, MenuResolver $links): void
+    {
         $blocks = [$block->id => $block];
 
         foreach ($this->declared() as $position) {
             foreach ($this->in($position) as $shown) {
-                if (! isset($this->prepared[$shown->id])) {
+                if (! isset($this->batched[$shown->id])) {
                     $blocks[$shown->id] = $shown;
                 }
             }
@@ -392,7 +445,8 @@ final class Blocks
         $mediaIds = [];
         $groups = [];
 
-        foreach ($blocks as $each) {
+        foreach ($blocks as $id => $each) {
+            $this->batched[$id] = true;
             $mediaIds = [...$mediaIds, ...BlockFields::mediaIds($each)];
             $groups = [...$groups, ...BlockFields::linkGroups($each)];
         }
@@ -403,16 +457,19 @@ final class Blocks
             $this->media = $this->media->union(Media::query()->whereKey($mediaIds)->get()->keyBy('id'));
         }
 
-        $this->links ??= new MenuResolver($this->locales->current()->code, $this->context, $this->types, $this->locales);
-        $this->links->load($groups);
+        $links->load($groups);
+    }
 
-        $fields = new BlockFields($this->media, $this->links, $this->renderer);
-
-        foreach ($blocks as $id => $each) {
-            $this->prepared[$id] = ['fields' => $fields->of($each), 'body' => $fields->body($each)];
-        }
-
-        return $this->prepared[$block->id];
+    /**
+     * Forgets what was built for another language or page context: the views' data and the links (whose language,
+     * `current` flags and home page group were those of the old one). Files are kept: they are the same in every
+     * language and are only ever added to.
+     */
+    private function forgetPrepared(): void
+    {
+        $this->prepared = [];
+        $this->batched = [];
+        $this->links = null;
     }
 
     /**

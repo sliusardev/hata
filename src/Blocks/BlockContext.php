@@ -38,6 +38,11 @@ final class BlockContext
     private ?array $ancestorGroups = null;
 
     /**
+     * Bumped by every change of the page set, so what was built for another page (`Blocks`) can tell.
+     */
+    private int $version = 0;
+
+    /**
      * A record's page (a preview included: it matches as the record it previews).
      */
     public function forRecord(Entry $entry): void
@@ -103,6 +108,14 @@ final class BlockContext
         return $this->type;
     }
 
+    /**
+     * A number that changes whenever the page is set again (an error page drawn after a failed render, say).
+     */
+    public function version(): int
+    {
+        return $this->version;
+    }
+
     public function isHome(): bool
     {
         return $this->kind === self::HOME;
@@ -150,5 +163,6 @@ final class BlockContext
         $this->record = $record;
         $this->type = $type;
         $this->ancestorGroups = null;
+        $this->version++;
     }
 }
