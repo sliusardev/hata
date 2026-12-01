@@ -735,6 +735,38 @@ The starter (plain Blade and CSS, no build step, no Livewire, Flux or admin Java
 - **Cost**: the starter adds no query of its own beyond what its fields ask for (a shared field reads the record's
   group, as `fieldValue()` does anywhere; a rich text field with images runs the renderer's one query).
 
+## Writing a theme
+
+How a theme's code is laid out. The demo's `waiz` theme is the worked example; a new theme follows the same rules.
+
+**Views hold markup only.** A Blade view prints variables, loops and branches on them, includes partials and prints positions (`@hataBlocks('key')`). It does not validate, parse, query, build arrays or call `app()`:
+
+- no `@php` blocks, no `@use`, no class lists kept in PHP variables;
+- a value that needs working out (a date in words, breadcrumbs, a checked e-mail, a `tel:` link, which menu item is active) arrives ready from a class in `src/`;
+- text with line breaks is printed with `{{ }}` inside an element styled `white-space: pre-line`, never `{!! nl2br(e(...)) !!}`;
+- a view over a screen long is split into partials named by what they are (`partials/quote-panel`, `partials/contact-list`).
+
+**Data comes from `src/`, in two ways.**
+
+- One object shared with every view in `Theme::boot()` (`View::share('site', app(Site::class))`, bound `scoped`) for what any page may ask: the site's addresses, its navigation, its contacts. Each answer is read only when a view asks and kept for the request, so a page that does not print it pays nothing.
+- A composer class per view that needs more (`src/Views/Article.php` for `partials/article`), registered in `Theme::boot()` from one map `view => class`. A composer reads the view's own variables (`$view->getData()`) and adds the ready ones.
+- Checked values are small `final readonly` classes built once (`Contacts::fromFields()`, `Accent::fromSetting()`); the views read their properties.
+- Share and register composers last in `boot()`, after anything that may throw: the guard cannot take them back.
+
+**Blocks are the content, the theme is the look.** Menus, contacts, sliders and footer columns are blocks an editor fills in; theme settings hold only what is about the look (a colour, a footer line).
+
+- A position is printed where its blocks belong: `@hataBlocks('menu')` inside the header's `<nav>`, `@hataBlocks('footer')` inside the footer's grid. The theme adds no check around it: a wrapper that must vanish with no blocks is hidden in CSS (`.main-nav:not(:has(.main-menu))`).
+- `blocks/<type>.blade.php` draws a block type; one type gets different looks by `$position` (`blocks/menu` includes `blocks/menu/main` in the header and `blocks/menu/column` elsewhere).
+- Content the theme prints in several places (the contacts in the header, the footer, the call bar and the contacts page) is read once from its position with `Blocks::in()` and `Blocks::fields()` by the shared object, not printed with `@hataBlocks`.
+
+**CSS is named components.** With Tailwind, utilities are composed in the stylesheet (`@apply`), one file per area (`components/header.css`, `components/cards.css`), under names of the form `block__part--variant`; a view's `class` attribute holds one to three such names. Shared pieces applied by other components are declared with `@utility`. Colours that follow a setting are CSS variables printed by the layout.
+
+**JavaScript is small ES modules**, one per behaviour (`menu.js`, `hero-slider.js`), each exporting one function the entry file calls; every feature works without them.
+
+**No comments in the theme.** Names carry the meaning; PHP keeps only the type annotations static analysis needs (`@return`, `@param`, `@var`). The rules live here, not in the theme's files.
+
+**The IDE must be clean.** PhpStorm's Blade parser breaks on `@use('Some\Class')` and on a directive split across the lines of a tag, and then marks the whole file; keep each directive on one line and name a class in full where a view needs one.
+
 ## Cost per request
 
 - **A public page** (a record, a term, a list, the home page): the active key and the theme's settings come from the
