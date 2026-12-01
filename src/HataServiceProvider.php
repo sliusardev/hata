@@ -378,8 +378,8 @@ class HataServiceProvider extends ServiceProvider
         $this->app->make(TableColumns::class)->on('content.*')
             ->add(new TableColumn('taxonomies', 'hata::content.list.columns.taxonomies', $views.'taxonomies', visibleIn: $hasTaxonomies, order: 10, hideBelow: 'lg'))
             ->add(new TableColumn('records', 'hata::content.list.columns.records', $views.'records', visibleIn: fn (ListContext $context): bool => $context->isTaxonomy(), order: 20, hideBelow: 'md'))
-            ->add(new TableColumn('status', 'hata::content.list.columns.status', $views.'status', visibleIn: fn (ListContext $context): bool => ! $context->isTrash() && (bool) $context->type?->supports('publication'), order: 30, hideBelow: 'md'))
-            ->add(new TableColumn('author', 'hata::content.list.columns.author', $views.'author', visibleIn: fn (ListContext $context): bool => (bool) $context->type?->supports('author'), order: 40, hideBelow: 'lg'))
+            ->add(new TableColumn('status', 'hata::content.list.columns.status', $views.'status', visibleIn: fn (ListContext $context): bool => ! $context->isTrash() && $context->supports('publication'), order: 30, hideBelow: 'md'))
+            ->add(new TableColumn('author', 'hata::content.list.columns.author', $views.'author', visibleIn: fn (ListContext $context): bool => $context->supports('author'), order: 40, hideBelow: 'lg'))
             ->add(new TableColumn(
                 'date',
                 'hata::content.list.columns.date',

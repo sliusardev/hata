@@ -5,16 +5,29 @@ namespace Hata\Support\Admin\Lists;
 use Hata\Support\Content\ContentType;
 
 /**
- * What a list extension is told about the list it is drawn for: its target (`users`, `content.posts`), the content
- * type (null for users) and the open tab (`all`, `trash`, …).
+ * What a list extension is told about the list it is drawn for: its target (`users`, `content.posts`,
+ * `content.@blocks`), the content type (null for users, and for a list of several types: the Blocks list), the
+ * content types whose records the list holds in its current view (one for a content type's list, the block types the
+ * Blocks list shows, none for users) and the open tab (`all`, `trash`, …).
  */
 final readonly class ListContext
 {
+    /**
+     * @var list<ContentType>
+     */
+    public array $types;
+
+    /**
+     * @param  list<ContentType>  $types  Left empty, the list holds `$type` alone (or nothing typed).
+     */
     public function __construct(
         public string $target,
         public ?ContentType $type,
         public string $tab = 'all',
-    ) {}
+        array $types = [],
+    ) {
+        $this->types = $types === [] && $type !== null ? [$type] : $types;
+    }
 
     public function isTrash(): bool
     {
@@ -24,5 +37,14 @@ final readonly class ListContext
     public function isTaxonomy(): bool
     {
         return $this->type?->isTaxonomy() ?? false;
+    }
+
+    /**
+     * Whether at least one of the listed types has the form part (`publication`, `author`, `image`, …): a column of
+     * that part has something to show.
+     */
+    public function supports(string $part): bool
+    {
+        return array_any($this->types, fn (ContentType $type): bool => $type->supports($part));
     }
 }

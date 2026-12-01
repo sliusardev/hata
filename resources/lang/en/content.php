@@ -215,6 +215,7 @@ return [
             'empty_confirm' => ':count record in the trash will be deleted for good. This cannot be undone.|All :count records in the trash will be deleted for good. This cannot be undone.',
             'deleted' => ':count record deleted for good.|:count records deleted for good.',
             'restored' => ':count record restored.|:count records restored.',
+            'refused' => ':count picked record was left as it was: your role may not change records of its type.|:count picked records were left as they were: your role may not change records of their types.',
         ],
     ],
     'form' => [

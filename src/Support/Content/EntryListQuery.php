@@ -14,9 +14,11 @@ use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Facades\DB;
 
 /**
- * The records of one type as the admin list shows them, in one language or in all the site's: a tab, a search and a sort. The query count does not depend on the number of rows: the image, the author and the group's
- * records are eager loaded with only the columns a row shows; a type with taxonomies loads the rows' terms (one query more), a
- * taxonomy the number of records under each term (a subquery).
+ * The records of one type (or of several, `forTypes()`: the Blocks list) as the admin list shows them, in one language
+ * or in all the site's: a tab, a search and a sort. The query count does not depend on the number of rows or of types:
+ * the image, the author and the group's records are eager loaded with only the columns a row shows; a type with
+ * taxonomies loads the rows' terms (one query more), a taxonomy the number of records under each term (a subquery).
+ * Several types are a flat list (no tree order) and never a list of terms.
  */
 final class EntryListQuery
 {
@@ -54,12 +56,19 @@ final class EntryListQuery
     private string $direction;
 
     /**
+     * The one type of the list, or null for a list of several.
+     */
+    private readonly ?ContentType $type;
+
+    /**
+     * @param  list<ContentType>  $types
      * @param  list<string>  $locales
      */
-    private function __construct(private readonly ContentType $type, private readonly string $locale, private readonly array $locales)
+    private function __construct(private readonly array $types, private readonly string $locale, private readonly array $locales)
     {
-        $this->sort = $type->hierarchical() ? 'tree' : 'date';
-        $this->direction = $type->hierarchical() ? 'asc' : 'desc';
+        $this->type = count($types) === 1 ? $types[0] : null;
+        $this->sort = $this->hierarchical() ? 'tree' : 'date';
+        $this->direction = $this->hierarchical() ? 'asc' : 'desc';
     }
 
     /**
@@ -69,7 +78,34 @@ final class EntryListQuery
      */
     public static function for(ContentType $type, string $locale, array $locales = []): self
     {
-        return new self($type, $locale, $locales);
+        return new self([$type], $locale, $locales);
+    }
+
+    /**
+     * The records of several types in one flat list (none: an empty list).
+     *
+     * @param  list<ContentType>  $types
+     * @param  list<string>  $locales
+     */
+    public static function forTypes(array $types, string $locale, array $locales = []): self
+    {
+        return new self($types, $locale, $locales);
+    }
+
+    private function hierarchical(): bool
+    {
+        return $this->type?->hierarchical() ?? false;
+    }
+
+    /**
+     * @param  Builder<Entry>  $query
+     * @return Builder<Entry>
+     */
+    private function ofTypes(Builder $query): Builder
+    {
+        return $this->type !== null
+            ? $query->ofType($this->type->key())
+            : $query->whereIn('type', array_map(fn (ContentType $type): string => $type->key(), $this->types));
     }
 
     /**
@@ -119,7 +155,7 @@ final class EntryListQuery
     public function sort(string $column, string $direction, ?Closure $registered = null): self
     {
         if (in_array($column, self::SORTS, true)) {
-            if ($column !== 'tree' || $this->type->hierarchical()) {
+            if ($column !== 'tree' || $this->hierarchical()) {
                 $this->sort = $column;
                 $this->registered = null;
             }
@@ -147,9 +183,7 @@ final class EntryListQuery
      */
     public function query(): Builder
     {
-        $query = Entry::query()
-            ->select(self::COLUMNS)
-            ->ofType($this->type->key())
+        $query = $this->ofTypes(Entry::query()->select(self::COLUMNS))
             ->with([
                 'image' => fn (BelongsTo $image) => $image->select(['id', 'key', 'name', 'disk', 'thumb_path', 'kind', 'mime', 'version']),
                 'author' => fn (BelongsTo $author) => $author->select(['id', 'name']),
@@ -159,10 +193,10 @@ final class EntryListQuery
 
         $registry = app(ContentTypes::class);
 
-        if ($this->type->isTaxonomy()) {
+        if ($this->type?->isTaxonomy()) {
             // A term's row says how many records are filed under it.
             $query->withCount('termRecords');
-        } elseif ($registry->taxonomiesOf($this->type->key()) !== []) {
+        } elseif (array_any($this->types, fn (ContentType $type): bool => ! $type->isTaxonomy() && $registry->taxonomiesOf($type->key()) !== [])) {
             $query->with(['terms' => fn (BelongsToMany $terms) => $terms->select(['entries.id', 'entries.type', 'entries.title'])]);
         }
 
@@ -178,14 +212,14 @@ final class EntryListQuery
     }
 
     /**
-     * One record as this list scopes its rows: the type, the languages and the tab (the trash for `trash`), without
+     * One record as this list scopes its rows: the type (or types), the languages and the tab (the trash for `trash`), without
      * the search, the terms, the sort or the eager loads. A handler for a row loads its record through it.
      *
      * @return Builder<Entry>
      */
     public function recordQuery(): Builder
     {
-        return $this->scoped(Entry::query()->ofType($this->type->key()));
+        return $this->scoped($this->ofTypes(Entry::query()));
     }
 
     /**
@@ -216,7 +250,7 @@ final class EntryListQuery
     }
 
     /**
-     * How many records of the type in the list's languages each tab holds, whatever the search: one query
+     * How many records of the type (or types) in the list's languages each tab holds, whatever the search: one query
      * of five scalar subqueries.
      *
      * @return array{all: int, published: int, drafts: int, scheduled: int, trash: int}
@@ -225,7 +259,7 @@ final class EntryListQuery
     {
         // Each tab's own query as a scalar subquery, so a state is defined once (Entry::scopeInState()) for the rows
         // and for their count, and each count reads the (type, locale, deleted_at, status, published_at) index.
-        $base = fn (): Builder => $this->inLanguages(Entry::query()->ofType($this->type->key()));
+        $base = fn (): Builder => $this->inLanguages($this->ofTypes(Entry::query()));
         $count = fn (Builder $query): QueryBuilder => $query->toBase()->selectRaw('count(*)');
 
         $row = DB::query()
