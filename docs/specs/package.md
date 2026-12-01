@@ -91,8 +91,46 @@ page's record id, also stored by Site settings.
 
 Blocks (`docs/specs/blocks.md`): pieces of content drawn inside the public pages (a text, contacts, a slider, a menu,
 and a site's or module's own kinds), written and translated in the admin like pages and placed in the positions a
-theme declares. No breaking change for a site that overrode nothing; two clashes to check: the four new type keys and
-the two new global helpers (below). After `composer update`:
+theme declares. No breaking change for a site that overrode nothing and uses none of the names below; two things
+look different (block types get their own extension target `content.@blocks`, and a list of a type without an image
+draws no thumbnail, below).
+
+**Check before updating.** Four of the new names can clash with a site's or module's own, three of them silently:
+
+1. **A content type keyed `text`, `contacts`, `slider` or `menu`.** `ContentTypes::register()` refuses a key twice, so
+   the site fails at boot with "The content type [menu] is already registered." *Check:* the keys in `config/hata.php`
+   → `content.types` and every `ContentTypes::register()` of the site's modules. *Do:* leave the clashing Hata type
+   out of the list (a published config keeps its own list anyway, below), or rename the site's type.
+2. **A permission group named `text`, `contacts`, `slider` or `menu`** (a module's `PermissionRegistry::register('menu',
+   …)`: a restaurant's menu, a CRM's contacts). The registry merges a group registered twice, on purpose (a module may
+   add actions to a type's group), so nothing fails: the module's `menu.edit` and the Menu block type's `menu.edit` are
+   the same permission, a role holding it edits both, and the Roles matrix shows one group. Hata cannot tell this clash
+   from an extension, so it does not report it. *Check:* on the site before updating, any permission whose name starts
+   with `text.`, `contacts.`, `slider.` or `menu.` is the site's own (`php artisan tinker --execute
+   'dump(Spatie\Permission\Models\Permission::query()->where(fn ($q) => $q->where("name", "like", "text.%")->orWhere("name", "like", "contacts.%")->orWhere("name", "like", "slider.%")->orWhere("name", "like", "menu.%"))->pluck("name")->all());'`).
+   *Do:* rename the site's group (and move its roles' grants), or leave the clashing Hata block type out of
+   `content.types`, which keeps it from registering the group, but see 3.
+3. **The `editor` role's new defaults** (`config/internal/permissions.php`) name `text|contacts|slider|menu.view|create|edit|delete`.
+   The seeder grants only permissions that are registered, so on a site whose own type or group has one of these
+   keys (with or without Hata's block type) the next `db:seed` gives `editor` the site's own `menu.*` (etc.), which its
+   administrator may have withheld on purpose; and since the seeder adds the defaults on every run (decision 14),
+   taking them away in Roles lasts only until the next seed. *Check:* the same query as in 2. *Do:* rename the site's
+   group or type before seeding; until then, do not run the seeder (`db:seed`, or Admin → Maintenance → the seeder).
+4. **A function named `blocks()` or `blocks_in()`.** Hata's helpers (`src/Themes/helpers.php`, Composer's `files`
+   autoload) are declared only when no function of that name exists yet, as `theme()` is, and are loaded before a
+   theme's `functions.php` and before any helper file a site or module includes at boot. So another declaration
+   *without* a `function_exists()` guard is a compile-time fatal ("Cannot redeclare blocks()"): in a theme's
+   `functions.php` the public site is down as soon as that theme is put in use and the theme guard cannot catch it
+   (decision 85's known limit; the admin, which never loads a theme's code, stays up: switch the theme in Admin →
+   Themes, then rename the function); in a file the site loads on every request, the whole application fails.
+   *With* a guard there is no fatal, but one name means one function: Hata's wins over a declaration loaded after it
+   (a theme calling its own `blocks($x)` gets Hata's), and a file loaded before Hata's (another package's `files`
+   autoload that comes first) makes Hata's helpers absent, so a theme's `{{ blocks('footer') }}` calls the other
+   function. `@hataBlocks('footer')` and `app(Hata\Blocks\Blocks::class)->render()`/`in()` never depend on the
+   helpers and work either way. *Check:* `grep -rn "function blocks\(\|function blocks_in\(" app themes
+   packages` (and the site's own packages). *Do:* rename the site's function.
+
+After `composer update`:
 
 - **A new migration**, `2026_12_01_000001_create_block_placements_table` (table `block_placements`, where each block
   is placed): run `php artisan migrate` (or Admin → Maintenance → Run migrations).
@@ -110,10 +148,8 @@ the two new global helpers (below). After `composer update`:
   ],
   ```
 
-  Their keys are `text`, `contacts`, `slider` and `menu`. A site or module whose own content type already has one of
-  these keys must leave the clashing Hata type out of the list (or rename its own type): `ContentTypes::register()`
-  refuses a key twice and the site fails at boot. Nothing requires the four; Site settings → Content types switches
-  each on and off.
+  Their keys are `text`, `contacts`, `slider` and `menu` (clashes: "Check before updating" above). Nothing requires the
+  four; Site settings → Content types switches each on and off.
 - **New permissions** `text|contacts|slider|menu.view|create|edit|delete`: run `php artisan permissions:sync`. The roles
   gain them only through the seeder, which adds permissions and never revokes (decision 14): `php artisan db:seed
   --force` (or Admin → Maintenance → the seeder) gives the `editor` role the four types' permissions and `admin` all of
@@ -136,9 +172,11 @@ the two new global helpers (below). After `composer update`:
   `positions`, `partials/header.blade.php.stub`, `partials/footer.blade.php.stub` and the "Blocks" part of
   `assets/css/theme.css.stub`). A theme's `settings` may not use the new fields `Repeater`, `MenuItems` or `Link` (the
   manifest is marked broken).
-- **Two new global helpers**, `blocks()` and `blocks_in()` (`src/Themes/helpers.php`, each declared only when no
-  function of that name exists, as `theme()` is). A site that declares its own `blocks()` or `blocks_in()` without a
-  `function_exists()` guard fails with a fatal "cannot redeclare" on upgrade: rename it or guard it.
+- **Two new global helpers**, `blocks()` and `blocks_in()` (`src/Themes/helpers.php`; a function of the same name
+  elsewhere: "Check before updating", 4).
+- **Lists without a thumbnail.** A content list draws the thumbnail column only for a type with an image
+  (`supports('image')`): block types, every taxonomy (categories, tags) and a site's type with `without(['image'])`
+  now show no "no image" square, so their rows are a little shorter (`docs/specs/content.md`, "Admin list").
 - **New content fields** for any content type: `Repeater` (rows of sub-fields), `MenuItems` (a menu's tree) and `Link`
   (one link); `Field::help()` (a hint under the label), `Text::email()` and `Text::url()` (`docs/specs/content.md`,
   "Fields").
