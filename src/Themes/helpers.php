@@ -4,6 +4,7 @@ use Hata\Blocks\Blocks;
 use Hata\Models\Entry;
 use Hata\Themes\ActiveTheme;
 use Hata\Themes\Themes;
+use Hata\Themes\ThemeVite;
 use Illuminate\Support\HtmlString;
 
 if (! function_exists('theme')) {
@@ -33,6 +34,17 @@ if (! function_exists('theme_asset')) {
     }
 }
 
+if (! function_exists('theme_vite')) {
+    /**
+     * The tags of the theme's entries built by the site's Vite, e.g. `theme_vite('resources/css/theme.css',
+     * 'resources/js/theme.js')`, with the copies in `assets/build/` as the fallback (see `ThemeVite`).
+     */
+    function theme_vite(string ...$entries): HtmlString
+    {
+        return ThemeVite::tags(theme(), array_values($entries));
+    }
+}
+
 if (! function_exists('blocks')) {
     /**
      * The blocks of a position of the theme in use, drawn (what `@hataBlocks('footer')` prints); empty when none
@@ -41,6 +53,18 @@ if (! function_exists('blocks')) {
     function blocks(string $position): HtmlString
     {
         return app(Blocks::class)->render($position);
+    }
+}
+
+if (! function_exists('block_fields')) {
+    /**
+     * The fields of the first block shown in a position, ready to print; empty when there is none.
+     *
+     * @return array<string, mixed>
+     */
+    function block_fields(string $position): array
+    {
+        return app(Blocks::class)->fieldsIn($position);
     }
 }
 

@@ -12,6 +12,7 @@ use Hata\Models\Concerns\HasSearchIndex;
 use Hata\Support\Content\BodySanitizer;
 use Hata\Support\Content\ContentType;
 use Hata\Support\Content\ContentTypes;
+use Hata\Support\Content\DisplayFields;
 use Hata\Support\Localization\ContentLocales;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\UseFactory;
@@ -395,6 +396,47 @@ class Entry extends Model implements UsesMedia
             $this->locale,
             $absolute,
         );
+    }
+
+    /**
+     * The publication date in words, in the site's timezone, for a record of a type that is a feed (flat, with a
+     * publication date: posts); null for a page, a term and a record without a date.
+     */
+    public function publishedOn(): ?string
+    {
+        $type = $this->type();
+
+        if ($type->hierarchical() || $type->isTaxonomy() || ! $type->supports('publication') || $this->published_at === null) {
+            return null;
+        }
+
+        return $this->published_at->tz((string) config('hata.admin.timezone'))->isoFormat('LL');
+    }
+
+    /**
+     * The way to the record for a breadcrumb trail, after the home page: its type's list when the type has one, then
+     * the record itself (`url` null: it is the page shown). No query, so a page's parents are not in it.
+     *
+     * @return list<array{label: string, url: ?string}>
+     */
+    public function breadcrumbs(): array
+    {
+        $list = $this->type()->listUrl($this->locale);
+
+        return [
+            ...($list === null ? [] : [['label' => $this->type()->pluralLabel(), 'url' => $list]]),
+            ['label' => $this->title, 'url' => null],
+        ];
+    }
+
+    /**
+     * The record's own fields as rows a view prints without knowing the field classes (see `DisplayFields`).
+     *
+     * @return list<array{name: string, label: string, kind: string, value: mixed, iso?: string}>
+     */
+    public function displayFields(): array
+    {
+        return app(DisplayFields::class)->of($this);
     }
 
     /**

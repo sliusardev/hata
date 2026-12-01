@@ -422,6 +422,8 @@ return [
         ],
     ],
     'public' => [
+        'yes' => 'Yes',
+        'no' => 'No',
         'draft' => 'Draft',
         'list_empty' => 'There is nothing here yet.',
         'pages' => 'Pages of the list',

@@ -4,6 +4,7 @@ namespace Hata\Blocks;
 
 use Hata\Models\Entry;
 use Hata\Models\Media;
+use Hata\Support\Content\BlockType;
 use Hata\Support\Content\BodyRenderer;
 use Hata\Support\Content\BodySanitizer;
 use Hata\Support\Content\Fields\Field;
@@ -27,6 +28,9 @@ use Illuminate\Support\HtmlString;
  * - `Repeater`: the list of rows, each an array of its sub-fields resolved the same way;
  * - `RichText`: the cleaned HTML with its images' addresses, as an `HtmlString`;
  * - any other field: the stored value as it is (shared fields from the group).
+ *
+ * The block's type then has the last word (`BlockType::present()`): Contacts hands over checked contacts, Slider drops
+ * the slides left empty.
  */
 final class BlockFields
 {
@@ -89,7 +93,9 @@ final class BlockFields
             $fields[$field->name] = $this->value($field, $block->fieldValue($field->name));
         }
 
-        return $fields;
+        $type = $block->type();
+
+        return $type instanceof BlockType ? $type->present($fields) : $fields;
     }
 
     /**

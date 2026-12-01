@@ -7,8 +7,8 @@
     <header class="entry__header">
         <h1 class="entry__title">{{ $entry->title }}</h1>
 
-        @if ($type->supports('publication') && ! $type->hierarchical() && $entry->published_at !== null)
-            <time class="entry__date" datetime="{{ $entry->published_at->toDateString() }}">{{ $entry->published_at->tz(config('hata.admin.timezone'))->isoFormat('LL') }}</time>
+        @if ($entry->publishedOn() !== null)
+            <time class="entry__date" datetime="{{ $entry->published_at->toDateString() }}">{{ $entry->publishedOn() }}</time>
         @endif
 
         @if ($editUrl !== null && ! $preview)

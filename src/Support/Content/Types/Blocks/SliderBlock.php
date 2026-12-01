@@ -47,4 +47,21 @@ class SliderBlock extends BlockType
             ])->max(self::MAX_SLIDES),
         ];
     }
+
+    /**
+     * Without the slides that have nothing to show: a row added and left empty, or one whose file is gone and which
+     * has nothing else.
+     */
+    public function present(array $fields): array
+    {
+        $fields['slides'] = array_values(array_filter(
+            $fields['slides'] ?? [],
+            fn (array $slide): bool => ($slide['image'] ?? null) !== null
+                || filled($slide['title'] ?? null)
+                || filled($slide['text'] ?? null)
+                || ($slide['link'] ?? null) !== null,
+        ));
+
+        return $fields;
+    }
 }

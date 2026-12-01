@@ -46,6 +46,18 @@ abstract class BlockType extends ContentType
     }
 
     /**
+     * The last word on what the block's views get: the fields already resolved by kind (`Hata\Blocks\BlockFields`),
+     * for a type to check, split or drop values once, so no view of any theme does it. Runs no query.
+     *
+     * @param  array<string, mixed>  $fields
+     * @return array<string, mixed>
+     */
+    public function present(array $fields): array
+    {
+        return $fields;
+    }
+
+    /**
      * Never `seo`, whatever `without()` says: a block is not a page.
      */
     public function supports(string $feature): bool

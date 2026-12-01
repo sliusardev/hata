@@ -10,8 +10,6 @@ return [
     'skip' => 'Skip to content',
     'edit' => 'Edit',
     'details' => 'Details',
-    'yes' => 'Yes',
-    'no' => 'No',
     'empty' => 'Nothing here yet.',
     'pages' => 'Pages',
     'newer' => 'Newer',

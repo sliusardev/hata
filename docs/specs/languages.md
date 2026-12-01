@@ -104,7 +104,8 @@ Public pages today:
   `SetContentLocale` for its 301. They hand their public
   translations to `useAlternates()`, so `hreflang` lists only those, with `x-default` only when the default language has
   one, and the switcher (`partials/site/language-switcher.blade.php`) links a language without a translation to that
-  language's home page.
+  language's home page. `ContentLocales::switcher()` gives those links ready to print, for Hata's switcher and a
+  theme's own: a list of `array{code, name, hreflang, url, current}` for every active language.
 
 ## Service pages
 

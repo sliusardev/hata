@@ -195,12 +195,17 @@ visitor's language:
 - `url` is printed as stored after `MenuLink::isAllowedUrl()` passes again; left out when it fails.
 - An empty label falls back to the record's title, the type's plural name, `hata::blocks.public.home` ("Home") or the
   URL itself. `current` is true for the item of the page shown: the record's group (the term's, the chosen home
-  page's), `home` on the home page, a list at its base; never for a URL.
+  page's), `home` on the home page, a list at its base; never for a URL. A menu item also has `active`: it is the
+  page shown or leads to it through its children, so a menu highlights the branch without working it out.
 
 ### The variables contract
 
-Each block is drawn through the chain `theme::blocks.<type>` → `hata::blocks.<type>` (never another theme's view).
-A view runs no query: everything it prints is loaded before.
+Each block is drawn through the first view that exists of `theme::blocks.<type>.<position>` →
+`theme::blocks.<type>` → `hata::blocks.<type>` (never another theme's view). So the position a block is placed in
+decides its look, and the file name says which: `blocks/menu/header.blade.php` draws the menus placed in `header`,
+`blocks/menu/footer.blade.php` those in `footer`, `blocks/menu.blade.php` a menu anywhere else. Three menus with
+three designs are three positions and three files, with no choosing code in any of them. A view runs no query:
+everything it prints is loaded before.
 
 | Variable | |
 |---|---|
@@ -212,10 +217,24 @@ A view runs no query: everything it prints is loaded before.
 `fields` by field kind: a `MediaFile` is the `Media` record or null (no file, a file that is gone, a file that is not
 an image in an image field); a `Gallery` the list of `Media` images that still exist; a `Link` an
 `array{url: string, label: string, current: bool}` or null when it leads nowhere; `MenuItems` the tree, each item
-`array{label: string, url: string, current: bool, children: list<…>}` without the items that lead nowhere; a
+`array{label: string, url: string, current: bool, active: bool, children: list<…>}` without the items that lead nowhere; a
 `Repeater` the list of rows, each an array of its sub-fields resolved the same way (a slide: `image` `Media|null`,
 `title`, `text`, `link`); a `RichText` an `HtmlString`; any other field its stored value. Labels, titles and texts are
 plain strings: a view prints them escaped (`{{ }}`); `body` and rich text were cleaned on save and print as they are.
+
+The block's type then has the last word, `BlockType::present(array $fields): array` (no query), so a value is checked
+or split once and no view of any theme does it:
+
+- Contacts: `phones` is a list of `array{label: string, href: ?string}` (one per non-empty line; `href` a `tel:` link
+  of the digits and a leading `+`, null for a line without digits), `email` and `map_url` are null unless they are an
+  e-mail and an allowed `http(s)://` address, `address` and `hours` are trimmed, null when empty.
+- Slider: `slides` comes without the slides that have no image, title, text or link.
+
+A block type of the site's own overrides `present()` the same way.
+
+`block_fields('position')` (`Blocks::fieldsIn()`) gives the fields of the first block shown in a position, an empty
+array when there is none: for content a theme prints in several places itself from one block (the contacts in its
+header, its footer and a call button).
 
 A theme that loops itself:
 
@@ -223,7 +242,7 @@ A theme that loops itself:
 @foreach (blocks_in('home-hero') as $slider)
     @php($fields = app(Hata\Blocks\Blocks::class)->fields($slider))
     <div class="hero">
-        @foreach ($fields['slides'] ?? [] as $slide)
+        @foreach ($fields['slides'] as $slide)
             <figure>
                 @if ($slide['image'])<img src="{{ $slide['image']->url() }}" alt="{{ $slide['image']->altFor(app()->getLocale()) }}">@endif
                 <figcaption>{{ $slide['title'] }}</figcaption>
@@ -245,8 +264,8 @@ script (decision 59) and no styles of their own: a theme styles their stable cla
 | Type | Markup and classes |
 |---|---|
 | Text | `div.hata-block-text` > `div.hata-block-body` (the body) |
-| Contacts | `ul.hata-block-phones` (one `li` per phone line, an `<a href="tel:…">` whose address keeps the digits and a leading `+`), `p.hata-block-email` (`mailto:`), `address.hata-block-address` and `p.hata-block-hours` (line breaks kept), `p.hata-block-map` (an `<a rel="noopener">` "Show on the map", printed only for an allowed `http(s)://` address) |
-| Slider | `div.hata-block-slider` > `ul.hata-block-slides` > `li.hata-block-slide` with `img.hata-block-slide-image`, `p.hata-block-slide-title`, `p.hata-block-slide-text`, `a.hata-block-slide-link`; a plain list, no script; a slide with no image, title, text or link (an empty row, or one whose file is gone and that has nothing else) is skipped; nothing without slides |
+| Contacts | `ul.hata-block-phones` (one `li` per phone line, an `<a href="tel:…">` whose address keeps the digits and a leading `+`, plain text for a line without digits), `p.hata-block-email` (`mailto:`), `address.hata-block-address` and `p.hata-block-hours` (line breaks kept), `p.hata-block-map` (an `<a rel="noopener">` "Show on the map", printed only for an allowed `http(s)://` address) |
+| Slider | `div.hata-block-slider` > `ul.hata-block-slides` > `li.hata-block-slide` with `img.hata-block-slide-image`, `p.hata-block-slide-title`, `p.hata-block-slide-text`, `a.hata-block-slide-link`; a plain list, no script; slides with nothing to show never arrive (`SliderBlock::present()`); nothing without slides |
 | Menu | `nav.hata-block-menu` (`aria-label` = the block's title) > `ul.hata-menu` > `li.hata-menu-item` (`is-current` and `aria-current="page"` on the page's item) > `ul.hata-menu-children` …; nothing without items |
 
 ### The guard
@@ -484,10 +503,10 @@ icon, an empty `fields()` and `without()` returning `['seo', 'image']`), adds it
 
 A block type is a content type: its `fields()` take any field kind ([content](content.md), "Fields"), `Repeater`,
 `MenuItems` and `Link` included, and `shared()` on a field that should be one value for every language (never on a
-repeater or menu items). Its public view is found by the chain `theme::blocks.<key>` → `hata::blocks.<key>`, so a type
-of the site's own is drawn by:
+repeater or menu items). Its public view is found by the chain `theme::blocks.<key>.<position>` →
+`theme::blocks.<key>` → `hata::blocks.<key>`, so a type of the site's own is drawn by:
 
-- the theme's `blocks/<key>.blade.php` (in the theme folder, per theme), or
+- the theme's `blocks/<key>.blade.php` or `blocks/<key>/<position>.blade.php` (in the theme folder, per theme), or
 - `resources/views/vendor/hata/blocks/<key>.blade.php` in the site (the `hata` view namespace's override folder, for
   every theme); a module adds its views to that namespace (`View::addNamespace('hata', <its views folder>)`, whose
   `blocks/<key>.blade.php` is found after Hata's own and the site's).

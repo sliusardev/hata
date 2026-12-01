@@ -197,7 +197,7 @@ registered once per view factory when a theme is first put in use):
 
 Global helpers (`src/Themes/helpers.php`, autoloaded through `composer.json` → `autoload.files`, each guarded by
 `function_exists`): `theme()` returns the `ActiveTheme` or null; `theme('phone', 'x')` the setting of the theme in
-use, or the default without a theme; `theme_asset('css/site.css')` the asset's address, or `''` without a theme. `blocks('footer')` returns the blocks of a position drawn
+use, or the default without a theme; `theme_asset('css/site.css')` the asset's address, or `''` without a theme. `theme_vite()` the tags of entries built by the site's Vite, with a fallback (see "Building with Vite"). `blocks('footer')` returns the blocks of a position drawn
 (an `HtmlString`, what `@hataBlocks('footer')` prints) and `blocks_in('footer')` the list of block records shown there
 (see "Blocks in a theme").
 
@@ -584,6 +584,13 @@ renders: the render guard answers with the built-in view and logs it once a day,
 `npm run build` runs. The site's build is the site's deploy step; a hosting without npm builds elsewhere and uploads
 `public/build`.
 
+`theme_vite('resources/css/theme.css', 'resources/js/theme.js')` (paths inside the theme's folder; `Hata\Themes\ThemeVite`)
+prints the same tags without that risk and without a class in the theme: Laravel's Vite tags while the dev server runs
+or the manifest holds every entry, else tags pointing at the copies in the theme's `assets/build/` under the entry's
+name (`theme.css`, `theme.js`), served as any theme asset; an entry with no copy is left out. A site that wants the
+fallback has its build copy each theme's built files there (a small `closeBundle` plugin in `vite.config.js`). No
+query; one manifest read per request.
+
 ## The Themes page
 
 `/admin/themes` (`admin.themes.index`, `hata::admin.themes.index`, logic in `Hata\Livewire\Admin\ThemesPage`), behind
@@ -737,35 +744,64 @@ The starter (plain Blade and CSS, no build step, no Livewire, Flux or admin Java
 
 ## Writing a theme
 
-How a theme's code is laid out. The demo's `waiz` theme is the worked example; a new theme follows the same rules.
+A theme is views and CSS. It carries almost no PHP, because Hata hands every view what it prints, ready. The demo's
+`waiz` theme is the worked example: about a hundred lines of PHP, all of them the catalog it builds from pages.
 
-**Views hold markup only.** A Blade view prints variables, loops and branches on them, includes partials and prints positions (`@hataBlocks('key')`). It does not validate, parse, query, build arrays or call `app()`:
+**Views hold markup only.** A Blade view prints variables, loops and branches on them, includes partials and prints
+positions (`@hataBlocks('key')`). It does not validate, parse, query or build arrays:
 
 - no `@php` blocks, no `@use`, no class lists kept in PHP variables;
-- a value that needs working out (a date in words, breadcrumbs, a checked e-mail, a `tel:` link, which menu item is active) arrives ready from a class in `src/`;
-- text with line breaks is printed with `{{ }}` inside an element styled `white-space: pre-line`, never `{!! nl2br(e(...)) !!}`;
-- a view over a screen long is split into partials named by what they are (`partials/quote-panel`, `partials/contact-list`).
+- text with line breaks is printed with `{{ }}` inside an element styled `white-space: pre-line`, never
+  `{!! nl2br(e(...)) !!}`;
+- a wrapper that must vanish when it has nothing inside is hidden in CSS (`.main-nav:not(:has(.main-menu__item))`),
+  not by a check around it;
+- a view over a screen long is split into partials named by what they are (`partials/quote-panel`).
 
-**Data comes from `src/`, in two ways.**
+**Hata hands the data over ready.** Before writing PHP in a theme, look here:
 
-- One object shared with every view in `Theme::boot()` (`View::share('site', app(Site::class))`, bound `scoped`) for what any page may ask: the site's addresses, its navigation, its contacts. Each answer is read only when a view asks and kept for the request, so a page that does not print it pays nothing.
-- A composer class per view that needs more (`src/Views/Article.php` for `partials/article`), registered in `Theme::boot()` from one map `view => class`. A composer reads the view's own variables (`$view->getData()`) and adds the ready ones.
-- Checked values are small `final readonly` classes built once (`Contacts::fromFields()`, `Accent::fromSetting()`); the views read their properties.
-- Share and register composers last in `boot()`, after anything that may throw: the guard cannot take them back.
+| A view needs | It prints |
+|---|---|
+| a record's date in words | `$entry->publishedOn()` |
+| breadcrumbs | `$entry->breadcrumbs()` |
+| a record's own fields | `$entry->displayFields()` ([content](content.md), "What a record hands a view") |
+| the language switcher's links | `ContentLocales::switcher()` |
+| a block's values | `$fields` in its view: contacts checked, slides without empty ones, menu items with `current` and `active` ([blocks](blocks.md), "The variables contract") |
+| one block's values in several places | `block_fields('position')` |
+| a theme setting | `theme('name')` |
+| the CSS and JS built by Vite | `theme_vite('resources/css/theme.css', 'resources/js/theme.js')` |
 
-**Blocks are the content, the theme is the look.** Menus, contacts, sliders and footer columns are blocks an editor fills in; theme settings hold only what is about the look (a colour, a footer line).
+When a view needs something every theme would need and it is not in this table, it is added to Hata, not written into
+the theme.
 
-- A position is printed where its blocks belong: `@hataBlocks('menu')` inside the header's `<nav>`, `@hataBlocks('footer')` inside the footer's grid. The theme adds no check around it: a wrapper that must vanish with no blocks is hidden in CSS (`.main-nav:not(:has(.main-menu))`).
-- `blocks/<type>.blade.php` draws a block type; one type gets different looks by `$position` (`blocks/menu` includes `blocks/menu/main` in the header and `blocks/menu/column` elsewhere).
-- Content the theme prints in several places (the contacts in the header, the footer, the call bar and the contacts page) is read once from its position with `Blocks::in()` and `Blocks::fields()` by the shared object, not printed with `@hataBlocks`.
+**Blocks are the content, the theme is the look.** Menus, contacts, sliders and footer columns are blocks an editor
+fills in; theme settings hold only what is about the look (a colour, a footer line).
 
-**CSS is named components.** With Tailwind, utilities are composed in the stylesheet (`@apply`), one file per area (`components/header.css`, `components/cards.css`), under names of the form `block__part--variant`; a view's `class` attribute holds one to three such names. Shared pieces applied by other components are declared with `@utility`. Colours that follow a setting are CSS variables printed by the layout.
+- A position is printed where its blocks belong: `@hataBlocks('menu')` inside the header's `<nav>`,
+  `@hataBlocks('footer')` inside the footer's grid.
+- The position decides a block's look, and the file name says which: `blocks/menu/menu.blade.php` draws the menus
+  placed in the position `menu`, `blocks/menu.blade.php` a menu anywhere else. No view chooses between looks.
 
-**JavaScript is small ES modules**, one per behaviour (`menu.js`, `hero-slider.js`), each exporting one function the entry file calls; every feature works without them.
+**PHP in `src/` is only what is the theme's own.** A theme that shows more than Hata's page variables (the latest
+records of a template on the home page, a category's children) reads them in one small class, shared with every view
+in `Theme::boot()` (`View::share('site', app(Site::class))`, bound `scoped`) and asked only by the views that print
+it. Share and register composers last in `boot()`, after anything that may throw: the guard cannot take them back.
 
-**No comments in the theme.** Names carry the meaning; PHP keeps only the type annotations static analysis needs (`@return`, `@param`, `@var`). The rules live here, not in the theme's files.
+**CSS is named components.** With Tailwind, utilities are composed in the stylesheet (`@apply`), one file per area
+(`components/header.css`, `components/cards.css`), under names of the form `block__part--variant`; a view's `class`
+attribute holds one to three such names. Shared pieces applied by other components are declared with `@utility`. A
+colour that follows a setting is one CSS variable printed by the layout; its shades are worked out in CSS
+(`color-mix()`, relative colours), not in PHP.
 
-**The IDE must be clean.** PhpStorm's Blade parser breaks on `@use('Some\Class')` and on a directive split across the lines of a tag, and then marks the whole file; keep each directive on one line and name a class in full where a view needs one.
+**Icons are one SVG sprite** in `assets/` (`<use href="{{ theme_asset('icons.svg') }}#phone"/>`), not paths in PHP.
+
+**JavaScript is small ES modules**, one per behaviour (`menu.js`, `hero-slider.js`), each exporting one function the
+entry file calls; every feature works without them.
+
+**No comments in the theme.** Names carry the meaning; PHP keeps only the type annotations static analysis needs. The
+rules live here, not in the theme's files.
+
+**The IDE must be clean.** PhpStorm's Blade parser breaks on `@use('Some\Class')` and on a directive split across the
+lines of a tag, and then marks the whole file; keep each directive on one line.
 
 ## Cost per request
 

@@ -4,6 +4,7 @@ namespace Hata\Support\Content;
 
 use Hata\Rules\EntrySlug;
 use Hata\Support\Content\Fields\Field;
+use Hata\Support\Localization\ContentLocales;
 use Illuminate\Support\Facades\Lang;
 use InvalidArgumentException;
 
@@ -109,6 +110,18 @@ abstract class ContentType
     public function hasList(string $locale): bool
     {
         return $this->routable() && ! $this->isTaxonomy() && trim((string) $this->base($locale), '/') !== '';
+    }
+
+    /**
+     * The address of the type's public list in a language; null for a type without one.
+     */
+    public function listUrl(string $locale): ?string
+    {
+        if (! $this->hasList($locale)) {
+            return null;
+        }
+
+        return app(ContentLocales::class)->route('content', ['path' => trim((string) $this->base($locale), '/')], $locale);
     }
 
     /**

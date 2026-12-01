@@ -228,6 +228,33 @@ class ContentLocales
     }
 
     /**
+     * The language switcher's links, ready to print: every active language with the address its link leads to (this
+     * page in it when there is one, else that language's home page) and whether it is the page's language.
+     *
+     * @return list<array{code: string, name: string, hreflang: string, url: string, current: bool}>
+     */
+    public function switcher(): array
+    {
+        $current = $this->current()->code;
+        $alternates = $this->alternates();
+        $links = [];
+
+        foreach ($this->active() as $language) {
+            $links[] = [
+                'code' => $language->code,
+                'name' => $language->native,
+                'hreflang' => $language->hreflang(),
+                'url' => $language->code === $current
+                    ? url()->current()
+                    : $alternates[$language->code] ?? $this->route('home', [], $language->code),
+                'current' => $language->code === $current,
+            ];
+        }
+
+        return $links;
+    }
+
+    /**
      * Use exactly these addresses as the current page's alternates (code => address), in place of the current route
      * rebuilt in every active language. Reset when the next request sets the current language.
      *

@@ -116,10 +116,11 @@ final class MenuResolver
     }
 
     /**
-     * A menu's tree ready to print: each item's `label`, `url`, `current` and `children` (the same shape), without the
-     * items that lead nowhere and their children.
+     * A menu's tree ready to print: each item's `label`, `url`, `current` (it is the page shown), `active` (it is the
+     * page shown or leads to it through its children) and `children` (the same shape), without the items that lead
+     * nowhere and their children.
      *
-     * @return list<array{label: string, url: string, current: bool, children: list<mixed>}>
+     * @return list<array{label: string, url: string, current: bool, active: bool, children: list<mixed>}>
      */
     public function items(mixed $tree): array
     {
@@ -137,11 +138,14 @@ final class MenuResolver
                 continue;
             }
 
+            $children = $this->items($item['children'] ?? null);
+
             $items[] = [
                 'label' => $link['label'],
                 'url' => $link['url'],
                 'current' => $link['current'],
-                'children' => $this->items($item['children'] ?? null),
+                'active' => $link['current'] || in_array(true, array_column($children, 'active'), true),
+                'children' => $children,
             ];
         }
 

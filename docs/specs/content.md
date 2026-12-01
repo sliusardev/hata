@@ -1018,6 +1018,21 @@ redirect lookup), a draft or scheduled page one, a redirect to a draft two, none
 session cookie the same counts plus the session's and the user's own queries; a public redirect two; a bare base none;
 an address that is not slug-shaped never reaches the controller.
 
+### What a record hands a view
+
+A view prints a record without working anything out; these make no query:
+
+- `$entry->publishedOn()`: the publication date in words in the site's timezone, for a type that is a feed (flat,
+  with a publication date); null for a page, a term and a record without a date.
+- `$entry->breadcrumbs()`: a list of `array{label, url}` after the home page: the type's list when it has one
+  (`ContentType::listUrl($locale)`, null without a list), then the record itself with `url` null. A page's parents
+  are not in it (that would be a query).
+- `$entry->displayFields()`: the type's own fields as rows (`Hata\Support\Content\DisplayFields`), each
+  `array{name, label, kind, value}`. `kind` is `text` (a toggle is Yes or No, a select its option's label),
+  `multiline` (print escaped with `white-space: pre-line`), `html` (an `HtmlString`), `date` (in words, the stored
+  date in `iso`) or `color` (`#rrggbb`). Empty fields are left out, and so are files, galleries, links, menus and
+  repeaters. A field without a translated label shows its name in words.
+
 ### Head tags: `PageMeta` and `@hataHead`
 
 `Hata\Support\Seo\PageMeta` is bound `scoped`: a controller fills it (`setTitle`, `setOgTitle`, `setDescription`,

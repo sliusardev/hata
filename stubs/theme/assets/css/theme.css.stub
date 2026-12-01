@@ -487,6 +487,10 @@ h3 {
     font-size: 1rem;
 }
 
+.entry-fields__lines {
+    white-space: pre-line;
+}
+
 .swatch {
     display: inline-block;
     width: 1em;

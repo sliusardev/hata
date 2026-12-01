@@ -135,6 +135,19 @@ final class Blocks
     }
 
     /**
+     * The fields of the first block shown in a position, ready to print; empty when there is none. For content a
+     * theme prints in several places itself (the contacts in its header, its footer and a call button) from one block.
+     *
+     * @return array<string, mixed>
+     */
+    public function fieldsIn(string $position): array
+    {
+        $block = $this->in($position)[0] ?? null;
+
+        return $block === null ? [] : $this->fields($block);
+    }
+
+    /**
      * A block's body with its images' addresses (empty for a type without a body).
      */
     public function body(Entry $block): HtmlString
@@ -143,8 +156,9 @@ final class Blocks
     }
 
     /**
-     * The blocks of a position drawn one after another, each through `theme::blocks.<type>` when the theme in use has
-     * it, else `hata::blocks.<type>`, with `block`, `fields`, `body` and `position`. Empty when nothing shows: no
+     * The blocks of a position drawn one after another, each through the first view that exists of
+     * `theme::blocks.<type>.<position>` (the theme's look of the type in this position), `theme::blocks.<type>` (its
+     * look anywhere else) and `hata::blocks.<type>`, with `block`, `fields`, `body` and `position`. Empty when nothing shows: no
      * wrapper of its own. A theme view that throws is logged once a day and the block is drawn with Hata's view; a
      * block that Hata cannot draw either (no view, or its view throws) prints nothing and is logged once a day. The
      * page around it is never harmed.
@@ -184,11 +198,16 @@ final class Blocks
         try {
             $data = ['block' => $block, 'fields' => $this->fields($block), 'body' => $this->body($block), 'position' => $position];
 
-            if ($this->exists($themeView)) {
+            // the theme's view of the type in this position, then its view of the type anywhere
+            foreach ([$themeView.'.'.$position, $themeView] as $view) {
+                if (! $this->exists($view)) {
+                    continue;
+                }
+
                 try {
-                    return trim($this->view->render($themeView, $data));
+                    return trim($this->view->render($view, $data));
                 } catch (Throwable $e) {
-                    $this->themes->renderFailed($themeView, $e);
+                    $this->themes->renderFailed($view, $e);
                 }
             }
 

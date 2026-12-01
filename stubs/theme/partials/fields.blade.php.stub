@@ -1,58 +1,22 @@
 {{--
-    The type's own fields of a record as a definition list: each field's label and value, skipping empty ones and the
-    file fields (a gallery is printed by the page; a single file field is the theme's to place). Receives $entry and
-    $type. Read one field anywhere with $entry->fieldValue('name').
+    The type's own fields of a record as a definition list. Hata hands them over ready (Entry::displayFields()): each
+    row has a label, a kind and a value; empty fields, files and galleries are left out. Read one field anywhere with
+    $entry->fieldValue('name').
 --}}
-@php
-    $rows = [];
-
-    foreach ($type->fields() as $field) {
-        if ($field instanceof Hata\Support\Content\Fields\MediaFile || $field instanceof Hata\Support\Content\Fields\Gallery) {
-            continue;
-        }
-
-        $value = $entry->fieldValue($field->name);
-
-        if ($value === null || $value === '' || $value === []) {
-            continue;
-        }
-
-        // A field without a translated label shows its name in words ("released_on" -> "Released on").
-        $label = $field->labelText();
-        $label = str_contains($label, 'content.fields.') || $label === $field->labelKey
-            ? Illuminate\Support\Str::ucfirst(str_replace('_', ' ', $field->name))
-            : $label;
-
-        $rows[] = [$label, $field, $value];
-    }
-@endphp
-
-@if ($rows !== [])
+@if ($entry->displayFields() !== [])
     <section class="entry-fields" data-test="entry-fields">
         <h2 class="entry-fields__title">{{ __('theme::theme.details') }}</h2>
 
         <dl>
-            @foreach ($rows as [$label, $field, $value])
+            @foreach ($entry->displayFields() as $field)
                 <div class="entry-fields__row">
-                    <dt>{{ $label }}</dt>
-                    <dd>
-                        @if ($field instanceof Hata\Support\Content\Fields\Toggle)
-                            {{ $value ? __('theme::theme.yes') : __('theme::theme.no') }}
-                        @elseif ($field instanceof Hata\Support\Content\Fields\Select)
-                            {{ __($field->options[(string) $value] ?? (string) $value) }}
-                        @elseif ($field instanceof Hata\Support\Content\Fields\Date)
-                            {{-- A malformed stored date is printed as it is, never an error. --}}
-                            <time datetime="{{ $value }}">{{ rescue(fn () => Illuminate\Support\Carbon::parse((string) $value)->isoFormat('LL'), (string) $value, false) }}</time>
-                        @elseif ($field instanceof Hata\Support\Content\Fields\Color && preg_match('/^#[0-9a-fA-F]{6}$/', (string) $value))
-                            <span class="swatch" style="background: {{ $value }}"></span> {{ $value }}
-                        @elseif ($field instanceof Hata\Support\Content\Fields\RichText)
-                            {{-- Stored cleaned by Hata's sanitizer; the renderer adds the images' addresses. --}}
-                            <div class="prose">{{ app(Hata\Support\Content\BodyRenderer::class)->render((string) $value) }}</div>
-                        @elseif ($field instanceof Hata\Support\Content\Fields\Textarea)
-                            {!! nl2br(e((string) $value)) !!}
-                        @else
-                            {{ is_scalar($value) ? $value : '' }}
+                    <dt>{{ $field['label'] }}</dt>
+                    <dd @class(['entry-fields__lines' => $field['kind'] === 'multiline', 'prose' => $field['kind'] === 'html'])>
+                        @if ($field['kind'] === 'color')
+                            <span class="swatch" style="background: {{ $field['value'] }}"></span>
                         @endif
+
+                        {{ $field['value'] }}
                     </dd>
                 </div>
             @endforeach
