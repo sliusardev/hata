@@ -2,6 +2,7 @@
 
 namespace Hata\Http\Controllers;
 
+use Hata\Blocks\BlockContext;
 use Hata\Support\Content\EntryPage;
 use Hata\Support\Content\HomePage;
 use Hata\Support\Localization\ContentLocales;
@@ -45,6 +46,9 @@ class HomeController extends Controller
         if ($request->user()?->can('settings.edit')) {
             $hint = $chosen ? 'unpublished' : 'choose';
         }
+
+        // resolved here, not held: the chosen page, when it exists here but is not public, still names the home's group
+        app(BlockContext::class)->forHome($record);
 
         $builtIn = $chosen ? 'hata::site.home-plain' : 'hata::site.home';
         $view = $views->home(null, $builtIn);

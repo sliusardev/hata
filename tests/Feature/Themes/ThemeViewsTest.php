@@ -1,8 +1,10 @@
 <?php
 
+use Hata\Models\BlockPlacement;
 use Hata\Models\Entry;
 use Hata\Support\Content\ContentTypes;
 use Hata\Support\Content\EntryPage;
+use Hata\Support\Content\Types\Blocks\TextBlock;
 use Hata\Support\Content\Types\CategoriesType;
 use Hata\Support\Content\Types\PostsType;
 use Hata\Support\Content\Types\TagsType;
@@ -98,6 +100,10 @@ describe('a theme that covers every page', function () {
     });
 
     it('costs no query more than the built-in views', function () {
+        // with a block placed and its type on: a theme whose views print no position still costs nothing
+        app(ContentTypes::class)->register(new TextBlock);
+        $block = publicRecord('text', 'Footer note');
+        BlockPlacement::query()->create(['entry_group_id' => $block->entry_group_id, 'position' => 'footer']);
         publicRecord('pages', 'About us', ['body' => '<p>Text</p>']);
 
         $this->get('/about-us')->assertOk()->assertSee('THEME full: types/pages/entry');

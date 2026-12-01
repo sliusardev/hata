@@ -197,7 +197,9 @@ registered once per view factory when a theme is first put in use):
 
 Global helpers (`src/Themes/helpers.php`, autoloaded through `composer.json` → `autoload.files`, each guarded by
 `function_exists`): `theme()` returns the `ActiveTheme` or null; `theme('phone', 'x')` the setting of the theme in
-use, or the default without a theme; `theme_asset('css/site.css')` the asset's address, or `''` without a theme.
+use, or the default without a theme; `theme_asset('css/site.css')` the asset's address, or `''` without a theme. `blocks('footer')` returns the blocks of a position drawn
+(an `HtmlString`, what `@hataBlocks('footer')` prints) and `blocks_in('footer')` the list of block records shown there
+(see "Blocks in a theme").
 
 ## Colours
 
@@ -421,6 +423,19 @@ or the `data-test` hooks, which are for tests): every strip has `hata-strip` on 
 record, or a page of a language that is off), `hata-strip--home-hint` (`home-hint`), `hata-strip--theme-preview`
 (`theme-preview-strip`, styled inline by Hata, so a theme need not style it). The amber strips come from the component
 `<x-hata::site.strip test="…" modifier="…">`.
+
+### Blocks in a theme
+
+A theme's layout prints its positions (manifest `positions`, above) where blocks go: `@hataBlocks('footer')` (a Blade
+directive compiled to `app(Hata\Blocks\Blocks::class)->render('footer')`, so cached views work) or
+`{{ blocks('footer') }}`. Each block placed there that shows on the page is drawn through `theme::blocks.<type>`
+(`blocks/<type>.blade.php` in the theme) when the theme has it, else Hata's `hata::blocks.<type>`; never another
+theme's. A block view receives `block` (the record), `fields` (its values ready to print), `body` (an `HtmlString`)
+and `position`, and runs no query; a theme that wants full control loops `blocks_in('header')` and asks
+`app(Hata\Blocks\Blocks::class)->fields($block)` / `->body($block)`. Nothing is printed for a position the theme
+does not declare, or where nothing shows: no wrapper of Hata's own. A block view that throws is logged once and the
+block is drawn with Hata's view; the page is never harmed. What shows where, the fields by kind, Hata's default views
+and their classes, and the cost: [Blocks](blocks.md), "Drawing blocks on public pages".
 
 ## A template for one record
 
@@ -717,7 +732,10 @@ The starter (plain Blade and CSS, no build step, no Livewire, Flux or admin Java
   exception; compiled views are cached as any Blade view. Putting the theme in use runs its
   `functions.php` and `boot()`, whatever they cost; a composer registered in `boot()` runs only when its view is drawn.
   The page-view query bound of decisions 59 and 76 is unchanged: tests assert that a record page and a guest 404 make
-  exactly as many queries with a theme as without one.
+  exactly as many queries with a theme as without one, for a theme whose views print no position (with a block placed
+  and its type on).
+- **Blocks**: a page whose layout prints a position costs one query for all the theme's positions, and at most one
+  each for the shown blocks' links, files and the record's ancestors (see [Blocks](blocks.md), "Cost per request").
 - **A theme's own queries** are its own: a shared field (`fieldValue()` reads the record's group) or a rich text
   field with images (the renderer's one query) costs the starter one query each, as anywhere.
 - **A public 404**: the exclusion checks are constant time (no route list is read); the theme is decided only for a
@@ -753,6 +771,9 @@ site. Each piece guarantees it:
 - **Its links.** `themes:link` removes a `public/themes/<key>` link whose theme is gone; the asset route answers 404
   for a deleted theme.
 - **A preview session** naming a deleted theme is ignored and dropped on the next visit to the themes page.
+- **Block placements** belong to no theme: a position key the theme in use does not declare is drawn nowhere and kept;
+  the blocks themselves are content records, never theme data.
+- **Block views** are found in the theme in use (`theme::blocks.<type>`), then in Hata, never in another theme.
 - **Per-record template keys** belong to no theme: a key the theme in use lacks is skipped at render and kept on save.
 - **Vite.** A theme's inputs are listed in the site's `vite.config.js` only while they exist (see "Building with
   Vite").

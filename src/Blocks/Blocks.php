@@ -1,0 +1,438 @@
+<?php
+
+namespace Hata\Blocks;
+
+use Hata\Models\BlockPlacement;
+use Hata\Models\Entry;
+use Hata\Models\EntryGroup;
+use Hata\Models\Media;
+use Hata\Support\Content\BodyRenderer;
+use Hata\Support\Content\ContentType;
+use Hata\Support\Content\ContentTypes;
+use Hata\Support\Localization\ContentLocales;
+use Hata\Themes\Themes;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\HtmlString;
+use Throwable;
+
+/**
+ * The blocks a public page draws in the positions of the theme in use (scoped: one instance per request; resolve it
+ * per call, never hold it in a controller).
+ *
+ * What is shown: the published records (published, date reached, not trashed) of the active block types placed in a
+ * position the theme declares, in the visitor's language, else the default language's when the placement has
+ * `fallback`; ordered by the placement's `order`, then its id; kept when the placement's rule matches the page
+ * (`BlockContext`). Drafts never show, for anyone (a block has no preview).
+ *
+ * Cost per request: ONE query for every position of the theme (the placements joined with their records and groups),
+ * run on the first position asked for and remembered; none without a theme, a theme without positions, a page that
+ * prints no position, or with every block type off. Drawing adds at most ONE query for the records the drawn blocks'
+ * links lead to (`MenuResolver`), ONE for their files (only when some block uses a file), and ONE for the ancestors
+ * of the record shown (only when a rule includes the pages under a target the record is not itself).
+ */
+final class Blocks
+{
+    /**
+     * How long one failure to draw a block (view and reason) stays logged.
+     */
+    private const int LOG_SECONDS = 86400;
+
+    /**
+     * The candidate blocks of each position, in order, for the language they were read in.
+     *
+     * @var array<string, list<array{entry: Entry, placement: BlockPlacement}>>|null
+     */
+    private ?array $positions = null;
+
+    private ?string $locale = null;
+
+    /**
+     * @var array<int, BlockPlacement> entry id => its placement
+     */
+    private array $placements = [];
+
+    /**
+     * @var Collection<int, Media>
+     */
+    private Collection $media;
+
+    private ?MenuResolver $links = null;
+
+    /**
+     * @var array<int, array{fields: array<string, mixed>, body: HtmlString}> entry id => what its view gets
+     */
+    private array $prepared = [];
+
+    /**
+     * @var array<string, bool> view => whether it exists
+     */
+    private array $views = [];
+
+    public function __construct(
+        private readonly BlockContext $context,
+        private readonly ContentTypes $types,
+        private readonly ContentLocales $locales,
+        private readonly Themes $themes,
+        private readonly BodyRenderer $renderer,
+        private readonly BlockView $view,
+    ) {
+        $this->media = new Collection;
+    }
+
+    /**
+     * The blocks shown in a position on this page, in order: a theme that draws them itself loops over these and asks
+     * `fields()` and `body()` for each. Empty for a position the theme in use does not declare.
+     *
+     * @return list<Entry>
+     */
+    public function in(string $position): array
+    {
+        $blocks = [];
+
+        foreach ($this->candidates()[$position] ?? [] as $candidate) {
+            if ($this->shows($candidate['placement'])) {
+                $blocks[] = $candidate['entry'];
+            }
+        }
+
+        return $blocks;
+    }
+
+    /**
+     * The placement a block of `in()` was drawn by; null for another record.
+     */
+    public function placement(Entry $block): ?BlockPlacement
+    {
+        return $this->placements[$block->id] ?? null;
+    }
+
+    /**
+     * A block's fields, ready to print (see `BlockFields`). The first call reads what every block shown on the page
+     * needs, in at most two queries.
+     *
+     * @return array<string, mixed>
+     */
+    public function fields(Entry $block): array
+    {
+        return $this->prepare($block)['fields'];
+    }
+
+    /**
+     * A block's body with its images' addresses (empty for a type without a body).
+     */
+    public function body(Entry $block): HtmlString
+    {
+        return $this->prepare($block)['body'];
+    }
+
+    /**
+     * The blocks of a position drawn one after another, each through `theme::blocks.<type>` when the theme in use has
+     * it, else `hata::blocks.<type>`, with `block`, `fields`, `body` and `position`. Empty when nothing shows: no
+     * wrapper of its own. A theme view that throws is logged once a day and the block is drawn with Hata's view; a
+     * block that Hata cannot draw either (no view, or its view throws) prints nothing and is logged once a day. The
+     * page around it is never harmed.
+     */
+    public function render(string $position): HtmlString
+    {
+        $html = '';
+
+        foreach ($this->in($position) as $block) {
+            $html .= $this->draw($block, $position);
+        }
+
+        return new HtmlString($html);
+    }
+
+    /**
+     * The keys of the positions the theme in use declares; none without a theme.
+     *
+     * @return list<string>
+     */
+    public function declared(): array
+    {
+        $theme = $this->themes->inUse();
+
+        return $theme === null ? [] : array_map(strval(...), array_keys($theme->manifest()->positions));
+    }
+
+    private function draw(Entry $block, string $position): string
+    {
+        $themeView = 'theme::blocks.'.$block->type;
+        $hataView = 'hata::blocks.'.$block->type;
+
+        try {
+            $data = ['block' => $block, 'fields' => $this->fields($block), 'body' => $this->body($block), 'position' => $position];
+
+            if ($this->exists($themeView)) {
+                try {
+                    return $this->view->render($themeView, $data);
+                } catch (Throwable $e) {
+                    $this->themes->renderFailed($themeView, $e);
+                }
+            }
+
+            if (! $this->exists($hataView)) {
+                $this->failed($hataView, 'no view', "Block type \"{$block->type}\" has no view: neither {$themeView} nor {$hataView} exists.");
+
+                return '';
+            }
+
+            return $this->view->render($hataView, $data);
+        } catch (Throwable $e) {
+            $reason = trim((string) preg_replace('/\s+/', ' ', $e->getMessage())) ?: $e::class;
+            $this->failed($hataView, $reason, "Block \"{$block->id}\" of type \"{$block->type}\" could not be drawn: {$reason}");
+
+            return '';
+        }
+    }
+
+    private function exists(string $view): bool
+    {
+        if (str_starts_with($view, 'theme::') && $this->themes->inUse() === null) {
+            return false;
+        }
+
+        return $this->views[$view] ??= view()->exists($view);
+    }
+
+    /**
+     * Whether a placement's rule matches the page. With no page set, and on an error page, only the blocks for every
+     * page show.
+     */
+    private function shows(BlockPlacement $placement): bool
+    {
+        $kind = $this->context->kind();
+
+        if ($placement->visibility === 'all') {
+            return true;
+        }
+
+        if ($kind === BlockContext::NONE || $kind === BlockContext::ERROR) {
+            return false;
+        }
+
+        $targets = $placement->targets ?? [];
+
+        return match ($placement->visibility) {
+            'only' => $this->matchesTargets($targets),
+            'except' => ! $this->matchesTargets($targets),
+            'types' => $this->matchesTypes($targets),
+            default => false,
+        };
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $targets
+     */
+    private function matchesTargets(array $targets): bool
+    {
+        $record = $this->context->record();
+        $under = [];
+
+        foreach ($targets as $target) {
+            if ($target === BlockPlacement::HOME) {
+                if ($this->context->isHome()) {
+                    return true;
+                }
+
+                continue;
+            }
+
+            if ($record === null || ! is_array($target) || ! isset($target['group'])) {
+                continue;
+            }
+
+            $group = (int) $target['group'];
+
+            if ($group === $record->entry_group_id) {
+                return true;
+            }
+
+            if (($target['children'] ?? false) === true) {
+                $under[] = $group;
+            }
+        }
+
+        return $under !== [] && array_intersect($under, $this->context->ancestorGroups()) !== [];
+    }
+
+    /**
+     * A type's records, its list, and the term pages of its taxonomies (and of a taxonomy named itself).
+     *
+     * @param  array<array-key, mixed>  $keys
+     */
+    private function matchesTypes(array $keys): bool
+    {
+        $type = $this->context->typeKey();
+
+        if ($type === null) {
+            return false;
+        }
+
+        if (in_array($type, $keys, true)) {
+            return true;
+        }
+
+        return $this->context->kind() === BlockContext::TERM
+            && array_intersect($this->types->find($type)?->taxonomyOf() ?? [], $keys) !== [];
+    }
+
+    /**
+     * Every position's candidates: one query, the first time, for the language of the request.
+     *
+     * @return array<string, list<array{entry: Entry, placement: BlockPlacement}>>
+     */
+    private function candidates(): array
+    {
+        $locale = $this->locales->current()->code;
+
+        if ($this->positions !== null && $this->locale === $locale) {
+            return $this->positions;
+        }
+
+        $this->locale = $locale;
+        $this->positions = [];
+        $declared = $this->declared();
+        $types = array_map(fn (ContentType $type): string => $type->key(), $this->types->blocks());
+
+        if ($declared === [] || $types === []) {
+            return $this->positions;
+        }
+
+        $default = $this->locales->defaultCode();
+
+        $rows = Entry::query()
+            ->join('block_placements', 'block_placements.entry_group_id', '=', 'entries.entry_group_id')
+            ->join('entry_groups', 'entry_groups.id', '=', 'entries.entry_group_id')
+            ->whereIn('block_placements.position', $declared)
+            ->whereIn('entries.type', $types)
+            ->where(fn ($query) => $query
+                ->where('entries.locale', $locale)
+                ->when($default !== $locale, fn ($query) => $query->orWhere(fn ($fallback) => $fallback
+                    ->where('entries.locale', $default)
+                    ->where('block_placements.fallback', true))))
+            ->public()
+            ->orderBy('block_placements.order')
+            ->orderBy('block_placements.id')
+            ->get([
+                'entries.*',
+                'entry_groups.shared as hata_group_shared',
+                'block_placements.id as hata_placement_id',
+                'block_placements.position as hata_position',
+                'block_placements.order as hata_order',
+                'block_placements.visibility as hata_visibility',
+                'block_placements.targets as hata_targets',
+                'block_placements.fallback as hata_fallback',
+            ]);
+
+        /** @var array<int, array{entry: Entry, placement: BlockPlacement}> $chosen group => its record in the language, else the default's */
+        $chosen = [];
+
+        foreach ($rows as $row) {
+            $attributes = $row->getAttributes();
+            $placement = (new BlockPlacement)->newFromBuilder([
+                'id' => $attributes['hata_placement_id'],
+                'entry_group_id' => $attributes['entry_group_id'],
+                'position' => $attributes['hata_position'],
+                'order' => $attributes['hata_order'],
+                'visibility' => $attributes['hata_visibility'],
+                'targets' => $attributes['hata_targets'],
+                'fallback' => $attributes['hata_fallback'],
+            ]);
+            $group = (new EntryGroup)->newFromBuilder([
+                'id' => $attributes['entry_group_id'],
+                'type' => $attributes['type'],
+                'shared' => $attributes['hata_group_shared'],
+            ]);
+
+            $row->setRawAttributes(array_filter($attributes, fn (string $key): bool => ! str_starts_with($key, 'hata_'), ARRAY_FILTER_USE_KEY), true);
+            $row->setRelation('group', $group);
+
+            $groupId = (int) $row->entry_group_id;
+
+            if (! isset($chosen[$groupId]) || $row->locale === $locale) {
+                $chosen[$groupId] = ['entry' => $row, 'placement' => $placement];
+            }
+        }
+
+        // the rows came in the placements' order; a group's two languages share one placement, so one slot each
+        foreach ($chosen as $candidate) {
+            $this->placements[$candidate['entry']->id] = $candidate['placement'];
+            $this->positions[(string) $candidate['placement']->position][] = $candidate;
+        }
+
+        return $this->positions;
+    }
+
+    /**
+     * What a block's view gets. The first call prepares every block shown in the theme's positions on this page (the
+     * block asked for included, whatever it is): the files of all of them in one query and the records their links
+     * lead to in one query, each only when needed.
+     *
+     * @return array{fields: array<string, mixed>, body: HtmlString}
+     */
+    private function prepare(Entry $block): array
+    {
+        if (isset($this->prepared[$block->id])) {
+            return $this->prepared[$block->id];
+        }
+
+        $blocks = [$block->id => $block];
+
+        foreach ($this->declared() as $position) {
+            foreach ($this->in($position) as $shown) {
+                if (! isset($this->prepared[$shown->id])) {
+                    $blocks[$shown->id] = $shown;
+                }
+            }
+        }
+
+        $mediaIds = [];
+        $groups = [];
+
+        foreach ($blocks as $each) {
+            $mediaIds = [...$mediaIds, ...BlockFields::mediaIds($each)];
+            $groups = [...$groups, ...BlockFields::linkGroups($each)];
+        }
+
+        $mediaIds = array_values(array_diff(array_unique($mediaIds), $this->media->keys()->all()));
+
+        if ($mediaIds !== []) {
+            $this->media = $this->media->union(Media::query()->whereKey($mediaIds)->get()->keyBy('id'));
+        }
+
+        $this->links ??= new MenuResolver($this->locales->current()->code, $this->context, $this->types, $this->locales);
+        $this->links->load($groups);
+
+        $fields = new BlockFields($this->media, $this->links, $this->renderer);
+
+        foreach ($blocks as $id => $each) {
+            $this->prepared[$id] = ['fields' => $fields->of($each), 'body' => $fields->body($each)];
+        }
+
+        return $this->prepared[$block->id];
+    }
+
+    /**
+     * Log a failure to draw a block once a day per view and reason (the failure path only; a healthy request writes
+     * nothing).
+     */
+    private function failed(string $view, string $reason, string $message): void
+    {
+        $key = 'hata.block_failed.'.md5($view.' '.$reason);
+
+        try {
+            if (Cache::get($key) === true) {
+                return;
+            }
+
+            Cache::put($key, true, self::LOG_SECONDS);
+        } catch (Throwable) {
+            // logged again later, at worst
+        }
+
+        Log::warning($message);
+    }
+}

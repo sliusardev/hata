@@ -2,6 +2,7 @@
 
 namespace Hata\Themes;
 
+use Hata\Blocks\BlockContext;
 use Hata\Http\Middleware\SetContentLocale;
 use Hata\Support\Localization\ContentLocales;
 use Hata\Support\Localization\LanguageCatalog;
@@ -99,6 +100,9 @@ final class ThemeErrorPages
             }
 
             self::setContentLanguage($request);
+
+            // only the blocks for every page show on an error page
+            app(BlockContext::class)->forError();
 
             // an error page is never indexed, and the head then prints no sharing tags (no share image to look up)
             app(PageMeta::class)->setNoindex();

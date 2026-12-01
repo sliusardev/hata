@@ -2,6 +2,7 @@
 
 namespace Hata\Support\Content;
 
+use Hata\Blocks\BlockContext;
 use Hata\Contracts\AdminUser;
 use Hata\Models\Entry;
 use Hata\Models\Media;
@@ -50,7 +51,14 @@ class EntryPage
             ->setType($taxonomy || $type->hierarchical() ? 'website' : 'article')
             ->setNoindex($preview);
 
-        // resolved here, not held, as PageMeta
+        // resolved here, not held, as PageMeta: what the blocks' placement rules match
+        $context = app(BlockContext::class);
+        match (true) {
+            $home => $context->forHome($entry),
+            $taxonomy => $context->forTerm($entry),
+            default => $context->forRecord($entry),
+        };
+
         $views = app(ThemeViews::class);
         $builtIn = $taxonomy ? 'hata::site.term' : 'hata::site.entry';
         $view = match (true) {

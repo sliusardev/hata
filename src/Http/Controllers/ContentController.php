@@ -2,6 +2,7 @@
 
 namespace Hata\Http\Controllers;
 
+use Hata\Blocks\BlockContext;
 use Hata\Models\Entry;
 use Hata\Support\Content\ContentLookup;
 use Hata\Support\Content\ContentRouter;
@@ -106,7 +107,8 @@ class ContentController extends Controller
             ->setOgTitle($type->pluralLabel())
             ->setCanonical(EntryPage::withPage($url, $records->currentPage()));
 
-        // resolved here, not held: ThemeViews is scoped to the request
+        // resolved here, not held: BlockContext and ThemeViews are scoped to the request
+        app(BlockContext::class)->forList($type);
         $views = app(ThemeViews::class);
 
         return $views->response($views->list($type), 'hata::site.list', [

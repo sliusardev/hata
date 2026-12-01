@@ -136,6 +136,132 @@ icon, an empty `fields()` and `without()` returning `['seo', 'image']`), adds it
 ([content](content.md), "Adding a type"). `--key=` and `--icon=` apply; `--base=` and `--tree` are refused with
 `--block` (a block type has neither), changing nothing.
 
+## Drawing blocks on public pages
+
+A theme's layout prints a position with `@hataBlocks('footer')` (or `{{ blocks('footer') }}`); Hata draws there the
+blocks placed in it that show on the page. `Hata\Blocks\Blocks` (scoped: resolve it per call, never hold it) does the
+work; `blocks_in('footer')` hands a theme the records to draw itself.
+
+### What shows
+
+- **The theme's positions.** Only a position the theme in use declares (`ThemeManifest::$positions`) is drawn; a
+  stored position the theme lacks prints nothing and the placement is kept (it shows again with a theme that has it).
+  Without a theme nothing is drawn: Hata's built-in pages print no position. A deleted theme's placements are inert.
+- **Published blocks of active block types.** A block's record must be public (`Entry::public()`: published, the date
+  reached, not trashed) and its type on (`ContentTypes::blocks()`). Drafts and scheduled blocks never print, for
+  anyone, editors included: a block has no preview.
+- **The visitor's language.** A block shows in the language of the page only if it has a public record in it; with the
+  placement's `fallback` on, the default language's public record is shown instead. Otherwise nothing is printed, no
+  wrapper either.
+- **Order.** By the placement's `order`, then by the placement's id (the order blocks were first placed in).
+- **Where (the placement's rule), against the page (`Hata\Blocks\BlockContext`, scoped).** The page sets its context
+  before its view renders: `EntryPage` (`forRecord()` for a record and a preview, `forTerm()` for a term, `forHome()`
+  for the chosen home page), `HomeController` (`forHome()` with the chosen page in the language when it exists, public
+  or not, else null), `ContentController` (`forList()` at a type's base), `ThemeErrorPages` (`forError()`).
+
+| Visibility | Shows on |
+|---|---|
+| `all` | every public page drawn by the theme, error pages and pages that set no context included |
+| `only` | the targets: `home` on the home page whichever view draws it (the chosen page, the plain home, a theme's home); a `{group, children}` target on the record of that group (also when it is the chosen home page), and with `children` on the records under it (same type and language, by path) |
+| `except` | every page with a context except the targets above |
+| `types` | a type's records (the home page when the chosen page is of that type), its list at the base, and the term pages of its taxonomies (a taxonomy named itself covers its terms) |
+
+On an error page (404, 500, …) and on a page that sets no context, only `all` blocks show. A preview matches as the
+record it previews.
+
+### Menus and links
+
+`Hata\Blocks\MenuResolver` turns stored links (`MenuLink`: a menu's items, a slide's link) into addresses in the
+visitor's language:
+
+- `entry` leads to the group's public record in the language (its address, or the home address when the group is the
+  chosen home page's). With no public record there, the item is left out, for everyone, editors included, with its
+  children. Only records of active routable types are ever linked.
+- `home` leads to `ContentLocales::route('home')` in the language.
+- `list` leads to the type's list (`ContentLocales::route('content', ['path' => <base>])`); left out when the type is
+  off, not routable, or has no list in the language (`ContentType::hasList()`).
+- `url` is printed as stored after `MenuLink::isAllowedUrl()` passes again; left out when it fails.
+- An empty label falls back to the record's title, the type's plural name, `hata::blocks.public.home` ("Home") or the
+  URL itself. `current` is true for the item of the page shown: the record's group (the term's, the chosen home
+  page's), `home` on the home page, a list at its base; never for a URL.
+
+### The variables contract
+
+Each block is drawn through the chain `theme::blocks.<type>` → `hata::blocks.<type>` (never another theme's view).
+A view runs no query: everything it prints is loaded before.
+
+| Variable | |
+|---|---|
+| `block` | the `Entry` (title, type, locale, `fields`, …); its `group` is loaded, so `fieldValue()` reads a shared field without a query |
+| `fields` | field name => the value ready to print (`Blocks::fields($block)`, built by `Hata\Blocks\BlockFields`) |
+| `body` | the body as an `HtmlString` with its images' addresses (`Blocks::body($block)`); empty for a type without a body |
+| `position` | the position's key |
+
+`fields` by field kind: a `MediaFile` is the `Media` record or null (no file, a file that is gone, a file that is not
+an image in an image field); a `Gallery` the list of `Media` images that still exist; a `Link` an
+`array{url: string, label: string, current: bool}` or null when it leads nowhere; `MenuItems` the tree, each item
+`array{label: string, url: string, current: bool, children: list<…>}` without the items that lead nowhere; a
+`Repeater` the list of rows, each an array of its sub-fields resolved the same way (a slide: `image` `Media|null`,
+`title`, `text`, `link`); a `RichText` an `HtmlString`; any other field its stored value. Labels, titles and texts are
+plain strings: a view prints them escaped (`{{ }}`); `body` and rich text were cleaned on save and print as they are.
+
+A theme that loops itself:
+
+```blade
+@foreach (blocks_in('home-hero') as $slider)
+    @php($fields = app(Hata\Blocks\Blocks::class)->fields($slider))
+    <div class="hero">
+        @foreach ($fields['slides'] ?? [] as $slide)
+            <figure>
+                @if ($slide['image'])<img src="{{ $slide['image']->url() }}" alt="{{ $slide['image']->altFor(app()->getLocale()) }}">@endif
+                <figcaption>{{ $slide['title'] }}</figcaption>
+                @if ($slide['link'])<a href="{{ $slide['link']['url'] }}">{{ $slide['link']['label'] }}</a>@endif
+            </figure>
+        @endforeach
+    </div>
+@endforeach
+```
+
+`Blocks::placement($block)` gives the placement a block of `in()` was drawn by.
+
+### Hata's default views
+
+`resources/views/blocks/{text,contacts,slider,menu}.blade.php`, plain HTML with no Livewire, Flux, admin CSS or
+script (decision 59) and no styles of their own: a theme styles their stable classes. Each block's outer element has
+`hata-block hata-block-<type>`.
+
+| Type | Markup and classes |
+|---|---|
+| Text | `div.hata-block-text` > `div.hata-block-body` (the body) |
+| Contacts | `ul.hata-block-phones` (one `li` per phone line, an `<a href="tel:…">` whose address keeps the digits and a leading `+`), `p.hata-block-email` (`mailto:`), `address.hata-block-address` and `p.hata-block-hours` (line breaks kept), `p.hata-block-map` (an `<a rel="noopener">` "Show on the map", printed only for an allowed `http(s)://` address) |
+| Slider | `div.hata-block-slider` > `ul.hata-block-slides` > `li.hata-block-slide` with `img.hata-block-slide-image`, `p.hata-block-slide-title`, `p.hata-block-slide-text`, `a.hata-block-slide-link`; a plain list, no script; nothing without slides |
+| Menu | `nav.hata-block-menu` (`aria-label` = the block's title) > `ul.hata-menu` > `li.hata-menu-item` (`is-current` and `aria-current="page"` on the page's item) > `ul.hata-menu-children` …; nothing without items |
+
+### The guard
+
+Drawing runs inside the theme's render guard (decision 85): a theme's block view that throws is logged once a day
+(`Themes::renderFailed()`) and the block is drawn with Hata's view; a block Hata cannot draw either (a site's own type
+with no view in the theme or in Hata, or Hata's view throwing) prints nothing and is logged once a day per view and
+reason. The page around it is never harmed: a view that throws makes Laravel flush the view factory's state (the
+layout's sections and stacks), so `Hata\Blocks\BlockView` puts that state back before the guard goes on.
+
+### Cost per request
+
+- **One query** for every position of the theme: the placements of the declared positions joined with their records
+  (the visitor's language, and the default language's where `fallback` is on) and their groups (the shared fields),
+  run on the first position the page asks for and remembered for the request. None without a theme, for a theme
+  without positions, for a page that prints no position, or while every block type is off.
+- **At most one more** for the records the shown blocks' links lead to (every menu and link field of every block shown
+  in any of the theme's positions on the page, together), only when some link leads to a record.
+- **At most one more** for the files of the shown blocks (field files, slides' images and the bodies' images
+  together; `BodyRenderer::render()` takes the loaded files), only when some block uses a file.
+- **At most one more** for the ancestors of the record shown (their groups, by its path), only when a rule in play
+  includes the pages under a target that is not the record itself and the record has a parent.
+- Never a query per block, per slide or per menu item: the tests assert a record page with text, contacts and two
+  menus of ten items in two positions costs exactly two queries more than the same page without a theme, a theme that
+  prints no position (and no theme) none, a theme with empty positions one, files one more and a `children` rule one
+  more.
+
 ## Tests
 
 `tests/Feature/Blocks/BlockTypeTest.php` (with the fixture `Tests\Fixtures\Content\BannersBlockType`): registration
@@ -153,3 +279,11 @@ for each its admin form saves its fields and a translation starts from a copy of
 fields common to the group; an e-mail that is not one and a map address that is not `http(s)://` are refused.
 `tests/Feature/Blocks/RepeaterFieldTest.php`: the repeater field (see [content](content.md), "Tests").
 `tests/Feature/Blocks/MenuItemsFieldTest.php`: the menu items and link fields (see [content](content.md), "Tests").
+`tests/Feature/Blocks/DrawBlocksTest.php` (with the fixture theme `tests/fixtures/themes/blocks`, whose layout prints
+`header`, `footer` and the undeclared `nowhere`, and whose entry view prints `sidebar`): order, drafts, scheduled and
+trashed blocks, a switched-off type, an undeclared position, a theme without the position, the language and the
+fallback; every rule (`only` with and without `children`, `except`, `types` on records, lists and term pages, `home`
+with and without a chosen page, error pages, a preview, no context); menus (every link kind, the language, a target
+without a public translation left out for a super admin with its children, a list of a type that is off or has none,
+a URL that is not allowed, escaping, nesting, `current`); the default views; the guard (a theme view that throws, a
+type with no view); the variables contract (`in()`, `fields()`, `blocks()`, `blocks_in()`); and the cost bounds.

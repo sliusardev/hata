@@ -28,4 +28,8 @@ return [
         'target_missing' => 'This page no longer exists or has no public address. Remove it from the list.',
         'type_invalid' => 'This content type has no public pages.',
     ],
+    'public' => [
+        'home' => 'Home',
+        'map' => 'Show on the map',
+    ],
 ];

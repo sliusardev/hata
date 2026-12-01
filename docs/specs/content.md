@@ -376,7 +376,8 @@ Images are stored as `<img data-media-id="12" alt="...">`, never with an address
 `Hata\Support\Content\BodyRenderer::render($html)` returns an `HtmlString`: each image gets `src` from
 `Media::url()` (already carrying `?v=`), `width` and `height` when the file has them, `loading="lazy"` and
 `decoding="async"`; its `alt` is the one stored in the body, else the file's alt in the request's language. An
-image whose file is gone or is not an image is dropped. One `whereIn` query for a body with images, none without.
+image whose file is gone or is not an image is dropped. One `whereIn` query for a body with images, none without;
+`render($html, $files)` takes the files already loaded (by id) and runs none (the blocks of a page load theirs together).
 It does not sanitize again: it trusts that the body was cleaned on save.
 
 ## Editor

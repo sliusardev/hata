@@ -1,0 +1,204 @@
+<?php
+
+namespace Hata\Blocks;
+
+use Hata\Models\Entry;
+use Hata\Support\Content\ContentTypes;
+use Hata\Support\Localization\ContentLocales;
+
+/**
+ * Turns stored links (`MenuLink`: a menu's items, a slide's link) into what a public page prints, in the visitor's
+ * language: `load()` reads every record the links lead to in ONE query, then `link()` and `items()` answer without
+ * queries. A link leads nowhere, and is left out (an item with its children), when its record has no public
+ * translation in the language (for everyone, editors included), its type is off or not routable, its list does not
+ * exist in the language, or its URL is not one a link may hold. Labels and addresses are returned as plain strings,
+ * for the views to escape.
+ */
+final class MenuResolver
+{
+    /**
+     * The public record of each group loaded, in the language.
+     *
+     * @var array<int, Entry>
+     */
+    private array $targets = [];
+
+    /**
+     * The groups already asked for.
+     *
+     * @var array<int, true>
+     */
+    private array $loaded = [];
+
+    /**
+     * The chosen home page's group, when the home page is a chosen record.
+     */
+    private ?int $homeGroup = null;
+
+    public function __construct(
+        private readonly string $locale,
+        private readonly BlockContext $context,
+        private readonly ContentTypes $types,
+        private readonly ContentLocales $locales,
+    ) {
+        if ($context->isHome() && $context->record() !== null) {
+            $this->homeGroup = $context->record()->entry_group_id;
+        }
+    }
+
+    /**
+     * Reads the public records of the groups in the language, of active routable types, and the chosen home page's
+     * group (so a link to it leads to the home address): one query for all the groups not asked for before, none
+     * when there are none.
+     *
+     * @param  list<int>  $groups
+     */
+    public function load(array $groups): void
+    {
+        $groups = array_values(array_filter(array_unique($groups), fn (int $group): bool => ! isset($this->loaded[$group])));
+
+        if ($groups === []) {
+            return;
+        }
+
+        foreach ($groups as $group) {
+            $this->loaded[$group] = true;
+        }
+
+        $routable = array_map(fn ($type): string => $type->key(), $this->types->routable());
+        $homeId = config('hata.content.home_page');
+        $askHome = is_int($homeId) && $this->homeGroup === null;
+
+        $rows = Entry::withTrashed()
+            ->select(['id', 'entry_group_id', 'type', 'locale', 'title', 'path', 'status', 'published_at', 'deleted_at'])
+            ->where(fn ($query) => $query
+                ->whereIn('entry_group_id', $groups)
+                ->where('locale', $this->locale)
+                ->whereIn('type', $routable === [] ? [''] : $routable)
+                ->whereNull('deleted_at')
+                ->public())
+            ->when($askHome, fn ($query) => $query->orWhere('id', $homeId))
+            ->get();
+
+        foreach ($rows as $row) {
+            if ($askHome && $row->id === $homeId) {
+                $this->homeGroup = $row->entry_group_id;
+            }
+
+            if (isset($this->loaded[$row->entry_group_id]) && $row->locale === $this->locale && in_array($row->type, $routable, true) && $row->isPublic()) {
+                $this->targets[$row->entry_group_id] = $row;
+            }
+        }
+    }
+
+    /**
+     * A link ready to print, or null when it leads nowhere: its address, its label (`$label` when given, else the
+     * target's title, the type's name, a translated "Home", or the URL itself) and whether it leads to the page shown.
+     *
+     * @return array{url: string, label: string, current: bool}|null
+     */
+    public function link(mixed $stored, ?string $label = null): ?array
+    {
+        $link = MenuLink::from($stored);
+        $label = is_string($label) && trim($label) !== '' ? trim($label) : null;
+
+        return match ($link?->kind) {
+            MenuLink::KIND_ENTRY => $this->entryLink((int) $link->group, $label),
+            MenuLink::KIND_HOME => [
+                'url' => $this->locales->route('home', [], $this->locale),
+                'label' => $label ?? __('hata::blocks.public.home'),
+                'current' => $this->context->isHome(),
+            ],
+            MenuLink::KIND_LIST => $this->listLink((string) $link->type, $label),
+            MenuLink::KIND_URL => $this->urlLink((string) $link->url, $label),
+            default => null,
+        };
+    }
+
+    /**
+     * A menu's tree ready to print: each item's `label`, `url`, `current` and `children` (the same shape), without the
+     * items that lead nowhere and their children.
+     *
+     * @return list<array{label: string, url: string, current: bool, children: list<mixed>}>
+     */
+    public function items(mixed $tree): array
+    {
+        $items = [];
+
+        foreach (is_array($tree) ? $tree : [] as $item) {
+            if (! is_array($item)) {
+                continue;
+            }
+
+            $label = $item['label'] ?? null;
+            $link = $this->link($item['link'] ?? null, is_string($label) ? $label : null);
+
+            if ($link === null) {
+                continue;
+            }
+
+            $items[] = [
+                'label' => $link['label'],
+                'url' => $link['url'],
+                'current' => $link['current'],
+                'children' => $this->items($item['children'] ?? null),
+            ];
+        }
+
+        return $items;
+    }
+
+    /**
+     * @return array{url: string, label: string, current: bool}|null
+     */
+    private function entryLink(int $group, ?string $label): ?array
+    {
+        $target = $this->targets[$group] ?? null;
+
+        if ($target === null) {
+            return null;
+        }
+
+        $shown = $this->context->record();
+
+        return [
+            'url' => $group === $this->homeGroup ? $this->locales->route('home', [], $this->locale) : $target->url(),
+            'label' => $label ?? $target->title,
+            'current' => $shown !== null && $shown->entry_group_id === $group,
+        ];
+    }
+
+    /**
+     * @return array{url: string, label: string, current: bool}|null
+     */
+    private function listLink(string $key, ?string $label): ?array
+    {
+        $type = $this->types->find($key);
+
+        if ($type === null || ! $this->types->isActive($key) || ! $type->hasList($this->locale)) {
+            return null;
+        }
+
+        return [
+            'url' => $this->locales->route('content', ['path' => trim((string) $type->base($this->locale), '/')], $this->locale),
+            'label' => $label ?? $type->pluralLabel(),
+            'current' => $this->context->kind() === BlockContext::LIST && $this->context->typeKey() === $key,
+        ];
+    }
+
+    /**
+     * @return array{url: string, label: string, current: bool}|null
+     */
+    private function urlLink(string $url, ?string $label): ?array
+    {
+        if (! MenuLink::isAllowedUrl($url)) {
+            return null;
+        }
+
+        return [
+            'url' => $url,
+            'label' => $label ?? $url,
+            'current' => false,
+        ];
+    }
+}

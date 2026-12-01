@@ -4,6 +4,8 @@ namespace Hata;
 
 use Closure;
 use Composer\InstalledVersions;
+use Hata\Blocks\BlockContext;
+use Hata\Blocks\Blocks;
 use Hata\Console\Commands\AdminRegistriesCommand;
 use Hata\Console\Commands\CheckContentAddresses;
 use Hata\Console\Commands\CreateAdmin;
@@ -159,6 +161,8 @@ class HataServiceProvider extends ServiceProvider
 
         $this->app->scoped(PageMeta::class);
         $this->app->scoped(HomePage::class);
+        $this->app->scoped(BlockContext::class);
+        $this->app->scoped(Blocks::class);
 
         $this->registerLocalizedRoutes();
         $this->registerThemeErrorPages();
@@ -678,6 +682,7 @@ class HataServiceProvider extends ServiceProvider
 
         Blade::directive('hataAssets', fn (string $entries): string => '<?php echo \\'.HataAssets::class."::tags({$entries}); ?>");
         Blade::directive('hataHead', fn (): string => "<?php echo view('hata::partials.site.head')->render(); ?>");
+        Blade::directive('hataBlocks', fn (string $position): string => '<?php echo app(\\'.Blocks::class."::class)->render({$position}); ?>");
         Blade::directive('hataFonts', fn (): string => '<?php echo \\'.HataAssets::class.'::fonts(); ?>');
     }
 

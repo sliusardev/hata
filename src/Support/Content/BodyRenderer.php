@@ -3,6 +3,7 @@
 namespace Hata\Support\Content;
 
 use Hata\Models\Media;
+use Illuminate\Support\Collection;
 use Illuminate\Support\HtmlString;
 
 /**
@@ -12,7 +13,13 @@ use Illuminate\Support\HtmlString;
  */
 class BodyRenderer
 {
-    public function render(?string $html): HtmlString
+    /**
+     * `$files` are the files already loaded, by id (a page that draws several bodies loads them all in one query);
+     * without them the body's files are read in one query of their own, none for a body without images.
+     *
+     * @param  Collection<int, Media>|null  $files
+     */
+    public function render(?string $html, ?Collection $files = null): HtmlString
     {
         if ($html === null || ! str_contains($html, '<img')) {
             return new HtmlString((string) $html);
@@ -25,7 +32,7 @@ class BodyRenderer
             array_map(fn ($image): int => (int) $image->getAttribute('data-media-id'), $images),
         )));
 
-        $files = $ids === [] ? collect() : Media::query()->whereIn('id', $ids)->get()->keyBy('id');
+        $files ??= $ids === [] ? collect() : Media::query()->whereIn('id', $ids)->get()->keyBy('id');
 
         foreach ($images as $image) {
             $file = $files->get((int) $image->getAttribute('data-media-id'));

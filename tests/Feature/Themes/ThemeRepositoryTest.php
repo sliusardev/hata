@@ -127,7 +127,7 @@ it('offers the templates meant for a type and those meant for every type', funct
 
 it('lists the themes of the folder by name and skips folders that are not keys', function () {
     expect(array_map(fn (ThemeManifest $theme) => $theme->key, app(ThemeRepository::class)->all()))
-        ->toBe(['boot-fails', 'broken', 'full', 'partial', 'with-code']);
+        ->toBe(['blocks', 'boot-fails', 'broken', 'full', 'partial', 'with-code']);
 });
 
 it('lists no themes when the folder does not exist', function () {

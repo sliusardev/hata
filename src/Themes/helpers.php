@@ -1,7 +1,10 @@
 <?php
 
+use Hata\Blocks\Blocks;
+use Hata\Models\Entry;
 use Hata\Themes\ActiveTheme;
 use Hata\Themes\Themes;
+use Illuminate\Support\HtmlString;
 
 if (! function_exists('theme')) {
     /**
@@ -27,5 +30,29 @@ if (! function_exists('theme_asset')) {
     function theme_asset(string $path): string
     {
         return app(Themes::class)->inUse()?->asset($path) ?? '';
+    }
+}
+
+if (! function_exists('blocks')) {
+    /**
+     * The blocks of a position of the theme in use, drawn (what `@hataBlocks('footer')` prints); empty when none
+     * shows.
+     */
+    function blocks(string $position): HtmlString
+    {
+        return app(Blocks::class)->render($position);
+    }
+}
+
+if (! function_exists('blocks_in')) {
+    /**
+     * The blocks shown in a position, in order, for a theme that draws them itself (with
+     * `app(Hata\Blocks\Blocks::class)->fields($block)` and `->body($block)`).
+     *
+     * @return list<Entry>
+     */
+    function blocks_in(string $position): array
+    {
+        return app(Blocks::class)->in($position);
     }
 }

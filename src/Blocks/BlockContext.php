@@ -1,0 +1,154 @@
+<?php
+
+namespace Hata\Blocks;
+
+use Hata\Models\Entry;
+use Hata\Support\Content\ContentType;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * What public page this request draws, for the placement rules of the blocks (`Blocks`): a record, the home page, a
+ * type's list, a term, an error page, or nothing set (any other public view). Set by the code that draws the page
+ * (`EntryPage`, `HomeController`, `ContentController`, `ThemeErrorPages`) before the view renders. Bound `scoped`, so
+ * resolve it per call (`app()`), never hold it in a controller.
+ */
+final class BlockContext
+{
+    public const string NONE = 'none';
+
+    public const string RECORD = 'record';
+
+    public const string HOME = 'home';
+
+    public const string LIST = 'list';
+
+    public const string TERM = 'term';
+
+    public const string ERROR = 'error';
+
+    private string $kind = self::NONE;
+
+    private ?Entry $record = null;
+
+    private ?string $type = null;
+
+    /**
+     * @var list<int>|null
+     */
+    private ?array $ancestorGroups = null;
+
+    /**
+     * A record's page (a preview included: it matches as the record it previews).
+     */
+    public function forRecord(Entry $entry): void
+    {
+        $this->set(self::RECORD, $entry, $entry->type);
+    }
+
+    /**
+     * The home page, whichever view draws it; `$record` is the chosen page in the visitor's language when there is
+     * one, so a rule naming that page's group or type matches here too.
+     */
+    public function forHome(?Entry $record): void
+    {
+        $this->set(self::HOME, $record, $record?->type);
+    }
+
+    /**
+     * A type's list at its base.
+     */
+    public function forList(ContentType $type): void
+    {
+        $this->set(self::LIST, null, $type->key());
+    }
+
+    /**
+     * A term's page.
+     */
+    public function forTerm(Entry $term): void
+    {
+        $this->set(self::TERM, $term, $term->type);
+    }
+
+    /**
+     * An error page (404, 500, …): only the blocks for every page show.
+     */
+    public function forError(): void
+    {
+        $this->set(self::ERROR, null, null);
+    }
+
+    /**
+     * One of the constants: what page this is.
+     */
+    public function kind(): string
+    {
+        return $this->kind;
+    }
+
+    /**
+     * The record shown: the record, the term, or the chosen home page; null on a list, an error page, a home with no
+     * chosen page in the language, and with no context.
+     */
+    public function record(): ?Entry
+    {
+        return $this->record;
+    }
+
+    /**
+     * The key of the type shown: the record's, the term's (its taxonomy) or the list's; null otherwise.
+     */
+    public function typeKey(): ?string
+    {
+        return $this->type;
+    }
+
+    public function isHome(): bool
+    {
+        return $this->kind === self::HOME;
+    }
+
+    /**
+     * The groups of the records above the record shown (its parent, the parent's parent, …), for a rule that includes
+     * the pages under a target. Read from the record's path: one query, only for a record that has a parent, and
+     * remembered for the request.
+     *
+     * @return list<int>
+     */
+    public function ancestorGroups(): array
+    {
+        if ($this->ancestorGroups !== null) {
+            return $this->ancestorGroups;
+        }
+
+        $record = $this->record;
+
+        if ($record === null || ! str_contains($record->path, '/')) {
+            return $this->ancestorGroups = [];
+        }
+
+        $paths = [];
+        $segments = explode('/', $record->path);
+        array_pop($segments);
+
+        foreach ($segments as $segment) {
+            $paths[] = $paths === [] ? $segment : end($paths).'/'.$segment;
+        }
+
+        return $this->ancestorGroups = array_values(array_map(intval(...), DB::table('entries')
+            ->where('type', $record->type)
+            ->where('locale', $record->locale)
+            ->whereIn('path', $paths)
+            ->whereNull('deleted_at')
+            ->pluck('entry_group_id')
+            ->all()));
+    }
+
+    private function set(string $kind, ?Entry $record, ?string $type): void
+    {
+        $this->kind = $kind;
+        $this->record = $record;
+        $this->type = $type;
+        $this->ancestorGroups = null;
+    }
+}

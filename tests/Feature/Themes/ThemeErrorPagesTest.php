@@ -1,6 +1,10 @@
 <?php
 
 use App\Models\User;
+use Hata\Models\BlockPlacement;
+use Hata\Models\Entry;
+use Hata\Support\Content\ContentTypes;
+use Hata\Support\Content\Types\Blocks\TextBlock;
 use Hata\Support\Settings\SiteSettings;
 use Hata\Themes\Themes;
 use Hata\Themes\ThemeViews;
@@ -56,6 +60,11 @@ describe('a theme with a 404 view', function () {
     ]);
 
     it('starts no session and sets no cookie for a guest, and adds no query', function () {
+        // with a block placed for every page and its type on: a theme whose 404 prints no position costs nothing
+        app(ContentTypes::class)->register(new TextBlock);
+        $block = Entry::factory()->published()->inLocale('uk')->create(['type' => 'text']);
+        BlockPlacement::query()->create(['entry_group_id' => $block->entry_group_id, 'position' => 'footer']);
+
         $response = null;
         $themed = queriesOfErrorRequest(function () use (&$response): void {
             $response = $this->get('/no-such-page')->assertNotFound()->assertSee('THEME full: 404');
