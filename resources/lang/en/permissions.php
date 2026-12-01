@@ -14,6 +14,10 @@ return [
         'posts' => 'Posts',
         'categories' => 'Categories',
         'tags' => 'Tags',
+        'text' => 'Text blocks',
+        'contacts' => 'Contacts blocks',
+        'slider' => 'Sliders',
+        'menu' => 'Menus',
     ],
 
     'items' => [
@@ -70,6 +74,30 @@ return [
             'create' => 'Create tags',
             'edit' => 'Edit tags',
             'delete' => 'Move tags to the trash and delete them',
+        ],
+        'text' => [
+            'view' => 'View text blocks',
+            'create' => 'Create text blocks',
+            'edit' => 'Edit and publish text blocks',
+            'delete' => 'Move text blocks to the trash and delete them',
+        ],
+        'contacts' => [
+            'view' => 'View contacts blocks',
+            'create' => 'Create contacts blocks',
+            'edit' => 'Edit and publish contacts blocks',
+            'delete' => 'Move contacts blocks to the trash and delete them',
+        ],
+        'slider' => [
+            'view' => 'View sliders',
+            'create' => 'Create sliders',
+            'edit' => 'Edit and publish sliders',
+            'delete' => 'Move sliders to the trash and delete them',
+        ],
+        'menu' => [
+            'view' => 'View menus',
+            'create' => 'Create menus',
+            'edit' => 'Edit and publish menus',
+            'delete' => 'Move menus to the trash and delete them',
         ],
     ],
 

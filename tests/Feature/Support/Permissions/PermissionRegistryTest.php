@@ -2,10 +2,6 @@
 
 use Hata\Enums\SystemRole;
 use Hata\Support\Content\ContentTypes;
-use Hata\Support\Content\Types\CategoriesType;
-use Hata\Support\Content\Types\PagesType;
-use Hata\Support\Content\Types\PostsType;
-use Hata\Support\Content\Types\TagsType;
 use Hata\Support\Permissions\PermissionRegistry;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Lang;
@@ -36,7 +32,10 @@ test('it rejects permission names outside the resource.action format', function 
 test('every registered permission and group has a label in every language', function () {
     $types = app(ContentTypes::class);
 
-    foreach ([new PagesType, new PostsType, new CategoriesType, new TagsType] as $type) {
+    // the kit's whole default list (content and block types), whatever the suite pins
+    foreach ((require dirname(__DIR__, 4).'/config/hata.php')['content']['types'] as $class) {
+        $type = new $class;
+
         if ($types->find($type->key()) === null) {
             $types->register($type);
         }

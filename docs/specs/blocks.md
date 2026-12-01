@@ -100,6 +100,34 @@ a value left out takes its default). Its rules:
 - Unlinking a translation (`UnlinkTranslation`) gives the unlinked record a new group without a placement (not
   placed); the placement stays with the original group and its other translations.
 
+## Block types shipped with Hata
+
+Hata ships four block types in `src/Support/Content/Types/Blocks`, listed in the default `config/hata.php` →
+`content.types` after the four content types. Their keys (`text`, `contacts`, `slider`, `menu`) are not the key of
+any kit content type. Their names and permission labels are Hata's (`translationPrefix()` is `hata::`:
+`hata::content.types.<key>.*`, `hata::permissions.groups.<key>` and `items.<key>.*`); their field labels and hints are
+`hata::blocks.fields.*`. Each has a status (`publication` stays) and none has an image, an excerpt, an author or SEO
+(`without()` adds `excerpt` and `author` to the base list; Contacts, Slider and Menu add `body` too), so the form of
+each shows the title, the internal slug, the language card, the status card and what the table says:
+
+| Type | Class | Icon | Form shows | Fields |
+|---|---|---|---|---|
+| Text (`text`) | `TextBlock` | `bars-3-bottom-left` | the body (the rich text editor) | none of its own |
+| Contacts (`contacts`) | `ContactsBlock` | `phone` | the fields, in two cards | `phones` (`Textarea`, **shared**, one number per line, said by its hint), `email` (`Text->email()`, **shared**), `address` (`Textarea`), `hours` (`Textarea`), `map_url` (`Text->url()`, **shared**: `http(s)://` only, through the links' allowlist, since a view prints it in an `href`) |
+| Slider (`slider`) | `SliderBlock` | `photo` | the slides | `slides` (`Repeater`, at most `SliderBlock::MAX_SLIDES`, 20 rows of `image` `MediaFile->accept('image')`, `title` `Text`, `text` `Textarea`, `link` `Link`; no sub-field required) |
+| Menu (`menu`) | `MenuBlock` | `bars-3` | the menu items | `items` (`MenuItems`, the default 200 items, three levels) |
+
+The shared fields (`phones`, `email`, `map_url`) are kept once per group of translations (`entry_groups.shared`); the
+address and the hours, the slides and the menu items belong to each translation, and a new translation starts from a
+copy of them (`Entry::copyFor()`).
+
+The system role `editor` gets `<key>.view|create|edit|delete` of the four, as for pages and posts
+(`config/internal/permissions.php` → `roles`); `admin` gets them through `*`.
+
+A site that published `config/hata.php` before v0.7.0 keeps its own `content.types` list, which replaces the default
+as a whole, so it does not get the four until it adds them; nothing depends on them being registered (the suite runs
+with the pages type alone).
+
 ## Adding a block type
 
 `php artisan make:content-type Notices --block` writes `app/ContentTypes/NoticesType.php` extending `BlockType` (key,
@@ -119,5 +147,9 @@ refuses `--base` and `--tree`; a block record's path does not block a new base.
 refused, invalid positions, visibilities, orders and targets rejected, targets limited to active routable types and
 their groups, the placement removed when the block is deleted for good, and kept with the original group when a
 translation is unlinked.
+`tests/Feature/Blocks/HataBlockTypesTest.php`: the four shipped block types register with the kit's content types
+from the default list without a clash (keys, permission groups and labels, the editor's defaults), their parts, and
+for each its admin form saves its fields and a translation starts from a copy of them, with the contacts' shared
+fields common to the group; an e-mail that is not one and a map address that is not `http(s)://` are refused.
 `tests/Feature/Blocks/RepeaterFieldTest.php`: the repeater field (see [content](content.md), "Tests").
 `tests/Feature/Blocks/MenuItemsFieldTest.php`: the menu items and link fields (see [content](content.md), "Tests").

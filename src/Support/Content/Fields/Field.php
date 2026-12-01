@@ -19,6 +19,8 @@ abstract class Field
 
     public ?string $labelKey = null;
 
+    public ?string $helpKey = null;
+
     final public function __construct(public readonly string $name) {}
 
     public static function make(string $name): static
@@ -45,6 +47,23 @@ abstract class Field
         $siteKey = "content.fields.{$this->name}";
 
         return Lang::has($siteKey) ? __($siteKey) : __("hata::content.fields.{$this->name}");
+    }
+
+    /**
+     * A translation key for a short hint drawn under the field's label (`One number per line`).
+     */
+    public function help(string $key): static
+    {
+        $this->helpKey = $key;
+
+        return $this;
+    }
+
+    public function helpText(): ?string
+    {
+        $text = $this->helpKey !== null ? __($this->helpKey) : null;
+
+        return is_string($text) ? $text : null;
     }
 
     /**

@@ -1,2 +1,2 @@
 {{-- A one-line text field of a content type. Receives $field, $model (the form property) and $readOnly. --}}
-<flux:input wire:model="{{ $model }}" :label="($fieldLabel ?? $field->labelText())" :disabled="$readOnly" maxlength="255" />
+<flux:input wire:model="{{ $model }}" :type="match ($field->format) { 'email' => 'email', 'url' => 'url', default => 'text' }" :label="($fieldLabel ?? $field->labelText())" :description="$field->helpText()" :disabled="$readOnly" maxlength="255" />

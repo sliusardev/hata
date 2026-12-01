@@ -1,5 +1,9 @@
 <?php
 
+use Hata\Support\Content\Types\Blocks\ContactsBlock;
+use Hata\Support\Content\Types\Blocks\MenuBlock;
+use Hata\Support\Content\Types\Blocks\SliderBlock;
+use Hata\Support\Content\Types\Blocks\TextBlock;
 use Hata\Support\Content\Types\CategoriesType;
 use Hata\Support\Content\Types\PagesType;
 use Hata\Support\Content\Types\PostsType;
@@ -142,7 +146,9 @@ return [
         |--------------------------------------------------------------------------
         |
         | The content types of the site, one ContentType class each, registered in
-        | this order by ContentServiceProvider. `php artisan make:content-type`
+        | this order by ContentServiceProvider. Block types (BlockType classes,
+        | drawn inside the pages and never at an address of their own) are listed
+        | here too, after the content types. `php artisan make:content-type`
         | writes a new class and adds it here. A module may register its own type
         | from its service provider instead (see docs/specs/content.md).
         |
@@ -153,6 +159,10 @@ return [
             PostsType::class,
             CategoriesType::class,
             TagsType::class,
+            TextBlock::class,
+            ContactsBlock::class,
+            SliderBlock::class,
+            MenuBlock::class,
         ],
 
         /*

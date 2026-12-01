@@ -30,6 +30,34 @@ return [
             'new' => 'New tag',
             'create' => 'Create tag',
         ],
+        'text' => [
+            'label' => 'Text',
+            'plural' => 'Texts',
+            'description' => 'Blocks of formatted text, such as a notice or a footer note.',
+            'new' => 'New text',
+            'create' => 'Create text',
+        ],
+        'contacts' => [
+            'label' => 'Contacts',
+            'plural' => 'Contacts',
+            'description' => 'Blocks with phones, an e-mail, an address, opening hours and a map link.',
+            'new' => 'New contacts',
+            'create' => 'Create contacts',
+        ],
+        'slider' => [
+            'label' => 'Slider',
+            'plural' => 'Sliders',
+            'description' => 'Blocks of slides, each an image, a title, a text and a link.',
+            'new' => 'New slider',
+            'create' => 'Create slider',
+        ],
+        'menu' => [
+            'label' => 'Menu',
+            'plural' => 'Menus',
+            'description' => 'Menus of links to pages, lists and other sites, up to three levels deep.',
+            'new' => 'New menu',
+            'create' => 'Create menu',
+        ],
     ],
     'fields' => [
         'gallery' => 'Gallery',
@@ -193,6 +221,7 @@ return [
         'page_title' => ':type: :title',
         'save' => 'Save',
         'save_publish' => 'Publish',
+        'web_url_invalid' => 'Enter a web address that starts with https:// or http://.',
         'save_schedule' => 'Schedule',
         'save_draft' => 'Save draft',
         'translation' => [

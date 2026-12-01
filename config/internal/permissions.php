@@ -42,7 +42,7 @@ return [
 
     'roles' => [
         'admin' => ['*'],
-        'editor' => ['admin.access', 'media.view', 'media.upload', 'media.edit', 'media.delete', 'pages.view', 'pages.create', 'pages.edit', 'pages.delete', 'posts.view', 'posts.create', 'posts.edit', 'posts.delete', 'categories.view', 'categories.create', 'categories.edit', 'categories.delete', 'tags.view', 'tags.create', 'tags.edit', 'tags.delete'],
+        'editor' => ['admin.access', 'media.view', 'media.upload', 'media.edit', 'media.delete', 'pages.view', 'pages.create', 'pages.edit', 'pages.delete', 'posts.view', 'posts.create', 'posts.edit', 'posts.delete', 'categories.view', 'categories.create', 'categories.edit', 'categories.delete', 'tags.view', 'tags.create', 'tags.edit', 'tags.delete', 'text.view', 'text.create', 'text.edit', 'text.delete', 'contacts.view', 'contacts.create', 'contacts.edit', 'contacts.delete', 'slider.view', 'slider.create', 'slider.edit', 'slider.delete', 'menu.view', 'menu.create', 'menu.edit', 'menu.delete'],
         'author' => ['admin.access'],
     ],
 

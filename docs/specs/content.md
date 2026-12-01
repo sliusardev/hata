@@ -14,7 +14,7 @@ type, fields, a taxonomy) is in the README, section "Content types". Design: `do
 | Method | Meaning |
 |---|---|
 | `key()` | the stored type name, the admin address segment and the permission group (`pages`) |
-| `translationPrefix()` | where the type's lines live: `''` for a site's or module's type (`content.types.<key>.*` in the site's own `lang/`), `'hata::'` for the kit's four types; every label below and the type's permission labels (`<prefix>permissions`) are read through it |
+| `translationPrefix()` | where the type's lines live: `''` for a site's or module's type (`content.types.<key>.*` in the site's own `lang/`), `'hata::'` for the kit's types (the four content types and the four block types); every label below and the type's permission labels (`<prefix>permissions`) are read through it |
 | `label()`, `pluralLabel()` | translated names, from `<prefix>content.types.<key>.label` / `.plural` by default |
 | `icon()` | icon name for navigation |
 | `hierarchical()` | records form a tree with a parent and a path |
@@ -160,7 +160,11 @@ cached. The command only writes files; it runs no migration and writes nothing t
 
 `Hata\Support\Content\Fields\Field` (`Text`, `Textarea`, `RichText`, `Number`, `Date`, `Toggle`, `Select`,
 `MediaFile`, `Gallery`, `Color`, `Repeater`, `Link`, `MenuItems`) is built with `Field::make($name)` and chained `label($key)`, `shared()` (the value is
-the same in every language of a record group) and `required()`. `Select` adds `options()`. `Color` is a `#rrggbb`
+the same in every language of a record group), `required()` and `help($key)` (a translation key for a hint under
+the label, `helpText()`; drawn by the text and textarea partials). `Select` adds `options()`. `Text` adds `email()`
+(Laravel's `email` rule; the input is `type="email"`) and `url()` (a web address: `http://` or `https://` with a host
+that also passes the links' allowlist, `MenuLink::isAllowedUrl()`, so a view may print it in an `href`; message
+`content.form.web_url_invalid`; the input is `type="url"`). `Color` is a `#rrggbb`
 value (the browser's colour picker beside the hex text, both bound to the field; validated against
 `/^#[0-9a-fA-F]{6}$/` with the message `content.form.color_invalid`; stored lowercase). `translatable()` (a value per
 content language) is for theme settings only: registering a content type with a translatable field throws an

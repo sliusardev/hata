@@ -1,6 +1,21 @@
 <?php
 
 return [
+    'fields' => [
+        'phones' => 'Phones',
+        'phones_help' => 'One number per line.',
+        'email' => 'E-mail',
+        'address' => 'Address',
+        'hours' => 'Opening hours',
+        'map_url' => 'Map link',
+        'map_url_help' => 'The address of the place on a map, starting with https://.',
+        'slides' => 'Slides',
+        'slide_image' => 'Image',
+        'slide_title' => 'Title',
+        'slide_text' => 'Text',
+        'slide_link' => 'Link',
+        'items' => 'Menu items',
+    ],
     'placement' => [
         'position' => 'Position',
         'order' => 'Order',
