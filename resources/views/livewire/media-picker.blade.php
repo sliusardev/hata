@@ -7,6 +7,7 @@ use Hata\Contracts\AdminUser;
 use Hata\Support\Media\MediaAcceptance;
 use Hata\Support\Media\MediaFilters;
 use Hata\Support\Media\MediaIds;
+use Hata\Support\Media\MediaLookup;
 use Hata\Support\Media\StoreUploadedMedia;
 use Hata\Support\Media\UploaderConfig;
 use Flux\Flux;
@@ -421,7 +422,8 @@ new class extends Component {
     }
 
     /**
-     * The chosen files in the value's order, for the form side; missing ones are left out.
+     * The chosen files in the value's order, for the form side; missing ones are left out. Read through the request's
+     * `MediaLookup`, so the pickers a form mounts in one render, whose ids the form registered, share one query.
      *
      * @return Collection<int, Media>
      */
@@ -434,9 +436,9 @@ new class extends Component {
             return new Collection;
         }
 
-        $media = Media::query()->whereKey($ids)->get()->keyBy('id');
+        $media = app(MediaLookup::class)->many($ids);
 
-        return new Collection(array_values(array_filter(array_map(fn (int $id): ?Media => $media->get($id), $ids))));
+        return new Collection(array_values(array_filter(array_map(fn (int $id): ?Media => $media[$id] ?? null, $ids))));
     }
 
     /**

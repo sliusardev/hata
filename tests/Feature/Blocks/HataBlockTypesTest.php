@@ -14,6 +14,7 @@ use Hata\Support\Content\Types\Blocks\SliderBlock;
 use Hata\Support\Content\Types\Blocks\TextBlock;
 use Hata\Support\Permissions\PermissionRegistry;
 use Hata\Support\Settings\SiteSettings;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Lang;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
@@ -218,6 +219,36 @@ it('saves a slider\'s slides through the form, and a translation gets its own co
 
     expect(blockRecord('slider', 'uk')->fields['slides'][0]['title'])->toBe('Дахи')
         ->and($slider->fresh()->fields['slides'][0]['title'])->toBe('Roofs');
+});
+
+it('opens a slider\'s form in as many queries with five slide images as with one', function () {
+    /**
+     * Queries of opening the edit form of a slider with this many slides, each with its own image.
+     */
+    $openWith = function (int $count): int {
+        $images = Media::factory()->image()->count($count)->create();
+        $slider = Entry::factory()->published()->create(['type' => 'slider', 'title' => "Slider {$count}", 'slug' => "slider-{$count}", 'path' => "slider-{$count}", 'fields' => [
+            'slides' => $images->map(fn (Media $image): array => ['image' => $image->id, 'title' => 'T', 'text' => null, 'link' => null])->all(),
+        ]]);
+
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $html = Livewire::test('hata::admin.content.edit', ['type' => 'slider', 'entry' => $slider])->html();
+        $queries = DB::getQueryLog();
+        DB::disableQueryLog();
+
+        expect(substr_count($html, 'data-test="media-picker-chosen"'))->toBe($count);
+
+        return count($queries);
+    };
+
+    // the first form opened in the test pays the process's one-off reads (permissions, settings)
+    $openWith(2);
+    $one = $openWith(1);
+    $five = $openWith(5);
+
+    // the group, the placement, the translations and one read of every slide's file
+    expect($five)->toBe($one)->and($one)->toBe(4);
 });
 
 it('limits a slider to twenty slides', function () {

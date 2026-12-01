@@ -236,6 +236,13 @@ repeater of that name, null in a read-only form, and `repeaterModel()`: `form.fi
 field name and an index, never a path; another name, an index outside the rows, a full list or a read-only form
 changes nothing. Nothing is stored before Save.
 
+Every media sub-field of every row mounts a media picker of its own; their files are read together:
+`EntryFormPage::rendering()` registers the record's image and every media field's ids (repeater rows included) with the
+request's `Hata\Support\Media\MediaLookup` (scoped, no query), and the pickers' `chosen()` reads through it, so the
+first picker that renders reads all of them in **one query** and the others none (asserted: a slider's form opens in
+the same 4 queries with one slide image or five). A row move re-mounts the two moved rows' pickers (their key holds the
+row path), which share one query too.
+
 **Link.** `Link::make('link')` holds one link, `Hata\Blocks\MenuLink`: a record, the home page, a type's list or a
 URL. Stored as `array{kind: 'entry'|'home'|'list'|'url', group?: int, type?: string, url?: string}` holding only the
 key its kind needs (`MenuLink::toArray()`), or null when none is chosen (an optional link with no kind); the form binds

@@ -24,6 +24,7 @@ use Hata\Support\Content\HomePage;
 use Hata\Support\Content\Types\PagesType;
 use Hata\Support\Localization\ContentLocales;
 use Hata\Support\Localization\Language;
+use Hata\Support\Media\MediaLookup;
 use Hata\Themes\Themes;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
@@ -103,6 +104,29 @@ abstract class EntryFormPage extends Component
      * Whether every control is disabled (no Save, no trash).
      */
     abstract public function readOnly(): bool;
+
+    /**
+     * Before the form renders, registers the files its pickers hold (the record's image and every media field,
+     * repeater rows included) with the request's `MediaLookup`, so the pickers mounted by this render read them all in
+     * one query (the first picker's), not one each. Registering runs no query, and a render that mounts no picker
+     * asks nothing.
+     */
+    public function rendering(): void
+    {
+        if ($this->readOnly()) {
+            return;
+        }
+
+        $ids = $this->contentType->supports('image') && $this->form->image_id !== null ? [$this->form->image_id] : [];
+
+        foreach ($this->contentType->fields() as $field) {
+            if ($field->holdsMedia() && ! $field instanceof RichText) {
+                $ids = [...$ids, ...$field->mediaIds($this->form->fields[$field->name] ?? null)];
+            }
+        }
+
+        app(MediaLookup::class)->want($ids);
+    }
 
     /**
      * Whether the "For all languages" controls are disabled in a form that is otherwise editable: a translation made

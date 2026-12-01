@@ -62,6 +62,7 @@ use Hata\Support\Content\HomePage;
 use Hata\Support\Localization\ContentLocales;
 use Hata\Support\Localization\LanguageCatalog;
 use Hata\Support\Media\DirectServing;
+use Hata\Support\Media\MediaLookup;
 use Hata\Support\Permissions\PermissionRegistry;
 use Hata\Support\Seo\PageMeta;
 use Hata\Support\Seo\Sitemap;
@@ -167,6 +168,7 @@ class HataServiceProvider extends ServiceProvider
         $this->app->scoped(BlockContext::class);
         $this->app->scoped(Blocks::class);
         $this->app->scoped(BlockPositions::class);
+        $this->app->scoped(MediaLookup::class);
 
         $this->registerLocalizedRoutes();
         $this->registerThemeErrorPages();
