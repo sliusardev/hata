@@ -243,6 +243,8 @@ return [
         'address' => 'Address',
         'slug' => 'Address part',
         'slug_follows' => 'Made from the title until you change it.',
+        'slug_internal' => 'Internal name',
+        'slug_internal_hint' => 'A block has no address on the site: this name only tells blocks apart.',
         'body' => 'Text',
         'excerpt' => 'Short description',
         'excerpt_hint' => 'Shown in lists and when the page is shared.',

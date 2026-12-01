@@ -5,6 +5,7 @@ namespace Hata;
 use Closure;
 use Composer\InstalledVersions;
 use Hata\Blocks\BlockContext;
+use Hata\Blocks\BlockPositions;
 use Hata\Blocks\Blocks;
 use Hata\Console\Commands\AdminRegistriesCommand;
 use Hata\Console\Commands\CheckContentAddresses;
@@ -27,6 +28,7 @@ use Hata\Http\Middleware\SetContentLocale;
 use Hata\Http\Middleware\SetLocale;
 use Hata\Livewire\Admin\Widgets\ContentWidget;
 use Hata\Livewire\Admin\Widgets\RecentChangesWidget;
+use Hata\Models\BlockPlacement;
 use Hata\Models\Entry;
 use Hata\Models\EntryGroup;
 use Hata\Models\Role;
@@ -54,6 +56,7 @@ use Hata\Support\Admin\TopbarItem;
 use Hata\Support\Assets\HataAssets;
 use Hata\Support\Assets\HataVite;
 use Hata\Support\Config\HataConfig;
+use Hata\Support\Content\BlockType;
 use Hata\Support\Content\ContentType;
 use Hata\Support\Content\ContentTypes;
 use Hata\Support\Content\HomePage;
@@ -76,6 +79,7 @@ use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Contracts\Foundation\CachesConfiguration;
 use Illuminate\Contracts\Foundation\CachesRoutes;
 use Illuminate\Contracts\Http\Kernel as HttpKernel;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Exceptions\Handler;
@@ -163,6 +167,7 @@ class HataServiceProvider extends ServiceProvider
         $this->app->scoped(HomePage::class);
         $this->app->scoped(BlockContext::class);
         $this->app->scoped(Blocks::class);
+        $this->app->scoped(BlockPositions::class);
 
         $this->registerLocalizedRoutes();
         $this->registerThemeErrorPages();
@@ -384,7 +389,19 @@ class HataServiceProvider extends ServiceProvider
                 order: 50,
                 hideBelow: 'lg',
             ))
-            ->add(new TableColumn('removal', 'hata::content.list.columns.removal', $views.'removal', visibleIn: fn (ListContext $context): bool => $context->isTrash(), order: 60, hideBelow: 'lg'));
+            ->add(new TableColumn('removal', 'hata::content.list.columns.removal', $views.'removal', visibleIn: fn (ListContext $context): bool => $context->isTrash(), order: 60, hideBelow: 'lg'))
+            // A block's position, read with the rows (a subquery, no query of its own); on block types' lists only.
+            ->add(new TableColumn(
+                'position',
+                'hata::blocks.placement.position',
+                $views.'position',
+                with: fn (Builder $query) => $query->addSelect(['block_position' => BlockPlacement::query()
+                    ->select('position')
+                    ->whereColumn('block_placements.entry_group_id', 'entries.entry_group_id')
+                    ->limit(1)]),
+                visibleIn: fn (ListContext $context): bool => $context->type instanceof BlockType,
+                order: 5,
+            ));
     }
 
     /**

@@ -3,6 +3,7 @@
 namespace Hata\Livewire\Admin;
 
 use Hata\Exceptions\FormCardFailed;
+use Hata\Livewire\Admin\Concerns\HasBlockPlacement;
 use Hata\Livewire\Admin\Concerns\HasFormExtensions;
 use Hata\Livewire\Admin\Concerns\HasMenuItemsTree;
 use Hata\Livewire\Admin\Concerns\HasRepeaterRows;
@@ -47,7 +48,7 @@ use Livewire\Component;
  * @property-read string|null $authorName
  * @property-read array<int, string> $editorImages
  * @property-read array<int, Media> $readOnlyMedia
- * @property-read array<int, array{title: string, locale: string, type: string}> $linkTitles
+ * @property-read array<int, array{title: string, locale: string, type: string, hierarchical: bool}> $linkTitles
  * @property-read bool $holdsLinks
  * @property-read string $addressPrefix
  * @property-read list<Language> $localeChoices
@@ -55,6 +56,7 @@ use Livewire\Component;
  */
 abstract class EntryFormPage extends Component
 {
+    use HasBlockPlacement;
     use HasFormExtensions {
         showCardFailure as protected traitShowCardFailure;
     }
@@ -219,13 +221,18 @@ abstract class EntryFormPage extends Component
      * the type, and the template the record holds (for a new translation, its source's) when that theme lacks it,
      * labelled as not in this theme, so saving keeps it. Empty, and the select is not drawn, when there is neither.
      * The theme is the one the request decided (`Themes::current()`, the preview included): only its manifest is
-     * read, its code never runs in the admin. No query beyond the source.
+     * read, its code never runs in the admin. No query beyond the source. Always empty for a type without addresses
+     * (a block), which no template draws.
      *
      * @return array<array-key, string>
      */
     #[Computed]
     public function templateOptions(): array
     {
+        if (! $this->contentType->routable()) {
+            return [];
+        }
+
         $options = [];
 
         foreach (app(Themes::class)->current()?->templatesFor($this->type) ?? [] as $key => $label) {
@@ -509,16 +516,17 @@ abstract class EntryFormPage extends Component
     }
 
     /**
-     * The records the form's links lead to, by group: the translation in the form's language, else another one (its
-     * language shown), with its type's label. One query for every link of the form, none without any; a group whose
-     * records are all gone or in the trash is missing, and the link editor says so.
+     * The records the form's links and the Placement card's pages lead to, by group: the translation in the form's
+     * language, else another one (its language shown), with its type's label and whether the type is a tree. One query
+     * for every link and page of the form, none without any; a group whose records are all gone or in the trash is
+     * missing, and the link editor and the card say so.
      *
-     * @return array<int, array{title: string, locale: string, type: string}>
+     * @return array<int, array{title: string, locale: string, type: string, hierarchical: bool}>
      */
     #[Computed]
     public function linkTitles(): array
     {
-        $ids = [];
+        $ids = $this->placementGroupIds();
 
         foreach ($this->contentType->fields() as $field) {
             if ($field->holdsLinks()) {
@@ -533,9 +541,11 @@ abstract class EntryFormPage extends Component
         }
 
         $labels = [];
+        $trees = [];
 
         foreach ($types as $type) {
             $labels[$type->key()] = $type->label();
+            $trees[$type->key()] = $type->hierarchical();
         }
 
         $titles = [];
@@ -550,11 +560,21 @@ abstract class EntryFormPage extends Component
             $known = $titles[$record->entry_group_id] ?? null;
 
             if ($known === null || ($known['locale'] !== $this->locale && $record->locale === $this->locale)) {
-                $titles[$record->entry_group_id] = ['title' => $record->title, 'locale' => $record->locale, 'type' => $labels[$record->type]];
+                $titles[$record->entry_group_id] = ['title' => $record->title, 'locale' => $record->locale, 'type' => $labels[$record->type], 'hierarchical' => $trees[$record->type]];
             }
         }
 
         return $titles;
+    }
+
+    /**
+     * What the save actions call with the saved record inside their transaction: Hata's Placement card, then the
+     * registered cards. Whatever either throws rolls the record back.
+     */
+    protected function saveAlongside(Entry $saved): void
+    {
+        $this->savePlacement($saved);
+        $this->saveExtensions($saved);
     }
 
     /**

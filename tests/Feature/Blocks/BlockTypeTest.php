@@ -88,11 +88,11 @@ it('leaves block types out of the content dashboard widget', function () {
         ->assertDontSee('Banners');
 });
 
-it('leaves block types out of the content group of the admin menu', function () {
+it('never makes a block type an item of the content group of its own: it is a child of Blocks', function () {
     $user = User::factory()->withRole('super-admin')->create();
 
-    $keys = collect(app(AdminMenu::class)->for($user)['content']['items'])->pluck('key')->all();
+    $items = collect(app(AdminMenu::class)->for($user)['content']['items'])->keyBy('key');
 
-    expect($keys)->toContain('content.pages')
-        ->not->toContain('content.banners');
+    expect($items->keys()->all())->toContain('content.pages', 'blocks', 'content.banners')
+        ->and($items['content.banners']->parent)->toBe('blocks');
 });

@@ -74,6 +74,7 @@ abstract class EntryEditPage extends EntryFormPage
         $this->boundEntry = $entry->loadMissing('group');
         $this->form->fillFromEntry($this->entry);
         $this->mountExtensions($entry);
+        $this->mountPlacement($this->entry->group);
     }
 
     /**
@@ -228,7 +229,7 @@ abstract class EntryEditPage extends EntryFormPage
                 $this->entry,
                 $this->form->data($this->contentType),
                 $this->locale !== $this->openedLocale ? $this->locale : null,
-                alsoSave: fn (Entry $saved) => $this->saveExtensions($saved),
+                alsoSave: fn (Entry $saved) => $this->saveAlongside($saved),
             );
         } catch (ValidationException $exception) {
             $this->forgetUnsaved();

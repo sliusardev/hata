@@ -54,9 +54,9 @@ A block type is never part of the public site or of the site's content counts:
   only (`SetContentLocale`).
 - The content dashboard widget (`ContentWidget`) counts routable types only. The recent changes widget keeps block
   records: editing a footer is a change.
-- The Content group of the admin menu has no item for a block type (`ContentServiceProvider::menuItems()`). Until the
-  Blocks menu entry arrives (a later part of v0.7.0), a block type has no menu entry at all; its admin pages are the
-  content pages (`admin.content.index` with its key).
+- The Content group of the admin menu has no item of its own for a block type (`ContentServiceProvider::menuItems()`):
+  block types are the children of the Blocks entry (below, "Admin"); their admin pages are the content pages
+  (`admin.content.index` with its key).
 
 ## Placements
 
@@ -262,6 +262,58 @@ layout's sections and stacks), so `Hata\Blocks\BlockView` puts that state back b
   prints no position (and no theme) none, a theme with empty positions one, files one more and a `children` rule one
   more.
 
+## Admin
+
+### The Blocks menu entry
+
+A block type is never an item of the Content group of its own. `ContentServiceProvider` adds the parent item `blocks`
+("Blocks", after the content types, before the media library) with each active block type as its child
+(`content.<key>`, to the type's list, shown to those who may list it; the v0.6.2 submenus, [admin menu](admin-menu.md)).
+"Blocks" shows to a user who may list at least one active block type and is left out while every block type is off. It
+links to `admin.blocks` (`BlocksController`): a redirect to the list of the first active block type the user may list
+(404 while every block type is off, 403 when the user may list none). That route is the one place deciding where
+"Blocks" leads.
+
+### The list of a block type
+
+A block type's list is the content list ([content](content.md), "Admin list") without what a page has: no address line
+and no "View on site" in the row menu, and no thumbnail (a block has no image unless its type keeps one). Its
+**Position** column (`position`, Hata's own column on `content.*`, shown for block types only, order 5) shows the
+position's label in the theme in use, the key marked "<key> — not in this theme" (`hata::blocks.placement.position_missing`)
+when the theme lacks it, or "Not placed". The position is read with the rows (a subquery on `block_placements`, added
+through the column's `with`), so the column costs no query of its own; the labels come from the theme's manifest
+(`Hata\Blocks\BlockPositions`, scoped, read once per request).
+
+### The form of a block
+
+The form is the content form ([content](content.md), "Admin form") without what a page has: no "View on site" or
+"Preview", no address (the slug is shown alone as the block's "Internal name", since no address is built from it) and
+no Template select. In the right column, after "Publication", the **Placement** card
+(`resources/views/partials/admin/content/placement-card.blade.php`, state and actions in
+`Hata\Livewire\Admin\Concerns\HasBlockPlacement`, `data-test="placement-card"`); the form of any other type has
+none. Its hint says the placement is the same for every language of the block: it belongs to the group, so a
+translation's form (a new one too) shows and edits the same row.
+
+| Part | |
+|---|---|
+| Position | a native select (`placement.position`): "Not placed" (null), then the positions of the theme in use by their labels (`BlockPositions`, the manifest only), and a stored position the theme lacks as an extra option "<key> — not in this theme", which stays chosen and is saved back unchanged. With no theme, or a theme without positions, the select is replaced by a line that the current look has no positions for blocks (`data-test="placement-no-positions"`), and the stored position, if any, is named and kept untouched |
+| Order | a number (`placement.order`), 0 to 1,000,000, lowest first |
+| Where it shows | a radio (`placement.visibility`): on every page, only on these pages, on every page except these, on the pages of these content types. The lists below follow the radio in the browser, with no request; each keeps its values when the other is chosen, and only the chosen one is saved |
+| Pages (only, except) | the list `placementTargets` (locked: changed by `addPlacementTarget(group)`, `addPlacementHome()`, `removePlacementTarget(index)`, `togglePlacementChildren(index)` only). "Add a page" opens the form's record picker (`entry-link-picker`, target `placement`), which searches records of the active routable types in the form's language; "Add the home page" adds `home` once. A row shows the record's title in the form's language (else another language's, marked), its type, "With the pages under it" for a record of a tree type only, and Remove; a group whose records are gone or in the trash is "Page not found". The titles of every page come with the form's links in one query (`EntryFormPage::linkTitles()`) |
+| Content types (types) | checkboxes of the active routable types (`placement.types`), taxonomies included |
+| Fallback | a switch (`placement.fallback`) with a one-line hint |
+
+**Saving.** The placement is saved with the record, inside the record's transaction, after the record is written (so
+the group of a new record exists), through `SaveBlockPlacement`, before the registered form cards
+(`EntryFormPage::saveAlongside()`). Pages whose group is gone or no longer of an active routable type are dropped first
+(one query), and content types that are off are left out. A refusal of the action is shown under the card's inputs
+(`placement.position`, `placement.order`, `placement.targets` and `placement.targets.<row>`, `placement.types`) and
+rolls the record back with it (a `FormCardFailed`, as a registered card's failure is). A new block left as it is gets a
+placement "not placed", shown everywhere. Only an actor who may edit the block (`<type>.edit`, what the action checks)
+changes the placement: for a user who may only view it the card is drawn disabled and its actions change nothing; a
+creator without `edit` sees it disabled too, and their new block is stored without a placement. The form's
+leave-page warning counts the card's changes.
+
 ## Tests
 
 `tests/Feature/Blocks/BlockTypeTest.php` (with the fixture `Tests\Fixtures\Content\BannersBlockType`): registration
@@ -287,3 +339,11 @@ with and without a chosen page, error pages, a preview, no context); menus (ever
 without a public translation left out for a super admin with its children, a list of a type that is off or has none,
 a URL that is not allowed, escaping, nesting, `current`); the default views; the guard (a theme view that throws, a
 type with no view); the variables contract (`in()`, `fields()`, `blocks()`, `blocks_in()`); and the cost bounds.
+`tests/Feature/Admin/Blocks/BlocksMenuTest.php`: the Blocks entry and its children (order, permissions, the switch)
+and where its link leads. `tests/Feature/Admin/Blocks/BlockFormTest.php`: the Placement card on block forms only, the
+theme's positions, saving with a new record and with an edited one, an invalid placement rolling the record back,
+content types as targets, the tree-only "with the pages under it", the titles in one query, a missing page dropped, a
+position the theme lacks kept, no positions without a theme, a translation editing the same row, a read-only user and
+a creator without `edit`, and no View link, address or Template select. `tests/Feature/Admin/Blocks/BlockListTest.php`:
+the Position column (label, missing key, not placed), none on a routable type, no View action or address, and the
+list's query bound (`AssertsListQueries`).

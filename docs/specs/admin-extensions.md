@@ -61,7 +61,9 @@ Details, `AdminMenuItem` and the group API: `docs/specs/admin-menu.md`. Hata's o
 | Group | `administration` | 200 | collapsible |
 | Group | `account` | 300 | |
 | Item | `dashboard` | 100 (default) | group `platform` |
-| Item | `content.<type>` | 100, 101, … by registry order | group `content`, lazy; taxonomies are nested under their type |
+| Item | `content.<type>` | 100, 101, … by registry order | group `content`, lazy; taxonomies are nested under their type; never a block type |
+| Item | `blocks` | 800 (`ContentServiceProvider::BLOCKS_ORDER`) | group `content`, lazy; shown to those who may list a block type; route `admin.blocks` |
+| Item | `content.<block type>` | 801, 802, … by registry order | group `content`, lazy, children of `blocks` |
 | Item | `media` | 900 | group `content` |
 | Item | `users` / `roles` / `settings` / `themes` / `maintenance` | 10 / 20 / 30 / 35 / 40 | group `administration` |
 | Item | `profile` | 10 | group `account` |
@@ -223,6 +225,7 @@ Hata's own columns are registered the same way (`HataServiceProvider::registerLi
 | `content.*` | `author` | 40 | the type has authors |
 | `content.*` | `date` | 50 | not in the trash; sortable |
 | `content.*` | `removal` | 60 | the trash tab |
+| `content.*` | `position` | 5 | a block type: the block's position (a subquery on `block_placements`, no query of its own) |
 
 ### Filters
 

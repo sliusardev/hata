@@ -18,6 +18,7 @@ return [
     'maintenance' => 'Обслуговування',
     'themes' => 'Теми',
     'content' => 'Контент',
+    'blocks' => 'Блоки',
     'media' => 'Медіа',
     'roles' => 'Ролі',
 

@@ -28,6 +28,9 @@ new #[Layout('hata::layouts.app')] class extends EntryListPage {
     $selectable = $abilities['edit'] || $abilities['delete'] || $this->listBulkActions !== [];
     $listContext = $this->listContext();
     $checkbox = 'size-4 cursor-pointer rounded accent-zinc-800 dark:accent-white';
+    // A block has no address (nothing to view) and no image.
+    $routable = $contentType->routable();
+    $hasImage = $contentType->supports('image');
 @endphp
 
 <section
@@ -191,9 +194,9 @@ new #[Layout('hata::layouts.app')] class extends EntryListPage {
                                     @if ($depth > 0)
                                         <flux:icon.arrow-turn-down-right variant="micro" class="shrink-0 text-zinc-300 rtl:-scale-x-100 dark:text-zinc-600" />
                                     @endif
-                                    @if ($thumb)
+                                    @if ($hasImage && $thumb)
                                         <img src="{{ $thumb }}" alt="" loading="lazy" decoding="async" class="size-10 shrink-0 rounded-md bg-zinc-100 object-cover dark:bg-zinc-700" />
-                                    @else
+                                    @elseif ($hasImage)
                                         <div class="flex size-10 shrink-0 items-center justify-center rounded-md bg-zinc-100 dark:bg-zinc-700/60" title="{{ __('hata::content.list.no_image') }}">
                                             <flux:icon.photo variant="micro" class="text-zinc-300 dark:text-zinc-500" />
                                         </div>
@@ -212,7 +215,9 @@ new #[Layout('hata::layouts.app')] class extends EntryListPage {
                                                 <flux:badge size="sm" :color="$stateColor" class="shrink-0 md:hidden">{{ $stateLabel }}</flux:badge>
                                             @endif
                                         </div>
-                                        <div class="truncate text-xs text-zinc-500 dark:text-zinc-400">{{ $entry->url(false) }}</div>
+                                        @if ($routable)
+                                            <div class="truncate text-xs text-zinc-500 dark:text-zinc-400">{{ $entry->url(false) }}</div>
+                                        @endif
                                         @if ($showTranslations)
                                             <div class="mt-1.5" data-test="translations-{{ $entry->id }}">
                                                 @include('hata::partials.admin.content.translation-chips', [
@@ -258,7 +263,7 @@ new #[Layout('hata::layouts.app')] class extends EntryListPage {
                                                 <flux:menu.item icon="eye-slash" wire:click="setStatus({{ $entry->id }}, 'draft')" data-test="unpublish-entry-{{ $entry->id }}">{{ __('hata::content.list.actions.unpublish') }}</flux:menu.item>
                                             @endif
                                         @endif
-                                        @if ($entry->isPublic())
+                                        @if ($routable && $entry->isPublic())
                                             @if (in_array($entry->locale, $activeCodes, true))
                                                 <flux:menu.item icon="arrow-top-right-on-square" :href="$entry->url()" target="_blank" data-test="view-entry-{{ $entry->id }}">{{ __('hata::content.list.actions.view') }}</flux:menu.item>
                                             @else
@@ -271,7 +276,7 @@ new #[Layout('hata::layouts.app')] class extends EntryListPage {
                                         @endif
                                     @endif
                                     @if ($this->listRowActions !== [])
-                                        @include('hata::partials.admin.lists.row-actions', ['record' => $entry, 'context' => $listContext, 'hasOwn' => $inTrash ? ($abilities['edit'] || $abilities['delete']) : ($abilities['edit'] || $abilities['delete'] || $entry->isPublic())])
+                                        @include('hata::partials.admin.lists.row-actions', ['record' => $entry, 'context' => $listContext, 'hasOwn' => $inTrash ? ($abilities['edit'] || $abilities['delete']) : ($abilities['edit'] || $abilities['delete'] || ($routable && $entry->isPublic()))])
                                     @endif
                                 </x-hata::admin.row-actions>
                             </flux:table.cell>

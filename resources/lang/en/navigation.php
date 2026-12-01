@@ -18,6 +18,7 @@ return [
     'maintenance' => 'Maintenance',
     'themes' => 'Themes',
     'content' => 'Content',
+    'blocks' => 'Blocks',
     'media' => 'Media',
     'roles' => 'Roles',
 

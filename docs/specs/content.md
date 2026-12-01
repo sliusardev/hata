@@ -284,12 +284,14 @@ for an optional `Link`; "A list of records" only when a type has a list), then t
 record's title with its type and, when it has no translation in the form's language, another translation's title
 marked with that language; "The linked record is gone or in the trash" when its group has no live record; and
 "Choose"/"Change"; for `list` a select of `Link::listTypes($locale)`; for `url` an input; for `home` a note. The record
-is chosen in the form's one `<livewire:hata::entry-link-picker>` (mounted when a field `holdsLinks()`): "Choose" sends
+is chosen in the form's one `<livewire:hata::entry-link-picker>` (mounted when a field `holdsLinks()`, or on a block's
+form whose placement may be changed, for the Placement card's pages, [blocks](blocks.md)): "Choose" sends
 `choose-link-entry` (`target`: the link's form path, `locale`: the form's language); the dialog lists live records of
 the active routable types the user may list (`viewAny`), in that language, searched by title (`search_index`), 20 at
 most (one query while open), and answers with the browser event `link-entry-chosen` (`target`, `group`), which the
 editor of that target applies with `$wire.set(<target>.group, …)`; the group is validated again on save. The titles of
-every linked record of the form come from `EntryFormPage::linkTitles()`: **one query** for all links, none without any.
+every linked record of the form (and of the Placement card's pages) come from `EntryFormPage::linkTitles()`: **one
+query** for all links and pages, none without any.
 Everything is printed escaped.
 
 ## Records
@@ -610,7 +612,8 @@ then Media; the group shows when any of them or `media.view` holds.
   hide a row's parent, and a child would be indented under nothing).
 - **Extending the list.** The columns after the title, the filters after the list's own, the "⋮" items and the bulk bar are registry entries
   aimed at `content.*`, `content.@records`, `content.@taxonomies` or `content.<type key>` (`Admin::columns()`, `filters()`,
-  `rowActions()`, `bulkActions()`; `docs/specs/admin-extensions.md`). Hata's own columns (terms, records, status, author, date, removal)
+  `rowActions()`, `bulkActions()`; `docs/specs/admin-extensions.md`). Hata's own columns (terms, records, status, author, date, removal,
+  and a block type's position)
   are registered on `content.*` and can be hidden or reordered per type. A registered sort is flat (the tree order returns with "Tree order"),
   tab counts ignore registered filters as they ignore the search, and a registered row or bulk action is not shown in the Trash tab unless its
   `visibleIn` says so. A list costs the same queries for 1 and 20 rows (`AssertsListQueries`).
@@ -619,7 +622,8 @@ then Media; the group shows when any of them or `media.view` holds.
   chips, below; in the Trash tab the record's own code instead), the Status column (a badge for every record:
   Published green, Scheduled blue, Draft grey; `data-test="entry-state-<id>"`; not in the Trash tab), author, date,
   and the "⋮" menu. On a phone the status, author and date columns are hidden: the status badge sits by the title
-  instead, and the codes stay under the address.
+  instead, and the codes stay under the address. A type without addresses (a block type, `routable()` false) has no
+  address line and no "View on site"; a type without an image (`supports('image')` false) has no thumbnail.
 - Menu: Edit (`edit`), Publish (a draft or scheduled record) and Unpublish (a published or scheduled one), both
   `edit`, at once with a toast and no confirmation since each undoes the other (`setStatus()`,
   `Hata\Actions\Content\SetEntryStatus`: publishing a record with no date or a date ahead dates it now, unpublishing
@@ -733,7 +737,7 @@ error instead of creating a record outside the group. Save calls
 - **Header**: a back link to the list (with no `locale`, so the list keeps its own choice), the record's title (or `newLabel()`) with a
   Draft/Scheduled/"In the trash" badge, "View on site" (a public record) or "Preview" (a draft or scheduled one, only
   for a viewer with the type's `edit`, who may preview it; a view-only user gets no link), both opening `Entry::url()`
-  in a new tab and only for a saved record outside the trash; a record in a switched-off language shows the muted note
+  in a new tab and only for a saved record outside the trash, never for a type without addresses (a block); a record in a switched-off language shows the muted note
   "This language is switched off, so the page is not on the site yet" (`content.form.language_off`) and, for a
   viewer with the type's `edit`, "Preview" (its address answers 404 for visitors and opens as a preview for editors). Under the title, on a multilingual
   site, the translation chips of the record's group (`data-test="header-translations"`; a new record has them only
@@ -744,7 +748,9 @@ error instead of creating a record outside the group. Save calls
   (`data-test="translation-callout"`). Page title:
   `content.form.page_title` (":type: :title") through `->title()`.
 - **Left column**: a card with the title, the address (the prefix as text: the site address without the scheme, the
-  language prefix when not the default, the type's base, the parent's path; the slug is the input), the body
+  language prefix when not the default, the type's base, the parent's path; the slug is the input; a type without
+  addresses, a block, shows the slug alone as its "Internal name", `content.form.slug_internal`, with a line that no
+  address is built from it), the body
   (`<x-hata::admin.rich-text>`, its images given as `editorImages`, id => URL with one query for the body and the rich text
   fields) and the excerpt; a "Details" card with `localFields()` when the type has any; the "Search engines" card with a
   live preview (address; title: the SEO title alone, else the title, " - " and the site name, the rule of
@@ -754,7 +760,8 @@ error instead of creating a record outside the group. Save calls
   the form and saved by `CreateEntry`/`UpdateEntry` inside their transaction after the record; an exception in a card's `save()` rolls the record
   back, and when `CreateEntry` finds the group already has a record in that language, the cards are not saved. The type's `without()` removes
   Hata's own parts (body, image, publication, author, excerpt, SEO) from the form.
-- **Right column**: "Publication" (status Draft/Published, date and time as `datetime-local` in `hata.admin.timezone` with
+- **Right column**: on a block's form, the "Placement" card right after "Publication" ([blocks](blocks.md), "Admin").
+  "Publication" (status Draft/Published, date and time as `datetime-local` in `hata.admin.timezone` with
   the timezone named under it; a hint when Published with a future date, and when Published without a date); a user
   without the type's `edit` sees the status fixed to Draft with a line that an editor publishes it. "Language and
   translations" (hidden on a site with one language): the record's language (the select, or the fixed row), `n of
@@ -769,7 +776,8 @@ error instead of creating a record outside the group. Save calls
   without the record and its descendants, plus "No parent"; one query; a trashed record shows only its actual parent,
   trashed or not, so its read-only prefix is its stored path) and the author (a select of
   `EntryAuthors::options()` plus the current author; only the name for a user without `edit`), and the "Template"
-  select (`form.template`, `data-test="entry-template"`, terms too) when `templateOptions()` is not empty: "Default"
+  select (`form.template`, `data-test="entry-template"`, terms too) when `templateOptions()` is not empty (it is always
+  empty for a type without addresses, a block, which no template draws): "Default"
   (`''`), the templates the theme in use offers for the type, and the record's stored template (a new translation's
   source's) when that theme lacks it, labelled `content.form.template_missing` (":key: not in this theme"). The card is
   drawn when the type is hierarchical, has an author or has template options. Linking, unlinking and a language

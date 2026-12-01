@@ -69,6 +69,8 @@ new #[Layout('hata::layouts.app')] class extends EntryFormPage {
 
         $this->sourceId = $source->id;
         $this->form->fillFromData($source->copyFor($locale));
+        // The placement is the group's: a translation shows and edits the same one.
+        $this->mountPlacement($source->group);
         $this->publishByDefault();
 
         // The copied author may no longer be one (lost the permission, or deleted): the translation is the actor's.
@@ -178,7 +180,7 @@ new #[Layout('hata::layouts.app')] class extends EntryFormPage {
         }
 
         try {
-            $entry = $createEntry->handle(Auth::user(), $this->contentType, $this->locale, $this->form->data($this->contentType), $source, alsoSave: fn (Entry $saved) => $this->saveExtensions($saved));
+            $entry = $createEntry->handle(Auth::user(), $this->contentType, $this->locale, $this->form->data($this->contentType), $source, alsoSave: fn (Entry $saved) => $this->saveAlongside($saved));
         } catch (ValidationException $exception) {
             $this->showErrors($exception);
 

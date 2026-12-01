@@ -32,7 +32,7 @@
     "src": "node_modules/cropperjs/dist/cropper.css"
   },
   "node_modules/cropperjs/dist/cropper.js": {
-    "file": "assets/cropper-DSmh2E_2.js",
+    "file": "assets/cropper-DZYLOiGm.js",
     "name": "cropper",
     "src": "node_modules/cropperjs/dist/cropper.js",
     "isDynamicEntry": true,
@@ -41,7 +41,7 @@
     ]
   },
   "resources/css/app.css": {
-    "file": "assets/app-BwABmVHd.css",
+    "file": "assets/app-BhGfHTCS.css",
     "name": "app",
     "names": [
       "app.css"
@@ -59,7 +59,7 @@
     "isEntry": true
   },
   "resources/js/app.js": {
-    "file": "assets/app-DLQs6CTW.js",
+    "file": "assets/app-BgRR_xgV.js",
     "name": "app",
     "src": "resources/js/app.js",
     "isEntry": true,

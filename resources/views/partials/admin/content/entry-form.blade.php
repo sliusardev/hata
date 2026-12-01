@@ -110,7 +110,8 @@
             </div>
 
             <div class="flex flex-wrap items-center gap-2">
-                @if ($entry !== null && ! $trashed)
+                {{-- A block has no address: nothing to view. --}}
+                @if ($entry !== null && ! $trashed && $contentType->routable())
                     {{-- A record that is hidden, or in a language that is switched off, opens only as a preview for
                          those who may edit the type; visitors get 404 there. --}}
                     @php $languageOn = app(Hata\Support\Localization\ContentLocales::class)->isActive($entry->locale); @endphp
@@ -179,13 +180,20 @@
                     />
 
                     <flux:field>
-                        <flux:label>{{ __('hata::content.form.address') }}</flux:label>
-                        <flux:input.group>
-                            <flux:input.group.prefix class="min-w-0 max-w-[55%] sm:max-w-[65%]">
-                                <span class="block truncate [direction:rtl]" title="{{ $fullPrefix }}" x-bind:title="addressPrefix()"><bdi dir="ltr" x-text="addressPrefix()">{{ $fullPrefix }}</bdi></span>
-                            </flux:input.group.prefix>
-                            <flux:input wire:model="form.slug" x-on:input="onSlugInput($event)" :disabled="$readOnly" :aria-label="__('hata::content.form.slug')" maxlength="255" autocomplete="off" spellcheck="false" data-test="entry-slug" />
-                        </flux:input.group>
+                        @if ($contentType->routable())
+                            <flux:label>{{ __('hata::content.form.address') }}</flux:label>
+                            <flux:input.group>
+                                <flux:input.group.prefix class="min-w-0 max-w-[55%] sm:max-w-[65%]">
+                                    <span class="block truncate [direction:rtl]" title="{{ $fullPrefix }}" x-bind:title="addressPrefix()"><bdi dir="ltr" x-text="addressPrefix()">{{ $fullPrefix }}</bdi></span>
+                                </flux:input.group.prefix>
+                                <flux:input wire:model="form.slug" x-on:input="onSlugInput($event)" :disabled="$readOnly" :aria-label="__('hata::content.form.slug')" maxlength="255" autocomplete="off" spellcheck="false" data-test="entry-slug" />
+                            </flux:input.group>
+                        @else
+                            {{-- A block's slug names it inside the admin only: no address is built from it. --}}
+                            <flux:label>{{ __('hata::content.form.slug_internal') }}</flux:label>
+                            <flux:input wire:model="form.slug" x-on:input="onSlugInput($event)" :disabled="$readOnly" maxlength="255" autocomplete="off" spellcheck="false" class="sm:max-w-md" data-test="entry-slug" />
+                            <flux:description>{{ __('hata::content.form.slug_internal_hint') }}</flux:description>
+                        @endif
                         <flux:error name="form.slug" />
                         @unless ($readOnly)
                             <flux:description x-show="slugFollows" x-cloak>{{ __('hata::content.form.slug_follows') }}</flux:description>
@@ -262,6 +270,10 @@
                         @endunless
                     </div>
                 </div>
+                @endif
+
+                @if ($this->hasPlacement())
+                    @include('hata::partials.admin.content.placement-card', ['card' => $card, 'locale' => $locale])
                 @endif
 
                 @if ($multilingual)
@@ -478,7 +490,7 @@
     @unless ($readOnly)
         <livewire:hata::media-picker detached accept="image" key="entry-detached-picker" />
 
-        @if ($this->holdsLinks)
+        @if ($this->holdsLinks || $this->placementEditable())
             <livewire:hata::entry-link-picker key="entry-link-picker" />
         @endif
 

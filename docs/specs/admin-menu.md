@@ -1,7 +1,8 @@
 # Admin menu
 
 The admin sidebar is built from a registry, `Hata\Support\Admin\AdminMenu` (a singleton, on the shared base of `docs/specs/admin-extensions.md`; reached as `Admin::menu()`). Hata's own sections
-(dashboard, content types with their taxonomies, media, users, roles, site settings, themes, maintenance, the account link)
+(dashboard, content types with their taxonomies, blocks with the block types, media, users, roles, site settings, themes,
+maintenance, the account link)
 register through it in `HataServiceProvider::registerAdminMenu()` and `ContentServiceProvider`; a module registers
 its own in a provider's `boot()`. The sidebar (`layouts/app/sidebar.blade.php`) renders `AdminMenu::for($user)`.
 
@@ -52,6 +53,18 @@ the browser kept it open: the open parents are a list of item keys in `localStor
 applied by the sidebar's inline script before paint. A child whose parent is hidden from the user is a row of its own,
 with no toggle. One partial (`hata::partials.admin.menu-items`) draws the rows of both group kinds. No server cost.
 
+## The Blocks item
+
+The block types ([blocks](blocks.md)) are never items of the Content group of their own: `ContentServiceProvider`
+adds one parent item `blocks` ("Blocks", icon `rectangle-group`, order `ContentServiceProvider::BLOCKS_ORDER`, 800:
+after the content types, before the media library) with each active block type as its child (`content.<key>`, to the
+type's list, shown to those who may list it). The parent is shown to a user with `admin.access` who may list at least
+one active block type, and is left out while every block type is off. It links to the route `admin.blocks`
+(`Hata\Http\Controllers\Admin\BlocksController`), which redirects to the list of the first active block type the user
+may list (404 while every block type is off, 403 when the user may list none); the route is the one place that decides
+where "Blocks" leads. The parent is never the current item itself; it is drawn open (`data-menu-current`) while a block
+type's list or form is open.
+
 ## The site settings item
 
 The "Site settings" item (Administration group, `admin.settings.edit`) has no fixed permission: it is shown when the
@@ -81,4 +94,5 @@ fail. Elsewhere the item is skipped and a warning is logged. Other
 errors (a missing route parameter, for one) are never swallowed.
 
 Tests: `tests/Feature/Admin/AdminMenuTest.php` (an explicit list of today's sidebar, visibility per kind of user,
-current state, and the rules above).
+current state, and the rules above); `tests/Feature/Admin/Blocks/BlocksMenuTest.php` (the Blocks item and its
+children, per permission and switch, and where its link leads).

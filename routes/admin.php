@@ -1,5 +1,6 @@
 <?php
 
+use Hata\Http\Controllers\Admin\BlocksController;
 use Hata\Http\Controllers\Admin\MaintenanceLogChunkController;
 use Hata\Http\Controllers\Admin\MaintenanceRunController;
 use Hata\Http\Controllers\Admin\MediaDirectCheckController;
@@ -30,6 +31,8 @@ Route::middleware(['auth', 'verified', 'can:admin.access'])
         Route::livewire('content/{type}', 'hata::admin.content.index')->where('type', $contentTypes)->name('content.index');
         Route::livewire('content/{type}/create', 'hata::admin.content.create')->where('type', $contentTypes)->name('content.create');
         Route::livewire('content/{type}/{entry}/edit', 'hata::admin.content.edit')->where('type', $contentTypes)->whereNumber('entry')->withTrashed()->name('content.edit');
+        // the menu's "Blocks" entry: the first block type's list the user may open
+        Route::get('blocks', BlocksController::class)->name('blocks');
 
         Route::livewire('media', 'hata::admin.media.index')->name('media.index');
         Route::get('media/zip', MediaZipController::class)->middleware('can:media.view')->name('media.zip');

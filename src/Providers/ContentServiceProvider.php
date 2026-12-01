@@ -16,6 +16,12 @@ use Illuminate\Support\ServiceProvider;
 class ContentServiceProvider extends ServiceProvider
 {
     /**
+     * The order of the "Blocks" menu entry in the Content group: after the content types (100 on), before the media
+     * library (900).
+     */
+    public const int BLOCKS_ORDER = 800;
+
+    /**
      * Binds the registry with the types listed in `config/hata.php` → `types`, in that order. A config cache
      * built before the list existed has no such key; the site then keeps its pages instead of losing every type.
      */
@@ -86,6 +92,52 @@ class ContentServiceProvider extends ServiceProvider
                 order: $order++,
                 activePattern: 'admin.content.*',
                 parent: $parent === null ? null : 'content.'.$parent,
+                routeParameters: ['type' => $type->key()],
+            );
+        }
+
+        return [...$items, ...$this->blockMenuItems($registry)];
+    }
+
+    /**
+     * The "Blocks" entry, after the content types (a parent, shown to those who may list at least one block type),
+     * with each active block type as its child, shown to those who may list it. None while every block type is off.
+     *
+     * @return list<AdminMenuItem>
+     */
+    private function blockMenuItems(ContentTypes $registry): array
+    {
+        $blockTypes = $registry->blocks();
+
+        if ($blockTypes === []) {
+            return [];
+        }
+
+        $mayList = fn (AdminUser $user, ContentType $type): bool => Gate::forUser($user)->allows('viewAny', [Entry::class, $type->key()]);
+
+        $items = [new AdminMenuItem(
+            key: 'blocks',
+            label: 'hata::navigation.blocks',
+            icon: 'rectangle-group',
+            // decided by the route (`BlocksController`), so the menu never names a type
+            route: 'admin.blocks',
+            permission: fn (AdminUser $user): bool => Gate::forUser($user)->allows('admin.access')
+                && array_any($blockTypes, fn (ContentType $type): bool => $mayList($user, $type)),
+            group: 'content',
+            order: self::BLOCKS_ORDER,
+        )];
+
+        foreach ($blockTypes as $index => $type) {
+            $items[] = new AdminMenuItem(
+                key: 'content.'.$type->key(),
+                label: $type->pluralLabel(),
+                icon: $type->icon(),
+                route: 'admin.content.index',
+                permission: fn (AdminUser $user): bool => Gate::forUser($user)->allows('admin.access') && $mayList($user, $type),
+                group: 'content',
+                order: self::BLOCKS_ORDER + 1 + $index,
+                activePattern: 'admin.content.*',
+                parent: 'blocks',
                 routeParameters: ['type' => $type->key()],
             );
         }
