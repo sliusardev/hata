@@ -1,8 +1,15 @@
 # Blocks
 
 A block is a piece of content drawn inside the public pages rather than at an address of its own: a footer, a notice,
-contacts, a slider, a menu. Editors write blocks as records of **block types**, and (in later parts of v0.7.0) place
-them in the positions a theme declares. Design: `docs/superpowers/specs/2026-12-01-blocks-and-menus-design.md`.
+contacts, a slider, a menu ("like modules in Joomla or widgets in WordPress", the user's words). Editors write blocks
+as records of **block types**, translate them like pages, and place them in the **positions** the theme in use
+declares; the theme's layout prints a position and Hata draws the blocks placed there. Blocks are content, never theme
+data: switching or deleting a theme loses no block. Design: `docs/superpowers/specs/2026-12-01-blocks-and-menus-design.md`;
+decision 87.
+
+Contents: block types and their fields, placements and their rules, blocks in a theme (positions, views, the variables
+contract, helpers), the cost per request, the admin (menu, list column, form card, Positions page), permissions,
+making a block type, known limits, tests.
 
 ## Block types
 
@@ -40,7 +47,7 @@ type shares the content-type registry and everything built on it:
 `ContentTypes::blocks()` returns the active block types and `ContentTypes::routable()` the active types with public
 addresses, each a list in registration order.
 
-## What ignores block types
+### What ignores block types
 
 A block type is never part of the public site or of the site's content counts:
 
@@ -58,6 +65,31 @@ A block type is never part of the public site or of the site's content counts:
   block types are the children of the Blocks entry (below, "Admin"); their admin pages are the content pages
   (`admin.content.index` with its key).
 
+### Block types shipped with Hata
+
+Hata ships four block types in `src/Support/Content/Types/Blocks`, listed in the default `config/hata.php` →
+`content.types` after the four content types. Their keys (`text`, `contacts`, `slider`, `menu`) are not the key of
+any kit content type. Their names and permission labels are Hata's (`translationPrefix()` is `hata::`:
+`hata::content.types.<key>.*`, `hata::permissions.groups.<key>` and `items.<key>.*`); their field labels and hints are
+`hata::blocks.fields.*`. Each has a status (`publication` stays) and none has an image, an excerpt, an author or SEO
+(`without()` adds `excerpt` and `author` to the base list; Contacts, Slider and Menu add `body` too), so the form of
+each shows the title, the internal slug, the language card, the status card and what the table says:
+
+| Type | Class | Icon | Form shows | Fields |
+|---|---|---|---|---|
+| Text (`text`) | `TextBlock` | `bars-3-bottom-left` | the body (the rich text editor) | none of its own |
+| Contacts (`contacts`) | `ContactsBlock` | `phone` | the fields, in two cards | `phones` (`Textarea`, **shared**, one number per line, said by its hint), `email` (`Text->email()`, **shared**), `address` (`Textarea`), `hours` (`Textarea`), `map_url` (`Text->url()`, **shared**: `http(s)://` only, through the links' allowlist, since a view prints it in an `href`) |
+| Slider (`slider`) | `SliderBlock` | `photo` | the slides | `slides` (`Repeater`, at most `SliderBlock::MAX_SLIDES`, 20 rows of `image` `MediaFile->accept('image')`, `title` `Text`, `text` `Textarea`, `link` `Link`; no sub-field required) |
+| Menu (`menu`) | `MenuBlock` | `bars-3` | the menu items | `items` (`MenuItems`, the default 200 items, three levels) |
+
+The shared fields (`phones`, `email`, `map_url`) are kept once per group of translations (`entry_groups.shared`); the
+address and the hours, the slides and the menu items belong to each translation, and a new translation starts from a
+copy of them (`Entry::copyFor()`).
+
+A site that published `config/hata.php` before v0.7.0 keeps its own `content.types` list, which replaces the default
+as a whole, so it does not get the four until it adds them ([package](package.md), "What changed for v0.7.0"); nothing
+depends on them being registered (the suite runs with the pages type alone). Their permissions: "Permissions" below.
+
 ## Placements
 
 Where a block is drawn is its **placement**, one row of `block_placements` per block group (`entry_groups`), so every
@@ -74,6 +106,24 @@ language of a block shows in the same place. The model is `Hata\Models\BlockPlac
 | `fallback` | bool, default false: show the default language's record where the block has no public record in the visitor's language |
 
 The index `(position, order)` serves a page reading a position's blocks.
+
+### Where a block shows: the rule
+
+The placement's rule is matched in PHP against the page's context (`Hata\Blocks\BlockContext`, scoped), which the page
+sets before its view renders: `EntryPage` (`forRecord()` for a record and a preview, `forTerm()` for a term,
+`forHome()` for the chosen home page), `HomeController` (`forHome()` with the chosen page in the language when it
+exists, public or not, else null), `ContentController` (`forList()` at a type's base), `ThemeErrorPages`
+(`forError()`).
+
+| Visibility | Shows on |
+|---|---|
+| `all` | every public page drawn by the theme, error pages and pages that set no context included |
+| `only` | the targets: `home` on the home page whichever view draws it (the chosen page, the plain home, a theme's home); a `{group, children}` target on the record of that group (also when it is the chosen home page), and with `children` on the records under it (same type and language, by path) |
+| `except` | every page with a context except the targets above |
+| `types` | a type's records (the home page when the chosen page is of that type), its list at the base, and the term pages of its taxonomies (a taxonomy named itself covers its terms) |
+
+On an error page (404, 500, …) and on a page that sets no context, only `all` blocks show. A preview matches as the
+record it previews.
 
 ### Saving: `SaveBlockPlacement`
 
@@ -100,47 +150,18 @@ a value left out takes its default). Its rules:
 - Unlinking a translation (`UnlinkTranslation`) gives the unlinked record a new group without a placement (not
   placed); the placement stays with the original group and its other translations.
 
-## Block types shipped with Hata
+## Blocks in a theme
 
-Hata ships four block types in `src/Support/Content/Types/Blocks`, listed in the default `config/hata.php` →
-`content.types` after the four content types. Their keys (`text`, `contacts`, `slider`, `menu`) are not the key of
-any kit content type. Their names and permission labels are Hata's (`translationPrefix()` is `hata::`:
-`hata::content.types.<key>.*`, `hata::permissions.groups.<key>` and `items.<key>.*`); their field labels and hints are
-`hata::blocks.fields.*`. Each has a status (`publication` stays) and none has an image, an excerpt, an author or SEO
-(`without()` adds `excerpt` and `author` to the base list; Contacts, Slider and Menu add `body` too), so the form of
-each shows the title, the internal slug, the language card, the status card and what the table says:
+**Positions.** A theme declares the places of its layout where blocks may go in its manifest, `'positions' => ['header'
+=> 'Header', 'footer' => 'theme::positions.footer']` (keys follow `BlockPlacement::POSITION_PATTERN`, labels literal or
+`theme::` keys; [Themes](themes.md), "The manifest" and "Blocks in a theme"). The theme made by `make:theme` declares
+`header` and `footer` and prints them in its header and footer partials.
 
-| Type | Class | Icon | Form shows | Fields |
-|---|---|---|---|---|
-| Text (`text`) | `TextBlock` | `bars-3-bottom-left` | the body (the rich text editor) | none of its own |
-| Contacts (`contacts`) | `ContactsBlock` | `phone` | the fields, in two cards | `phones` (`Textarea`, **shared**, one number per line, said by its hint), `email` (`Text->email()`, **shared**), `address` (`Textarea`), `hours` (`Textarea`), `map_url` (`Text->url()`, **shared**: `http(s)://` only, through the links' allowlist, since a view prints it in an `href`) |
-| Slider (`slider`) | `SliderBlock` | `photo` | the slides | `slides` (`Repeater`, at most `SliderBlock::MAX_SLIDES`, 20 rows of `image` `MediaFile->accept('image')`, `title` `Text`, `text` `Textarea`, `link` `Link`; no sub-field required) |
-| Menu (`menu`) | `MenuBlock` | `bars-3` | the menu items | `items` (`MenuItems`, the default 200 items, three levels) |
-
-The shared fields (`phones`, `email`, `map_url`) are kept once per group of translations (`entry_groups.shared`); the
-address and the hours, the slides and the menu items belong to each translation, and a new translation starts from a
-copy of them (`Entry::copyFor()`).
-
-The system role `editor` gets `<key>.view|create|edit|delete` of the four, as for pages and posts
-(`config/internal/permissions.php` → `roles`); `admin` gets them through `*`.
-
-A site that published `config/hata.php` before v0.7.0 keeps its own `content.types` list, which replaces the default
-as a whole, so it does not get the four until it adds them; nothing depends on them being registered (the suite runs
-with the pages type alone).
-
-## Adding a block type
-
-`php artisan make:content-type Notices --block` writes `app/ContentTypes/NoticesType.php` extending `BlockType` (key,
-icon, an empty `fields()` and `without()` returning `['seo', 'image']`), adds it to `config/hata.php` →
-`content.types` and adds its lines to `lang/<locale>/content.php` and `permissions.php`, like any type
-([content](content.md), "Adding a type"). `--key=` and `--icon=` apply; `--base=` and `--tree` are refused with
-`--block` (a block type has neither), changing nothing.
-
-## Drawing blocks on public pages
-
-A theme's layout prints a position with `@hataBlocks('footer')` (or `{{ blocks('footer') }}`); Hata draws there the
-blocks placed in it that show on the page. `Hata\Blocks\Blocks` (scoped: resolve it per call, never hold it) does the
-work; `blocks_in('footer')` hands a theme the records to draw itself.
+**Printing a position.** A theme's layout prints a position with `@hataBlocks('footer')` (a Blade directive compiled to
+`app(Hata\Blocks\Blocks::class)->render('footer')`, so cached views work) or `{{ blocks('footer') }}` (an
+`HtmlString`); Hata draws there the blocks placed in it that show on the page, with no wrapper of its own.
+`blocks_in('footer')` hands a theme the records to draw itself. `Hata\Blocks\Blocks` (scoped: resolve it per call,
+never hold it) does the work.
 
 ### What shows
 
@@ -154,20 +175,7 @@ work; `blocks_in('footer')` hands a theme the records to draw itself.
   placement's `fallback` on, the default language's public record is shown instead. Otherwise nothing is printed, no
   wrapper either.
 - **Order.** By the placement's `order`, then by the placement's id (the order blocks were first placed in).
-- **Where (the placement's rule), against the page (`Hata\Blocks\BlockContext`, scoped).** The page sets its context
-  before its view renders: `EntryPage` (`forRecord()` for a record and a preview, `forTerm()` for a term, `forHome()`
-  for the chosen home page), `HomeController` (`forHome()` with the chosen page in the language when it exists, public
-  or not, else null), `ContentController` (`forList()` at a type's base), `ThemeErrorPages` (`forError()`).
-
-| Visibility | Shows on |
-|---|---|
-| `all` | every public page drawn by the theme, error pages and pages that set no context included |
-| `only` | the targets: `home` on the home page whichever view draws it (the chosen page, the plain home, a theme's home); a `{group, children}` target on the record of that group (also when it is the chosen home page), and with `children` on the records under it (same type and language, by path) |
-| `except` | every page with a context except the targets above |
-| `types` | a type's records (the home page when the chosen page is of that type), its list at the base, and the term pages of its taxonomies (a taxonomy named itself covers its terms) |
-
-On an error page (404, 500, …) and on a page that sets no context, only `all` blocks show. A preview matches as the
-record it previews.
+- **Where.** The placement's rule against the page ("Where a block shows: the rule", above).
 
 ### Menus and links
 
@@ -245,7 +253,7 @@ with no view in the theme or in Hata, or Hata's view throwing) prints nothing an
 reason. The page around it is never harmed: a view that throws makes Laravel flush the view factory's state (the
 layout's sections and stacks), so `Hata\Blocks\BlockView` puts that state back before the guard goes on.
 
-### Cost per request
+## Cost per request
 
 - **One query** for every position of the theme: the placements of the declared positions joined with their records
   (the visitor's language, and the default language's where `fallback` is on) and their groups (the shared fields),
@@ -266,12 +274,52 @@ layout's sections and stacks), so `Hata\Blocks\BlockView` puts that state back b
 
 ### The Blocks menu entry
 
-A block type is never an item of the Content group of its own. `ContentServiceProvider` adds the parent item `blocks`
-("Blocks", after the content types, before the media library) with **Positions** (`blocks.positions`) as its first
+A block type is never an item of the Content group of its own. `ContentServiceProvider` adds to the Content group the
+parent item `blocks` ("Blocks", icon `rectangle-group`, order 800: after the content types, before the media library) with **Positions** (`blocks.positions`) as its first
 child and each active block type after it (`content.<key>`, to the type's list, shown to those who may list it; the
 v0.6.2 submenus, [admin menu](admin-menu.md)). "Blocks" and "Positions" show to a user who may list at least one
 active block type and are left out while every block type is off. "Blocks" links to the Positions page
 (`admin.blocks.positions`); the parent is never the current item itself, "Positions" is.
+
+### The list of a block type
+
+A block type's list is the content list ([content](content.md), "Admin list") without what a page has: no address line
+and no "View on site" in the row menu, and no thumbnail (a block has no image unless its type keeps one). Its
+**Position** column (`position`, Hata's own column on `content.*`, shown for block types only, order 5) shows the
+position's label in the theme in use, the key marked "<key> — not in this theme" (`hata::blocks.placement.position_missing`)
+when the theme lacks it, or "Not placed". The position is read with the rows (a subquery on `block_placements`, added
+through the column's `with`), so the column costs no query of its own; the labels come from the theme's manifest
+(`Hata\Blocks\BlockPositions`, scoped, read once per request).
+
+### The form of a block
+
+The form is the content form ([content](content.md), "Admin form") without what a page has: no "View on site" or
+"Preview", no address (the slug is shown alone as the block's "Internal name", since no address is built from it) and
+no Template select. In the right column, after "Publication", the **Placement** card
+(`resources/views/partials/admin/content/placement-card.blade.php`, state and actions in
+`Hata\Livewire\Admin\Concerns\HasBlockPlacement`, `data-test="placement-card"`); the form of any other type has
+none. Its hint says the placement is the same for every language of the block: it belongs to the group, so a
+translation's form (a new one too) shows and edits the same row.
+
+| Part | |
+|---|---|
+| Position | a native select (`placement.position`): "Not placed" (null), then the positions of the theme in use by their labels (`BlockPositions`, the manifest only), and a stored position the theme lacks as an extra option "<key> — not in this theme", which stays chosen and is saved back unchanged. With no theme, or a theme without positions, the select is replaced by a line that the current look has no positions for blocks (`data-test="placement-no-positions"`), and the stored position, if any, is named and kept untouched |
+| Order | a number (`placement.order`), 0 to 1,000,000, lowest first |
+| Where it shows | a radio (`placement.visibility`): on every page, only on these pages, on every page except these, on the pages of these content types. The lists below follow the radio in the browser, with no request; each keeps its values when the other is chosen, and only the chosen one is saved |
+| Pages (only, except) | the list `placementTargets` (locked: changed by `addPlacementTarget(group)`, `addPlacementHome()`, `removePlacementTarget(index)`, `togglePlacementChildren(index)` only). "Add a page" opens the form's record picker (`entry-link-picker`, target `placement`), which searches records of the active routable types in the form's language; "Add the home page" adds `home` once. A row shows the record's title in the form's language (else another language's, marked), its type, "With the pages under it" for a record of a tree type only, and Remove; a group whose records are gone or in the trash is "Page not found". The titles of every page come with the form's links in one query (`EntryFormPage::linkTitles()`) |
+| Content types (types) | checkboxes of the active routable types (`placement.types`), taxonomies included |
+| Fallback | a switch (`placement.fallback`) with a one-line hint |
+
+**Saving.** The placement is saved with the record, inside the record's transaction, after the record is written (so
+the group of a new record exists), through `SaveBlockPlacement`, before the registered form cards
+(`EntryFormPage::saveAlongside()`). Pages whose group is gone or no longer of an active routable type are dropped first
+(one query), and content types that are off are left out. A refusal of the action is shown under the card's inputs
+(`placement.position`, `placement.order`, `placement.targets` and `placement.targets.<row>`, `placement.types`) and
+rolls the record back with it (a `FormCardFailed`, as a registered card's failure is). A new block left as it is gets a
+placement "not placed", shown everywhere. Only an actor who may edit the block (`<type>.edit`, what the action checks)
+changes the placement: for a user who may only view it the card is drawn disabled and its actions change nothing; a
+creator without `edit` sees it disabled too, and their new block is stored without a placement. The form's
+leave-page warning counts the card's changes.
 
 ### The Positions page
 
@@ -322,45 +370,65 @@ only those), and refuses with `ProtectedActionException`: a position the theme i
 (`hata::blocks.positions.not_in_theme`), a group not placed in the position or inert (`not_in_position`), and an actor
 without `<type>.edit` for the type of every block taking part (`reorder_denied`, decision 25: `Gate::forUser()`).
 
-### The list of a block type
+## Permissions
 
-A block type's list is the content list ([content](content.md), "Admin list") without what a page has: no address line
-and no "View on site" in the row menu, and no thumbnail (a block has no image unless its type keeps one). Its
-**Position** column (`position`, Hata's own column on `content.*`, shown for block types only, order 5) shows the
-position's label in the theme in use, the key marked "<key> — not in this theme" (`hata::blocks.placement.position_missing`)
-when the theme lacks it, or "Not placed". The position is read with the rows (a subquery on `block_placements`, added
-through the column's `with`), so the column costs no query of its own; the labels come from the theme's manifest
-(`Hata\Blocks\BlockPositions`, scoped, read once per request).
+- **Per block type**, as for any content type: `<key>.view|create|edit|delete`, registered with `PermissionRegistry`
+  when the type registers (group `<key>`; labels from the type's `translationPrefix()`: `hata::permissions.*` for the
+  four shipped types, the site's `permissions.*` for its own). `EntryPolicy` decides the list and the form as for
+  pages (`view`, `edit` or `create` opens the list).
+- **Roles.** The system role `editor` gets the four shipped types' `view|create|edit|delete`, as for pages and posts
+  (`config/internal/permissions.php` → `roles`); `admin` gets them through `*`; a super admin passes every check
+  (`Gate::before`). The seeder only adds permissions (decision 14): on a site installed before v0.7.0 the roles gain
+  them when `php artisan permissions:sync` and then the seeder (`php artisan db:seed --force`, or Admin → Maintenance)
+  run, or when an administrator grants them in Roles; until then only a super admin sees the Blocks entry.
+- **Placement.** Changing a block's placement needs the type's `edit` (`SaveBlockPlacement`); a user who may only
+  view the block sees the Placement card disabled, and a creator without `edit` stores a new block unplaced.
+- **The Positions page** opens for a user who may list at least one registered block type; reordering a position needs
+  `edit` on the type of every block taking part (`ReorderBlockPlacements`).
+- **Public pages** check nothing: a published block is public content; drafts and scheduled blocks never print, for
+  anyone.
 
-### The form of a block
+## Making a block type
 
-The form is the content form ([content](content.md), "Admin form") without what a page has: no "View on site" or
-"Preview", no address (the slug is shown alone as the block's "Internal name", since no address is built from it) and
-no Template select. In the right column, after "Publication", the **Placement** card
-(`resources/views/partials/admin/content/placement-card.blade.php`, state and actions in
-`Hata\Livewire\Admin\Concerns\HasBlockPlacement`, `data-test="placement-card"`); the form of any other type has
-none. Its hint says the placement is the same for every language of the block: it belongs to the group, so a
-translation's form (a new one too) shows and edits the same row.
+`php artisan make:content-type Notices --block` writes `app/ContentTypes/NoticesType.php` extending `BlockType` (key,
+icon, an empty `fields()` and `without()` returning `['seo', 'image']`), adds it to `config/hata.php` →
+`content.types` and adds its lines to `lang/<locale>/content.php` and `permissions.php`, like any type
+([content](content.md), "Adding a type"). `--key=` and `--icon=` apply; `--base=` and `--tree` are refused with
+`--block` (a block type has neither), changing nothing.
 
-| Part | |
-|---|---|
-| Position | a native select (`placement.position`): "Not placed" (null), then the positions of the theme in use by their labels (`BlockPositions`, the manifest only), and a stored position the theme lacks as an extra option "<key> — not in this theme", which stays chosen and is saved back unchanged. With no theme, or a theme without positions, the select is replaced by a line that the current look has no positions for blocks (`data-test="placement-no-positions"`), and the stored position, if any, is named and kept untouched |
-| Order | a number (`placement.order`), 0 to 1,000,000, lowest first |
-| Where it shows | a radio (`placement.visibility`): on every page, only on these pages, on every page except these, on the pages of these content types. The lists below follow the radio in the browser, with no request; each keeps its values when the other is chosen, and only the chosen one is saved |
-| Pages (only, except) | the list `placementTargets` (locked: changed by `addPlacementTarget(group)`, `addPlacementHome()`, `removePlacementTarget(index)`, `togglePlacementChildren(index)` only). "Add a page" opens the form's record picker (`entry-link-picker`, target `placement`), which searches records of the active routable types in the form's language; "Add the home page" adds `home` once. A row shows the record's title in the form's language (else another language's, marked), its type, "With the pages under it" for a record of a tree type only, and Remove; a group whose records are gone or in the trash is "Page not found". The titles of every page come with the form's links in one query (`EntryFormPage::linkTitles()`) |
-| Content types (types) | checkboxes of the active routable types (`placement.types`), taxonomies included |
-| Fallback | a switch (`placement.fallback`) with a one-line hint |
+A block type is a content type: its `fields()` take any field kind ([content](content.md), "Fields"), `Repeater`,
+`MenuItems` and `Link` included, and `shared()` on a field that should be one value for every language (never on a
+repeater or menu items). Its public view is found by the chain `theme::blocks.<key>` → `hata::blocks.<key>`, so a type
+of the site's own is drawn by:
 
-**Saving.** The placement is saved with the record, inside the record's transaction, after the record is written (so
-the group of a new record exists), through `SaveBlockPlacement`, before the registered form cards
-(`EntryFormPage::saveAlongside()`). Pages whose group is gone or no longer of an active routable type are dropped first
-(one query), and content types that are off are left out. A refusal of the action is shown under the card's inputs
-(`placement.position`, `placement.order`, `placement.targets` and `placement.targets.<row>`, `placement.types`) and
-rolls the record back with it (a `FormCardFailed`, as a registered card's failure is). A new block left as it is gets a
-placement "not placed", shown everywhere. Only an actor who may edit the block (`<type>.edit`, what the action checks)
-changes the placement: for a user who may only view it the card is drawn disabled and its actions change nothing; a
-creator without `edit` sees it disabled too, and their new block is stored without a placement. The form's
-leave-page warning counts the card's changes.
+- the theme's `blocks/<key>.blade.php` (in the theme folder, per theme), or
+- `resources/views/vendor/hata/blocks/<key>.blade.php` in the site (the `hata` view namespace's override folder, for
+  every theme); a module adds its views to that namespace (`View::addNamespace('hata', <its views folder>)`, whose
+  `blocks/<key>.blade.php` is found after Hata's own and the site's).
+
+The view receives the variables contract above (`block`, `fields`, `body`, `position`). A block of a type with no view
+in either place prints nothing and is logged once a day (the guard, above). A module registers its type with
+`ContentTypes::register()` from its provider; the full walk-through: [package](package.md), "Making a block type".
+
+## Known limits
+
+- **No preview.** A draft or scheduled block never prints, for editors either.
+- **Hata's built-in public pages print no position:** blocks show only through a theme that declares positions.
+- **A placement is the same in every language** (it belongs to the group); a block that must sit elsewhere in one
+  language is unlinked into a group of its own.
+- **Position keys are shared by name across themes**: a block placed in `footer` shows in every theme that declares
+  `footer`, and is inert in one that does not.
+- **No cache.** A page that prints a position costs one query (more for links, files and ancestors, see "Cost per
+  request"); the design's optional cache keyed by language and a version was not built.
+- **Menus** go three levels deep, 200 items by default; no mega menus or icons. A menu item whose target has no public
+  translation in the visitor's language is left out, with its children, for everyone.
+- **The slider's default view is a plain list** with no script; a theme brings the sliding.
+- **Reordering** moves a block one place per click on the Positions page (or by its form's Order); no drag and drop.
+  Placing a block is done in its form, not on the Positions page.
+- **Rules** target records of active routable types, up to 500 targets; a target whose group is gone or no longer
+  routable is dropped on the next save.
+- Not in this release (design, "Non-goals"): a page builder, blocks inside a body, per-block CSS or custom HTML,
+  per-user or per-device visibility.
 
 ## Tests
 
@@ -400,3 +468,5 @@ position the theme lacks kept, no positions without a theme, a translation editi
 a creator without `edit`, and no View link, address or Template select. `tests/Feature/Admin/Blocks/BlockListTest.php`:
 the Position column (label, missing key, not placed), none on a routable type, no View action or address, and the
 list's query bound (`AssertsListQueries`).
+`tests/Feature/Console/MakeThemeTest.php`: the starter theme declares `header` and `footer` with their labels, prints
+empty wrappers while nothing is placed, and draws a menu placed in its header and a text in its footer.

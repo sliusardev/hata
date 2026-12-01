@@ -3,7 +3,7 @@
 Hata (`sliusardev/hata`) is a content management framework (CMF) for Laravel, installed as a Composer package. It
 gives a fresh Laravel app an admin panel, sign-in (with 2FA and passkeys), users, roles and permissions, site
 settings, a media library, a maintenance page, content types (pages, posts, categories, tags, and your own) with their
-public pages, and an English and Ukrainian interface. Hata's fixes reach a site with `composer update`.
+public pages, themes, blocks and menus, and an English and Ukrainian interface. Hata's fixes reach a site with `composer update`.
 
 The contract behind this guide (every name and rule) is [docs/specs/package.md](docs/specs/package.md); the design
 decisions are in [CLAUDE.md](CLAUDE.md).
@@ -194,6 +194,11 @@ built-in catalogue. The installer stores the interface default as the first one.
 - **Themes:** Admin → Themes lists the themes in the site's `themes/` folder, activates one (or Hata's built-in
   look), previews an inactive one for you only, and edits each theme's settings (permission `themes.manage`). See
   "Themes" below.
+- **Blocks:** Admin → Blocks holds pieces of content drawn inside the public pages rather than at an address of their
+  own (texts, contacts, sliders, menus, and your own kinds), written and translated like pages. Each block's form
+  places it in a position of the theme in use (a header, a footer) and says where it shows: every page, only some,
+  all but some, or the pages of chosen content types. The Positions page shows what is placed where and reorders it.
+  See "Blocks" below.
 - **Maintenance** (super admin only; the permission `maintenance.run` is reserved): run pending migrations, one of
   the site's seeders, clear or rebuild the caches, read and delete log files; every run is journaled. If "Rebuild
   caches" ever leaves the site unable to open, delete the files in `bootstrap/cache/` (keep `.gitignore`).
@@ -309,6 +314,22 @@ php artisan themes:link                         # optional: let the web server s
 
 Then Admin → Themes: preview it, edit its settings, activate it. The guide with a worked example is in
 `docs/specs/package.md` ("Making a theme"); the reference is `docs/specs/themes.md`.
+
+### Blocks
+
+A theme declares its positions in `theme.php` (`'positions' => ['header' => 'Header', 'footer' => 'Footer']`) and
+prints each in its layout with `@hataBlocks('footer')`; the theme made by `make:theme` already does. Hata draws the
+blocks placed there with its own plain views (`hata::blocks.<type>`), unless the theme has `blocks/<type>.blade.php`.
+Add your own kind of block:
+
+```bash
+php artisan make:content-type Notices --block   # app/ContentTypes/NoticesType.php
+php artisan permissions:sync
+```
+
+Its fields are `fields()`, as for a content type (`Repeater` and `MenuItems` hold lists), and its public view is
+`blocks/notices.blade.php` in the theme or `resources/views/vendor/hata/blocks/notices.blade.php` in the site. The
+guide is in `docs/specs/package.md` ("Making a block type"); the reference is `docs/specs/blocks.md`.
 
 ### View overrides
 

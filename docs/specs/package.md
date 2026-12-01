@@ -87,6 +87,66 @@ Hata's `/sitemap.xml` and `/robots.txt` routes for a site that serves its own fi
 so set them before the routes load). The first two are stored by Site settings. `content.home_page` is the chosen home
 page's record id, also stored by Site settings.
 
+### What changed for v0.7.0 (blocks and menus)
+
+Blocks (`docs/specs/blocks.md`): pieces of content drawn inside the public pages (a text, contacts, a slider, a menu,
+and a site's or module's own kinds), written and translated in the admin like pages and placed in the positions a
+theme declares. No breaking change for a site that overrode nothing; two clashes to check: the four new type keys and
+the two new global helpers (below). After `composer update`:
+
+- **A new migration**, `2026_12_01_000001_create_block_placements_table` (table `block_placements`, where each block
+  is placed): run `php artisan migrate` (or Admin → Maintenance → Run migrations).
+- **Four block types.** The default `config/hata.php` → `content.types` lists them after the content types. A site that
+  published `config/hata.php` keeps its own list, which replaces the default as a whole, so it adds them by hand (the
+  file's `use` lines or full names):
+
+  ```php
+  'types' => [
+      // the site's content types as they are, then:
+      \Hata\Support\Content\Types\Blocks\TextBlock::class,
+      \Hata\Support\Content\Types\Blocks\ContactsBlock::class,
+      \Hata\Support\Content\Types\Blocks\SliderBlock::class,
+      \Hata\Support\Content\Types\Blocks\MenuBlock::class,
+  ],
+  ```
+
+  Their keys are `text`, `contacts`, `slider` and `menu`. A site or module whose own content type already has one of
+  these keys must leave the clashing Hata type out of the list (or rename its own type): `ContentTypes::register()`
+  refuses a key twice and the site fails at boot. Nothing requires the four; Site settings → Content types switches
+  each on and off.
+- **New permissions** `text|contacts|slider|menu.view|create|edit|delete`: run `php artisan permissions:sync`. The roles
+  gain them only through the seeder, which adds permissions and never revokes (decision 14): `php artisan db:seed
+  --force` (or Admin → Maintenance → the seeder) gives the `editor` role the four types' permissions and `admin` all of
+  them (`*`). Without it, or for any other role, an administrator grants them on the Roles page; until then only a
+  super admin sees the Blocks entry. Permissions of a site's own block type: `permissions:sync` as for any type.
+- **The admin menu** has a new entry in the Content group, **Blocks** (after the content types, before the media
+  library), with **Positions** (`/admin/blocks/positions`, what is placed where, with reordering) and the block types
+  as its submenu. It shows to a user who may list a block type. A block's form has a **Placement** card and a block
+  type's list a **Position** column.
+- **Themes.** An existing theme shows no blocks until its manifest declares `positions` (`key => label`) and its
+  layout prints them with `@hataBlocks('<key>')`; nothing changes on its pages before that, and without a theme the
+  built-in pages print no blocks. A theme made with `make:theme` now declares `header` and `footer` and prints them;
+  an older starter theme can copy the lines from `vendor/sliusardev/hata/stubs/theme/` (`theme.php.stub`'s
+  `positions`, `partials/header.blade.php.stub`, `partials/footer.blade.php.stub` and the "Blocks" part of
+  `assets/css/theme.css.stub`). A theme's `settings` may not use the new fields `Repeater`, `MenuItems` or `Link` (the
+  manifest is marked broken).
+- **Two new global helpers**, `blocks()` and `blocks_in()` (`src/Themes/helpers.php`, each declared only when no
+  function of that name exists, as `theme()` is). A site that declares its own `blocks()` or `blocks_in()` without a
+  `function_exists()` guard fails with a fatal "cannot redeclare" on upgrade: rename it or guard it.
+- **New content fields** for any content type: `Repeater` (rows of sub-fields), `MenuItems` (a menu's tree) and `Link`
+  (one link); `Field::help()` (a hint under the label), `Text::email()` and `Text::url()` (`docs/specs/content.md`,
+  "Fields").
+- **Overridden views.** Shipped Blade views that changed, for a site that overrode them in
+  `resources/views/vendor/hata/` (an overridden view keeps the old markup and misses the change):
+  `partials/admin/content/entry-form` (no address, "View on site" or Template for a block; the Placement card; the
+  record picker for links), `partials/admin/content/fields/text` (the input type for `email()`/`url()` and the hint)
+  and `fields/textarea` (the hint), `fields/media-file` and `fields/gallery` (an optional `$fieldKey` for a picker in
+  a repeater's row). New views: `blocks/{text,contacts,slider,menu}` (the public default views, which a site may
+  override like any view), `partials/site/menu-items`, `partials/admin/blocks/position-row`,
+  `partials/admin/content/placement-card`, `partials/admin/lists/columns/content/position` and the field partials
+  `link`, `link-editor`, `menu-items`, `menu-item`, `repeater`. The Livewire pages `admin.content.create` and
+  `admin.content.index` changed too (they cannot be overridden).
+
 ### What changed for v0.6.2 (submenus, theme settings in tabs)
 
 All backward compatible: nothing to run and nothing to change on a site.
@@ -502,6 +562,69 @@ a whole theme, while `hata::partials.site.preview-strip` (inside `@section('stri
 scheduled preview. Public pages stay plain Blade: no Livewire, Flux or admin JavaScript. Its `theme.php` declares no
 functions or classes. A theme that throws while it boots or renders is logged once a day and the page is drawn by
 Hata's built-in view, so a mistake never takes the site down; Admin → Themes shows why.
+
+## Making a block type
+
+A block type is a content type that is drawn inside the pages and never at an address of its own
+(`docs/specs/blocks.md`). A site or module makes its own the way it makes a content type:
+
+```bash
+php artisan make:content-type Notices --block   # app/ContentTypes/NoticesType.php, key notices
+php artisan permissions:sync
+```
+
+The command writes the class extending `Hata\Support\Content\BlockType`, adds it to the site's `config/hata.php` →
+`content.types` (publishing the file first if needed) and English lines to `lang/<locale>/content.php` and
+`permissions.php`; `--key=` and `--icon=` apply, `--base` and `--tree` are refused (a block has neither). A module
+registers its class with `app(ContentTypes::class)->register(new NoticesType)` from its provider instead. Then fill
+`fields()` and, if the block needs no body, drop it with `without()`:
+
+```php
+use Hata\Support\Content\Fields\{Link, Text};
+
+protected function without(): array
+{
+    return [...parent::without(), 'body'];   // parent: seo and image
+}
+
+public function fields(): array
+{
+    return [
+        Text::make('message')->required(),
+        Link::make('link'),                    // a record, the home page, a type's list or a URL
+    ];
+}
+```
+
+Any field kind works, `Repeater` (rows of sub-fields) and `MenuItems` included; `shared()` keeps one value for every
+language (never on a repeater or menu items, which belong to each translation). Labels go into
+`lang/<locale>/content.php` → `fields`, or a field's own `label('…')`.
+
+**Its public view.** A block is drawn by the first view that exists of `theme::blocks.<key>` and `hata::blocks.<key>`,
+so a site's own type needs one of:
+
+- `themes/<theme>/blocks/notices.blade.php`: the theme in use draws it (each theme its own markup);
+- `resources/views/vendor/hata/blocks/notices.blade.php`: the site draws it for every theme (Laravel's override
+  folder of the `hata` view namespace; it must exist before the application boots, as for any override). A module
+  adds its own folder to the namespace, `View::addNamespace('hata', __DIR__.'/../resources/views/hata')`, and ships
+  `blocks/notices.blade.php` there (found after Hata's and the site's).
+
+The view receives `$block` (the record), `$fields` (each field's value ready to print: a `Link` is
+`['url' => …, 'label' => …, 'current' => …]` or null, files are `Media` records, a repeater a list of rows), `$body`
+and `$position`, and runs no query:
+
+```blade
+@if (filled($fields['message'] ?? null))
+    <div class="hata-block hata-block-notices notice">
+        {{ $fields['message'] }}
+        @if ($fields['link'])<a href="{{ $fields['link']['url'] }}">{{ $fields['link']['label'] }}</a>@endif
+    </div>
+@endif
+```
+
+A block of a type with no view in either place prints nothing and is logged once a day. Editors then write a notice in
+Admin → Blocks → Notices, choose its position and where it shows in the Placement card, and order it on the Positions
+page.
 
 ## Adding a settings section
 
