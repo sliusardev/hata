@@ -268,6 +268,13 @@ layout's sections and stacks), so `Hata\Blocks\BlockView` puts that state back b
   together; `BodyRenderer::render()` takes the loaded files), only when some block uses a file.
 - **At most one more** for the ancestors of the record shown (their groups, by its path), only when a rule in play
   includes the pages under a target that is not the record itself and the record has a parent.
+- **Error pages.** A 404 (a guest's included: bots hit them constantly) or another error page drawn by the theme
+  prints its layout's positions with the blocks shown on every page (`all`) and pays for them like any page: one query
+  for the blocks, at most one for their links and one for their files, never the ancestors (an error page has no
+  record). Asserted: a guest 404 in the fixture theme costs exactly one query more than without a theme with only a
+  text block, and three more with a menu that links a page and a text with an image. The user accepted that cost
+  (decision 87, amending decision 85's "a guest 404 makes as many queries with a theme as without", which now holds
+  for a theme whose 404 prints no position); no cache is built for it ("Known limits").
 - **PHP work only for what is printed.** The first block drawn loads the ids of every block shown in the theme's
   positions on the page (so the links and files queries above stay one each), but a block's `fields` and `body` (its
   menu resolved item by item, its body's images) are built only when the block is drawn or asked for (`fields()`,
@@ -430,7 +437,10 @@ in either place prints nothing and is logged once a day (the guard, above). A mo
 - **Position keys are shared by name across themes**: a block placed in `footer` shows in every theme that declares
   `footer`, and is inert in one that does not.
 - **No cache.** A page that prints a position costs one query (more for links, files and ancestors, see "Cost per
-  request"); the design's optional cache keyed by language and a version was not built.
+  request"), error pages drawn by the theme included; the design's optional cache keyed by language and a version was
+  not built. On the target hosting the cache store is often `database`, so reading a cache would itself be a query, and
+  keeping it fresh would span every record save, status change, trash, restore, crop, replace and scheduled
+  publication. Revisit only with a measurement from a real site on another cache store, starting with the 404 path.
 - **Menus** go three levels deep, 200 items by default; no mega menus or icons. A menu item whose target has no public
   translation in the visitor's language is left out, with its children, for everyone.
 - **The slider's default view is a plain list** with no script; a theme brings the sliding.

@@ -614,6 +614,27 @@ describe('cost', function () {
         expect(drawQueriesOf(fn () => $this->get('/about-us/team')->assertOk()))->toBe($none + 3);
     });
 
+    it('costs a guest 404 drawn by the theme one query for its blocks, and at most three with a menu and an image', function () {
+        $about = drawnPage('About us');
+
+        app(SiteSettings::class)->put(['theme' => '']);
+        $this->get('/no-such-page')->assertNotFound();
+        $none = drawQueriesOf(fn () => $this->get('/no-such-page')->assertNotFound());
+
+        app(SiteSettings::class)->put(['theme' => 'blocks']);
+        drawnBlock('text', 'Note', ['body' => '<p>Note</p>']);
+
+        $this->get('/no-such-page')->assertNotFound()->assertSee('THEME blocks: 404')->assertSee('THEME text: Note');
+        expect(drawQueriesOf(fn () => $this->get('/no-such-page')->assertNotFound()))->toBe($none + 1);
+
+        $image = Media::factory()->image()->create();
+        drawnBlock('text', 'Picture', ['body' => '<img data-media-id="'.$image->id.'" alt="a">'], ['position' => 'header']);
+        drawnBlock('menu', 'Menu', ['fields' => ['items' => [['id' => 'a', 'label' => null, 'link' => ['kind' => 'entry', 'group' => $about->entry_group_id], 'children' => []]]]], ['position' => 'header']);
+
+        $this->get('/no-such-page')->assertNotFound()->assertSee('About us')->assertSee(e($image->url()), escape: false);
+        expect(drawQueriesOf(fn () => $this->get('/no-such-page')->assertNotFound()))->toBe($none + 3);
+    });
+
     it('runs no query for blocks while no block type is on', function () {
         drawnPage('About us');
         drawnBlock('text', 'Note');

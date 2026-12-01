@@ -400,7 +400,8 @@ throws (whatever it throws, `abort()` included) is logged once through `Themes::
 Laravel's own, with the same status.
 
 Cost and privacy: deciding the theme reads the settings already loaded (no query; a test asserts a guest 404 makes as
-many queries with a theme as without); nothing touches the session, so a 404 answered before the session still starts
+many queries with a theme as without, for a theme whose 404 prints no block position; a 404 whose layout prints
+positions pays the blocks' queries, at most three, decision 87 and "Blocks in a theme" below); nothing touches the session, so a 404 answered before the session still starts
 none and sets no cookie (decision 59; asserted).
 
 ### What a template receives (the contract)
@@ -435,7 +436,10 @@ and `position`, and runs no query; a theme that wants full control loops `blocks
 `app(Hata\Blocks\Blocks::class)->fields($block)` / `->body($block)`. Nothing is printed for a position the theme
 does not declare, or where nothing shows: no wrapper of Hata's own. A block view that throws is logged once and the
 block is drawn with Hata's view; the page is never harmed. What shows where, the fields by kind, Hata's default views
-and their classes, and the cost: [Blocks](blocks.md), "Drawing blocks on public pages".
+and their classes, and the cost: [Blocks](blocks.md), "Blocks in a theme" and "Cost per request". An error page the
+theme draws (a guest 404 included) prints its layout's positions too, with the blocks shown on every page (`all`), and
+pays for them: at most three queries (blocks, links, files; never the ancestors), one with only a text block. The user
+accepted that cost (decision 87); no cache is built for it.
 
 ## A template for one record
 
@@ -744,6 +748,8 @@ The starter (plain Blade and CSS, no build step, no Livewire, Flux or admin Java
   and its type on).
 - **Blocks**: a page whose layout prints a position costs one query for all the theme's positions, and at most one
   each for the shown blocks' links, files and the record's ancestors (see [Blocks](blocks.md), "Cost per request").
+  An error page drawn by the theme, a guest 404 included, is such a page when its layout prints positions: at most
+  three queries more than without a theme (blocks, links, files), exactly one with only a text block (asserted).
 - **A theme's own queries** are its own: a shared field (`fieldValue()` reads the record's group) or a rich text
   field with images (the renderer's one query) costs the starter one query each, as anywhere.
 - **A public 404**: the exclusion checks are constant time (no route list is read); the theme is decided only for a
