@@ -454,7 +454,10 @@ fallback; every rule (`only` with and without `children`, `except`, `types` on r
 with and without a chosen page, error pages, a preview, no context); menus (every link kind, the language, a target
 without a public translation left out for a super admin with its children, a list of a type that is off or has none,
 a URL that is not allowed, escaping, nesting, `current`); the default views; the guard (a theme view that throws, a
-type with no view); the variables contract (`in()`, `fields()`, `blocks()`, `blocks_in()`); and the cost bounds.
+type with no view, Hata's view throwing too after the theme's, the page around it intact); the variables contract (`in()`, `fields()`, `blocks()`, `blocks_in()`); and the cost bounds.
+`tests/Feature/Blocks/BlockViewTest.php` guards `BlockView` against a Laravel upgrade: every name in its `STATE` is a
+property of `Illuminate\View\Factory`, and every property `Factory::flushState()` empties (found by putting a sentinel
+into each array and integer property) is in `STATE`.
 `tests/Feature/Admin/Blocks/BlocksMenuTest.php`: the Blocks entry and its children (Positions first, order, permissions,
 the switch) and where its link leads. `tests/Feature/Admin/Blocks/PositionsPageTest.php`: the Positions page (the
 theme's positions in order with their blocks in the public order and their languages, the first language's link, where

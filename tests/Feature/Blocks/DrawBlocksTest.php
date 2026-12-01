@@ -17,6 +17,7 @@ use Hata\Support\Content\Types\PostsType;
 use Hata\Support\Settings\SiteSettings;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\View;
 use Tests\Fixtures\Content\BannersBlockType;
 
 beforeEach(function () {
@@ -409,6 +410,24 @@ describe('the default views', function () {
             ->and(positionHtml($html, 'header'))->not->toContain('THEME text');
 
         Log::shouldHaveReceived('warning')->withArgs(fn (string $message): bool => str_contains($message, 'theme::blocks.text'))->once();
+    });
+
+    it('prints nothing when Hata\'s view throws too, and keeps the rest of the page', function () {
+        Log::spy();
+        View::prependNamespace('hata', dirname(__DIR__, 2).'/fixtures/views/throwing-blocks');
+        drawnPage('About us');
+        drawnBlock('text', 'Boom', ['body' => '<p>Body</p>'], ['position' => 'header']);
+        drawnBlock('banners', 'Banner', ['fields' => ['caption' => 'Hi']]);
+        drawnBlock('text', 'Calm', ['body' => '<p>Calm</p>']);
+
+        $html = $this->get('/about-us')->assertOk()->assertSee('<h1>About us</h1>', escape: false)->getContent();
+
+        expect(positionHtml($html, 'header'))->toBe('')
+            ->and(positionHtml($html, 'footer'))->toBe('<div class="theme-text">THEME text: Calm <p>Calm</p></div>');
+
+        Log::shouldHaveReceived('warning')->withArgs(fn (string $message): bool => str_contains($message, 'theme::blocks.text'))->once();
+        Log::shouldHaveReceived('warning')->withArgs(fn (string $message): bool => str_contains($message, 'Hata text view failed.'))->once();
+        Log::shouldHaveReceived('warning')->withArgs(fn (string $message): bool => str_contains($message, 'Hata banners view failed.'))->once();
     });
 
     it('prints nothing for a block type with no view, and logs it once', function () {
