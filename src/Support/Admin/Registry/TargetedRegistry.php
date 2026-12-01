@@ -2,11 +2,13 @@
 
 namespace Hata\Support\Admin\Registry;
 
+use Hata\Support\Content\BlockType;
 use Hata\Support\Content\ContentTypes;
 
 /**
  * A registry whose entries are aimed at a list: `users`, every content list (`content.*`), the lists of records
- * (`content.@records`) or of taxonomies (`content.@taxonomies`), or one content type (`content.posts`).
+ * (`content.@records`), of taxonomies (`content.@taxonomies`) or of block types (`content.@blocks`), or one content
+ * type (`content.posts`).
  *
  * `add()`, `remove()` and `modify()` are recorded per target, in call order, and nothing is decided until a list asks
  * for its own registry: `resolve()` replays the calls of the target's chain (`content.*`, then its group, then the
@@ -61,7 +63,7 @@ abstract class TargetedRegistry
             if ($this->validTarget($target)) {
                 $valid[] = $target;
             } else {
-                $this->report("The {$this->name()} target [{$target}] is not valid: use ".implode(', ', static::PLAIN_TARGETS).', content.*, content.@records, content.@taxonomies or content.<type key>.');
+                $this->report("The {$this->name()} target [{$target}] is not valid: use ".implode(', ', static::PLAIN_TARGETS).', content.*, content.@records, content.@taxonomies, content.@blocks or content.<type key>.');
             }
         }
 
@@ -122,7 +124,8 @@ abstract class TargetedRegistry
 
     /**
      * The targets whose calls apply to a target, from the widest to the narrowest: `content.posts` is
-     * `content.*`, `content.@records`, `content.posts`. Reads the content types, so call it when a list opens.
+     * `content.*`, `content.@records`, `content.posts`; a taxonomy's group is `content.@taxonomies`, a block type's
+     * `content.@blocks`. Reads the content types, so call it when a list opens.
      *
      * @return list<string>
      */
@@ -137,7 +140,11 @@ abstract class TargetedRegistry
         }
 
         $type = app(ContentTypes::class)->find(substr($target, 8));
-        $group = $type !== null && $type->isTaxonomy() ? 'content.@taxonomies' : 'content.@records';
+        $group = match (true) {
+            $type instanceof BlockType => 'content.@blocks',
+            $type !== null && $type->isTaxonomy() => 'content.@taxonomies',
+            default => 'content.@records',
+        };
 
         return ['content.*', $group, $target];
     }
@@ -148,7 +155,7 @@ abstract class TargetedRegistry
             return true;
         }
 
-        return in_array($target, ['content.*', 'content.@records', 'content.@taxonomies'], true)
+        return in_array($target, ['content.*', 'content.@records', 'content.@taxonomies', 'content.@blocks'], true)
             || preg_match('/\Acontent\.[a-z0-9_-]+\z/', $target) === 1;
     }
 }

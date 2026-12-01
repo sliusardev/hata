@@ -611,9 +611,9 @@ then Media; the group shows when any of them or `media.view` holds.
   indented by `depth()` only on the All tab with no search (a status tab or a search can
   hide a row's parent, and a child would be indented under nothing).
 - **Extending the list.** The columns after the title, the filters after the list's own, the "⋮" items and the bulk bar are registry entries
-  aimed at `content.*`, `content.@records`, `content.@taxonomies` or `content.<type key>` (`Admin::columns()`, `filters()`,
+  aimed at `content.*`, `content.@records`, `content.@taxonomies`, `content.@blocks` or `content.<type key>` (`Admin::columns()`, `filters()`,
   `rowActions()`, `bulkActions()`; `docs/specs/admin-extensions.md`). Hata's own columns (terms, records, status, author, date, removal,
-  and a block type's position)
+  and a block type's position, which is on `content.@blocks`)
   are registered on `content.*` and can be hidden or reordered per type. A registered sort is flat (the tree order returns with "Tree order"),
   tab counts ignore registered filters as they ignore the search, and a registered row or bulk action is not shown in the Trash tab unless its
   `visibleIn` says so. A list costs the same queries for 1 and 20 rows (`AssertsListQueries`).

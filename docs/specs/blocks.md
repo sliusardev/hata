@@ -285,7 +285,7 @@ active block type and are left out while every block type is off. "Blocks" links
 
 A block type's list is the content list ([content](content.md), "Admin list") without what a page has: no address line
 and no "View on site" in the row menu, and no thumbnail (a block has no image unless its type keeps one). Its
-**Position** column (`position`, Hata's own column on `content.*`, shown for block types only, order 5) shows the
+**Position** column (`position`, Hata's own column on `content.@blocks`, the block types' target, order 5) shows the
 position's label in the theme in use, the key marked "<key> — not in this theme" (`hata::blocks.placement.position_missing`)
 when the theme lacks it, or "Not placed". The position is read with the rows (a subquery on `block_placements`, added
 through the column's `with`), so the column costs no query of its own; the labels come from the theme's manifest

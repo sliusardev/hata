@@ -70,8 +70,8 @@ class HataAdminServiceProvider extends ServiceProvider
         // Admin::dashboard()->add(new DashboardWidget(key: 'orders', component: 'widgets.orders', permission: 'orders.view', width: 'half', order: 30));
         // Admin::dashboard()->remove('recent-changes');
 
-        // Lists: the targets are `users`, `content.*` (every content list), `content.@records`, `content.@taxonomies`
-        // and `content.<type key>` (for example `content.posts`).
+        // Lists: the targets are `users`, `content.*` (every content list), `content.@records`, `content.@taxonomies`,
+        // `content.@blocks` and `content.<type key>` (for example `content.posts`).
         //
         // A column after the fixed first column; `with` loads what it shows once per page, never per row. A content
         // row is a narrow select (no `fields`, `body`, `excerpt`, ...): add what the value reads through `with`.

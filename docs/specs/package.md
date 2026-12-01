@@ -119,6 +119,12 @@ the two new global helpers (below). After `composer update`:
   --force` (or Admin → Maintenance → the seeder) gives the `editor` role the four types' permissions and `admin` all of
   them (`*`). Without it, or for any other role, an administrator grants them on the Roles page; until then only a
   super admin sees the Blocks entry. Permissions of a site's own block type: `permissions:sync` as for any type.
+- **A new extension target, `content.@blocks`** (`docs/specs/admin-extensions.md`, "Targets"). Block types resolve
+  `content.*`, then `content.@blocks`, then `content.<key>`; they never read `content.@records`. So a column, filter,
+  row or bulk action or form card a site or module registered for `content.@records` (an "Open on site" action built
+  on `Entry::url()`, an SEO card) stays off the block lists and forms, and one registered for `content.*` reaches them
+  too: give such an entry a `visibleIn`, or move it to `content.@records`, when it makes no sense for a block. Hata's
+  own Position column is registered on `content.@blocks`.
 - **The admin menu** has a new entry in the Content group, **Blocks** (after the content types, before the media
   library), with **Positions** (`/admin/blocks/positions`, what is placed where, with reordering) and the block types
   as its submenu. It shows to a user who may list a block type. A block's form has a **Placement** card and a block

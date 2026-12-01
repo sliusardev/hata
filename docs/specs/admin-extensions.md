@@ -173,13 +173,14 @@ A **targeted** registry (`Hata\Support\Admin\Registry\TargetedRegistry`) holds e
 | `profile` | the signed-in user's profile page (form cards only in practice) |
 | `register` | the registration form (form cards only in practice) |
 | `content.*` | every content list and entry form |
-| `content.@records` | the lists and forms of ordinary types |
+| `content.@records` | the lists and forms of ordinary types (records with addresses: pages, posts, a site's own types) |
 | `content.@taxonomies` | the lists and forms of taxonomies |
+| `content.@blocks` | the lists and forms of block types (since v0.7.0; [blocks](blocks.md)). A block has no address, so an entry built on `Entry::url()` belongs on `content.@records`, which blocks never read |
 | `content.<type key>` | one type (`content.posts`), key `[a-z0-9_-]+` |
 
 Any other target is a registration mistake (`LogicException` in `local` and `testing`, one logged warning per process elsewhere, and the call is skipped). `Registry` and `TargetedRegistry` report mistakes through one trait (`ReportsMistakes`).
 
-**Resolving.** Nothing is decided when a call is made: the calls are recorded in order, and a list or form asks `resolve($target)`, which replays the chain of the target (`content.posts` is `content.*`, then `content.@records` or `content.@taxonomies`, then `content.posts`) into a fresh registry: all `add()` calls first, then the `modify()` calls, then the `remove()` calls, each from the widest target to the narrowest, within a target in call order. So a narrower target overrides a wider one's entry of the same key, and removes or changes it for itself only, whatever order the providers booted in; `Admin::columns('content.posts')->remove('author')` hides the column on the posts list and leaves the pages list alone. A removal applies from any target of the chain, so **a `remove()` on a wide target also hides the key that a narrower target adds again** (`content.*` removing `views` hides a `views` that `content.posts` adds); to show an entry on one type only, add it to that type instead of removing it widely. The result is memoized until the next call, and `chain()` reads the content types, so it must run when a list opens, never at boot. `modify()` and `remove()` of a key that is not there are skipped and shown by `hata:admin`, as in release 1.
+**Resolving.** Nothing is decided when a call is made: the calls are recorded in order, and a list or form asks `resolve($target)`, which replays the chain of the target (`content.posts` is `content.*`, then `content.@records`, `content.@taxonomies` or `content.@blocks`, then `content.posts`) into a fresh registry: all `add()` calls first, then the `modify()` calls, then the `remove()` calls, each from the widest target to the narrowest, within a target in call order. So a narrower target overrides a wider one's entry of the same key, and removes or changes it for itself only, whatever order the providers booted in; `Admin::columns('content.posts')->remove('author')` hides the column on the posts list and leaves the pages list alone. A removal applies from any target of the chain, so **a `remove()` on a wide target also hides the key that a narrower target adds again** (`content.*` removing `views` hides a `views` that `content.posts` adds); to show an entry on one type only, add it to that type instead of removing it widely. The result is memoized until the next call, and `chain()` reads the content types, so it must run when a list opens, never at boot. `modify()` and `remove()` of a key that is not there are skipped and shown by `hata:admin`, as in release 1.
 
 **Keys.** Each registry has its own alphabet (`…Registry::keyPattern()`), because the keys are used differently:
 
@@ -226,7 +227,7 @@ Hata's own columns are registered the same way (`HataServiceProvider::registerLi
 | `content.*` | `author` | 40 | the type has authors |
 | `content.*` | `date` | 50 | not in the trash; sortable |
 | `content.*` | `removal` | 60 | the trash tab |
-| `content.*` | `position` | 5 | a block type: the block's position (a subquery on `block_placements`, no query of its own) |
+| `content.@blocks` | `position` | 5 | always (block types only): the block's position (a subquery on `block_placements`, no query of its own) |
 
 ### Filters
 

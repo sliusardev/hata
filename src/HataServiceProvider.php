@@ -56,7 +56,6 @@ use Hata\Support\Admin\TopbarItem;
 use Hata\Support\Assets\HataAssets;
 use Hata\Support\Assets\HataVite;
 use Hata\Support\Config\HataConfig;
-use Hata\Support\Content\BlockType;
 use Hata\Support\Content\ContentType;
 use Hata\Support\Content\ContentTypes;
 use Hata\Support\Content\HomePage;
@@ -389,8 +388,10 @@ class HataServiceProvider extends ServiceProvider
                 order: 50,
                 hideBelow: 'lg',
             ))
-            ->add(new TableColumn('removal', 'hata::content.list.columns.removal', $views.'removal', visibleIn: fn (ListContext $context): bool => $context->isTrash(), order: 60, hideBelow: 'lg'))
-            // A block's position, read with the rows (a subquery, no query of its own); on block types' lists only.
+            ->add(new TableColumn('removal', 'hata::content.list.columns.removal', $views.'removal', visibleIn: fn (ListContext $context): bool => $context->isTrash(), order: 60, hideBelow: 'lg'));
+
+        // A block's position, read with the rows (a subquery, no query of its own); the block types' lists only.
+        $this->app->make(TableColumns::class)->on('content.@blocks')
             ->add(new TableColumn(
                 'position',
                 'hata::blocks.placement.position',
@@ -399,7 +400,6 @@ class HataServiceProvider extends ServiceProvider
                     ->select('position')
                     ->whereColumn('block_placements.entry_group_id', 'entries.entry_group_id')
                     ->limit(1)]),
-                visibleIn: fn (ListContext $context): bool => $context->type instanceof BlockType,
                 order: 5,
             ));
     }
