@@ -222,6 +222,24 @@ it('shows a target whose record is gone as missing and drops it on save', functi
     expect($block->group->placement()->sole()->targets)->toBe([['group' => $page->entry_group_id, 'children' => false]]);
 });
 
+it('withholds the title of a target whose type the editor may not list, and keeps the target on save', function () {
+    $draft = Entry::factory()->create(['title' => 'Secret plan', 'slug' => 'secret', 'path' => 'secret', 'status' => 'draft']);
+    $block = placedBlock(['visibility' => 'only', 'targets' => [['group' => $draft->entry_group_id, 'children' => true], 'home']]);
+    $this->actingAs(User::factory()->withPermissions(['admin.access', 'text.view', 'text.edit'])->create());
+
+    placementEditForm($block)
+        ->assertDontSee('Secret plan')
+        ->assertSee(__('hata::content.form.link.withheld'))
+        ->assertDontSeeHtml('data-test="placement-target-missing-0"')
+        ->set('placement.order', 7)
+        ->call('save')
+        ->assertHasNoErrors();
+
+    expect($block->group->placement()->sole())
+        ->order->toBe(7)
+        ->targets->toBe([['group' => $draft->entry_group_id, 'children' => true], 'home']);
+});
+
 it('keeps a stored position the theme lacks, labelled and chosen', function () {
     $block = placedBlock(['position' => 'hero']);
 

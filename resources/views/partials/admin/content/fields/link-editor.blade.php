@@ -37,7 +37,7 @@
                     <div class="min-w-0 flex-1">
                         @if ($target !== null)
                             <span class="flex min-w-0 items-center gap-2">
-                                <span class="truncate text-sm font-medium text-zinc-900 dark:text-white" data-test="link-title">{{ $target['title'] }}</span>
+                                <span @class(['truncate text-sm', 'font-medium text-zinc-900 dark:text-white' => ! $target['withheld'], 'text-zinc-500 dark:text-zinc-400' => $target['withheld']]) data-test="link-title">{{ $target['title'] }}</span>
                                 <flux:badge size="sm" class="shrink-0">{{ $target['type'] }}</flux:badge>
                                 @if ($target['locale'] !== $locale)
                                     <flux:badge size="sm" color="amber" class="shrink-0" :title="__('hata::content.form.link.other_language')">{{ mb_strtoupper($target['locale']) }}</flux:badge>

@@ -103,7 +103,7 @@
                                                 <span class="truncate">{{ __('hata::blocks.placement.home') }}</span>
                                             </span>
                                         @elseif ($title !== null)
-                                            <span class="block truncate text-sm font-medium text-zinc-900 dark:text-white" title="{{ $title['title'] }}">{{ $title['title'] }}</span>
+                                            <span @class(['block truncate text-sm', 'font-medium text-zinc-900 dark:text-white' => ! $title['withheld'], 'text-zinc-500 dark:text-zinc-400' => $title['withheld']]) title="{{ $title['title'] }}">{{ $title['title'] }}</span>
                                             <span class="flex items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400">
                                                 {{ $title['type'] }}
                                                 @if ($title['locale'] !== $locale)

@@ -412,3 +412,37 @@ it('updates a stored menu without changing its items\' ids', function () {
 
     expect($menu->fresh()->fields['items'][0])->toMatchArray(['id' => 'keep01', 'label' => 'Start']);
 });
+
+it('withholds the title of a linked record whose type the editor may not list, and keeps the link on save', function () {
+    $draft = Entry::factory()->page()->create(['title' => 'Secret plan', 'slug' => 'secret', 'path' => 'secret', 'status' => 'draft']);
+    $menu = storeBlock($this->admin, 'navigations', ['items' => [
+        menuItem('', ['kind' => 'entry', 'group' => $draft->entry_group_id], id: 'item01'),
+        menuItem('', ['kind' => 'entry', 'group' => $this->about->entry_group_id], id: 'item02'),
+    ]]);
+    $this->actingAs(User::factory()->withPermissions(['admin.access', 'navigations.view', 'navigations.edit'])->create());
+
+    Livewire::test('hata::admin.content.edit', ['type' => 'navigations', 'entry' => $menu])
+        ->assertDontSee('Secret plan')
+        ->assertDontSee('About us')
+        ->assertSee(__('hata::content.form.link.withheld'))
+        ->set('form.title', 'Footer menu')
+        ->call('save')
+        ->assertHasNoErrors();
+
+    $menu->refresh();
+
+    expect($menu->title)->toBe('Footer menu')
+        ->and(array_map(fn (array $item) => $item['link'], $menu->fields['items']))->toBe([
+            ['kind' => 'entry', 'group' => $draft->entry_group_id],
+            ['kind' => 'entry', 'group' => $this->about->entry_group_id],
+        ]);
+});
+
+it('shows the title of a linked record to an editor who may list its type', function () {
+    $menu = storeBlock($this->admin, 'navigations', ['items' => [menuItem('', ['kind' => 'entry', 'group' => $this->about->entry_group_id])]]);
+    $this->actingAs(User::factory()->withPermissions(['admin.access', 'navigations.edit', 'pages.view'])->create());
+
+    Livewire::test('hata::admin.content.edit', ['type' => 'navigations', 'entry' => $menu])
+        ->assertSee('About us')
+        ->assertDontSee(__('hata::content.form.link.withheld'));
+});

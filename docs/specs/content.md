@@ -291,7 +291,11 @@ the active routable types the user may list (`viewAny`), in that language, searc
 most (one query while open), and answers with the browser event `link-entry-chosen` (`target`, `group`), which the
 editor of that target applies with `$wire.set(<target>.group, …)`; the group is validated again on save. The titles of
 every linked record of the form (and of the Placement card's pages) come from `EntryFormPage::linkTitles()`: **one
-query** for all links and pages, none without any.
+query** for all links and pages, none without any. A record of a type the user may not list (`viewAny`) is shown with
+its type and the neutral title "A record you may not view" (`hata::content.form.link.withheld`), whatever its status, so
+a group id sent from the browser reads no title; the link itself is kept and saved back as it is (the validation asks
+for an existing record of an active routable type, not for `viewAny`), so an editor of a menu saves it even when it
+leads to a type they cannot list.
 Everything is printed escaped.
 
 ## Records

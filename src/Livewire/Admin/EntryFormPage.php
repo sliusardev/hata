@@ -26,6 +26,7 @@ use Hata\Support\Localization\ContentLocales;
 use Hata\Support\Localization\Language;
 use Hata\Themes\Themes;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Locked;
@@ -48,7 +49,7 @@ use Livewire\Component;
  * @property-read string|null $authorName
  * @property-read array<int, string> $editorImages
  * @property-read array<int, Media> $readOnlyMedia
- * @property-read array<int, array{title: string, locale: string, type: string, hierarchical: bool}> $linkTitles
+ * @property-read array<int, array{title: string, locale: string, type: string, hierarchical: bool, withheld: bool}> $linkTitles
  * @property-read bool $holdsLinks
  * @property-read string $addressPrefix
  * @property-read list<Language> $localeChoices
@@ -521,7 +522,12 @@ abstract class EntryFormPage extends Component
      * for every link and page of the form, none without any; a group whose records are all gone or in the trash is
      * missing, and the link editor and the card say so.
      *
-     * @return array<int, array{title: string, locale: string, type: string, hierarchical: bool}>
+     * A record of a type the actor may not list (`viewAny`) is `withheld`: its title is a neutral "a record you may
+     * not view" in the form's language, so walking group ids reads no titles; the link or page itself is kept, shown
+     * and saved back as it is (validation does not ask for `viewAny`), so an editor can save a menu that leads to a
+     * type they cannot list.
+     *
+     * @return array<int, array{title: string, locale: string, type: string, hierarchical: bool, withheld: bool}>
      */
     #[Computed]
     public function linkTitles(): array
@@ -542,10 +548,13 @@ abstract class EntryFormPage extends Component
 
         $labels = [];
         $trees = [];
+        $listed = [];
+        $gate = Gate::forUser(Auth::user());
 
         foreach ($types as $type) {
             $labels[$type->key()] = $type->label();
             $trees[$type->key()] = $type->hierarchical();
+            $listed[$type->key()] = $gate->allows('viewAny', [Entry::class, $type->key()]);
         }
 
         $titles = [];
@@ -559,8 +568,10 @@ abstract class EntryFormPage extends Component
         foreach ($records as $record) {
             $known = $titles[$record->entry_group_id] ?? null;
 
-            if ($known === null || ($known['locale'] !== $this->locale && $record->locale === $this->locale)) {
-                $titles[$record->entry_group_id] = ['title' => $record->title, 'locale' => $record->locale, 'type' => $labels[$record->type], 'hierarchical' => $trees[$record->type]];
+            if (! $listed[$record->type]) {
+                $titles[$record->entry_group_id] ??= ['title' => __('hata::content.form.link.withheld'), 'locale' => $this->locale, 'type' => $labels[$record->type], 'hierarchical' => $trees[$record->type], 'withheld' => true];
+            } elseif ($known === null || ($known['locale'] !== $this->locale && $record->locale === $this->locale)) {
+                $titles[$record->entry_group_id] = ['title' => $record->title, 'locale' => $record->locale, 'type' => $labels[$record->type], 'hierarchical' => $trees[$record->type], 'withheld' => false];
             }
         }
 

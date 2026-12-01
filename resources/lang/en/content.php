@@ -291,6 +291,7 @@ return [
             'choose' => 'Choose',
             'change' => 'Change',
             'missing' => 'The linked record is gone or in the trash. Choose another.',
+            'withheld' => 'A record you may not view',
             'other_language' => 'Not translated into this language yet: the title of another translation is shown.',
             'home_note' => 'Leads to the home page in the visitor\'s language.',
             'type' => 'Records',
