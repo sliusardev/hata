@@ -291,7 +291,8 @@ active block type and are left out while every block type is off. "Blocks" links
   shows ("Everywhere", "Only on N pages", "Everywhere except N pages", "On types: …", `block-where-<group>`); a
   "Fallback" mark when on (`block-fallback-<group>`). Dimmed with a badge: a block with no public record in any
   language ("Draft", `block-draft-<group>`) and a block of a switched-off type ("Type is off", `block-type-off-<group>`).
-  A group whose records are all in the trash is not listed.
+  A group whose records are all in the trash, and a placement of a type no longer registered (a removed module), are
+  inert: not listed, not renumbered, and not counted for the `edit` rule below.
 - **Not in this theme.** After the positions (`positions-missing`), the blocks whose stored position the theme lacks,
   one card per stored key (`missing-position-<key>`), with no reordering. A deleted theme's placements land here.
 - **Not placed.** Blocks with no position are not listed; a hint links to the lists of the active block types the user
@@ -301,10 +302,12 @@ active block type and are left out while every block type is off. "Blocks" links
   in this theme" still lists what is stored.
 - **Reordering.** Up and down buttons per row (`move-up-<group>`, `move-down-<group>`, the first's up and the last's
   down disabled), calling `moveUp(position, group)` / `moveDown(position, group)`. They are drawn only when the user
-  may edit the type of every block in the position, those hidden from the user included; otherwise the card says why
+  may edit the type of every live block in the position, those of a type the user may not list included (a user who
+  may edit a type may list it, so then every block taking part is on the page and the ends agree with the action's);
+  otherwise the card says why
   (`position-readonly-<key>`). A refusal of the action is a danger toast.
 - **Cost.** Two queries whatever the number of blocks: the placed placements joined with their groups' types, then the
-  live records of the groups shown (asserted: 2 blocks and 10 make as many queries).
+  live records of the placed groups of registered block types (asserted: 2 blocks and 10 make as many queries).
 
 #### Reordering: `ReorderBlockPlacements`
 
@@ -312,10 +315,12 @@ active block type and are left out while every block type is off. "Blocks" links
 $direction)` (`up` or `down`) moves the group's block one place in the position and renumbers the whole position to
 `STEP`, `2 × STEP`, … (`STEP` = 10, so a block can still be put between two others by its form's number) in the public
 order, so equal orders stop being ambiguous; at the first or last place the block stays and the position is still
-renumbered. Only changed rows are written. It runs in a transaction that locks the position's placements (and loads
+renumbered. Only the blocks the page lists take part (groups of a registered block type with a record out of the
+trash); the others are inert and keep their `order`, so moving a block past a trashed one changes what the page shows.
+Only changed rows are written. It runs in a transaction that locks the position's placements (and loads
 only those), and refuses with `ProtectedActionException`: a position the theme in use lacks
-(`hata::blocks.positions.not_in_theme`), a group not placed in the position (`not_in_position`), and an actor without
-`<type>.edit` for the type of every block in it (`reorder_denied`, decision 25: `Gate::forUser()`).
+(`hata::blocks.positions.not_in_theme`), a group not placed in the position or inert (`not_in_position`), and an actor
+without `<type>.edit` for the type of every block taking part (`reorder_denied`, decision 25: `Gate::forUser()`).
 
 ### The list of a block type
 
@@ -386,7 +391,8 @@ type with no view); the variables contract (`in()`, `fields()`, `blocks()`, `blo
 the switch) and where its link leads. `tests/Feature/Admin/Blocks/PositionsPageTest.php`: the Positions page (the
 theme's positions in order with their blocks in the public order and their languages, the first language's link, where
 it shows and the fallback, drafts and switched-off types dimmed, "Not in this theme" and unplaced blocks left out, no
-theme), reordering (renumbering, the ends, an id from another position and a position the theme lacks refused, `edit`
+theme), reordering (renumbering, the ends, a trashed block and a placement of an unregistered type left inert, an id from
+another position and a position the theme lacks refused, `edit`
 needed on every block of the position), access, the menu and the query bound. `tests/Feature/Admin/Blocks/BlockFormTest.php`: the Placement card on block forms only, the
 theme's positions, saving with a new record and with an edited one, an invalid placement rolling the record back,
 content types as targets, the tree-only "with the pages under it", the titles in one query, a missing page dropped, a

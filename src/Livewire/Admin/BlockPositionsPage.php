@@ -23,8 +23,10 @@ use Livewire\Component;
  * The Positions page (`/admin/blocks/positions`): what is placed where. One card per position of the theme in use (its
  * manifest only, decision 85), the blocks in each in the public order with up and down buttons, then the blocks whose
  * stored position the theme lacks. Open to a user who may list a block type; only blocks of the types the user may list
- * are shown. Two queries whatever the number of blocks: the placements with their groups' types, then the records of
- * the groups shown. A class rather than logic in the SFC: PHPStan doesn't analyse SFC files (decision 32).
+ * are shown; a group whose records are all in the trash and a type no longer registered are inert (not listed, not
+ * renumbered). Two queries whatever the number of blocks: the placements with their groups' types, then the records
+ * of the placed groups of registered block types. A class rather than logic in the SFC: PHPStan doesn't analyse SFC
+ * files (decision 32).
  *
  * @phpstan-type Row array{group: int, type: string, typeLabel: string, typeActive: bool, title: string, editUrl: string|null, records: Collection<int, Entry>, published: bool, where: string, fallback: bool}
  *
@@ -101,30 +103,32 @@ abstract class BlockPositionsPage extends Component
             ->orderBy('block_placements.id')
             ->get(['block_placements.*', 'entry_groups.type as group_type']);
 
-        $shown = $placements->filter(fn (BlockPlacement $placement): bool => isset($viewable[(string) $placement->getAttribute('group_type')]));
+        // what the page can list and what a reorder renumbers: groups of a registered block type with a record out of
+        // the trash; the rest (all records trashed, a type no longer registered) is inert, as `ReorderBlockPlacements`
+        $blockTypes = array_filter($types->all(), fn (mixed $type): bool => $type instanceof BlockType);
+        $placements = $placements->filter(fn (BlockPlacement $placement): bool => isset($blockTypes[(string) $placement->getAttribute('group_type')]));
 
-        $records = $shown->isEmpty() ? collect() : Entry::query()
-            ->whereIn('entry_group_id', $shown->pluck('entry_group_id')->all())
+        $records = $placements->isEmpty() ? collect() : Entry::query()
+            ->whereIn('entry_group_id', $placements->pluck('entry_group_id')->all())
             ->orderBy('id')
             ->get(['id', 'entry_group_id', 'type', 'locale', 'title', 'status', 'published_at'])
             ->groupBy('entry_group_id');
 
+        $placements = $placements->filter(fn (BlockPlacement $placement): bool => $records->has($placement->entry_group_id));
+
         $rows = [];
-
-        foreach ($shown as $placement) {
-            $group = $records->get($placement->entry_group_id);
-
-            // a group whose records are all in the trash is the trash's business
-            if ($group !== null) {
-                $rows[(string) $placement->position][] = $this->row($placement, $viewable[(string) $placement->getAttribute('group_type')], $group);
-            }
-        }
-
         $editable = [];
 
         foreach ($placements as $placement) {
             $type = (string) $placement->getAttribute('group_type');
-            $editable[(string) $placement->position][$type] ??= Gate::forUser($actor)->allows("{$type}.edit");
+            $position = (string) $placement->position;
+
+            // a block of a type the user may not list is not shown, but still takes part in a reorder
+            $editable[$position][$type] ??= Gate::forUser($actor)->allows("{$type}.edit");
+
+            if (isset($viewable[$type])) {
+                $rows[$position][] = $this->row($placement, $viewable[$type], $records->get($placement->entry_group_id));
+            }
         }
 
         $positions = [];

@@ -273,6 +273,47 @@ it('reorders a position only with edit on the type of every block in it', functi
     expect(positionsHtml($viewer))->not->toContain('data-test="move-up-'.$alone->entry_group_id.'"');
 });
 
+it('leaves a block whose records are all in the trash out of the list and of the reorder', function () {
+    $a = positionedBlock('A', 'footer', 10);
+    $binned = positionedBlock('Binned', 'footer', 20);
+    $c = positionedBlock('C', 'footer', 30);
+    $binned->delete();
+
+    $html = positionsHtml($this->admin);
+
+    expect(positionRows($html, 'position-footer'))->toBe([$a->entry_group_id, $c->entry_group_id])
+        ->and($html)->toMatch('/data-test="move-up-'.$c->entry_group_id.'"(?![^>]*disabled)/');
+
+    $this->actingAs($this->admin);
+    Livewire::test('hata::admin.blocks.positions')->call('moveUp', 'footer', $c->entry_group_id);
+
+    // C passed A at once; the trashed block kept its order
+    expect(positionRows(positionsHtml($this->admin), 'position-footer'))->toBe([$c->entry_group_id, $a->entry_group_id])
+        ->and(BlockPlacement::query()->where('entry_group_id', $binned->entry_group_id)->value('order'))->toBe(20)
+        ->and(fn () => app(ReorderBlockPlacements::class)->handle($this->admin, 'footer', $binned->entry_group_id, 'up'))
+        ->toThrow(ProtectedActionException::class, __('hata::blocks.positions.not_in_position'));
+});
+
+it('lets a leftover placement of a type no longer registered stand aside', function () {
+    $a = positionedBlock('A', 'footer', 10);
+    $leftover = positionedBlock('Leftover', 'footer', 15, attributes: ['type' => 'gone']);
+    $b = positionedBlock('B', 'footer', 20);
+
+    $editor = User::factory()->withPermissions(['admin.access', 'text.view', 'text.edit'])->create();
+
+    $html = positionsHtml($editor);
+
+    expect(positionRows($html, 'position-footer'))->toBe([$a->entry_group_id, $b->entry_group_id])
+        ->and($html)->toContain('data-test="move-up-'.$b->entry_group_id.'"')
+        ->not->toContain('data-test="position-readonly-footer"');
+
+    app(ReorderBlockPlacements::class)->handle($editor, 'footer', $b->entry_group_id, 'up');
+
+    expect(BlockPlacement::query()->whereIn('entry_group_id', [$a->entry_group_id, $b->entry_group_id])->orderBy('order')->pluck('entry_group_id')->all())
+        ->toBe([$b->entry_group_id, $a->entry_group_id])
+        ->and(BlockPlacement::query()->where('entry_group_id', $leftover->entry_group_id)->value('order'))->toBe(15);
+});
+
 it('opens to a user who may view a block type, and is forbidden to everyone else', function () {
     $this->actingAs(User::factory()->withPermissions(['admin.access', 'pages.view'])->create())
         ->get(route('admin.blocks.positions'))
