@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Carbon;
 
 /**
@@ -52,7 +53,8 @@ class EntryGroup extends Model implements UsesMedia
     }
 
     /**
-     * Deletes those of the groups that have no record left (trashed ones counted), with their media usages. For the
+     * Deletes those of the groups that have no record left (trashed ones counted), with their media usages and a
+     * block's placement (also a foreign key cascade, kept explicit for a host whose SQLite runs without them). For the
      * caller's transaction, after it took records out of the groups: the one place a group ends.
      *
      * @param  list<int>  $groupIds
@@ -70,6 +72,7 @@ class EntryGroup extends Model implements UsesMedia
         }
 
         MediaUsage::query()->where('usable_type', (new self)->getMorphClass())->whereIn('usable_id', $emptied)->delete();
+        BlockPlacement::query()->whereIn('entry_group_id', $emptied)->delete();
         self::query()->whereKey($emptied)->delete();
     }
 
@@ -87,6 +90,16 @@ class EntryGroup extends Model implements UsesMedia
     public function entries(): HasMany
     {
         return $this->hasMany(Entry::class);
+    }
+
+    /**
+     * Where a block group is drawn; groups of other types have none.
+     *
+     * @return HasOne<BlockPlacement, $this>
+     */
+    public function placement(): HasOne
+    {
+        return $this->hasOne(BlockPlacement::class);
     }
 
     /**

@@ -50,6 +50,48 @@ A block type is never part of the public site or of the site's content counts:
   Blocks menu entry arrives (a later part of v0.7.0), a block type has no menu entry at all; its admin pages are the
   content pages (`admin.content.index` with its key).
 
+## Placements
+
+Where a block is drawn is its **placement**, one row of `block_placements` per block group (`entry_groups`), so every
+language of a block shows in the same place. The model is `Hata\Models\BlockPlacement`, reached from a group with
+`EntryGroup::placement()` (groups of other types have none).
+
+| Column | |
+|---|---|
+| `entry_group_id` | unique, foreign key to `entry_groups` (cascade on delete) |
+| `position` | `string(64)`, nullable: a position key of the theme; null is "not placed". The key rule is the theme key rule, `BlockPlacement::POSITION_PATTERN` (`ThemeRepository::KEY_PATTERN`: lowercase letters and digits joined by single hyphens), at most `POSITION_MAX` (64) characters. A key the theme in use lacks is kept |
+| `order` | int, default 0: the order within the position |
+| `visibility` | `string(8)`, default `all`: one of `BlockPlacement::VISIBILITIES`, `all`, `only`, `except`, `types` |
+| `targets` | JSON, nullable (cast to an array): null for `all`; for `only` and `except` a list of `'home'` (`BlockPlacement::HOME`, the home page) and `{"group": <entry group id>, "children": <bool>}` (a record's group, with the records under it when `children`); for `types` a list of content type keys |
+| `fallback` | bool, default false: show the default language's record where the block has no public record in the visitor's language |
+
+The index `(position, order)` serves a page reading a position's blocks.
+
+### Saving: `SaveBlockPlacement`
+
+`Hata\Actions\Blocks\SaveBlockPlacement::handle(AdminUser $actor, EntryGroup $group, array $data): BlockPlacement`
+creates the group's placement or replaces all of its values (`position`, `order`, `visibility`, `targets`, `fallback`;
+a value left out takes its default). Its rules:
+
+- The actor needs the type's `<type>.edit` (`Gate::forUser($actor)->authorize()`, decision 25).
+- A group whose type is not a registered block type is refused with `ProtectedActionException`
+  (`hata::blocks.placement.not_a_block`).
+- Invalid data is a `ValidationException` keyed by field: `position` null, empty or matching the key rule;
+  `order` an integer from 0 to 1,000,000; `visibility` one of the four; `targets` required (a non-empty list, at most
+  `MAX_TARGETS`, 500) for `only`, `except` and `types`, ignored for `all`. For `only`/`except` each target is `'home'`
+  or an array with only `group` (an integer, `targets.N.group`) and `children` (a boolean, `targets.N.children`); the
+  groups must exist and be of an active routable type (`ContentTypes::routable()`), checked in one query. For `types`
+  each key must be an active routable type's (`targets.N`): a block type or a switched-off type is not a target.
+- Targets are stored normalized (`children` always present) and without repeats.
+- The write happens in a transaction that locks the group's row, so two first saves cannot both insert.
+
+### Purge and unlinking
+
+- A block group ends with its last record (`EntryGroup::deleteEmptied()`, called by `DeleteEntry::purge()` and
+  `LinkTranslations`); its placement is deleted with it, explicitly, besides the foreign key's cascade.
+- Unlinking a translation (`UnlinkTranslation`) gives the unlinked record a new group without a placement (not
+  placed); the placement stays with the original group and its other translations.
+
 ## Adding a block type
 
 `php artisan make:content-type Notices --block` writes `app/ContentTypes/NoticesType.php` extending `BlockType` (key,
@@ -65,3 +107,7 @@ and permissions, the parts (`seo` never, `image` opt-in), `blocks()` and `routab
 address is a 404 for a guest and a super admin, the sitemap, the content dashboard widget and the Content menu group
 leave it out. `tests/Feature/Console/MakeContentTypeTest.php`: `--block` writes and registers a block type, and
 refuses `--base` and `--tree`; a block record's path does not block a new base.
+`tests/Feature/Blocks/BlockPlacementTest.php`: storing and updating a placement, the permission, a non-block group
+refused, invalid positions, visibilities, orders and targets rejected, targets limited to active routable types and
+their groups, the placement removed when the block is deleted for good, and kept with the original group when a
+translation is unlinked.
