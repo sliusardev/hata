@@ -689,7 +689,8 @@ into `config('hata.themes.path')/<key>` from `stubs/theme/**` (each stub's name 
   appeared meanwhile) the temporary folder is deleted and the command fails with the reason, so a failed run leaves
   nothing that blocks a retry. Every write checks its result.
 - **Writes** the manifest (`name` from `--name`, else the key in title case, written with `var_export`; `class`
-  `Themes\<StudlyKey>\Theme`; the template `wide` for every type; the settings below), `src/Theme.php` (namespace
+  `Themes\<StudlyKey>\Theme`; the template `wide` for every type; the positions `header` and `footer`; the settings
+  below), `src/Theme.php` (namespace
   `Themes\<StudlyKey>`, an empty `boot()` with a commented composer example), `layouts/main`, `home`, `entry`,
   `list`, `term`, `errors/404`, `templates/wide`, `partials/{header,footer,article,fields,record-card,pagination}`,
   `assets/css/theme.css`, and `lang/<code>/theme.php` (English) for every content language of the site plus
@@ -713,6 +714,13 @@ The starter (plain Blade and CSS, no build step, no Livewire, Flux or admin Java
   name; `hata::partials.site.language-switcher`, styled by the theme's CSS; Hata's strips by their stable classes),
   `main` (the reading column, or the wide one with `@section('width', 'wide')`) and the footer (`footer_text` in the
   page's language, else a copyright line).
+- **Positions** `header` and `footer` (labels `theme::theme.positions.*`, "Header" and "Footer"). The header partial
+  prints `@hataBlocks('header')` between the brand and the language switcher, the footer partial
+  `@hataBlocks('footer')` before its text, each in a wrapper (`site-header__blocks`, `site-footer__blocks`) written on
+  one line so that it is empty, and hidden by `:empty`, while nothing is placed: a fresh starter looks as it did
+  without blocks. The starter has no `blocks/` views of its own: Hata's default views draw the blocks, and `theme.css`
+  styles their stable classes (a menu as one row with submenus on hover and focus in the header, as a column in the
+  footer; contacts and slides as plain lists). The layout's comment says how to add `blocks/<type>.blade.php`.
 - **Pages**: `entry`, `templates/wide` and `home` with a chosen page include `partials/article` (title, date for a
   flat type, excerpt, image, body, `partials/fields`, galleries, terms); `partials/fields` lists the type's fields
   (`$type->fields()` with `$entry->fieldValue()`, skipping `MediaFile` and `Gallery` and empty values) as a definition

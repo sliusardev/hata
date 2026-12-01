@@ -28,6 +28,13 @@ return [
         'wide' => ['label' => 'Wide'],
     ],
 
+    // Places of the layout where an editor may put blocks (Admin > Blocks: a menu, contacts, a text, a slider), key =>
+    // label, in the order the admin lists them. The header and footer partials print them with @hataBlocks('key').
+    'positions' => [
+        'header' => 'theme::theme.positions.header',
+        'footer' => 'theme::theme.positions.footer',
+    ],
+
     // Settings an administrator edits in Admin > Themes > Settings, read in a view with $theme->setting('name')
     // or theme('name'). Each tab is saved on its own; a plain list of fields instead of tabs gives one form.
     // A tab's 'icon' is optional, a Flux icon name. More field kinds: Text, Number, Toggle, Date, RichText,

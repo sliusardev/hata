@@ -1,10 +1,13 @@
 <?php
 
+use Hata\Models\BlockPlacement;
 use Hata\Models\Entry;
 use Hata\Support\Content\ContentTypes;
 use Hata\Support\Content\Fields\Color;
 use Hata\Support\Content\Fields\Select;
 use Hata\Support\Content\Fields\Textarea;
+use Hata\Support\Content\Types\Blocks\MenuBlock;
+use Hata\Support\Content\Types\Blocks\TextBlock;
 use Hata\Support\Content\Types\CategoriesType;
 use Hata\Support\Content\Types\PostsType;
 use Hata\Support\Content\Types\TagsType;
@@ -125,7 +128,9 @@ test('the generated manifest loads unbroken, with its settings and template', fu
         ->and($theme->setting('footer_text'))->toBeInstanceOf(Textarea::class)
         ->and($theme->setting('footer_text')->isTranslatable)->toBeTrue()
         ->and(array_keys($theme->setting('scheme')->options))->toBe(['light', 'dark'])
-        ->and(app(ThemeViews::class)->coverage($theme))->each->toBeTrue();
+        ->and(app(ThemeViews::class)->coverage($theme))->each->toBeTrue()
+        ->and($theme->positions)->toBe(['header' => 'theme::theme.positions.header', 'footer' => 'theme::theme.positions.footer'])
+        ->and($theme->positionLabels())->toBe(['header' => 'Header', 'footer' => 'Footer']);
 });
 
 test('the name defaults to the key in title case', function () {
@@ -140,7 +145,9 @@ describe('with the generated theme active', function () {
             ->register(new ProductsType)
             ->register(new PostsType)
             ->register(new CategoriesType)
-            ->register(new TagsType);
+            ->register(new TagsType)
+            ->register(new TextBlock)
+            ->register(new MenuBlock);
 
         $this->artisan('make:theme', ['key' => 'starter'])->assertSuccessful();
         app(SiteSettings::class)->put(['theme' => 'starter']);
@@ -212,6 +219,34 @@ describe('with the generated theme active', function () {
             ->assertSee('Made with care');
 
         $this->get('/uk')->assertOk()->assertSee('Зроблено з турботою');
+    });
+
+    it('draws the blocks placed in its header and footer, and looks the same with none', function () {
+        starterRecord('pages', 'About us');
+
+        $before = $this->get('/about-us')->assertOk()->getContent();
+        expect($before)->not->toContain('hata-block')
+            ->toContain('<div class="site-header__blocks"></div>')
+            ->toContain('<div class="site-footer__blocks"></div>');
+
+        $text = Entry::factory()->published()->create(['type' => 'text', 'title' => 'Notice', 'body' => '<p>Open on Sundays.</p>']);
+        $menu = Entry::factory()->published()->create(['type' => 'menu', 'title' => 'Main menu', 'fields' => [
+            'items' => [['id' => 'a', 'label' => 'Start', 'link' => ['kind' => 'home'], 'children' => []]],
+        ]]);
+
+        foreach (['footer' => $text, 'header' => $menu] as $position => $block) {
+            BlockPlacement::query()->create(['entry_group_id' => $block->entry_group_id, 'position' => $position, 'visibility' => 'all']);
+        }
+
+        $html = $this->get('/about-us')->assertOk()->getContent();
+
+        expect(Str::between($html, '<div class="site-footer__blocks">', '</footer>'))
+            ->toContain('hata-block-text')
+            ->toContain('<p>Open on Sundays.</p>')
+            ->and(Str::between($html, '<div class="site-header__blocks">', '</header>'))
+            ->toContain('hata-block-menu')
+            ->toContain('aria-label="Main menu"')
+            ->toContain('>Start</a>');
     });
 
     it('uses the default accent and the light scheme without settings', function () {

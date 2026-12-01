@@ -24,6 +24,11 @@ return [
         'home' => 'Back to the home page',
     ],
 
+    'positions' => [
+        'header' => 'Header',
+        'footer' => 'Footer',
+    ],
+
     'tabs' => [
         'look' => 'Look',
         'footer' => 'Footer',

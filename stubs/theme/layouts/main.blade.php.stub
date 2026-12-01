@@ -4,6 +4,9 @@
       - 'strip' (optional): a strip over the page, such as Hata's preview strip for a draft.
     The head (title, description, canonical, sharing tags, hreflang) is printed by @hataHead from what the page set.
     The theme's settings 'scheme' and 'accent' become the page's CSS variables; assets/css/theme.css uses them.
+    Blocks: the header and footer partials print the positions 'header' and 'footer' (declared in theme.php). Each block
+    is drawn by Hata's own view (hata::blocks.<type>), which theme.css styles by its stable classes; to draw a type
+    yourself, add blocks/<type>.blade.php to the theme (it receives $block, $fields, $body and $position).
     Plain HTML and CSS: no Livewire, no Flux, no build step.
 --}}
 @php
