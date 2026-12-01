@@ -101,11 +101,16 @@ The user's words: "контакти, слайдер і футер, щоб ред
 
 ## Admin
 
-- A sidebar entry **Blocks** (Content group) with the block types as its submenu (the v0.6.2 submenus).
-- Each type: the usual list and form; the form has a **Placement** card (position select from the active theme,
-  order, where it shows: all / only these pages / all except these / these content types — pickers search records).
-- A **Positions** page: the active theme's positions with the blocks placed in each, in order, with reordering and a
-  link to each block — the overview an editor needs ("what is in the footer?").
+- A sidebar entry **Blocks** (Content group), one item with no submenu, opening one page with two tabs (amended
+  2026-12-01, the user's word after seeing the build: "чи не простіше мати просто одну сторінку блоки … фільтр по
+  їхньому типу", then "робимо зараз, вкладки на одній сторінці"; the first design gave each block type a submenu item
+  and a list page of its own, which is a page per one to five records and a sidebar that grows with every type):
+  - **All blocks**: one list of every block type's records with a filter by type (also by position and language), the
+    usual search, trash and bulk actions, and a Create button that offers the types.
+  - **Positions**: the active theme's positions with the blocks placed in each, in order, with reordering and a link
+    to each block — the overview an editor needs ("what is in the footer?").
+- Each block keeps the usual form; it has a **Placement** card (position select from the active theme, order, where
+  it shows: all / only these pages / all except these / these content types — pickers search records).
 - Permissions per block type, as for content types (`<type>.view|create|edit|delete`).
 
 ## Cost per public request

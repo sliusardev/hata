@@ -144,3 +144,19 @@ PHPStan level 7.
 **Files:**
 - Modify: `stubs/theme/theme.php.stub` (positions `header`, `footer`), `stubs/theme/layouts/main.blade.php.stub` and `partials/{header,footer}` (print `@hataBlocks`), `tests/Feature/Console/MakeThemeTest.php`; `docs/specs/blocks.md` (complete), `docs/specs/{themes,content,admin-menu,package}.md` ("Making a block type", "What changed for v0.7.0": new table, new config types to add to an existing site's `config/hata.php`, `permissions:sync`), `CLAUDE.md` (decision 86, Package structure line, Specs entry)
 - [ ] Steps: update the stubs and the test → `composer test`, then MySQL and PostgreSQL → commit `"Document blocks and menus"` → final review → merge, push, tag v0.7.0 after `git status dist` is clean and CI is green.
+
+### Task 11: One Blocks page with a filter by type (amendment, 2026-12-01)
+
+The user's change after seeing the build (design, "Admin"): one sidebar item and one page with the tabs "All blocks" and
+"Positions", in place of a submenu item and a list page per block type.
+
+**Files:**
+- Create: `resources/views/livewire/admin/blocks/index.blade.php`, `src/Livewire/Admin/BlockListPage.php`, a shared tab bar partial for the two tabs
+- Modify: `routes/admin.php` (`admin.blocks` → the list; `content/{type}` of a block type redirects to it with `?type=`), `src/Providers/ContentServiceProvider.php` (one `blocks` item, no children), the Positions page (the tab bar), the block form's back/after-save links, `src/Livewire/Admin/EntryListPage.php` and its query only as far as sharing code needs
+- Test: `tests/Feature/Admin/Blocks/BlockListPageTest.php`, the existing `BlocksMenuTest`, `BlockListTest`, `PositionsPageTest`
+
+**Interfaces:**
+- Produces: route `admin.blocks` (`<admin>/blocks`, any block type's `view`); the list of the records of every ACTIVE block type the user may view, filters `type`, `position`, language, search, the tabs of the content list incl. Trash; row and bulk actions authorised per record by its own type; "Create" offers the types the user may create; extension target of the list `content.@blocks` only.
+
+- [ ] Steps: failing tests (menu: one item, no submenu, current on both tabs and on block forms; the list shows blocks of several types with the Type and Position columns and hides types the user may not view; each filter; `?type=` kept in the address; a row action on a type the user may not edit is refused; a bulk action over mixed types acts only where allowed; Create offers only creatable types; `content/text` redirects to `blocks?type=text`; a pages list is unchanged; the query bound does not grow with the number of blocks or types) → FAIL → implement → PASS (`tests/Feature/Admin`, `tests/Feature/Blocks`, `tests/Feature/Content`) on the three databases → specs (`blocks.md`, `admin-menu.md`, `content.md`, `package.md`, CLAUDE.md decision 87) → commit `"List every block on one page, with a filter by type"`.
+
