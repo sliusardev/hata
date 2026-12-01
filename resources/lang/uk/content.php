@@ -221,6 +221,15 @@ return [
         'select_none' => '—',
         'no_file' => 'Файл не вибрано',
         'color_pick' => 'Вибрати колір: :label',
+        'repeater' => [
+            'row' => 'Рядок :number',
+            'add' => 'Додати рядок',
+            'move_up' => 'Вище',
+            'move_down' => 'Нижче',
+            'remove' => 'Видалити рядок',
+            'empty' => 'Рядків ще немає.',
+            'count' => ':count з :max',
+        ],
         'color_invalid' => 'Введіть колір у форматі #rrggbb, наприклад #2563eb.',
         'seo' => [
             'title' => 'Пошукові системи',

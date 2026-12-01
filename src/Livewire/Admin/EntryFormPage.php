@@ -4,6 +4,7 @@ namespace Hata\Livewire\Admin;
 
 use Hata\Exceptions\FormCardFailed;
 use Hata\Livewire\Admin\Concerns\HasFormExtensions;
+use Hata\Livewire\Admin\Concerns\HasRepeaterRows;
 use Hata\Livewire\Forms\EntryForm;
 use Hata\Models\Entry;
 use Hata\Models\Media;
@@ -14,6 +15,7 @@ use Hata\Support\Content\ContentTypes;
 use Hata\Support\Content\EntryAuthors;
 use Hata\Support\Content\EntryInput;
 use Hata\Support\Content\EntryPaths;
+use Hata\Support\Content\Fields\Repeater;
 use Hata\Support\Content\Fields\RichText;
 use Hata\Support\Content\HomePage;
 use Hata\Support\Content\Types\PagesType;
@@ -52,6 +54,7 @@ abstract class EntryFormPage extends Component
     use HasFormExtensions {
         showCardFailure as protected traitShowCardFailure;
     }
+    use HasRepeaterRows;
 
     #[Locked]
     public string $type = '';
@@ -459,6 +462,21 @@ abstract class EntryFormPage extends Component
         // Only returned: the browser applies it while the slug still follows the title. Setting the property here
         // would patch it into the page with the response and overwrite a slug typed meanwhile.
         return app(EntryPaths::class)->suggest($this->contentType, $this->locale, $parent, $this->form->title, $this->record());
+    }
+
+    /**
+     * A repeater of the type, while the form may be changed.
+     */
+    protected function editableRepeater(string $name): ?Repeater
+    {
+        $field = $this->contentType->field($name);
+
+        return $field instanceof Repeater && ! $this->readOnly() ? $field : null;
+    }
+
+    protected function repeaterModel(string $name): string
+    {
+        return "form.fields.{$name}";
     }
 
     /**

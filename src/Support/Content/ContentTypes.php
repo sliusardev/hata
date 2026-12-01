@@ -50,6 +50,10 @@ class ContentTypes
             if ($field->isTranslatable) {
                 throw new InvalidArgumentException("The field [{$field->name}] of the content type [{$type->key()}] is translatable: only theme settings may be (a record is already one per language).");
             }
+
+            if ($field->isShared && ! $field->canBeShared()) {
+                throw new InvalidArgumentException("The field [{$field->name}] of the content type [{$type->key()}] is shared, but its values belong to each translation: it cannot be shared.");
+            }
         }
 
         $this->types[$type->key()] = $type;

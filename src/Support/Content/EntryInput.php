@@ -224,7 +224,7 @@ final class EntryInput
         ];
 
         foreach ($withSharedFields ? $type->fields() : $type->localFields() as $field) {
-            $rules["fields.{$field->name}"] = $field->rules();
+            $rules = [...$rules, ...$field->rulesAt("fields.{$field->name}")];
         }
 
         // A part the type does not use is not validated, so the validated data never carries it and the writer

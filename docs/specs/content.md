@@ -159,7 +159,7 @@ cached. The command only writes files; it runs no migration and writes nothing t
 ## Fields
 
 `Hata\Support\Content\Fields\Field` (`Text`, `Textarea`, `RichText`, `Number`, `Date`, `Toggle`, `Select`,
-`MediaFile`, `Gallery`, `Color`) is built with `Field::make($name)` and chained `label($key)`, `shared()` (the value is
+`MediaFile`, `Gallery`, `Color`, `Repeater`) is built with `Field::make($name)` and chained `label($key)`, `shared()` (the value is
 the same in every language of a record group) and `required()`. `Select` adds `options()`. `Color` is a `#rrggbb`
 value (the browser's colour picker beside the hex text, both bound to the field; validated against
 `/^#[0-9a-fA-F]{6}$/` with the message `content.form.color_invalid`; stored lowercase). `translatable()` (a value per
@@ -184,6 +184,9 @@ query (for a module's data in its own table). The maintenance page runs the rein
 | Method | Meaning |
 |---|---|
 | `rules()` | validation rules for the value (`required` or `nullable`, then the kind's own) |
+| `rulesAt($attribute)` | the rules keyed by attribute, as `EntryInput` adds them: `[$attribute => rules()]`, plus the rows' rules for a repeater |
+| `canBeShared()` | false for a field whose value belongs to each translation (`Repeater`): `ContentTypes::register()` refuses it `shared()` |
+| `canBeNested()` | false for a field that may not be a repeater's sub-field (`Repeater`, `RichText`) |
 | `toStorage($formValue)` | text trimmed, empty becomes null; number numeric; date `Y-m-d`; toggle bool; media id int; gallery list of ints; rich text cleaned by `BodySanitizer::clean()` (null for an empty document) |
 | `toForm($stored)` | the value as the form binds it (null becomes `''` for text, number, date and select) |
 | `view()` | Blade partial name under `partials.admin.content.fields`; the partials come with the editor |
@@ -197,6 +200,34 @@ that exist, as for the body). A toggle has no required state: it is always true 
 it). `MediaFile` takes a file of any kind unless narrowed with `accept('image')` or `accept('document')`; `Gallery`
 takes images only. Both validate with `Hata\Rules\MediaSelection`, so every id, each gallery item included, must be
 an existing file of the right kind.
+
+**Repeater.** `Repeater::make('slides')->fields([MediaFile::make('image')->accept('image'), Text::make('title'),
+…])->max(20)` holds a list of rows, each with the values of the same sub-fields (the slides of a slider). It is stored
+as `list<array<string, mixed>>` in the record's `fields`, each row's values through its sub-fields' `toStorage()`; the
+JSON is never queried (decision 57). Rules (`rulesAt()`): the list is `array`, `list` and at most `max` rows (50 by
+default; `required()` asks for at least one), every row is an `array`, and each sub-field's rules apply in every row
+(`fields.slides.*.title`), so an error is keyed by the row (`fields.slides.1.title`) and shows under that row's input.
+`mediaIds()` collects the sub-fields' files of every row (usages recorded as `fields.<name>`); `withoutMedia()` lets
+each media sub-field drop a deleted file in every row (a file emptied, a gallery item taken out), the other values
+kept. A repeater is never shared: its rows belong to each translation, and `copyFor()` gives a new translation a copy
+of them that it then edits on its own; `ContentTypes::register()` throws for a shared one (generally: for any field
+whose `canBeShared()` is false). `fields()` throws for a sub-field that is shared, translatable, named `_key`, declared
+twice or not nestable (`canBeNested()`: another repeater, one level only; rich text, whose editor reads its property once
+inside `wire:ignore` and would keep writing to a row's old place after a move). `searchable()` adds nothing to the
+index (a list has no search text). Theme settings do not support a repeater (their page has no row actions).
+
+In the form each row carries `_key` (`Repeater::ROW_KEY`, a random key given by `toForm()` and `emptyRow()`, never
+stored: the validated data holds only the sub-fields' keys and `toStorage()` builds rows from the sub-fields), so a
+row keeps its inputs when rows move. The partial `fields/repeater.blade.php` draws the rows as cards (a header "Row n"
+with move up, move down and remove, then the sub-fields), an empty state, the count against the maximum and "Add a
+row" while there is room; each sub-field is drawn with its own partial at `<model>.<index>.<sub-field>`, with
+`fieldLabel` reset and `fieldKey` set to that path plus the row key (the media-file and gallery partials key their
+picker with `fieldKey ?? model`, so a moved row's pickers are made anew instead of keeping another row's place). The
+actions are `addRepeaterRow($name)`, `moveRepeaterRow($name, $index, -1|1)` and `removeRepeaterRow($name, $index)` of
+`Hata\Livewire\Admin\Concerns\HasRepeaterRows` (used by `EntryFormPage`, which answers `editableRepeater()`: the type's
+repeater of that name, null in a read-only form, and `repeaterModel()`: `form.fields.<name>`). The browser sends a
+field name and an index, never a path; another name, an index outside the rows, a full list or a read-only form
+changes nothing. Nothing is stored before Save.
 
 ## Records
 
@@ -1050,6 +1081,11 @@ moved record take, a term in use keeping its language, the list's terms column a
 count, the sidebar order, the public list (order, language, pages, `hreflang`, 404 for a taxonomy's base), a term's
 page and the terms on a record's page, a trashed and a deleted term, everything gone while the type is off, and the
 query counts of a list and a term page.
+`tests/Feature/Blocks/RepeaterFieldTest.php` (fixture `Tests\Fixtures\Content\CarouselsBlockType`): a repeater's
+rows stored and read back without the row keys, validation per row and of the row count, the images of the rows as
+usages and a deleted file emptied in every row, the rows copied into a translation, the registration mistakes (shared,
+and the refused sub-fields), and the form's add, move and remove actions saved in their order, a row's error, and a
+read-only form left alone.
 `tests/Feature/Content/GalleryFieldTest.php`: a gallery field on the public page (the picked order, images only) and no
 media query for an empty one, with the fixture type. The site's own types need no tests: `Tests\TestCase` runs every
 test with the pages type alone, whatever `config/hata.php` lists (and drops those types' permissions from the role

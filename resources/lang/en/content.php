@@ -221,6 +221,15 @@ return [
         'select_none' => '—',
         'no_file' => 'No file chosen',
         'color_pick' => 'Pick a colour: :label',
+        'repeater' => [
+            'row' => 'Row :number',
+            'add' => 'Add a row',
+            'move_up' => 'Move up',
+            'move_down' => 'Move down',
+            'remove' => 'Remove the row',
+            'empty' => 'No rows yet.',
+            'count' => ':count of :max',
+        ],
         'color_invalid' => 'Enter a colour as #rrggbb, for example #2563eb.',
         'seo' => [
             'title' => 'Search engines',

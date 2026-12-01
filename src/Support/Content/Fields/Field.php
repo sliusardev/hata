@@ -107,6 +107,35 @@ abstract class Field
     }
 
     /**
+     * Validation rules of the value at an attribute (e.g. `fields.slides`), keyed by attribute: the field's own
+     * rules, and the rules of the values inside it for a field that holds rows.
+     *
+     * @return array<string, list<mixed>>
+     */
+    public function rulesAt(string $attribute): array
+    {
+        return [$attribute => $this->rules()];
+    }
+
+    /**
+     * Whether the field may be declared `shared()`. A field holding a list (a repeater's rows) belongs to each
+     * translation, so `ContentTypes::register()` refuses it shared.
+     */
+    public function canBeShared(): bool
+    {
+        return true;
+    }
+
+    /**
+     * Whether the field may be a sub-field of a repeater's rows. A field holding rows may not (one level), nor one
+     * whose input binds once and would not follow its row when the rows move (rich text).
+     */
+    public function canBeNested(): bool
+    {
+        return true;
+    }
+
+    /**
      * @return list<mixed>
      */
     protected function typeRules(): array

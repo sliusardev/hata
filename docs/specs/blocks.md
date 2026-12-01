@@ -28,6 +28,9 @@ type shares the content-type registry and everything built on it:
 - **The same records.** Its records are rows of `entries`, one per language, translations linked by `entry_groups`,
   the type's fields in `fields` (shared ones in `entry_groups.shared`), the same trash. `slug` and `path` are internal
   (unique per type and language, as for any type); no address is built from them.
+- **The same fields**, plus the list field for blocks made of repeated parts: a `Repeater`
+  ([content](content.md), "Fields") holds rows of sub-fields (the slider's slides: an image, a title, a text, a link).
+  Its rows belong to each translation, never shared; a new translation starts from a copy of them.
 
 `ContentTypes::blocks()` returns the active block types and `ContentTypes::routable()` the active types with public
 addresses, each a list in registration order.
@@ -111,3 +114,4 @@ refuses `--base` and `--tree`; a block record's path does not block a new base.
 refused, invalid positions, visibilities, orders and targets rejected, targets limited to active routable types and
 their groups, the placement removed when the block is deleted for good, and kept with the original group when a
 translation is unlinked.
+`tests/Feature/Blocks/RepeaterFieldTest.php`: the repeater field (see [content](content.md), "Tests").
