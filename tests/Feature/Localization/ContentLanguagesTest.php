@@ -566,3 +566,21 @@ describe('languages tab', function () {
             ->assertSet('values.default_locale', 'en');
     });
 });
+
+it('prints the language switcher with its stable classes wherever a view asks for it', function () {
+    app(SiteSettings::class)->put([
+        'content_locales' => [['code' => 'en', 'active' => true], ['code' => 'uk', 'active' => true]],
+        'content_default_locale' => 'en',
+    ]);
+
+    $this->get('/uk')->assertOk();
+
+    $html = Blade::render('@hataLanguages <i>{{ content_language()->code }}</i>');
+
+    expect($html)->toContain('class="hata-languages ')
+        ->and($html)->toContain('data-code="uk" class="hata-languages-current ')
+        ->and($html)->toContain('<span class="hata-languages-name">Українська</span>')
+        ->and($html)->toContain('data-code="en"')
+        ->and($html)->toContain('hata-languages-link ')
+        ->and($html)->toContain('<i>uk</i>');
+});

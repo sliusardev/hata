@@ -10,8 +10,6 @@
     Plain HTML and CSS: no Livewire, no Flux, no build step.
 --}}
 @php
-    $contentLocales = app(Hata\Support\Localization\ContentLocales::class);
-    $language = $contentLocales->current();
     $scheme = $theme->setting('scheme') === 'dark' ? 'dark' : 'light';
     $accent = (string) $theme->setting('accent', '#0f766e');
     $accent = preg_match('/^#[0-9a-fA-F]{6}$/', $accent) ? strtolower($accent) : '#0f766e';
@@ -21,7 +19,7 @@
     $onAccent = ($red * 299 + $green * 587 + $blue * 114) / 1000 > 150 ? '#111827' : '#ffffff';
 @endphp
 <!DOCTYPE html>
-<html lang="{{ $language->hreflang() }}" dir="{{ $language->direction() }}" data-scheme="{{ $scheme }}">
+<html lang="{{ content_language()->hreflang() }}" dir="{{ content_language()->direction() }}" data-scheme="{{ $scheme }}">
     <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">

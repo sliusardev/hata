@@ -702,6 +702,7 @@ class HataServiceProvider extends ServiceProvider
 
         Blade::directive('hataAssets', fn (string $entries): string => '<?php echo \\'.HataAssets::class."::tags({$entries}); ?>");
         Blade::directive('hataHead', fn (): string => "<?php echo view('hata::partials.site.head')->render(); ?>");
+        Blade::directive('hataLanguages', fn (): string => "<?php echo view('hata::partials.site.language-switcher')->render(); ?>");
         Blade::directive('hataBlocks', fn (string $position): string => '<?php echo app(\\'.Blocks::class."::class)->render({$position}); ?>");
         Blade::directive('hataFonts', fn (): string => '<?php echo \\'.HataAssets::class.'::fonts(); ?>');
     }

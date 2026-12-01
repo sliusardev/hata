@@ -764,7 +764,8 @@ positions (`@hataBlocks('key')`). It does not validate, parse, query or build ar
 | a record's date in words | `$entry->publishedOn()` |
 | breadcrumbs | `$entry->breadcrumbs()` |
 | a record's own fields | `$entry->displayFields()` ([content](content.md), "What a record hands a view") |
-| the language switcher's links | `ContentLocales::switcher()` |
+| the language switcher | `@hataLanguages`, styled by its `hata-languages-*` classes ([languages](languages.md)); `ContentLocales::switcher()` only for markup of the theme's own |
+| the page's language for `<html>` | `content_language()->hreflang()` and `->direction()` |
 | a block's values | `$fields` in its view: contacts checked, slides without empty ones, menu items with `current` and `active` ([blocks](blocks.md), "The variables contract") |
 | one block's values in several places | `block_fields('position')` |
 | a theme setting | `theme('name')` |

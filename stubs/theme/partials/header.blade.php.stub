@@ -21,7 +21,7 @@
         <div class="site-header__blocks">@hataBlocks('header')</div>
 
         <div class="site-languages">
-            @include('hata::partials.site.language-switcher')
+            @hataLanguages
         </div>
     </div>
 </header>

@@ -2,6 +2,8 @@
 
 use Hata\Blocks\Blocks;
 use Hata\Models\Entry;
+use Hata\Support\Localization\ContentLocales;
+use Hata\Support\Localization\Language;
 use Hata\Themes\ActiveTheme;
 use Hata\Themes\Themes;
 use Hata\Themes\ThemeVite;
@@ -21,6 +23,16 @@ if (! function_exists('theme')) {
         }
 
         return $theme instanceof ActiveTheme ? $theme->setting($setting, $default) : $default;
+    }
+}
+
+if (! function_exists('content_language')) {
+    /**
+     * The language of the page: `content_language()->hreflang()` and `->direction()` for a layout's `<html>`.
+     */
+    function content_language(): Language
+    {
+        return app(ContentLocales::class)->current();
     }
 }
 
