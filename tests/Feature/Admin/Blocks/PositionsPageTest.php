@@ -1,0 +1,329 @@
+<?php
+
+use App\Models\User;
+use Hata\Actions\Blocks\ReorderBlockPlacements;
+use Hata\Enums\EntryStatus;
+use Hata\Enums\SystemRole;
+use Hata\Exceptions\ProtectedActionException;
+use Hata\Models\BlockPlacement;
+use Hata\Models\Entry;
+use Hata\Support\Admin\AdminMenu;
+use Hata\Support\Content\ContentTypes;
+use Hata\Support\Content\Types\Blocks\ContactsBlock;
+use Hata\Support\Content\Types\Blocks\MenuBlock;
+use Hata\Support\Content\Types\Blocks\SliderBlock;
+use Hata\Support\Content\Types\Blocks\TextBlock;
+use Hata\Support\Settings\SiteSettings;
+use Illuminate\Support\Facades\DB;
+use Livewire\Livewire;
+
+beforeEach(function () {
+    app(ContentTypes::class)
+        ->register(new TextBlock)
+        ->register(new ContactsBlock)
+        ->register(new SliderBlock)
+        ->register(new MenuBlock);
+    seedRolesAndPermissions();
+
+    app(SiteSettings::class)->put([
+        'content_locales' => [['code' => 'en', 'active' => true], ['code' => 'uk', 'active' => true]],
+        'content_default_locale' => 'en',
+        'theme' => 'blocks',
+    ]);
+
+    $this->admin = User::factory()->withRole(SystemRole::SuperAdmin->value)->create();
+});
+
+/**
+ * A block (its English record) with a placement.
+ *
+ * @param  array<string, mixed>  $placement
+ * @param  array<string, mixed>  $attributes
+ */
+function positionedBlock(string $title, ?string $position, int $order = 0, array $placement = [], array $attributes = []): Entry
+{
+    $slug = Str::slug($title);
+    $block = Entry::factory()->published()->create(['type' => 'text', 'title' => $title, 'slug' => $slug, 'path' => $slug, ...$attributes]);
+
+    BlockPlacement::query()->create([
+        'entry_group_id' => $block->entry_group_id,
+        'position' => $position,
+        'order' => $order,
+        'visibility' => 'all',
+        ...$placement,
+    ]);
+
+    return $block;
+}
+
+function positionsHtml(User $user): string
+{
+    return test()->actingAs($user)->get(route('admin.blocks.positions'))->assertOk()->getContent();
+}
+
+/**
+ * The group ids of the rows inside an element, in the order they are drawn.
+ *
+ * @return list<int>
+ */
+function positionRows(string $html, string $container): array
+{
+    $document = new DOMDocument;
+    @$document->loadHTML('<?xml encoding="utf-8"?>'.$html);
+    $rows = (new DOMXPath($document))->query('//*[@data-test="'.$container.'"]//*[@data-position-block]');
+
+    return array_map(fn (DOMElement $row): int => (int) $row->getAttribute('data-position-block'), iterator_to_array($rows));
+}
+
+/**
+ * @return list<int>
+ */
+function storedOrders(string $position): array
+{
+    return BlockPlacement::query()->where('position', $position)->orderBy('order')->orderBy('id')->pluck('order')->map(fn ($order) => (int) $order)->all();
+}
+
+it('lists the theme\'s positions in the manifest\'s order with their blocks in the public order', function () {
+    $late = positionedBlock('Late', 'footer', 20);
+    $first = positionedBlock('First', 'footer', 5);
+    $tieA = positionedBlock('Tie A', 'footer', 10);
+    $tieB = positionedBlock('Tie B', 'footer', 10);
+    $head = positionedBlock('Head', 'header');
+    $uk = Entry::factory()->translationOf($first, 'uk')->draft()->create(['title' => 'Перший', 'slug' => 'pershyi', 'path' => 'pershyi']);
+
+    $html = positionsHtml($this->admin);
+
+    expect($html)->toMatch('/data-test="position-header".*data-test="position-sidebar".*data-test="position-footer"/s')
+        ->toContain('Header')->toContain('Footer')
+        ->and(positionRows($html, 'position-footer'))->toBe([$first->entry_group_id, $tieA->entry_group_id, $tieB->entry_group_id, $late->entry_group_id])
+        ->and(positionRows($html, 'position-header'))->toBe([$head->entry_group_id]);
+
+    $document = new DOMDocument;
+    @$document->loadHTML('<?xml encoding="utf-8"?>'.$html);
+    $xpath = new DOMXPath($document);
+    $chips = $xpath->query('//*[@data-position-block="'.$first->entry_group_id.'"]//*[@data-test="translation-chips"]/*');
+    $states = [];
+    foreach ($chips as $chip) {
+        $states[$chip->textContent] = $chip->getAttribute('data-state');
+    }
+
+    expect($states)->toBe(['en' => 'published', 'uk' => 'draft'])
+        ->and($html)->toContain('href="'.route('admin.content.edit', ['type' => 'text', 'entry' => $first->id]).'"')
+        ->and($html)->toContain('data-test="position-empty-sidebar"');
+
+    expect($uk->exists)->toBeTrue();
+});
+
+it('links a block to its record in the first site language it exists in', function () {
+    $block = positionedBlock('Тільки українською', 'footer', attributes: ['locale' => 'uk', 'slug' => 'tilky', 'path' => 'tilky']);
+
+    $html = positionsHtml($this->admin);
+
+    expect($html)->toContain('href="'.route('admin.content.edit', ['type' => 'text', 'entry' => $block->id]).'"')
+        ->toContain('Тільки українською');
+});
+
+it('says where each block shows and marks the fallback', function () {
+    $everywhere = positionedBlock('Everywhere', 'footer');
+    $only = positionedBlock('Only', 'footer', placement: ['visibility' => 'only', 'targets' => ['home', ['group' => 999, 'children' => false]], 'fallback' => true]);
+    $except = positionedBlock('Except', 'footer', placement: ['visibility' => 'except', 'targets' => ['home']]);
+    $types = positionedBlock('Types', 'footer', placement: ['visibility' => 'types', 'targets' => ['pages']]);
+
+    $html = positionsHtml($this->admin);
+
+    $where = fn (Entry $block): string => trim(preg_replace('/\s+/', ' ', strip_tags(
+        preg_match('/data-test="block-where-'.$block->entry_group_id.'"[^>]*>(.*?)<\//s', $html, $match) ? $match[1] : '',
+    )));
+
+    expect($where($everywhere))->toBe(__('hata::blocks.positions.where.all'))
+        ->and($where($only))->toBe(trans_choice('hata::blocks.positions.where.only', 2))
+        ->and($where($except))->toBe(trans_choice('hata::blocks.positions.where.except', 1))
+        ->and($where($types))->toBe(__('hata::blocks.positions.where.types', ['types' => app(ContentTypes::class)->get('pages')->pluralLabel()]))
+        ->and($html)->toContain('data-test="block-fallback-'.$only->entry_group_id.'"')
+        ->not->toContain('data-test="block-fallback-'.$everywhere->entry_group_id.'"');
+});
+
+it('greys a block with no published record and a block of a switched-off type', function () {
+    $draft = positionedBlock('Draft one', 'footer', attributes: ['status' => EntryStatus::Draft, 'published_at' => null]);
+    $off = positionedBlock('Off one', 'footer', attributes: ['type' => 'slider']);
+    $live = positionedBlock('Live one', 'footer');
+
+    app(SiteSettings::class)->put(['content_disabled_types' => ['slider']]);
+
+    $html = positionsHtml($this->admin);
+
+    expect($html)->toContain('data-test="block-draft-'.$draft->entry_group_id.'"')
+        ->toContain('data-test="block-type-off-'.$off->entry_group_id.'"')
+        ->not->toContain('data-test="block-draft-'.$live->entry_group_id.'"')
+        ->not->toContain('data-test="block-type-off-'.$live->entry_group_id.'"')
+        ->and(positionRows($html, 'position-footer'))->toBe([$draft->entry_group_id, $off->entry_group_id, $live->entry_group_id]);
+});
+
+it('lists blocks whose position the theme lacks under "Not in this theme", and leaves unplaced blocks out', function () {
+    $hero = positionedBlock('Hero', 'hero');
+    $banner = positionedBlock('Banner', 'hero', 5);
+    $aside = positionedBlock('Aside', 'aside');
+    $loose = positionedBlock('Loose', null);
+
+    $html = positionsHtml($this->admin);
+
+    expect($html)->toContain('data-test="positions-missing"')
+        ->and(positionRows($html, 'missing-position-hero'))->toBe([$hero->entry_group_id, $banner->entry_group_id])
+        ->and(positionRows($html, 'missing-position-aside'))->toBe([$aside->entry_group_id])
+        ->and($html)->not->toContain('data-position-block="'.$loose->entry_group_id.'"')
+        ->not->toContain('data-test="move-up-'.$hero->entry_group_id.'"')
+        ->toContain('data-test="positions-unplaced-hint"')
+        ->toContain('href="'.route('admin.content.index', 'text').'"');
+});
+
+it('explains that the built-in look has no positions, and still lists what is stored', function () {
+    app(SiteSettings::class)->put(['theme' => '']);
+    $footer = positionedBlock('Footer note', 'footer');
+
+    $html = positionsHtml($this->admin);
+
+    expect($html)->toContain('data-test="positions-no-theme"')
+        ->not->toContain('data-test="position-footer"')
+        ->toContain('href="'.route('admin.themes.index').'"')
+        ->and(positionRows($html, 'missing-position-footer'))->toBe([$footer->entry_group_id]);
+
+    // without themes.manage there is no link to the Themes page
+    $editor = User::factory()->withPermissions(['admin.access', 'text.view'])->create();
+
+    expect(positionsHtml($editor))->toContain('data-test="positions-no-theme"')
+        ->not->toContain('href="'.route('admin.themes.index').'"');
+});
+
+it('moves a block up and down, renumbering the whole position', function () {
+    $a = positionedBlock('A', 'footer', 10);
+    $b = positionedBlock('B', 'footer', 10);
+    $c = positionedBlock('C', 'footer', 3);
+    $other = positionedBlock('Other', 'header', 7);
+
+    $this->actingAs($this->admin);
+
+    Livewire::test('hata::admin.blocks.positions')
+        ->call('moveUp', 'footer', $b->entry_group_id)
+        ->assertHasNoErrors();
+
+    // c (3), b, a: b went up past a, ties are settled for good
+    expect(BlockPlacement::query()->where('position', 'footer')->orderBy('order')->pluck('entry_group_id')->all())
+        ->toBe([$c->entry_group_id, $b->entry_group_id, $a->entry_group_id])
+        ->and(storedOrders('footer'))->toBe([10, 20, 30])
+        ->and(storedOrders('header'))->toBe([7]);
+
+    Livewire::test('hata::admin.blocks.positions')->call('moveDown', 'footer', $c->entry_group_id);
+
+    expect(BlockPlacement::query()->where('position', 'footer')->orderBy('order')->pluck('entry_group_id')->all())
+        ->toBe([$b->entry_group_id, $c->entry_group_id, $a->entry_group_id]);
+
+    // the first moved up stays first
+    Livewire::test('hata::admin.blocks.positions')->call('moveUp', 'footer', $b->entry_group_id);
+
+    expect(BlockPlacement::query()->where('position', 'footer')->orderBy('order')->pluck('entry_group_id')->all())
+        ->toBe([$b->entry_group_id, $c->entry_group_id, $a->entry_group_id])
+        ->and($other->exists)->toBeTrue();
+});
+
+it('refuses an id that is not in the position, and a position the theme lacks', function () {
+    $footer = positionedBlock('Footer', 'footer');
+    $header = positionedBlock('Header', 'header');
+    $hero = positionedBlock('Hero', 'hero');
+
+    $action = app(ReorderBlockPlacements::class);
+
+    expect(fn () => $action->handle($this->admin, 'footer', $header->entry_group_id, 'up'))
+        ->toThrow(ProtectedActionException::class, __('hata::blocks.positions.not_in_position'))
+        ->and(fn () => $action->handle($this->admin, 'hero', $hero->entry_group_id, 'up'))
+        ->toThrow(ProtectedActionException::class, __('hata::blocks.positions.not_in_theme'));
+
+    $this->actingAs($this->admin);
+
+    Livewire::test('hata::admin.blocks.positions')
+        ->call('moveDown', 'footer', $header->entry_group_id)
+        ->assertDispatched('toast-show');
+
+    expect(BlockPlacement::query()->where('entry_group_id', $footer->entry_group_id)->value('order'))->toBe(0);
+});
+
+it('reorders a position only with edit on the type of every block in it', function () {
+    $text = positionedBlock('Text', 'footer');
+    $slider = positionedBlock('Slider', 'footer', 5, attributes: ['type' => 'slider']);
+    $alone = positionedBlock('Alone', 'header');
+
+    $editor = User::factory()->withPermissions(['admin.access', 'text.view', 'text.edit'])->create();
+
+    expect(fn () => app(ReorderBlockPlacements::class)->handle($editor, 'footer', $text->entry_group_id, 'up'))
+        ->toThrow(ProtectedActionException::class, __('hata::blocks.positions.reorder_denied'));
+
+    $html = positionsHtml($editor);
+
+    // the slider is not listed to a user who may not view it, and the footer is shown without the arrows
+    expect(positionRows($html, 'position-footer'))->toBe([$text->entry_group_id])
+        ->and($html)->not->toContain('data-test="move-up-'.$text->entry_group_id.'"')
+        ->toContain('data-test="move-up-'.$alone->entry_group_id.'"');
+
+    app(ReorderBlockPlacements::class)->handle($editor, 'header', $alone->entry_group_id, 'down');
+
+    expect(storedOrders('header'))->toBe([10])
+        ->and(storedOrders('footer'))->toBe([0, 5]);
+
+    $viewer = User::factory()->withPermissions(['admin.access', 'text.view'])->create();
+
+    expect(positionsHtml($viewer))->not->toContain('data-test="move-up-'.$alone->entry_group_id.'"');
+});
+
+it('opens to a user who may view a block type, and is forbidden to everyone else', function () {
+    $this->actingAs(User::factory()->withPermissions(['admin.access', 'pages.view'])->create())
+        ->get(route('admin.blocks.positions'))
+        ->assertForbidden();
+
+    $this->actingAs(User::factory()->withPermissions(['admin.access', 'menu.view'])->create())
+        ->get(route('admin.blocks.positions'))
+        ->assertOk()
+        ->assertSee(__('hata::blocks.positions.title'));
+});
+
+it('leads the Blocks menu entry to the Positions page, its first child', function () {
+    $menu = app(AdminMenu::class);
+    $rows = collect($menu->tree($menu->for($this->admin)['content']['items']))->keyBy(fn (array $row) => $row['item']->key);
+
+    expect($rows['blocks']['item']->route)->toBe('admin.blocks.positions')
+        ->and(array_map(fn ($child) => $child->key, $rows['blocks']['children']))
+        ->toBe(['blocks.positions', 'content.text', 'content.contacts', 'content.slider', 'content.menu']);
+
+    $html = positionsHtml($this->admin);
+
+    expect($html)->toMatch('/data-menu-parent="blocks"\s+data-menu-current/');
+
+    $viewer = User::factory()->withPermissions(['admin.access', 'contacts.view'])->create();
+    $rows = collect($menu->tree($menu->for($viewer)['content']['items']))->keyBy(fn (array $row) => $row['item']->key);
+
+    expect(array_map(fn ($child) => $child->key, $rows['blocks']['children']))->toBe(['blocks.positions', 'content.contacts']);
+});
+
+it('loads with the same number of queries for 2 blocks as for 10', function () {
+    $count = function (int $blocks): int {
+        BlockPlacement::query()->delete();
+        Entry::query()->forceDelete();
+
+        foreach (range(1, $blocks) as $index) {
+            $block = positionedBlock("Block {$index}", $index % 2 === 0 ? 'footer' : 'gone', $index, $index % 3 === 0 ? ['visibility' => 'types', 'targets' => ['pages']] : []);
+            Entry::factory()->translationOf($block, 'uk')->create(['title' => "Блок {$index}", 'slug' => "blok-{$index}", 'path' => "blok-{$index}"]);
+        }
+
+        $this->actingAs($this->admin)->get(route('admin.blocks.positions'))->assertOk();
+
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $this->get(route('admin.blocks.positions'))->assertOk();
+        $queries = count(DB::getQueryLog());
+        DB::disableQueryLog();
+
+        return $queries;
+    };
+
+    $two = $count(2);
+
+    expect($count(10))->toBe($two);
+});

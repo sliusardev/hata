@@ -57,13 +57,14 @@ with no toggle. One partial (`hata::partials.admin.menu-items`) draws the rows o
 
 The block types ([blocks](blocks.md)) are never items of the Content group of their own: `ContentServiceProvider`
 adds one parent item `blocks` ("Blocks", icon `rectangle-group`, order `ContentServiceProvider::BLOCKS_ORDER`, 800:
-after the content types, before the media library) with each active block type as its child (`content.<key>`, to the
-type's list, shown to those who may list it). The parent is shown to a user with `admin.access` who may list at least
-one active block type, and is left out while every block type is off. It links to the route `admin.blocks`
-(`Hata\Http\Controllers\Admin\BlocksController`), which redirects to the list of the first active block type the user
-may list (404 while every block type is off, 403 when the user may list none); the route is the one place that decides
-where "Blocks" leads. The parent is never the current item itself; it is drawn open (`data-menu-current`) while a block
-type's list or form is open.
+after the content types, before the media library) with **Positions** (`blocks.positions`, icon `squares-2x2`, order
+801, to `admin.blocks.positions`) as its first child and each active block type after it (`content.<key>`, order 802
+on, to the type's list, shown to those who may list it). The parent and Positions are shown to a user with
+`admin.access` who may list at least one active block type, and are left out while every block type is off. The parent
+links to the Positions page ([blocks](blocks.md), "The Positions page"), so it is reachable with the submenu folded too.
+The parent is never the current item itself (its `activePattern` is `admin.blocks`, a name no route has); it is drawn
+open (`data-menu-current`) while the Positions page or a block type's list or form is open, and Positions is the current
+item on its page.
 
 ## The site settings item
 

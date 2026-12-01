@@ -100,8 +100,9 @@ class ContentServiceProvider extends ServiceProvider
     }
 
     /**
-     * The "Blocks" entry, after the content types (a parent, shown to those who may list at least one block type),
-     * with each active block type as its child, shown to those who may list it. None while every block type is off.
+     * The "Blocks" entry, after the content types (a parent leading to the Positions page, shown to those who may list
+     * at least one active block type), with "Positions" as its first child and each active block type after it, shown
+     * to those who may list it. None while every block type is off.
      *
      * @return list<AdminMenuItem>
      */
@@ -115,17 +116,32 @@ class ContentServiceProvider extends ServiceProvider
 
         $mayList = fn (AdminUser $user, ContentType $type): bool => Gate::forUser($user)->allows('viewAny', [Entry::class, $type->key()]);
 
-        $items = [new AdminMenuItem(
-            key: 'blocks',
-            label: 'hata::navigation.blocks',
-            icon: 'rectangle-group',
-            // decided by the route (`BlocksController`), so the menu never names a type
-            route: 'admin.blocks',
-            permission: fn (AdminUser $user): bool => Gate::forUser($user)->allows('admin.access')
-                && array_any($blockTypes, fn (ContentType $type): bool => $mayList($user, $type)),
-            group: 'content',
-            order: self::BLOCKS_ORDER,
-        )];
+        $mayListOne = fn (AdminUser $user): bool => Gate::forUser($user)->allows('admin.access')
+            && array_any($blockTypes, fn (ContentType $type): bool => $mayList($user, $type));
+
+        $items = [
+            new AdminMenuItem(
+                key: 'blocks',
+                label: 'hata::navigation.blocks',
+                icon: 'rectangle-group',
+                route: 'admin.blocks.positions',
+                permission: $mayListOne,
+                group: 'content',
+                order: self::BLOCKS_ORDER,
+                // never the current item itself (a name no route has): its first child, Positions, is
+                activePattern: 'admin.blocks',
+            ),
+            new AdminMenuItem(
+                key: 'blocks.positions',
+                label: 'hata::blocks.positions.menu',
+                icon: 'squares-2x2',
+                route: 'admin.blocks.positions',
+                permission: $mayListOne,
+                group: 'content',
+                order: self::BLOCKS_ORDER + 1,
+                parent: 'blocks',
+            ),
+        ];
 
         foreach ($blockTypes as $index => $type) {
             $items[] = new AdminMenuItem(
@@ -135,7 +151,7 @@ class ContentServiceProvider extends ServiceProvider
                 route: 'admin.content.index',
                 permission: fn (AdminUser $user): bool => Gate::forUser($user)->allows('admin.access') && $mayList($user, $type),
                 group: 'content',
-                order: self::BLOCKS_ORDER + 1 + $index,
+                order: self::BLOCKS_ORDER + 2 + $index,
                 activePattern: 'admin.content.*',
                 parent: 'blocks',
                 routeParameters: ['type' => $type->key()],

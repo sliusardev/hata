@@ -62,8 +62,9 @@ Details, `AdminMenuItem` and the group API: `docs/specs/admin-menu.md`. Hata's o
 | Group | `account` | 300 | |
 | Item | `dashboard` | 100 (default) | group `platform` |
 | Item | `content.<type>` | 100, 101, … by registry order | group `content`, lazy; taxonomies are nested under their type; never a block type |
-| Item | `blocks` | 800 (`ContentServiceProvider::BLOCKS_ORDER`) | group `content`, lazy; shown to those who may list a block type; route `admin.blocks` |
-| Item | `content.<block type>` | 801, 802, … by registry order | group `content`, lazy, children of `blocks` |
+| Item | `blocks` | 800 (`ContentServiceProvider::BLOCKS_ORDER`) | group `content`, lazy; shown to those who may list a block type; route `admin.blocks.positions` |
+| Item | `blocks.positions` | 801 | group `content`, lazy, the first child of `blocks`; route `admin.blocks.positions` |
+| Item | `content.<block type>` | 802, 803, … by registry order | group `content`, lazy, children of `blocks` |
 | Item | `media` | 900 | group `content` |
 | Item | `users` / `roles` / `settings` / `themes` / `maintenance` | 10 / 20 / 30 / 35 / 40 | group `administration` |
 | Item | `profile` | 10 | group `account` |

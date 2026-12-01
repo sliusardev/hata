@@ -1,0 +1,128 @@
+<?php
+
+use Hata\Livewire\Admin\BlockPositionsPage;
+use Livewire\Attributes\Layout;
+
+new #[Layout('hata::layouts.app')] class extends BlockPositionsPage {
+    public function render(): mixed
+    {
+        return $this->view()->title(__('hata::blocks.positions.title'));
+    }
+}; ?>
+
+@php
+    $overview = $this->overview;
+    $languages = $this->languages;
+    $activeCodes = $this->activeCodes;
+    $cardClasses = 'overflow-hidden rounded-xl border border-zinc-200 bg-white dark:border-white/10 dark:bg-zinc-900';
+    $headerClasses = 'flex items-center justify-between gap-3 border-b border-zinc-200 bg-zinc-50/60 px-5 py-3.5 dark:border-white/10 dark:bg-white/[0.02]';
+@endphp
+
+<section class="w-full max-w-5xl space-y-8">
+    <div>
+        <flux:heading size="xl" level="1">{{ __('hata::blocks.positions.title') }}</flux:heading>
+        <flux:subheading>{{ __('hata::blocks.positions.description') }}</flux:subheading>
+    </div>
+
+    @if (! $this->hasPositions)
+        <flux:callout icon="information-circle" variant="secondary" data-test="positions-no-theme">
+            <flux:callout.heading>{{ __('hata::blocks.positions.no_theme.heading') }}</flux:callout.heading>
+            <flux:callout.text>{{ __('hata::blocks.positions.no_theme.text') }}</flux:callout.text>
+            @if ($this->managesThemes)
+                <x-slot name="actions">
+                    <flux:button size="sm" :href="route('admin.themes.index')" wire:navigate icon="swatch">{{ __('hata::blocks.positions.no_theme.link') }}</flux:button>
+                </x-slot>
+            @endif
+        </flux:callout>
+    @else
+        <div class="space-y-5" data-test="positions">
+            @foreach ($overview['positions'] as $position)
+                <div class="{{ $cardClasses }}" wire:key="position-{{ $position['key'] }}" data-test="position-{{ $position['key'] }}">
+                    <div class="{{ $headerClasses }}">
+                        <div class="flex min-w-0 flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
+                            <flux:heading level="2" class="break-words">{{ $position['label'] }}</flux:heading>
+                            <span class="font-mono text-xs text-zinc-400 dark:text-zinc-500" title="{{ __('hata::blocks.positions.key', ['key' => $position['key']]) }}">{{ $position['key'] }}</span>
+                        </div>
+                        @if ($position['rows'] !== [])
+                            <flux:badge size="sm" class="shrink-0">{{ trans_choice('hata::blocks.positions.count', count($position['rows'])) }}</flux:badge>
+                        @endif
+                    </div>
+
+                    @if ($position['rows'] === [])
+                        <div class="flex items-center gap-3 px-5 py-5" data-test="position-empty-{{ $position['key'] }}">
+                            <flux:icon.inbox variant="outline" class="size-5 shrink-0 text-zinc-300 dark:text-zinc-600" />
+                            <div>
+                                <flux:text size="sm">{{ __('hata::blocks.positions.empty') }}</flux:text>
+                                <flux:text size="sm" variant="subtle">{{ __('hata::blocks.positions.empty_hint') }}</flux:text>
+                            </div>
+                        </div>
+                    @else
+                        <ul class="divide-y divide-zinc-100 dark:divide-white/5">
+                            @foreach ($position['rows'] as $row)
+                                @include('hata::partials.admin.blocks.position-row', [
+                                    'row' => $row,
+                                    'position' => $position['key'],
+                                    'reorderable' => $position['reorderable'],
+                                    'first' => $loop->first,
+                                    'last' => $loop->last,
+                                ])
+                            @endforeach
+                        </ul>
+
+                        @if (! $position['reorderable'])
+                            <div class="flex items-center gap-2 border-t border-zinc-100 px-5 py-2.5 text-xs text-zinc-500 dark:border-white/5 dark:text-zinc-400" data-test="position-readonly-{{ $position['key'] }}">
+                                <flux:icon.lock-closed variant="micro" class="shrink-0" />
+                                {{ __('hata::blocks.positions.readonly') }}
+                            </div>
+                        @endif
+                    @endif
+                </div>
+            @endforeach
+        </div>
+    @endif
+
+    @if ($overview['missing'] !== [])
+        <div class="space-y-4" data-test="positions-missing">
+            <div>
+                <flux:heading size="lg" level="2">{{ __('hata::blocks.positions.missing.heading') }}</flux:heading>
+                <flux:text size="sm" class="mt-1">{{ __('hata::blocks.positions.missing.description') }}</flux:text>
+            </div>
+
+            @foreach ($overview['missing'] as $missing)
+                <div class="{{ $cardClasses }} border-dashed" wire:key="missing-position-{{ $missing['key'] }}" data-test="missing-position-{{ $missing['key'] }}">
+                    <div class="{{ $headerClasses }}">
+                        <div class="flex min-w-0 items-center gap-2">
+                            <flux:icon.exclamation-triangle variant="micro" class="shrink-0 text-amber-500" />
+                            <span class="truncate font-mono text-sm font-medium text-zinc-700 dark:text-zinc-200" title="{{ __('hata::blocks.positions.key', ['key' => $missing['key']]) }}">{{ $missing['key'] }}</span>
+                        </div>
+                        <flux:badge size="sm" class="shrink-0">{{ trans_choice('hata::blocks.positions.count', count($missing['rows'])) }}</flux:badge>
+                    </div>
+
+                    <ul class="divide-y divide-zinc-100 dark:divide-white/5">
+                        @foreach ($missing['rows'] as $row)
+                            @include('hata::partials.admin.blocks.position-row', [
+                                'row' => $row,
+                                'position' => $missing['key'],
+                                'reorderable' => false,
+                                'first' => $loop->first,
+                                'last' => $loop->last,
+                            ])
+                        @endforeach
+                    </ul>
+                </div>
+            @endforeach
+        </div>
+    @endif
+
+    @if ($overview['lists'] !== [])
+        <div class="flex items-start gap-2 text-sm text-zinc-500 dark:text-zinc-400" data-test="positions-unplaced-hint">
+            <flux:icon.information-circle variant="micro" class="mt-0.5 shrink-0" />
+            <p>
+                {{ __('hata::blocks.positions.unplaced_hint') }}
+                @foreach ($overview['lists'] as $list)
+                    <a href="{{ $list['url'] }}" wire:navigate class="font-medium text-zinc-700 underline decoration-zinc-300 underline-offset-2 hover:decoration-zinc-500 dark:text-zinc-200 dark:decoration-zinc-600">{{ $list['label'] }}</a>{{ $loop->last ? '.' : ',' }}
+                @endforeach
+            </p>
+        </div>
+    @endif
+</section>
