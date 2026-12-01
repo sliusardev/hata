@@ -36,6 +36,10 @@
         {{ trans_choice('hata::content.list.bulk.trash_confirm', $bulkCount, ['days' => $trashDays]) }}
     @elseif ($bulkAction === 'empty')
         {{ trans_choice('hata::content.list.bulk.empty_confirm', $bulkCount) }}
+        {{-- A list whose filters do not all narrow the emptying (the Blocks list) says what does. --}}
+        @if (method_exists($this, 'emptyTrashScope'))
+            <span class="mt-2 block" data-test="empty-trash-scope">{{ $this->emptyTrashScope() }}</span>
+        @endif
     @else
         {{ trans_choice('hata::content.list.bulk.delete_confirm', $bulkCount) }}
     @endif

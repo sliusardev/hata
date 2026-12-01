@@ -217,10 +217,12 @@ abstract class ContentType
     /**
      * The address of the type's list in the admin (`admin.content.index`); a block type's is the Blocks page narrowed
      * to it. Every link to a type's list goes through here.
+     *
+     * @param  array<string, string>  $query  The list's own address parameters (`tab`, `q`, `locale`, `sort`, `dir`).
      */
-    public function adminListUrl(): string
+    public function adminListUrl(array $query = []): string
     {
-        return route('admin.content.index', ['type' => $this->key()]);
+        return route('admin.content.index', ['type' => $this->key(), ...$query]);
     }
 
     public function permission(string $action): string

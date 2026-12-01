@@ -317,7 +317,9 @@ type leaves the list (as a switched-off content type leaves the admin); the Posi
 blocks, greyed.
 
 **A block type's own list address.** `content/{type}` of a block type (`admin.content.index`) answers a redirect (302)
-to `admin.blocks?type=<key>`; the permission checks are the Blocks page's. The type's create and edit forms
+to `admin.blocks?type=<key>`, keeping the address parameters both lists have (`tab`, `q`, `locale`, `sort`, `dir`;
+anything else, such as `term`, is dropped), so an old bookmark such as `content/text?tab=trash` opens the same view; the
+permission checks and the values' checks are the Blocks page's. The type's create and edit forms
 (`content/{type}/create`, `content/{type}/{entry}/edit`) stay where they were. Every link to a type's list goes
 through `ContentType::adminListUrl()` (`admin.content.index`; for a `BlockType`, final, the Blocks page narrowed to
 the type): the form's back link, the redirect after moving a record to the trash from its form, the dashboard's
@@ -352,7 +354,10 @@ its record among the listed types (a record of another type is 404) and is autho
 from the picked ids, and reports the picked records of the other types in a danger toast ("N picked records were left
 as they were: your role may not change records of their types", `hata::content.list.bulk.refused`); its dialog counts
 only what it will act on. "Empty the trash" empties the trash of the listed types the user may delete, in the listed
-languages (the type and language filters, as the content list's ignores the search).
+languages: the type and language filters narrow it, the search and the position filter do not (as the content list's
+ignores its search and its filters), and its dialog says so plainly (`data-test="empty-trash-scope"`, "It covers
+everything in the trash of Texts in English. The search and the position filter do not narrow it."), next to a count
+of exactly what it deletes.
 
 **Registered entries.** The list resolves columns, filters, row actions and bulk actions for the target
 `content.@blocks` only (the chain `content.*`, `content.@blocks`): what a site registers for one block type
@@ -365,7 +370,8 @@ outside it is 404 for a row action and dropped from a bulk action (decision 83).
 **Cost.** Constant whatever the number of blocks and block types: the rows with their position subquery and the
 eager loads (image, author, the group's records), the counts in one query, the permissions of each type once per
 request and the type labels from the registry. Asserted: 2 blocks of 1 type and 12 blocks of 4 types (each with a
-translation) make the same number of queries for a user who is not a super admin: four (the tabs' counts, the
+translation), each for a user who is not a super admin and may list exactly those types, make the same number of
+queries: four (the tabs' counts, the
 paginator's count, the rows with their positions, the group's records; the image and author loads run only when a row
 has one), and `AssertsListQueries` holds for 1 and 20 blocks.
 
@@ -550,7 +556,9 @@ switch), where it leads, and the current item on both tabs and on block forms on
 active types the user may list, 403 without one, the type filter in the address and an unusable type ignored, the
 position filter, language, search and the tabs' counts, clearing the filters, a row action refused by the record's
 type and a record of another type 404, a mixed bulk selection acting where allowed and reporting the rest, emptying the
-trash per type and language, Create, the redirect of a block type's list address and the form's back link and
+trash per type and language and its dialog's scope, restore and delete for good refused by the record's type, a type
+set from the browser that the user may not list ignored, Create, the redirect of a block type's list address with its
+view kept and the form's back link and
 after-trash redirect, registered entries of `content.@blocks` only with the context's types, and the query bound).
 `tests/Feature/Admin/Blocks/PositionsPageTest.php`: the Positions page (the
 theme's positions in order with their blocks in the public order and their languages, the first language's link, where

@@ -64,6 +64,8 @@ return [
         'position_all' => 'All positions',
         'position_none' => 'Not placed',
         'position_other' => 'Not in this theme',
+        'empty_scope_all' => 'It covers everything in the trash of :types, in every language. The search and the position filter do not narrow it.',
+        'empty_scope' => 'It covers everything in the trash of :types in :language. The search and the position filter do not narrow it.',
         'create' => 'New block',
         'create_other' => 'Other block types',
         'empty' => [

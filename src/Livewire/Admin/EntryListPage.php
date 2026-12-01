@@ -56,9 +56,16 @@ abstract class EntryListPage extends Component
     {
         $this->type = $type;
 
-        // A block type has no list of its own: the Blocks page lists it (and checks the permissions).
+        // A block type has no list of its own: the Blocks page lists it (and checks the permissions), in the same view
+        // (the address parameters both lists have; the Blocks page settles their values as for any address).
         if ($this->contentType instanceof BlockType) {
-            $this->redirect($this->contentType->adminListUrl());
+            $this->redirect($this->contentType->adminListUrl(array_filter([
+                'tab' => $this->tab === 'all' ? '' : $this->tab,
+                'q' => $this->search,
+                'locale' => $this->locale,
+                'sort' => $this->sort,
+                'dir' => $this->dir,
+            ], fn (string $value): bool => $value !== '')));
 
             return;
         }

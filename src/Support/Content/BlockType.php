@@ -14,9 +14,9 @@ abstract class BlockType extends ContentType
     /**
      * A block type has no list of its own: its records are on the Blocks page, narrowed to the type.
      */
-    final public function adminListUrl(): string
+    final public function adminListUrl(array $query = []): string
     {
-        return route('admin.blocks', ['type' => $this->key()]);
+        return route('admin.blocks', ['type' => $this->key(), ...$query]);
     }
 
     final public function routable(): bool

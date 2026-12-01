@@ -9,6 +9,7 @@ use Hata\Support\Admin\Lists\ListContext;
 use Hata\Support\Content\ContentType;
 use Hata\Support\Content\ContentTypes;
 use Hata\Support\Content\EntryListQuery;
+use Hata\Support\Localization\ContentLocales;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\Builder as QueryBuilder;
@@ -151,6 +152,21 @@ abstract class BlockListPage extends Component
             self::POSITION_NONE => __('hata::blocks.list.position_none'),
             self::POSITION_OTHER => __('hata::blocks.list.position_other'),
         ];
+    }
+
+    /**
+     * What "Empty the trash" acts on, for its dialog: the trash of the listed types the user may delete, in the
+     * listed languages, everything in it (as the content list's, it ignores the search, and here the position too:
+     * the count says the same).
+     */
+    public function emptyTrashScope(): string
+    {
+        $types = implode(', ', array_map(fn (ContentType $type): string => $type->pluralLabel(), $this->typesAllowed('delete')));
+        $language = $this->locale !== '' ? app(ContentLocales::class)->language($this->locale)->native : null;
+
+        return $language === null
+            ? __('hata::blocks.list.empty_scope_all', ['types' => $types])
+            : __('hata::blocks.list.empty_scope', ['types' => $types, 'language' => $language]);
     }
 
     /**

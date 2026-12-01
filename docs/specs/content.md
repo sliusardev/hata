@@ -583,7 +583,7 @@ Routes in `routes/admin.php` (prefix `admin`, `auth`, `verified`, `can:admin.acc
 
 | Route | Name | Page |
 |---|---|---|
-| `admin/content/{type}` | `admin.content.index` | `hata::admin.content.index`, the list; authorizes `viewAny` (`view`, `edit` or `create`). For a block type it redirects (302) to the Blocks page narrowed to the type, `admin.blocks?type=<key>`, which checks the permissions ([blocks](blocks.md), "The Blocks page"); a link to a type's list is built with `ContentType::adminListUrl()`, which makes that choice |
+| `admin/content/{type}` | `admin.content.index` | `hata::admin.content.index`, the list; authorizes `viewAny` (`view`, `edit` or `create`). For a block type it redirects (302) to the Blocks page narrowed to the type, `admin.blocks?type=<key>` (keeping `tab`, `q`, `locale`, `sort` and `dir`), which checks the permissions ([blocks](blocks.md), "The Blocks page"); a link to a type's list is built with `ContentType::adminListUrl()`, which makes that choice |
 | `admin/content/{type}/create` | `admin.content.create` | `hata::admin.content.create`, the form for a new record; authorizes `create`, and `view` of the `from` record. Takes `locale` and `from` |
 | `admin/content/{type}/{entry}/edit` | `admin.content.edit` | `hata::admin.content.edit`, the form of a saved record: a record of another type is 404, authorizes `view`; trashed records resolve (`withTrashed()`) and open read-only |
 

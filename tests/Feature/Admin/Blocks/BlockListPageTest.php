@@ -4,6 +4,7 @@ use App\Models\User;
 use Hata\Admin;
 use Hata\Enums\EntryStatus;
 use Hata\Enums\SystemRole;
+use Hata\Livewire\Admin\BlockListPage;
 use Hata\Models\BlockPlacement;
 use Hata\Models\Entry;
 use Hata\Support\Admin\Lists\BulkAction;
@@ -232,6 +233,36 @@ it('refuses a row action on a block whose type the user may not change, and a re
         ->and($contacts->fresh()->status)->toBe(EntryStatus::Published);
 });
 
+it('refuses restoring or deleting for good a trashed block of a type the user may not change', function () {
+    $text = blockOf('text', 'Note');
+    $contacts = blockOf('contacts', 'Phones');
+    $text->delete();
+    $contacts->delete();
+
+    $this->actingAs(User::factory()->withPermissions(['admin.access', 'text.view', 'text.edit', 'text.delete', 'contacts.view'])->create());
+
+    blockList(['tab' => 'trash'])->call('restore', $contacts->id)->assertForbidden();
+    blockList(['tab' => 'trash'])->call('confirmDelete', $contacts->id)->assertForbidden();
+
+    expect($contacts->fresh()->trashed())->toBeTrue();
+
+    blockList(['tab' => 'trash'])->call('restore', $text->id);
+
+    expect($text->fresh()->trashed())->toBeFalse();
+});
+
+it('ignores a type set from the browser that the user may not view', function () {
+    $text = blockOf('text', 'Note');
+    $contacts = blockOf('contacts', 'Phones');
+
+    $this->actingAs(User::factory()->withPermissions(['admin.access', 'text.view', 'menu.view'])->create());
+
+    $page = blockList(['type' => 'text'])->set('type', 'contacts')->assertSet('type', '');
+
+    expect(blockRows($page->html()))->toBe([$text->id])
+        ->and($contacts->exists)->toBeTrue();
+});
+
 it('acts on a mixed selection only where the type allows, and reports the rest', function () {
     $text = blockOf('text', 'Note');
     $contacts = blockOf('contacts', 'Phones');
@@ -283,6 +314,37 @@ it('empties the trash of the types the user may delete, within the filters', fun
         ->and(Entry::withTrashed()->find($contacts->id))->not->toBeNull();
 });
 
+it('says in the empty-trash dialog what it covers: the trash of the types and the language, not the search or the position', function () {
+    $footer = blockOf('text', 'Footer note', 'footer');
+    $loose = blockOf('text', 'Loose note');
+    $phones = blockOf('contacts', 'Phones');
+    $footer->delete();
+    $loose->delete();
+    $phones->delete();
+
+    $this->actingAs(User::factory()->withPermissions(['admin.access', 'text.view', 'text.delete', 'contacts.view'])->create());
+
+    $page = blockList(['tab' => 'trash', 'position' => 'footer', 'q' => 'footer', 'locale' => 'en'])
+        ->call('confirmBulk', 'empty')
+        // both trashed text blocks, whatever the position and the search; contacts may not be deleted
+        ->assertSet('bulkCount', 2)
+        ->assertSeeHtml('data-test="empty-trash-scope"')
+        ->assertSee(__('hata::blocks.list.empty_scope', ['types' => app(ContentTypes::class)->get('text')->pluralLabel(), 'language' => 'English']));
+
+    $page->call('runBulk');
+
+    expect(Entry::withTrashed()->whereKey([$footer->id, $loose->id])->count())->toBe(0)
+        ->and(Entry::withTrashed()->find($phones->id))->not->toBeNull();
+
+    // the content list's dialog has no such line
+    Entry::factory()->published()->create()->delete();
+    $this->actingAs($this->admin);
+
+    Livewire::withQueryParams(['tab' => 'trash'])->test('hata::admin.content.index', ['type' => 'pages'])
+        ->call('confirmBulk', 'empty')
+        ->assertDontSeeHtml('data-test="empty-trash-scope"');
+});
+
 it('offers to create the types the user may create', function () {
     $this->actingAs(User::factory()->withPermissions(['admin.access', 'text.view', 'contacts.view'])->create());
 
@@ -313,6 +375,10 @@ it('offers to create the types the user may create', function () {
 
 it('sends the list address of a block type to the Blocks page, and leads a block form back to it', function () {
     $this->get(route('admin.content.index', 'text'))->assertRedirect(route('admin.blocks', ['type' => 'text']));
+
+    // an old bookmark keeps its view; what the Blocks list does not know is dropped
+    $this->get(route('admin.content.index', ['type' => 'text', 'tab' => 'trash', 'q' => 'note', 'locale' => 'uk', 'sort' => 'title', 'dir' => 'desc', 'term' => ['categories' => '5'], 'other' => 'x']))
+        ->assertRedirect(route('admin.blocks', ['type' => 'text', 'tab' => 'trash', 'q' => 'note', 'locale' => 'uk', 'sort' => 'title', 'dir' => 'desc']));
     $this->get(route('admin.content.index', 'pages'))->assertOk();
 
     $block = blockOf('text', 'Note');
@@ -348,17 +414,24 @@ it('resolves registered list entries for content.@blocks only, with the listed t
         ->and($block->exists)->toBeTrue();
 });
 
-it('costs the same queries for 2 blocks of 1 type as for 12 blocks of 4 types', function () {
+it('costs the same queries for 2 blocks of 1 listed type as for 12 blocks of 4 listed types', function () {
     $count = function (array $types, int $blocks): int {
         Entry::query()->forceDelete();
         BlockPlacement::query()->delete();
+
+        // a user who is not a super admin and may list exactly these types, so every permission check runs
+        $this->actingAs(User::factory()->withPermissions(['admin.access', ...collect($types)->crossJoin(['view', 'create', 'edit', 'delete'])->map(fn (array $pair) => implode('.', $pair))->all()])->create());
 
         foreach (range(1, $blocks) as $index) {
             $block = blockOf($types[$index % count($types)], "Block {$index}", $index % 2 === 0 ? 'footer' : null);
             Entry::factory()->translationOf($block, 'uk')->create(['title' => "Блок {$index}", 'slug' => "blok-{$index}", 'path' => "blok-{$index}"]);
         }
 
-        $this->get(route('admin.blocks'))->assertOk();
+        $html = $this->get(route('admin.blocks'))->assertOk()->getContent();
+        // every block and its translation is listed (one page of them)
+        expect(count(blockRows($html)))->toBe(min($blocks * 2, BlockListPage::PER_PAGE));
+        // and the list holds as many types as the user may list (the type select is drawn only for several)
+        expect(str_contains($html, 'data-test="list-type"'))->toBe(count($types) > 1);
 
         DB::flushQueryLog();
         DB::enableQueryLog();
@@ -368,10 +441,6 @@ it('costs the same queries for 2 blocks of 1 type as for 12 blocks of 4 types', 
 
         return $queries;
     };
-
-    // not a super admin, so every permission check runs
-    $abilities = ['view', 'create', 'edit', 'delete'];
-    $this->actingAs(User::factory()->withPermissions(['admin.access', ...collect(['text', 'contacts', 'slider', 'menu'])->crossJoin($abilities)->map(fn (array $pair) => implode('.', $pair))->all()])->create());
 
     $few = $count(['text'], 2);
 
