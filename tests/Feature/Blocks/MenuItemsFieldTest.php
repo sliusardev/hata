@@ -66,21 +66,6 @@ function menuErrors(User $actor, array $items): array
 }
 
 /**
- * The array with the keys of every map in it sorted, since MySQL's JSON column keeps its own key order.
- *
- * @param  array<array-key, mixed>  $value
- * @return array<array-key, mixed>
- */
-function keysSorted(array $value): array
-{
-    if (! array_is_list($value)) {
-        ksort($value);
-    }
-
-    return array_map(fn (mixed $item): mixed => is_array($item) ? keysSorted($item) : $item, $value);
-}
-
-/**
  * A menu item as the form sends it.
  *
  * @param  array<string, mixed>  $link

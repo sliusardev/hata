@@ -223,3 +223,19 @@ function useThemesFolder(array $manifests): void
     config(['hata.themes.path' => $path]);
     test()->beforeApplicationDestroyed(fn () => File::deleteDirectory($path));
 }
+
+/**
+ * The array with the keys of every map in it sorted, for comparing stored JSON: MySQL's JSON column keeps
+ * its own key order. Lists keep their order, so a comparison stays strict on the order of rows and items.
+ *
+ * @param  array<array-key, mixed>  $value
+ * @return array<array-key, mixed>
+ */
+function keysSorted(array $value): array
+{
+    if (! array_is_list($value)) {
+        ksort($value);
+    }
+
+    return array_map(fn (mixed $item): mixed => is_array($item) ? keysSorted($item) : $item, $value);
+}

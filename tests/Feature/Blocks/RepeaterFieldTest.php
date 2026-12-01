@@ -69,10 +69,10 @@ it('stores the rows as a list of each sub-field\'s stored value, without the for
         ['_key' => 'c3', 'image' => null, 'title' => 'Windows', 'text' => 'Wooden ones'],
     ]);
 
-    expect($entry->fresh()->fields['slides'])->toBe([
+    expect(keysSorted($entry->fresh()->fields['slides']))->toBe(keysSorted([
         ['image' => $image->id, 'title' => 'Roofs', 'text' => null],
         ['image' => null, 'title' => 'Windows', 'text' => 'Wooden ones'],
-    ]);
+    ]));
 
     $form = app(ContentTypes::class)->get('carousels')->field('slides')->toForm($entry->fresh()->fields['slides']);
 
@@ -112,11 +112,11 @@ it('records the images of the rows as usages, and a deleted file is emptied in e
 
     MediaUsage::forgetAll([$a]);
 
-    expect($entry->fresh()->fields['slides'])->toBe([
+    expect(keysSorted($entry->fresh()->fields['slides']))->toBe(keysSorted([
         ['image' => null, 'title' => 'One', 'text' => null],
         ['image' => $b->id, 'title' => 'Two', 'text' => null],
         ['image' => null, 'title' => 'Three', 'text' => null],
-    ]);
+    ]));
 });
 
 it('copies the rows into a new translation as its own data', function () {
@@ -214,10 +214,10 @@ it('adds, moves and removes rows in the form, and saves them in their order', fu
         ->call('save')
         ->assertHasNoErrors();
 
-    expect(Entry::query()->where('type', 'carousels')->firstOrFail()->fields['slides'])->toBe([
+    expect(keysSorted(Entry::query()->where('type', 'carousels')->firstOrFail()->fields['slides']))->toBe(keysSorted([
         ['image' => $image->id, 'title' => 'Second', 'text' => null],
         ['image' => null, 'title' => 'First', 'text' => null],
-    ]);
+    ]));
 });
 
 it('shows a row\'s errors under its sub-fields and leaves the rows alone in a read-only form', function () {
