@@ -31,6 +31,11 @@ type shares the content-type registry and everything built on it:
 - **The same fields**, plus the list field for blocks made of repeated parts: a `Repeater`
   ([content](content.md), "Fields") holds rows of sub-fields (the slider's slides: an image, a title, a text, a link).
   Its rows belong to each translation, never shared; a new translation starts from a copy of them.
+  A `MenuItems` field holds a menu's tree (up to three levels, 200 items by default), each item an optional label and a
+  link; a `Link` field holds one link (a slide's). A link (`Hata\Blocks\MenuLink`) leads to a record by its group of
+  translations, the home page, a type's list or an allowed URL (`http(s)://`, `mailto:`, `tel:`, a site path; never
+  `javascript:`). Both are described in [content](content.md), "Fields"; the menu items, like a repeater's rows, belong
+  to each translation.
 
 `ContentTypes::blocks()` returns the active block types and `ContentTypes::routable()` the active types with public
 addresses, each a list in registration order.
@@ -115,3 +120,4 @@ refused, invalid positions, visibilities, orders and targets rejected, targets l
 their groups, the placement removed when the block is deleted for good, and kept with the original group when a
 translation is unlinked.
 `tests/Feature/Blocks/RepeaterFieldTest.php`: the repeater field (see [content](content.md), "Tests").
+`tests/Feature/Blocks/MenuItemsFieldTest.php`: the menu items and link fields (see [content](content.md), "Tests").

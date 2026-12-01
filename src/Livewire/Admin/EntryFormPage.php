@@ -4,6 +4,7 @@ namespace Hata\Livewire\Admin;
 
 use Hata\Exceptions\FormCardFailed;
 use Hata\Livewire\Admin\Concerns\HasFormExtensions;
+use Hata\Livewire\Admin\Concerns\HasMenuItemsTree;
 use Hata\Livewire\Admin\Concerns\HasRepeaterRows;
 use Hata\Livewire\Forms\EntryForm;
 use Hata\Models\Entry;
@@ -15,6 +16,7 @@ use Hata\Support\Content\ContentTypes;
 use Hata\Support\Content\EntryAuthors;
 use Hata\Support\Content\EntryInput;
 use Hata\Support\Content\EntryPaths;
+use Hata\Support\Content\Fields\MenuItems;
 use Hata\Support\Content\Fields\Repeater;
 use Hata\Support\Content\Fields\RichText;
 use Hata\Support\Content\HomePage;
@@ -45,6 +47,8 @@ use Livewire\Component;
  * @property-read string|null $authorName
  * @property-read array<int, string> $editorImages
  * @property-read array<int, Media> $readOnlyMedia
+ * @property-read array<int, array{title: string, locale: string, type: string}> $linkTitles
+ * @property-read bool $holdsLinks
  * @property-read string $addressPrefix
  * @property-read list<Language> $localeChoices
  * @property-read array<array-key, string> $templateOptions
@@ -54,6 +58,7 @@ abstract class EntryFormPage extends Component
     use HasFormExtensions {
         showCardFailure as protected traitShowCardFailure;
     }
+    use HasMenuItemsTree;
     use HasRepeaterRows;
 
     #[Locked]
@@ -477,6 +482,79 @@ abstract class EntryFormPage extends Component
     protected function repeaterModel(string $name): string
     {
         return "form.fields.{$name}";
+    }
+
+    /**
+     * A menu items field of the type, while the form may be changed.
+     */
+    protected function editableMenuItems(string $name): ?MenuItems
+    {
+        $field = $this->contentType->field($name);
+
+        return $field instanceof MenuItems && ! $this->readOnly() ? $field : null;
+    }
+
+    protected function menuItemsModel(string $name): string
+    {
+        return "form.fields.{$name}";
+    }
+
+    /**
+     * Whether a field of the type holds links, so the page mounts the record picker.
+     */
+    #[Computed]
+    public function holdsLinks(): bool
+    {
+        return array_any($this->contentType->fields(), fn ($field): bool => $field->holdsLinks());
+    }
+
+    /**
+     * The records the form's links lead to, by group: the translation in the form's language, else another one (its
+     * language shown), with its type's label. One query for every link of the form, none without any; a group whose
+     * records are all gone or in the trash is missing, and the link editor says so.
+     *
+     * @return array<int, array{title: string, locale: string, type: string}>
+     */
+    #[Computed]
+    public function linkTitles(): array
+    {
+        $ids = [];
+
+        foreach ($this->contentType->fields() as $field) {
+            if ($field->holdsLinks()) {
+                $ids = [...$ids, ...$field->linkGroups($this->form->fields[$field->name] ?? null)];
+            }
+        }
+
+        $types = app(ContentTypes::class)->routable();
+
+        if ($ids === [] || $types === []) {
+            return [];
+        }
+
+        $labels = [];
+
+        foreach ($types as $type) {
+            $labels[$type->key()] = $type->label();
+        }
+
+        $titles = [];
+
+        $records = Entry::query()
+            ->whereIn('entry_group_id', array_values(array_unique($ids)))
+            ->whereIn('type', array_keys($labels))
+            ->orderBy('id')
+            ->get(['id', 'entry_group_id', 'type', 'locale', 'title']);
+
+        foreach ($records as $record) {
+            $known = $titles[$record->entry_group_id] ?? null;
+
+            if ($known === null || ($known['locale'] !== $this->locale && $record->locale === $this->locale)) {
+                $titles[$record->entry_group_id] = ['title' => $record->title, 'locale' => $record->locale, 'type' => $labels[$record->type]];
+            }
+        }
+
+        return $titles;
     }
 
     /**

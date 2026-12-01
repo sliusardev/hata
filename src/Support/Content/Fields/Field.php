@@ -136,6 +136,35 @@ abstract class Field
     }
 
     /**
+     * Whether a theme may declare the field among its settings. The theme settings page validates a field with
+     * `rules()` and has no row actions or record picker, so a field holding rows or links may not be one;
+     * `ThemeRepository` marks a manifest declaring it broken.
+     */
+    public function usableInThemeSettings(): bool
+    {
+        return true;
+    }
+
+    /**
+     * Whether the field holds links (`Link`, `MenuItems`, or a repeater with a link in its rows), so the form mounts
+     * the record picker and loads the linked records' titles.
+     */
+    public function holdsLinks(): bool
+    {
+        return false;
+    }
+
+    /**
+     * The groups of the records a value (stored or form) links to, so the form loads their titles in one query.
+     *
+     * @return list<int>
+     */
+    public function linkGroups(mixed $value): array
+    {
+        return [];
+    }
+
+    /**
      * @return list<mixed>
      */
     protected function typeRules(): array

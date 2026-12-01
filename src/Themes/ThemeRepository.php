@@ -262,6 +262,10 @@ final class ThemeRepository
                 throw new InvalidArgumentException("{$where}: entry {$index} is not a field (".Field::class.').');
             }
 
+            if (! $field->usableInThemeSettings()) {
+                throw new InvalidArgumentException("{$where}: the field \"{$field->name}\" cannot be a theme setting (".class_basename($field).' holds rows or links the settings page cannot edit).');
+            }
+
             if (isset($names[$field->name])) {
                 throw new InvalidArgumentException("settings: the name \"{$field->name}\" is used twice.");
             }

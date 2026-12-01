@@ -478,6 +478,10 @@
     @unless ($readOnly)
         <livewire:hata::media-picker detached accept="image" key="entry-detached-picker" />
 
+        @if ($this->holdsLinks)
+            <livewire:hata::entry-link-picker key="entry-link-picker" />
+        @endif
+
         <flux:modal name="leave-entry-form" class="max-w-md md:min-w-md">
             <div class="space-y-6">
                 <div class="space-y-2">

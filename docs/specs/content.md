@@ -159,7 +159,7 @@ cached. The command only writes files; it runs no migration and writes nothing t
 ## Fields
 
 `Hata\Support\Content\Fields\Field` (`Text`, `Textarea`, `RichText`, `Number`, `Date`, `Toggle`, `Select`,
-`MediaFile`, `Gallery`, `Color`, `Repeater`) is built with `Field::make($name)` and chained `label($key)`, `shared()` (the value is
+`MediaFile`, `Gallery`, `Color`, `Repeater`, `Link`, `MenuItems`) is built with `Field::make($name)` and chained `label($key)`, `shared()` (the value is
 the same in every language of a record group) and `required()`. `Select` adds `options()`. `Color` is a `#rrggbb`
 value (the browser's colour picker beside the hex text, both bound to the field; validated against
 `/^#[0-9a-fA-F]{6}$/` with the message `content.form.color_invalid`; stored lowercase). `translatable()` (a value per
@@ -185,8 +185,10 @@ query (for a module's data in its own table). The maintenance page runs the rein
 |---|---|
 | `rules()` | validation rules for the value (`required` or `nullable`, then the kind's own) |
 | `rulesAt($attribute)` | the rules keyed by attribute, as `EntryInput` adds them: `[$attribute => rules()]`, plus the rows' rules for a repeater |
-| `canBeShared()` | false for a field whose value belongs to each translation (`Repeater`): `ContentTypes::register()` refuses it `shared()` |
-| `canBeNested()` | false for a field that may not be a repeater's sub-field (`Repeater`, `RichText`) |
+| `canBeShared()` | false for a field whose value belongs to each translation (`Repeater`, `MenuItems`): `ContentTypes::register()` refuses it `shared()` |
+| `canBeNested()` | false for a field that may not be a repeater's sub-field (`Repeater`, `MenuItems`, `RichText`) |
+| `usableInThemeSettings()` | false for a field the theme settings page cannot edit (`Repeater`, `MenuItems`, `Link`): `ThemeRepository` marks a manifest declaring one broken |
+| `holdsLinks()` / `linkGroups($value)` | true for `Link`, `MenuItems` and a repeater with a link sub-field; the groups of the records a value links to, so the form loads their titles in one query |
 | `toStorage($formValue)` | text trimmed, empty becomes null; number numeric; date `Y-m-d`; toggle bool; media id int; gallery list of ints; rich text cleaned by `BodySanitizer::clean()` (null for an empty document) |
 | `toForm($stored)` | the value as the form binds it (null becomes `''` for text, number, date and select) |
 | `view()` | Blade partial name under `partials.admin.content.fields`; the partials come with the editor |
@@ -214,7 +216,8 @@ of them that it then edits on its own; `ContentTypes::register()` throws for a s
 whose `canBeShared()` is false). `fields()` throws for a sub-field that is shared, translatable, named `_key`, declared
 twice or not nestable (`canBeNested()`: another repeater, one level only; rich text, whose editor reads its property once
 inside `wire:ignore` and would keep writing to a row's old place after a move). `searchable()` adds nothing to the
-index (a list has no search text). Theme settings do not support a repeater (their page has no row actions).
+index (a list has no search text). A repeater is not a theme setting (`usableInThemeSettings()`: their page has no row
+actions).
 
 In the form each row carries `_key` (`Repeater::ROW_KEY`, a random key given by `toForm()` and `emptyRow()`, never
 stored: the validated data holds only the sub-fields' keys and `toStorage()` builds rows from the sub-fields), so a
@@ -228,6 +231,62 @@ actions are `addRepeaterRow($name)`, `moveRepeaterRow($name, $index, -1|1)` and 
 repeater of that name, null in a read-only form, and `repeaterModel()`: `form.fields.<name>`). The browser sends a
 field name and an index, never a path; another name, an index outside the rows, a full list or a read-only form
 changes nothing. Nothing is stored before Save.
+
+**Link.** `Link::make('link')` holds one link, `Hata\Blocks\MenuLink`: a record, the home page, a type's list or a
+URL. Stored as `array{kind: 'entry'|'home'|'list'|'url', group?: int, type?: string, url?: string}` holding only the
+key its kind needs (`MenuLink::toArray()`), or null when none is chosen (an optional link with no kind); the form binds
+every key (`MenuLink::formValue()`: `kind`, `group`, `type`, `url`). An `entry` link stores the record's **group**, so
+the public side can follow the visitor's language to the translation (resolving links to addresses is the public
+side's, not the field's). Rules (`Link::linkRules()`, shared with the menu items): `kind` one of the four (`required()`
+asks for one); `group` (only for `entry`, `exclude_unless`) a group holding a record of an active routable type, live
+or in the trash, never a block (`Hata\Rules\LinkedEntryGroup`: one instance per validation loads every linked group of
+the data in **one query**, so a menu of many items costs one query; a trashed target keeps the menu savable and is left
+out on the public side); `type` (only for `list`) a type with a list (`Link::listTypes()`: active, routable, not a
+taxonomy, with a base in a language of the site, `ContentType::hasList($locale)`; pages, at the root, have none);
+`url` (only for `url`) at most 2048 characters and **`MenuLink::isAllowedUrl()`**, the security boundary: `http://` or
+`https://` with a host, `mailto:`, `tel:`, or a site path starting with a single `/`; anything else is refused
+(`javascript:`, `data:`, `//host`, `/\host`, a bare word), whatever its case and the white space or control characters
+in front of it, and a URL with a control character anywhere. Stored trimmed. A link may be a repeater's sub-field (a
+slide's link) and may be shared; it is not a theme setting.
+
+**Menu items.** `MenuItems::make('items')->max(200)` holds a tree of at most three levels (`MenuItems::MAX_DEPTH`) and
+at most `max` items on all levels together (200 by default; `MenuItems::countItems()`), stored as
+`list<array{id: string, label: ?string, link: array{kind, group?, type?, url?}, children: list<…>}>`. `id` is a short
+random string made on the server when an item is added (`MenuItems::newId()`, 8 lowercase letters and digits), kept on
+save; a missing, malformed or repeated id gets a new one. `label` is optional (trimmed, empty is null: the public side
+shows the target's title). Rules (`rulesAt()`): the tree is an `array`/`list` within the maximum
+(`content.form.menu.too_many`); on each level an item is an array, its `id` at most 32 characters, its `label` at most
+255, its `link` required with the link rules above, its `children` a list; a third-level item with children is refused
+(`content.form.menu.too_deep`, keyed `….children` of that item). The items belong to each translation: the field is
+never shared (`ContentTypes::register()` throws), never a repeater's sub-field and never a theme setting, and
+`copyFor()` gives a new translation a copy of the tree (labels, links, ids) that it then edits on its own. Nothing is
+searchable; the JSON is never queried.
+
+In the form the partial `fields/menu-items.blade.php` draws the tree: the count against the maximum, an empty state,
+"Add an item", and per item (`fields/menu-item.blade.php`, recursive, keyed by the item's id) a card with the label
+(placeholder "The linked title") and the link editor, move up and down, and a "⋮" menu with "Add a sub-item" (not on
+the third level, nor when the tree is full), "Move under the item above" (when the item with its children still fits
+in three levels), "Move out of its parent" (from the second level) and remove (with its sub-items). Children sit
+indented inside their parent's card, levels alternating their background. The actions are `addMenuItem($name,
+$parent = '')`, `moveMenuItem($name, $item, -1|1)`, `indentMenuItem($name, $item)`, `outdentMenuItem($name, $item)`
+and `removeMenuItem($name, $item)` of `Hata\Livewire\Admin\Concerns\HasMenuItemsTree` (`EntryFormPage` answers
+`editableMenuItems()` and `menuItemsModel()`); the browser sends the field name and the item's indexes (`0.2.1`, at
+most three), never a property path, and a wrong name, a missing item, a read-only form, a fourth level or a full tree
+changes nothing.
+
+**The link editor** (`fields/link-editor.blade.php`) draws one link for both fields (`fields/link.blade.php` wraps it
+with the field's label, also at a repeater row's path such as `form.fields.slides.2.link`): a kind select ("No link"
+for an optional `Link`; "A list of records" only when a type has a list), then the target: for `entry` the chosen
+record's title with its type and, when it has no translation in the form's language, another translation's title
+marked with that language; "The linked record is gone or in the trash" when its group has no live record; and
+"Choose"/"Change"; for `list` a select of `Link::listTypes($locale)`; for `url` an input; for `home` a note. The record
+is chosen in the form's one `<livewire:hata::entry-link-picker>` (mounted when a field `holdsLinks()`): "Choose" sends
+`choose-link-entry` (`target`: the link's form path, `locale`: the form's language); the dialog lists live records of
+the active routable types the user may list (`viewAny`), in that language, searched by title (`search_index`), 20 at
+most (one query while open), and answers with the browser event `link-entry-chosen` (`target`, `group`), which the
+editor of that target applies with `$wire.set(<target>.group, …)`; the group is validated again on save. The titles of
+every linked record of the form come from `EntryFormPage::linkTitles()`: **one query** for all links, none without any.
+Everything is printed escaped.
 
 ## Records
 
@@ -1086,6 +1145,15 @@ rows stored and read back without the row keys, validation per row and of the ro
 usages and a deleted file emptied in every row, the rows copied into a translation, the registration mistakes (shared,
 and the refused sub-fields), and the form's add, move and remove actions saved in their order, a row's error, and a
 read-only form left alone.
+`tests/Feature/Blocks/MenuItemsFieldTest.php` (fixtures `NavigationsBlockType`, a menu of at most eight items, and
+`TeasersBlockType`, a repeater of cards with a required `Link` and an optional `Link`): a three-level tree stored with
+each link holding only its target, a fourth level and too many items refused, refused and accepted URLs, only groups of
+routable types (a trashed target accepted) and only types with a list, every linked group checked in one query, the tree
+copied into a translation with labels kept per translation, a shared menu and a menu in a repeater refused, the tree
+actions through the real form (add, nest, move, indent, outdent, remove, then save), no fourth level offered, the
+titles of the linked records loaded in one query, the record picker (language, routable types, the chosen group
+handed back), a link in a repeater's row at its nested path, an empty optional link stored as null, a read-only form
+left alone, and the ids kept on update.
 `tests/Feature/Content/GalleryFieldTest.php`: a gallery field on the public page (the picked order, images only) and no
 media query for an empty one, with the fixture type. The site's own types need no tests: `Tests\TestCase` runs every
 test with the pages type alone, whatever `config/hata.php` lists (and drops those types' permissions from the role

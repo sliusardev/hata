@@ -135,6 +135,24 @@ class Repeater extends Field
         return array_any($this->subFields, fn (Field $field): bool => $field->holdsMedia());
     }
 
+    public function holdsLinks(): bool
+    {
+        return array_any($this->subFields, fn (Field $field): bool => $field->holdsLinks());
+    }
+
+    public function linkGroups(mixed $value): array
+    {
+        $ids = [];
+
+        foreach ($this->rows($value) as $row) {
+            foreach ($this->subFields as $field) {
+                $ids = [...$ids, ...$field->linkGroups($row[$field->name] ?? null)];
+            }
+        }
+
+        return array_values(array_unique($ids));
+    }
+
     public function mediaIds(mixed $stored): array
     {
         $ids = [];
@@ -207,6 +225,14 @@ class Repeater extends Field
      * One level of rows.
      */
     public function canBeNested(): bool
+    {
+        return false;
+    }
+
+    /**
+     * The theme settings page has no row actions.
+     */
+    public function usableInThemeSettings(): bool
     {
         return false;
     }

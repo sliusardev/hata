@@ -98,6 +98,15 @@ abstract class ContentType
     }
 
     /**
+     * Whether the type has a public list of its records at its base in a language: a routable type with a base,
+     * never a taxonomy (its terms are the lists) and never one at the root (pages).
+     */
+    public function hasList(string $locale): bool
+    {
+        return $this->routable() && ! $this->isTaxonomy() && trim((string) $this->base($locale), '/') !== '';
+    }
+
+    /**
      * The parts of the common form this type does not use: `body`, `image`, `publication` (status and date),
      * `author`, `excerpt` and `seo`. A part that is off leaves the form, and a save never writes it, so a stored
      * value stays as it is. A site's type returns the ones it wants gone (`['author', 'excerpt']`).

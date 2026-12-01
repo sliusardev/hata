@@ -196,6 +196,10 @@ the browser's colour picker beside the hex value, both bound to the same propert
 `translatable()` keeps a field's value per content language; it is for theme settings only, and a content type with
 such a field is refused on registration (`ContentTypes::register()` throws `InvalidArgumentException` naming the
 field and the type), since a record is already one per language.
+A field the settings page cannot edit (`Field::usableInThemeSettings()` false: `Repeater`, `MenuItems` and `Link`, which
+need row or tree actions or a record picker) marks the manifest broken, naming it (`settings: the field "slides" cannot
+be a theme setting (Repeater holds rows or links the settings page cannot edit).`); a theme puts such content in a
+block instead.
 
 `Hata\Themes\ThemeSettings` stores them:
 
