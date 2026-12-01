@@ -13,4 +13,14 @@ class Theme extends BaseTheme
     {
         app()->instance('themes.with-code.boots', (app()->bound('themes.with-code.boots') ? app('themes.with-code.boots') : 0) + 1);
     }
+
+    public function greeting(string $name): string
+    {
+        return "Hello, {$name}, from {$this->manifest->key}";
+    }
+
+    protected function secret(): string
+    {
+        return 'not for views';
+    }
 }

@@ -3,9 +3,10 @@
 namespace Hata\Themes;
 
 /**
- * The class a theme's manifest may name in `class`: built with the theme's manifest and booted once per request
- * when the theme is put in use. A theme registers its view composers in boot(), so its data is read only when the
- * template that needs it is drawn.
+ * The class a theme's manifest may name in `class`: built with the theme's manifest once per request, when the theme
+ * is put in use. Its public methods are the theme's own data for its views, called as `$theme->method()` (see
+ * `ActiveTheme`), so a query runs only when a view that prints its result is drawn. boot() is for the rare theme
+ * that must register something with the framework.
  */
 abstract class Theme
 {

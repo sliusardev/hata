@@ -2,12 +2,30 @@
 
 namespace Hata\Themes;
 
+use BadMethodCallException;
+
 /**
  * The theme put in use for this request, as its templates see it (`$theme`) and the `theme()` helper returns it.
+ * The public methods of the theme's own class (the manifest's `class`) are called through it, so a view asks the
+ * theme for its data with `$theme->latestPosts()` and the theme registers nothing.
  */
 final readonly class ActiveTheme
 {
-    public function __construct(private ThemeManifest $manifest) {}
+    public function __construct(private ThemeManifest $manifest, private ?Theme $code = null) {}
+
+    /**
+     * A method of the theme's own class.
+     *
+     * @param  array<array-key, mixed>  $arguments
+     */
+    public function __call(string $method, array $arguments): mixed
+    {
+        if ($this->code === null || ! is_callable([$this->code, $method])) {
+            throw new BadMethodCallException("The theme \"{$this->manifest->key}\" has no method {$method}().");
+        }
+
+        return $this->code->{$method}(...$arguments);
+    }
 
     public function key(): string
     {

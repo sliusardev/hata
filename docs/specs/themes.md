@@ -161,7 +161,10 @@ The theme's translations follow Laravel's namespaced layout: `__('theme::words.h
 `<theme>/lang/<locale>/words.php`.
 
 `Hata\Themes\Theme` is the base of a theme's `class`: built with the manifest, one hook `boot(): void`, called once
-per request when the theme is put in use; a theme registers its view composers there.
+per request when the theme is put in use. Its public methods are the theme's own data for its views, called as
+`$theme->method()` through the `ActiveTheme` (`__call`; a method the class does not have, or one that is not public,
+throws `BadMethodCallException`), so most themes leave `boot()` alone; it is for a theme that must register something
+with the framework.
 
 ### The guard
 
@@ -187,6 +190,9 @@ function declared twice, a compile-time fatal) is outside the guard too: keep a 
 (`namespace Themes\Nyam;` in `functions.php`).
 
 ### In templates and code
+
+A theme's anonymous Blade components live in its `components/` and are `<x-theme::name>` (Laravel finds
+`theme::components.name` through the `theme` view namespace; nothing is registered for it).
 
 Every `theme::` view receives `$theme`, the `ActiveTheme` of the theme in use (a `View::composer('theme::*', …)`
 registered once per view factory when a theme is first put in use):
@@ -702,7 +708,7 @@ into `config('hata.themes.path')/<key>` from `stubs/theme/**` (each stub's name 
 - **Writes** the manifest (`name` from `--name`, else the key in title case, written with `var_export`; `class`
   `Themes\<StudlyKey>\Theme`; the template `wide` for every type; the positions `header` and `footer`; the settings
   below), `src/Theme.php` (namespace
-  `Themes\<StudlyKey>`, an empty `boot()` with a commented composer example), `layouts/main`, `home`, `entry`,
+  `Themes\<StudlyKey>`, an empty class with a commented example of a method for its views), `layouts/main`, `home`, `entry`,
   `list`, `term`, `errors/404`, `templates/wide`, `partials/{header,footer,article,fields,record-card,pagination}`,
   `assets/css/theme.css`, and `lang/<code>/theme.php` (English) for every content language of the site plus
   `app.fallback_locale`, the folder named exactly by the code (`pt-br`), which is the locale the translator is given
@@ -745,7 +751,7 @@ The starter (plain Blade and CSS, no build step, no Livewire, Flux or admin Java
 ## Writing a theme
 
 A theme is views and CSS. It carries almost no PHP, because Hata hands every view what it prints, ready. The demo's
-`waiz` theme is the worked example: about a hundred lines of PHP, all of them the catalog it builds from pages.
+`waiz` theme is the worked example: one class of about eighty lines, all of it the catalog it builds from pages.
 
 **Views hold markup only.** A Blade view prints variables, loops and branches on them, includes partials and prints
 positions (`@hataBlocks('key')`). It does not validate, parse, query or build arrays:
@@ -768,7 +774,8 @@ positions (`@hataBlocks('key')`). It does not validate, parse, query or build ar
 | the page's language for `<html>` | `content_language()->hreflang()` and `->direction()` |
 | a block's values | `$fields` in its view: contacts checked, slides without empty ones, menu items with `current` and `active` ([blocks](blocks.md), "The variables contract") |
 | one block's values in several places | `block_fields('position')` |
-| a theme setting | `theme('name')` |
+| a theme setting | `theme('name')` or `$theme->setting('name')` |
+| data only this theme has | `$theme->method()`, a public method of its `src/Theme.php` |
 | the CSS and JS built by Vite | `theme_vite('resources/css/theme.css', 'resources/js/theme.js')` |
 
 When a view needs something every theme would need and it is not in this table, it is added to Hata, not written into
@@ -782,10 +789,16 @@ fills in; theme settings hold only what is about the look (a colour, a footer li
 - The position decides a block's look, and the file name says which: `blocks/menu/menu.blade.php` draws the menus
   placed in the position `menu`, `blocks/menu.blade.php` a menu anywhere else. No view chooses between looks.
 
-**PHP in `src/` is only what is the theme's own.** A theme that shows more than Hata's page variables (the latest
-records of a template on the home page, a category's children) reads them in one small class, shared with every view
-in `Theme::boot()` (`View::share('site', app(Site::class))`, bound `scoped`) and asked only by the views that print
-it. Share and register composers last in `boot()`, after anything that may throw: the guard cannot take them back.
+**PHP is only what is the theme's own, in one class.** A theme that shows more than Hata's page variables (the latest
+records of a template on the home page, a category's children) writes a public method for it in its `src/Theme.php`,
+and any of its views calls it as `$theme->latestItems()`. Nothing is registered: no `boot()`, no view composers, no
+shared variables. A query runs only when a view that prints its result is drawn; a method a view calls more than once
+keeps its answer in a property. Most themes have no methods at all.
+
+**Repeated markup is a Blade component.** A file in the theme's `components/` is an anonymous component under the
+`theme` name: `components/icon.blade.php` is `<x-theme::icon name="phone" />`, with `@props` and `$attributes` as in
+any Laravel app. Use one for a small piece printed in many places with different values; a larger part of a page
+stays a partial (`@include('theme::partials.footer')`).
 
 **CSS is named components.** With Tailwind, utilities are composed in the stylesheet (`@apply`), one file per area
 (`components/header.css`, `components/cards.css`), under names of the form `block__part--variant`; a view's `class`
@@ -793,7 +806,7 @@ attribute holds one to three such names. Shared pieces applied by other componen
 colour that follows a setting is one CSS variable printed by the layout; its shades are worked out in CSS
 (`color-mix()`, relative colours), not in PHP.
 
-**Icons are one SVG sprite** in `assets/` (`<use href="{{ theme_asset('icons.svg') }}#phone"/>`), not paths in PHP.
+**Icons are one SVG sprite** in `assets/`, printed by one component (`<use href="{{ theme_asset('icons.svg') }}#{{ $name }}"/>`), not paths in PHP.
 
 **JavaScript is small ES modules**, one per behaviour (`menu.js`, `hero-slider.js`), each exporting one function the
 entry file calls; every feature works without them.

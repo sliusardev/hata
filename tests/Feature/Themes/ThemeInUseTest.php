@@ -6,6 +6,7 @@ use Hata\Themes\ThemeRepository;
 use Hata\Themes\Themes;
 use Illuminate\Cache\Events\KeyWritten;
 use Illuminate\Cache\Events\RetrievingKey;
+use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Lang;
@@ -238,4 +239,30 @@ it('uses a theme of templates only whose key starts with a digit', function () {
     chooseTheme('2024');
 
     expect(app(Themes::class)->inUse()?->key())->toBe('2024');
+});
+
+it('lets a view call the public methods of the theme\'s own class through $theme', function () {
+    chooseTheme('with-code');
+
+    $theme = app(Themes::class)->inUse();
+
+    expect($theme->greeting('Olena'))->toBe('Hello, Olena, from with-code')
+        ->and(Blade::render("{{ theme()->greeting('Ira') }}"))->toBe('Hello, Ira, from with-code')
+        ->and(fn () => $theme->secret())->toThrow(BadMethodCallException::class, 'The theme "with-code" has no method secret().')
+        ->and(fn () => $theme->missing())->toThrow(BadMethodCallException::class);
+});
+
+it('refuses a method call on a theme without a class of its own', function () {
+    chooseTheme('partial');
+
+    expect(fn () => app(Themes::class)->inUse()->greeting('Olena'))
+        ->toThrow(BadMethodCallException::class, 'The theme "partial" has no method greeting().');
+});
+
+it('draws a theme\'s anonymous Blade components as <x-theme::name>', function () {
+    chooseTheme('with-code');
+    app(Themes::class)->inUse();
+
+    expect(trim(Blade::render('<x-theme::badge tone="new" class="wide">Fresh</x-theme::badge>')))
+        ->toBe('<span class="badge badge--new wide">Fresh</span>');
 });

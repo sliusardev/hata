@@ -326,8 +326,7 @@ final class Themes
             if (! isset($this->booted[$theme->key])) {
                 $this->registerAutoloader($theme);
                 $this->requireFunctions($theme);
-                $this->bootClass($theme);
-                $this->booted[$theme->key] = new ActiveTheme($theme);
+                $this->booted[$theme->key] = new ActiveTheme($theme, $this->bootClass($theme));
             }
 
             $this->using = $this->booted[$theme->key];
@@ -422,19 +421,22 @@ final class Themes
         }
     }
 
-    private function bootClass(ThemeManifest $theme): void
+    private function bootClass(ThemeManifest $theme): ?Theme
     {
         $class = $theme->class;
 
         if ($class === null) {
-            return;
+            return null;
         }
 
         if (! is_subclass_of($class, Theme::class)) {
             throw new UnexpectedValueException("The theme class \"{$class}\" does not exist or does not extend ".Theme::class.'.');
         }
 
-        (new $class($theme))->boot();
+        $instance = new $class($theme);
+        $instance->boot();
+
+        return $instance;
     }
 
     /**
