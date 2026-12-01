@@ -114,6 +114,26 @@ class ContentTypes
     }
 
     /**
+     * The active types with public addresses (every type but the block types), in registration order.
+     *
+     * @return list<ContentType>
+     */
+    public function routable(): array
+    {
+        return array_values(array_filter($this->active(), fn (ContentType $type): bool => $type->routable()));
+    }
+
+    /**
+     * The active block types, in registration order.
+     *
+     * @return list<BlockType>
+     */
+    public function blocks(): array
+    {
+        return array_values(array_filter($this->active(), fn (ContentType $type): bool => $type instanceof BlockType));
+    }
+
+    /**
      * Checks that every registered type's base is one slug in every language of the catalogue. Not part of
      * `register()`: it is about 130 calls per type, and the registry is built on every request, while a wrong base is
      * a developer's mistake that `make:content-type`, `content:check` and the test suite catch.

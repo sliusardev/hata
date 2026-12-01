@@ -128,7 +128,7 @@ class EntryPage
      */
     private function filedUnder(Entry $term): Paginator
     {
-        $types = array_values(array_filter($term->type()->taxonomyOf(), fn (string $key): bool => $this->types->isActive($key)));
+        $types = array_values(array_filter($term->type()->taxonomyOf(), fn (string $key): bool => $this->types->isActive($key) && $this->types->get($key)->routable()));
 
         // No select here: page() names the columns a card needs (a select would bring the bodies along).
         return $this->page($term->termRecords()->getQuery()->whereIn('entries.type', $types));

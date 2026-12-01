@@ -1,12 +1,14 @@
 <?php
 
 use App\ContentTypes\CaseStudiesType;
+use App\ContentTypes\NoticesType;
 use App\ContentTypes\RecipesType;
 use App\Models\User;
 use Hata\Hata;
 use Hata\Models\Entry;
 use Hata\Support\Admin\AdminMenu;
 use Hata\Support\Config\HataConfig;
+use Hata\Support\Content\BlockType;
 use Hata\Support\Content\ContentType;
 use Hata\Support\Content\ContentTypeGenerator;
 use Hata\Support\Content\ContentTypes;
@@ -19,6 +21,7 @@ use Hata\Support\Localization\ReservedSlugs;
 use Hata\Support\Permissions\PermissionRegistry;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
+use Tests\Fixtures\Content\BannersBlockType;
 use Tests\Fixtures\ProductsType;
 
 /**
@@ -136,6 +139,45 @@ test('it takes the key from a name of several words and applies the options', fu
         'create' => 'Create case study',
     ]);
 });
+
+test('it writes a block type with --block and registers it', function () {
+    $this->artisan('make:content-type', ['name' => 'Notices', '--block' => true, '--icon' => 'megaphone'])
+        ->expectsOutputToContain('Block type [notices] created.')
+        ->assertSuccessful();
+
+    loadGenerated($this->root, 'NoticesType');
+    $type = new NoticesType;
+
+    expect($type)->toBeInstanceOf(BlockType::class)
+        ->and($type->key())->toBe('notices')
+        ->and($type->icon())->toBe('megaphone')
+        ->and($type->routable())->toBeFalse()
+        ->and($type->base('en'))->toBeNull()
+        ->and((new ContentTypes)->register($type)->find('notices'))->toBe($type)
+        ->and((require $this->root.'/config/hata.php')['content']['types'])->toContain('App\ContentTypes\NoticesType')
+        ->and((require $this->root.'/lang/uk/content.php')['types']['notices']['plural'])->toBe('Notices')
+        ->and((require $this->root.'/lang/en/permissions.php')['items']['notices']['edit'])->toBe('Edit and publish notices');
+});
+
+test('a block record is no address a new base would hide', function () {
+    app(ContentTypes::class)->register(new BannersBlockType);
+    Entry::factory()->create(['type' => 'banners', 'slug' => 'reviews', 'path' => 'reviews']);
+
+    $this->artisan('make:content-type', ['name' => 'Reviews'])->assertSuccessful();
+});
+
+test('it refuses a block type with a base or a tree and changes nothing', function (array $options) {
+    $before = generatedFiles($this->root);
+
+    $this->artisan('make:content-type', ['name' => 'Notices', '--block' => true, ...$options])
+        ->expectsOutputToContain('A block type has no public address and no tree')
+        ->assertFailed();
+
+    expect(generatedFiles($this->root))->toBe($before);
+})->with([
+    'a base' => [['--base' => 'notices']],
+    'a tree' => [['--tree' => true]],
+]);
 
 test('it takes the key from the option', function () {
     $this->artisan('make:content-type', ['name' => 'News', '--key' => 'articles'])->assertSuccessful();

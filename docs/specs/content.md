@@ -19,6 +19,7 @@ type, fields, a taxonomy) is in the README, section "Content types". Design: `do
 | `icon()` | icon name for navigation |
 | `hierarchical()` | records form a tree with a parent and a path |
 | `base($locale)` | first address segment of the type in a language, or null for the root; must be one slug in the slug format (`assertValidBase()`) |
+| `routable()` | whether the type's records have public addresses: true by default, false (final) for a block type (`BlockType`, [blocks](blocks.md)), which the router, the sitemap, the public lists, the content dashboard widget and the Content group of the admin menu leave out |
 | `fields()` | the extra fields (none by default); `field($name)`, `sharedFields()`, `localFields()` |
 | `description()` | the line under the admin list's heading, from `<prefix>content.types.<key>.description` |
 | `createLabel()` | the list's "Create" button ("Create page"), from `<prefix>content.types.<key>.create` |
@@ -33,7 +34,8 @@ type, fields, a taxonomy) is in the README, section "Content types". Design: `do
 | `assertValidBase($locale)` | throws `InvalidArgumentException` when `base($locale)` is neither null nor one segment matching `EntrySlug::FORMAT` (`blog/news`, `/blog`, `Blog` and `''` are refused): `Entry::url()` would build an address the content route never matches |
 
 `Hata\Support\Content\ContentTypes` (singleton) holds the registered types: `register()`, `all()`, `find()`,
-`get()` (throws on an unknown key) and `pattern()`, an alternation of the keys for route constraints (it
+`get()` (throws on an unknown key), `active()`, `routable()` (the active types with public addresses, a list),
+`blocks()` (the active block types, a list) and `pattern()`, an alternation of the keys for route constraints (it
 matches nothing while no type is registered). Keys follow the permission segment format. `register()` refuses a key
 that is already registered (`InvalidArgumentException`). The bases are not checked there: `assertValidBases()` checks
 every registered type's base in every language of the catalogue (about 130 `base()` calls per type), which would be
@@ -105,7 +107,7 @@ A registered type can be switched off without removing it: Site settings → Con
 (`all()` still returns every registered type). A type whose `required()` returns true is always on (`PagesType`).
 
 While a type is off: the sidebar leaves it out (`active()`), its admin pages answer 404 (the list, the create and the
-edit page check `isActive()` in `mount()`), and `ContentRouter` looks only among the active types, so its public
+edit page check `isActive()` in `mount()`), and `ContentRouter` looks only among the active routable types (`routable()`), so its public
 addresses answer 404 like any miss. Everything else stays: the records, their translations, redirects and media
 usages, the permissions (the role matrix keeps the group), the trash prune, and the type's base, which stays
 reserved (`isReserved()` and `content:check` use `all()`), so no page can take its address meanwhile. The media
@@ -133,6 +135,7 @@ A field's label is `content.fields.<name>` in the site's translations when it ex
 | `--base=` | first segment of the public address in every language; the key by default |
 | `--tree` | hierarchical, like pages; flat by default |
 | `--icon=` | the menu icon, `document-text` by default |
+| `--block` | a block type (a class extending `BlockType`, with no `base()` or `hierarchical()`); refused with `--base` or `--tree` ([blocks](blocks.md)) |
 
 The key and the labels come from the words of the name, split where a capital follows a lowercase letter or a
 digit, so an acronym stays one word (`FAQs` → `faqs`); the default base is the key with hyphens for underscores.
@@ -141,7 +144,7 @@ It refuses, changing nothing: a cached config (the registered types may not be t
 name that is no class name, a key outside the key format, already registered or already a permission group (`users`
 would share the Users page's permissions), an existing class file, a base that is not one slug, is reserved
 (`ReservedSlugs`), is the base of a registered type in some language or is the address of an existing top-level
-record of a base-less type (trashed included; the router resolves a base first, so the record would stop opening),
+record of a routable base-less type (trashed included; the router resolves a base first, so the record would stop opening),
 and an icon the admin does not have (a Flux icon, its own or the project's in `resources/views/flux/icon`; the sidebar renders it on every admin page). The config
 and language files are edited as text by the shape Pint gives them (a top-level `'section' => [` closed by `],`,
 the `use` line placed in sorted order); a file of another shape, one whose imports already hold the class's short

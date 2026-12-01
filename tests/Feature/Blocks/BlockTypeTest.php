@@ -1,0 +1,98 @@
+<?php
+
+use App\Models\User;
+use Hata\Models\Entry;
+use Hata\Support\Admin\AdminMenu;
+use Hata\Support\Content\BlockType;
+use Hata\Support\Content\ContentTypes;
+use Hata\Support\Content\Types\PagesType;
+use Hata\Support\Permissions\PermissionRegistry;
+use Hata\Support\Settings\SiteSettings;
+use Livewire\Livewire;
+use Tests\Fixtures\Content\BannersBlockType;
+
+beforeEach(function () {
+    app(ContentTypes::class)->register(new BannersBlockType);
+    seedRolesAndPermissions();
+});
+
+it('registers a block type in the content registry, with the permissions of a content type', function () {
+    $types = app(ContentTypes::class);
+    $banners = $types->get('banners');
+
+    expect($banners)->toBeInstanceOf(BlockType::class)
+        ->and($banners->routable())->toBeFalse()
+        ->and($banners->hierarchical())->toBeFalse()
+        ->and($banners->base('en'))->toBeNull()
+        ->and($types->get('pages')->routable())->toBeTrue()
+        ->and(app(PermissionRegistry::class)->groups()['banners'])->toBe(['banners.view', 'banners.create', 'banners.edit', 'banners.delete']);
+});
+
+it('has no SEO or image part, and keeps the status and the body', function () {
+    $banners = app(ContentTypes::class)->get('banners');
+
+    expect($banners->supports('seo'))->toBeFalse()
+        ->and($banners->supports('image'))->toBeFalse()
+        ->and($banners->supports('publication'))->toBeTrue()
+        ->and($banners->supports('body'))->toBeTrue();
+});
+
+it('lets a block type opt in to the image, never to SEO', function () {
+    $type = new class extends BannersBlockType
+    {
+        protected function without(): array
+        {
+            return [];
+        }
+    };
+
+    expect($type->supports('image'))->toBeTrue()
+        ->and($type->supports('seo'))->toBeFalse();
+});
+
+it('lists the active block types apart from the routable ones', function () {
+    $types = app(ContentTypes::class);
+
+    expect(array_map(fn ($type) => $type->key(), $types->blocks()))->toBe(['banners'])
+        ->and(array_map(fn ($type) => $type->key(), $types->routable()))->toBe([PagesType::KEY]);
+
+    app(SiteSettings::class)->put(['content_disabled_types' => ['banners']]);
+
+    expect($types->blocks())->toBe([])
+        ->and($types->isActive('banners'))->toBeFalse();
+});
+
+it('never answers a public address with a block record', function () {
+    Entry::factory()->published()->create(['type' => 'banners', 'title' => 'Summer sale', 'slug' => 'summer', 'path' => 'summer']);
+
+    $this->get('/summer')->assertNotFound();
+    $this->actingAs(User::factory()->withRole('super-admin')->create())->get('/summer')->assertNotFound();
+});
+
+it('leaves block records out of the sitemap', function () {
+    Entry::factory()->published()->create(['type' => 'banners', 'title' => 'Summer sale', 'slug' => 'summer', 'path' => 'summer']);
+    Entry::factory()->published()->create(['type' => 'pages', 'title' => 'About', 'slug' => 'about', 'path' => 'about']);
+
+    $xml = $this->get('/sitemap.xml')->assertOk()->streamedContent();
+
+    expect($xml)->toContain('/about</loc>')
+        ->not->toContain('/summer</loc>');
+});
+
+it('leaves block types out of the content dashboard widget', function () {
+    Entry::factory()->published()->create(['type' => 'banners', 'title' => 'Summer sale', 'slug' => 'summer', 'path' => 'summer']);
+    $this->actingAs(User::factory()->withRole('super-admin')->create());
+
+    Livewire::test('hata::admin.widgets.content')
+        ->assertSee('Pages')
+        ->assertDontSee('Banners');
+});
+
+it('leaves block types out of the content group of the admin menu', function () {
+    $user = User::factory()->withRole('super-admin')->create();
+
+    $keys = collect(app(AdminMenu::class)->for($user)['content']['items'])->pluck('key')->all();
+
+    expect($keys)->toContain('content.pages')
+        ->not->toContain('content.banners');
+});

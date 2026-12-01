@@ -90,7 +90,7 @@ class SetContentLocale
             return false;
         }
 
-        foreach (app(ContentTypes::class)->active() as $type) {
+        foreach (app(ContentTypes::class)->routable() as $type) {
             if ($user->can($type->permission('edit'))) {
                 return true;
             }

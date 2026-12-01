@@ -82,7 +82,7 @@ class Sitemap
         yield '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">'."\n";
 
         $active = $this->locales->activeCodes();
-        $activeTypes = array_filter($this->types->active(), fn (ContentType $type): bool => ! $type->isTaxonomy());
+        $activeTypes = array_filter($this->types->active(), fn (ContentType $type): bool => $type->routable() && ! $type->isTaxonomy());
         $newest = $this->newestPerType($activeTypes, $active);
 
         yield from $this->homes($newest);
@@ -182,7 +182,7 @@ class Sitemap
      */
     private function terms(array $types, array $locales): Generator
     {
-        $taxonomies = array_keys(array_filter($this->types->active(), fn (ContentType $type): bool => $type->isTaxonomy()));
+        $taxonomies = array_keys(array_filter($this->types->active(), fn (ContentType $type): bool => $type->routable() && $type->isTaxonomy()));
 
         if ($taxonomies === []) {
             return;

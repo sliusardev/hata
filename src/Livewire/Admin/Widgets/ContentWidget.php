@@ -6,10 +6,11 @@ use Hata\Contracts\AdminUser;
 use Hata\Enums\EntryStatus;
 use Hata\Livewire\Admin\Widget;
 use Hata\Models\Entry;
+use Hata\Support\Content\ContentType;
 use Illuminate\Contracts\View\View;
 
 /**
- * Dashboard widget: how many records each visible content type holds. One grouped query on `entries`.
+ * Dashboard widget: how many records each visible routable content type holds. One grouped query on `entries`.
  */
 class ContentWidget extends Widget
 {
@@ -27,7 +28,8 @@ class ContentWidget extends Widget
 
     protected function body(): View
     {
-        $types = self::visibleTypesFor($this->user());
+        // Block types have records but no pages: their counts are not the site's content.
+        $types = array_filter(self::visibleTypesFor($this->user()), fn (ContentType $type): bool => $type->routable());
         $counts = $types === [] ? collect() : Entry::query()
             ->whereIn('type', array_keys($types))
             ->groupBy('type', 'status')

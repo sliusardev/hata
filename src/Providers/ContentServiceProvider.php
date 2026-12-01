@@ -47,7 +47,7 @@ class ContentServiceProvider extends ServiceProvider
     }
 
     /**
-     * The sidebar's content items: each active type, then the taxonomies that classify it (a taxonomy shows once,
+     * The sidebar's content items: each active routable type, then the taxonomies that classify it (a taxonomy shows once,
      * nested under its first type). Worked out per render, because the registry and the on/off switch can change
      * after boot; a type shows to those who may list it.
      *
@@ -59,7 +59,8 @@ class ContentServiceProvider extends ServiceProvider
         $placed = [];
 
         foreach ($registry->active() as $type) {
-            if ($type->isTaxonomy()) {
+            // A taxonomy shows under its type; a block type is never an item of the group.
+            if ($type->isTaxonomy() || ! $type->routable()) {
                 continue;
             }
 

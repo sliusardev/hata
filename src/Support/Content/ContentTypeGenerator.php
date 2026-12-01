@@ -53,12 +53,18 @@ class ContentTypeGenerator
     /**
      * @param  string  $name  The plural name of the type, such as `Posts` or `CaseStudies`.
      * @param  string|null  $key  The stored type, admin address segment and permission group; the name in kebab case by default.
-     * @param  string|null  $base  The first segment of the public address; the key by default.
+     * @param  string|null  $base  The first segment of the public address; the key by default. None for a block type.
+     * @param  bool  $block  Write a block type (`BlockType`): flat, with no public address.
      *
-     * @throws InvalidArgumentException when the name, key, base or icon is unusable or already taken
+     * @throws InvalidArgumentException when the name, key, base or icon is unusable or already taken, or a block
+     *                                  type is given a base or a tree
      */
-    public function generate(string $name, ?string $key = null, ?string $base = null, bool $hierarchical = false, string $icon = 'document-text'): GeneratedContentType
+    public function generate(string $name, ?string $key = null, ?string $base = null, bool $hierarchical = false, string $icon = 'document-text', bool $block = false): GeneratedContentType
     {
+        if ($block && ($base !== null || $hierarchical)) {
+            throw new InvalidArgumentException('A block type has no public address and no tree: leave out --base and --tree.');
+        }
+
         $studly = Str::studly(preg_replace('/Type\z/', '', trim($name)) ?? '');
 
         if (preg_match('/\A[A-Z][A-Za-z0-9]*\z/', $studly) !== 1) {
@@ -67,7 +73,7 @@ class ContentTypeGenerator
 
         $words = $this->words($studly);
         $key ??= implode('-', $words);
-        $base ??= str_replace('_', '-', $key);
+        $base ??= $block ? null : str_replace('_', '-', $key);
         $class = $studly.'Type';
         $classFile = $this->typesPath.'/'.$class.'.php';
 
@@ -84,7 +90,7 @@ class ContentTypeGenerator
         try {
             $this->ensureFiles($edits, $created);
             File::ensureDirectoryExists($this->typesPath);
-            File::put($classFile, $this->classSource($class, $key, $base, $hierarchical, $icon));
+            File::put($classFile, $block ? $this->blockClassSource($class, $key, $icon) : $this->classSource($class, $key, $base, $hierarchical, $icon));
 
             foreach ($edits as $edit) {
                 if ($this->apply($edit, $originals)) {
@@ -127,7 +133,7 @@ class ContentTypeGenerator
     /**
      * @throws InvalidArgumentException
      */
-    private function assertUsable(string $key, string $base, string $icon, string $classFile): void
+    private function assertUsable(string $key, ?string $base, string $icon, string $classFile): void
     {
         if (preg_match('/\A[a-z0-9_-]+\z/', $key) !== 1) {
             throw new InvalidArgumentException("The key [{$key}] may contain only lowercase Latin letters, digits, hyphens and underscores.");
@@ -145,6 +151,20 @@ class ContentTypeGenerator
             throw new InvalidArgumentException("The file [{$classFile}] already exists.");
         }
 
+        if ($base !== null) {
+            $this->assertUsableBase($base);
+        }
+
+        if (preg_match('/\A[a-z0-9]+(-[a-z0-9]+)*\z/', $icon) !== 1 || ! $this->hasIcon($icon)) {
+            throw new InvalidArgumentException("The icon [{$icon}] is not an icon of the admin, such as document-text.");
+        }
+    }
+
+    /**
+     * @throws InvalidArgumentException
+     */
+    private function assertUsableBase(string $base): void
+    {
         if (preg_match(EntrySlug::FORMAT, $base) !== 1) {
             throw new InvalidArgumentException("The base [{$base}] must be one address segment of lowercase Latin letters, digits and single hyphens.");
         }
@@ -163,10 +183,6 @@ class ContentTypeGenerator
 
         if ($this->isAddressOfRecord($base)) {
             throw new InvalidArgumentException("The base [{$base}] is the address of an existing record, which the type would hide. Choose another base.");
-        }
-
-        if (preg_match('/\A[a-z0-9]+(-[a-z0-9]+)*\z/', $icon) !== 1 || ! $this->hasIcon($icon)) {
-            throw new InvalidArgumentException("The icon [{$icon}] is not an icon of the admin, such as document-text.");
         }
     }
 
@@ -195,6 +211,11 @@ class ContentTypeGenerator
         $atRoot = [];
 
         foreach ($this->types->all() as $type) {
+            // A block type has no base but no addresses either: its paths are internal.
+            if (! $type->routable()) {
+                continue;
+            }
+
             foreach ($this->catalog->codes() as $locale) {
                 if ($type->base($locale) === null) {
                     $atRoot[] = $type->key();
@@ -444,6 +465,56 @@ class ContentTypeGenerator
         usort($lines, fn (string $first, string $second): int => strcasecmp(rtrim($first, ";\n"), rtrim($second, ";\n")));
 
         return str_replace($block, implode('', $lines), $source);
+    }
+
+    private function blockClassSource(string $class, string $key, string $icon): string
+    {
+        $namespace = self::TYPES_NAMESPACE;
+
+        return <<<PHP
+            <?php
+
+            namespace {$namespace};
+
+            use Hata\Support\Content\BlockType;
+            use Hata\Support\Content\Fields\Field;
+
+            class {$class} extends BlockType
+            {
+                public function key(): string
+                {
+                    return '{$key}';
+                }
+
+                public function icon(): string
+                {
+                    return '{$icon}';
+                }
+
+                /**
+                 * The block's fields, from `Hata\Support\Content\Fields` (`Text::make('subtitle')`); `->shared()`
+                 * keeps one value for every language. Each label is `content.fields.<name>` in the language files.
+                 *
+                 * @return list<Field>
+                 */
+                public function fields(): array
+                {
+                    return [];
+                }
+
+                /**
+                 * The parts of the common form this block does not use: 'body', 'image', 'publication', 'author',
+                 * 'excerpt'. A block never has 'seo', and has no 'image' unless it is left out of this list.
+                 *
+                 * @return list<string>
+                 */
+                protected function without(): array
+                {
+                    return ['seo', 'image'];
+                }
+            }
+
+            PHP;
     }
 
     private function classSource(string $class, string $key, string $base, bool $hierarchical, string $icon): string

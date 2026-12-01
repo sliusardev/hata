@@ -31,6 +31,15 @@ abstract class ContentType
     abstract public function base(string $locale): ?string;
 
     /**
+     * Whether the type's records have public addresses. False for a block type (BlockType): the router, the
+     * sitemap, the public lists and the content group of the admin menu leave it out.
+     */
+    public function routable(): bool
+    {
+        return true;
+    }
+
+    /**
      * Refuses a base that is not one segment in the slug format (EntrySlug::FORMAT), such as `blog/news`, `/blog` or
      * `Blog`: the content route would never match the addresses Entry::url() builds with it. Null (the root) passes.
      *

@@ -145,8 +145,9 @@ class ContentRouter
         $segments = explode('/', $path, 2);
         $atRoot = [];
 
-        // Only the types that are switched on: a type that is off has no public addresses.
-        foreach ($this->types->active() as $type) {
+        // Only the types that are switched on and routable: a type that is off, or a block type, has no public
+        // addresses.
+        foreach ($this->types->routable() as $type) {
             $base = trim((string) $type->base($locale), '/');
 
             if ($base === '') {
