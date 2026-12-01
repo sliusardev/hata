@@ -445,6 +445,39 @@ describe('the default views', function () {
     });
 });
 
+describe('links of slides and fallbacks', function () {
+    it('leaves out a slide\'s link to a record that is not public, and keeps the slide', function () {
+        drawnPage('About us');
+        $draft = drawnPage('Coming soon', ['status' => 'draft', 'published_at' => null]);
+        $slider = drawnBlock('slider', 'Slider', ['fields' => ['slides' => [
+            ['image' => null, 'title' => 'Soon', 'text' => null, 'link' => ['kind' => 'entry', 'group' => $draft->entry_group_id]],
+        ]]]);
+
+        $html = positionHtml($this->get('/about-us')->assertOk()->getContent(), 'footer');
+
+        expect($html)->toContain('Soon')->not->toContain('hata-block-slide-link')->not->toContain('coming-soon')
+            ->and(app(Blocks::class)->fields($slider)['slides'][0]['link'])->toBeNull();
+    });
+
+    it('resolves the links of a menu shown by the fallback in the visitor\'s language', function () {
+        $about = drawnPage('About us');
+        Entry::factory()->published()->translationOf($about, 'uk')->create(['title' => 'Про нас', 'slug' => 'pro-nas', 'path' => 'pro-nas']);
+        $contact = drawnPage('Contact');
+        drawnBlock('menu', 'Menu', ['fields' => ['items' => [
+            ['id' => 'a', 'label' => null, 'link' => ['kind' => 'entry', 'group' => $about->entry_group_id], 'children' => []],
+            ['id' => 'b', 'label' => null, 'link' => ['kind' => 'entry', 'group' => $contact->entry_group_id], 'children' => []],
+        ]]], ['fallback' => true]);
+
+        $html = positionHtml($this->get('/uk/pro-nas')->assertOk()->getContent(), 'footer');
+
+        expect($html)->toContain('<nav class="hata-block hata-block-menu" aria-label="Menu">')
+            ->and($html)->toContain('href="'.url('/uk/pro-nas').'"')
+            ->and($html)->toContain('Про нас')
+            ->and($html)->not->toContain('About us')
+            ->and($html)->not->toContain('Contact');
+    });
+});
+
 describe('the variables contract', function () {
     it('hands a theme the placed records and their fields ready to print', function () {
         $about = drawnPage('About us');

@@ -97,7 +97,7 @@ Widgets load lazily in one bundled request (Livewire 4 `lazy.bundle`): the page 
 | `content` | 10 | full | Content | a tile per active type the user may list (icon, total, published and drafts), linking to the type's list. One grouped query on `entries`. "Published" counts the stored status, so a scheduled record counts as published. |
 | `recent-changes` | 20 | full | Recent changes | the 8 records last edited among the types the user may list (type icon, title, type and language, status badge, time), linking to their edit pages. One query on `entries`; there is no author column, which keeps it to that one query. |
 
-Both are shown to a user who may list at least one active content type. Their Livewire names, `hata::admin.widgets.content` and `…recent-changes`, are resolved through `Livewire::resolveMissingComponent` (Livewire's own registration ignores namespaced names).
+`recent-changes` is shown to a user who may list at least one active content type (a block type included), `content` to one who may list at least one active routable type (it counts nothing else; `ContentWidget::mayViewAnyRoutableType()`). Their Livewire names, `hata::admin.widgets.content` and `…recent-changes`, are resolved through `Livewire::resolveMissingComponent` (Livewire's own registration ignores namespaced names).
 
 ### Writing a widget
 

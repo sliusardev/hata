@@ -34,6 +34,11 @@ class CheckContentAddresses extends Command
 
         foreach ($locales->codes() as $locale) {
             foreach ($types->all() as $type) {
+                // a block type has no addresses: its records are never reached, so a base cannot hide them
+                if (! $type->routable()) {
+                    continue;
+                }
+
                 $base = trim((string) $type->base($locale), '/');
 
                 if ($base === '') {

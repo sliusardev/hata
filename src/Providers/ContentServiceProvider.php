@@ -114,10 +114,19 @@ class ContentServiceProvider extends ServiceProvider
             return [];
         }
 
-        $mayList = fn (AdminUser $user, ContentType $type): bool => Gate::forUser($user)->allows('viewAny', [Entry::class, $type->key()]);
+        // The answers are remembered per user for this build of the menu only (the closures are made anew each time
+        // the menu is built, so nothing outlives the request): "Blocks", "Positions" and each type ask the same.
+        $listed = [];
+        $mayList = function (AdminUser $user, ContentType $type) use (&$listed): bool {
+            return $listed[$user->id][$type->key()]
+                ??= Gate::forUser($user)->allows('viewAny', [Entry::class, $type->key()]);
+        };
 
-        $mayListOne = fn (AdminUser $user): bool => Gate::forUser($user)->allows('admin.access')
-            && array_any($blockTypes, fn (ContentType $type): bool => $mayList($user, $type));
+        $listsOne = [];
+        $mayListOne = function (AdminUser $user) use (&$listsOne, $blockTypes, $mayList): bool {
+            return $listsOne[$user->id] ??= Gate::forUser($user)->allows('admin.access')
+                && array_any($blockTypes, fn (ContentType $type): bool => $mayList($user, $type));
+        };
 
         $items = [
             new AdminMenuItem(

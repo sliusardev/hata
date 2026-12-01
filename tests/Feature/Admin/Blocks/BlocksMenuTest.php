@@ -8,6 +8,7 @@ use Hata\Support\Content\Types\Blocks\MenuBlock;
 use Hata\Support\Content\Types\Blocks\SliderBlock;
 use Hata\Support\Content\Types\Blocks\TextBlock;
 use Hata\Support\Settings\SiteSettings;
+use Illuminate\Support\Facades\Gate;
 
 beforeEach(function () {
     app(ContentTypes::class)
@@ -67,4 +68,20 @@ it('leaves a switched-off block type out, and Blocks out when every block type i
     app(SiteSettings::class)->put(['content_disabled_types' => ['text', 'contacts', 'slider', 'menu']]);
 
     expect(blockMenuRows($admin))->not->toHaveKey('blocks');
+});
+
+it('asks each block type\'s list permission once per user while building the menu', function () {
+    $user = User::factory()->withPermissions(['admin.access', 'pages.view'])->create();
+    $asked = [];
+    Gate::before(function ($actor, string $ability, array $arguments) use (&$asked): ?bool {
+        if ($ability === 'viewAny' && is_string($arguments[1] ?? null)) {
+            $asked[] = $arguments[1];
+        }
+
+        return null;
+    });
+
+    expect(blockMenuRows($user))->toBe(['content.pages' => []])
+        ->and(array_count_values(array_filter($asked, fn (string $type): bool => $type !== 'pages')))
+        ->toBe(['text' => 1, 'contacts' => 1, 'slider' => 1, 'menu' => 1]);
 });

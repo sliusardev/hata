@@ -3,13 +3,16 @@
 use App\Models\User;
 use Hata\Models\Entry;
 use Hata\Support\Admin\AdminMenu;
+use Hata\Support\Admin\DashboardWidgets;
 use Hata\Support\Content\BlockType;
 use Hata\Support\Content\ContentTypes;
+use Hata\Support\Content\EntryPaths;
 use Hata\Support\Content\Types\PagesType;
 use Hata\Support\Permissions\PermissionRegistry;
 use Hata\Support\Settings\SiteSettings;
 use Livewire\Livewire;
 use Tests\Fixtures\Content\BannersBlockType;
+use Tests\Fixtures\ProductsType;
 
 beforeEach(function () {
     app(ContentTypes::class)->register(new BannersBlockType);
@@ -95,4 +98,32 @@ it('never makes a block type an item of the content group of its own: it is a ch
 
     expect($items->keys()->all())->toContain('content.pages', 'blocks', 'content.banners')
         ->and($items['content.banners']->parent)->toBe('blocks');
+});
+
+it('reserves no slug for a block: its slug is an internal name, never an address', function () {
+    app(ContentTypes::class)->register(new ProductsType);
+    $paths = app(EntryPaths::class);
+    $banners = app(ContentTypes::class)->get('banners');
+
+    expect($paths->isReserved($banners, 'en', null, 'login'))->toBeFalse()
+        ->and($paths->isReserved($banners, 'en', null, 'products'))->toBeFalse()
+        ->and($paths->suggest($banners, 'en', null, 'Login'))->toBe('login')
+        ->and($paths->isReserved(app(ContentTypes::class)->get('pages'), 'en', null, 'login'))->toBeTrue();
+});
+
+it('leaves block records out of content:check', function () {
+    app(ContentTypes::class)->register(new ProductsType);
+    Entry::factory()->create(['type' => 'banners', 'title' => 'Products', 'slug' => 'products', 'path' => 'products']);
+
+    $this->artisan('content:check')->assertSuccessful();
+});
+
+it('shows the content dashboard widget only to a user who may list a routable type', function () {
+    $blocksOnly = User::factory()->withPermissions(['admin.access', 'banners.view'])->create();
+    $editor = User::factory()->withPermissions(['admin.access', 'banners.view', 'pages.view'])->create();
+
+    $keys = fn (User $user): array => array_map(fn ($widget): string => $widget->key, app(DashboardWidgets::class)->for($user));
+
+    expect($keys($blocksOnly))->toBe(['recent-changes'])
+        ->and($keys($editor))->toBe(['content', 'recent-changes']);
 });

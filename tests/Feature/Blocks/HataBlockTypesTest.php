@@ -7,6 +7,7 @@ use Hata\Models\Media;
 use Hata\Models\Role;
 use Hata\Support\Content\BlockType;
 use Hata\Support\Content\ContentTypes;
+use Hata\Support\Content\Fields\Field;
 use Hata\Support\Content\Types\Blocks\ContactsBlock;
 use Hata\Support\Content\Types\Blocks\MenuBlock;
 use Hata\Support\Content\Types\Blocks\SliderBlock;
@@ -253,4 +254,18 @@ it('saves a menu\'s items through the form, and a translation gets its own copy 
 
     expect(blockRecord('menu', 'uk')->fields['items'][0]['label'])->toBe('Головна')
         ->and($menu->fresh()->fields['items'][0]['label'])->toBe('Home');
+});
+
+it('draws a site\'s own field that uses the text view, which has no format of its own', function () {
+    $field = new class('code') extends Field
+    {
+        public function view(): string
+        {
+            return 'text';
+        }
+    };
+
+    $html = view('hata::partials.admin.content.fields.text', ['field' => $field, 'model' => 'form.fields.code', 'readOnly' => false])->render();
+
+    expect($html)->toContain('type="text"')->toContain('wire:model="form.fields.code"');
 });

@@ -333,7 +333,8 @@ class HataServiceProvider extends ServiceProvider
     }
 
     /**
-     * Hata's own dashboard widgets: shown to a user who may list at least one active content type.
+     * Hata's own dashboard widgets: recent changes for a user who may list at least one active content type (block
+     * types included: editing a footer is a change), the content counts for one who may list a routable type.
      */
     private function registerDashboardWidgets(): void
     {
@@ -344,11 +345,9 @@ class HataServiceProvider extends ServiceProvider
         ];
         Livewire::resolveMissingComponent(fn (string $name): ?string => $classes[$name] ?? null);
 
-        $anyType = ContentWidget::mayViewAnyType(...);
-
         $this->app->make(DashboardWidgets::class)
-            ->add(new DashboardWidget('content', 'hata::admin.widgets.content', $anyType, 'full', 10))
-            ->add(new DashboardWidget('recent-changes', 'hata::admin.widgets.recent-changes', $anyType, 'full', 20));
+            ->add(new DashboardWidget('content', 'hata::admin.widgets.content', ContentWidget::mayViewAnyRoutableType(...), 'full', 10))
+            ->add(new DashboardWidget('recent-changes', 'hata::admin.widgets.recent-changes', ContentWidget::mayViewAnyType(...), 'full', 20));
     }
 
     /**

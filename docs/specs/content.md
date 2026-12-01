@@ -627,7 +627,9 @@ then Media; the group shows when any of them or `media.view` holds.
   Published green, Scheduled blue, Draft grey; `data-test="entry-state-<id>"`; not in the Trash tab), author, date,
   and the "⋮" menu. On a phone the status, author and date columns are hidden: the status badge sits by the title
   instead, and the codes stay under the address. A type without addresses (a block type, `routable()` false) has no
-  address line and no "View on site"; a type without an image (`supports('image')` false) has no thumbnail.
+  address line and no "View on site"; a type without an image (`supports('image')` false) has no thumbnail: since v0.7.0 that is every
+  taxonomy and every type with `without(['image'])` too, not only block types (before, they showed the neutral block,
+  a "no image" square for a record that can never have one).
 - Menu: Edit (`edit`), Publish (a draft or scheduled record) and Unpublish (a published or scheduled one), both
   `edit`, at once with a toast and no confirmation since each undoes the other (`setStatus()`,
   `Hata\Actions\Content\SetEntryStatus`: publishing a record with no date or a date ahead dates it now, unpublishing

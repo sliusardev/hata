@@ -57,11 +57,12 @@ class EntryPaths
 
     /**
      * Whether a slug may not be used because it would sit at the top of the address (no parent, and a type with
-     * no base) and means something else: a reserved name, or the base of any registered type in that language.
+     * no base) and means something else: a reserved name, or the base of any registered type in that language. A
+     * block type's slug is an internal name, never an address, so nothing is reserved for it.
      */
     public function isReserved(ContentType $type, string $locale, ?Entry $parent, string $slug): bool
     {
-        if ($parent !== null || $type->base($locale) !== null) {
+        if (! $type->routable() || $parent !== null || $type->base($locale) !== null) {
             return false;
         }
 

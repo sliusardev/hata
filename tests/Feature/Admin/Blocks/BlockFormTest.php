@@ -166,6 +166,21 @@ it('rolls the record back and shows the error under the card when the placement 
         ->and(BlockPlacement::query()->count())->toBe(0);
 });
 
+it('rolls an edited record back with its placement when the placement is refused', function () {
+    $block = placedBlock(['visibility' => 'only', 'targets' => ['home']]);
+
+    placementEditForm($block)
+        ->set('form.title', 'Changed')
+        ->set('placement.order', '-4')
+        ->call('save')
+        ->assertHasErrors('placement.order');
+
+    expect($block->fresh()->title)->toBe('Notice')
+        ->and($block->group->placement()->sole())
+        ->order->toBe(3)
+        ->targets->toBe(['home']);
+});
+
 it('saves content types as targets', function () {
     $block = placedBlock();
 

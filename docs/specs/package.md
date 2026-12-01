@@ -613,7 +613,9 @@ so a site's own type needs one of:
 - `resources/views/vendor/hata/blocks/notices.blade.php`: the site draws it for every theme (Laravel's override
   folder of the `hata` view namespace; it must exist before the application boots, as for any override). A module
   adds its own folder to the namespace, `View::addNamespace('hata', __DIR__.'/../resources/views/hata')`, and ships
-  `blocks/notices.blade.php` there (found after Hata's and the site's).
+  `blocks/notices.blade.php` there. A module's folder is searched after Hata's own and the site's override folder, so
+  it adds views for its own types and can never replace one Hata ships (`blocks/text`, `blocks/menu`, …): a site
+  overrides those in `resources/views/vendor/hata/blocks/`, a theme in its `blocks/` folder.
 
 The view receives `$block` (the record), `$fields` (each field's value ready to print: a `Link` is
 `['url' => …, 'label' => …, 'current' => …]` or null, files are `Media` records, a repeater a list of rows), `$body`

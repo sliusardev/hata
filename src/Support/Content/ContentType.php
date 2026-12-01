@@ -33,6 +33,11 @@ abstract class ContentType
     /**
      * Whether the type's records have public addresses. False for a block type (BlockType): the router, the
      * sitemap, the public lists and the content group of the admin menu leave it out.
+     *
+     * Only `BlockType` answers false (it overrides this as final). Do not override it in another type: the places that
+     * need a block type test `instanceof BlockType` (`ContentTypes::blocks()`, the Blocks menu entry, the Placement
+     * card), so a plain type answering false would leave the router and both halves of the admin menu, reachable
+     * by URL only. Make it a `BlockType` instead.
      */
     public function routable(): bool
     {

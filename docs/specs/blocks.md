@@ -59,7 +59,8 @@ A block type is never part of the public site or of the site's content counts:
 - A term page lists records of routable types only (`EntryPage`).
 - An editor's preview of a page in a switched-off language is granted by the `edit` permission of a routable type
   only (`SetContentLocale`).
-- The content dashboard widget (`ContentWidget`) counts routable types only. The recent changes widget keeps block
+- The content dashboard widget (`ContentWidget`) counts routable types only, and is shown only to a user who may list
+  one: a user who may list only block types sees the recent changes alone. The recent changes widget keeps block
   records: editing a footer is a change.
 - The Content group of the admin menu has no item of its own for a block type (`ContentServiceProvider::menuItems()`):
   block types are the children of the Blocks entry (below, "Admin"); their admin pages are the content pages
@@ -444,6 +445,9 @@ in either place prints nothing and is logged once a day (the guard, above). A mo
 - **Menus** go three levels deep, 200 items by default; no mega menus or icons. A menu item whose target has no public
   translation in the visitor's language is left out, with its children, for everyone.
 - **The slider's default view is a plain list** with no script; a theme brings the sliding.
+- **A form opened before a reorder puts the old order back.** Every save of a block's form writes its whole placement
+  from the form's state, Order included, so reordering on the Positions page and then saving a form opened earlier
+  restores the order that form showed (the placement is saved with the record, not merged field by field).
 - **Reordering** moves a block one place per click on the Positions page (or by its form's Order); no drag and drop.
   Placing a block is done in its form, not on the Positions page.
 - **Rules** target records of active routable types, up to 500 targets; a target whose group is gone or no longer

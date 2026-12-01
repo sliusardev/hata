@@ -16,6 +16,15 @@ class ContentWidget extends Widget
 {
     use VisibleContentTypes;
 
+    /**
+     * Whether the user may list an active routable type: the widget counts nothing else, so a user who may list only
+     * block types is not shown it.
+     */
+    public static function mayViewAnyRoutableType(AdminUser $user): bool
+    {
+        return array_any(self::visibleTypesFor($user), fn (ContentType $type): bool => $type->routable());
+    }
+
     public function title(): string
     {
         return __('hata::dashboard.widgets.content.title');

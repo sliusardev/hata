@@ -3,7 +3,8 @@
 Hata (`sliusardev/hata`) is a content management framework (CMF) for Laravel, installed as a Composer package. It
 gives a fresh Laravel app an admin panel, sign-in (with 2FA and passkeys), users, roles and permissions, site
 settings, a media library, a maintenance page, content types (pages, posts, categories, tags, and your own) with their
-public pages, themes, blocks and menus, and an English and Ukrainian interface. Hata's fixes reach a site with `composer update`.
+public pages, themes, blocks and menus, and an English and Ukrainian interface. Hata's fixes reach a site with
+`composer update`.
 
 The contract behind this guide (every name and rule) is [docs/specs/package.md](docs/specs/package.md); the design
 decisions are in [CLAUDE.md](CLAUDE.md).
