@@ -1,0 +1,7 @@
+node_modules
+dist
+.astro
+# written by scripts/sync.mjs from the repository's README.md and docs/
+src/content/docs/start/installation.md
+src/content/docs/themes/guide.md
+src/content/docs/reference

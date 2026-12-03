@@ -1,0 +1,31 @@
+import { defineConfig } from 'astro/config';
+import starlight from '@astrojs/starlight';
+
+export default defineConfig({
+    site: 'https://sliusardev.github.io',
+    base: '/hata',
+    integrations: [
+        starlight({
+            title: 'Hata',
+            description: 'A content management framework for Laravel: admin panel, content types, themes, blocks and menus.',
+            social: [{ icon: 'github', label: 'GitHub', href: 'https://github.com/sliusardev/hata' }],
+            sidebar: [
+                {
+                    label: 'Start here',
+                    items: [
+                        { label: 'What Hata is', slug: 'start/introduction' },
+                        { label: 'Installing and updating', slug: 'start/installation' },
+                    ],
+                },
+                {
+                    label: 'Themes',
+                    items: [
+                        { label: 'How themes work', slug: 'themes/overview' },
+                        { label: 'A theme step by step', slug: 'themes/guide' },
+                    ],
+                },
+                { label: 'Reference', items: [{ autogenerate: { directory: 'reference' } }] },
+            ],
+        }),
+    ],
+});

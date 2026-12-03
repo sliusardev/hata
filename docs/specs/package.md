@@ -769,5 +769,12 @@ A complete worked example, with its tests, is `tests/fixtures/ShopSettingsSectio
 - CI (`.github/workflows/tests.yml`, push to `main` and pull requests): Pint and PHPStan; on PHP 8.5 a job that runs
   `npm ci && npm run build` and fails when `dist/` changes; the suite on PHP 8.4/8.5 × SQLite/MySQL 8/PostgreSQL 18 with
   `composer install` only.
+- The documentation site: `website/` (Astro Starlight, its own `package.json`; export-ignored), published to
+  https://sliusardev.github.io/hata/ by `.github/workflows/docs.yml` on a push to `main` that touches `website/`,
+  `docs/` or `README.md`. `website/scripts/sync.mjs` runs before every build and copies `README.md` (Installing and
+  updating), `docs/theme-guide.md`, `docs/decisions.md` and every `docs/specs/*.md` (Reference) into pages, rewriting
+  their relative links; those copies are git-ignored, so the documents are edited in `docs/` only. The hand-written
+  pages are `website/src/content/docs/index.mdx`, `start/introduction.md` and `themes/overview.md`. Locally:
+  `npm install && npm run dev` in `website/`.
 - AI agents on client sites: `resources/boost/guidelines/core.blade.php`, which Laravel Boost adds to a site's
   guidelines when Boost is installed there.

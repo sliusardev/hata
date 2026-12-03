@@ -1,0 +1,37 @@
+---
+title: Hata
+description: A content management framework for Laravel.
+template: splash
+hero:
+  tagline: A content management framework for Laravel. An admin panel, content types, themes, blocks and menus, installed with Composer and updated with Composer.
+  actions:
+    - text: Install Hata
+      link: /hata/start/installation/
+      icon: right-arrow
+    - text: Build a theme
+      link: /hata/themes/guide/
+      variant: minimal
+---
+
+import { Card, CardGrid } from '@astrojs/starlight/components';
+
+<CardGrid>
+    <Card title="A package, not a copy" icon="seti:php">
+        A site is a fresh Laravel app that requires `sliusardev/hata`. Fixes arrive with `composer update`; the site's own code stays the site's.
+    </Card>
+    <Card title="Runs on shared hosting" icon="rocket">
+        No Node.js, queue worker or cron is required on the server. Assets come prebuilt, images are static files.
+    </Card>
+    <Card title="Themes without limits" icon="puzzle">
+        A theme is a folder of Blade views. Style it with Tailwind, Bootstrap or your own CSS, add any JavaScript, keep Livewire components inside it.
+    </Card>
+    <Card title="Content in every language" icon="translate">
+        Pages, posts, categories, tags and your own content types, one record per language, each with its own address.
+    </Card>
+    <Card title="Blocks and menus" icon="list-format">
+        Editors change the header contacts, the slider, the footer and the menus in the admin and place them in the positions a theme declares.
+    </Card>
+    <Card title="Extensible admin" icon="setting">
+        Menu items, settings sections, dashboard widgets, list columns, actions and form cards are registered from the site, without editing Hata.
+    </Card>
+</CardGrid>

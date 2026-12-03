@@ -31,4 +31,5 @@
 /testbench.yaml export-ignore
 /tests export-ignore
 /vite.config.js export-ignore
+/website export-ignore
 /workbench export-ignore
