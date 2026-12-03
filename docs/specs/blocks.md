@@ -276,6 +276,10 @@ with no view in the theme or in Hata, or Hata's view throwing) prints nothing an
 reason. The page around it is never harmed: a view that throws makes Laravel flush the view factory's state (the
 layout's sections and stacks), so `Hata\Blocks\BlockView` puts that state back before the guard goes on.
 
+The query that reads the placements is guarded too: when it fails (the database is away, or the migration has not
+run) every position is empty for the request and the failure is logged once a day, so a theme's error page with
+positions in its layout is still drawn by the theme.
+
 ## Cost per request
 
 - **One query** for every position of the theme: the placements of the declared positions joined with their records

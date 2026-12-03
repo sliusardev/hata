@@ -11,6 +11,7 @@ use Hata\Support\Content\ContentType;
 use Hata\Support\Content\ContentTypes;
 use Hata\Support\Localization\ContentLocales;
 use Hata\Themes\Themes;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
@@ -349,29 +350,15 @@ final class Blocks
 
         $default = $this->locales->defaultCode();
 
-        $rows = Entry::query()
-            ->join('block_placements', 'block_placements.entry_group_id', '=', 'entries.entry_group_id')
-            ->join('entry_groups', 'entry_groups.id', '=', 'entries.entry_group_id')
-            ->whereIn('block_placements.position', $declared)
-            ->whereIn('entries.type', $types)
-            ->where(fn ($query) => $query
-                ->where('entries.locale', $locale)
-                ->when($default !== $locale, fn ($query) => $query->orWhere(fn ($fallback) => $fallback
-                    ->where('entries.locale', $default)
-                    ->where('block_placements.fallback', true))))
-            ->public()
-            ->orderBy('block_placements.order')
-            ->orderBy('block_placements.id')
-            ->get([
-                'entries.*',
-                'entry_groups.shared as hata_group_shared',
-                'block_placements.id as hata_placement_id',
-                'block_placements.position as hata_position',
-                'block_placements.order as hata_order',
-                'block_placements.visibility as hata_visibility',
-                'block_placements.targets as hata_targets',
-                'block_placements.fallback as hata_fallback',
-            ]);
+        try {
+            $rows = $this->placed($declared, $types, $locale, $default);
+        } catch (Throwable $e) {
+            // the database is away or not migrated: the page (an error page above all) is drawn without blocks
+            $reason = trim((string) preg_replace('/\s+/', ' ', $e->getMessage())) ?: $e::class;
+            $this->failed('positions', $e::class, "The blocks could not be read: {$reason}");
+
+            return $this->positions;
+        }
 
         /** @var array<int, array{entry: Entry, placement: BlockPlacement}> $chosen group => its record in the language, else the default's */
         $chosen = [];
@@ -410,6 +397,42 @@ final class Blocks
         }
 
         return $this->positions;
+    }
+
+    /**
+     * The public block records placed in the given positions, in the language or (where the placement allows the
+     * fallback) the default one, in the placements' order, each row carrying its placement and its group's shared
+     * values under `hata_*` names.
+     *
+     * @param  list<string>  $declared
+     * @param  list<string>  $types
+     * @return EloquentCollection<int, Entry>
+     */
+    private function placed(array $declared, array $types, string $locale, string $default): EloquentCollection
+    {
+        return Entry::query()
+            ->join('block_placements', 'block_placements.entry_group_id', '=', 'entries.entry_group_id')
+            ->join('entry_groups', 'entry_groups.id', '=', 'entries.entry_group_id')
+            ->whereIn('block_placements.position', $declared)
+            ->whereIn('entries.type', $types)
+            ->where(fn ($query) => $query
+                ->where('entries.locale', $locale)
+                ->when($default !== $locale, fn ($query) => $query->orWhere(fn ($fallback) => $fallback
+                    ->where('entries.locale', $default)
+                    ->where('block_placements.fallback', true))))
+            ->public()
+            ->orderBy('block_placements.order')
+            ->orderBy('block_placements.id')
+            ->get([
+                'entries.*',
+                'entry_groups.shared as hata_group_shared',
+                'block_placements.id as hata_placement_id',
+                'block_placements.position as hata_position',
+                'block_placements.order as hata_order',
+                'block_placements.visibility as hata_visibility',
+                'block_placements.targets as hata_targets',
+                'block_placements.fallback as hata_fallback',
+            ]);
     }
 
     /**

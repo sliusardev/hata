@@ -34,6 +34,25 @@ test('the public page shows a gallery field as a grid of its images in the picke
     expect(strpos($page->getContent(), $second->url()))->toBeLessThan(strpos($page->getContent(), $first->url()));
 });
 
+test('the page gets every picture of the record in one list, its own image first and each file once', function () {
+    $own = Media::factory()->image(800, 600)->create();
+    $other = Media::factory()->image(800, 600)->create();
+
+    Entry::factory()->published()->create([
+        'type' => 'products', 'slug' => 'chair', 'path' => 'chair', 'image_id' => $own->id,
+        'fields' => ['photos' => [$other->id, $own->id]],
+    ]);
+    Entry::factory()->published()->create([
+        'type' => 'products', 'slug' => 'table', 'path' => 'table',
+        'fields' => ['photos' => [$other->id]],
+    ]);
+
+    $ids = fn (string $path): array => array_map(fn (Media $picture): int => $picture->id, $this->get($path)->assertOk()->viewData('pictures'));
+
+    expect($ids('/products/chair'))->toBe([$own->id, $other->id])
+        ->and($ids('/products/table'))->toBe([$other->id]);
+});
+
 test('a record with an empty gallery shows none and makes no media query', function () {
     Entry::factory()->published()->create(['type' => 'products', 'slug' => 'plain', 'path' => 'plain']);
 

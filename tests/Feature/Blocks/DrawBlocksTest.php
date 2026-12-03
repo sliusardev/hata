@@ -18,6 +18,7 @@ use Hata\Support\Localization\ContentLocales;
 use Hata\Support\Settings\SiteSettings;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\View;
 use Tests\Fixtures\Content\BannersBlockType;
 
@@ -431,6 +432,20 @@ describe('the default views', function () {
         Log::shouldHaveReceived('warning')->withArgs(fn (string $message): bool => str_contains($message, 'theme::blocks.text'))->once();
         Log::shouldHaveReceived('warning')->withArgs(fn (string $message): bool => str_contains($message, 'Hata text view failed.'))->once();
         Log::shouldHaveReceived('warning')->withArgs(fn (string $message): bool => str_contains($message, 'Hata banners view failed.'))->once();
+    });
+
+    it('draws the page without blocks when the blocks cannot be read', function () {
+        Log::spy();
+        drawnPage('About us');
+        drawnBlock('text', 'Calm', ['body' => '<p>Calm</p>']);
+        Schema::drop('block_placements');
+
+        $html = $this->get('/about-us')->assertOk()->assertSee('<h1>About us</h1>', escape: false)->getContent();
+
+        expect(positionHtml($html, 'header'))->toBe('')
+            ->and(positionHtml($html, 'footer'))->toBe('');
+
+        Log::shouldHaveReceived('warning')->withArgs(fn (string $message): bool => str_contains($message, 'The blocks could not be read'))->once();
     });
 
     it('prints nothing for a block type with no view, and logs it once', function () {
