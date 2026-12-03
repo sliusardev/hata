@@ -38,7 +38,7 @@ new class extends Component {
     #[On('choose-link-entry')]
     public function choose(string $target, string $locale): void
     {
-        abort_if(! app(ContentLocales::class)->has($locale) || preg_match('/^[A-Za-z0-9_.]{1,200}$/', $target) !== 1, 404);
+        abort_if(! app(ContentLocales::class)->has($locale) || preg_match('/^[A-Za-z0-9_.-]{1,200}$/', $target) !== 1, 404);
 
         $this->target = $target;
         $this->locale = $locale;

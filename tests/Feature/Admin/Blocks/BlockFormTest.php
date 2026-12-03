@@ -189,6 +189,34 @@ it('rolls an edited record back with its placement when the placement is refused
         ->targets->toBe(['home']);
 });
 
+it('leaves the stored placement alone when the card was not touched', function () {
+    $block = placedBlock();
+    $form = placementEditForm($block);
+
+    // reordered on the Positions page while the form is open
+    $block->group->placement()->sole()->update(['order' => 30]);
+
+    $form->set('form.title', 'Changed')->call('save')->assertHasNoErrors();
+
+    expect($block->fresh()->title)->toBe('Changed')
+        ->and($block->group->placement()->sole()->order)->toBe(30);
+
+    $form->set('placement.order', '7')->call('save')->assertHasNoErrors();
+
+    expect($block->group->placement()->sole()->order)->toBe(7);
+});
+
+it('keeps the pages and types of a content type that is switched off', function () {
+    $post = Entry::factory()->published()->create(['type' => 'posts', 'title' => 'News', 'slug' => 'news', 'path' => 'news']);
+    $block = placedBlock(['visibility' => 'only', 'targets' => ['home', ['group' => $post->entry_group_id, 'children' => false]]]);
+
+    app(SiteSettings::class)->put(['content_disabled_types' => ['posts']]);
+
+    placementEditForm($block)->set('placement.order', '9')->call('save')->assertHasNoErrors();
+
+    expect($block->group->placement()->sole()->targets)->toBe(['home', ['group' => $post->entry_group_id, 'children' => false]]);
+});
+
 it('saves content types as targets', function () {
     $block = placedBlock();
 

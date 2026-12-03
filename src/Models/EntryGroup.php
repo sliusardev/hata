@@ -15,6 +15,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * One translation set: the records of a piece of content in each language, and the values of the
@@ -72,7 +73,11 @@ class EntryGroup extends Model implements UsesMedia
         }
 
         MediaUsage::query()->where('usable_type', (new self)->getMorphClass())->whereIn('usable_id', $emptied)->delete();
-        BlockPlacement::query()->whereIn('entry_group_id', $emptied)->delete();
+        // the table is new in v0.7.0: a site that updated the package but has not migrated yet still purges its trash
+        if (Schema::hasTable((new BlockPlacement)->getTable())) {
+            BlockPlacement::query()->whereIn('entry_group_id', $emptied)->delete();
+        }
+
         self::query()->whereKey($emptied)->delete();
     }
 

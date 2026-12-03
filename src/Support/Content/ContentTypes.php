@@ -128,6 +128,18 @@ class ContentTypes
     }
 
     /**
+     * Every registered type with public addresses, switched on or off, in registration order: what stored links and
+     * placement rules may name, so switching a type off never makes them unsavable or drops them (decision 68: the
+     * type's data stays). What is offered to choose from is routable().
+     *
+     * @return list<ContentType>
+     */
+    public function registeredRoutable(): array
+    {
+        return array_values(array_filter($this->types, fn (ContentType $type): bool => $type->routable()));
+    }
+
+    /**
      * The active block types, in registration order.
      *
      * @return list<BlockType>

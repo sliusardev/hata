@@ -40,7 +40,7 @@ class Link extends Field
             $attribute => [$required ? 'required' : 'nullable', 'array'],
             "{$attribute}.kind" => [$required ? 'required' : 'nullable', 'string', Rule::in(MenuLink::KINDS)],
             "{$attribute}.group" => ["exclude_unless:{$attribute}.kind,".MenuLink::KIND_ENTRY, 'required', $groups],
-            "{$attribute}.type" => ["exclude_unless:{$attribute}.kind,".MenuLink::KIND_LIST, 'required', 'string', Rule::in(array_keys(self::listTypes()))],
+            "{$attribute}.type" => ["exclude_unless:{$attribute}.kind,".MenuLink::KIND_LIST, 'required', 'string', Rule::in(array_keys(self::listTypes(registered: true)))],
             "{$attribute}.url" => ["exclude_unless:{$attribute}.kind,".MenuLink::KIND_URL, 'required', 'string', 'max:'.MenuLink::MAX_URL, self::urlRule()],
         ];
     }
@@ -51,12 +51,13 @@ class Link extends Field
      *
      * @return array<string, ContentType>
      */
-    public static function listTypes(?string $locale = null): array
+    public static function listTypes(?string $locale = null, bool $registered = false): array
     {
         $locales = $locale !== null ? [$locale] : app(ContentLocales::class)->codes();
         $types = [];
+        $registry = app(ContentTypes::class);
 
-        foreach (app(ContentTypes::class)->routable() as $type) {
+        foreach ($registered ? $registry->registeredRoutable() : $registry->routable() as $type) {
             if (array_any($locales, fn (string $code): bool => $type->hasList($code))) {
                 $types[$type->key()] = $type;
             }

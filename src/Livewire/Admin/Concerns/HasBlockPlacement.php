@@ -39,6 +39,14 @@ trait HasBlockPlacement
     public array $placementTargets = [];
 
     /**
+     * The card's values as they were read from the stored placement (or last saved by this form), as a signature; ''
+     * while the group has none. An untouched card is not written again on Save, so a reorder on the Positions page or
+     * a change made in another translation's form is never undone by saving this record's text.
+     */
+    #[Locked]
+    public string $placementLoaded = '';
+
+    /**
      * Whether the form is a block type's, which has the Placement card.
      */
     public function hasPlacement(): bool
@@ -78,6 +86,12 @@ trait HasBlockPlacement
         ];
 
         $this->placementTargets = in_array($placement->visibility, ['only', 'except'], true) ? $targets : [];
+        $this->placementLoaded = $this->placementSignature();
+    }
+
+    private function placementSignature(): string
+    {
+        return hash('xxh128', (string) json_encode([$this->placement, $this->placementTargets]));
     }
 
     /**
@@ -156,8 +170,8 @@ trait HasBlockPlacement
     /**
      * Saves the card into the saved record's group. Called inside the record's transaction, after the record is
      * written; a refusal is a `FormCardFailed` carrying the messages under the card's inputs (`placement.*`), so the
-     * record is rolled back with it. Pages whose group is gone, or no longer of an active type with addresses, are
-     * dropped (one query), as are content types that are off.
+     * record is rolled back with it. Pages whose group is gone, or of a type no longer registered with addresses, are
+     * dropped (one query); a type that is switched off keeps its pages and its place in the rule.
      *
      * @throws FormCardFailed
      */
@@ -172,7 +186,7 @@ trait HasBlockPlacement
         $visibility = is_string($this->placement['visibility'] ?? null) ? $this->placement['visibility'] : '';
         $position = $this->placement['position'] ?? null;
         $order = $this->placement['order'] ?? 0;
-        $routable = array_map(fn (ContentType $type): string => $type->key(), app(ContentTypes::class)->routable());
+        $routable = array_map(fn (ContentType $type): string => $type->key(), app(ContentTypes::class)->registeredRoutable());
         $targets = null;
 
         if (in_array($visibility, ['only', 'except'], true)) {
@@ -191,6 +205,12 @@ trait HasBlockPlacement
             $targets = array_values(array_intersect(array_filter($types, is_string(...)), $routable));
         }
 
+        // the card as it was loaded, with no page gone since: the stored placement stays as it is now, whoever
+        // changed it meanwhile
+        if ($this->placementLoaded !== '' && $this->placementLoaded === $this->placementSignature()) {
+            return;
+        }
+
         try {
             app(SaveBlockPlacement::class)->handle(Auth::user(), $saved->group, [
                 'position' => $position === '' ? null : $position,
@@ -202,6 +222,8 @@ trait HasBlockPlacement
         } catch (ValidationException $exception) {
             throw new FormCardFailed(null, ValidationException::withMessages($this->placementErrors($exception->errors(), $visibility)));
         }
+
+        $this->placementLoaded = $this->placementSignature();
     }
 
     /**

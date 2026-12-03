@@ -141,11 +141,12 @@ it('accepts only groups and types that have public addresses as targets', functi
     expect(placementErrors($banner->group, ['visibility' => 'types', 'targets' => ['posts']]))->toBe([])
         ->and(placementErrors($banner->group, ['visibility' => 'except', 'targets' => [['group' => $category->entry_group_id]]]))->toBe([]);
 
-    // A routable type that is switched off is no target, nor are its records.
+    // A routable type that is switched off keeps its place in a rule, and so do its records: switching it back on
+    // restores everything (the public side leaves them out meanwhile).
     app(SiteSettings::class)->put(['content_disabled_types' => ['posts']]);
 
-    expect(placementErrors($banner->group, ['visibility' => 'types', 'targets' => ['posts']]))->toBe(['targets.0'])
-        ->and(placementErrors($banner->group, ['visibility' => 'except', 'targets' => [['group' => $category->entry_group_id]]]))->toBe(['targets.0.group']);
+    expect(placementErrors($banner->group, ['visibility' => 'types', 'targets' => ['posts']]))->toBe([])
+        ->and(placementErrors($banner->group, ['visibility' => 'except', 'targets' => [['group' => $category->entry_group_id]]]))->toBe([]);
 });
 
 it('removes the placement when the block is deleted for good', function () {

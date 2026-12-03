@@ -28,7 +28,7 @@ Components: `resources/views/livewire/admin/roles/`. The create and edit pages e
 |---|---|---|
 | `super-admin` | all, through `Gate::before` | can't be changed or deleted |
 | `admin` | all registered (`*`), except the reserved ones | |
-| `editor` | `admin.access`, the four `media.*` and the four `pages.*` permissions | |
+| `editor` | `admin.access`, the four `media.*` permissions and `view`, `create`, `edit`, `delete` of the kit's content types (`pages`, `posts`, `categories`, `tags`) and block types (`text`, `contacts`, `slider`, `menu`) | |
 | `author` | `admin.access` | |
 
 **Reserved permissions** (`config/internal/permissions.php` → `reserved`, currently `maintenance.run`): `*` in a role's defaults does not grant them (`RoleSeeder` subtracts the list when it expands `*`). They are listed in the registry, the matrix and `permissions:sync` like any permission, so a super admin can give one to a role on purpose; rule 5 keeps everyone else from granting what they don't have.

@@ -11,8 +11,9 @@ use Illuminate\Contracts\Validation\DataAwareRule;
 use Illuminate\Contracts\Validation\ValidationRule;
 
 /**
- * The group of an `entry` link: a group holding a record of an active routable type (never a block), in the trash
- * too, so trashing a page never makes a menu that links it unsavable (the public side leaves such an item out). One
+ * The group of an `entry` link: a group holding a record of a registered routable type (never a block), switched off
+ * or in the trash too, so switching a type off or trashing a page never makes a menu that links it unsavable (the
+ * public side leaves such an item out). One
  * instance serves every link of a validation: the first check loads every linked group of the data in one query, so
  * a menu of many items costs one query, not one per item.
  */
@@ -59,7 +60,7 @@ class LinkedEntryGroup implements DataAwareRule, ValidationRule
         }
 
         $ids = array_values(array_unique($this->linkedGroups($this->data)));
-        $types = array_map(fn (ContentType $type): string => $type->key(), app(ContentTypes::class)->routable());
+        $types = array_map(fn (ContentType $type): string => $type->key(), app(ContentTypes::class)->registeredRoutable());
 
         if ($ids === [] || $types === []) {
             return $this->valid = [];

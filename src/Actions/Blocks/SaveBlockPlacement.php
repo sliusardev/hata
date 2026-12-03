@@ -28,8 +28,8 @@ class SaveBlockPlacement
     /**
      * Stores where a block group is drawn, creating its placement or replacing every value of it. `position` null
      * (or empty) leaves the block unplaced; `targets` is ignored for `all`, and is required otherwise: for `only` and
-     * `except` a list of `'home'` and `['group' => <id>, 'children' => <bool>]` naming groups of active routable
-     * types, for `types` a list of active routable type keys. Targets are stored normalized and without repeats.
+     * `except` a list of `'home'` and `['group' => <id>, 'children' => <bool>]` naming groups of registered routable
+     * types, for `types` a list of registered routable type keys (a type switched off keeps its place in a rule). Targets are stored normalized and without repeats.
      *
      * @param  array<string, mixed>  $data  `position`, `order`, `visibility`, `targets`, `fallback`.
      *
@@ -118,7 +118,7 @@ class SaveBlockPlacement
     }
 
     /**
-     * Each target is the home page or a group of an active routable type, the groups checked in one query.
+     * Each target is the home page or a group of a registered routable type, the groups checked in one query.
      *
      * @param  list<mixed>  $targets
      */
@@ -218,6 +218,6 @@ class SaveBlockPlacement
      */
     private function routableKeys(): array
     {
-        return array_map(fn (ContentType $type): string => $type->key(), $this->types->routable());
+        return array_map(fn (ContentType $type): string => $type->key(), $this->types->registeredRoutable());
     }
 }

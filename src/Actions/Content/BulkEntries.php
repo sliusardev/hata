@@ -37,7 +37,8 @@ class BulkEntries
             $this->setStatus->handle($actor, $entry, $status);
         }
 
-        return $entries->count();
+        // a type without a status is left as it was (SetEntryStatus), so it is not counted as changed
+        return $type->supports('publication') ? $entries->count() : 0;
     }
 
     /**

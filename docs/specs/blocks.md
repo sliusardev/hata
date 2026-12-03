@@ -140,8 +140,8 @@ a value left out takes its default). Its rules:
   `order` an integer from 0 to 1,000,000; `visibility` one of the four; `targets` required (a non-empty list, at most
   `MAX_TARGETS`, 500) for `only`, `except` and `types`, ignored for `all`. For `only`/`except` each target is `'home'`
   or an array with only `group` (an integer, `targets.N.group`) and `children` (a boolean, `targets.N.children`); the
-  groups must exist and be of an active routable type (`ContentTypes::routable()`), checked in one query. For `types`
-  each key must be an active routable type's (`targets.N`): a block type or a switched-off type is not a target.
+  groups must exist and be of a registered routable type (`ContentTypes::registeredRoutable()`, switched on or off), checked in one query. For `types`
+  each key must be a registered routable type's (`targets.N`): a block type is not a target. A type that is switched off keeps its pages and its place in a rule, so switching it on again restores them (decision 68); the card offers only the active types and the public side leaves the others out.
 - Targets are stored normalized (`children` always present) and without repeats.
 - The write happens in a transaction that locks the group's row, so two first saves cannot both insert.
 
@@ -188,7 +188,7 @@ visitor's language:
 
 - `entry` leads to the group's public record in the language (its address, or the home address when the group is the
   chosen home page's). With no public record there, the item is left out, for everyone, editors included, with its
-  children. Only records of active routable types are ever linked.
+  children. Only records of routable types are ever linked: the picker offers the active ones, and validation accepts a stored link to a type that is switched off, so such a menu can still be saved (the public side leaves the item out).
 - `home` leads to `ContentLocales::route('home')` in the language.
 - `list` leads to the type's list (`ContentLocales::route('content', ['path' => <base>])`); left out when the type is
   off, not routable, or has no list in the language (`ContentType::hasList()`).
@@ -421,8 +421,10 @@ translation's form (a new one too) shows and edits the same row.
 
 **Saving.** The placement is saved with the record, inside the record's transaction, after the record is written (so
 the group of a new record exists), through `SaveBlockPlacement`, before the registered form cards
-(`EntryFormPage::saveAlongside()`). Pages whose group is gone or no longer of an active routable type are dropped first
-(one query), and content types that are off are left out. A refusal of the action is shown under the card's inputs
+(`EntryFormPage::saveAlongside()`). Pages whose group is gone or no longer of a registered routable type are dropped first
+(one query); a type that is off keeps its pages and its place. A card that was not touched since it was loaded is
+not written again (`placementLoaded`, a signature of its values), so a reorder on the Positions page or a change made
+in another translation's form is not undone by saving a block's text. A refusal of the action is shown under the card's inputs
 (`placement.position`, `placement.order`, `placement.targets` and `placement.targets.<row>`, `placement.types`) and
 rolls the record back with it (a `FormCardFailed`, as a registered card's failure is). A new block left as it is gets a
 placement "not placed", shown everywhere. Only an actor who may edit the block (`<type>.edit`, what the action checks)
@@ -542,7 +544,7 @@ in either place prints nothing and is logged once a day (the guard, above). A mo
   restores the order that form showed (the placement is saved with the record, not merged field by field).
 - **Reordering** moves a block one place per click on the Positions page (or by its form's Order); no drag and drop.
   Placing a block is done in its form, not on the Positions page.
-- **Rules** target records of active routable types, up to 500 targets; a target whose group is gone or no longer
+- **Rules** target records of registered routable types, up to 500 targets; a target whose group is gone or no longer
   routable is dropped on the next save.
 - Not in this release (design, "Non-goals"): a page builder, blocks inside a body, per-block CSS or custom HTML,
   per-user or per-device visibility.

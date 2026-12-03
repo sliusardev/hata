@@ -65,3 +65,13 @@ it('puts no theme in use for the update of a component that is not the theme\'s'
 
     expect(app(Themes::class)->using())->toBeNull();
 });
+
+it('puts no theme in use for an update whose text only mentions a theme view', function () {
+    themeWithLivewireComponent();
+
+    $snapshot = json_encode(['data' => ['body' => 'theme::blocks.text'], 'memo' => ['name' => 'hata::admin.content.edit']]);
+
+    $this->postJson(route('default-livewire.update'), ['components' => [['snapshot' => $snapshot, 'updates' => [], 'calls' => []]]], ['X-Livewire' => '1']);
+
+    expect(app(Themes::class)->using())->toBeNull();
+});
