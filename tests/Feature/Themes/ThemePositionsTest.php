@@ -30,6 +30,15 @@ it('reads a numeric position key as a key and accepts a key of the longest lengt
     expect(app(ThemeRepository::class)->find('numbers')->positions)->toBe(['2024' => 'Year', $long => 'Long']);
 });
 
+it('accepts a position key written with an underscore, as a PHP array key often is', function () {
+    useThemesFolder(['under' => "<?php return ['positions' => ['home_text' => 'Home text', 'home-hero' => 'Hero']];"]);
+
+    $theme = app(ThemeRepository::class)->find('under');
+
+    expect($theme->isBroken())->toBeFalse()
+        ->and($theme->positions)->toBe(['home_text' => 'Home text', 'home-hero' => 'Hero']);
+});
+
 it('marks a manifest with wrong positions as broken, naming the entry', function (string $source, string $reason) {
     useThemesFolder(['shape' => $source]);
 
@@ -49,7 +58,7 @@ it('marks a manifest with wrong positions as broken, naming the entry', function
     ],
     'a key that is not a key' => [
         '<?php return ["positions" => ["Main Header" => "Header"]];',
-        'positions: "Main Header" is not a key (lowercase letters, digits and hyphens).',
+        'positions: "Main Header" is not a key (lowercase letters, digits, hyphens and underscores).',
     ],
     'a key longer than 64 characters' => [
         '<?php return ["positions" => ["'.str_repeat('a', 65).'" => "Long"]];',

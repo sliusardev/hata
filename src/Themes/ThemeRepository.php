@@ -204,7 +204,7 @@ final class ThemeRepository
             $key = (string) $key;
 
             if (preg_match(BlockPlacement::POSITION_PATTERN, $key) !== 1) {
-                throw new InvalidArgumentException("positions: \"{$key}\" is not a key (lowercase letters, digits and hyphens).");
+                throw new InvalidArgumentException("positions: \"{$key}\" is not a key (lowercase letters, digits, hyphens and underscores).");
             }
 
             if (strlen($key) > BlockPlacement::POSITION_MAX) {

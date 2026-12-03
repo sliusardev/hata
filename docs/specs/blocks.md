@@ -100,7 +100,7 @@ language of a block shows in the same place. The model is `Hata\Models\BlockPlac
 | Column | |
 |---|---|
 | `entry_group_id` | unique, foreign key to `entry_groups` (cascade on delete) |
-| `position` | `string(64)`, nullable: a position key of the theme; null is "not placed". The key rule is the theme key rule, `BlockPlacement::POSITION_PATTERN` (`ThemeRepository::KEY_PATTERN`: lowercase letters and digits joined by single hyphens), at most `POSITION_MAX` (64) characters. The keys a theme offers are its manifest's `positions` (`ThemeManifest::$positions`, labels for display from `positionLabels()`; see [Themes](themes.md), "Positions"). A key the theme in use lacks is kept |
+| `position` | `string(64)`, nullable: a position key of the theme; null is "not placed". The key rule is `BlockPlacement::POSITION_PATTERN` (lowercase letters and digits in words joined by a hyphen or an underscore: `home-text`, `home_text`), at most `POSITION_MAX` (64) characters. The keys a theme offers are its manifest's `positions` (`ThemeManifest::$positions`, labels for display from `positionLabels()`; see [Themes](themes.md), "Positions"). A key the theme in use lacks is kept |
 | `order` | int, default 0: the order within the position |
 | `visibility` | `string(8)`, default `all`: one of `BlockPlacement::VISIBILITIES`, `all`, `only`, `except`, `types` |
 | `targets` | JSON, nullable (cast to an array): null for `all`; for `only` and `except` a list of `'home'` (`BlockPlacement::HOME`, the home page) and `{"group": <entry group id>, "children": <bool>}` (a record's group, with the records under it when `children`); for `types` a list of content type keys |

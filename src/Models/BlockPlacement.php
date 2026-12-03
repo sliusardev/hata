@@ -2,7 +2,6 @@
 
 namespace Hata\Models;
 
-use Hata\Themes\ThemeRepository;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -29,9 +28,11 @@ use Illuminate\Support\Carbon;
 class BlockPlacement extends Model
 {
     /**
-     * A position key: the theme key rule, at most 64 characters (`POSITION_MAX`).
+     * A position key: lowercase letters and digits in words joined by a hyphen or an underscore (`home_text`,
+     * `home-text`), at most 64 characters (`POSITION_MAX`). Wider than a theme key, since a position is never a folder
+     * or a namespace and a developer writes it as a PHP array key.
      */
-    public const string POSITION_PATTERN = ThemeRepository::KEY_PATTERN;
+    public const string POSITION_PATTERN = '/^[a-z0-9]+([-_][a-z0-9]+)*$/D';
 
     public const int POSITION_MAX = 64;
 
