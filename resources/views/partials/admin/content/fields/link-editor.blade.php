@@ -3,7 +3,8 @@
     (the link's form path), $readOnly, $locale (the form's language), and $optional (a "No link" choice, for a Link
     field that is not required). A record is chosen in the page's one record picker (`choose-link-entry`), which
     answers with `link-entry-chosen` for this $model; the chosen record's title comes from the page's `linkTitles`,
-    loaded once for every link of the form. Everything printed here is escaped.
+    loaded once for every link of the form. In a narrow place the button goes under the title, so the title always
+    has room. Everything printed here is escaped.
 --}}
 @php
     $link = (array) data_get($this, $model);
@@ -33,8 +34,8 @@
     <div class="min-w-0">
         @switch ($kind)
             @case ('entry')
-                <div class="flex min-h-8 items-center gap-2 rounded-lg border border-zinc-200 bg-zinc-50 py-1 ps-3 pe-1 dark:border-zinc-700 dark:bg-white/5">
-                    <div class="min-w-0 flex-1">
+                <div class="flex min-h-8 flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border border-zinc-200 bg-zinc-50 py-1 ps-3 pe-1 dark:border-zinc-700 dark:bg-white/5">
+                    <div class="min-w-40 flex-1">
                         @if ($target !== null)
                             <span class="flex min-w-0 items-center gap-2">
                                 <span @class(['truncate text-sm', 'font-medium text-zinc-900 dark:text-white' => ! $target['withheld'], 'text-zinc-500 dark:text-zinc-400' => $target['withheld']]) data-test="link-title">{{ $target['title'] }}</span>

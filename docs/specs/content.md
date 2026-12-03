@@ -273,17 +273,37 @@ never shared (`ContentTypes::register()` throws), never a repeater's sub-field a
 `copyFor()` gives a new translation a copy of the tree (labels, links, ids) that it then edits on its own. Nothing is
 searchable; the JSON is never queried.
 
-In the form the partial `fields/menu-items.blade.php` draws the tree: the count against the maximum, an empty state,
-"Add an item", and per item (`fields/menu-item.blade.php`, recursive, keyed by the item's id) a card with the label
-(placeholder "The linked title") and the link editor, move up and down, and a "⋮" menu with "Add a sub-item" (not on
-the third level, nor when the tree is full), "Move under the item above" (when the item with its children still fits
-in three levels), "Move out of its parent" (from the second level) and remove (with its sub-items). Children sit
-indented inside their parent's card, levels alternating their background. The actions are `addMenuItem($name,
-$parent = '')`, `moveMenuItem($name, $item, -1|1)`, `indentMenuItem($name, $item)`, `outdentMenuItem($name, $item)`
-and `removeMenuItem($name, $item)` of `Hata\Livewire\Admin\Concerns\HasMenuItemsTree` (`EntryFormPage` answers
-`editableMenuItems()` and `menuItemsModel()`); the browser sends the field name and the item's indexes (`0.2.1`, at
-most three), never a property path, and a wrong name, a missing item, a read-only form, a fourth level or a full tree
-changes nothing.
+In the form the partial `fields/menu-items.blade.php` draws the tree as one flat list of rows (`MenuItems::rows()`),
+each indented by its level with its children right after it and keyed by the item's id: the count against the maximum,
+a hint about dragging, an empty state and "Add an item". A row is a bar over an editor:
+
+- **The bar** shows the drag handle, the item's name (its label, else what it leads to: the record's title, "Home
+  page", the list's name, the address; "New item" when it has neither) and under it where the item leads (the
+  record's type and title, the address, …; in amber when the link still lacks its target), a "Needs a fix" badge when
+  the item has a validation error, the edit button and the "⋮" menu. So a chosen page is always named, however narrow
+  the row.
+- **The editor** opens by a click on the bar or the edit button (kept open per browser page in the Alpine component
+  `menuItems`, `resources/js/menu-items.js`); a new item (the browser event `menu-item-added`) and an item with an
+  error are open. It holds "Name in the menu" (placeholder: the target's title; the bar follows the typing) and
+  "Where it leads" (the link editor).
+- **Dragging** the handle moves an item with its children: the pointer's height chooses the place and its shift to
+  the right or left the level, limited by the neighbours (never deeper than one level under the row above, never
+  shallower than the row below) and by the three levels. While it is dragged the item is lifted out of the list: a
+  copy of its bar follows the pointer (with the number of its sub-items) and a dashed place of its size shows where
+  it will land; Escape cancels. The drop
+  calls `placeMenuItem($name, $item, $parent, $position)` with the items' ids (the parent's empty for the top level,
+  the position counted without the moved item).
+- **The "⋮" menu** does the same without a mouse: "Add a sub-item" (not on the third level, nor when the tree is
+  full), "Move up", "Move down", "Make it a sub-item of “…”" (naming the item above, when the item with its children
+  still fits in three levels), "Move out of “…”" (naming its parent, from the second level) and remove (with its
+  sub-items).
+
+The actions are `addMenuItem($name, $parent = '')`, `moveMenuItem($name, $item, -1|1)`, `indentMenuItem($name, $item)`,
+`outdentMenuItem($name, $item)`, `placeMenuItem($name, $item, $parent, $position)` and `removeMenuItem($name, $item)`
+of `Hata\Livewire\Admin\Concerns\HasMenuItemsTree` (`EntryFormPage` answers `editableMenuItems()` and
+`menuItemsModel()`); the browser sends the field name and the item's indexes (`0.2.1`, at most three) or, for
+`placeMenuItem`, ids, never a property path, and a wrong name, a missing item or parent, a parent inside the moved
+item, a read-only form, a fourth level or a full tree changes nothing.
 
 **The link editor** (`fields/link-editor.blade.php`) draws one link for both fields (`fields/link.blade.php` wraps it
 with the field's label, also at a repeater row's path such as `form.fields.slides.2.link`): a kind select ("No link"
@@ -933,7 +953,8 @@ added, which reveals nothing about its pages.
 (the old path may be taken by a new record later, so a browser must not keep it for good); else the view `site.entry`
 with the record, the body through `BodyRenderer::render()`, `galleries` (the images of the type's `Gallery`
 fields by field name, in the picked order; one query, made only for a record whose gallery holds something; the view
-prints each as a grid under the body, every image linking to its file), `preview` and `editUrl` (the admin edit page, only for a
+prints each as a grid under the body, every image linking to its file), `pictures` (the record's image, then the
+galleries' images, each file once, in one list; no query), `preview` and `editUrl` (the admin edit page, only for a
 viewer with the type's `edit`). A preview answers `Cache-Control: no-store`.
 
 **Alternates.** The controller passes `ContentLocales::useAlternates()` the addresses of the group's records that are
@@ -1194,7 +1215,8 @@ read-only form left alone.
 each link holding only its target, a fourth level and too many items refused, refused and accepted URLs, only groups of
 routable types (a trashed target accepted) and only types with a list, every linked group checked in one query, the tree
 copied into a translation with labels kept per translation, a shared menu and a menu in a repeater refused, the tree
-actions through the real form (add, nest, move, indent, outdent, remove, then save), no fourth level offered, the
+actions through the real form (add, nest, move, indent, outdent, remove, then save), no fourth level offered, an item
+placed by a drag (by ids, with its children, the refusals), the bars naming each item and where it leads, the
 titles of the linked records loaded in one query, the record picker (language, routable types, the chosen group
 handed back), a link in a repeater's row at its nested path, an empty optional link stored as null, a read-only form
 left alone, and the ids kept on update.

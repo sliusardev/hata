@@ -313,6 +313,61 @@ it('offers no fourth level and keeps the tree within three levels when indenting
         ->and($form->get('form.fields.items.0.children'))->toBe([]);
 });
 
+it('places a dragged item with its children anywhere in the tree, by ids, within three levels', function () {
+    $this->actingAs($this->admin);
+
+    $form = Livewire::withQueryParams(['locale' => 'en'])->test('hata::admin.content.create', ['type' => 'navigations'])
+        ->call('addMenuItem', 'items')
+        ->assertDispatched('menu-item-added')
+        ->call('addMenuItem', 'items')
+        ->call('addMenuItem', 'items')
+        ->call('addMenuItem', 'items', '0')
+        ->call('addMenuItem', 'items', '0.0');
+
+    [$a, $b, $c] = array_column($form->get('form.fields.items'), 'id');
+    $a1 = $form->get('form.fields.items.0.children.0.id');
+    $a11 = $form->get('form.fields.items.0.children.0.children.0.id');
+    $tree = function (array $items) use (&$tree): array {
+        return array_map(fn (array $item): array => [$item['id'] => $tree($item['children'])], $items);
+    };
+
+    // under another item, with its child
+    $form->call('placeMenuItem', 'items', $a1, $c, 0);
+    $nested = [[$a => []], [$b => []], [$c => [[$a1 => [[$a11 => []]]]]]];
+    expect($tree($form->get('form.fields.items')))->toBe($nested);
+
+    // refused: deeper than three levels, into itself or its own child, an unknown item or parent or field
+    $form->call('placeMenuItem', 'items', $b, $a11, 0)
+        ->call('placeMenuItem', 'items', $c, $a, 0)
+        ->call('placeMenuItem', 'items', $a1, $a1, 0)
+        ->call('placeMenuItem', 'items', $a1, $a11, 0)
+        ->call('placeMenuItem', 'items', 'nope', $a, 0)
+        ->call('placeMenuItem', 'items', $b, 'nope', 0)
+        ->call('placeMenuItem', 'title', $b, $a, 0);
+    expect($tree($form->get('form.fields.items')))->toBe($nested);
+
+    // to the top, between two items
+    $form->call('placeMenuItem', 'items', $a1, '', 1);
+    expect($tree($form->get('form.fields.items')))->toBe([[$a => []], [$a1 => [[$a11 => []]]], [$b => []], [$c => []]]);
+
+    // a position past the end is the end
+    $form->call('placeMenuItem', 'items', $a, $a1, 9);
+    expect($tree($form->get('form.fields.items')))->toBe([[$a1 => [[$a11 => []], [$a => []]]], [$b => []], [$c => []]]);
+});
+
+it('names each item in its bar by its label or its target, and says where it leads', function () {
+    $menu = storeBlock($this->admin, 'navigations', ['items' => [
+        menuItem('', ['kind' => 'entry', 'group' => $this->about->entry_group_id]),
+        menuItem('Write to us', ['kind' => 'url', 'url' => '/contacts']),
+    ]]);
+    $this->actingAs($this->admin);
+
+    Livewire::test('hata::admin.content.edit', ['type' => 'navigations', 'entry' => $menu])
+        ->assertSeeHtmlInOrder(['data-menu-title', 'About us', 'data-menu-title', 'Write to us', '/contacts'])
+        ->assertSeeHtml('data-test="menu-items-hint"')
+        ->assertSeeHtml('data-test="menu-item-handle"');
+});
+
 it('loads the titles of every linked record of the form in one query', function () {
     $pages = Entry::factory()->page()->count(4)->sequence(fn ($sequence) => ['slug' => "page-{$sequence->index}", 'path' => "page-{$sequence->index}", 'title' => "Page {$sequence->index}"])->create();
     $translation = Entry::factory()->translationOf($pages[0], 'uk')->create(['title' => 'Сторінка нуль']);

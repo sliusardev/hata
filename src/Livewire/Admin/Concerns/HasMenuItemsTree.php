@@ -6,8 +6,8 @@ use Hata\Support\Content\Fields\MenuItems;
 
 /**
  * The tree actions of the menu items fields of a Livewire form page: add an item (at the top or under an item), move
- * one up or down among its siblings, indent it under the item above, outdent it next to its parent, remove it with
- * its children. They change only the form's state; nothing is stored before the form is saved. The browser names a
+ * one up or down among its siblings, indent it under the item above, outdent it next to its parent, place it anywhere
+ * in the tree (what a drag ends with), remove it with its children. They change only the form's state; nothing is stored before the form is saved. The browser names a
  * field and an item by its indexes (`0.2.1`: the second child's first child of the first item), never a property
  * path: a name that is not an editable menu items field of the form, or an item that is not there, changes nothing,
  * and no action makes the tree deeper than three levels or larger than the field's maximum.
@@ -46,7 +46,12 @@ trait HasMenuItemsTree
 
         $listKey = $path === [] ? $this->menuItemsModel($name) : $this->menuItemKey($name, $path).'.children';
 
-        data_set($this, $listKey, [...$this->menuList($listKey), $field->emptyItem()]);
+        $added = $field->emptyItem();
+
+        data_set($this, $listKey, [...$this->menuList($listKey), $added]);
+
+        // the editor opens the new item, which has nothing filled in yet
+        $this->dispatch('menu-item-added', field: $name, id: $added['id']);
     }
 
     public function removeMenuItem(string $name, string $item): void
@@ -153,6 +158,131 @@ trait HasMenuItemsTree
         array_splice($list, $parentIndex + 1, 0, [$moved]);
 
         data_set($this, $listKey, $list);
+    }
+
+    /**
+     * Puts the item of that id, with its children, among the children of the item `$parent` (the top level when
+     * empty) at `$position`, counted without the moved item. What a drag ends with, so the items are named by their
+     * ids: the rows the browser saw may have other indexes by now. Nothing changes when either is not there, when the
+     * parent is the item or sits under it, or when the item and its children would go deeper than three levels.
+     */
+    public function placeMenuItem(string $name, string $item, string $parent, int $position): void
+    {
+        if ($this->editableMenuItems($name) === null || $item === '' || $item === $parent) {
+            return;
+        }
+
+        $moved = null;
+        $tree = $this->menuTreeWithout($this->menuList($this->menuItemsModel($name)), $item, $moved);
+
+        if ($moved === null) {
+            return;
+        }
+
+        // a parent inside the moved item left the tree with it, so it has no level
+        $level = $parent === '' ? 0 : $this->menuItemLevel($tree, $parent);
+
+        if ($level === null || $level + MenuItems::height($moved) > MenuItems::MAX_DEPTH) {
+            return;
+        }
+
+        $placed = false;
+        $tree = $this->menuTreeWith($tree, $parent, max(0, $position), $moved, $placed);
+
+        if ($placed) {
+            data_set($this, $this->menuItemsModel($name), $tree);
+        }
+    }
+
+    /**
+     * The tree without the item of that id, which is handed back in `$taken` (left as it was when it is not there).
+     *
+     * @param  list<array<array-key, mixed>>  $items
+     * @param  array<array-key, mixed>|null  $taken
+     * @return list<array<array-key, mixed>>
+     */
+    private function menuTreeWithout(array $items, string $id, ?array &$taken): array
+    {
+        $kept = [];
+
+        foreach ($items as $item) {
+            if ($taken === null && ($item['id'] ?? null) === $id) {
+                $taken = $item;
+
+                continue;
+            }
+
+            if ($taken === null) {
+                $item['children'] = $this->menuTreeWithout($this->menuChildren($item), $id, $taken);
+            }
+
+            $kept[] = $item;
+        }
+
+        return $kept;
+    }
+
+    /**
+     * The level the item of that id sits at (1 is the top), or null when it is not in the tree.
+     *
+     * @param  list<array<array-key, mixed>>  $items
+     */
+    private function menuItemLevel(array $items, string $id, int $level = 1): ?int
+    {
+        foreach ($items as $item) {
+            if (($item['id'] ?? null) === $id) {
+                return $level;
+            }
+
+            $found = $this->menuItemLevel($this->menuChildren($item), $id, $level + 1);
+
+            if ($found !== null) {
+                return $found;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * The tree with an item put among the children of the item of id `$parent` (the list itself when empty) at a
+     * position, the end when the position is past it. `$placed` says whether the parent was found.
+     *
+     * @param  list<array<array-key, mixed>>  $items
+     * @param  array<array-key, mixed>  $moved
+     * @return list<array<array-key, mixed>>
+     */
+    private function menuTreeWith(array $items, string $parent, int $position, array $moved, bool &$placed): array
+    {
+        if ($parent === '') {
+            array_splice($items, min($position, count($items)), 0, [$moved]);
+            $placed = true;
+
+            return $items;
+        }
+
+        $tree = [];
+
+        foreach ($items as $item) {
+            if (! $placed) {
+                $item['children'] = $this->menuTreeWith($this->menuChildren($item), ($item['id'] ?? null) === $parent ? '' : $parent, $position, $moved, $placed);
+            }
+
+            $tree[] = $item;
+        }
+
+        return $tree;
+    }
+
+    /**
+     * An item's children that are arrays, indexed from 0.
+     *
+     * @param  array<array-key, mixed>  $item
+     * @return list<array<array-key, mixed>>
+     */
+    private function menuChildren(array $item): array
+    {
+        return array_values(array_filter((array) ($item['children'] ?? []), is_array(...)));
     }
 
     /**

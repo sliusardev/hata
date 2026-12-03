@@ -131,6 +131,41 @@ class MenuItems extends Field
         return 1 + $deepest;
     }
 
+    /**
+     * The tree as the rows the editor draws, one after another with each item's children right after it: the item,
+     * its indexes (`0.2`), its level, its form path, whether it is the first or the last of its siblings, and the
+     * indexes of its parent and of the sibling above (null when there is none).
+     *
+     * @return list<array{item: array<array-key, mixed>, path: string, level: int, model: string, first: bool, last: bool, parent: string|null, above: string|null}>
+     */
+    public static function rows(mixed $items, string $model, ?string $parent = null, int $level = 1): array
+    {
+        $rows = [];
+        $items = self::items($items);
+
+        foreach ($items as $index => $item) {
+            $path = $parent === null ? (string) $index : "{$parent}.{$index}";
+            $itemModel = $level === 1 ? "{$model}.{$index}" : "{$model}.children.{$index}";
+
+            $rows[] = [
+                'item' => $item,
+                'path' => $path,
+                'level' => $level,
+                'model' => $itemModel,
+                'first' => $index === 0,
+                'last' => $index === count($items) - 1,
+                'parent' => $parent,
+                'above' => $index === 0 ? null : ($parent === null ? (string) ($index - 1) : $parent.'.'.($index - 1)),
+            ];
+
+            if ($level < self::MAX_DEPTH) {
+                $rows = [...$rows, ...self::rows($item['children'] ?? null, $itemModel, $path, $level + 1)];
+            }
+        }
+
+        return $rows;
+    }
+
     public function view(): string
     {
         return 'menu-items';
