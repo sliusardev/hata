@@ -87,7 +87,8 @@ h3 {
     color: var(--muted);
 }
 
-.sr-only {
+.sr-only,
+.hata-languages-label {
     position: absolute;
     width: 1px;
     height: 1px;

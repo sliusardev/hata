@@ -141,9 +141,27 @@ Replace the sample parts with these:
 | a link to the home page | `href="{{ home_url() }}"` |
 | the site's name | `{{ config('app.name') }}` |
 | the navigation menu | `@hataBlocks('header')` (see Step 5) |
-| a language switcher | `@hataLanguages` |
+| a language switcher | `@hataLanguages([...])` with the classes of each part (below) |
 | footer columns, contacts | `@hataBlocks('footer')` |
 | the current year | `{{ now()->year }}` |
+
+The language switcher is Hata's markup (a `<details>` with a `<summary>` and a list of links) and has no look of its
+own. Give each part its Tailwind classes in the call, by the part's name: `class` (the `<details>`), `current` (the
+`<summary>`), `label` (the word "Language", for screen readers), `name`, `icon`, `list` and `link` (it has
+`aria-current` on the page's language):
+
+```blade
+@hataLanguages([
+    'class' => 'relative',
+    'current' => 'flex cursor-pointer list-none items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm [&::-webkit-details-marker]:hidden',
+    'label' => 'sr-only',
+    'icon' => 'size-4 opacity-60',
+    'list' => 'absolute end-0 z-40 mt-1 min-w-44 rounded-xl border border-stone-200 bg-white p-1.5 shadow-xl',
+    'link' => 'block rounded-lg px-3 py-2 hover:bg-stone-100 aria-[current]:bg-stone-100',
+])
+```
+
+A layout may print it twice with different classes (a wide one in the header, a compact one on a phone).
 
 **Never write the menu's links by hand.** The site's editor builds the menu in the admin (Blocks) and places it in a
 position. A position is a named place in the layout; the starter's `theme.php` declares two, `header` and `footer`.
@@ -363,7 +381,7 @@ markup inside `@section('content')` with the template's "not found" markup, prin
   come from `records()`, `$entry->subpages()` and `$entry->parentPage()` (Step 8); a theme writes no PHP.
 - Do not use Livewire (`wire:`) or Flux (`flux:`) in a theme.
 - Style with Tailwind classes in the views. The only CSS file is `resources/css/theme.css` from Step 2; no `style=""`
-  attributes, no second stylesheet, no rules beyond `.prose` and Hata's own classes (`.hata-languages-*`).
+  attributes, no second stylesheet, no rules beyond `.prose`.
 - A file of the theme is addressed with `theme_asset('path/in/assets')`.
 - Do not touch files outside `themes/<key>/`.
 

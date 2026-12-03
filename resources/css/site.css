@@ -62,3 +62,41 @@
         --color-home-rose: #d6aec1;
     }
 }
+
+/*
+ * The language switcher of the built-in pages (partials/site/language-switcher.blade.php): its markup carries only
+ * the stable hata-languages-* classes, so the look is here and a theme's stylesheet gives it its own.
+ */
+@layer components {
+    .hata-languages {
+        @apply relative shrink-0;
+    }
+
+    .hata-languages-current {
+        @apply flex cursor-pointer list-none items-center gap-1.5 rounded-lg border border-zinc-200 px-3 py-1.5 text-sm text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800;
+    }
+
+    .hata-languages-current::-webkit-details-marker {
+        @apply hidden;
+    }
+
+    .hata-languages-label {
+        @apply sr-only;
+    }
+
+    .hata-languages-icon {
+        @apply size-4 text-zinc-400 transition;
+    }
+
+    .hata-languages[open] .hata-languages-icon {
+        @apply rotate-180;
+    }
+
+    .hata-languages-list {
+        @apply absolute end-0 z-10 mt-2 max-h-80 min-w-44 overflow-y-auto rounded-xl border border-zinc-200 bg-white p-1 shadow-lg dark:border-zinc-700 dark:bg-zinc-800;
+    }
+
+    .hata-languages-link {
+        @apply block rounded-lg px-3 py-2 text-sm text-zinc-700 hover:bg-zinc-50 aria-[current]:bg-zinc-100 aria-[current]:font-medium aria-[current]:text-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-700/60 dark:aria-[current]:bg-zinc-700 dark:aria-[current]:text-white;
+    }
+}

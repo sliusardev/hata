@@ -105,10 +105,15 @@ Public pages today:
   translations to `useAlternates()`, so `hreflang` lists only those, with `x-default` only when the default language has
   one, and the switcher (`partials/site/language-switcher.blade.php`) links a language without a translation to that
   language's home page. `@hataLanguages` prints that switcher in any layout, a theme's included: one switcher for every
-  theme, styled by its stable classes: `hata-languages` (the `<details>`), `hata-languages-current` (the `<summary>`,
-  with `hata-languages-label` for screen readers and the native name in `hata-languages-name`), `hata-languages-list`
-  and `hata-languages-link` (`aria-current` on the page's language); the summary and each link carry the language's
-  code in `data-code` for a theme that prints it (`content: attr(data-code)`). A theme writes its own markup only
+  theme. Its markup carries no look of its own, only its stable classes: `hata-languages` (the `<details>`),
+  `hata-languages-current` (the `<summary>`, with `hata-languages-label` for screen readers, the native name in
+  `hata-languages-name` and the arrow `hata-languages-icon`), `hata-languages-list` and `hata-languages-link`
+  (`aria-current` on the page's language); the summary and each link carry the language's code in `data-code` for a
+  theme that prints it (`content: attr(data-code)`). A theme styles those classes in its stylesheet, or gives each
+  part its own classes in the call, by the part's name (`class`, `current`, `label`, `name`, `icon`, `list`, `link`):
+  `@hataLanguages(['current' => 'flex items-center gap-1', 'label' => 'sr-only', 'list' => 'absolute'])`, so a
+  Tailwind theme writes no CSS for it and one layout prints it twice with two looks. The built-in pages' look is in
+  `resources/css/site.css`. A theme writes its own markup only
   when that is not enough, from `ContentLocales::switcher()`: a list of `array{code, name, hreflang, url, current}`
   for every active language. `content_language()` is the page's `Language` for a layout's `<html lang dir>`.
 
