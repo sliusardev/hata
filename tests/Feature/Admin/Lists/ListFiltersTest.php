@@ -8,7 +8,7 @@ use Livewire\Livewire;
 
 beforeEach(function () {
     seedRolesAndPermissions();
-    $this->actingAs(User::factory()->withRole('admin')->create(['name' => 'Chief']));
+    $this->actingAs(User::factory()->withRole('admin')->create(['name' => 'Chief', 'email' => 'chief@example.com']));
 });
 
 function stockFilter(array $overrides = []): TableFilter
