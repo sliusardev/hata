@@ -7,7 +7,7 @@ public pages, themes, blocks and menus, and an English and Ukrainian interface. 
 `composer update`.
 
 The contract behind this guide (every name and rule) is [docs/specs/package.md](docs/specs/package.md); the design
-decisions are in [CLAUDE.md](CLAUDE.md).
+decisions are in [docs/decisions.md](docs/decisions.md).
 
 ## Requirements
 

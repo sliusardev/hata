@@ -2,7 +2,7 @@
 
 The languages of the site's content and how a language shows in an address. Pages are the first content type built on
 it (`docs/specs/content.md`); posts and themes come later. Design:
-`docs/superpowers/specs/2026-11-14-content-languages-design.md`. Decision 56 in CLAUDE.md.
+`docs/superpowers/specs/2026-11-14-content-languages-design.md`. Decision 56 in `docs/decisions.md`.
 
 ## Two sets of languages
 

@@ -1,6 +1,6 @@
 # Package
 
-Hata is the Composer package `sliusardev/hata` (decision 72 in CLAUDE.md; design
+Hata is the Composer package `sliusardev/hata` (decision 72 in `docs/decisions.md`; design
 `docs/superpowers/specs/2026-11-23-hata-package-design.md`). A client site is a fresh Laravel 13 app that requires it
 and runs `php artisan hata:install`. This spec is the contract between Hata and a site or a module: how it is
 installed and updated, what it changes in the site, and the names a site or module may rely on. The README holds the
