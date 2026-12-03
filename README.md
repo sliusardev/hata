@@ -28,15 +28,15 @@ Hata is open source (MIT) in the public GitHub repository `sliusardev/hata`. On 
 (`laravel new site`, no starter kit), with the database configured in `.env`:
 
 ```bash
-composer require sliusardev/hata:^0.1
+composer require sliusardev/hata:^0.7
 php artisan hata:install
 ```
 
 Hata is listed on [Packagist](https://packagist.org/packages/sliusardev/hata), so no `repositories` entry, token or
 SSH key is needed.
 
-Hata follows semantic versioning; while it is `0.x`, a breaking change raises the minor version, so `^0.1` takes the
-fixes of `0.1.*` and never a breaking release.
+Hata follows semantic versioning; while it is `0.x`, a breaking change raises the minor version, so `^0.7` takes the
+fixes of `0.7.*` and never a breaking release.
 
 To create the first super admin without prompts, set `ADMIN_NAME`, `ADMIN_EMAIL` and `ADMIN_PASSWORD` in `.env`
 (remove the password after the install), or pass `--name`, `--email` and `--password`. `--no-migrate` skips the
@@ -371,8 +371,8 @@ Hata's). The full list: [docs/specs/package.md](docs/specs/package.md#what-a-sit
 ## Developing Hata
 
 This repository is the package; `/Users/vitalii/Herd/hata-demo` is the app to look at it in a browser, served by Herd
-at https://hata.test. The demo installs Hata exactly like a client site, `sliusardev/hata: ^0.1` from Packagist, so a
-change reaches it only after a release: push `main`, tag it (`git tag -a v0.1.4 -m "…" && git push origin v0.1.4`;
+at https://hata.test. The demo installs Hata exactly like a client site, `sliusardev/hata: ^0.7` from Packagist, so a
+change reaches it only after a release: push `main`, tag it (`git tag -a v0.7.2 -m "…" && git push origin v0.7.2`;
 while `0.x`, a fix raises the last number, a breaking change the middle one), then `composer update sliusardev/hata`
 in the demo. To look at unreleased work there, add a path repository for a while and drop it again before committing
 the demo:

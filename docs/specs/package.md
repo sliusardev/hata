@@ -10,9 +10,9 @@ same as a guide with examples.
 
 - Public GitHub repository `sliusardev/hata`, `license: MIT` (decision 73). Listed on Packagist
   (`https://packagist.org/packages/sliusardev/hata`, updated by the GitHub hook on every push and tag); a site
-  requires `sliusardev/hata:^0.1` with no `repositories` entry, token or SSH key.
+  requires `sliusardev/hata:^0.7` with no `repositories` entry, token or SSH key.
 - Versions: semantic versioning from `v0.1.0` (2026-11-24). While Hata is `0.x`, a breaking change raises the minor
-  version, so a site's `^0.1` takes only the fixes of `0.1.*`.
+  version, so a site's `^0.7` takes only the fixes of `0.7.*`.
 - Requirements: PHP `^8.4` with `intl`, Laravel `^13.17`, GD or Imagick. `livewire/flux` is pinned to `~2.21.0`
   because Flux's CSS is compiled into Hata's assets; a site gets a newer Flux minor only with a Hata release built on
   it. No Flux Pro.
@@ -751,7 +751,7 @@ A complete worked example, with its tests, is `tests/fixtures/ShopSettingsSectio
 ## Developing Hata
 
 - The package is at `/Users/vitalii/Herd/hata`; the demo `/Users/vitalii/Herd/hata-demo` requires `sliusardev/hata:
-  ^0.1` from Packagist like a client site (since 2026-11-24) and is served by Herd at https://hata.test. A change
+  ^0.7` from Packagist like a client site (since 2026-11-24) and is served by Herd at https://hata.test. A change
   reaches it after a release: push `main`, an annotated tag `vX.Y.Z` pushed to GitHub (Packagist updates through the
   GitHub hook), then `composer update sliusardev/hata` in the demo. For unreleased work a `path` repository with
   `symlink: true` (`*@dev`) may be added there for a while. `npm run build` rewrites `dist/`; commit it with the
