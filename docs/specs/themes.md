@@ -832,6 +832,12 @@ colour that follows a setting is one CSS variable printed by the layout; its sha
 **JavaScript is small ES modules**, one per behaviour (`menu.js`, `hero-slider.js`), each exporting one function the
 entry file calls; every feature works without them.
 
+**These are recommendations, not limits** (the user's ruling, 2026-12-03: "Ми повинні дозволяти все в темах"). A theme
+is the site developer's code: its own CSS, Bootstrap or any CSS framework, any JavaScript, Alpine, Vue or React
+components mounted on elements, the site's Livewire components are all allowed, with files in `assets/` or built by
+the site's Vite. Only Hata's own starter and built-in pages stay without Livewire, Flux and scripts. A JSON API for
+Vue or React front ends is not built yet.
+
 **No comments in the theme.** Names carry the meaning; PHP keeps only the type annotations static analysis needs. The
 rules live here, not in the theme's files.
 

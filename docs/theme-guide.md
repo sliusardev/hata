@@ -1,8 +1,12 @@
 # Making a theme from a finished HTML template
 
 This guide is all you need to turn a static HTML and CSS template into a Hata theme. Follow the steps in order. You
-write Blade views styled with Tailwind classes: no CSS of your own, no PHP classes, no queries, no JavaScript
-framework. The full reference is [specs/themes.md](specs/themes.md); you do not need it for a normal theme.
+write Blade views styled with Tailwind classes, and need no CSS of your own, no PHP classes and no queries. The full
+reference is [specs/themes.md](specs/themes.md); you do not need it for a normal theme.
+
+This is the recommended way, not the only one. A theme is the site developer's code and may use anything: its own
+CSS, Bootstrap or another CSS framework, its own JavaScript, Alpine, Livewire components of the site. See "Other ways"
+at the end. What stays true in every theme is what Hata prints for it: the head, the blocks, the records.
 
 ## What a theme is
 
@@ -36,8 +40,8 @@ Step 2 removes: replace them with Tailwind classes as you go.
 
 ## Step 2. Tailwind and the assets
 
-A theme is styled with Tailwind's utility classes written in its views. Do not write CSS rules of your own and do not
-copy the template's stylesheet: read what each element of the template looks like and give it the Tailwind classes
+In this guide a theme is styled with Tailwind's utility classes written in its views, so you write no CSS rules of
+your own and do not copy the template's stylesheet: read what each element of the template looks like and give it the Tailwind classes
 that draw it (`class="mx-auto max-w-6xl px-5"`, `class="rounded-2xl border border-stone-200 bg-white p-6"`). Use
 Tailwind's own colours, sizes and fonts (`stone-900`, `text-xl`, `font-serif`), not values measured from the template.
 
@@ -377,13 +381,30 @@ markup inside `@section('content')` with the template's "not found" markup, prin
 - Print text with `{{ }}`. Never use `{!! !!}`.
 - Do not write `<title>` or meta tags, a menu, a language switcher or contacts by hand: use `@hataHead`,
   `@hataBlocks('position')` and `@hataLanguages`.
-- Do not query the database, do not write `@php` blocks with logic, do not add JavaScript frameworks. Other records
-  come from `records()`, `$entry->subpages()` and `$entry->parentPage()` (Step 8); a theme writes no PHP.
-- Do not use Livewire (`wire:`) or Flux (`flux:`) in a theme.
-- Style with Tailwind classes in the views. The only CSS file is `resources/css/theme.css` from Step 2; no `style=""`
-  attributes, no second stylesheet, no rules beyond `.prose`.
+- Do not query the database and do not write `@php` blocks with logic: other records come from `records()`,
+  `$entry->subpages()` and `$entry->parentPage()` (Step 8), so a theme made by this guide writes no PHP.
+- Do not use Flux (`flux:`): it is the admin's component library and its styles are not loaded on the site.
+- In this guide's way, style with Tailwind classes in the views: one CSS file, `resources/css/theme.css` from Step 2,
+  with no rules beyond `.prose`.
 - A file of the theme is addressed with `theme_asset('path/in/assets')`.
 - Do not touch files outside `themes/<key>/`.
+
+## Other ways
+
+The steps above are one way to build a theme. Nothing in Hata forbids another:
+
+- **Your own CSS, Bootstrap, any CSS framework.** Without a build, put the ready files in `assets/` (for example
+  `assets/vendor/bootstrap.min.css`) and link them in the layout with `theme_asset()`; no Node is needed anywhere.
+  With a build (Sass, PostCSS), keep the sources in `resources/` and print them with `theme_vite()`, as Step 2 does
+  for Tailwind.
+- **Markup a framework needs.** Where classes are not enough (a Bootstrap dropdown), write the markup yourself from
+  the data Hata hands over: `app(Hata\Support\Localization\ContentLocales::class)->switcher()` for the languages, a
+  block's view (`blocks/menu.blade.php`) for a menu.
+- **JavaScript.** Your own modules, Alpine, a slider library, a Vue or React component mounted on an element of the
+  page: files in `assets/` or entries built by Vite. Hata's public pages load no script of their own, so nothing
+  conflicts.
+- **Livewire.** A theme's view may hold the site's Livewire components (`<livewire:contact-form />`); Livewire adds
+  its own script to a page that has one.
 
 ## Variables at a glance
 
