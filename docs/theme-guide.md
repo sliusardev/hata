@@ -408,6 +408,165 @@ The steps above are one way to build a theme. Nothing in Hata forbids another:
   (`<livewire:contact-form />`). Livewire adds its script only to a page that has a component. Inside a component's
   view use the helpers (`theme('setting')`, `records()`), not `$theme`.
 
+### Example: a Bootstrap theme without a build
+
+Nothing is built and Node is not needed: the framework's ready files are the theme's assets.
+
+1. Run `php artisan make:theme <key>` as in Step 1, then delete the starter's `assets/css/theme.css`.
+2. Download Bootstrap's compiled files and put them in the theme: `assets/vendor/bootstrap.min.css` and
+   `assets/vendor/bootstrap.bundle.min.js`. Rules of your own go in `assets/css/site.css`.
+3. Link them in `layouts/main.blade.php`, in place of the `theme_vite()` line of Step 3 (every other KEEP line stays):
+
+```blade
+        <link rel="stylesheet" href="{{ theme_asset('vendor/bootstrap.min.css') }}">
+        <link rel="stylesheet" href="{{ theme_asset('css/site.css') }}">
+        <script src="{{ theme_asset('vendor/bootstrap.bundle.min.js') }}" defer></script>
+```
+
+4. Write the views with Bootstrap's classes (`container`, `row`, `col-md-4`, `card`, `btn btn-primary`). The text of
+   a record needs no `.prose` rules: Bootstrap styles plain tags itself, so `<div>{{ $body }}</div>` is enough.
+5. The menu is the theme's own view, as in Step 5, in Bootstrap's markup. `blocks/menu.blade.php`:
+
+```blade
+<ul class="navbar-nav">
+    @foreach ($fields['items'] as $item)
+        @if ($item['children'] === [])
+            <li class="nav-item">
+                <a @class(['nav-link', 'active' => $item['active']]) href="{{ $item['url'] }}" @if ($item['current']) aria-current="page" @endif>{{ $item['label'] }}</a>
+            </li>
+        @else
+            <li class="nav-item dropdown">
+                <a @class(['nav-link dropdown-toggle', 'active' => $item['active']]) href="{{ $item['url'] }}" role="button" data-bs-toggle="dropdown" aria-expanded="false">{{ $item['label'] }}</a>
+
+                <ul class="dropdown-menu">
+                    @foreach ($item['children'] as $child)
+                        <li><a @class(['dropdown-item', 'active' => $child['active']]) href="{{ $child['url'] }}">{{ $child['label'] }}</a></li>
+                    @endforeach
+                </ul>
+            </li>
+        @endif
+    @endforeach
+</ul>
+```
+
+   and in `partials/header.blade.php` the frame around it (add `'menu' => 'Menu'` to the theme's `trans.php`):
+
+```blade
+<nav class="navbar navbar-expand-lg bg-body-tertiary">
+    <div class="container">
+        <a class="navbar-brand" href="{{ home_url() }}">{{ config('app.name') }}</a>
+
+        <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#site-nav" aria-controls="site-nav" aria-expanded="false" aria-label="{{ __('theme::trans.menu') }}">
+            <span class="navbar-toggler-icon"></span>
+        </button>
+
+        <div class="collapse navbar-collapse" id="site-nav">
+            @hataBlocks('header')
+        </div>
+    </div>
+</nav>
+```
+
+6. A Bootstrap dropdown needs its own tags, so the language switcher is written from Hata's data instead of
+   `@hataLanguages`. Each language has `code`, `name`, `hreflang`, `url` and `current`:
+
+```blade
+@php($languages = app(Hata\Support\Localization\ContentLocales::class)->switcher())
+
+@if (count($languages) > 1)
+    <div class="dropdown">
+        <button class="btn btn-outline-secondary btn-sm dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+            {{ content_language()->native }}
+        </button>
+
+        <ul class="dropdown-menu dropdown-menu-end">
+            @foreach ($languages as $language)
+                <li>
+                    <a @class(['dropdown-item', 'active' => $language['current']]) href="{{ $language['url'] }}" hreflang="{{ $language['hreflang'] }}" lang="{{ $language['hreflang'] }}" @if ($language['current']) aria-current="page" @endif>{{ $language['name'] }}</a>
+                </li>
+            @endforeach
+        </ul>
+    </div>
+@endif
+```
+
+   Where a `<details>` is fine, `@hataLanguages(['current' => 'btn btn-outline-secondary btn-sm', 'label' => 'visually-hidden', 'list' => 'list-unstyled', 'link' => 'dropdown-item'])` keeps Hata's markup with Bootstrap's classes.
+
+The same way works for any framework that ships ready files (Bulma, UIkit, a bought template's own CSS and scripts).
+
+### Example: a Livewire form in the theme
+
+Livewire is optional: a page without a component loads no Livewire script. A theme's own components are single-file
+components in its `livewire/` folder.
+
+1. Create `livewire/quote-request.blade.php` in the theme:
+
+```blade
+<?php
+
+use Livewire\Attributes\Validate;
+use Livewire\Component;
+
+new class extends Component
+{
+    #[Validate('required|string|min:2|max:100')]
+    public string $name = '';
+
+    #[Validate('required|string|min:7|max:30')]
+    public string $phone = '';
+
+    public bool $sent = false;
+
+    public function send(): void
+    {
+        $this->validate();
+
+        // send the mail or store the request here
+
+        $this->reset('name', 'phone');
+        $this->sent = true;
+    }
+};
+?>
+
+<section>
+    @if ($sent)
+        <p>{{ __('theme::trans.quote.thanks') }}</p>
+    @else
+        <form wire:submit="send">
+            <label>
+                {{ __('theme::trans.quote.name') }}
+                <input type="text" wire:model="name" autocomplete="name">
+                @error('name') <span>{{ $message }}</span> @enderror
+            </label>
+
+            <label>
+                {{ __('theme::trans.quote.phone') }}
+                <input type="tel" wire:model="phone" autocomplete="tel">
+                @error('phone') <span>{{ $message }}</span> @enderror
+            </label>
+
+            <button type="submit" wire:loading.attr="disabled">{{ __('theme::trans.quote.send') }}</button>
+        </form>
+    @endif
+</section>
+```
+
+2. Print it in any view of the theme: `<livewire:theme::quote-request />`. Nothing is registered anywhere.
+   Add the words it prints to every `lang/<language>/trans.php` (Step 9): `'quote' => ['name' => 'Name', 'phone' => 'Phone', 'send' => 'Send', 'thanks' => 'Thank you! We received your request.']`.
+3. Style it as the rest of the theme: its file is inside the theme, so a Tailwind theme's `@source` line already
+   reads its classes.
+
+Rules for a component of the theme:
+
+- Its view is not a `theme::` view, so it has no `$theme`, `$entry` or `$body`. Use the helpers (`theme('setting')`,
+  `records()`, `home_url()`), and pass what the page knows as a parameter: `<livewire:theme::quote-request :subject="$entry->title" />` with a `public string $subject = '';` in the class.
+- The site's own Livewire components (`resources/views/components/`, made with `php artisan make:livewire`) work in a
+  theme too: `<livewire:contact-form />`. They live outside the theme, so a Tailwind theme must read their classes:
+  add `@source "../../../../resources/views/components";` to its `resources/css/theme.css`.
+- A component is the place for what needs the server without a page reload (a form, a search, a filter). The page
+  itself stays plain Blade.
+
 ## Variables at a glance
 
 | View | Variables |
