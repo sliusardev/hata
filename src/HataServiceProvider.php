@@ -59,6 +59,7 @@ use Hata\Support\Config\HataConfig;
 use Hata\Support\Content\ContentType;
 use Hata\Support\Content\ContentTypes;
 use Hata\Support\Content\HomePage;
+use Hata\Support\Content\PublicRecords;
 use Hata\Support\Localization\ContentLocales;
 use Hata\Support\Localization\LanguageCatalog;
 use Hata\Support\Media\DirectServing;
@@ -165,6 +166,7 @@ class HataServiceProvider extends ServiceProvider
 
         $this->app->scoped(PageMeta::class);
         $this->app->scoped(HomePage::class);
+        $this->app->scoped(PublicRecords::class);
         $this->app->scoped(BlockContext::class);
         $this->app->scoped(Blocks::class);
         $this->app->scoped(BlockPositions::class);

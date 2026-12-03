@@ -1,0 +1,386 @@
+# Making a theme from a finished HTML template
+
+This guide is all you need to turn a static HTML and CSS template into a Hata theme. Follow the steps in order. You
+write Blade views styled with Tailwind classes: no CSS of your own, no PHP classes, no queries, no JavaScript
+framework. The full reference is [specs/themes.md](specs/themes.md); you do not need it for a normal theme.
+
+## What a theme is
+
+A theme is a folder in the site: `themes/<key>/`. Hata gives every view its data ready to print, so a view is the
+template's HTML with the sample text replaced by variables.
+
+| The template has | The theme gets |
+|---|---|
+| one HTML page with `<head>`, header and footer | `layouts/main.blade.php` (the frame of every page) |
+| the header and the footer | `partials/header.blade.php`, `partials/footer.blade.php` |
+| an article or a text page | `partials/article.blade.php` (used by `entry.blade.php`) |
+| a list of posts or cards | `list.blade.php`, `term.blade.php`, `partials/record-card.blade.php` |
+| the home page | `home.blade.php` |
+| a "not found" page | `errors/404.blade.php` |
+| its look | Tailwind classes in the views; `resources/css/theme.css` only switches Tailwind on |
+| images, fonts | `assets/` (`assets/img/…`) |
+| button labels and other fixed words | `lang/<language>/trans.php` |
+
+## Step 1. Create the starter
+
+Run in the site's folder (the key is lowercase letters, digits and hyphens, and starts with a letter):
+
+```
+php artisan make:theme my-theme --name="My Theme"
+```
+
+This writes a **working** theme into `themes/my-theme/`. Every file you need already exists. Your job is to put the
+template's HTML into these files and style it with Tailwind classes. Do not create a theme by hand, and do not rename
+or delete the files. The starter's own class names (`site-header`, `card`, …) belong to its plain stylesheet, which
+Step 2 removes: replace them with Tailwind classes as you go.
+
+## Step 2. Tailwind and the assets
+
+A theme is styled with Tailwind's utility classes written in its views. Do not write CSS rules of your own and do not
+copy the template's stylesheet: read what each element of the template looks like and give it the Tailwind classes
+that draw it (`class="mx-auto max-w-6xl px-5"`, `class="rounded-2xl border border-stone-200 bg-white p-6"`). Use
+Tailwind's own colours, sizes and fonts (`stone-900`, `text-xl`, `font-serif`), not values measured from the template.
+
+1. Create `resources/css/theme.css` in the theme with exactly this, and delete the starter's `assets/css/theme.css`:
+
+```css
+@import "tailwindcss" source(none);
+
+@source "../../**/*.blade.php";
+
+@theme {
+    --color-accent: #c2410c;
+}
+
+@layer components {
+    .prose { @apply text-lg leading-8 text-stone-700; }
+    .prose > * + * { @apply mt-5; }
+    .prose :is(h2, h3) { @apply mt-10 font-serif text-2xl font-semibold text-stone-900; }
+    .prose a { @apply text-accent underline; }
+    .prose ul { @apply list-disc space-y-2 ps-6; }
+    .prose ol { @apply list-decimal space-y-2 ps-6; }
+    .prose img { @apply rounded-2xl; }
+}
+```
+
+   `--color-accent` is the design's one brand colour (`bg-accent`, `text-accent`). The `.prose` rules are the only CSS
+   a theme writes: they style the editor's text, whose tags carry no classes. Keep them `@apply` lines.
+
+2. The site's Vite builds it. Once per site, `vite.config.js` lists every theme's entry among its inputs:
+
+```js
+import { existsSync, readdirSync } from 'node:fs';
+
+const themeInputs = existsSync('themes')
+    ? readdirSync('themes')
+          .flatMap((key) => [`themes/${key}/resources/css/theme.css`, `themes/${key}/resources/js/theme.js`])
+          .filter((path) => existsSync(path))
+    : [];
+
+// in laravel({ input: [...] }) add: ...themeInputs
+```
+
+3. Run `npm run build` after every change to a view's classes (or keep `npm run dev` running).
+4. Copy the template's images and fonts into `assets/` (for example `assets/img/`). In a view, a file of the theme is
+   always printed with `theme_asset()`, never with a plain path:
+
+```blade
+<img src="{{ theme_asset('img/logo.svg') }}" alt="">
+```
+
+5. A script of the theme, if the design needs one, is `resources/js/theme.js`, built the same way.
+
+## Step 3. The layout: `layouts/main.blade.php`
+
+Put the template's `<html>`, `<head>` and `<body>` frame here. Keep every line marked KEEP below; they are what makes
+the page a Hata page. Everything else is yours.
+
+```blade
+<!DOCTYPE html>
+<html lang="{{ content_language()->hreflang() }}" dir="{{ content_language()->direction() }}">   {{-- KEEP --}}
+    <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+
+        @hataHead                                                             {{-- KEEP: title, description, sharing tags --}}
+        @include('hata::partials.favicons')                                   {{-- KEEP --}}
+
+        {{ theme_vite('resources/css/theme.css') }}                           {{-- KEEP: the built Tailwind CSS --}}
+    </head>
+    <body>
+        @include('hata::partials.site.theme-preview-strip')                   {{-- KEEP --}}
+        @yield('strip')                                                       {{-- KEEP --}}
+
+        @include('theme::partials.header')
+
+        <main id="content">
+            @yield('content')                                                 {{-- KEEP: the page goes here --}}
+        </main>
+
+        @include('theme::partials.footer')
+    </body>
+</html>
+```
+
+Rules for the head: do not write your own `<title>`, `<meta name="description">` or Open Graph tags. `@hataHead`
+prints them. With a script, name both entries: `{{ theme_vite('resources/css/theme.css', 'resources/js/theme.js') }}`.
+Give `<body>` the page's base classes, for example `class="bg-stone-50 font-sans text-stone-900 antialiased"`.
+
+The starter's layout also has a `@php` block with `$scheme` and `$accent` (a colour setting). If the template has no
+such setting, delete that block, the `data-scheme` attribute and the `<style>` line together, and delete the `'look'`
+tab from `'settings'` in `theme.php`. If you keep them, keep all of them. Leave the `'footer'` tab of the settings:
+the starter's footer prints its `footer_text`.
+
+## Step 4. The header and the footer
+
+Put the template's header markup into `partials/header.blade.php` and its footer into `partials/footer.blade.php`.
+Replace the sample parts with these:
+
+| The template has | Write |
+|---|---|
+| a link to the home page | `href="{{ home_url() }}"` |
+| the site's name | `{{ config('app.name') }}` |
+| the navigation menu | `@hataBlocks('header')` (see Step 5) |
+| a language switcher | `@hataLanguages` |
+| footer columns, contacts | `@hataBlocks('footer')` |
+| the current year | `{{ now()->year }}` |
+
+**Never write the menu's links by hand.** The site's editor builds the menu in the admin (Blocks) and places it in a
+position. A position is a named place in the layout; the starter's `theme.php` declares two, `header` and `footer`.
+`@hataBlocks('header')` prints whatever the editor placed there, and prints nothing while it is empty.
+
+To add a position (a sidebar, say), add it to `positions` in `theme.php` and print it where it belongs:
+
+```php
+'positions' => [
+    'header' => 'Header',
+    'footer' => 'Footer',
+    'sidebar' => 'Sidebar',
+],
+```
+
+```blade
+<aside class="sidebar">@hataBlocks('sidebar')</aside>
+```
+
+A position's key is lowercase letters and digits, with single hyphens or underscores between them (`sidebar`,
+`home-top`, `home_text`). The label is plain text, or a key of the strings file (`'theme::trans.positions.sidebar'`).
+
+## Step 5. The menu's own markup (optional)
+
+Without a view of its own, a menu is printed with Hata's markup, which carries no Tailwind classes:
+
+```html
+<nav class="hata-block hata-block-menu">
+    <ul class="hata-menu">
+        <li class="hata-menu-item is-current"><a href="…" aria-current="page">About</a>
+            <ul class="hata-menu-children"> … </ul>
+        </li>
+    </ul>
+</nav>
+```
+
+So a theme draws its menu itself: create `blocks/menu.blade.php` in the theme. It receives
+`$fields['items']`; each item has `label`, `url`, `current` (this page), `active` (this page or one under it) and
+`children` (a list of items of the same shape, up to three levels):
+
+```blade
+<ul class="nav">
+    @foreach ($fields['items'] as $item)
+        <li class="nav__item">
+            <a class="nav__link" href="{{ $item['url'] }}" @if ($item['current']) aria-current="page" @endif>{{ $item['label'] }}</a>
+
+            @if ($item['children'] !== [])
+                <ul class="nav__sub">
+                    @foreach ($item['children'] as $child)
+                        <li><a href="{{ $child['url'] }}">{{ $child['label'] }}</a></li>
+                    @endforeach
+                </ul>
+            @endif
+        </li>
+    @endforeach
+</ul>
+```
+
+Other kinds of block work the same way. Without a view of the theme, Hata prints its own plain markup with these
+classes and no look, so write a view for every kind of block the design shows:
+
+| Block | Hata's markup |
+|---|---|
+| Text | `div.hata-block.hata-block-text` > `div.hata-block-body` (the editor's HTML) |
+| Contacts | `div.hata-block.hata-block-contacts` with `ul.hata-block-phones` > `li` > `a`, `p.hata-block-email` > `a`, `address.hata-block-address`, `p.hata-block-hours`, `p.hata-block-map` > `a` |
+| Slider | `div.hata-block.hata-block-slider` > `ul.hata-block-slides` > `li.hata-block-slide` with `img.hata-block-slide-image`, `p.hata-block-slide-title`, `p.hata-block-slide-text`, `a.hata-block-slide-link` (a plain list, no script) |
+
+For the template's own tags, create `blocks/<type>.blade.php`. It receives `$block`, `$fields` and `$body`.
+`$block->title` is the name the editor gave the block in the admin; it is always filled, and it is a name for the
+editor, so print it only where the design shows a block's heading.
+
+| File | `$fields` holds |
+|---|---|
+| `blocks/text.blade.php` | nothing; print the text with `{{ $body }}` |
+| `blocks/contacts.blade.php` | `phones` (a list, each `label` and `href`; `href` is null for a line without a number), `email`, `address`, `hours`, `map_url` (each a string or null: wrap each in `@if (... !== null)`) |
+| `blocks/slider.blade.php` | `slides` (a list, each `image`, `title`, `text`, `link`; `image` is null or has `->url()`; `link` is null or has `['url']` and `['label']`) |
+
+A different look for the same kind of block in another position is another file named by the position:
+`blocks/menu/footer.blade.php` draws the menus placed in `footer`.
+
+## Step 6. A record's page: `partials/article.blade.php`
+
+`entry.blade.php` already includes this partial; leave `entry.blade.php` as it is. Put the template's article markup
+into `partials/article.blade.php` and print these:
+
+| The template has | Write |
+|---|---|
+| the title | `{{ $entry->title }}` |
+| the date | `{{ $entry->publishedOn() }}` (null for a page; wrap it in `@if ($entry->publishedOn() !== null)`) |
+| a short lead | `{{ $entry->excerpt }}` (wrap it in `@if (filled($entry->excerpt))`) |
+| the main image | `{{ $entry->image->url() }}` inside `@if ($entry->image?->isImage())` |
+| the image's alt text | `{{ $entry->image->altFor(app()->getLocale()) }}` |
+| the text of the article | `<div class="prose">{{ $body }}</div>` |
+| categories and tags | loop `$terms` as the starter does |
+| breadcrumbs | `@foreach ($entry->breadcrumbs() as $crumb)` with `$crumb['label']` and `$crumb['url']` (the url is null for the page shown: print that one without a link); draw the separator with classes on the `<li>` (`before:me-2 before:content-['/']`), not as text in the view |
+
+`{{ $body }}` is the editor's HTML (headings, paragraphs, lists, images, tables). Print it with `{{ }}` exactly as
+shown; it is already safe. Its tags are styled by the `.prose` rules of `resources/css/theme.css` (Step 2).
+
+Keep the starter's `@include('theme::partials.fields')` and the galleries loop unless the template has its own place
+for them.
+
+## Step 7. Lists: `list.blade.php`, `term.blade.php`, `partials/record-card.blade.php`
+
+`list.blade.php` (a list of posts) and `term.blade.php` (a category or a tag) loop over `$records` and include the
+card for each. Keep the loops and the pagination include; change the tags and classes around them.
+
+In `partials/record-card.blade.php` one record is `$record`:
+
+| The template has | Write |
+|---|---|
+| the link to the record | `href="{{ $record->url() }}"` |
+| the title | `{{ $record->title }}` |
+| the date | `{{ $record->publishedOn() }}` |
+| the excerpt | `{{ $record->excerpt }}` |
+| the picture | `{{ $record->image->thumbUrl() ?? $record->image->url() }}` inside `@if ($record->image?->isImage())` |
+
+The heading of a list is `{{ $type->pluralLabel() }}`; of a term, `{{ $entry->title }}`.
+
+## Step 8. The home page: `home.blade.php`
+
+The home page shows the page chosen in Site settings, so `$entry` may be a record or `null`. The template's home
+sections go **outside** the `@if`, so they show in both cases; only the chosen page's text is inside it. Keep the
+starter's `@section('strip')` as it is and give `@section('content')` this shape:
+
+```blade
+@section('content')
+    <section class="hero">@hataBlocks('home')</section>          {{-- always shown --}}
+
+    @if ($entry !== null)
+        @include('theme::partials.article')                      {{-- the chosen page --}}
+    @endif
+
+    <section class="about">@hataBlocks('home_text')</section>    {{-- always shown --}}
+@endsection
+```
+
+If the chosen page should not look like an article here (no breadcrumbs, no date), print its parts yourself instead of
+the include: `<h1>{{ $entry->title }}</h1>` and `<div class="prose">{{ $body }}</div>`.
+
+Each section of the template's home page is one of three things:
+
+- A section the editor should change (a slider, a text, a list of advantages) is a position: declare it in
+  `theme.php` (`'home' => 'Home page'`) and print `@hataBlocks('home')`.
+- A section that is the same on every site of this design is plain markup, with its words taken from the strings file
+  (Step 9).
+- A list of records ("From the blog", the sections of a catalog) is `records()`. It gives public records in the page's
+  language with their picture loaded, so the card partial prints them as it does in a list:
+
+```blade
+@if (records('posts', limit: 3)->isNotEmpty())
+    <h2>{{ content_type('posts')->pluralLabel() }}</h2>
+
+    @foreach (records('posts', limit: 3) as $record)
+        @include('theme::partials.record-card')
+    @endforeach
+
+    <a href="{{ list_url('posts') }}">{{ __('theme::trans.all_posts') }}</a>
+@endif
+```
+
+| The template shows | Write |
+|---|---|
+| the latest posts | `records('posts', limit: 3)` |
+| every page an editor gave a template (the catalog's sections) | `records('pages', template: 'section', top: true)` |
+| the newest pages of a template (new products) | `records('pages', limit: 6, template: 'product', newest: true)` |
+| the pages under the page shown (a section's products) | `$entry->subpages()` |
+| the page above the page shown (a product's section) | `$entry->parentPage()` (null at the top: wrap it in `@if`) |
+| the link to a type's list | `list_url('posts')` (null when the type has no list) |
+
+Calling the same list twice (`isNotEmpty()`, then the loop) costs one query, not two. Never write a query yourself.
+
+## Step 9. Fixed words: `lang/<language>/trans.php`
+
+A word of the design that is not content ("Read more", "Menu", "Page not found") goes into the strings file, once per
+language folder that `make:theme` created (`lang/en/trans.php`, `lang/uk/trans.php`, …). Use the same keys in every
+file and translate the values into the folder's language (`uk` is Ukrainian, `de` German); a key missing from a file
+is printed as its raw name, so add every new key to every file:
+
+```php
+return [
+    'read_more' => 'Read more',
+];
+```
+
+```blade
+<a href="{{ $record->url() }}">{{ __('theme::trans.read_more') }}</a>
+```
+
+Keep the keys the starter already has: its views use them. Never leave sample text of the template ("Lorem ipsum",
+a sample post title, a sample menu) in a view.
+
+## Step 10. The error page: `errors/404.blade.php`
+
+Keep the first lines of the starter's file (`@extends`, the `@php(...)` line that sets the title) and replace the
+markup inside `@section('content')` with the template's "not found" markup, printing the words from `trans.php`.
+
+## Step 11. Check
+
+1. Open Admin → Themes. The theme is listed with its name. A theme marked as broken shows the reason on its card.
+2. Press Preview: you see the site in the theme, visitors do not. Open the home page, a page, a list of posts, a
+   category and an address that does not exist.
+3. If a page looks like Hata's plain built-in page instead of your design, your view failed and Hata drew its own.
+   The reason is in `storage/logs/laravel.log`: a line starting `Theme "my-theme" could not render`.
+4. Place a menu in the header: Admin → Blocks → New block → Menu, add items, set its Position to Header.
+5. Press Activate when everything is right.
+
+## The rules, in short
+
+- Every view except partials and block views starts with `@extends('theme::layouts.main')` and puts its markup in
+  `@section('content') … @endsection`.
+- The theme's own views are named `theme::…` (`@include('theme::partials.header')`), Hata's are `hata::…`.
+- Print text with `{{ }}`. Never use `{!! !!}`.
+- Do not write `<title>` or meta tags, a menu, a language switcher or contacts by hand: use `@hataHead`,
+  `@hataBlocks('position')` and `@hataLanguages`.
+- Do not query the database, do not write `@php` blocks with logic, do not add JavaScript frameworks. Other records
+  come from `records()`, `$entry->subpages()` and `$entry->parentPage()` (Step 8); a theme writes no PHP.
+- Do not use Livewire (`wire:`) or Flux (`flux:`) in a theme.
+- Style with Tailwind classes in the views. The only CSS file is `resources/css/theme.css` from Step 2; no `style=""`
+  attributes, no second stylesheet, no rules beyond `.prose` and Hata's own classes (`.hata-languages-*`).
+- A file of the theme is addressed with `theme_asset('path/in/assets')`.
+- Do not touch files outside `themes/<key>/`.
+
+## Variables at a glance
+
+| View | Variables |
+|---|---|
+| every view | `$theme` (`$theme->setting('name')` reads a theme setting) |
+| `entry`, `partials/article`, `templates/*` | `$entry`, `$type`, `$body`, `$galleries`, `$pictures`, `$terms`, `$preview`, `$editUrl` |
+| `list` | `$type`, `$records` |
+| `term` | `$entry` (the term), `$type`, `$records`, `$preview`, `$editUrl` |
+| `home` | `$entry` (a record or null), and with a record everything `entry` has (`$body`, `$terms`, …); without one, `$hint` |
+| `errors/404` | `$status`, `$message` |
+| `blocks/<type>` | `$block`, `$fields`, `$body`, `$position` |
+
+On a record (`$entry`, `$record`): `title`, `excerpt`, `url()`, `publishedOn()`, `image` (null or a file),
+`breadcrumbs()`, `subpages()` (the pages under it), `parentPage()` (the page above it, or null).
+
+Anywhere: `records('type', limit: 3)`, `list_url('type')`, `content_type('type')?->pluralLabel()`, `home_url()`. On a file (`$entry->image`, a gallery's image): `url()`, `thumbUrl()`, `altFor(app()->getLocale())`,
+`width`, `height`.

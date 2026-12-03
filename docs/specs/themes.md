@@ -4,6 +4,9 @@ A theme gives the public site its own look without editing or overriding a Hata 
 themes folder; Hata reads it, and writes into that folder only through `make:theme`. Design:
 `docs/superpowers/specs/2026-11-26-themes-design.md`.
 
+To turn a finished HTML template into a theme, follow the step-by-step [theme guide](../theme-guide.md); this spec is
+the reference behind it.
+
 ## The folder
 
 The themes folder is `config('hata.themes.path')`, by default `base_path('themes')` (the suite points it at
@@ -83,13 +86,14 @@ broken with a one-line reason naming the entry (`settings: the tab "look" needs 
 'positions' => ['header' => 'theme::positions.header', 'sidebar' => 'Sidebar', 'footer' => 'Footer'],
 ```
 
-A key follows the placement rule, `BlockPlacement::POSITION_PATTERN` (the theme key rule) and at most
+A key follows the placement rule, `BlockPlacement::POSITION_PATTERN` (lowercase letters and digits in words joined
+by a hyphen or an underscore: `home-text`, `home_text`) and at most
 `BlockPlacement::POSITION_MAX` (64) characters, so a position a theme declares can always be stored as a placement; a
 numeric key such as `2024` is read as the string. A label is a non-empty string, a literal or a `theme::` key, stored as
 written. The number of positions is not capped (templates are not either). `positions` must be a map: a list
 (`['header', 'footer']`) is refused, and so is a map PHP cannot tell from one (keys `0`, `1`, … in order). Mistakes
 make the theme broken with a one-line reason: `"positions" must be a map of key => label.`, `positions: "Main
-Header" is not a key (lowercase letters, digits and hyphens).`, `positions: "<key>" is longer than 64 characters.`,
+Header" is not a key (lowercase letters, digits, hyphens and underscores).`, `positions: "<key>" is longer than 64 characters.`,
 `positions: "header" needs a label string.`. Positions are read with the manifest, so they cost no file read or query
 of their own.
 
@@ -205,7 +209,8 @@ Global helpers (`src/Themes/helpers.php`, autoloaded through `composer.json` →
 `function_exists`): `theme()` returns the `ActiveTheme` or null; `theme('phone', 'x')` the setting of the theme in
 use, or the default without a theme; `theme_asset('css/site.css')` the asset's address, or `''` without a theme. `theme_vite()` the tags of entries built by the site's Vite, with a fallback (see "Building with Vite"). `blocks('footer')` returns the blocks of a position drawn
 (an `HtmlString`, what `@hataBlocks('footer')` prints) and `blocks_in('footer')` the list of block records shown there
-(see "Blocks in a theme").
+(see "Blocks in a theme"). `records()`, `content_type()`, `list_url()` and `home_url()` hand a view the records and
+addresses beside its own (see "Other records in a view").
 
 ## Colours
 
@@ -777,6 +782,9 @@ positions (`@hataBlocks('key')`). It does not validate, parse, query or build ar
 | a theme setting | `theme('name')` or `$theme->setting('name')` |
 | data only this theme has | `$theme->method()`, a public method of its `src/Theme.php` |
 | the CSS and JS built by Vite | `theme_vite('resources/css/theme.css', 'resources/js/theme.js')` |
+| the latest records of a type, the records of a template | `records('posts', limit: 3)`, `records('pages', template: 'section', top: true)` |
+| the pages under a record, the page above it | `$entry->subpages()`, `$entry->parentPage()` |
+| a type's label and the address of its list, the home page | `content_type('posts')?->pluralLabel()`, `list_url('posts')`, `home_url()` |
 
 When a view needs something every theme would need and it is not in this table, it is added to Hata, not written into
 the theme.
@@ -789,9 +797,22 @@ fills in; theme settings hold only what is about the look (a colour, a footer li
 - The position decides a block's look, and the file name says which: `blocks/menu/menu.blade.php` draws the menus
   placed in the position `menu`, `blocks/menu.blade.php` a menu anywhere else. No view chooses between looks.
 
-**PHP is only what is the theme's own, in one class.** A theme that shows more than Hata's page variables (the latest
-records of a template on the home page, a category's children) writes a public method for it in its `src/Theme.php`,
-and any of its views calls it as `$theme->latestItems()`. Nothing is registered: no `boot()`, no view composers, no
+**Other records in a view.** What a page shows beside its own record comes from Hata (the scoped
+`Hata\Support\Content\PublicRecords`), never from a query of the theme:
+`records(string $type, ?int $limit = null, ?string $template = null, bool $top = false, ?bool $newest = null)` gives the public records of a type in the page's language with their
+image loaded (`template` keeps the records given that template, `top` those without a parent; newest first for a flat
+type and by address for a hierarchical one unless `newest` says otherwise; at most `PublicRecords::MAX` = 200, also
+without a limit; empty for a type that is not registered or is switched off), `Entry::subpages()` the public records
+directly under a record in its language, by address (empty for a flat type), and `Entry::parentPage()` the public
+record above it (null at the top or under a draft). Each costs one query (plus one for the images when any record has
+one) and is remembered for the request by its arguments, so a view that asks twice (`isNotEmpty()`, then the loop)
+pays once; a page that calls none of them pays nothing. `content_type('posts')` is the type when it is switched on
+(else null), `list_url('posts')` the address of its list in the page's language (null without one) and `home_url()`
+the home page's. Tests: `tests/Feature/Content/PublicRecordsTest.php`.
+
+**PHP is only what is the theme's own, in one class.** A theme that shows more than Hata hands over (a figure worked
+out from its settings, a page found by a rule of its own) writes a public method for it in its `src/Theme.php`,
+and any of its views calls it as `$theme->contactsUrl()`. Nothing is registered: no `boot()`, no view composers, no
 shared variables. A query runs only when a view that prints its result is drawn; a method a view calls more than once
 keeps its answer in a property. Most themes have no methods at all.
 

@@ -2,11 +2,15 @@
 
 use Hata\Blocks\Blocks;
 use Hata\Models\Entry;
+use Hata\Support\Content\ContentType;
+use Hata\Support\Content\ContentTypes;
+use Hata\Support\Content\PublicRecords;
 use Hata\Support\Localization\ContentLocales;
 use Hata\Support\Localization\Language;
 use Hata\Themes\ActiveTheme;
 use Hata\Themes\Themes;
 use Hata\Themes\ThemeVite;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\HtmlString;
 
 if (! function_exists('theme')) {
@@ -90,5 +94,53 @@ if (! function_exists('blocks_in')) {
     function blocks_in(string $position): array
     {
         return app(Blocks::class)->in($position);
+    }
+}
+
+if (! function_exists('records')) {
+    /**
+     * The public records of a type in the page's language, their image loaded: `records('posts', limit: 3)` the
+     * latest posts, `records('pages', template: 'contacts')->first()` the page of a template, `records('pages',
+     * template: 'section', top: true)` the top pages of one. Newest first for a flat type, by address for a
+     * hierarchical one (`newest:` decides otherwise); empty for a type that is switched off. One query, remembered
+     * for the request, so a view may call it twice (`PublicRecords`).
+     *
+     * @return Collection<int, Entry>
+     */
+    function records(string $type, ?int $limit = null, ?string $template = null, bool $top = false, ?bool $newest = null): Collection
+    {
+        return app(PublicRecords::class)->list($type, $limit, $template, $top, $newest);
+    }
+}
+
+if (! function_exists('content_type')) {
+    /**
+     * A content type that is switched on, for its labels (`content_type('posts')?->pluralLabel()`); null otherwise.
+     */
+    function content_type(string $key): ?ContentType
+    {
+        $types = app(ContentTypes::class);
+
+        return $types->isActive($key) ? $types->get($key) : null;
+    }
+}
+
+if (! function_exists('list_url')) {
+    /**
+     * The address of a type's public list in the page's language; null for a type that is off or has no list.
+     */
+    function list_url(string $type): ?string
+    {
+        return content_type($type)?->listUrl(content_language()->code);
+    }
+}
+
+if (! function_exists('home_url')) {
+    /**
+     * The address of the home page in the page's language.
+     */
+    function home_url(): string
+    {
+        return app(ContentLocales::class)->route('home');
     }
 }

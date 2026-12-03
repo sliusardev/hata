@@ -13,6 +13,7 @@ use Hata\Support\Content\BodySanitizer;
 use Hata\Support\Content\ContentType;
 use Hata\Support\Content\ContentTypes;
 use Hata\Support\Content\DisplayFields;
+use Hata\Support\Content\PublicRecords;
 use Hata\Support\Localization\ContentLocales;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\UseFactory;
@@ -159,6 +160,25 @@ class Entry extends Model implements UsesMedia
     public function children(): HasMany
     {
         return $this->hasMany(self::class, 'parent_id');
+    }
+
+    /**
+     * The public records directly under this one, in its language, by address, their image loaded (what a theme
+     * lists on a section's page). One query, remembered for the request (`PublicRecords`).
+     *
+     * @return Collection<int, Entry>
+     */
+    public function subpages(): Collection
+    {
+        return app(PublicRecords::class)->childrenOf($this);
+    }
+
+    /**
+     * The record this one sits under, when it is public; null at the top. One query, remembered for the request.
+     */
+    public function parentPage(): ?self
+    {
+        return app(PublicRecords::class)->parentOf($this);
     }
 
     /**

@@ -8,9 +8,10 @@ use Hata\Themes\Theme as BaseTheme;
  * The theme's own data for its views. A public method written here is called from any view of the theme as
  * `$theme->method()`, so a query runs only when a view that prints its result is drawn:
  *
- *     public function latestPosts(): Collection { … }      {{-- in a view: @foreach ($theme->latestPosts() as $post) --}}
+ *     public function contactsUrl(): string { … }          {{-- in a view: href="{{ $theme->contactsUrl() }}" --}}
  *
  * Classes in this folder are autoloaded as __THEME_NAMESPACE__\…, only while the theme is in use. Most themes need
- * nothing here: Hata hands the views what they print (docs/specs/themes.md, "Writing a theme").
+ * nothing here: Hata hands the views what they print, other records included: records('posts', limit: 3),
+ * $entry->subpages(), $entry->parentPage() (docs/specs/themes.md, "Writing a theme").
  */
 class Theme extends BaseTheme {}
