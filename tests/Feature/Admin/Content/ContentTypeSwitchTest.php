@@ -7,6 +7,7 @@ use Hata\Models\Entry;
 use Hata\Models\Media;
 use Hata\Models\MediaUsage;
 use Hata\Support\Content\ContentTypes;
+use Hata\Support\Content\Types\Blocks\TextBlock;
 use Hata\Support\Settings\SiteSettings;
 use Hata\Support\Toast;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -128,4 +129,18 @@ test('switching a type needs settings.edit on the page too', function () {
     $this->actingAs(User::factory()->withRole('editor')->create());
 
     $page->call('toggleContentType', 'products')->assertForbidden();
+});
+
+test('the section lists the block types apart from the content types, and no block list without any', function () {
+    $this->actingAs(typesAdmin());
+
+    Livewire::test('hata::admin.settings.sections.content')
+        ->assertSeeHtml('data-test="content-types"')
+        ->assertDontSeeHtml('data-test="block-types"');
+
+    app(ContentTypes::class)->register(new TextBlock);
+
+    Livewire::test('hata::admin.settings.sections.content')
+        ->assertSeeHtmlInOrder(['data-test="content-types"', 'data-test="content-type-products"', 'data-test="block-types"', 'data-test="content-type-text"'])
+        ->assertSee(__('hata::site_settings.content.blocks_heading'));
 });

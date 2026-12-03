@@ -46,6 +46,8 @@ return [
         'heading' => 'Content types',
         'list_heading' => 'Content types of the site',
         'list_description' => 'A type that is off disappears from the admin menu and from the site. Its records, translations and permissions are kept: switch it on again and everything is back.',
+        'blocks_heading' => 'Block types',
+        'blocks_description' => 'The kinds of blocks a theme prints in its positions: menus, sliders, contacts and the site\'s own. A type that is off leaves the Blocks page and the site; its blocks are kept.',
         'records' => ':count record|:count records',
         'switch' => 'Switch on or off: :type',
         'with' => 'With it: :names',

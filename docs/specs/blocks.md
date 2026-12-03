@@ -402,7 +402,9 @@ has one), and `AssertsListQueries` holds for 1 and 20 blocks.
 
 The form is the content form ([content](content.md), "Admin form") without what a page has: no "View on site" or
 "Preview", no address (the slug is shown alone as the block's "Internal name", since no address is built from it) and
-no Template select. In the right column, after "Publication", the **Placement** card
+no Template select. Its header names the kind of block: a badge with the type's icon and label beside the title
+(`data-test="block-type-badge"`), and the link back reads "Blocks" (the Blocks page narrowed to the type), not the
+type's name. In the right column, after "Publication", the **Placement** card
 (`resources/views/partials/admin/content/placement-card.blade.php`, state and actions in
 `Hata\Livewire\Admin\Concerns\HasBlockPlacement`, `data-test="placement-card"`); the form of any other type has
 none. Its hint says the placement is the same for every language of the block: it belongs to the group, so a

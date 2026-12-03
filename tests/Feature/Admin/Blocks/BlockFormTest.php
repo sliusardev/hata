@@ -97,6 +97,14 @@ it('shows the Placement card on a block type\'s form only', function () {
     placementEditForm(Entry::factory()->create(['type' => 'posts']))->assertDontSeeHtml('data-test="placement-card"');
 });
 
+it('names a block\'s type in a badge by its title, and leads back to Blocks', function () {
+    placementCreateForm('text')
+        ->assertSeeHtml('data-test="block-type-badge"')
+        ->assertSeeInOrder([__('hata::navigation.blocks'), __('hata::content.types.text.label')]);
+
+    placementCreateForm('pages')->assertDontSeeHtml('data-test="block-type-badge"');
+});
+
 it('offers the theme\'s positions by their labels, after "Not placed"', function () {
     $html = placementCreateForm('text')->html();
 

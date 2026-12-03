@@ -77,10 +77,14 @@
             <div class="min-w-0">
                 <a href="{{ $contentType->adminListUrl() }}" wire:navigate class="inline-flex items-center gap-1 text-sm text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-white" data-test="back-to-list">
                     <flux:icon.arrow-left variant="micro" class="rtl:-scale-x-100" />
-                    {{ $contentType->pluralLabel() }}
+                    {{-- A block goes back to the one Blocks page, so its kind is named by the badge beside its title. --}}
+                    {{ $contentType->routable() ? $contentType->pluralLabel() : __('hata::navigation.blocks') }}
                 </a>
                 <div class="mt-1 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
                     <flux:heading size="xl" level="1" class="min-w-0 break-words">{{ $entry?->title ?? $contentType->newLabel() }}</flux:heading>
+                    @unless ($contentType->routable())
+                        <flux:badge size="sm" color="indigo" :icon="$contentType->icon()" data-test="block-type-badge">{{ $contentType->label() }}</flux:badge>
+                    @endunless
                     @if ($entry !== null && $this->homeGroupId !== null && $entry->entry_group_id === $this->homeGroupId)
                         <flux:badge size="sm" color="sky" icon="home" data-test="home-page-badge">{{ __('hata::content.list.home_page') }}</flux:badge>
                     @endif
