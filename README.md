@@ -6,6 +6,8 @@ settings, a media library, a maintenance page, content types (pages, posts, cate
 public pages, themes, blocks and menus, and an English and Ukrainian interface. Hata's fixes reach a site with
 `composer update`.
 
+**Documentation: https://sliusardev.github.io/hata/** (getting started, the theme guide and the reference).
+
 The contract behind this guide (every name and rule) is [docs/specs/package.md](docs/specs/package.md); the design
 decisions are in [docs/decisions.md](docs/decisions.md).
 
