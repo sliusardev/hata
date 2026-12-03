@@ -403,8 +403,10 @@ The steps above are one way to build a theme. Nothing in Hata forbids another:
 - **JavaScript.** Your own modules, Alpine, a slider library, a Vue or React component mounted on an element of the
   page: files in `assets/` or entries built by Vite. Hata's public pages load no script of their own, so nothing
   conflicts.
-- **Livewire.** A theme's view may hold the site's Livewire components (`<livewire:contact-form />`); Livewire adds
-  its own script to a page that has one.
+- **Livewire.** A theme keeps its own components in `livewire/` (`livewire/contact-form.blade.php`, a single-file
+  component) and prints them as `<livewire:theme::contact-form />`; the site's own components work too
+  (`<livewire:contact-form />`). Livewire adds its script only to a page that has a component. Inside a component's
+  view use the helpers (`theme('setting')`, `records()`), not `$theme`.
 
 ## Variables at a glance
 

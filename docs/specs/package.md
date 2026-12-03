@@ -370,6 +370,7 @@ These are Hata features, not defaults a site can opt out of:
 - Routes: `/` (`home`), the content fallback route (`->fallback()`, so any route of the site wins), Fortify's
   sign-in routes, `/settings/*`, the admin group, `/dashboard`, the media routes (`/media/…`, `/storage/media/…`), the
   theme asset route (`/themes/<key>/…`).
+- `UseThemeForLivewire` appended to the `web` group (a theme's own Livewire components, `docs/specs/themes.md`).
 - `SetLocale` appended to the `web` group (and a Livewire persistent middleware); `LookUpContent` before
   `StartSession` in the middleware priority.
 - Site settings written over `app.name`, `app.locale`, `mail.*`, `filesystems.disks.s3.*` and `hata.*` at boot and

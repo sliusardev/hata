@@ -26,6 +26,7 @@ use Hata\Http\Middleware\EnsureRegistrationIsEnabled;
 use Hata\Http\Middleware\LookUpContent;
 use Hata\Http\Middleware\SetContentLocale;
 use Hata\Http\Middleware\SetLocale;
+use Hata\Http\Middleware\UseThemeForLivewire;
 use Hata\Livewire\Admin\Widgets\ContentWidget;
 use Hata\Livewire\Admin\Widgets\RecentChangesWidget;
 use Hata\Models\BlockPlacement;
@@ -718,6 +719,7 @@ class HataServiceProvider extends ServiceProvider
         $kernel = $this->app->make(HttpKernel::class);
 
         $kernel->appendMiddlewareToGroup('web', SetLocale::class);
+        $kernel->appendMiddlewareToGroup('web', UseThemeForLivewire::class);
         $kernel->addToMiddlewarePriorityBefore(StartSession::class, LookUpContent::class);
     }
 

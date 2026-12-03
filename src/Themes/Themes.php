@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\Str;
 use Illuminate\View\FileViewFinder;
+use Livewire\Livewire;
 use Throwable;
 use UnexpectedValueException;
 use WeakMap;
@@ -374,6 +375,9 @@ final class Themes
         }
 
         Lang::addNamespace('theme', $theme->path.DIRECTORY_SEPARATOR.'lang');
+
+        // the theme's own Livewire components, the namespace `theme` (UseThemeForLivewire for their updates)
+        Livewire::addNamespace('theme', viewPath: $theme->path.DIRECTORY_SEPARATOR.'livewire');
     }
 
     private function registerAutoloader(ThemeManifest $theme): void

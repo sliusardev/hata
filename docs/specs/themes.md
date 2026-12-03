@@ -834,9 +834,18 @@ entry file calls; every feature works without them.
 
 **These are recommendations, not limits** (the user's ruling, 2026-12-03: "Ми повинні дозволяти все в темах"). A theme
 is the site developer's code: its own CSS, Bootstrap or any CSS framework, any JavaScript, Alpine, Vue or React
-components mounted on elements, the site's Livewire components are all allowed, with files in `assets/` or built by
+components mounted on elements, the site's Livewire components and the theme's own are all allowed, with files in `assets/` or built by
 the site's Vite. Only Hata's own starter and built-in pages stay without Livewire, Flux and scripts. A JSON API for
 Vue or React front ends is not built yet.
+
+**A theme's own Livewire components** live in its `livewire/` folder (single-file components, as
+`make:livewire --sfc` writes them) and are named `theme::…`: `<livewire:theme::contact-form />`. The folder is
+registered as Livewire's `theme` namespace when the theme is put in use, so the components go and come with the theme
+and a previewed theme uses its own. Livewire's update request is no public page, so the middleware
+`Hata\Http\Middleware\UseThemeForLivewire` (the `web` group, after the session) puts the request's theme in use when
+the body names a `theme::` component; every other request pays one route-name check and a page without a component
+loads no Livewire script. A component's view is not a `theme::` view: it gets no `$theme` and uses the helpers
+(`theme()`, `theme('setting')`, `records()`). Tests: `ThemeLivewireTest`.
 
 **No comments in the theme.** Names carry the meaning; PHP keeps only the type annotations static analysis needs. The
 rules live here, not in the theme's files.
