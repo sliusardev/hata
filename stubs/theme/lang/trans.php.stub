@@ -1,8 +1,8 @@
 <?php
 
 /*
- * The theme's strings in one language: __('theme::theme.key') in its views. make:theme writes this file for every
- * content language of the site, in English; translate each copy (lang/<code>/theme.php).
+ * The theme's strings in one language: __('theme::trans.key') in its views. make:theme writes this file for every
+ * content language of the site, in English; translate each copy (lang/<code>/trans.php).
  * Keep it a plain array: the admin reads the settings' labels from it as data.
  */
 

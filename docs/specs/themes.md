@@ -27,7 +27,7 @@ themes/nyam/
 
 Only `theme.php` is required: a theme of one `layouts/` file and one `entry` view is a theme, and every kind of page
 it does not draw keeps Hata's built-in view. The theme's strings follow Laravel's layout for a namespace,
-`lang/<locale>/<group>.php` (`lang/en/theme.php`, `lang/pt-br/theme.php`, the folder named exactly by the content
+`lang/<locale>/<group>.php` (`lang/en/trans.php`, `lang/pt-br/trans.php`, the folder named exactly by the content
 language's code), never `lang/<locale>.php`. A theme refers only to its own files (`theme::`, `theme_asset()`) and to
 Hata's (`hata::`), never to another theme's (see "Theme independence").
 
@@ -416,7 +416,7 @@ The same variables the built-in views receive:
 
 | View | Variables |
 |---|---|
-| A record or a term (also `theme::home` with the chosen page) | `entry` (the `Entry`), `type` (its `ContentType`), `body` (the rendered HTML, empty when the type has no body), `galleries` (field name => list of image `Media`), `terms` (taxonomy key => list of term `Entry`), `records` (a term's simple paginator of the records filed under it; null for a record), `preview` (bool), `languageOff` (bool), `editUrl` (string or null) |
+| A record or a term (also `theme::home` with the chosen page) | `entry` (the `Entry`), `type` (its `ContentType`), `body` (the rendered HTML, empty when the type has no body), `galleries` (field name => list of image `Media`), `pictures` (every picture of the record in one list: its own image first, then the galleries' images, each file once; no query), `terms` (taxonomy key => list of term `Entry`), `records` (a term's simple paginator of the records filed under it; null for a record), `preview` (bool), `languageOff` (bool), `editUrl` (string or null) |
 | A type's list | `type`, `records` (a simple paginator) |
 | The home page without a chosen public page | `hint` (`'choose'`, `'unpublished'` or null: the hint strip for `settings.edit`), `entry` (null) |
 
@@ -710,7 +710,7 @@ into `config('hata.themes.path')/<key>` from `stubs/theme/**` (each stub's name 
   below), `src/Theme.php` (namespace
   `Themes\<StudlyKey>`, an empty class with a commented example of a method for its views), `layouts/main`, `home`, `entry`,
   `list`, `term`, `errors/404`, `templates/wide`, `partials/{header,footer,article,fields,record-card,pagination}`,
-  `assets/css/theme.css`, and `lang/<code>/theme.php` (English) for every content language of the site plus
+  `assets/css/theme.css`, and `lang/<code>/trans.php` (English) for every content language of the site plus
   `app.fallback_locale`, the folder named exactly by the code (`pt-br`), which is the locale the translator is given
   (the admin reads the settings' labels in the interface language, then the fallback). Only the
   PHP stubs carry placeholders (`__THEME_NAME__`, `__THEME_NAMESPACE__`); Blade and CSS are copied as they are.
@@ -719,10 +719,10 @@ into `config('hata.themes.path')/<key>` from `stubs/theme/**` (each stub's name 
 The starter (plain Blade and CSS, no build step, no Livewire, Flux or admin JavaScript; a test asserts no `wire:` or
 `flux:` in what it writes):
 
-- **Settings**, in two tabs: `look` (`theme::theme.tabs.look`, icon `swatch`) with `scheme` (`Select`: `light`,
+- **Settings**, in two tabs: `look` (`theme::trans.tabs.look`, icon `swatch`) with `scheme` (`Select`: `light`,
   `dark`) and `accent` (`Color`; the layout uses `#0f766e` when not set or not `#rrggbb`), and `footer`
-  (`theme::theme.tabs.footer`, icon `bars-3-bottom-left`) with `footer_text` (`Textarea`, `translatable()`); labels
-  `theme::theme.settings.*`. The layout prints
+  (`theme::trans.tabs.footer`, icon `bars-3-bottom-left`) with `footer_text` (`Textarea`, `translatable()`); labels
+  `theme::trans.settings.*`. The layout prints
   `data-scheme` on `<html>` and `--accent` / `--on-accent` (dark or white text by the accent's brightness) in a
   `<style>`; `theme.css` holds the palettes of both schemes.
 - **Layout**: `@hataHead`, Hata's favicons, `theme_asset('css/theme.css')`, then in `<body>` first
@@ -731,7 +731,7 @@ The starter (plain Blade and CSS, no build step, no Livewire, Flux or admin Java
   name; `hata::partials.site.language-switcher`, styled by the theme's CSS; Hata's strips by their stable classes),
   `main` (the reading column, or the wide one with `@section('width', 'wide')`) and the footer (`footer_text` in the
   page's language, else a copyright line).
-- **Positions** `header` and `footer` (labels `theme::theme.positions.*`, "Header" and "Footer"). The header partial
+- **Positions** `header` and `footer` (labels `theme::trans.positions.*`, "Header" and "Footer"). The header partial
   prints `@hataBlocks('header')` between the brand and the language switcher, the footer partial
   `@hataBlocks('footer')` before its text, each in a wrapper (`site-header__blocks`, `site-footer__blocks`) written on
   one line so that it is empty, and hidden by `:empty`, while nothing is placed: a fresh starter looks as it did

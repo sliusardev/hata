@@ -486,7 +486,7 @@ php artisan make:theme studio --name="Studio"
 
 It writes `themes/studio/` (the key is the folder name: lowercase letters, digits and hyphens, starting with a letter):
 the manifest `theme.php`, `src/Theme.php`, a layout, a view for every kind of page (`home`, `entry`, `list`, `term`,
-`errors/404`), a per-record template `templates/wide`, partials, `assets/css/theme.css` and `lang/<code>/theme.php`
+`errors/404`), a per-record template `templates/wide`, partials, `assets/css/theme.css` and `lang/<code>/trans.php`
 for every content language. Open Admin → Themes: the theme is listed; "Preview" shows the site drawn by it, for you
 only, and "Activate" makes it the site's. Everything below is an edit of these files; nothing in `vendor/` changes.
 
@@ -499,24 +499,24 @@ use Hata\Support\Content\Fields\Text;
 
 'settings' => [
     'contacts' => [
-        'label' => 'theme::theme.tabs.contacts',
+        'label' => 'theme::trans.tabs.contacts',
         'icon' => 'phone',  // optional, a Flux icon name
         'fields' => [
-            Text::make('phone')->label('theme::theme.settings.phone'),
+            Text::make('phone')->label('theme::trans.settings.phone'),
         ],
     ],
     'home' => [
-        'label' => 'theme::theme.tabs.home',
+        'label' => 'theme::trans.tabs.home',
         'fields' => [
-            Text::make('tagline')->label('theme::theme.settings.tagline')->translatable(),
-            MediaFile::make('hero_image')->label('theme::theme.settings.hero_image'),
+            Text::make('tagline')->label('theme::trans.settings.tagline')->translatable(),
+            MediaFile::make('hero_image')->label('theme::trans.settings.hero_image'),
         ],
     ],
     // ... the starter's look (scheme, accent) and footer (footer_text) tabs
 ],
 ```
 
-Add the labels to `lang/en/theme.php` (and the other languages): `'tabs' => ['contacts' => 'Contacts', ...]` and
+Add the labels to `lang/en/trans.php` (and the other languages): `'tabs' => ['contacts' => 'Contacts', ...]` and
 `'settings' => ['phone' => 'Phone', ...]`. Field names are unique across the tabs. Admin → Themes → Studio → Settings
 now shows a tab each (`tagline` once per content language); Save stores the open tab and keeps the others. A view reads
 them with `theme('phone')` or `$theme->setting('phone')`, at no query cost:

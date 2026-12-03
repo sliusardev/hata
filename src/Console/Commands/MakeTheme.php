@@ -29,9 +29,9 @@ use Throwable;
 class MakeTheme extends Command
 {
     /**
-     * The stub of the theme's strings, written once per content language as `lang/<code>/theme.php`.
+     * The stub of the theme's strings, written once per content language as `lang/<code>/trans.php`.
      */
-    private const string LANG_STUB = 'lang/theme.php';
+    private const string LANG_STUB = 'lang/trans.php';
 
     public function handle(ThemeRepository $themes): int
     {
@@ -100,7 +100,7 @@ class MakeTheme extends Command
 
             if ($relative === self::LANG_STUB) {
                 foreach ($codes as $code) {
-                    $this->write("{$folder}/lang/{$code}/theme.php", $contents);
+                    $this->write("{$folder}/lang/{$code}/trans.php", $contents);
                 }
 
                 continue;

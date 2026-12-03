@@ -35,7 +35,7 @@
         @include('hata::partials.site.theme-preview-strip')
         @yield('strip')
 
-        <a class="skip-link" href="#content">{{ __('theme::theme.skip') }}</a>
+        <a class="skip-link" href="#content">{{ __('theme::trans.skip') }}</a>
 
         @include('theme::partials.header')
 

@@ -73,8 +73,8 @@ test('it writes the starter theme and prints the next steps', function () {
         'entry.blade.php',
         'errors/404.blade.php',
         'home.blade.php',
-        'lang/en/theme.php',
-        'lang/uk/theme.php',
+        'lang/en/trans.php',
+        'lang/uk/trans.php',
         'layouts/main.blade.php',
         'list.blade.php',
         'partials/article.blade.php',
@@ -89,7 +89,7 @@ test('it writes the starter theme and prints the next steps', function () {
         'theme.php',
     ]);
 
-    foreach (['theme.php', 'src/Theme.php', 'lang/en/theme.php', 'lang/uk/theme.php'] as $php) {
+    foreach (['theme.php', 'src/Theme.php', 'lang/en/trans.php', 'lang/uk/trans.php'] as $php) {
         exec('php -l '.escapeshellarg($folder.'/'.$php).' 2>&1', $output, $status);
         expect($status)->toBe(0);
     }
@@ -118,18 +118,18 @@ test('the generated manifest loads unbroken, with its settings and template', fu
         ->and($theme->templatesFor('posts'))->toHaveKey('wide')
         ->and(array_values(array_map(fn ($field) => $field->name, $theme->settings)))->toBe(['scheme', 'accent', 'footer_text'])
         ->and($theme->settingTabs)->toBe([
-            'look' => ['label' => 'theme::theme.tabs.look', 'icon' => 'swatch', 'fields' => ['scheme', 'accent']],
-            'footer' => ['label' => 'theme::theme.tabs.footer', 'icon' => 'bars-3-bottom-left', 'fields' => ['footer_text']],
+            'look' => ['label' => 'theme::trans.tabs.look', 'icon' => 'swatch', 'fields' => ['scheme', 'accent']],
+            'footer' => ['label' => 'theme::trans.tabs.footer', 'icon' => 'bars-3-bottom-left', 'fields' => ['footer_text']],
         ])
-        ->and((new ThemeTexts)->text($theme, 'theme::theme.tabs.look'))->toBe('Look')
-        ->and((new ThemeTexts)->text($theme, 'theme::theme.tabs.footer'))->toBe('Footer')
+        ->and((new ThemeTexts)->text($theme, 'theme::trans.tabs.look'))->toBe('Look')
+        ->and((new ThemeTexts)->text($theme, 'theme::trans.tabs.footer'))->toBe('Footer')
         ->and($theme->setting('scheme'))->toBeInstanceOf(Select::class)
         ->and($theme->setting('accent'))->toBeInstanceOf(Color::class)
         ->and($theme->setting('footer_text'))->toBeInstanceOf(Textarea::class)
         ->and($theme->setting('footer_text')->isTranslatable)->toBeTrue()
         ->and(array_keys($theme->setting('scheme')->options))->toBe(['light', 'dark'])
         ->and(app(ThemeViews::class)->coverage($theme))->each->toBeTrue()
-        ->and($theme->positions)->toBe(['header' => 'theme::theme.positions.header', 'footer' => 'theme::theme.positions.footer'])
+        ->and($theme->positions)->toBe(['header' => 'theme::trans.positions.header', 'footer' => 'theme::trans.positions.footer'])
         ->and($theme->positionLabels())->toBe(['header' => 'Header', 'footer' => 'Footer']);
 });
 
@@ -298,7 +298,7 @@ test('a language code with a region gets a lang folder the translator loads', fu
     ]);
 
     $this->artisan('make:theme', ['key' => 'starter'])->assertSuccessful();
-    $file = $this->themesRoot.'/starter/lang/pt-br/theme.php';
+    $file = $this->themesRoot.'/starter/lang/pt-br/trans.php';
     expect($file)->toBeFile();
     file_put_contents($file, str_replace("'Skip to content'", "'Pular para o conteudo'", (string) file_get_contents($file)));
 

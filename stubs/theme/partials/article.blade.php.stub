@@ -12,7 +12,7 @@
         @endif
 
         @if ($editUrl !== null && ! $preview)
-            <a class="button button--small" href="{{ $editUrl }}">{{ __('theme::theme.edit') }}</a>
+            <a class="button button--small" href="{{ $editUrl }}">{{ __('theme::trans.edit') }}</a>
         @endif
     </header>
 

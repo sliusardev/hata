@@ -5,7 +5,7 @@
 --}}
 @if ($entry->displayFields() !== [])
     <section class="entry-fields" data-test="entry-fields">
-        <h2 class="entry-fields__title">{{ __('theme::theme.details') }}</h2>
+        <h2 class="entry-fields__title">{{ __('theme::trans.details') }}</h2>
 
         <dl>
             @foreach ($entry->displayFields() as $field)

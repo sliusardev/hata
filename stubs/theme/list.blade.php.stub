@@ -10,7 +10,7 @@
     </header>
 
     @if ($records->isEmpty())
-        <p class="muted">{{ __('theme::theme.empty') }}</p>
+        <p class="muted">{{ __('theme::trans.empty') }}</p>
     @else
         <ul class="cards">
             @foreach ($records as $record)

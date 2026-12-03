@@ -11,7 +11,7 @@
         @if (is_string($footerText) && trim($footerText) !== '')
             <p>{!! nl2br(e($footerText)) !!}</p>
         @else
-            <p>{{ __('theme::theme.copyright', ['year' => now()->year, 'name' => config('app.name')]) }}</p>
+            <p>{{ __('theme::trans.copyright', ['year' => now()->year, 'name' => config('app.name')]) }}</p>
         @endif
     </div>
 </footer>

@@ -19,12 +19,12 @@
         @endif
 
         @if ($editUrl !== null && ! $preview)
-            <a class="button button--small" href="{{ $editUrl }}">{{ __('theme::theme.edit') }}</a>
+            <a class="button button--small" href="{{ $editUrl }}">{{ __('theme::trans.edit') }}</a>
         @endif
     </header>
 
     @if ($records->isEmpty())
-        <p class="muted">{{ __('theme::theme.empty') }}</p>
+        <p class="muted">{{ __('theme::trans.empty') }}</p>
     @else
         <ul class="cards">
             @foreach ($records as $record)
