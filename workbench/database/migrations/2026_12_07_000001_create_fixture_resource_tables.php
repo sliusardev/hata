@@ -15,7 +15,7 @@ return new class extends Migration
             $table->id();
             $table->string('name');
             $table->string('country')->nullable();
-            $table->text('search_index')->nullable();
+            $table->searchable();
             $table->timestamps();
         });
 
@@ -30,7 +30,7 @@ return new class extends Migration
             $table->json('gallery')->nullable();
             $table->text('body')->nullable();
             $table->date('released_on')->nullable();
-            $table->text('search_index')->nullable();
+            $table->searchable();
             $table->timestamps();
         });
 

@@ -1,0 +1,312 @@
+<?php
+
+namespace Hata\Resources\Tables;
+
+use Carbon\CarbonInterface;
+use Closure;
+use Hata\Models\Media;
+use Hata\Resources\Resource;
+use Hata\Support\Admin\Lists\TableColumn;
+use Illuminate\Contracts\Support\Htmlable;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Date;
+use Illuminate\Support\Str;
+use InvalidArgumentException;
+
+/**
+ * One column of a resource's list, described in `Resource::table()` and compiled to a `TableColumn` under the
+ * resource's target, so a module's columns sit beside it and can reorder, change or remove it by its key.
+ *
+ * The key is the name: an attribute of the model (`name`), a related attribute read through `data_get` and eager
+ * loaded (`maker.name`), or a relation's count (`Column::count('machines')`, key `machines_count`).
+ */
+class Column
+{
+    private ?string $label = null;
+
+    private bool $sortable = false;
+
+    private bool $searchable = false;
+
+    /**
+     * How the value is drawn: as text, or `boolean`, `date`, `badge`, `image`.
+     */
+    private string $format = 'text';
+
+    /**
+     * @var array<string, string>
+     */
+    private array $colors = [];
+
+    private ?string $view = null;
+
+    private ?string $hideBelow = null;
+
+    /**
+     * The relation whose count the column shows, for `Column::count()`.
+     */
+    private ?string $countOf = null;
+
+    final protected function __construct(public readonly string $name) {}
+
+    public static function make(string $name): static
+    {
+        return new static($name);
+    }
+
+    /**
+     * The number of the record's related rows (`withCount`), sortable.
+     */
+    public static function count(string $relation): static
+    {
+        $column = new static(Str::snake($relation).'_count');
+        $column->countOf = $relation;
+        $column->sortable = true;
+
+        return $column;
+    }
+
+    /**
+     * A translation key or a plain string; by default the site's `resources.<key>.fields.<name>` (for a related
+     * attribute or a count: the relation's name).
+     */
+    public function label(string $key): static
+    {
+        $this->label = $key;
+
+        return $this;
+    }
+
+    /**
+     * Sortable by its value: the model's own attributes and counts only.
+     */
+    public function sortable(): static
+    {
+        $this->sortable = true;
+
+        return $this;
+    }
+
+    /**
+     * Part of the record's search text (the model needs the `Searchable` trait).
+     */
+    public function searchable(): static
+    {
+        $this->searchable = true;
+
+        return $this;
+    }
+
+    public function boolean(): static
+    {
+        $this->format = 'boolean';
+
+        return $this;
+    }
+
+    /**
+     * The date in the admin's timezone (a date without a time is shown as it is).
+     */
+    public function date(): static
+    {
+        $this->format = 'date';
+
+        return $this;
+    }
+
+    /**
+     * The value in a badge, colored by value (`['new' => 'sky', 'done' => 'green']`; zinc for the others).
+     *
+     * @param  array<string, string>  $colors
+     */
+    public function badge(array $colors = []): static
+    {
+        $this->format = 'badge';
+        $this->colors = $colors;
+
+        return $this;
+    }
+
+    /**
+     * A media id column, drawn as the file's thumbnail; the page's files are read in one query.
+     */
+    public function image(): static
+    {
+        $this->format = 'image';
+
+        return $this;
+    }
+
+    /**
+     * A Blade view drawing the cell, rendered with `['record' => …, 'context' => …]`.
+     */
+    public function view(string $view): static
+    {
+        $this->view = $view;
+
+        return $this;
+    }
+
+    /**
+     * Hides the column below the `md` or `lg` breakpoint.
+     */
+    public function hideBelow(string $breakpoint): static
+    {
+        if (! in_array($breakpoint, TableColumn::HIDE_BELOW, true)) {
+            throw new InvalidArgumentException("A column's hideBelow is md or lg, [{$breakpoint}] given.");
+        }
+
+        $this->hideBelow = $breakpoint;
+
+        return $this;
+    }
+
+    public function isSortable(): bool
+    {
+        return $this->sortable;
+    }
+
+    public function isSearchable(): bool
+    {
+        return $this->searchable;
+    }
+
+    /**
+     * Whether the column reads a related row's attribute (`maker.name`).
+     */
+    public function isRelated(): bool
+    {
+        return $this->countOf === null && str_contains($this->name, '.');
+    }
+
+    /**
+     * The column as the list registries hold it.
+     */
+    public function toTableColumn(Resource $resource, int $order): TableColumn
+    {
+        return new TableColumn(
+            key: $this->name,
+            label: $this->label ?? "resources.{$resource->key()}.fields.{$this->labelName()}",
+            value: $this->view ?? $this->valueReader(),
+            with: $this->with(),
+            sort: $this->sort(),
+            order: $order,
+            hideBelow: $this->hideBelow,
+        );
+    }
+
+    private function labelName(): string
+    {
+        return $this->countOf ?? ($this->isRelated() ? Str::beforeLast($this->name, '.') : $this->name);
+    }
+
+    /**
+     * @return array<int|string, mixed>|Closure(Builder<Model>): void
+     */
+    private function with(): array|Closure
+    {
+        if ($this->countOf !== null) {
+            $relation = $this->countOf;
+
+            return function (Builder $query) use ($relation): void {
+                $query->withCount($relation);
+            };
+        }
+
+        if ($this->format === 'image') {
+            return $this->loadMedia(...);
+        }
+
+        return $this->isRelated() ? [Str::beforeLast($this->name, '.')] : [];
+    }
+
+    /**
+     * Reads the page's media rows in one query after the page query, each kept on its record.
+     *
+     * @param  Builder<Model>  $query
+     */
+    private function loadMedia(Builder $query): void
+    {
+        $name = $this->name;
+
+        $query->afterQuery(function (Collection $records) use ($name): void {
+            $ids = $records->map(fn (Model $record): mixed => data_get($record, $name))
+                ->filter(fn (mixed $id): bool => is_numeric($id))
+                ->unique()
+                ->values();
+
+            $media = $ids->isEmpty() ? collect() : Media::query()->whereKey($ids->all())->get()->keyBy('id');
+
+            foreach ($records as $record) {
+                $record->setRelation($this->mediaRelation(), $media->get((int) data_get($record, $name)));
+            }
+        });
+    }
+
+    private function mediaRelation(): string
+    {
+        return 'hata_column_media_'.str_replace('.', '_', $this->name);
+    }
+
+    /**
+     * @return Closure(Builder<Model>, string): void|null
+     */
+    private function sort(): ?Closure
+    {
+        if (! $this->sortable || $this->isRelated()) {
+            return null;
+        }
+
+        $name = $this->name;
+        $own = $this->countOf === null;
+
+        return function (Builder $query, string $direction) use ($name, $own): void {
+            $query->orderBy($own ? $query->getModel()->qualifyColumn($name) : $name, $direction === 'desc' ? 'desc' : 'asc');
+        };
+    }
+
+    /**
+     * @return Closure(Model): (string|Htmlable|null)
+     */
+    private function valueReader(): Closure
+    {
+        $view = 'hata::partials.admin.resources.columns.';
+
+        return match ($this->format) {
+            'boolean' => fn (Model $record): Htmlable => view($view.'boolean', ['value' => (bool) data_get($record, $this->name)]),
+            'badge' => fn (Model $record): ?Htmlable => ($value = $this->text(data_get($record, $this->name))) === null
+                ? null
+                : view($view.'badge', ['value' => $value, 'color' => $this->colors[$value] ?? 'zinc']),
+            'image' => fn (Model $record): Htmlable => view($view.'image', ['media' => $record->getRelationValue($this->mediaRelation())]),
+            'date' => fn (Model $record): ?string => $this->dateText($record),
+            default => fn (Model $record): ?string => $this->text(data_get($record, $this->name)),
+        };
+    }
+
+    private function dateText(Model $record): ?string
+    {
+        $value = data_get($record, $this->name);
+
+        if ($value === null || $value === '') {
+            return null;
+        }
+
+        $date = $value instanceof CarbonInterface ? $value : Date::parse((string) $this->text($value));
+        $dateOnly = ! $this->isRelated() && $record->hasCast($this->name, ['date', 'immutable_date']);
+
+        return ($dateOnly ? $date : $date->tz((string) config('hata.admin.timezone')))->isoFormat('LL');
+    }
+
+    private function text(mixed $value): ?string
+    {
+        return match (true) {
+            $value === null => null,
+            $value instanceof \BackedEnum => (string) $value->value,
+            $value instanceof \UnitEnum => $value->name,
+            is_scalar($value), $value instanceof \Stringable => (string) $value,
+            default => null,
+        };
+    }
+}

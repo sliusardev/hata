@@ -20,3 +20,7 @@ parameters:
             # A test helper for sites and modules: used by their tests, which are not analysed.
             identifier: trait.unused
             path: src/Testing/AssertsListQueries.php
+        -
+            # A trait for the site's models (resources), which are not analysed.
+            identifier: trait.unused
+            path: src/Resources/Concerns/Searchable.php

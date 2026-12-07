@@ -3,6 +3,8 @@
 namespace Hata\Resources;
 
 use Hata\Contracts\AdminUser;
+use Hata\Resources\Tables\Column;
+use Hata\Resources\Tables\Filter;
 use Hata\Support\Content\Fields\Field;
 use Hata\Support\Content\Fields\Text;
 use Illuminate\Database\Eloquent\Builder;
@@ -85,14 +87,14 @@ abstract class Resource
     /**
      * The columns of the list.
      *
-     * @return list<mixed>
+     * @return list<Column>
      */
     abstract public function table(): array;
 
     /**
      * The filters of the list.
      *
-     * @return list<mixed>
+     * @return list<Filter>
      */
     public function filters(): array
     {

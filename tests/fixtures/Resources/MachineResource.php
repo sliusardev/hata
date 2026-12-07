@@ -3,6 +3,8 @@
 namespace Tests\Fixtures\Resources;
 
 use Hata\Resources\Resource;
+use Hata\Resources\Tables\Column;
+use Hata\Resources\Tables\Filter;
 use Hata\Support\Content\Fields\Date;
 use Hata\Support\Content\Fields\Gallery;
 use Hata\Support\Content\Fields\MediaFile;
@@ -31,6 +33,16 @@ class MachineResource extends Resource
 
     public function table(): array
     {
-        return [];
+        return [
+            Column::make('name')->searchable()->sortable(),
+            Column::make('maker.name'),
+            Column::make('featured')->boolean(),
+            Column::make('updated_at')->date()->sortable()->hideBelow('md'),
+        ];
+    }
+
+    public function filters(): array
+    {
+        return [Filter::relation('maker'), Filter::toggle('featured')];
     }
 }

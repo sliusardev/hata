@@ -1,0 +1,288 @@
+<?php
+
+use Hata\Admin;
+use Hata\Exceptions\ResourceRegistrationException;
+use Hata\Models\Media;
+use Hata\Resources\Resource;
+use Hata\Resources\Resources;
+use Hata\Resources\Tables\Column;
+use Hata\Resources\Tables\Filter;
+use Hata\Support\Admin\Lists\ListContext;
+use Hata\Support\Admin\Lists\TableColumn;
+use Hata\Support\Admin\Lists\TableColumns;
+use Hata\Support\Admin\Lists\TableFilter;
+use Hata\Support\Admin\Lists\TableFilters;
+use Hata\Support\Permissions\PermissionRegistry;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Tests\Fixtures\Resources\Machine;
+use Tests\Fixtures\Resources\MachineSpec;
+use Tests\Fixtures\Resources\Maker;
+
+/**
+ * A resource of the given model with the given columns and filters, under the key `gadgets`.
+ *
+ * @param  list<Column>  $columns
+ * @param  list<Filter>  $filters
+ */
+function tableResourceOf(string $model, array $columns, array $filters = []): Resource
+{
+    $resource = new class extends Resource
+    {
+        public static string $model = Maker::class;
+
+        /** @var list<Column> */
+        public array $columns = [];
+
+        /** @var list<Filter> */
+        public array $filterList = [];
+
+        public function key(): string
+        {
+            return 'gadgets';
+        }
+
+        public function form(): array
+        {
+            return [];
+        }
+
+        public function table(): array
+        {
+            return $this->columns;
+        }
+
+        public function filters(): array
+        {
+            return $this->filterList;
+        }
+    };
+
+    $resource::$model = $model;
+    $resource->columns = $columns;
+    $resource->filterList = $filters;
+
+    return $resource;
+}
+
+function tableColumnOf(string $resource, string $key): TableColumn
+{
+    $column = app(TableColumns::class)->resolve("resources.{$resource}")->find($key);
+
+    expect($column)->toBeInstanceOf(TableColumn::class);
+
+    return $column;
+}
+
+function tableFilterOf(string $resource, string $key): TableFilter
+{
+    $filter = app(TableFilters::class)->resolve("resources.{$resource}")->find($key);
+
+    expect($filter)->toBeInstanceOf(TableFilter::class);
+
+    return $filter;
+}
+
+/**
+ * The ids of the machines the filter keeps for the value.
+ *
+ * @return list<int>
+ */
+function machinesFilteredBy(string $key, string $value): array
+{
+    $query = Machine::query();
+    (tableFilterOf('machines', $key)->apply)($query, $value);
+
+    return $query->orderBy('id')->pluck('id')->all();
+}
+
+function machinesListContext(): ListContext
+{
+    return new ListContext('resources.machines', null, resource: app(Resources::class)->get('machines'));
+}
+
+test('a resource\'s columns are compiled under its target in order, and a module\'s column with a lower order comes first', function () {
+    expect(array_map(fn (TableColumn $column): string => $column->key, app(TableColumns::class)->resolve('resources.machines')->all()))
+        ->toBe(['name', 'maker.name', 'featured', 'updated_at']);
+
+    Admin::columns('resources.machines')->add(new TableColumn('power', 'Power', fn (): string => '', order: 5));
+
+    expect(array_map(fn (TableColumn $column): string => $column->key, app(TableColumns::class)->resolve('resources.machines')->all()))
+        ->toBe(['power', 'name', 'maker.name', 'featured', 'updated_at']);
+});
+
+test('a column is labelled by the site\'s field line, a related one by its relation', function () {
+    expect(tableColumnOf('machines', 'name')->label)->toBe('resources.machines.fields.name')
+        ->and(tableColumnOf('machines', 'maker.name')->label)->toBe('resources.machines.fields.maker')
+        ->and(tableColumnOf('makers', 'machines_count')->label)->toBe('resources.makers.fields.machines')
+        ->and(Column::make('name')->label('Title')->toTableColumn(app(Resources::class)->get('machines'), 10)->label)->toBe('Title')
+        ->and(tableColumnOf('machines', 'updated_at')->hideBelow)->toBe('md');
+});
+
+test('a related column eager loads its relation and reads through it', function () {
+    $maker = Maker::query()->forceCreate(['name' => 'Acme']);
+    $machine = Machine::query()->forceCreate(['name' => 'Press', 'maker_id' => $maker->id]);
+    $column = tableColumnOf('machines', 'maker.name');
+
+    expect($column->with)->toBe(['maker'])
+        ->and($column->sort)->toBeNull()
+        ->and(($column->value)($machine, machinesListContext()))->toBe('Acme')
+        ->and(($column->value)(Machine::query()->forceCreate(['name' => 'Lathe']), machinesListContext()))->toBeNull();
+});
+
+test('a count column reads the relation\'s count in the page query and sorts by it', function () {
+    $acme = Maker::query()->forceCreate(['name' => 'Acme']);
+    $bolt = Maker::query()->forceCreate(['name' => 'Bolt']);
+    Machine::query()->forceCreate(['name' => 'Press', 'maker_id' => $acme->id]);
+    Machine::query()->forceCreate(['name' => 'Lathe', 'maker_id' => $acme->id]);
+    Machine::query()->forceCreate(['name' => 'Drill', 'maker_id' => $bolt->id]);
+    $column = tableColumnOf('makers', 'machines_count');
+
+    $query = Maker::query();
+    expect($column->with)->toBeInstanceOf(Closure::class);
+    ($column->with)($query);
+    ($column->sort)($query, 'desc');
+
+    DB::enableQueryLog();
+    $makers = $query->get();
+
+    expect(DB::getQueryLog())->toHaveCount(1)
+        ->and($makers->pluck('machines_count', 'name')->all())->toBe(['Acme' => 2, 'Bolt' => 1])
+        ->and(($column->value)($makers->first(), machinesListContext()))->toBe('2');
+});
+
+test('a sortable own column sorts by its attribute, and an unsortable one has no sort', function () {
+    Machine::query()->forceCreate(['name' => 'Press']);
+    Machine::query()->forceCreate(['name' => 'Drill']);
+    $query = Machine::query();
+
+    (tableColumnOf('machines', 'name')->sort)($query, 'asc');
+
+    expect($query->pluck('name')->all())->toBe(['Drill', 'Press'])
+        ->and(tableColumnOf('machines', 'featured')->sort)->toBeNull();
+});
+
+test('a related column marked sortable is refused at registration', function () {
+    (new Resources(new PermissionRegistry))->register(tableResourceOf(Machine::class, [Column::make('maker.name')->sortable()]));
+})->throws(ResourceRegistrationException::class, 'cannot be sorted');
+
+test('a searchable column on a model without the Searchable trait is refused at registration', function () {
+    (new Resources(new PermissionRegistry))->register(tableResourceOf(MachineSpec::class, [Column::make('name')->searchable()]));
+})->throws(ResourceRegistrationException::class, 'Add $table->searchable() to its migration and the Searchable trait to the model');
+
+test('a boolean, a date and a badge column draw their values', function () {
+    $resource = app(Resources::class)->get('machines');
+    $machine = Machine::query()->forceCreate(['name' => 'Press', 'featured' => true, 'released_on' => '2026-03-05']);
+    $machine->forceFill(['updated_at' => '2026-12-07 23:30:00'])->save();
+    config(['hata.admin.timezone' => 'Europe/Kyiv']);
+
+    $draw = fn (Column $column): string => (string) (($column->toTableColumn($resource, 10)->value)($machine, machinesListContext()) ?? '');
+
+    expect($draw(Column::make('featured')->boolean()))->toContain(__('hata::resources.filters.toggle.yes'))
+        ->and($draw(Column::make('updated_at')->date()))->toBe('December 8, 2026')
+        ->and($draw(Column::make('released_on')->date()))->toBe('March 5, 2026')
+        ->and($draw(Column::make('name')->badge(['Press' => 'green'])))->toContain('Press')
+        ->and($draw(Column::make('model')->badge()))->toBe('');
+});
+
+test('an image column reads the page\'s files in one query', function () {
+    $resource = app(Resources::class)->get('machines');
+    $media = Media::factory()->count(2)->create();
+    Machine::query()->forceCreate(['name' => 'Press', 'photo_id' => $media[0]->id]);
+    Machine::query()->forceCreate(['name' => 'Drill', 'photo_id' => $media[1]->id]);
+    Machine::query()->forceCreate(['name' => 'Lathe']);
+    $column = Column::make('photo_id')->image()->toTableColumn($resource, 10);
+
+    $query = Machine::query();
+    ($column->with)($query);
+
+    DB::enableQueryLog();
+    $machines = $query->orderBy('id')->get();
+
+    expect(DB::getQueryLog())->toHaveCount(2)
+        ->and($machines->map(fn (Machine $machine) => (string) ($column->value)($machine, machinesListContext()))->all())
+        ->each->toContain('size-10');
+});
+
+test('each filter kind narrows the list', function (Filter $filter, string $value, array $expected) {
+    $acme = Maker::query()->forceCreate(['name' => 'Acme', 'country' => 'UA']);
+    $bolt = Maker::query()->forceCreate(['name' => 'Bolt', 'country' => 'PL']);
+    Carbon::setTestNow('2026-12-07 12:00:00');
+    $rows = [
+        Machine::query()->forceCreate(['name' => 'Press', 'maker_id' => $acme->id, 'featured' => true, 'model' => 'P-1', 'released_on' => '2026-12-07']),
+        Machine::query()->forceCreate(['name' => 'Drill', 'maker_id' => $bolt->id, 'featured' => false, 'model' => 'D-1', 'released_on' => '2026-12-01']),
+        Machine::query()->forceCreate(['name' => 'Lathe', 'maker_id' => $acme->id, 'featured' => false, 'model' => 'L-1', 'released_on' => '2026-11-20']),
+        Machine::query()->forceCreate(['name' => 'Saw', 'featured' => true, 'model' => 'P-1', 'released_on' => '2026-02-01']),
+        Machine::query()->forceCreate(['name' => 'Old', 'model' => 'O-1', 'released_on' => '2025-06-01']),
+    ];
+    $ids = fn (array $names): array => collect($rows)->filter(fn (Machine $machine): bool => in_array($machine->name, $names, true))->pluck('id')->values()->all();
+
+    $value = $value === 'acme' ? (string) $acme->id : $value;
+    $resource = app(Resources::class)->get('machines');
+    $tableFilter = $filter->toTableFilter($resource, 10);
+    $query = Machine::query();
+
+    expect(array_map('strval', array_keys(($tableFilter->options)(machinesListContext()))))->toContain($value);
+
+    ($tableFilter->apply)($query, $value);
+
+    expect($query->orderBy('id')->pluck('id')->all())->toBe($ids($expected));
+})->with([
+    'select' => [fn () => Filter::select('model', ['P-1' => 'Press', 'D-1' => 'Drill']), 'P-1', ['Press', 'Saw']],
+    'toggle on' => [fn () => Filter::toggle('featured'), '1', ['Press', 'Saw']],
+    'toggle off' => [fn () => Filter::toggle('featured'), '0', ['Drill', 'Lathe', 'Old']],
+    'relation' => [fn () => Filter::relation('maker'), 'acme', ['Press', 'Lathe']],
+    'date today' => [fn () => Filter::date('released_on'), 'today', ['Press']],
+    'date 7 days' => [fn () => Filter::date('released_on'), '7d', ['Press', 'Drill']],
+    'date 30 days' => [fn () => Filter::date('released_on'), '30d', ['Press', 'Drill', 'Lathe']],
+    'date this year' => [fn () => Filter::date('released_on'), 'year', ['Press', 'Drill', 'Lathe', 'Saw']],
+]);
+
+test('the fixture\'s filters are compiled under its target, labelled by the site\'s field lines', function () {
+    expect(array_map(fn (TableFilter $filter): string => $filter->key, app(TableFilters::class)->resolve('resources.machines')->all()))
+        ->toBe(['maker', 'featured'])
+        ->and(tableFilterOf('machines', 'maker')->label)->toBe('resources.machines.fields.maker');
+
+    Maker::query()->forceCreate(['name' => 'Bolt']);
+    Maker::query()->forceCreate(['name' => 'Acme']);
+
+    expect(array_values((tableFilterOf('machines', 'maker')->options)(machinesListContext())))->toBe(['Acme', 'Bolt'])
+        ->and(machinesFilteredBy('featured', '1'))->toBe([]);
+});
+
+test('a relation filter lists at most 200 related records', function () {
+    Maker::query()->insert(collect(range(1, 201))->map(fn (int $i): array => ['name' => sprintf('Maker %03d', $i)])->all());
+
+    $options = (tableFilterOf('machines', 'maker')->options)(machinesListContext());
+
+    expect($options)->toHaveCount(200)
+        ->and(end($options))->toBe('Maker 200');
+});
+
+test('the search matches the index whatever the case, Cyrillic included', function () {
+    $press = Machine::query()->forceCreate(['name' => 'Екструдер']);
+    $press->fillSearchIndex(['Екструдер', null, ' ', 'ЕК-200']);
+    $press->save();
+    $other = Machine::query()->forceCreate(['name' => 'Press']);
+    $other->fillSearchIndex(['Press']);
+    $other->save();
+
+    expect($press->search_index)->toBe('екструдер ек-200')
+        ->and(Machine::query()->search('ЕКСТРУДЕР')->pluck('id')->all())->toBe([$press->id])
+        ->and(Machine::query()->search('  ')->count())->toBe(2);
+});
+
+test('$table->searchable() adds a nullable search_index text column', function () {
+    expect(Schema::hasColumn('fixture_machines', 'search_index'))->toBeTrue()
+        ->and(Schema::hasColumn('fixture_makers', 'search_index'))->toBeTrue();
+
+    Schema::create('fixture_searchable_probe', function ($table) {
+        $table->id();
+        $table->searchable();
+    });
+
+    expect(Schema::getColumnType('fixture_searchable_probe', 'search_index'))->toBe('text');
+    DB::table('fixture_searchable_probe')->insert(['search_index' => null]);
+    expect(DB::table('fixture_searchable_probe')->count())->toBe(1);
+});

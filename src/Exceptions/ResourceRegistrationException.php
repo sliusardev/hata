@@ -2,6 +2,7 @@
 
 namespace Hata\Exceptions;
 
+use Hata\Resources\Resource;
 use InvalidArgumentException;
 
 /**
@@ -33,5 +34,15 @@ class ResourceRegistrationException extends InvalidArgumentException
     public static function softDeletes(string $key, string $model): self
     {
         return new self("The model [{$model}] of the resource [{$key}] uses SoftDeletes, which resources do not support yet.");
+    }
+
+    public static function notSearchable(Resource $resource, string $hint): self
+    {
+        return new self("The resource [{$resource->key()}] has a searchable column, but its model [{$resource::$model}] is not searchable. {$hint}.");
+    }
+
+    public static function relationNotSortable(Resource $resource, string $column): self
+    {
+        return new self("The column [{$column}] of the resource [{$resource->key()}] reads a related row, which cannot be sorted: remove its sortable().");
     }
 }

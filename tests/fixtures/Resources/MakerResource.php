@@ -3,6 +3,7 @@
 namespace Tests\Fixtures\Resources;
 
 use Hata\Resources\Resource;
+use Hata\Resources\Tables\Column;
 use Hata\Support\Content\Fields\Text;
 
 class MakerResource extends Resource
@@ -19,6 +20,10 @@ class MakerResource extends Resource
 
     public function table(): array
     {
-        return [];
+        return [
+            Column::make('name')->searchable()->sortable(),
+            Column::make('country'),
+            Column::count('machines'),
+        ];
     }
 }

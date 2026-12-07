@@ -82,7 +82,7 @@ test('a resource has its defaults', function () {
         ->and($resource->menuGroup())->toBe('data')
         ->and($resource->menuOrder())->toBe(100)
         ->and($resource->menuParent())->toBeNull()
-        ->and($resource->filters())->toBe([])
+        ->and(app(Resources::class)->get('makers')->filters())->toBe([])
         ->and($resource->perPage())->toBe(25)
         ->and($resource->defaultSort())->toBe(['id', 'desc'])
         ->and($resource->pages())->toBe([])

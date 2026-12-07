@@ -2,7 +2,9 @@
 
 namespace Hata\Resources;
 
+use Hata\Admin;
 use Hata\Exceptions\ResourceRegistrationException;
+use Hata\Resources\Concerns\Searchable;
 use Hata\Support\Permissions\PermissionRegistry;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -27,11 +29,14 @@ class Resources
     public function __construct(private readonly PermissionRegistry $permissions) {}
 
     /**
-     * Adds the resource and registers its permissions under its key, labelled by the site's `permissions` lines.
-     * Refuses a key that is not lowercase letters, digits and hyphens, a model that is not an Eloquent model, a
-     * model without an auto-incrementing integer key (the list actions and media usages hold integer ids), a model
-     * using `SoftDeletes` (no trash for resources yet), and a key another resource or a permission group (`users`,
-     * a content type) already has.
+     * Adds the resource, registers its permissions under its key, labelled by the site's `permissions` lines, and
+     * its columns and filters into the list registries under its target (`resources.<key>`, orders 10, 20, …), so a
+     * module's entries sit beside them whichever provider registers the resource. Refuses a key that is not
+     * lowercase letters, digits and hyphens, a model that is not an Eloquent model, a model without an
+     * auto-incrementing integer key (the list actions and media usages hold integer ids), a model using
+     * `SoftDeletes` (no trash for resources yet), a key another resource or a permission group (`users`, a content
+     * type) already has, a `searchable()` column on a model without the `Searchable` trait, and a related column
+     * (`maker.name`) marked `sortable()`.
      *
      * @throws ResourceRegistrationException
      */
@@ -63,8 +68,29 @@ class Resources
             throw ResourceRegistrationException::keyTaken($key);
         }
 
+        $columns = $resource->table();
+        $searchable = in_array(Searchable::class, class_uses_recursive($model), true);
+
+        foreach ($columns as $column) {
+            if ($column->isSearchable() && ! $searchable) {
+                throw ResourceRegistrationException::notSearchable($resource, 'Add $table->searchable() to its migration and the Searchable trait to the model');
+            }
+
+            if ($column->isSortable() && $column->isRelated()) {
+                throw ResourceRegistrationException::relationNotSortable($resource, $column->name);
+            }
+        }
+
         $this->resources[$key] = $resource;
         $this->permissions->register($key, self::ACTIONS, 'permissions');
+
+        foreach ($columns as $index => $column) {
+            Admin::columns($resource->target())->add($column->toTableColumn($resource, ($index + 1) * 10));
+        }
+
+        foreach ($resource->filters() as $index => $filter) {
+            Admin::filters($resource->target())->add($filter->toTableFilter($resource, ($index + 1) * 10));
+        }
     }
 
     /**

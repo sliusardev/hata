@@ -2,6 +2,7 @@
 
 namespace Tests\Fixtures\Resources;
 
+use Hata\Resources\Concerns\Searchable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
@@ -15,6 +16,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  */
 class Maker extends Model
 {
+    use Searchable;
+
     protected $table = 'fixture_makers';
 
     /**

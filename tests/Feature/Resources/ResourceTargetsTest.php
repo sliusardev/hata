@@ -19,13 +19,13 @@ function resourceColumnKeys(string $target): array
 
 test('an entry under resources.* and one under resources.machines are both on the machines list, in order', function () {
     Admin::columns('resources.machines')->add(new TableColumn('power', 'Power', fn () => '1'));
-    Admin::columns('resources.*')->add(new TableColumn('country', 'Country', fn () => 'UA'));
+    Admin::columns('resources.*')->add(new TableColumn('origin', 'Origin', fn () => 'UA'));
 
     expect(app(TableColumns::class)->chain('resources.machines'))->toBe(['resources.*', 'resources.machines'])
-        ->and(resourceColumnKeys('resources.machines'))->toBe(['country', 'power'])
-        ->and(resourceColumnKeys('resources.makers'))->toBe(['country'])
-        ->and(resourceColumnKeys('users'))->not->toContain('country', 'power')
-        ->and(resourceColumnKeys('content.pages'))->not->toContain('country', 'power');
+        ->and(resourceColumnKeys('resources.machines'))->toBe(['name', 'maker.name', 'featured', 'updated_at', 'origin', 'power'])
+        ->and(resourceColumnKeys('resources.makers'))->toBe(['name', 'country', 'machines_count', 'origin'])
+        ->and(resourceColumnKeys('users'))->not->toContain('origin', 'power')
+        ->and(resourceColumnKeys('content.pages'))->not->toContain('origin', 'power');
 });
 
 test('every targeted registry accepts a resource target, existing or not yet', function (string $registry) {
