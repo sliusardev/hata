@@ -359,7 +359,12 @@ new class extends SettingsSectionPage {
                             <flux:text size="sm">{{ $language->name }}</flux:text>
                         </div>
 
-                        <div class="w-40 font-mono text-xs text-zinc-500 max-sm:hidden dark:text-zinc-400" data-test="language-address-{{ $language->code }}">{{ $row['default'] && ! $prefixesDefault ? '/' : '/'.$row['prefix'].'/…' }}@if ($row['prefix'] !== $language->code)<div class="mt-0.5 font-sans text-zinc-400 dark:text-zinc-500" data-test="language-code-note-{{ $language->code }}">{{ __('hata::site_settings.languages.prefix_replaces_code', ['code' => $language->code]) }}</div>@endif</div>
+                        <div class="w-40 text-xs max-sm:hidden">
+                            <div class="font-mono text-zinc-500 dark:text-zinc-400" data-test="language-address-{{ $language->code }}">{{ $row['default'] && ! $prefixesDefault ? '/' : '/'.$row['prefix'].'/…' }}</div>
+                            @if ($row['prefix'] !== $language->code)
+                                <div class="mt-0.5 text-zinc-400 dark:text-zinc-500" data-test="language-code-note-{{ $language->code }}">{{ __('hata::site_settings.languages.prefix_replaces_code', ['code' => $language->code]) }}</div>
+                            @endif
+                        </div>
 
                         <div class="flex w-32 items-center justify-end gap-2">
                             @if ($row['default'])

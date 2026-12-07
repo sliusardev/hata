@@ -139,6 +139,20 @@ describe('address prefixes', function () {
             ->assertSeeHtml('data-test="language-address-uk">/ua/…</div>');
     });
 
+    it('says that a language\'s addresses use another prefix than its code', function () {
+        Livewire::test('hata::admin.settings.sections.languages')
+            ->assertDontSeeHtml('data-test="prefix-replaced-note"')
+            ->assertDontSeeHtml('data-test="language-code-note-uk"');
+
+        app(SiteSettings::class)->put(['content_locales' => [['code' => 'uk', 'active' => true, 'prefix' => 'ua'], ['code' => 'en', 'active' => true]]]);
+
+        Livewire::test('hata::admin.settings.sections.languages')
+            ->assertSeeHtml('data-test="prefix-replaced-note"')
+            ->assertSee(__('hata::site_settings.languages.prefix_replaced', ['code' => 'uk', 'prefix' => 'ua']))
+            ->assertSeeHtml('data-test="language-code-note-uk"')
+            ->assertDontSeeHtml('data-test="language-code-note-en"');
+    });
+
     it('closes the dialog without storing, a toast or a reload when the prefix is not changed', function () {
         app(SiteSettings::class)->put(['content_locales' => [['code' => 'en', 'active' => true], ['code' => 'uk', 'active' => true, 'prefix' => 'ua']]]);
         $stored = Setting::query()->orderBy('key')->get(['key', 'value', 'updated_at'])->toArray();
