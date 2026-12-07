@@ -17,7 +17,7 @@ use InvalidArgumentException;
 use Throwable;
 
 /**
- * Writes a new resource into the site (`make:resource`): its class (`app/Resources/<Name>Resource.php`), its entry in
+ * Writes a new resource into the site (`make:hata-resource`): its class (`app/Resources/<Name>Resource.php`), its entry in
  * the site's `config/hata.php` → `resources` (the file is published first when the site has none), and its lines in
  * the site's `lang/<locale>/resources.php` (label, plural, a label per field) and `permissions.php` (the group and
  * its four actions) for every interface language, English text in each, to be translated; a missing file is created.

@@ -9,7 +9,7 @@ use Illuminate\Console\Command;
 use InvalidArgumentException;
 use Throwable;
 
-#[Signature('make:resource
+#[Signature('make:hata-resource
     {name : The name of the model, such as Equipment or QuoteRequest}
     {--model= : The model class (by default the name in App\\Models)}
     {--migration : Write the model and a migration of its table too}')]
