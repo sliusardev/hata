@@ -251,17 +251,20 @@ abstract class ResourceListPage extends Component
     }
 
     /**
-     * Deletes one record of the list, as the delete dialog confirms it, whether or not the row menu offers Delete:
-     * 403 when the user may not delete it, a danger toast when other records still refer to it.
+     * Deletes one record of the list, as the delete dialog confirms it, through the row action `delete` as the
+     * registries hold it: 404 when it is removed, 403 when it (or the resource) does not allow the record, a danger
+     * toast when other records still refer to it.
      */
     public function deleteRecord(int $id): void
     {
         $this->authorizeList();
-        $record = $this->recordQuery()->whereKey($id)->firstOrFail();
+        $action = $this->rowActionNamed('delete');
+        $record = $this->recordFor($action, $id);
         $context = $this->listContext();
         $user = $this->listUser();
+        $handler = (string) $action->handler;
 
-        $this->runHandler(fn (): string => app(DeleteRecord::class)($record, $user, $context));
+        $this->runHandler(fn (): mixed => app($handler)($record, $user, $context));
 
         $this->closeDeleteModal();
         $this->forgetList();

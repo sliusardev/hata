@@ -231,6 +231,34 @@ it('offers no delete and no bulk bar to a user who may only view, and refuses a 
     $this->assertModelExists($machine);
 });
 
+it('refuses deleteRecord once a site removed the delete row action', function () {
+    actingAsResourceUser(['machines.view', 'machines.delete']);
+    $machine = listedMachine('Extruder');
+
+    Admin::rowActions('resources.machines')->remove('delete');
+
+    machineList()
+        ->assertDontSeeHtml('data-test="row-action-delete-')
+        ->call('deleteRecord', $machine->id)
+        ->assertNotFound();
+
+    $this->assertModelExists($machine);
+});
+
+it('refuses deleteRecord when a site gave the delete row action a stricter permission', function () {
+    actingAsResourceUser(['machines.view', 'machines.delete']);
+    $machine = listedMachine('Extruder');
+
+    Admin::rowActions('resources.machines')->modify('delete', fn (RowAction $action): RowAction => $action->with(permission: fn (): bool => false));
+
+    machineList()
+        ->assertDontSeeHtml('data-test="row-action-delete-'.$machine->id.'"')
+        ->call('deleteRecord', $machine->id)
+        ->assertForbidden();
+
+    $this->assertModelExists($machine);
+});
+
 it('deletes the selected records and nothing else', function () {
     actingAsResourceUser(['machines.view', 'machines.delete']);
     $first = listedMachine('First');
