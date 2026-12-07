@@ -239,6 +239,50 @@ test('each filter kind narrows the list', function (Filter $filter, string $valu
     'date this year' => [fn () => Filter::date('released_on'), 'year', ['Press', 'Drill', 'Lathe', 'Saw']],
 ]);
 
+/**
+ * The names of the machines a date filter on the attribute keeps for the value, at 2026-12-07 03:00 UTC.
+ *
+ * @return list<string>
+ */
+function machinesInDateRange(string $attribute, string $value): array
+{
+    $query = Machine::query();
+    (Filter::date($attribute)->toTableFilter(app(Resources::class)->get('machines'), 10)->apply)($query, $value);
+
+    return $query->orderBy('id')->pluck('name')->all();
+}
+
+test('a date filter on a date-only attribute counts calendar days of the admin\'s timezone', function (string $timezone, string $value, array $expected) {
+    config(['hata.admin.timezone' => $timezone]);
+    Carbon::setTestNow('2026-12-07 03:00:00');
+
+    foreach (['2026-11-29', '2026-11-30', '2026-12-05', '2026-12-06', '2026-12-07'] as $day) {
+        Machine::query()->forceCreate(['name' => $day, 'released_on' => $day]);
+    }
+
+    expect(machinesInDateRange('released_on', $value))->toBe($expected);
+})->with([
+    'today, west of UTC (still Dec 6)' => ['America/New_York', 'today', ['2026-12-06']],
+    'last 7 days, west of UTC' => ['America/New_York', '7d', ['2026-11-29', '2026-11-30', '2026-12-05', '2026-12-06']],
+    'today, east of UTC' => ['Asia/Tokyo', 'today', ['2026-12-07']],
+    'last 7 days, east of UTC' => ['Asia/Tokyo', '7d', ['2026-11-30', '2026-12-05', '2026-12-06', '2026-12-07']],
+]);
+
+test('a date filter on a datetime attribute converts the admin\'s day to UTC', function (string $timezone, array $expected) {
+    config(['hata.admin.timezone' => $timezone]);
+    Carbon::setTestNow('2026-12-07 03:00:00');
+
+    foreach (['2026-12-06 04:59:59', '2026-12-06 05:00:00', '2026-12-06 14:59:59', '2026-12-06 15:00:00', '2026-12-07 02:59:00'] as $at) {
+        $machine = Machine::query()->forceCreate(['name' => $at]);
+        Machine::query()->whereKey($machine->id)->toBase()->update(['updated_at' => $at]);
+    }
+
+    expect(machinesInDateRange('updated_at', 'today'))->toBe($expected);
+})->with([
+    'west of UTC' => ['America/New_York', ['2026-12-06 05:00:00', '2026-12-06 14:59:59', '2026-12-06 15:00:00', '2026-12-07 02:59:00']],
+    'east of UTC' => ['Asia/Tokyo', ['2026-12-06 15:00:00', '2026-12-07 02:59:00']],
+]);
+
 test('the fixture\'s filters are compiled under its target, labelled by the site\'s field lines', function () {
     expect(array_map(fn (TableFilter $filter): string => $filter->key, app(TableFilters::class)->resolve('resources.machines')->all()))
         ->toBe(['maker', 'featured'])

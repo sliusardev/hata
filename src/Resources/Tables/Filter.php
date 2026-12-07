@@ -147,7 +147,17 @@ class Filter
                     default => $now->startOfDay(),
                 };
 
-                $query->whereBetween($query->qualifyColumn($this->name), [$start->utc(), $now->endOfDay()->utc()]);
+                $column = $query->qualifyColumn($this->name);
+
+                // A date without a time is a calendar day of the admin's timezone, compared as a day (the `date` cast
+                // may store it with a midnight time); a datetime is stored in UTC, so the period's bounds are converted.
+                if ($query->getModel()->hasCast($this->name, ['date', 'immutable_date'])) {
+                    $query->whereDate($column, '>=', $start->toDateString())->whereDate($column, '<=', $now->toDateString());
+
+                    return;
+                }
+
+                $query->whereBetween($column, [$start->utc(), $now->endOfDay()->utc()]);
             },
         };
     }

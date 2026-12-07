@@ -1,6 +1,7 @@
 <?php
 
 use Hata\Admin;
+use Hata\Resources\Resources;
 use Hata\Support\Admin\Forms\FormCards;
 use Hata\Support\Admin\Lists\BulkActions;
 use Hata\Support\Admin\Lists\RowActions;
@@ -8,6 +9,7 @@ use Hata\Support\Admin\Lists\TableColumn;
 use Hata\Support\Admin\Lists\TableColumns;
 use Hata\Support\Admin\Lists\TableFilters;
 use Hata\Support\Admin\Registry\TargetedRegistry;
+use Tests\Fixtures\Resources\QuoteRequestResource;
 
 /**
  * @return list<string>
@@ -50,9 +52,13 @@ test('hata:admin lists each resource with what its target resolves', function ()
         ->assertSuccessful();
 });
 
-test('hata:admin names a resource that nothing targets', function () {
+test('hata:admin lists a resource\'s own columns, and names a resource that nothing targets', function () {
+    app(Resources::class)->register(new QuoteRequestResource);
+
     $this->artisan('hata:admin')
         ->expectsOutputToContain('Resources')
-        ->expectsOutputToContain('makers: nothing registered')
+        ->expectsOutputToContain('List columns [resources.makers]')
+        ->expectsOutputToContain('machines_count')
+        ->expectsOutputToContain('quote-requests: nothing registered')
         ->assertSuccessful();
 });
