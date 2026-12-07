@@ -7,14 +7,14 @@ use Hata\Support\Content\ContentTypes;
 
 /**
  * A registry whose entries are aimed at a list: `users`, every content list (`content.*`), the lists of records
- * (`content.@records`), of taxonomies (`content.@taxonomies`) or of block types (`content.@blocks`), or one content
- * type (`content.posts`).
+ * (`content.@records`), of taxonomies (`content.@taxonomies`) or of block types (`content.@blocks`), one content
+ * type (`content.posts`), every resource (`resources.*`) or one resource (`resources.machines`).
  *
  * `add()`, `remove()` and `modify()` are recorded per target, in call order, and nothing is decided until a list asks
  * for its own registry: `resolve()` replays the calls of the target's chain (`content.*`, then its group, then the
- * type) into a fresh registry, adds first, then the modifications, then the removals, each from the widest target to
- * the narrowest. So a narrower target overrides a wider one's entry of the same key, and removes or changes it for
- * itself only, whatever order the providers booted in.
+ * type; `resources.*`, then the resource) into a fresh registry, adds first, then the modifications, then the
+ * removals, each from the widest target to the narrowest. So a narrower target overrides a wider one's entry of the
+ * same key, and removes or changes it for itself only, whatever order the providers booted in.
  *
  * A target that is not one of the valid ones is a registration mistake: thrown in the local and testing
  * environments, skipped and logged once per process elsewhere.
@@ -63,7 +63,7 @@ abstract class TargetedRegistry
             if ($this->validTarget($target)) {
                 $valid[] = $target;
             } else {
-                $this->report("The {$this->name()} target [{$target}] is not valid: use ".implode(', ', static::PLAIN_TARGETS).', content.*, content.@records, content.@taxonomies, content.@blocks or content.<type key>.');
+                $this->report("The {$this->name()} target [{$target}] is not valid: use ".implode(', ', static::PLAIN_TARGETS).', content.*, content.@records, content.@taxonomies, content.@blocks, content.<type key>, resources.* or resources.<resource key>.');
             }
         }
 
@@ -125,12 +125,17 @@ abstract class TargetedRegistry
     /**
      * The targets whose calls apply to a target, from the widest to the narrowest: `content.posts` is
      * `content.*`, `content.@records`, `content.posts`; a taxonomy's group is `content.@taxonomies`, a block type's
-     * `content.@blocks`. Reads the content types, so call it when a list opens.
+     * `content.@blocks`; `resources.machines` is `resources.*`, `resources.machines`. Reads the content types, so
+     * call it when a list opens.
      *
      * @return list<string>
      */
     public function chain(string $target): array
     {
+        if (str_starts_with($target, 'resources.') && $target !== 'resources.*') {
+            return ['resources.*', $target];
+        }
+
         if (! str_starts_with($target, 'content.') || $target === 'content.*') {
             return [$target];
         }
@@ -156,6 +161,8 @@ abstract class TargetedRegistry
         }
 
         return in_array($target, ['content.*', 'content.@records', 'content.@taxonomies', 'content.@blocks'], true)
-            || preg_match('/\Acontent\.[a-z0-9_-]+\z/', $target) === 1;
+            || preg_match('/\Acontent\.[a-z0-9_-]+\z/', $target) === 1
+            || $target === 'resources.*'
+            || preg_match('/\Aresources\.[a-z0-9-]+\z/', $target) === 1;
     }
 }

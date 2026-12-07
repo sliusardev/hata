@@ -4,6 +4,7 @@ namespace Hata\Console\Commands;
 
 use Closure;
 use Hata\Admin;
+use Hata\Resources\Resources;
 use Hata\Support\Admin\Forms\FormCards;
 use Hata\Support\Admin\Lists\BulkActions;
 use Hata\Support\Admin\Lists\RowActions;
@@ -21,7 +22,7 @@ class AdminRegistriesCommand extends Command
 {
     protected $signature = 'hata:admin';
 
-    protected $description = 'List the admin menu, top bar, dashboard widgets, settings sections, list columns, filters and actions, and form cards';
+    protected $description = 'List the admin menu, top bar, dashboard widgets, settings sections, list columns, filters and actions, form cards, and what each resource gets';
 
     public function handle(): int
     {
@@ -30,24 +31,82 @@ class AdminRegistriesCommand extends Command
         $this->show('Dashboard widgets', Admin::dashboard());
         $this->show('Settings sections', Admin::settings());
 
-        $this->showTargets('List columns', app(TableColumns::class));
-        $this->showTargets('List filters', app(TableFilters::class));
-        $this->showTargets('Row actions', app(RowActions::class));
-        $this->showTargets('Bulk actions', app(BulkActions::class));
-        $this->showTargets('Form cards', app(FormCards::class));
+        foreach ($this->targetedRegistries() as $title => $registry) {
+            $this->showTargets($title, $registry);
+        }
+
+        $this->showResources();
 
         return self::SUCCESS;
     }
 
     /**
-     * One table per target that received a call (`users`, `content.*`, `content.posts`, ...): the entries that
-     * target's list or form resolves, Hata's own included.
+     * The registries whose entries are aimed at a list or a form, by the title of their tables.
+     *
+     * @return array<string, TargetedRegistry<*>>
+     */
+    private function targetedRegistries(): array
+    {
+        return [
+            'List columns' => app(TableColumns::class),
+            'List filters' => app(TableFilters::class),
+            'Row actions' => app(RowActions::class),
+            'Bulk actions' => app(BulkActions::class),
+            'Form cards' => app(FormCards::class),
+        ];
+    }
+
+    /**
+     * Each registered resource with what its list and form resolve (`resources.*` and its own target): a table per
+     * registry that holds something for it, or one line when none does.
+     */
+    private function showResources(): void
+    {
+        $resources = app(Resources::class)->all();
+
+        if ($resources === []) {
+            return;
+        }
+
+        $this->newLine();
+        $this->components->info('Resources');
+
+        foreach (array_keys($resources) as $key) {
+            $shown = false;
+
+            foreach ($this->targetedRegistries() as $title => $registry) {
+                $resolved = $registry->resolve("resources.{$key}");
+
+                if (array_filter($resolved->inspect()) === []) {
+                    continue;
+                }
+
+                $this->show("{$title} [resources.{$key}]", $resolved);
+                $shown = true;
+            }
+
+            if (! $shown) {
+                $this->line("{$key}: nothing registered");
+            }
+        }
+    }
+
+    /**
+     * One table per target that received a call (`users`, `content.*`, `content.posts`, `resources.*`, ...): the
+     * entries that target's list or form resolves, Hata's own included. A registered resource's own target is left
+     * to the Resources block.
      *
      * @param  TargetedRegistry<*>  $registry
      */
     private function showTargets(string $title, TargetedRegistry $registry): void
     {
+        $resources = app(Resources::class);
+
         foreach ($registry->targets() as $target) {
+            if (str_starts_with($target, 'resources.') && $resources->find(substr($target, 10)) !== null) {
+                continue;
+            }
+
             $this->show("{$title} [{$target}]", $registry->resolve($target));
         }
     }

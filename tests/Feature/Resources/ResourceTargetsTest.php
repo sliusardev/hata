@@ -1,0 +1,58 @@
+<?php
+
+use Hata\Admin;
+use Hata\Support\Admin\Forms\FormCards;
+use Hata\Support\Admin\Lists\BulkActions;
+use Hata\Support\Admin\Lists\RowActions;
+use Hata\Support\Admin\Lists\TableColumn;
+use Hata\Support\Admin\Lists\TableColumns;
+use Hata\Support\Admin\Lists\TableFilters;
+use Hata\Support\Admin\Registry\TargetedRegistry;
+
+/**
+ * @return list<string>
+ */
+function resourceColumnKeys(string $target): array
+{
+    return array_map(fn (TableColumn $column): string => $column->key, app(TableColumns::class)->resolve($target)->all());
+}
+
+test('an entry under resources.* and one under resources.machines are both on the machines list, in order', function () {
+    Admin::columns('resources.machines')->add(new TableColumn('power', 'Power', fn () => '1'));
+    Admin::columns('resources.*')->add(new TableColumn('country', 'Country', fn () => 'UA'));
+
+    expect(app(TableColumns::class)->chain('resources.machines'))->toBe(['resources.*', 'resources.machines'])
+        ->and(resourceColumnKeys('resources.machines'))->toBe(['country', 'power'])
+        ->and(resourceColumnKeys('resources.makers'))->toBe(['country'])
+        ->and(resourceColumnKeys('users'))->not->toContain('country', 'power')
+        ->and(resourceColumnKeys('content.pages'))->not->toContain('country', 'power');
+});
+
+test('every targeted registry accepts a resource target, existing or not yet', function (string $registry) {
+    /** @var TargetedRegistry<*> $targeted */
+    $targeted = app($registry);
+    $targeted->on(['resources.*', 'resources.machines', 'resources.quote-requests'])->remove('nothing');
+
+    expect($targeted->targets())->toContain('resources.*', 'resources.machines', 'resources.quote-requests');
+})->with([TableColumns::class, TableFilters::class, RowActions::class, BulkActions::class, FormCards::class]);
+
+test('a bad resource target is a registration mistake', function (string $target) {
+    expect(fn () => Admin::columns($target))->toThrow(LogicException::class, "[{$target}]");
+})->with(['resources.Bad', 'resources.', 'resources.a_b', 'resources.@x']);
+
+test('hata:admin lists each resource with what its target resolves', function () {
+    Admin::columns('resources.machines')->add(new TableColumn('horsepower', 'Horsepower', fn () => '1'));
+
+    $this->artisan('hata:admin')
+        ->expectsOutputToContain('Resources')
+        ->expectsOutputToContain('List columns [resources.machines]')
+        ->expectsOutputToContain('horsepower')
+        ->assertSuccessful();
+});
+
+test('hata:admin names a resource that nothing targets', function () {
+    $this->artisan('hata:admin')
+        ->expectsOutputToContain('Resources')
+        ->expectsOutputToContain('makers: nothing registered')
+        ->assertSuccessful();
+});

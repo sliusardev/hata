@@ -41,7 +41,8 @@ final class Admin
 
     /**
      * The columns of a list: `Admin::columns('users')->add(new TableColumn(...))`; targets are `users`, `content.*`,
-     * `content.@records`, `content.@taxonomies`, `content.@blocks` and `content.<type key>`.
+     * `content.@records`, `content.@taxonomies`, `content.@blocks`, `content.<type key>`, `resources.*` and
+     * `resources.<resource key>`.
      *
      * @param  string|list<string>  $targets
      */
@@ -83,8 +84,8 @@ final class Admin
     /**
      * The cards a site or module adds to a form: `Admin::formCards('content.posts')->add(new FormCard(...))`; the
      * targets are the entry forms (`content.*`, `content.@records`, `content.@taxonomies`, `content.@blocks`,
-     * `content.<type key>`), the
-     * user form (`users`), the signed-in user's profile (`profile`) and registration (`register`).
+     * `content.<type key>`), the user form (`users`), the signed-in user's profile (`profile`), registration
+     * (`register`) and the resource forms (`resources.*`, `resources.<resource key>`).
      *
      * @param  string|list<string>  $targets
      */

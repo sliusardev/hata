@@ -2,13 +2,15 @@
 
 namespace Hata\Support\Admin\Lists;
 
+use Hata\Resources\Resource;
 use Hata\Support\Content\ContentType;
 
 /**
  * What a list extension is told about the list it is drawn for: its target (`users`, `content.posts`,
- * `content.@blocks`), the content type (null for users, and for a list of several types: the Blocks list), the
- * content types whose records the list holds in its current view (one for a content type's list, the block types the
- * Blocks list shows, none for users) and the open tab (`all`, `trash`, …).
+ * `content.@blocks`, `resources.machines`), the content type (null for users, a resource, and a list of several
+ * types: the Blocks list), the content types whose records the list holds in its current view (one for a content
+ * type's list, the block types the Blocks list shows, none for users and a resource), the open tab (`all`, `trash`,
+ * …) and the resource of a resource's list (null elsewhere).
  */
 final readonly class ListContext
 {
@@ -25,6 +27,7 @@ final readonly class ListContext
         public ?ContentType $type,
         public string $tab = 'all',
         array $types = [],
+        public ?Resource $resource = null,
     ) {
         $this->types = $types === [] && $type !== null ? [$type] : $types;
     }
