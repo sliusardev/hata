@@ -14,12 +14,13 @@ use Symfony\Component\HttpFoundation\Response;
 /**
  * Decides the content language of a public page from its address (routes registered with Route::localized()).
  *
- * The `{locale}` segment is a language's prefix or code (ContentLocales::codeForPrefix()), no segment the default
- * language; that language applies when it is on, and it is a 404 when it is off (but a preview of a content record
- * for an editor) or not added. An address with the wrong prefix never gets here: RedirectToLanguagePrefix, before
- * the session, sends it to the right one. Whatever the prefix, the language's code is what is set. Livewire runs this
- * middleware again on its update requests (it is a persistent middleware), against the page's original
- * address, so a component keeps the language of the page it lives on.
+ * The `{locale}` segment is a language's prefix, code or one of its variants (ContentLocales::codeForPrefix()), no
+ * segment the default language; that language applies when it is on, and it is a 404 when it is off (but a preview
+ * of a content record for an editor) or not added. A GET or HEAD address with the wrong prefix never gets here:
+ * RedirectToLanguagePrefix, before the session, sends it to the right one; any other method is served in the
+ * language its address names. Whatever the prefix, the language's code is what is set. Livewire runs this
+ * middleware again on its update requests (it is a persistent middleware), against the page's original address,
+ * so a component keeps the language of the page it lives on.
  */
 class SetContentLocale
 {

@@ -14,7 +14,8 @@ use WeakMap;
  *
  * `$label` is a translation key or a plain string. A link points to a route (`$route`, with `$routeParameters`) or
  * to a plain `$url`; `$localized` builds the route as a public address in the content language
- * (ContentLocales::route(): the default language's, with its prefix when the site's addresses carry it). `$side` is `start` (left) or `end` (right); `$permission` works as for the menu items.
+ * (ContentLocales::route(): the default language's, with its prefix when the site's addresses carry it). `$side` is
+ * `start` (left) or `end` (right); `$permission` works as for the menu items.
  */
 final readonly class TopbarItem implements Entry
 {
