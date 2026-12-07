@@ -71,7 +71,16 @@ return [
     'languages' => [
         'heading' => 'Languages',
         'list_heading' => 'Site languages',
-        'list_description' => 'The languages of the site\'s content. The default language opens without a prefix, the others at /code/…. A language that is off is not available on the site.',
+        'list_description' => 'The languages of the site\'s content. Each opens at its own prefix, /code/…; the default language opens without one unless its code is shown in addresses. A language that is off is not available on the site.',
+        'prefix_default' => 'Show the default language\'s code in addresses',
+        'prefix_default_description' => 'The addresses of :language without and with its code:',
+        'in_addresses' => 'In addresses',
+        'prefix' => [
+            'heading' => 'Addresses in :language',
+            'description' => 'The first part of every address in :language.',
+            'label' => 'Prefix',
+            'code_note' => 'The language itself stays :code: in the page\'s language, in hreflang and for search engines.',
+        ],
         'add' => 'Add language',
         'badges' => [
             'default' => 'Default',
@@ -106,6 +115,16 @@ return [
                 'also_interface_description' => 'For guests and for users who have not chosen a language.',
                 'submit' => 'Make default',
             ],
+            'prefix_on' => [
+                'heading' => 'Show the code of :language in addresses?',
+                'body' => 'Every address in :language changes: :from becomes :to. The old addresses redirect to the new ones.',
+                'submit' => 'Show the code',
+            ],
+            'prefix_off' => [
+                'heading' => 'Remove the code of :language from addresses?',
+                'body' => 'Every address in :language changes: :from becomes :to. The old addresses redirect to the new ones.',
+                'submit' => 'Remove the code',
+            ],
             'remove' => [
                 'heading' => 'Remove :language?',
                 'body' => 'It leaves the list of site languages. You can add it again later.',
@@ -118,6 +137,9 @@ return [
             'turned_off' => ':language is off.',
             'default_changed' => ':language is now the default language.',
             'removed' => ':language was removed.',
+            'prefix_default_on' => 'The addresses in :language now start with /:prefix/.',
+            'prefix_default_off' => 'The addresses in :language no longer have a prefix.',
+            'prefix_changed' => 'The prefix of :language is now /:prefix/.',
         ],
         'errors' => [
             'unknown' => 'This language is not in the catalogue.',

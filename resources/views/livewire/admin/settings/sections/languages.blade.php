@@ -4,7 +4,9 @@ use Flux\Flux;
 use Hata\Actions\Settings\AddContentLocale;
 use Hata\Actions\Settings\RemoveContentLocale;
 use Hata\Actions\Settings\SetContentLocaleActive;
+use Hata\Actions\Settings\SetContentLocalePrefix;
 use Hata\Actions\Settings\SetDefaultContentLocale;
+use Hata\Actions\Settings\SetDefaultLocalePrefixed;
 use Hata\Actions\Settings\UpdateSiteSettings;
 use Hata\Exceptions\ContentLocaleException;
 use Hata\Livewire\Admin\Settings\SettingsSectionPage;
@@ -33,6 +35,25 @@ new class extends SettingsSectionPage {
      * "Use it for the admin and sign-in pages too" in the make-default confirmation.
      */
     public bool $languageAlsoInterface = true;
+
+    public bool $showPrefixDefaultModal = false;
+
+    /**
+     * What the open switch confirmation turns the default language's prefix to, fixed when it opened, so the
+     * dialog's text and the stored result always agree.
+     */
+    #[Locked]
+    public ?bool $prefixDefaultTo = null;
+
+    /**
+     * The language whose address prefix the open dialog chooses, and the choice: its code or one of its variants.
+     */
+    #[Locked]
+    public string $prefixCode = '';
+
+    public string $prefixChoice = '';
+
+    public bool $showPrefixModal = false;
 
     public static function key(): string
     {
@@ -67,17 +88,20 @@ new class extends SettingsSectionPage {
     /**
      * The site's content languages, the default first.
      *
-     * @return list<array{language: Language, active: bool, default: bool}>
+     * @return list<array{language: Language, active: bool, default: bool, prefix: string, variants: list<string>}>
      */
     #[Computed]
     public function siteLanguages(): array
     {
         $locales = app(ContentLocales::class);
+        $catalog = app(LanguageCatalog::class);
 
         return array_map(fn (array $entry): array => [
             'language' => $locales->language($entry['code']),
             'active' => $entry['active'],
             'default' => $entry['code'] === $locales->defaultCode(),
+            'prefix' => $entry['prefix'],
+            'variants' => $catalog->variantsOf($entry['code']),
         ], $locales->entries());
     }
 
@@ -161,10 +185,83 @@ new class extends SettingsSectionPage {
     }
 
     /**
+     * Showing or hiding the default language's code changes every one of its addresses, so either way asks first.
+     */
+    public function confirmPrefixDefault(): void
+    {
+        $this->authorizeSection();
+
+        $this->prefixDefaultTo = ! app(ContentLocales::class)->prefixesDefault();
+        $this->showPrefixDefaultModal = true;
+    }
+
+    public function setPrefixDefault(SetDefaultLocalePrefixed $setDefaultLocalePrefixed): void
+    {
+        $this->authorizeSection();
+
+        $on = $this->prefixDefaultTo;
+        $this->showPrefixDefaultModal = false;
+        $this->prefixDefaultTo = null;
+
+        if ($on === null) {
+            return;
+        }
+
+        $locales = app(ContentLocales::class);
+        $code = $locales->defaultCode();
+
+        $this->changeLanguages(
+            fn () => $setDefaultLocalePrefixed->handle(Auth::user(), $on),
+            $on ? 'hata::site_settings.languages.messages.prefix_default_on' : 'hata::site_settings.languages.messages.prefix_default_off',
+            $code,
+            ['prefix' => $locales->prefix($code)],
+        );
+    }
+
+    /**
+     * Open the "In addresses" dialog of a language that has variants to choose from.
+     */
+    public function editPrefix(string $code): void
+    {
+        $this->authorizeSection();
+
+        if (! app(ContentLocales::class)->has($code) || app(LanguageCatalog::class)->variantsOf($code) === []) {
+            return;
+        }
+
+        $this->prefixCode = $code;
+        $this->prefixChoice = app(ContentLocales::class)->prefix($code);
+        $this->showPrefixModal = true;
+    }
+
+    public function savePrefix(SetContentLocalePrefix $setContentLocalePrefix): void
+    {
+        $this->authorizeSection();
+
+        $code = $this->prefixCode;
+        $prefix = $this->prefixChoice;
+        $this->showPrefixModal = false;
+        $this->prefixCode = '';
+
+        if ($code === '') {
+            return;
+        }
+
+        $this->changeLanguages(
+            fn () => $setContentLocalePrefix->handle(Auth::user(), $code, $prefix),
+            'hata::site_settings.languages.messages.prefix_changed',
+            $code,
+            ['prefix' => $prefix],
+        );
+    }
+
+    /**
      * Run a change to the site's languages and reload the tab, so the whole page (and its language, when the
      * interface default changed) is rendered from the new settings. A refusal is a danger toast.
+     *
+     * @param  array<string, string>  $replace
      */
-    private function changeLanguages(\Closure $change, string $message, string $code): void
+    private function changeLanguages(\Closure $change, string $message, string $code, array $replace = []): void
     {
         $this->authorizeSection();
 
@@ -179,7 +276,7 @@ new class extends SettingsSectionPage {
             return;
         }
 
-        Toast::success(__($message, ['language' => $name]));
+        Toast::success(__($message, ['language' => $name, ...$replace]));
 
         // The tab reloads from the stored settings; an unsaved choice in its field is dropped here, so the
         // leave-page warning does not fire on the redirect.
@@ -208,6 +305,34 @@ new class extends SettingsSectionPage {
                 </flux:modal.trigger>
             </div>
 
+            @php
+                $prefixesDefault = app(Hata\Support\Localization\ContentLocales::class)->prefixesDefault();
+                $defaultPrefix = $siteLanguages[0]['prefix'];
+            @endphp
+            <div class="flex items-center gap-4 border-b border-zinc-200 bg-zinc-50/60 px-5 py-4 dark:border-white/10 dark:bg-white/[0.02]" data-test="prefix-default">
+                <div class="min-w-0 flex-1">
+                    <div class="font-medium text-zinc-800 dark:text-white">{{ __('hata::site_settings.languages.prefix_default') }}</div>
+                    <flux:text size="sm" class="mt-0.5">
+                        {{ __('hata::site_settings.languages.prefix_default_description', ['language' => $defaultLanguage->name]) }}
+                        <span class="whitespace-nowrap font-mono text-xs" data-test="prefix-default-patterns"><span @class(['text-zinc-800 dark:text-white' => ! $prefixesDefault])>/about</span> ↔ <span @class(['text-zinc-800 dark:text-white' => $prefixesDefault])>/{{ $defaultPrefix }}/about</span></span>
+                    </flux:text>
+                </div>
+
+                {{-- A plain button, not flux:switch: it shows the stored state and changes only once the confirmation
+                     is accepted (`type="button"`, so it never submits the settings form it sits in). --}}
+                <button
+                    type="button"
+                    role="switch"
+                    aria-checked="{{ $prefixesDefault ? 'true' : 'false' }}"
+                    aria-label="{{ __('hata::site_settings.languages.prefix_default') }}"
+                    wire:click="confirmPrefixDefault"
+                    class="relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent {{ $prefixesDefault ? 'bg-accent' : 'bg-zinc-300 dark:bg-zinc-600' }}"
+                    data-test="prefix-default-switch"
+                >
+                    <span class="inline-block size-4 rounded-full bg-white shadow-sm transition-transform {{ $prefixesDefault ? 'translate-x-4.5 rtl:-translate-x-4.5' : 'translate-x-0.5 rtl:-translate-x-0.5' }}"></span>
+                </button>
+            </div>
+
             <ul class="divide-y divide-zinc-200 dark:divide-white/10">
                 @foreach ($siteLanguages as $row)
                     @php $language = $row['language']; @endphp
@@ -225,9 +350,7 @@ new class extends SettingsSectionPage {
                             <flux:text size="sm">{{ $language->name }}</flux:text>
                         </div>
 
-                        <div class="w-40 font-mono text-xs text-zinc-500 max-sm:hidden dark:text-zinc-400">
-                            {{ $row['default'] ? '/' : '/'.$language->code.'/…' }}
-                        </div>
+                        <div class="w-40 font-mono text-xs text-zinc-500 max-sm:hidden dark:text-zinc-400" data-test="language-address-{{ $language->code }}">{{ $row['default'] && ! $prefixesDefault ? '/' : '/'.$row['prefix'].'/…' }}</div>
 
                         <div class="flex w-32 items-center justify-end gap-2">
                             @if ($row['default'])
@@ -249,14 +372,17 @@ new class extends SettingsSectionPage {
                         </div>
 
                         <div class="flex w-8 justify-end">
-                            @unless ($row['default'])
-                                <x-hata::admin.row-actions data-test="language-actions-{{ $language->code }}">
+                            <x-hata::admin.row-actions data-test="language-actions-{{ $language->code }}">
+                                @if ($row['variants'] !== [])
+                                    <flux:menu.item icon="link" wire:click="editPrefix('{{ $language->code }}')" data-test="language-prefix-{{ $language->code }}">{{ __('hata::site_settings.languages.in_addresses') }}</flux:menu.item>
+                                @endif
+                                @unless ($row['default'])
                                     @if ($row['active'])
                                         <flux:menu.item icon="star" wire:click="confirmLanguage('default', '{{ $language->code }}')">{{ __('hata::site_settings.languages.make_default') }}</flux:menu.item>
                                     @endif
                                     <flux:menu.item icon="trash" variant="danger" wire:click="confirmLanguage('remove', '{{ $language->code }}')">{{ __('hata::site_settings.languages.remove') }}</flux:menu.item>
-                                </x-hata::admin.row-actions>
-                            @endunless
+                                @endunless
+                            </x-hata::admin.row-actions>
                         </div>
                     </li>
                 @endforeach
@@ -287,6 +413,8 @@ new class extends SettingsSectionPage {
     @php
         $confirmLanguage = $languageCode === '' ? null : app(Hata\Support\Localization\ContentLocales::class)->language($languageCode);
         $defaultLanguage = app(Hata\Support\Localization\ContentLocales::class)->default();
+        $defaultPrefix = app(Hata\Support\Localization\ContentLocales::class)->prefix($defaultLanguage->code);
+        $prefixLanguage = $prefixCode === '' ? null : app(Hata\Support\Localization\ContentLocales::class)->language($prefixCode);
     @endphp
 
     <flux:modal name="add-language" class="w-full max-w-lg">
@@ -364,4 +492,49 @@ new class extends SettingsSectionPage {
             </x-slot:extra>
         @endif
     </x-hata::confirm-modal>
+
+    @php $prefixDirection = $prefixDefaultTo ? 'prefix_on' : 'prefix_off'; @endphp
+    <x-hata::confirm-modal
+        wire:model.self="showPrefixDefaultModal"
+        :heading="$prefixDefaultTo === null ? '' : __('hata::site_settings.languages.confirm.'.$prefixDirection.'.heading', ['language' => $defaultLanguage->name])"
+        :confirm-label="$prefixDefaultTo === null ? '' : __('hata::site_settings.languages.confirm.'.$prefixDirection.'.submit')"
+        confirm-action="setPrefixDefault"
+        variant="primary"
+        data-test="prefix-default-modal"
+    >
+        @if ($prefixDefaultTo !== null)
+            {{ __('hata::site_settings.languages.confirm.'.$prefixDirection.'.body', [
+                'language' => $defaultLanguage->name,
+                'from' => $prefixDefaultTo ? '/about' : '/'.$defaultPrefix.'/about',
+                'to' => $prefixDefaultTo ? '/'.$defaultPrefix.'/about' : '/about',
+            ]) }}
+        @endif
+    </x-hata::confirm-modal>
+
+    <flux:modal wire:model.self="showPrefixModal" class="max-w-md md:min-w-md" data-test="prefix-modal">
+        @if ($prefixLanguage)
+            <form wire:submit="savePrefix" class="space-y-6">
+                <div class="space-y-2">
+                    <flux:heading size="lg">{{ __('hata::site_settings.languages.prefix.heading', ['language' => $prefixLanguage->name]) }}</flux:heading>
+                    <flux:text>{{ __('hata::site_settings.languages.prefix.description', ['language' => $prefixLanguage->name]) }}</flux:text>
+                </div>
+
+                <div class="space-y-2">
+                    <flux:select wire:model="prefixChoice" :label="__('hata::site_settings.languages.prefix.label')" data-test="prefix-select">
+                        @foreach ([$prefixLanguage->code, ...app(Hata\Support\Localization\LanguageCatalog::class)->variantsOf($prefixLanguage->code)] as $prefixOption)
+                            <flux:select.option :value="$prefixOption" wire:key="prefix-{{ $prefixOption }}">/{{ $prefixOption }}/…</flux:select.option>
+                        @endforeach
+                    </flux:select>
+                    <flux:text size="sm" variant="subtle">{{ __('hata::site_settings.languages.prefix.code_note', ['code' => $prefixLanguage->code]) }}</flux:text>
+                </div>
+
+                <div class="flex justify-end gap-3">
+                    <flux:modal.close>
+                        <flux:button variant="outline">{{ __('hata::common.actions.cancel') }}</flux:button>
+                    </flux:modal.close>
+                    <flux:button type="submit" variant="primary" data-test="prefix-save">{{ __('hata::common.actions.save') }}</flux:button>
+                </div>
+            </form>
+        @endif
+    </flux:modal>
 </div>
