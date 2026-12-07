@@ -27,13 +27,21 @@ abstract class ContentLocaleAction
     }
 
     /**
-     * @param  list<array{code: string, active: bool}>  $entries
+     * A language's prefix is written only when it differs from its code, so a site that never chose one stores
+     * the list as before.
+     *
+     * @param  list<array{code: string, active: bool, prefix?: string}>  $entries
      * @param  array<string, mixed>  $more  Other settings to store in the same write.
      */
     protected function store(array $entries, string $default, array $more = []): void
     {
         $this->settings->put([
-            'content_locales' => $entries,
+            'content_locales' => array_map(
+                fn (array $entry): array => isset($entry['prefix']) && $entry['prefix'] !== $entry['code']
+                    ? ['code' => $entry['code'], 'active' => $entry['active'], 'prefix' => $entry['prefix']]
+                    : ['code' => $entry['code'], 'active' => $entry['active']],
+                $entries,
+            ),
             'content_default_locale' => $default,
             ...$more,
         ]);

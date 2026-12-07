@@ -41,4 +41,12 @@ class ContentLocaleException extends RuntimeException
     {
         return new self(__('hata::site_settings.languages.errors.inactive'));
     }
+
+    /**
+     * The prefix is neither the language's code nor one of the prefixes the catalogue allows it.
+     */
+    public static function notAVariant(): self
+    {
+        return new self(__('hata::site_settings.languages.errors.not_a_variant'));
+    }
 }

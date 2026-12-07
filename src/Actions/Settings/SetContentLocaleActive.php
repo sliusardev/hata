@@ -26,7 +26,7 @@ class SetContentLocaleActive extends ContentLocaleAction
         }
 
         $entries = array_map(
-            fn (array $entry): array => $entry['code'] === $code ? ['code' => $code, 'active' => $active] : $entry,
+            fn (array $entry): array => $entry['code'] === $code ? [...$entry, 'active' => $active] : $entry,
             $this->locales->entries(),
         );
 
