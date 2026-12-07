@@ -1,8 +1,10 @@
 <?php
 
 use Hata\Models\Entry;
+use Hata\Support\Content\ContentTypes;
 use Hata\Support\Localization\LanguageCatalog;
 use Hata\Support\Localization\ReservedSlugs;
+use Tests\Fixtures\ProductsType;
 
 it('ships ua as a variant of uk', fn () => expect(app(LanguageCatalog::class)->variantsOf('uk'))->toContain('ua'));
 
@@ -73,5 +75,20 @@ it('lists in content:check a record whose first segment is a language prefix', f
         ->expectsOutputToContain('1 record(s) cannot be reached')
         ->expectsOutputToContain('/ua')
         ->doesntExpectOutputToContain('/about')
+        ->assertFailed();
+});
+
+it('leaves out of content:check a record of a type with a base, reachable under that base', function () {
+    app(ContentTypes::class)->register(new ProductsType);
+    Entry::factory()->create(['type' => 'products', 'slug' => 'ua', 'path' => 'ua']);
+    Entry::factory()->create(['type' => 'products', 'slug' => 'jp', 'path' => 'jp', 'deleted_at' => now()]);
+
+    $this->artisan('content:check')->assertSuccessful();
+
+    Entry::factory()->create(['slug' => 'kr', 'path' => 'kr']);
+
+    $this->artisan('content:check')
+        ->expectsOutputToContain('1 record(s) cannot be reached: their address starts with a language prefix')
+        ->expectsOutputToContain('/kr')
         ->assertFailed();
 });

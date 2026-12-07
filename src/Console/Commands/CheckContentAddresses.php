@@ -88,7 +88,7 @@ class CheckContentAddresses extends Command
             $failed = true;
         }
 
-        $prefixRows = $this->recordsAtPrefixes($types, $catalog);
+        $prefixRows = $this->recordsAtPrefixes($rootTypes, $catalog);
 
         if ($prefixRows !== []) {
             $this->components->error(count($prefixRows).' record(s) cannot be reached: their address starts with a language prefix.');
@@ -107,12 +107,14 @@ class CheckContentAddresses extends Command
     }
 
     /**
-     * The records, of every routable type and in the trash too, whose first segment is a language's prefix variant:
-     * one query over the variants.
+     * The records, in the trash too, whose first segment is a language's prefix variant: only those of a type without
+     * a base in the record's language, whose path is the top of the address (a tag at `/tags/ua` is reached). One
+     * query over the variants.
      *
+     * @param  array<string, list<string>>  $rootTypes  language => the keys of the routable types without a base in it
      * @return list<array{0: int, 1: string, 2: string, 3: string, 4: string}>
      */
-    private function recordsAtPrefixes(ContentTypes $types, LanguageCatalog $catalog): array
+    private function recordsAtPrefixes(array $rootTypes, LanguageCatalog $catalog): array
     {
         $owners = [];
 
@@ -122,14 +124,16 @@ class CheckContentAddresses extends Command
             }
         }
 
-        if ($owners === []) {
+        if ($owners === [] || $rootTypes === []) {
             return [];
         }
 
-        $routable = array_values(array_map(fn ($type): string => $type->key(), array_filter($types->all(), fn ($type): bool => $type->routable())));
-
         $entries = Entry::withTrashed()
-            ->whereIn('type', $routable)
+            ->where(function ($query) use ($rootTypes): void {
+                foreach ($rootTypes as $locale => $keys) {
+                    $query->orWhere(fn ($query) => $query->where('locale', $locale)->whereIn('type', $keys));
+                }
+            })
             ->where(function ($query) use ($owners): void {
                 $query->whereIn('path', array_keys($owners));
 
