@@ -1,0 +1,328 @@
+<?php
+
+use App\Models\Equipment;
+use App\Resources\EquipmentResource;
+use App\Resources\GadgetResource;
+use Hata\Hata;
+use Hata\Resources\Fields\BelongsTo;
+use Hata\Resources\Resources;
+use Hata\Support\Config\HataConfig;
+use Hata\Support\Content\Fields\Date;
+use Hata\Support\Content\Fields\Number;
+use Hata\Support\Content\Fields\Text;
+use Hata\Support\Content\Fields\Textarea;
+use Hata\Support\Content\Fields\Toggle;
+use Hata\Support\Permissions\PermissionRegistry;
+use Hata\Support\Resources\ResourceGenerator;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
+use Tests\Fixtures\Resources\Machine;
+use Tests\Fixtures\Resources\MakerResource;
+
+/**
+ * The generator works on a copy of the host fixture (tests/fixtures/host) with Hata's config published into it and
+ * the suite's own site language files (workbench/lang, which already hold the fixture resources' lines), so a change
+ * to their shape that it cannot follow fails here.
+ */
+beforeEach(function () {
+    $this->root = sys_get_temp_dir().'/make-resource-'.Str::random(12);
+
+    File::copyDirectory(dirname(__DIR__, 2).'/fixtures/host', $this->root);
+    File::ensureDirectoryExists($this->root.'/config');
+    File::copy(Hata::path('config/hata.php'), $this->root.'/config/hata.php');
+    File::copyDirectory(dirname(__DIR__, 3).'/workbench/lang', $this->root.'/lang');
+
+    $this->app->bind(ResourceGenerator::class, fn ($app): ResourceGenerator => new ResourceGenerator(
+        $app->make(Resources::class),
+        $app->make(PermissionRegistry::class),
+        $this->root.'/app',
+        $this->root.'/database/migrations',
+        $this->root.'/lang',
+        $this->root.'/config/hata.php',
+    ));
+});
+
+afterEach(function () {
+    File::deleteDirectory($this->root);
+    Schema::dropIfExists('equipment');
+});
+
+/** Classes of the same name come from a new temp folder in every test, and a class loads once. */
+function loadGeneratedResourceFile(string $file, string $class): void
+{
+    if (! class_exists($class, false)) {
+        require $file;
+    }
+}
+
+/** @return array<string, string> */
+function makeResourceFiles(string $root): array
+{
+    $files = [];
+
+    foreach (File::allFiles($root) as $file) {
+        $files[$file->getRelativePathname()] = $file->getContents();
+    }
+
+    ksort($files);
+
+    return $files;
+}
+
+test('with --migration it writes the model, its migration, the resource, its config entry and its lines', function () {
+    $this->travelTo('2026-12-08 10:20:30');
+
+    $this->artisan('make:resource', ['name' => 'Equipment', '--migration' => true])
+        ->expectsOutputToContain('Resource [equipment] created for the model [App\Models\Equipment].')
+        ->assertSuccessful();
+
+    $migration = $this->root.'/database/migrations/2026_12_08_102030_create_equipment_table.php';
+
+    expect(File::get($migration))->toContain("Schema::create('equipment', function (Blueprint \$table) {")
+        ->toContain('$table->id();')
+        ->toContain("\$table->string('name');")
+        ->toContain('$table->searchable();')
+        ->toContain('$table->timestamps();')
+        ->and(File::get($this->root.'/app/Models/Equipment.php'))->toContain('namespace App\Models;')->toContain('use Searchable;')
+        ->and(File::get($this->root.'/app/Resources/EquipmentResource.php'))->toContain("Text::make('name')->required(),")
+        ->toContain("Column::make('name')->searchable()->sortable(),");
+
+    (require $migration)->up();
+    loadGeneratedResourceFile($this->root.'/app/Models/Equipment.php', Equipment::class);
+    loadGeneratedResourceFile($this->root.'/app/Resources/EquipmentResource.php', EquipmentResource::class);
+
+    $resource = new EquipmentResource;
+    app(Resources::class)->register($resource);
+
+    expect(app(Resources::class)->find('equipment'))->toBe($resource)
+        ->and($resource->form())->toEqual([Text::make('name')->required()])
+        ->and((require $this->root.'/config/hata.php')['resources'])->toBe([EquipmentResource::class])
+        ->and(File::get($this->root.'/config/hata.php'))->toContain("use App\Resources\EquipmentResource;\n")
+        ->and(Schema::getColumnListing('equipment'))->toContain('id', 'name', 'search_index', 'created_at', 'updated_at');
+
+    foreach (['en', 'uk'] as $locale) {
+        $resources = require "{$this->root}/lang/{$locale}/resources.php";
+        $permissions = require "{$this->root}/lang/{$locale}/permissions.php";
+
+        expect($resources['equipment'])->toBe(['label' => 'Equipment', 'plural' => 'Equipment', 'fields' => ['name' => 'Name']])
+            ->and($resources['makers'])->toBe((require dirname(__DIR__, 3)."/workbench/lang/{$locale}/resources.php")['makers'])
+            ->and($permissions['groups']['equipment'])->toBe('Equipment')
+            ->and($permissions['items']['equipment'])->toBe([
+                'view' => 'View equipment',
+                'create' => 'Create equipment',
+                'edit' => 'Edit equipment',
+                'delete' => 'Delete equipment',
+            ])
+            ->and($permissions['items']['makers'])->toBe((require dirname(__DIR__, 3)."/workbench/lang/{$locale}/permissions.php")['items']['makers']);
+    }
+
+    app('translator')->getLoader()->addPath($this->root.'/lang');
+    app('translator')->setLoaded([]);
+
+    expect($resource->label())->toBe('Equipment')
+        ->and(app(PermissionRegistry::class)->permissionLabel('equipment.delete'))->toBe('Delete equipment');
+
+    $record = new Equipment;
+    $record->forceFill(['name' => 'Lathe'])->save();
+
+    expect(Equipment::query()->value('name'))->toBe('Lathe');
+});
+
+test('from an existing table it writes a field and a column per plain column and leaves the others out, naming them', function () {
+    $this->withoutMockingConsoleOutput();
+
+    expect(Artisan::call('make:resource', ['name' => 'Gadget', '--model' => Machine::class]))->toBe(0)
+        ->and(Artisan::output())->toContain('photo_id (no belongsTo relation photo() on the model)')
+        ->toContain('gallery (cast to array)')
+        ->not->toContain('search_index');
+
+    $source = File::get($this->root.'/app/Resources/GadgetResource.php');
+
+    expect($source)->toContain('use Tests\Fixtures\Resources\Machine;')
+        ->toContain('public static string $model = Machine::class;')
+        ->not->toContain('search_index')
+        ->not->toContain("'id'")
+        ->not->toContain('created_at');
+
+    loadGeneratedResourceFile($this->root.'/app/Resources/GadgetResource.php', GadgetResource::class);
+
+    $resource = new GadgetResource;
+    app(Resources::class)->register($resource);
+
+    expect(app(Resources::class)->find('gadgets'))->toBe($resource)
+        ->and($resource->form())->toEqual([
+            Text::make('name')->required(),
+            BelongsTo::make('maker'),
+            Text::make('model'),
+            Number::make('power'),
+            Toggle::make('featured'),
+            Textarea::make('body'),
+            Date::make('released_on'),
+        ])
+        ->and(array_map(fn ($column): string => $column->name, $resource->table()))->toBe(['name', 'maker.name', 'model', 'power', 'featured', 'released_on'])
+        ->and($resource->table()[0]->isSearchable())->toBeTrue()
+        ->and($resource->table()[0]->isSortable())->toBeTrue()
+        ->and($resource->table()[2]->isSortable())->toBeFalse();
+
+    expect((require $this->root.'/lang/en/resources.php')['gadgets'])->toBe([
+        'label' => 'Gadget',
+        'plural' => 'Gadgets',
+        'fields' => [
+            'name' => 'Name',
+            'maker' => 'Maker',
+            'model' => 'Model',
+            'power' => 'Power',
+            'featured' => 'Featured',
+            'body' => 'Body',
+            'released_on' => 'Released on',
+        ],
+    ]);
+});
+
+test('a model of the default namespace is named without it, and a name of several words gives a kebab key', function () {
+    $this->artisan('make:resource', ['name' => 'QuoteRequest', '--migration' => true])->assertSuccessful();
+
+    expect(File::exists($this->root.'/app/Resources/QuoteRequestResource.php'))->toBeTrue()
+        ->and(File::glob($this->root.'/database/migrations/*_create_quote_requests_table.php'))->toHaveCount(1)
+        ->and((require $this->root.'/lang/uk/resources.php')['quote-requests'])->toMatchArray(['label' => 'Quote request', 'plural' => 'Quote requests'])
+        ->and((require $this->root.'/lang/uk/permissions.php')['items']['quote-requests']['view'])->toBe('View quote requests');
+});
+
+test('it refuses an unusable resource and changes nothing', function (array $arguments, string $message, ?Closure $prepare = null) {
+    $prepare?->call($this);
+    $before = makeResourceFiles($this->root);
+
+    $this->artisan('make:resource', $arguments)
+        ->expectsOutputToContain($message)
+        ->assertFailed();
+
+    expect(makeResourceFiles($this->root))->toBe($before);
+})->with([
+    'a name that is no class name' => [['name' => '123'], 'cannot be a class name'],
+    'a key another resource has' => [['name' => 'Maker', '--migration' => true], 'The resource [makers] is already registered.'],
+    'a key that is a permission group' => [['name' => 'User', '--migration' => true], 'The key [users] is already a permission group'],
+    'an existing class file' => [['name' => 'Equipment', '--migration' => true], 'already exists', function () {
+        File::ensureDirectoryExists($this->root.'/app/Resources');
+        File::put($this->root.'/app/Resources/EquipmentResource.php', '<?php // mine');
+    }],
+    'a model that does not exist' => [['name' => 'Widget'], 'The model [App\Models\Widget] does not exist.'],
+    'a model whose table does not exist' => [['name' => 'Gadget', '--model' => '\MakeResourceTablelessModel'], 'The table [nowhere] of the model [MakeResourceTablelessModel] does not exist.'],
+    '--model with --migration' => [['name' => 'Gadget', '--model' => Machine::class, '--migration' => true], 'leave out --model'],
+    'a model file with --migration' => [['name' => 'Equipment', '--migration' => true], 'The model [App\Models\Equipment] already exists.', function () {
+        File::put($this->root.'/app/Models/Equipment.php', '<?php // mine');
+    }],
+    'a table that exists with --migration' => [['name' => 'FixtureMaker', '--migration' => true], 'The table [fixture_makers] already exists.'],
+    'a migration of the table with --migration' => [['name' => 'Equipment', '--migration' => true], 'A migration that creates the table [equipment] already exists', function () {
+        File::ensureDirectoryExists($this->root.'/database/migrations');
+        File::put($this->root.'/database/migrations/2026_01_01_000000_create_equipment_table.php', '<?php // mine');
+    }],
+]);
+
+test('it refuses to run while the config is cached', function () {
+    $this->app->instance('config_loaded_from_cache', true);
+    $before = makeResourceFiles($this->root);
+
+    $this->artisan('make:resource', ['name' => 'Equipment', '--migration' => true])
+        ->expectsOutputToContain('The config is cached')
+        ->assertFailed();
+
+    expect(makeResourceFiles($this->root))->toBe($before);
+});
+
+test('a second run for the same name is refused and changes nothing', function () {
+    $this->artisan('make:resource', ['name' => 'Equipment', '--migration' => true])->assertSuccessful();
+    $before = makeResourceFiles($this->root);
+
+    $this->artisan('make:resource', ['name' => 'Equipment', '--migration' => true])
+        ->expectsOutputToContain('already exists')
+        ->assertFailed();
+
+    expect(makeResourceFiles($this->root))->toBe($before);
+});
+
+test('a failure at the language files puts the config back and removes what it wrote', function () {
+    $before = makeResourceFiles($this->root);
+    chmod($this->root.'/lang/uk/permissions.php', 0444);
+
+    $this->artisan('make:resource', ['name' => 'Equipment', '--migration' => true])
+        ->expectsOutputToContain('Nothing was changed')
+        ->assertFailed();
+
+    chmod($this->root.'/lang/uk/permissions.php', 0644);
+
+    expect(makeResourceFiles($this->root))->toBe($before)
+        ->and(File::exists($this->root.'/app/Resources/EquipmentResource.php'))->toBeFalse()
+        ->and(File::exists($this->root.'/app/Models/Equipment.php'))->toBeFalse()
+        ->and(File::glob($this->root.'/database/migrations/*'))->toBe([]);
+})->skip(fn (): bool => function_exists('posix_geteuid') && posix_geteuid() === 0, 'root may write a read-only file');
+
+test('its last line names permissions:sync', function () {
+    $this->withoutMockingConsoleOutput();
+
+    expect(Artisan::call('make:resource', ['name' => 'Equipment', '--migration' => true]))->toBe(0);
+
+    $lines = array_values(array_filter(array_map(trim(...), explode("\n", Artisan::output()))));
+
+    expect(end($lines))->toContain('php artisan permissions:sync');
+});
+
+test('it publishes the hata config first when the site has none, keeping its defaults', function () {
+    File::delete($this->root.'/config/hata.php');
+
+    $this->artisan('make:resource', ['name' => 'Equipment', '--migration' => true])
+        ->expectsOutputToContain('published')
+        ->assertSuccessful();
+
+    $published = require $this->root.'/config/hata.php';
+
+    expect($published['resources'])->toBe(['App\Resources\EquipmentResource'])
+        ->and(HataConfig::merge(HataConfig::defaults(), $published)['resources'])->toBe(['App\Resources\EquipmentResource'])
+        ->and($published['content']['types'])->toBe((require Hata::path('config/hata.php'))['content']['types']);
+});
+
+test('it adds to a list of resources the site already has', function () {
+    File::put($this->root.'/config/hata.php', str_replace(
+        "    'resources' => [],\n",
+        "    'resources' => [\n        MakerResource::class,\n    ],\n",
+        str_replace("<?php\n\n", "<?php\n\nuse Tests\\Fixtures\\Resources\\MakerResource;\n", File::get($this->root.'/config/hata.php')),
+    ));
+
+    $this->artisan('make:resource', ['name' => 'Equipment', '--migration' => true])->assertSuccessful();
+
+    expect((require $this->root.'/config/hata.php')['resources'])->toBe([MakerResource::class, 'App\Resources\EquipmentResource']);
+});
+
+test('it writes the language files when the site has none', function () {
+    File::deleteDirectory($this->root.'/lang');
+
+    $this->artisan('make:resource', ['name' => 'Equipment', '--migration' => true])->assertSuccessful();
+
+    foreach (array_keys(config('hata.admin.interface_locales')) as $locale) {
+        expect((require "{$this->root}/lang/{$locale}/resources.php")['equipment']['plural'])->toBe('Equipment')
+            ->and((require "{$this->root}/lang/{$locale}/permissions.php")['groups']['equipment'])->toBe('Equipment')
+            ->and((require "{$this->root}/lang/{$locale}/permissions.php")['items']['equipment']['edit'])->toBe('Edit equipment');
+    }
+});
+
+test('it leaves a file of another shape alone and prints its lines to add by hand', function () {
+    File::put($this->root.'/lang/uk/resources.php', "<?php\n\nreturn ['makers' => ['label' => 'Виробник']];\n");
+
+    $this->artisan('make:resource', ['name' => 'Equipment', '--migration' => true])
+        ->expectsOutputToContain('Add these lines by hand')
+        ->expectsOutputToContain("'plural' => 'Equipment',")
+        ->assertSuccessful();
+
+    expect(File::get($this->root.'/lang/uk/resources.php'))->toBe("<?php\n\nreturn ['makers' => ['label' => 'Виробник']];\n")
+        ->and((require $this->root.'/lang/en/resources.php'))->toHaveKey('equipment');
+});
+
+/**
+ * A model whose table was never created.
+ */
+class MakeResourceTablelessModel extends Model
+{
+    protected $table = 'nowhere';
+}

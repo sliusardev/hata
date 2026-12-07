@@ -5,11 +5,11 @@ namespace Hata\Support\Content;
 use Hata\Hata;
 use Hata\Models\Entry;
 use Hata\Rules\EntrySlug;
+use Hata\Support\Install\ConfigFileEdits;
 use Hata\Support\Localization\LanguageCatalog;
 use Hata\Support\Localization\ReservedSlugs;
 use Hata\Support\Permissions\PermissionRegistry;
 use Illuminate\Database\QueryException;
-use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
@@ -22,9 +22,9 @@ use Throwable;
  * types in its list), and its lines in the site's `lang/<locale>/content.php` and `permissions.php` for every
  * interface language (English text in each, to be translated; a missing file is created).
  *
- * The config and language files are edited as text, by the shape Pint gives them (a top-level `'section' => [`
- * closed by `],` at the same indent; the type list is the `types` section inside the `content` one). A file that has another shape is left alone,
- * and so is one that no longer loads with the new lines; the lines are returned to be added by hand.
+ * The config and language files are edited as text by `ConfigFileEdits` (the type list is the `types` section
+ * inside the `content` one). A file that has another shape is left alone, and so is one that no longer loads with
+ * the new lines; the lines are returned to be added by hand.
  */
 class ContentTypeGenerator
 {
@@ -35,6 +35,8 @@ class ContentTypeGenerator
     private readonly string $langPath;
 
     private readonly string $configFile;
+
+    private readonly ConfigFileEdits $files;
 
     public function __construct(
         private readonly ContentTypes $types,
@@ -48,6 +50,7 @@ class ContentTypeGenerator
         $this->typesPath = $typesPath ?? app_path('ContentTypes');
         $this->langPath = $langPath ?? lang_path();
         $this->configFile = $configFile ?? config_path('hata.php');
+        $this->files = new ConfigFileEdits;
     }
 
     /**
@@ -93,7 +96,7 @@ class ContentTypeGenerator
             File::put($classFile, $block ? $this->blockClassSource($class, $key, $icon) : $this->classSource($class, $key, $base, $hierarchical, $icon));
 
             foreach ($edits as $edit) {
-                if ($this->apply($edit, $originals)) {
+                if ($this->files->apply($edit, $originals)) {
                     $updated[] = $edit['file'];
                 } else {
                     $manual[] = ['file' => $edit['file'], 'lines' => $edit['lines']];
@@ -235,7 +238,7 @@ class ContentTypeGenerator
     /**
      * The edits to the config and language files: where the lines go and how to tell that they arrived.
      *
-     * @return list<array{file: string, lines: string, inserts: list<array{section: string, lines: string, parent?: string}>, import: string|null, expect: string, contains: string|null}>
+     * @return list<array{file: string, lines: string, inserts: list<array{section: string|null, lines: string, parent?: string}>, import: string|null, expect: string, contains: string|null}>
      */
     private function edits(string $key, string $class, string $singular, string $plural, bool $hierarchical): array
     {
@@ -252,7 +255,7 @@ class ContentTypeGenerator
         ]];
 
         $content = $this->contentLines($key, $singular, $plural, $hierarchical);
-        $group = '        '.$this->pair($key, Str::ucfirst($plural))."\n";
+        $group = '        '.$this->files->pair($key, Str::ucfirst($plural))."\n";
         $items = $this->permissionLines($key, $plural);
 
         foreach (array_keys((array) config('hata.admin.interface_locales')) as $locale) {
@@ -313,158 +316,22 @@ class ContentTypeGenerator
         $description = 'The '.$plural.' of your site'.($hierarchical ? ', arranged in a tree.' : '.');
 
         return "        '{$key}' => [\n"
-            .'            '.$this->pair('label', Str::ucfirst($singular))."\n"
-            .'            '.$this->pair('plural', Str::ucfirst($plural))."\n"
-            .'            '.$this->pair('description', $description)."\n"
-            .'            '.$this->pair('new', 'New '.$singular)."\n"
-            .'            '.$this->pair('create', 'Create '.$singular)."\n"
+            .'            '.$this->files->pair('label', Str::ucfirst($singular))."\n"
+            .'            '.$this->files->pair('plural', Str::ucfirst($plural))."\n"
+            .'            '.$this->files->pair('description', $description)."\n"
+            .'            '.$this->files->pair('new', 'New '.$singular)."\n"
+            .'            '.$this->files->pair('create', 'Create '.$singular)."\n"
             ."        ],\n";
     }
 
     private function permissionLines(string $key, string $plural): string
     {
         return "        '{$key}' => [\n"
-            .'            '.$this->pair('view', 'View '.$plural)."\n"
-            .'            '.$this->pair('create', 'Create '.$plural)."\n"
-            .'            '.$this->pair('edit', 'Edit and publish '.$plural)."\n"
-            .'            '.$this->pair('delete', 'Move '.$plural.' to the trash and delete them')."\n"
+            .'            '.$this->files->pair('view', 'View '.$plural)."\n"
+            .'            '.$this->files->pair('create', 'Create '.$plural)."\n"
+            .'            '.$this->files->pair('edit', 'Edit and publish '.$plural)."\n"
+            .'            '.$this->files->pair('delete', 'Move '.$plural.' to the trash and delete them')."\n"
             ."        ],\n";
-    }
-
-    private function pair(string $key, string $value): string
-    {
-        return "'{$key}' => '".addcslashes($value, "'\\")."',";
-    }
-
-    /**
-     * Writes one edit, keeping the file's text in `$originals` first. True also when the file already holds the
-     * lines (left from an earlier run or added by hand; it is not touched). False when the file is missing, has
-     * another shape, or no longer loads with the lines (it is then put back as it was).
-     *
-     * @param  array{file: string, lines: string, inserts: list<array{section: string, lines: string, parent?: string}>, import: string|null, expect: string, contains: string|null}  $edit
-     * @param  array<string, string>  $originals
-     */
-    private function apply(array $edit, array &$originals): bool
-    {
-        if (! File::isFile($edit['file'])) {
-            return false;
-        }
-
-        if ($this->arrived($edit)) {
-            return true;
-        }
-
-        $original = File::get($edit['file']);
-        $source = $original;
-
-        foreach ($edit['inserts'] as $insert) {
-            $source = $this->insertIntoSection($source, $insert['section'], $insert['lines'], $insert['parent'] ?? null);
-
-            if ($source === null) {
-                return false;
-            }
-        }
-
-        if ($edit['import'] !== null) {
-            $source = $this->addImport($source, $edit['import']);
-
-            if ($source === null) {
-                return false;
-            }
-        }
-
-        $originals[$edit['file']] = $original;
-        File::put($edit['file'], $source);
-
-        if (! $this->arrived($edit)) {
-            File::put($edit['file'], $original);
-
-            return false;
-        }
-
-        return true;
-    }
-
-    /**
-     * Whether the file loads and holds what the edit adds. Reads the file each time it is asked.
-     *
-     * @phpstan-impure
-     *
-     * @param  array{file: string, expect: string, contains: string|null}  $edit
-     */
-    private function arrived(array $edit): bool
-    {
-        if (function_exists('opcache_invalidate')) {
-            opcache_invalidate($edit['file'], true);
-        }
-
-        try {
-            $data = require $edit['file'];
-        } catch (Throwable) {
-            return false;
-        }
-
-        if (! is_array($data) || ! Arr::has($data, $edit['expect'])) {
-            return false;
-        }
-
-        return $edit['contains'] === null || in_array($edit['contains'], (array) Arr::get($data, $edit['expect']), true);
-    }
-
-    /**
-     * Adds the lines at the end of an array section (a top-level one, or one inside the top-level `$parent`), or
-     * returns null when the file has no such section in the expected shape.
-     */
-    private function insertIntoSection(string $source, string $section, string $lines, ?string $parent = null): ?string
-    {
-        $indent = $parent === null ? '    ' : '        ';
-        $body = '/^( {'.strlen($indent).'}\''.preg_quote($section, '/').'\' => \[\n(?:.*\n)*?)( {'.strlen($indent).'}\],\n)/m';
-
-        if ($parent !== null) {
-            $outer = '/^    \''.preg_quote($parent, '/').'\' => \[\n(?:.*\n)*?^    \],\n/m';
-
-            if (preg_match($outer, $source, $match, PREG_OFFSET_CAPTURE) !== 1) {
-                return null;
-            }
-
-            $inner = preg_replace_callback($body, fn (array $found): string => $found[1].$lines.$found[2], $match[0][0], 1, $count);
-
-            return $count === 1 ? substr_replace($source, $inner, $match[0][1], strlen($match[0][0])) : null;
-        }
-
-        $result = preg_replace_callback($body, fn (array $found): string => $found[1].$lines.$found[2], $source, 1, $count);
-
-        return $count === 1 ? $result : null;
-    }
-
-    /**
-     * Adds a `use` line to the file's block of imports, kept in the order Pint sorts them, or after the opening
-     * tag when it has none. Null when another import already has the class's short name (the file would not
-     * compile) or the imports are not one block of plain `use` lines.
-     */
-    private function addImport(string $source, string $fqcn): ?string
-    {
-        $line = "use {$fqcn};\n";
-
-        if (preg_match_all('/^use [^;\n]+;\n/m', $source, $matches) === 0) {
-            return preg_replace('/\A<\?php\n\n?/', "<?php\n\n{$line}\n", $source, 1);
-        }
-
-        if (in_array($line, $matches[0], true)) {
-            return $source;
-        }
-
-        $block = implode('', $matches[0]);
-        $short = preg_quote(class_basename($fqcn), '/');
-
-        if (! str_contains($source, $block) || preg_match('/^use [^;\n]*(\\\\| as )'.$short.';$/m', $block) === 1) {
-            return null;
-        }
-
-        $lines = [...$matches[0], $line];
-        usort($lines, fn (string $first, string $second): int => strcasecmp(rtrim($first, ";\n"), rtrim($second, ";\n")));
-
-        return str_replace($block, implode('', $lines), $source);
     }
 
     private function blockClassSource(string $class, string $key, string $icon): string
