@@ -12,8 +12,14 @@
 |
 | The code is what appears in the address (/<code>/...), lowercase with
 | hyphens, and is a reserved slug. Entries: English name, name in the
-| language itself, and `rtl` for right-to-left scripts. Adding an entry
-| changes the route pattern, so rebuild the route cache after editing.
+| language itself, `rtl` for right-to-left scripts, and `prefixes`: the
+| other spellings its address prefix may take instead of the code (the
+| country code, `ua` for `uk`). A variant is 2 to 10 of a-z, 0-9 and `-`,
+| never a code of this file, and belongs to one language; it is a reserved
+| slug too, so only the well-known ones are listed. A site replaces a
+| language's list with `hata.content.prefixes`. Adding an entry or a
+| variant changes the route pattern, so rebuild the route cache after
+| editing.
 |
 */
 
@@ -28,7 +34,7 @@ return [
     'az' => ['name' => 'Azerbaijani', 'native' => 'Azərbaycanca'],
     'ba' => ['name' => 'Bashkir', 'native' => 'Башҡортса'],
     'eu' => ['name' => 'Basque', 'native' => 'Euskara'],
-    'be' => ['name' => 'Belarusian', 'native' => 'Беларуская'],
+    'be' => ['name' => 'Belarusian', 'native' => 'Беларуская', 'prefixes' => ['by']],
     'bn' => ['name' => 'Bengali', 'native' => 'বাংলা'],
     'bs' => ['name' => 'Bosnian', 'native' => 'Bosanski'],
     'br' => ['name' => 'Breton', 'native' => 'Brezhoneg'],
@@ -36,33 +42,33 @@ return [
     'my' => ['name' => 'Burmese', 'native' => 'မြန်မာ'],
     'ca' => ['name' => 'Catalan', 'native' => 'Català'],
     'ce' => ['name' => 'Chechen', 'native' => 'Нохчийн'],
-    'zh' => ['name' => 'Chinese', 'native' => '中文'],
+    'zh' => ['name' => 'Chinese', 'native' => '中文', 'prefixes' => ['cn']],
     'zh-hans' => ['name' => 'Chinese (Simplified)', 'native' => '简体中文'],
-    'zh-hant' => ['name' => 'Chinese (Traditional)', 'native' => '繁體中文'],
+    'zh-hant' => ['name' => 'Chinese (Traditional)', 'native' => '繁體中文', 'prefixes' => ['tw']],
     'cv' => ['name' => 'Chuvash', 'native' => 'Чӑвашла'],
     'co' => ['name' => 'Corsican', 'native' => 'Corsu'],
     'hr' => ['name' => 'Croatian', 'native' => 'Hrvatski'],
-    'cs' => ['name' => 'Czech', 'native' => 'Čeština'],
-    'da' => ['name' => 'Danish', 'native' => 'Dansk'],
+    'cs' => ['name' => 'Czech', 'native' => 'Čeština', 'prefixes' => ['cz']],
+    'da' => ['name' => 'Danish', 'native' => 'Dansk', 'prefixes' => ['dk']],
     'dv' => ['name' => 'Dhivehi', 'native' => 'ދިވެހި', 'rtl' => true],
     'nl' => ['name' => 'Dutch', 'native' => 'Nederlands'],
     'dz' => ['name' => 'Dzongkha', 'native' => 'རྫོང་ཁ'],
     'en' => ['name' => 'English', 'native' => 'English'],
     'en-gb' => ['name' => 'English (United Kingdom)', 'native' => 'English (UK)'],
     'eo' => ['name' => 'Esperanto', 'native' => 'Esperanto'],
-    'et' => ['name' => 'Estonian', 'native' => 'Eesti'],
+    'et' => ['name' => 'Estonian', 'native' => 'Eesti', 'prefixes' => ['ee']],
     'fo' => ['name' => 'Faroese', 'native' => 'Føroyskt'],
     'fi' => ['name' => 'Finnish', 'native' => 'Suomi'],
     'fr' => ['name' => 'French', 'native' => 'Français'],
     'gl' => ['name' => 'Galician', 'native' => 'Galego'],
-    'ka' => ['name' => 'Georgian', 'native' => 'ქართული'],
+    'ka' => ['name' => 'Georgian', 'native' => 'ქართული', 'prefixes' => ['ge']],
     'de' => ['name' => 'German', 'native' => 'Deutsch'],
-    'el' => ['name' => 'Greek', 'native' => 'Ελληνικά'],
+    'el' => ['name' => 'Greek', 'native' => 'Ελληνικά', 'prefixes' => ['gr']],
     'gn' => ['name' => 'Guarani', 'native' => 'Avañe\'ẽ'],
     'gu' => ['name' => 'Gujarati', 'native' => 'ગુજરાતી'],
     'ht' => ['name' => 'Haitian Creole', 'native' => 'Kreyòl ayisyen'],
     'ha' => ['name' => 'Hausa', 'native' => 'Hausa'],
-    'he' => ['name' => 'Hebrew', 'native' => 'עברית', 'rtl' => true],
+    'he' => ['name' => 'Hebrew', 'native' => 'עברית', 'rtl' => true, 'prefixes' => ['il']],
     'hi' => ['name' => 'Hindi', 'native' => 'हिन्दी'],
     'hu' => ['name' => 'Hungarian', 'native' => 'Magyar'],
     'is' => ['name' => 'Icelandic', 'native' => 'Íslenska'],
@@ -70,14 +76,14 @@ return [
     'id' => ['name' => 'Indonesian', 'native' => 'Bahasa Indonesia'],
     'ga' => ['name' => 'Irish', 'native' => 'Gaeilge'],
     'it' => ['name' => 'Italian', 'native' => 'Italiano'],
-    'ja' => ['name' => 'Japanese', 'native' => '日本語'],
+    'ja' => ['name' => 'Japanese', 'native' => '日本語', 'prefixes' => ['jp']],
     'jv' => ['name' => 'Javanese', 'native' => 'Basa Jawa'],
     'kl' => ['name' => 'Kalaallisut', 'native' => 'Kalaallisut'],
     'kn' => ['name' => 'Kannada', 'native' => 'ಕನ್ನಡ'],
-    'kk' => ['name' => 'Kazakh', 'native' => 'Қазақша'],
+    'kk' => ['name' => 'Kazakh', 'native' => 'Қазақша', 'prefixes' => ['kz']],
     'km' => ['name' => 'Khmer', 'native' => 'ខ្មែរ'],
     'rw' => ['name' => 'Kinyarwanda', 'native' => 'Ikinyarwanda'],
-    'ko' => ['name' => 'Korean', 'native' => '한국어'],
+    'ko' => ['name' => 'Korean', 'native' => '한국어', 'prefixes' => ['kr']],
     'ku' => ['name' => 'Kurdish', 'native' => 'Kurdî'],
     'ky' => ['name' => 'Kyrgyz', 'native' => 'Кыргызча'],
     'lo' => ['name' => 'Lao', 'native' => 'ລາວ'],
@@ -115,7 +121,7 @@ return [
     'ru' => ['name' => 'Russian', 'native' => 'Русский'],
     'sm' => ['name' => 'Samoan', 'native' => 'Gagana Samoa'],
     'gd' => ['name' => 'Scottish Gaelic', 'native' => 'Gàidhlig'],
-    'sr' => ['name' => 'Serbian', 'native' => 'Српски'],
+    'sr' => ['name' => 'Serbian', 'native' => 'Српски', 'prefixes' => ['rs']],
     'sr-latn' => ['name' => 'Serbian (Latin)', 'native' => 'Srpski (latinica)'],
     'sn' => ['name' => 'Shona', 'native' => 'chiShona'],
     'sd' => ['name' => 'Sindhi', 'native' => 'سنڌي', 'rtl' => true],
@@ -139,11 +145,11 @@ return [
     'tn' => ['name' => 'Tswana', 'native' => 'Setswana'],
     'tr' => ['name' => 'Turkish', 'native' => 'Türkçe'],
     'tk' => ['name' => 'Turkmen', 'native' => 'Türkmençe'],
-    'uk' => ['name' => 'Ukrainian', 'native' => 'Українська'],
+    'uk' => ['name' => 'Ukrainian', 'native' => 'Українська', 'prefixes' => ['ua']],
     'ur' => ['name' => 'Urdu', 'native' => 'اردو', 'rtl' => true],
     'ug' => ['name' => 'Uyghur', 'native' => 'ئۇيغۇرچە', 'rtl' => true],
     'uz' => ['name' => 'Uzbek', 'native' => 'Oʻzbekcha'],
-    'vi' => ['name' => 'Vietnamese', 'native' => 'Tiếng Việt'],
+    'vi' => ['name' => 'Vietnamese', 'native' => 'Tiếng Việt', 'prefixes' => ['vn']],
     'cy' => ['name' => 'Welsh', 'native' => 'Cymraeg'],
     'fy' => ['name' => 'Western Frisian', 'native' => 'Frysk'],
     'wo' => ['name' => 'Wolof', 'native' => 'Wolof'],

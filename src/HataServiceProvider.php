@@ -147,6 +147,7 @@ class HataServiceProvider extends ServiceProvider
         });
         $this->app->singleton(DirectServing::class);
         $this->app->singleton(ContentLocales::class);
+        $this->app->singleton(LanguageCatalog::class);
         $this->app->singleton(AdminAssets::class);
         $this->app->singleton(AdminMenu::class);
         $this->app->singleton(AdminTopbar::class);

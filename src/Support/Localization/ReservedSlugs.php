@@ -20,7 +20,8 @@ class ReservedSlugs
     }
 
     /**
-     * Every language code of the catalogue (a language may be switched on tomorrow), the first path segment
+     * Every language code of the catalogue and every valid variant (a language may be switched on tomorrow, its
+     * prefix changed to a variant), the first path segment
      * of every route that is not a localized public one, and the names the web server answers itself.
      *
      * @return list<string>
@@ -43,6 +44,7 @@ class ReservedSlugs
 
         return array_values(array_unique([
             ...$this->catalog->codes(),
+            ...array_merge(...array_values($this->catalog->variants())),
             ...$segments,
             ...array_map(mb_strtolower(...), (array) config('hata.content.reserved_slugs')),
         ]));

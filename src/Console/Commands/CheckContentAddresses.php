@@ -5,6 +5,7 @@ namespace Hata\Console\Commands;
 use Hata\Models\Entry;
 use Hata\Support\Content\ContentTypes;
 use Hata\Support\Localization\ContentLocales;
+use Hata\Support\Localization\LanguageCatalog;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
@@ -14,12 +15,15 @@ use InvalidArgumentException;
  * A type's base path (`blog` for posts) takes that first segment of the address for itself, so a record of a type
  * without a base that already sits at it, or under it, can no longer be reached: the router looks only in the type
  * that owns the base. New slugs are refused by the form; this finds the records stored before the base existed.
+ *
+ * The same holds for a language's prefix variant (`ua` for `uk`): the prefix route takes that first segment, so a
+ * record stored at `/ua` before the variant existed is hidden. It also lists the variants dropped as invalid.
  */
 #[Signature('content:check')]
 #[Description('Check the base paths of the content types and list the records hidden by another type\'s base path')]
 class CheckContentAddresses extends Command
 {
-    public function handle(ContentTypes $types, ContentLocales $locales): int
+    public function handle(ContentTypes $types, ContentLocales $locales, LanguageCatalog $catalog): int
     {
         try {
             $types->assertValidBases();
@@ -66,16 +70,82 @@ class CheckContentAddresses extends Command
             }
         }
 
-        if ($rows === []) {
-            $this->components->info('No record is hidden by the base path of another type.');
+        $failed = false;
+
+        foreach ($catalog->invalidVariants() as $invalid) {
+            $this->components->error(sprintf('The prefix "%s" of %s is ignored: %s.', $invalid['variant'], $invalid['code'], match ($invalid['reason']) {
+                'format' => 'a prefix is 2 to 10 of a-z, 0-9 and -',
+                'code' => 'it is a language code',
+                'repeated' => 'another language has it already',
+            }));
+            $failed = true;
+        }
+
+        if ($rows !== []) {
+            $this->components->error(count($rows).' record(s) cannot be reached: their address starts with the base path of another type.');
+            $this->table(['Id', 'Type', 'Language', 'Address', 'Base of'], $rows);
+            $this->components->bulletList(['Change the slug of the record (its old address is kept as a redirect only inside its own type), or choose another base for the type.']);
+            $failed = true;
+        }
+
+        $prefixRows = $this->recordsAtPrefixes($types, $catalog);
+
+        if ($prefixRows !== []) {
+            $this->components->error(count($prefixRows).' record(s) cannot be reached: their address starts with a language prefix.');
+            $this->table(['Id', 'Type', 'Language', 'Address', 'Prefix of'], $prefixRows);
+            $this->components->bulletList(['Change the slug of the record, or give that language a list without it in `hata.content.prefixes` (an empty list leaves it none).']);
+            $failed = true;
+        }
+
+        if (! $failed) {
+            $this->components->info('No record is hidden by the base path of another type or by a language prefix.');
 
             return self::SUCCESS;
         }
 
-        $this->components->error(count($rows).' record(s) cannot be reached: their address starts with the base path of another type.');
-        $this->table(['Id', 'Type', 'Language', 'Address', 'Base of'], $rows);
-        $this->components->bulletList(['Change the slug of the record (its old address is kept as a redirect only inside its own type), or choose another base for the type.']);
-
         return self::FAILURE;
+    }
+
+    /**
+     * The records, of every routable type and in the trash too, whose first segment is a language's prefix variant:
+     * one query over the variants.
+     *
+     * @return list<array{0: int, 1: string, 2: string, 3: string, 4: string}>
+     */
+    private function recordsAtPrefixes(ContentTypes $types, LanguageCatalog $catalog): array
+    {
+        $owners = [];
+
+        foreach ($catalog->variants() as $code => $variants) {
+            foreach ($variants as $variant) {
+                $owners[$variant] = $code;
+            }
+        }
+
+        if ($owners === []) {
+            return [];
+        }
+
+        $routable = array_values(array_map(fn ($type): string => $type->key(), array_filter($types->all(), fn ($type): bool => $type->routable())));
+
+        $entries = Entry::withTrashed()
+            ->whereIn('type', $routable)
+            ->where(function ($query) use ($owners): void {
+                $query->whereIn('path', array_keys($owners));
+
+                foreach (array_keys($owners) as $variant) {
+                    $query->orWhere('path', 'like', $variant.'/%');
+                }
+            })
+            ->orderBy('path')
+            ->get(['id', 'type', 'locale', 'path', 'deleted_at']);
+
+        $rows = [];
+
+        foreach ($entries as $entry) {
+            $rows[] = [$entry->id, $entry->type, $entry->locale, '/'.$entry->path.($entry->trashed() ? ' (in the trash)' : ''), $owners[explode('/', (string) $entry->path)[0]] ?? ''];
+        }
+
+        return $rows;
     }
 }

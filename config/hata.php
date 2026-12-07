@@ -189,6 +189,29 @@ return [
 
         /*
         |--------------------------------------------------------------------------
+        | Language address prefixes
+        |--------------------------------------------------------------------------
+        |
+        | `prefixes`: the spellings a language's address prefix may take besides
+        | its code, chosen per language in Site settings → Languages. The language
+        | catalogue ships the well-known ones (`uk` → `ua`, `cs` → `cz`, …); a
+        | language listed here replaces the catalogue's list: ['uk' => ['ua']],
+        | and 'uk' => [] leaves it none. Each variant is a reserved slug and part
+        | of the route pattern. An invalid one (not 2 to 10 of a-z, 0-9 and `-`,
+        | a language code, or already another language's) is dropped and listed
+        | by `php artisan content:check`.
+        |
+        | `prefix_default` is written when the site settings are applied: whether
+        | the default language's prefix is in its addresses too.
+        |
+        */
+
+        'prefixes' => [],
+
+        'prefix_default' => false,
+
+        /*
+        |--------------------------------------------------------------------------
         | Home page
         |--------------------------------------------------------------------------
         |
