@@ -3,8 +3,10 @@
 namespace Hata\Resources;
 
 use BackedEnum;
+use Closure;
 use DateTimeInterface;
 use Hata\Resources\Fields\BelongsTo;
+use Hata\Resources\Fields\HasMany;
 use Hata\Resources\Fields\Section;
 use Hata\Support\Content\Fields\Field;
 use Hata\Support\Content\Fields\Number;
@@ -16,8 +18,9 @@ use WeakMap;
 
 /**
  * A resource's form as the pages and `SaveRecord` use it: its fields with the sections taken away, the two columns
- * of the layout, the validation rules keyed by their place in the form's data (`data.<name>`), the form values of a
- * record and the labels. Built once per resource instance (`for()`), so `form()` runs once.
+ * of the layout, the validation rules keyed by their place in the form's data (`data.<name>`, and
+ * `children.<relation>.*.<sub>` for the rows of a `HasMany`), the form values of a record and its rows, and the
+ * labels. Built once per resource instance (`for()`), so `form()` runs once.
  *
  * A `BelongsTo` field is named by the relation it declares and written to the relation's foreign key: the form binds
  * it to that attribute (`data.maker_id`) the first time its fields are asked for, which reads the relation from a new
@@ -95,13 +98,38 @@ class ResourceForm
     }
 
     /**
-     * The fields written to the model's own attributes (the field's name is the attribute).
+     * The fields written to the model's own attributes (the field's name is the attribute): every field but the
+     * `HasMany` ones.
      *
      * @return list<Field>
      */
     public function plain(): array
     {
-        return $this->fields();
+        return array_values(array_filter($this->fields(), fn (Field $field): bool => ! $field instanceof HasMany));
+    }
+
+    /**
+     * The `HasMany` fields whose rows are edited inside the form.
+     *
+     * @return list<HasMany>
+     */
+    public function inlineChildren(): array
+    {
+        return array_values(array_filter($this->fields(), fn (Field $field): bool => $field instanceof HasMany));
+    }
+
+    /**
+     * The `HasMany` field of the relation, if the form has one.
+     */
+    public function hasMany(string $relation): ?HasMany
+    {
+        foreach ($this->inlineChildren() as $field) {
+            if ($field->relation === $relation) {
+                return $field;
+            }
+        }
+
+        return null;
     }
 
     public function field(string $name): ?Field
@@ -142,9 +170,11 @@ class ResourceForm
     }
 
     /**
-     * The rules of the plain fields, keyed `data.<name>` (and deeper for a field holding rows). A `unique()` field
-     * may not hold a value another record of the model holds, within the resource's `scopeFor()`; a `BelongsTo`
-     * holds the key of a record its choices offer (`exists` through its `scope()` and `scopeFor()`).
+     * The rules of the plain fields, keyed `data.<name>` (and deeper for a field holding rows), and of the rows of the
+     * `HasMany` fields, keyed `children.<relation>…`. A `unique()` field may not hold a value another record of the
+     * model holds, within the resource's `scopeFor()`; a `BelongsTo` holds the key of a record its choices offer
+     * (`exists` through its `scope()` and `scopeFor()`); a row's `id` names a child of the record (none for a new
+     * record), read in one query per relation the first time a row carries an id.
      *
      * @return array<string, array<int, mixed>>
      */
@@ -164,7 +194,39 @@ class ResourceForm
             }
         }
 
+        foreach ($this->inlineChildren() as $field) {
+            $attribute = "children.{$field->relation}";
+            $rules = [...$rules, ...$field->rulesAt($attribute)];
+            $rules["{$attribute}.*.id"][] = $this->childRule($field, $record);
+        }
+
         return $rules;
+    }
+
+    /**
+     * The labels of the form's values for the validation messages, keyed like the rules: each plain field's, each
+     * `HasMany`'s (also for a row's id) and each of its sub-fields' in every row.
+     *
+     * @return array<string, string>
+     */
+    public function attributeLabels(): array
+    {
+        $labels = [];
+
+        foreach ($this->plain() as $field) {
+            $labels["data.{$field->name}"] = $this->labelFor($field);
+        }
+
+        foreach ($this->inlineChildren() as $field) {
+            $labels["children.{$field->relation}"] = $this->labelFor($field);
+            $labels["children.{$field->relation}.*.id"] = $this->labelFor($field);
+
+            foreach ($field->subFields as $subField) {
+                $labels["children.{$field->relation}.*.{$subField->name}"] = $this->rowLabelFor($field, $subField);
+            }
+        }
+
+        return $labels;
     }
 
     /**
@@ -184,12 +246,41 @@ class ResourceForm
     }
 
     /**
+     * The rows of each `HasMany` field as the form holds them (`relation => list<row>`), in their order: one query
+     * per relation for a saved record, none for a new one.
+     *
+     * @return array<string, list<array<string, mixed>>>
+     */
+    public function fillChildren(?Model $record): array
+    {
+        $children = [];
+
+        foreach ($this->inlineChildren() as $field) {
+            $children[$field->relation] = $record === null || ! $record->exists ? [] : array_map(
+                fn (Model $child): array => $field->formRow($child, self::storedValue(...)),
+                $field->children($record),
+            );
+        }
+
+        return $children;
+    }
+
+    /**
+     * A sub-field's label in the rows of a `HasMany`: its own key when it set one, else the site's
+     * `resources.<key>.rows.<relation>.<name>`.
+     */
+    public function rowLabelFor(HasMany $field, Field $subField): string
+    {
+        return (string) __($subField->labelKey ?? "resources.{$this->resource->key()}.rows.{$field->relation}.{$subField->name}");
+    }
+
+    /**
      * The field's label: its own key when it set one, else the site's `resources.<key>.fields.<name>` (a
-     * `BelongsTo`'s relation name).
+     * `BelongsTo`'s or a `HasMany`'s relation name).
      */
     public function labelFor(Field $field): string
     {
-        $name = $field instanceof BelongsTo ? $field->relation : $field->name;
+        $name = $field instanceof BelongsTo || $field instanceof HasMany ? $field->relation : $field->name;
 
         return (string) __($field->labelKey ?? "resources.{$this->resource->key()}.fields.{$name}");
     }
@@ -249,6 +340,34 @@ class ResourceForm
             $value instanceof DateTimeInterface => $value->format('Y-m-d'),
             $value instanceof BackedEnum => $value->value,
             default => $value,
+        };
+    }
+
+    /**
+     * The rule that a row's id names a child of the record through the relation (`validation.exists`): never for a
+     * new record. The children's ids are read once, the first time a row carries one.
+     */
+    private function childRule(HasMany $field, ?Model $record): Closure
+    {
+        $ids = null;
+
+        return function (string $attribute, mixed $value, Closure $fail) use ($field, $record, &$ids): void {
+            if (! is_int($value) && ! (is_string($value) && ctype_digit($value))) {
+                return;
+            }
+
+            if ($record === null || ! $record->exists) {
+                $fail(__('validation.exists'));
+
+                return;
+            }
+
+            $relation = $field->relationOf($record);
+            $ids ??= $relation->getQuery()->pluck($relation->getRelated()->getQualifiedKeyName())->map(fn (mixed $id): int => (int) $id)->all();
+
+            if (! in_array((int) $value, $ids, true)) {
+                $fail(__('validation.exists'));
+            }
         };
     }
 

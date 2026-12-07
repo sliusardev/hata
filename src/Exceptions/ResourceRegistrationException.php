@@ -50,4 +50,9 @@ class ResourceRegistrationException extends InvalidArgumentException
     {
         return new self("The field [{$field}] of the resource [{$resource->key()}] links to content records (Link, MenuItems), which a resource's form does not support.");
     }
+
+    public static function rowsNotSupported(Resource $resource, string $relation, string $problem): self
+    {
+        return new self("The rows of [{$relation}] in the resource [{$resource->key()}] cannot be edited: {$problem}.");
+    }
 }

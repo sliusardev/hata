@@ -11,6 +11,7 @@ use Hata\Livewire\Admin\Concerns\HasFormExtensions;
 use Hata\Livewire\Admin\Concerns\HasRepeaterRows;
 use Hata\Models\Media;
 use Hata\Resources\Fields\BelongsTo;
+use Hata\Resources\Fields\HasMany;
 use Hata\Resources\Fields\Section;
 use Hata\Resources\Resource;
 use Hata\Resources\ResourceForm;
@@ -41,7 +42,9 @@ use Livewire\Component;
  * Delete through the list's registered `delete` row action. A user with `view` but not `edit` sees the record
  * read-only. A `BelongsTo` field offers its choices when the form renders (one query each) and searches them with
  * `searchRelated()`; the create page takes its first value from the query string (`?maker_id=5`) when the record is
- * one of its choices. The pages `hata::admin.resources.create|edit` extend it and hold the markup (decision 32).
+ * one of its choices. The rows of a `HasMany` field are `children[<relation>]`, read when the page opens (one query
+ * per relation) and changed only in the page's state by `addChildRow()`, `removeChildRow()` and `moveChildRow()`
+ * until Save. The pages `hata::admin.resources.create|edit` extend it and hold the markup (decision 32).
  *
  * @property-read \Hata\Resources\Resource $resource
  * @property-read Model|null $record
@@ -72,6 +75,13 @@ abstract class ResourceFormPage extends Component
     public array $data = [];
 
     /**
+     * The rows of the `HasMany` fields: relation → list of `{id: ?int, …sub-field values}`.
+     *
+     * @var array<string, list<array<string, mixed>>>
+     */
+    public array $children = [];
+
+    /**
      * Set when the page is about to leave after a save or a delete, so the leave-page warning stays quiet.
      */
     public bool $finished = false;
@@ -95,6 +105,7 @@ abstract class ResourceFormPage extends Component
         abort_unless($this->resource->can($saved === null ? 'create' : 'view', $this->user(), $saved), 403);
 
         $this->data = $this->form->fill($saved);
+        $this->children = $this->form->fillChildren($saved);
 
         if ($saved === null) {
             $this->prefillRelations();
@@ -192,6 +203,7 @@ abstract class ResourceFormPage extends Component
         }
 
         $this->data = $this->form->fill($saved);
+        $this->children = $this->form->fillChildren($saved);
         unset($this->editorImages, $this->readOnlyMedia);
 
         Flux::toast(variant: 'success', text: __('hata::resources.form.saved'));
@@ -259,6 +271,51 @@ abstract class ResourceFormPage extends Component
         Toast::success(is_string($message) && $message !== '' ? $message : __('hata::resources.messages.deleted', ['title' => $this->resource->recordTitle($record)]));
 
         $this->redirectRoute('admin.resources.index', ['resource' => $this->resourceKey], navigate: true);
+    }
+
+    /**
+     * Adds an empty row under the rows of the `HasMany` field, up to its `max()`.
+     */
+    public function addChildRow(string $field): void
+    {
+        $hasMany = $this->editableChildren($field);
+        $rows = $this->childRows($field);
+
+        if ($hasMany === null || count($rows) >= $hasMany->maxRows) {
+            return;
+        }
+
+        $this->children[$field] = [...$rows, $hasMany->formRow(null, fn (mixed $value): mixed => $value)];
+    }
+
+    public function removeChildRow(string $field, int $index): void
+    {
+        $rows = $this->childRows($field);
+
+        if ($this->editableChildren($field) === null || ! array_key_exists($index, $rows)) {
+            return;
+        }
+
+        unset($rows[$index]);
+
+        $this->children[$field] = array_values($rows);
+    }
+
+    /**
+     * Moves the row at `$from` to the place `$to` (a drag, or one step up or down), the rows between shifting.
+     */
+    public function moveChildRow(string $field, int $from, int $to): void
+    {
+        $rows = $this->childRows($field);
+
+        if ($this->editableChildren($field) === null || ! array_key_exists($from, $rows) || ! array_key_exists($to, $rows) || $from === $to) {
+            return;
+        }
+
+        $moved = array_splice($rows, $from, 1);
+        array_splice($rows, $to, 0, $moved);
+
+        $this->children[$field] = $rows;
     }
 
     /**
@@ -425,6 +482,26 @@ abstract class ResourceFormPage extends Component
         }
     }
 
+    /**
+     * The form's `HasMany` field of the relation, or null when there is none or the form is read-only.
+     */
+    private function editableChildren(string $relation): ?HasMany
+    {
+        return $this->readOnly() ? null : $this->form->hasMany($relation);
+    }
+
+    /**
+     * The rows the page holds for the relation, those that are arrays, in order (the browser may have sent anything).
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function childRows(string $relation): array
+    {
+        $rows = data_get($this->children, $relation);
+
+        return is_array($rows) ? array_values(array_filter($rows, is_array(...))) : [];
+    }
+
     protected function formContext(): FormContext
     {
         return new FormContext($this->resource->target(), null, $this->user(), $this->recordId === null, $this->resource);
@@ -465,7 +542,7 @@ abstract class ResourceFormPage extends Component
         }
 
         try {
-            return app(SaveRecord::class)->handle($user, $this->resource, $record, $this->data, fn (Model $saved) => $this->saveExtensions($saved));
+            return app(SaveRecord::class)->handle($user, $this->resource, $record, $this->data, fn (Model $saved) => $this->saveExtensions($saved), $this->children);
         } catch (ValidationException $exception) {
             $this->showErrors($exception->errors());
         } catch (FormCardFailed $failure) {
@@ -479,20 +556,14 @@ abstract class ResourceFormPage extends Component
     }
 
     /**
-     * The form's own validation errors, keyed `data.<name>`, without writing anything.
+     * The form's own validation errors, keyed `data.<name>` and `children.<relation>…`, without writing anything.
      *
      * @return array<string, list<string>>
      */
     private function formErrors(?Model $record): array
     {
-        $labels = [];
-
-        foreach ($this->form->plain() as $field) {
-            $labels["data.{$field->name}"] = $this->form->labelFor($field);
-        }
-
         /** @var array<string, list<string>> */
-        return Validator::make(['data' => $this->data], $this->form->rules($record), [], $labels)->errors()->toArray();
+        return Validator::make(['data' => $this->data, 'children' => $this->children], $this->form->rules($record), [], $this->form->attributeLabels())->errors()->toArray();
     }
 
     /**

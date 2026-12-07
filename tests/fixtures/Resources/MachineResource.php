@@ -3,6 +3,7 @@
 namespace Tests\Fixtures\Resources;
 
 use Hata\Resources\Fields\BelongsTo;
+use Hata\Resources\Fields\HasMany;
 use Hata\Resources\Resource;
 use Hata\Resources\Tables\Column;
 use Hata\Resources\Tables\Filter;
@@ -30,6 +31,11 @@ class MachineResource extends Resource
             Gallery::make('gallery'),
             RichText::make('body'),
             Date::make('released_on'),
+            HasMany::make('specs')->fields([
+                Text::make('name')->required(),
+                Text::make('value')->required(),
+                Text::make('unit'),
+            ])->orderedBy('position'),
         ];
     }
 

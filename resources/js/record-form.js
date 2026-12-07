@@ -106,7 +106,8 @@ export default function recordForm({ readonly, leaveModal, values }) {
 
 /**
  * Alpine component of a resource's form (resources/views/partials/admin/resources/form.blade.php): its values are
- * `data` (without the rich text fields) and the registered cards' `extensions`. Saving a stored record does not
+ * `data` (without the rich text fields), the rows of its `HasMany` fields (`children`) and the registered cards'
+ * `extensions`. Saving a stored record does not
  * leave the page (the server answers with `record-saved`); "Save and go" in the leave dialog saves, and the server
  * goes on to the page the user was leaving for once the record is stored.
  */
@@ -120,7 +121,7 @@ export function resourceForm({ readonly, leaveModal, editorModels }) {
 
                 editorModels.forEach((name) => delete data[name]);
 
-                return [data, wire.extensions ?? {}];
+                return [data, wire.children ?? {}, wire.extensions ?? {}];
             },
         }),
 

@@ -5,6 +5,7 @@ namespace Hata\Resources;
 use Hata\Admin;
 use Hata\Exceptions\ResourceRegistrationException;
 use Hata\Resources\Concerns\Searchable;
+use Hata\Resources\Fields\HasMany;
 use Hata\Support\Permissions\PermissionRegistry;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -37,7 +38,9 @@ class Resources
      * `SoftDeletes` (no trash for resources yet), a key another resource or a permission group (`users`, a content
      * type) already has, a `searchable()` column or field on a model without the `Searchable` trait, a related column
      * (`maker.name`) marked `sortable()`, and a field that links to content records (`Link`, `MenuItems`, a repeater
-     * with a link in its rows), whose editors need a content record's form.
+     * with a link in its rows), whose editors need a content record's form, and a `HasMany` whose rows hold a kind
+     * other than the scalar ones (`HasMany::SUB_FIELDS`), a name twice, or a sub-field named `id` or like its order
+     * column (checked on the declared fields, without reading the relation).
      *
      * @throws ResourceRegistrationException
      */
@@ -89,6 +92,12 @@ class Resources
 
             if ($field->isSearchable && ! $searchable) {
                 throw ResourceRegistrationException::notSearchable($resource, 'Add $table->searchable() to its migration and the Searchable trait to the model');
+            }
+
+            $problem = $field instanceof HasMany ? $field->problemWithSubFields() : null;
+
+            if ($problem !== null) {
+                throw ResourceRegistrationException::rowsNotSupported($resource, $field->name, $problem);
             }
         }
 

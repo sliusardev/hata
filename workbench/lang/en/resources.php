@@ -26,6 +26,14 @@ return [
             'body' => 'Description',
             'released_on' => 'Released on',
             'updated_at' => 'Updated',
+            'specs' => 'Specifications',
+        ],
+        'rows' => [
+            'specs' => [
+                'name' => 'Name',
+                'value' => 'Value',
+                'unit' => 'Unit',
+            ],
         ],
     ],
 ];

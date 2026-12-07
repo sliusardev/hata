@@ -1,0 +1,391 @@
+<?php
+
+use App\Models\User;
+use Hata\Actions\Resources\SaveRecord;
+use Hata\Exceptions\ResourceRegistrationException;
+use Hata\Resources\Fields\HasMany;
+use Hata\Resources\Resource;
+use Hata\Resources\ResourceForm;
+use Hata\Resources\Resources;
+use Hata\Support\Content\Fields\MediaFile;
+use Hata\Support\Content\Fields\RichText;
+use Hata\Support\Content\Fields\Text;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+use Livewire\Features\SupportTesting\Testable;
+use Livewire\Livewire;
+use Tests\Fixtures\Resources\Machine;
+use Tests\Fixtures\Resources\MachineSpec;
+
+beforeEach(function () {
+    seedRolesAndPermissions();
+});
+
+function rowsEditor(): User
+{
+    return User::factory()->withPermissions(['admin.access', 'machines.view', 'machines.create', 'machines.edit', 'machines.delete'])->create();
+}
+
+/**
+ * Saves a machine through `SaveRecord` with the rows of its specs.
+ *
+ * @param  array<string, mixed>  $data
+ * @param  list<mixed>  $specs
+ */
+function saveMachineWithSpecs(array $data, array $specs, ?Model $record = null, ?Resource $resource = null): Machine
+{
+    /** @var Machine */
+    return app(SaveRecord::class)->handle(rowsEditor(), $resource ?? app(Resources::class)->get('machines'), $record, $data, null, ['specs' => $specs]);
+}
+
+/**
+ * @param  list<mixed>  $specs
+ * @return array<string, array<int, string>>
+ */
+function specsSaveErrors(array $specs, ?Model $record = null): array
+{
+    try {
+        saveMachineWithSpecs(['name' => $record?->getAttribute('name') ?? 'Press'], $specs, $record);
+    } catch (ValidationException $exception) {
+        return $exception->errors();
+    }
+
+    return [];
+}
+
+/**
+ * A machine with specs (name => value), stored in order.
+ *
+ * @param  array<string, string>  $specs
+ */
+function machineWithSpecs(string $name, array $specs): Machine
+{
+    $machine = new Machine;
+    $machine->forceFill(['name' => $name])->save();
+
+    $position = 0;
+
+    foreach ($specs as $spec => $value) {
+        $machine->specs()->forceCreate(['name' => $spec, 'value' => $value, 'position' => $position++]);
+    }
+
+    return $machine;
+}
+
+/**
+ * The machine's specs as `[id, name, value, unit, position]`, in their order.
+ *
+ * @return list<list<mixed>>
+ */
+function storedSpecs(Machine $machine): array
+{
+    return $machine->specs()->orderBy('position')->get()
+        ->map(fn (MachineSpec $spec): array => [$spec->id, $spec->name, $spec->value, $spec->unit, $spec->position])
+        ->all();
+}
+
+function specsEditForm(Machine $machine): Testable
+{
+    return Livewire::test('hata::admin.resources.edit', ['resource' => 'machines', 'record' => $machine->id]);
+}
+
+/**
+ * A machines resource whose rows are the given `HasMany` field, under the key (registered unless the key is
+ * `machines`, whose permissions the editor holds).
+ */
+function registerMachinesWithRows(string $key, HasMany $rows): Resource
+{
+    $resource = new class extends Resource
+    {
+        public static string $model = Machine::class;
+
+        public string $resourceKey = '';
+
+        public ?HasMany $rows = null;
+
+        public function key(): string
+        {
+            return $this->resourceKey;
+        }
+
+        public function form(): array
+        {
+            return [Text::make('name')->required(), $this->rows];
+        }
+
+        public function table(): array
+        {
+            return [];
+        }
+    };
+
+    $resource->resourceKey = $key;
+    $resource->rows = $rows;
+
+    if ($key !== 'machines') {
+        app(Resources::class)->register($resource);
+    }
+
+    return $resource;
+}
+
+it('creates a new machine\'s rows in their order', function () {
+    $machine = saveMachineWithSpecs(['name' => 'Press'], [
+        ['id' => null, 'name' => 'Power', 'value' => '1500', 'unit' => 'W'],
+        ['name' => 'Weight', 'value' => '40', 'unit' => ''],
+    ]);
+
+    expect(array_map(fn (array $spec): array => array_slice($spec, 1), storedSpecs($machine)))->toBe([
+        ['Power', '1500', 'W', 0],
+        ['Weight', '40', null, 1],
+    ]);
+});
+
+it('opens the edit form with the rows in their order, in one query, and the list reads none', function () {
+    $machine = machineWithSpecs('Press', ['Power' => '1500', 'Weight' => '40']);
+    $machine->specs()->where('name', 'Power')->update(['position' => 5]);
+    $this->actingAs(rowsEditor());
+
+    $specs = MachineSpec::query()->orderBy('id')->pluck('id')->all();
+    $form = ResourceForm::for(app(Resources::class)->get('machines'));
+
+    DB::enableQueryLog();
+    $children = $form->fillChildren($machine);
+    $queries = DB::getQueryLog();
+    DB::disableQueryLog();
+
+    expect($queries)->toHaveCount(1)
+        ->and($children)->toBe(['specs' => [
+            ['id' => $specs[1], 'name' => 'Weight', 'value' => '40', 'unit' => ''],
+            ['id' => $specs[0], 'name' => 'Power', 'value' => '1500', 'unit' => ''],
+        ]]);
+
+    specsEditForm($machine)
+        ->assertSet('children.specs.0.name', 'Weight')
+        ->assertSet('children.specs.1.name', 'Power')
+        ->assertSeeHtml('data-test="has-many-specs-row-1"')
+        ->assertSee('Specifications')
+        ->assertSee('Unit');
+
+    DB::flushQueryLog();
+    DB::enableQueryLog();
+    Livewire::test('hata::admin.resources.index', ['resource' => 'machines'])->html();
+    $listQueries = DB::getQueryLog();
+    DB::disableQueryLog();
+
+    expect(collect($listQueries)->pluck('query')->filter(fn (string $query): bool => str_contains($query, 'fixture_machine_specs')))->toBeEmpty();
+});
+
+it('writes exactly the changed, removed and added rows', function () {
+    $machine = machineWithSpecs('Press', ['Power' => '1500', 'Weight' => '40', 'Noise' => '70']);
+    [$power, $weight, $noise] = array_column(storedSpecs($machine), 0);
+
+    $writes = [];
+    DB::listen(function ($query) use (&$writes): void {
+        if (str_contains($query->sql, 'fixture_machine_specs') && ! str_starts_with(strtolower($query->sql), 'select')) {
+            $writes[] = strtok(strtolower($query->sql), ' ');
+        }
+    });
+
+    saveMachineWithSpecs(['name' => 'Press'], [
+        ['id' => $power, 'name' => 'Power', 'value' => '1500', 'unit' => null],
+        ['id' => (string) $weight, 'name' => 'Weight', 'value' => '42', 'unit' => 'kg'],
+        ['id' => null, 'name' => 'Speed', 'value' => '30', 'unit' => null],
+    ], $machine);
+
+    $specs = storedSpecs($machine);
+
+    expect($writes)->toBe(['update', 'insert', 'delete'])
+        ->and(array_slice($specs, 0, 2))->toBe([
+            [$power, 'Power', '1500', null, 0],
+            [$weight, 'Weight', '42', 'kg', 1],
+        ])
+        ->and($specs[2][0])->not->toBeIn([$power, $weight, $noise])
+        ->and(array_slice($specs[2], 1))->toBe(['Speed', '30', null, 2])
+        ->and(MachineSpec::query()->find($noise))->toBeNull();
+});
+
+it('keeps the rows as they are when the save carries none', function () {
+    $machine = machineWithSpecs('Press', ['Power' => '1500']);
+    $before = storedSpecs($machine);
+
+    app(SaveRecord::class)->handle(rowsEditor(), app(Resources::class)->get('machines'), $machine, ['name' => 'Big press']);
+
+    expect(storedSpecs($machine))->toBe($before)
+        ->and($machine->fresh()?->name)->toBe('Big press');
+});
+
+it('rewrites the positions after a drag in the form', function () {
+    $machine = machineWithSpecs('Press', ['Power' => '1500', 'Weight' => '40', 'Noise' => '70']);
+    [$power, $weight, $noise] = array_column(storedSpecs($machine), 0);
+    $this->actingAs(rowsEditor());
+
+    specsEditForm($machine)
+        ->call('moveChildRow', 'specs', 2, 0)
+        ->assertSet('children.specs.0.id', $noise)
+        ->call('moveChildRow', 'specs', 1, 2)
+        ->call('moveChildRow', 'specs', 0, 9)
+        ->call('save')
+        ->assertHasNoErrors()
+        ->assertSet('children.specs.2.id', $power);
+
+    expect(array_map(fn (array $spec): array => [$spec[0], $spec[4]], storedSpecs($machine)))->toBe([
+        [$noise, 0],
+        [$weight, 1],
+        [$power, 2],
+    ]);
+});
+
+it('adds and removes rows in the form, up to the most it takes, and saves them', function () {
+    $machine = machineWithSpecs('Press', ['Power' => '1500']);
+    $this->actingAs(rowsEditor());
+
+    $form = specsEditForm($machine)
+        ->call('addChildRow', 'specs')
+        ->assertSet('children.specs.1', ['id' => null, 'name' => '', 'value' => '', 'unit' => ''])
+        ->set('children.specs.1.name', 'Weight')
+        ->set('children.specs.1.value', '40')
+        ->call('removeChildRow', 'specs', 0)
+        ->call('removeChildRow', 'specs', 7)
+        ->call('addChildRow', 'nothing')
+        ->assertCount('children.specs', 1)
+        ->call('save')
+        ->assertHasNoErrors();
+
+    $specs = storedSpecs($machine);
+    expect($specs)->toHaveCount(1)
+        ->and(array_slice($specs[0], 1))->toBe(['Weight', '40', null, 0])
+        ->and($form->get('children.specs.0.id'))->toBe($specs[0][0]);
+
+    $form->set('children.specs', array_fill(0, 100, ['id' => null, 'name' => 'A', 'value' => 'B']))
+        ->call('addChildRow', 'specs')
+        ->assertCount('children.specs', 100)
+        ->assertDontSeeHtml('data-test="has-many-specs-add"');
+});
+
+it('shows a sub-field\'s error at its row and saves nothing', function () {
+    $machine = machineWithSpecs('Press', ['Power' => '1500']);
+    $before = storedSpecs($machine);
+    $this->actingAs(rowsEditor());
+
+    specsEditForm($machine)
+        ->set('data.name', 'Big press')
+        ->call('addChildRow', 'specs')
+        ->set('children.specs.1.name', 'Weight')
+        ->call('save')
+        ->assertHasErrors('children.specs.1.value')
+        ->assertSee('The Value field is required.');
+
+    expect(storedSpecs($machine))->toBe($before)
+        ->and($machine->fresh()?->name)->toBe('Press');
+});
+
+it('refuses a row carrying the id of another machine\'s spec and leaves that spec alone', function () {
+    $machine = machineWithSpecs('Press', ['Power' => '1500']);
+    $other = machineWithSpecs('Lathe', ['Speed' => '30']);
+    $theirs = storedSpecs($other);
+
+    expect(specsSaveErrors([['id' => $theirs[0][0], 'name' => 'Stolen', 'value' => 'x']], $machine))->toHaveKey('children.specs.0.id')
+        ->and(specsSaveErrors([['id' => $theirs[0][0], 'name' => 'Stolen', 'value' => 'x']]))->toHaveKey('children.specs.0.id')
+        ->and(specsSaveErrors([['id' => 999_999, 'name' => 'Ghost', 'value' => 'x']], $machine))->toHaveKey('children.specs.0.id')
+        ->and(storedSpecs($other))->toBe($theirs)
+        ->and(Machine::query()->count())->toBe(2);
+
+    $mine = storedSpecs($machine)[0][0];
+    expect(specsSaveErrors([
+        ['id' => $mine, 'name' => 'Power', 'value' => '1'],
+        ['id' => $mine, 'name' => 'Power', 'value' => '2'],
+    ], $machine))->toHaveKey('children.specs.1.id');
+});
+
+it('ignores whatever a row holds besides its id and its sub-fields', function () {
+    $machine = machineWithSpecs('Press', ['Power' => '1500']);
+    $other = machineWithSpecs('Lathe', []);
+
+    saveMachineWithSpecs(['name' => 'Press'], [
+        ['name' => 'Weight', 'value' => '40', 'machine_id' => $other->id, 'position' => 9, 'nope' => 'x'],
+    ], $machine);
+
+    $spec = MachineSpec::query()->sole();
+
+    expect($spec->machine_id)->toBe($machine->id)
+        ->and($spec->position)->toBe(0)
+        ->and($spec->getAttributes())->not->toHaveKey('nope');
+});
+
+it('refuses more rows than the field takes', function () {
+    $rows = array_fill(0, 101, ['name' => 'A', 'value' => 'B']);
+
+    expect(specsSaveErrors($rows))->toHaveKey('children.specs')
+        ->and(specsSaveErrors(array_slice($rows, 0, 100)))->toBe([])
+        ->and(MachineSpec::query()->count())->toBe(100);
+});
+
+it('rolls the whole save back when a row fails to be written', function () {
+    $resource = registerMachinesWithRows('machines', HasMany::make('specs')->fields([
+        Text::make('name')->required(), Text::make('value'),
+    ])->orderedBy('position'));
+    $machine = machineWithSpecs('Press', ['Power' => '1500']);
+    $before = storedSpecs($machine);
+
+    // `value` is not null in the table: the second row breaks the insert after the first row was updated.
+    expect(fn () => saveMachineWithSpecs(['name' => 'Big press'], [
+        ['id' => $before[0][0], 'name' => 'Power', 'value' => '9'],
+        ['name' => 'Weight', 'value' => null],
+    ], $machine, $resource))->toThrow(QueryException::class);
+
+    expect(storedSpecs($machine))->toBe($before)
+        ->and($machine->fresh()?->name)->toBe('Press');
+});
+
+it('deletes the rows with their machine from the list', function () {
+    $machine = machineWithSpecs('Press', ['Power' => '1500', 'Weight' => '40']);
+    $kept = machineWithSpecs('Lathe', ['Speed' => '30']);
+    $this->actingAs(rowsEditor());
+
+    Livewire::test('hata::admin.resources.index', ['resource' => 'machines'])
+        ->call('deleteRecord', $machine->id)
+        ->assertHasNoErrors();
+
+    expect(Machine::query()->find($machine->id))->toBeNull()
+        ->and(MachineSpec::query()->where('machine_id', $machine->id)->count())->toBe(0)
+        ->and(storedSpecs($kept))->toHaveCount(1);
+});
+
+it('draws the rows read-only and refuses row changes for a user who may only view', function () {
+    $machine = machineWithSpecs('Press', ['Power' => '1500']);
+    $this->actingAs(User::factory()->withPermissions(['admin.access', 'machines.view'])->create());
+
+    specsEditForm($machine)
+        ->assertDontSeeHtml('data-test="has-many-specs-add"')
+        ->assertDontSeeHtml('data-test="has-many-specs-handle-0"')
+        ->call('addChildRow', 'specs')
+        ->call('removeChildRow', 'specs', 0)
+        ->assertCount('children.specs', 1);
+});
+
+it('refuses a sub-field kind a row may not hold, a twice-declared name and the names Hata sets, without a query', function (array $fields, string $message) {
+    DB::enableQueryLog();
+
+    expect(fn () => registerMachinesWithRows('bad-rows', HasMany::make('specs')->fields($fields)->orderedBy('position')))
+        ->toThrow(ResourceRegistrationException::class, $message)
+        ->and(DB::getQueryLog())->toBe([]);
+})->with([
+    'a media file' => [[Text::make('name'), MediaFile::make('photo_id')], 'The sub-field [photo_id] is a MediaFile'],
+    'rich text' => [[RichText::make('body')], 'The sub-field [body] is a RichText'],
+    'a nested has-many' => [[HasMany::make('parts')], 'The sub-field [parts] is a HasMany'],
+    'twice' => [[Text::make('name'), Text::make('name')], 'The sub-field [name] is declared twice'],
+    'the id' => [[Text::make('id')], 'The sub-field [id] is named id'],
+    'the order column' => [[Text::make('position')], 'The sub-field [position] is named like the order column'],
+]);
+
+it('reads no relation when the resource is registered, and names a missing one when the form is used', function () {
+    DB::enableQueryLog();
+    $resource = registerMachinesWithRows('ghost-rows', HasMany::make('nothing')->fields([Text::make('name')]));
+
+    expect(DB::getQueryLog())->toBe([])
+        ->and(fn () => ResourceForm::for($resource)->fillChildren(Machine::query()->forceCreate(['name' => 'Press'])))
+        ->toThrow(InvalidArgumentException::class, 'has no hasMany relation [nothing]');
+});
