@@ -5,7 +5,6 @@ namespace Hata\Themes;
 use Hata\Blocks\BlockContext;
 use Hata\Http\Middleware\SetContentLocale;
 use Hata\Support\Localization\ContentLocales;
-use Hata\Support\Localization\LanguageCatalog;
 use Hata\Support\Seo\PageMeta;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Http\Exceptions\HttpResponseException;
@@ -188,16 +187,13 @@ final class ThemeErrorPages
         }
 
         $route = $request->route();
-
-        if ($route instanceof Route) {
-            $prefix = $route->parameter('locale');
-        } else {
-            $segment = explode('/', trim($request->path(), '/'))[0];
-            $prefix = app(LanguageCatalog::class)->has($segment) ? $segment : null;
-        }
-
         $locales = app(ContentLocales::class);
-        $code = is_string($prefix) && $locales->isActive($prefix) ? $prefix : $locales->defaultCode();
+        // the first segment, when no route matched, is a language's prefix or code, or something else entirely
+        $code = $locales->codeForPrefix($route instanceof Route ? $route->parameter('locale') : explode('/', trim($request->path(), '/'))[0]);
+
+        if (! $locales->isActive($code)) {
+            $code = $locales->defaultCode();
+        }
 
         $locales->setCurrent($code);
         app()->setLocale($code);

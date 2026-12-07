@@ -14,8 +14,8 @@ use Symfony\Component\HttpFoundation\Response;
  * with no session, no cookie and at most two queries. Only on the `content` routes, which never serve Livewire.
  *
  * The language is read from the address as SetContentLocale reads it (ContentLocales::codeForPrefix()): a language
- * that is off or not added keeps its 404, and the default language's own prefix is left to SetContentLocale, which
- * redirects it.
+ * that is off or not added keeps its 404. An address with the wrong prefix never gets here: RedirectToLanguagePrefix,
+ * ordered before this, redirects it.
  *
  * A record that is not public (or a redirect to one) must answer exactly like a miss, or the response would tell
  * that a draft exists. So the decision follows the request, not the record (mayBeSignedIn()): a request without a
@@ -36,13 +36,7 @@ class LookUpContent
     public function handle(Request $request, Closure $next): Response
     {
         $route = $request->route();
-        $prefix = $route?->parameter('locale');
-
-        if ($this->locales->isDefaultPrefix($prefix)) {
-            return $next($request);
-        }
-
-        $code = $this->locales->codeForPrefix($prefix);
+        $code = $this->locales->codeForPrefix($route?->parameter('locale'));
         $path = $route?->parameter('path');
 
         // A language that is switched off answers 404, except that a request which may come from a signed-in user

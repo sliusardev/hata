@@ -14,8 +14,10 @@ use Symfony\Component\HttpFoundation\Response;
 /**
  * Decides the content language of a public page from its address (routes registered with Route::localized()).
  *
- * No prefix is the default language; `/<code>/…` is that language when it is on, a 404 when it is off (but a
- * preview of a content record for an editor) or not added, and a redirect to the address without the prefix when it is the default one. Livewire runs this
+ * The `{locale}` segment is a language's prefix or code (ContentLocales::codeForPrefix()), no segment the default
+ * language; that language applies when it is on, and it is a 404 when it is off (but a preview of a content record
+ * for an editor) or not added. An address with the wrong prefix never gets here: RedirectToLanguagePrefix, before
+ * the session, sends it to the right one. Whatever the prefix, the language's code is what is set. Livewire runs this
  * middleware again on its update requests (it is a persistent middleware), against the page's original
  * address, so a component keeps the language of the page it lives on.
  */
@@ -40,11 +42,6 @@ class SetContentLocale
         // Livewire re-runs this middleware on its update requests, against the page's own address. Told by the
         // real request's route, not by a header any visitor could send.
         $fromLivewire = app(HandleRequests::class)->isLivewireRoute();
-
-        if ($this->locales->isDefaultPrefix($prefix) && ! $fromLivewire) {
-            // Not cacheable for good: after the default language changes, this prefix is a real address.
-            return redirect($this->withoutPrefix($request, $prefix), 301)->header('Cache-Control', 'no-cache');
-        }
 
         if (! $this->locales->isActive($code)) {
             abort_unless($this->mayPreviewOffLanguage($request, $code, $fromLivewire), 404);
@@ -97,13 +94,5 @@ class SetContentLocale
         }
 
         return false;
-    }
-
-    private function withoutPrefix(Request $request, string $prefix): string
-    {
-        $path = '/'.ltrim(Str::after('/'.ltrim($request->path(), '/'), '/'.$prefix), '/');
-        $query = $request->getQueryString();
-
-        return url($path).($query === null ? '' : '?'.$query);
     }
 }

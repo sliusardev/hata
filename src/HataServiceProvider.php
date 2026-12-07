@@ -24,6 +24,7 @@ use Hata\Console\Commands\SyncPermissions;
 use Hata\Contracts\AdminUser;
 use Hata\Http\Middleware\EnsureRegistrationIsEnabled;
 use Hata\Http\Middleware\LookUpContent;
+use Hata\Http\Middleware\RedirectToLanguagePrefix;
 use Hata\Http\Middleware\SetContentLocale;
 use Hata\Http\Middleware\SetLocale;
 use Hata\Http\Middleware\UseThemeForLivewire;
@@ -502,20 +503,21 @@ class HataServiceProvider extends ServiceProvider
      * `Route::localized(fn () => ...)` registers public routes twice: as they are (the default content
      * language) and under `/{locale}` with the names prefixed `localized.`. The prefix matches any code of
      * the language catalogue, which is code, so the routes never depend on the site settings and can be
-     * cached; SetContentLocale decides per request whether that language is on.
+     * cached; RedirectToLanguagePrefix sends an address to the prefix its language should have, and SetContentLocale
+     * decides per request whether that language is on.
      */
     private function registerLocalizedRoutes(): void
     {
         Route::macro('localized', function (Closure $routes): void {
             // The prefixed copy first: a wildcard route of the default language ("{slug}/{child}") would
             // otherwise take "/de/about" for itself.
-            Route::middleware(SetContentLocale::class)
+            Route::middleware([RedirectToLanguagePrefix::class, SetContentLocale::class])
                 ->prefix('{locale}')
                 ->name(ContentLocales::ROUTE_PREFIX)
                 ->where(['locale' => app(LanguageCatalog::class)->pattern()])
                 ->group($routes);
 
-            Route::middleware(SetContentLocale::class)->group($routes);
+            Route::middleware([RedirectToLanguagePrefix::class, SetContentLocale::class])->group($routes);
         });
     }
 
@@ -713,7 +715,8 @@ class HataServiceProvider extends ServiceProvider
     }
 
     /**
-     * `SetLocale` runs on the whole `web` group, and `LookUpContent` before the session starts (routes/web.php).
+     * `SetLocale` runs on the whole `web` group; `RedirectToLanguagePrefix` and then `LookUpContent` before the
+     * session starts (routes/web.php), so a prefix redirect looks nothing up.
      */
     private function configureMiddleware(): void
     {
@@ -723,6 +726,7 @@ class HataServiceProvider extends ServiceProvider
         $kernel->appendMiddlewareToGroup('web', SetLocale::class);
         $kernel->appendMiddlewareToGroup('web', UseThemeForLivewire::class);
         $kernel->addToMiddlewarePriorityBefore(StartSession::class, LookUpContent::class);
+        $kernel->addToMiddlewarePriorityBefore([StartSession::class, LookUpContent::class], RedirectToLanguagePrefix::class);
     }
 
     private function configureRoutes(): void
