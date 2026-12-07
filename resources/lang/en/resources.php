@@ -61,6 +61,11 @@ return [
         'more' => 'The first :count matches are shown. Type more to narrow them.',
     ],
 
+    'related' => [
+        'add' => 'Add',
+        'empty' => 'Nothing here yet.',
+    ],
+
     'filters' => [
         'toggle' => [
             'yes' => 'Yes',

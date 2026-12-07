@@ -25,6 +25,9 @@ use WeakMap;
  * A `BelongsTo` field is named by the relation it declares and written to the relation's foreign key: the form binds
  * it to that attribute (`data.maker_id`) the first time its fields are asked for, which reads the relation from a new
  * model (no query). Registration reads `declared()`, so it never does.
+ *
+ * A `HasMany` declared `asList()` is no part of the form: it is left out of the fields, the layout (a section that
+ * held only related lists is dropped), the rules and the values, and the edit page draws it as a card (`relatedLists()`).
  */
 class ResourceForm
 {
@@ -116,6 +119,16 @@ class ResourceForm
     public function inlineChildren(): array
     {
         return array_values(array_filter($this->fields(), fn (Field $field): bool => $field instanceof HasMany));
+    }
+
+    /**
+     * The `HasMany` fields declared `asList()`, in their order: read-only cards of related records on the edit page.
+     *
+     * @return list<HasMany>
+     */
+    public function relatedLists(): array
+    {
+        return array_values(array_filter($this->declared, fn (Field $field): bool => $field instanceof HasMany && $field->isList));
     }
 
     /**
@@ -286,7 +299,8 @@ class ResourceForm
     }
 
     /**
-     * Binds each `BelongsTo` to the relation's foreign key, once, and lays the bound fields out in their columns.
+     * Binds each `BelongsTo` to the relation's foreign key, once, and lays the bound fields out in their columns,
+     * leaving out the related lists.
      */
     private function bind(): void
     {
@@ -307,12 +321,19 @@ class ResourceForm
             return $field->bindTo($field->attribute($model));
         };
 
+        $inForm = fn (Field $field): bool => ! $field instanceof HasMany || ! $field->isList;
+
         foreach ($this->items as $item) {
             if ($item instanceof Section) {
                 $section = $item;
-                $sectionFields = array_map($bound, $item->fields);
+                $sectionFields = array_map($bound, array_values(array_filter($item->fields, $inForm)));
 
-                // A section holding a `BelongsTo` is drawn with the bound field; the resource's own stays as it is.
+                if ($sectionFields === [] && $item->fields !== []) {
+                    continue;
+                }
+
+                // A section holding a `BelongsTo` or a related list is drawn with the form's own fields; the
+                // resource's own stays as it is.
                 if ($sectionFields !== $item->fields) {
                     $section = Section::make($item->labelKey)->fields($sectionFields);
                     $section->isAside = $item->isAside;
@@ -320,7 +341,7 @@ class ResourceForm
 
                 $fields = [...$fields, ...$section->fields];
                 $layout[$item->isAside ? 'side' : 'main'][] = $section;
-            } else {
+            } elseif ($inForm($item)) {
                 $field = $bound($item);
                 $fields[] = $field;
                 $layout[$item->isAside ? 'side' : 'main'][] = $field;

@@ -3,6 +3,8 @@
 namespace Hata\Resources\Fields;
 
 use Closure;
+use Hata\Resources\Resource;
+use Hata\Support\Admin\Lists\TableColumn;
 use Hata\Support\Content\Fields\Color;
 use Hata\Support\Content\Fields\Date;
 use Hata\Support\Content\Fields\Field;
@@ -13,6 +15,7 @@ use Hata\Support\Content\Fields\Textarea;
 use Hata\Support\Content\Fields\Toggle;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany as HasManyRelation;
+use Illuminate\Pagination\LengthAwarePaginator;
 use InvalidArgumentException;
 
 /**
@@ -23,6 +26,12 @@ use InvalidArgumentException;
  * The form holds `children[<relation>]` as `list<array{id: ?int, …sub-field values}>`; a row's `id` only finds a
  * child of the record being saved, and the foreign key and the order column are set by Hata.
  *
+ * With `asList()` the field is instead a read-only card of the related records on the parent's edit page (not on the
+ * create page): the first `LIST_COLUMNS` columns of the related model's resource, `LIST_PER_PAGE` rows a page under
+ * the page name `<relation>_page`, each linked to its edit page, and an Add button to the related resource's create
+ * page with the foreign key in the query string. Such a field is neither edited nor validated nor saved, needs no
+ * `fields()`, and its related model must have a resource (checked by `Resources` when the resource is first found).
+ *
  * Nothing here touches the database or reads the relation at registration.
  */
 class HasMany extends Field
@@ -31,6 +40,16 @@ class HasMany extends Field
      * The field kinds a row may hold.
      */
     public const array SUB_FIELDS = [Text::class, Textarea::class, Number::class, Date::class, Toggle::class, Select::class, Color::class];
+
+    /**
+     * How many of the related resource's columns a related list shows.
+     */
+    public const int LIST_COLUMNS = 3;
+
+    /**
+     * The related records a related list shows per page.
+     */
+    public const int LIST_PER_PAGE = 10;
 
     /**
      * The model's relation the rows belong to.
@@ -48,6 +67,11 @@ class HasMany extends Field
     public ?string $orderColumn = null;
 
     public int $maxRows = 100;
+
+    /**
+     * Whether the field is a read-only list of the related records (`asList()`) rather than rows edited in the form.
+     */
+    public bool $isList = false;
 
     /**
      * @param  string  $relation  the name of the model's `hasMany` relation
@@ -91,6 +115,73 @@ class HasMany extends Field
         $this->maxRows = max(1, $rows);
 
         return $this;
+    }
+
+    /**
+     * Shows the related records as a read-only list on the parent's edit page instead of rows edited in the form.
+     */
+    public function asList(): static
+    {
+        $this->isList = true;
+
+        return $this;
+    }
+
+    /**
+     * The name of the related list's page in the page's state and its address (`machines_page`).
+     */
+    public function pageName(): string
+    {
+        return $this->relation.'_page';
+    }
+
+    /**
+     * The columns of a related list: the first `LIST_COLUMNS` of the related resource's `table()`, as its list draws
+     * them.
+     *
+     * @return list<TableColumn>
+     */
+    public function listColumns(Resource $related): array
+    {
+        $columns = [];
+
+        foreach (array_slice($related->table(), 0, self::LIST_COLUMNS) as $index => $column) {
+            $columns[] = $column->toTableColumn($related, ($index + 1) * 10);
+        }
+
+        return $columns;
+    }
+
+    /**
+     * One page of the record's related records for a related list: the relation within the related resource's
+     * `query()`, with the columns' eager loads, in the related resource's default order. The count and the page
+     * query, and one query per eager load, whatever the number of records.
+     *
+     * @param  list<TableColumn>  $columns
+     * @return LengthAwarePaginator<int, Model>
+     */
+    public function relatedPage(Model $record, Resource $related, array $columns): LengthAwarePaginator
+    {
+        $query = $related->query($this->relationOf($record)->getQuery());
+
+        foreach ($columns as $column) {
+            if ($column->with instanceof Closure) {
+                ($column->with)($query);
+            } elseif ($column->with !== []) {
+                $query->with($column->with);
+            }
+        }
+
+        [$sort, $direction] = $related->defaultSort();
+        $model = $query->getModel();
+        $query->orderBy($model->qualifyColumn($sort), $direction);
+
+        if ($sort !== $model->getKeyName()) {
+            $query->orderBy($model->getQualifiedKeyName(), $direction);
+        }
+
+        /** @var LengthAwarePaginator<int, Model> */
+        return $query->paginate(self::LIST_PER_PAGE, ['*'], $this->pageName());
     }
 
     /**
@@ -211,6 +302,6 @@ class HasMany extends Field
 
     public function view(): string
     {
-        return 'hata::partials.admin.resources.fields.has-many-rows';
+        return $this->isList ? 'hata::partials.admin.resources.fields.has-many-list' : 'hata::partials.admin.resources.fields.has-many-rows';
     }
 }

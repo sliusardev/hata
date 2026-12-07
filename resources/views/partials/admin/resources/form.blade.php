@@ -3,8 +3,9 @@
 
     The resource's fields in their cards (a Section is a card with its heading, the fields between sections share
     one), in the main column or, sent there with aside(), in the side one; the cards a site or module registers
-    (Admin::formCards()) after them in their area. A field's view gets $field, $model (`data.<name>`), $readOnly,
-    $images, $locale and $fieldLabel.
+    (Admin::formCards()) after them in their area; on the edit page the related lists (HasMany::asList()) come as
+    cards of their own after the main column's fields, before the registered cards. A field's view gets $field,
+    $model (`data.<name>`), $readOnly, $images, $locale and $fieldLabel.
 
     What the browser does without a request (the leave-page warning, Ctrl/Cmd+S, scrolling to the first error) is the
     Alpine component `resourceForm` (resources/js/record-form.js).
@@ -17,6 +18,7 @@
     $mainGroups = $this->formGroups('main');
     $sideGroups = $this->formGroups('side');
     $formCards = $this->formCards;
+    $relatedLists = $record !== null ? $resourceForm->relatedLists() : [];
     $canDelete = $this->canDelete;
     $images = $this->editorImages;
     $locale = $this->formLocale();
@@ -94,6 +96,15 @@
                             </div>
                         </div>
                     @endforeach
+
+                    @if ($column === 'main')
+                        @foreach ($relatedLists as $relatedField)
+                            @php($relatedList = $this->relatedList($relatedField))
+                            @if ($relatedList !== null)
+                                @include($relatedField->viewName(), ['field' => $relatedField, 'list' => $relatedList, 'card' => $card])
+                            @endif
+                        @endforeach
+                    @endif
 
                     @if ($formCards !== [])
                         @include('hata::partials.admin.forms.cards', ['cards' => $formCards, 'area' => $column, 'frame' => $card, 'values' => $this->extensions, 'livewire' => true, 'readOnly' => $readOnly])

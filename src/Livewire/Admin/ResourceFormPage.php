@@ -2,6 +2,7 @@
 
 namespace Hata\Livewire\Admin;
 
+use Closure;
 use Flux\Flux;
 use Hata\Actions\Resources\SaveRecord;
 use Hata\Contracts\AdminUser;
@@ -20,6 +21,7 @@ use Hata\Support\Admin\Forms\FormContext;
 use Hata\Support\Admin\Lists\ListContext;
 use Hata\Support\Admin\Lists\RowAction;
 use Hata\Support\Admin\Lists\RowActions;
+use Hata\Support\Admin\Lists\TableColumn;
 use Hata\Support\Content\BodySanitizer;
 use Hata\Support\Content\Fields\Field;
 use Hata\Support\Content\Fields\Repeater;
@@ -28,12 +30,14 @@ use Hata\Support\Localization\ContentLocales;
 use Hata\Support\Media\MediaLookup;
 use Hata\Support\Toast;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
+use Livewire\WithPagination;
 
 /**
  * The create and edit pages of a resource's record: the resource's fields (in its sections, in the main column or
@@ -44,7 +48,9 @@ use Livewire\Component;
  * `searchRelated()`; the create page takes its first value from the query string (`?maker_id=5`) when the record is
  * one of its choices. The rows of a `HasMany` field are `children[<relation>]`, read when the page opens (one query
  * per relation) and changed only in the page's state by `addChildRow()`, `removeChildRow()` and `moveChildRow()`
- * until Save. The pages `hata::admin.resources.create|edit` extend it and hold the markup (decision 32).
+ * until Save. A `HasMany` declared `asList()` is a card of the related records on the edit page (`relatedList()`),
+ * paged under its own page name, so turning its pages leaves the form's unsaved values as they are. The pages
+ * `hata::admin.resources.create|edit` extend it and hold the markup (decision 32).
  *
  * @property-read \Hata\Resources\Resource $resource
  * @property-read Model|null $record
@@ -57,6 +63,7 @@ abstract class ResourceFormPage extends Component
 {
     use HasFormExtensions;
     use HasRepeaterRows;
+    use WithPagination;
 
     #[Locked]
     public string $resourceKey = '';
@@ -359,6 +366,46 @@ abstract class ResourceFormPage extends Component
     public function relatedLabel(BelongsTo $field): ?string
     {
         return $field->chosenLabel($this->resource, $this->record, $this->data[$field->name] ?? null);
+    }
+
+    /**
+     * What the card of a related list (`HasMany::asList()`) draws, or null when there is none to draw: on the edit
+     * page only, for a user the related resource allows to `view`. The related resource's first columns, one page of
+     * the record's related records within its `query()` (the count and the page query, and one query per eager load
+     * of the columns, whatever the number of records), each row linked to its edit page, and the address of Add (the
+     * related create page with the foreign key, `?maker_id=5`) for a user the related resource allows to `create`.
+     *
+     * @return array{resource: \Hata\Resources\Resource, columns: list<TableColumn>, records: LengthAwarePaginator<int, Model>, context: ListContext, rowUrl: Closure(Model): string, createUrl: string|null}|null
+     */
+    public function relatedList(HasMany $field): ?array
+    {
+        $record = $this->record;
+
+        if ($record === null) {
+            return null;
+        }
+
+        $relation = $field->relationOf($record);
+        $related = app(Resources::class)->forModel($relation->getRelated());
+        $user = $this->user();
+
+        if ($related === null || ! $related->can('view', $user)) {
+            return null;
+        }
+
+        $key = $related->key();
+        $columns = $field->listColumns($related);
+
+        return [
+            'resource' => $related,
+            'columns' => $columns,
+            'records' => $field->relatedPage($record, $related, $columns),
+            'context' => new ListContext($related->target(), null, resource: $related),
+            'rowUrl' => fn (Model $child): string => route('admin.resources.edit', ['resource' => $key, 'record' => $child->getKey()]),
+            'createUrl' => $related->can('create', $user)
+                ? route('admin.resources.create', ['resource' => $key, $relation->getForeignKeyName() => $record->getKey()])
+                : null,
+        ];
     }
 
     /**

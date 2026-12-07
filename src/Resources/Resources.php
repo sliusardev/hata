@@ -27,6 +27,13 @@ class Resources
      */
     private array $resources = [];
 
+    /**
+     * The keys of the resources whose related lists have been checked (`find()`).
+     *
+     * @var array<string, true>
+     */
+    private array $checked = [];
+
     public function __construct(private readonly PermissionRegistry $permissions) {}
 
     /**
@@ -40,7 +47,8 @@ class Resources
      * (`maker.name`) marked `sortable()`, and a field that links to content records (`Link`, `MenuItems`, a repeater
      * with a link in its rows), whose editors need a content record's form, and a `HasMany` whose rows hold a kind
      * other than the scalar ones (`HasMany::SUB_FIELDS`), a name twice, or a sub-field named `id` or like its order
-     * column (checked on the declared fields, without reading the relation).
+     * column (checked on the declared fields, without reading the relation). A related list (`HasMany::asList()`) is
+     * checked when the resource is first found (`find()`), once every resource has had the chance to register.
      *
      * @throws ResourceRegistrationException
      */
@@ -121,9 +129,25 @@ class Resources
         return $this->resources;
     }
 
+    /**
+     * The resource of the key, if one is registered. The first time a resource is found its related lists
+     * (`HasMany::asList()`) are checked: each must be a `hasMany` relation of the model whose related model has a
+     * resource. That check waits until a resource is first used, so it holds whatever the order in which resources
+     * register (the related one may come later, from another provider), and it costs nothing on the requests that
+     * do not use the resource: a new model and each listed relation built once, no query.
+     *
+     * @throws ResourceRegistrationException when a related list has no relation or its related model no resource
+     */
     public function find(string $key): ?Resource
     {
-        return $this->resources[$key] ?? null;
+        $resource = $this->resources[$key] ?? null;
+
+        if ($resource !== null && ! isset($this->checked[$key])) {
+            $this->checkRelatedLists($resource);
+            $this->checked[$key] = true;
+        }
+
+        return $resource;
     }
 
     /**
@@ -132,6 +156,32 @@ class Resources
     public function get(string $key): Resource
     {
         return $this->find($key) ?? throw new InvalidArgumentException("Unknown resource [{$key}].");
+    }
+
+    /**
+     * @throws ResourceRegistrationException
+     */
+    private function checkRelatedLists(Resource $resource): void
+    {
+        $lists = ResourceForm::for($resource)->relatedLists();
+
+        if ($lists === []) {
+            return;
+        }
+
+        $model = $resource->newModel();
+
+        foreach ($lists as $field) {
+            try {
+                $related = $field->relationOf($model)->getRelated()::class;
+            } catch (InvalidArgumentException $exception) {
+                throw ResourceRegistrationException::relatedListWithoutRelation($resource, $field->relation, $exception->getMessage());
+            }
+
+            if ($this->forModel($related) === null) {
+                throw ResourceRegistrationException::relatedListWithoutResource($resource, $field->relation, $related);
+            }
+        }
     }
 
     /**
