@@ -33,7 +33,7 @@ class Sitemap
      * The settings whose change changes the sitemap. Others are left out: the media probe rewrites its stored-only
      * settings every 30 minutes to a day.
      */
-    public const array SETTINGS = ['home_page', 'content_locales', 'content_default_locale', 'content_disabled_types', Themes::SETTING];
+    public const array SETTINGS = ['home_page', 'content_locales', 'content_default_locale', 'content_prefix_default', 'content_disabled_types', Themes::SETTING];
 
     /**
      * A stored-only setting `SiteSettings::put()` rewrites whenever one of SETTINGS is stored or removed: a removed

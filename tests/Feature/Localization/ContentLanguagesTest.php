@@ -104,7 +104,7 @@ describe('the site\'s languages', function () {
     it('has one language, the default interface one, while nothing is stored', function () {
         $locales = app(ContentLocales::class);
 
-        expect($locales->entries())->toBe([['code' => 'en', 'active' => true]])
+        expect($locales->entries())->toBe([['code' => 'en', 'active' => true, 'prefix' => 'en']])
             ->and($locales->defaultCode())->toBe('en')
             ->and($locales->current()->code)->toBe('en');
 
@@ -129,9 +129,9 @@ describe('the site\'s languages', function () {
         $locales = app(ContentLocales::class);
 
         expect($locales->entries())->toBe([
-            ['code' => 'uk', 'active' => true],
-            ['code' => 'de', 'active' => false],
-            ['code' => 'en', 'active' => true],
+            ['code' => 'uk', 'active' => true, 'prefix' => 'uk'],
+            ['code' => 'de', 'active' => false, 'prefix' => 'de'],
+            ['code' => 'en', 'active' => true, 'prefix' => 'en'],
         ])
             ->and(array_map(fn (Language $language): string => $language->code, $locales->active()))->toBe(['uk', 'en'])
             ->and($locales->isActive('de'))->toBeFalse()
@@ -144,11 +144,11 @@ describe('the site\'s languages', function () {
 
         expect(app(ContentLocales::class)->entries())->toBe($expected);
     })->with([
-        'unknown and repeated codes' => [[['code' => 'xx', 'active' => true], ['code' => 'uk', 'active' => true], ['code' => 'uk', 'active' => false], 'junk'], 'uk', [['code' => 'uk', 'active' => true]]],
-        'a default that is not in the list' => [[['code' => 'uk', 'active' => true], ['code' => 'en', 'active' => false]], 'de', [['code' => 'en', 'active' => true], ['code' => 'uk', 'active' => true]]],
-        'a default that is not a language' => [[['code' => 'uk', 'active' => false]], 'nope', [['code' => 'uk', 'active' => true]]],
-        'an empty list' => [[], 'de', [['code' => 'de', 'active' => true]]],
-        'not a list' => ['oops', 'nope', [['code' => 'en', 'active' => true]]],
+        'unknown and repeated codes' => [[['code' => 'xx', 'active' => true], ['code' => 'uk', 'active' => true], ['code' => 'uk', 'active' => false], 'junk'], 'uk', [['code' => 'uk', 'active' => true, 'prefix' => 'uk']]],
+        'a default that is not in the list' => [[['code' => 'uk', 'active' => true], ['code' => 'en', 'active' => false]], 'de', [['code' => 'en', 'active' => true, 'prefix' => 'en'], ['code' => 'uk', 'active' => true, 'prefix' => 'uk']]],
+        'a default that is not a language' => [[['code' => 'uk', 'active' => false]], 'nope', [['code' => 'uk', 'active' => true, 'prefix' => 'uk']]],
+        'an empty list' => [[], 'de', [['code' => 'de', 'active' => true, 'prefix' => 'de']]],
+        'not a list' => ['oops', 'nope', [['code' => 'en', 'active' => true, 'prefix' => 'en']]],
     ]);
 });
 
@@ -166,7 +166,7 @@ describe('actions', function () {
     it('adds a catalogue language switched off, and stores the derived default with it', function () {
         app(AddContentLocale::class)->handle(languagesAdmin(), 'de');
 
-        expect(app(ContentLocales::class)->entries())->toBe([['code' => 'en', 'active' => true], ['code' => 'de', 'active' => false]])
+        expect(app(ContentLocales::class)->entries())->toBe([['code' => 'en', 'active' => true, 'prefix' => 'en'], ['code' => 'de', 'active' => false, 'prefix' => 'de']])
             ->and(app(SiteSettings::class)->value('content_default_locale'))->toBe('en');
     });
 
@@ -215,7 +215,7 @@ describe('actions', function () {
 
         app(RemoveContentLocale::class)->handle($actor, 'uk');
 
-        expect(app(ContentLocales::class)->entries())->toBe([['code' => 'en', 'active' => true]])
+        expect(app(ContentLocales::class)->entries())->toBe([['code' => 'en', 'active' => true, 'prefix' => 'en']])
             ->and(fn () => app(RemoveContentLocale::class)->handle($actor, 'en'))->toThrow(ContentLocaleException::class, __('hata::site_settings.languages.errors.is_default'))
             ->and(fn () => app(RemoveContentLocale::class)->handle($actor, 'uk'))->toThrow(ContentLocaleException::class, __('hata::site_settings.languages.errors.not_added'));
     });

@@ -43,9 +43,11 @@ class ContentLocales
     public function __construct(private readonly LanguageCatalog $catalog) {}
 
     /**
-     * The added languages as stored, made valid: the default first, then in the order added.
+     * The added languages as stored, made valid: the default first, then in the order added. A language's `prefix`
+     * is the first segment of its addresses: the stored one when it is the code or one of the language's variants
+     * (LanguageCatalog), else the code.
      *
-     * @return list<array{code: string, active: bool}>
+     * @return list<array{code: string, active: bool, prefix: string}>
      */
     public function entries(): array
     {
@@ -58,7 +60,13 @@ class ContentLocales
                 continue;
             }
 
-            $entries[$code] = ['code' => $code, 'active' => (bool) ($entry['active'] ?? false)];
+            $prefix = $entry['prefix'] ?? null;
+
+            $entries[$code] = [
+                'code' => $code,
+                'active' => (bool) ($entry['active'] ?? false),
+                'prefix' => is_string($prefix) && in_array($prefix, $this->catalog->variantsOf($code), true) ? $prefix : $code,
+            ];
         }
 
         $default = config('hata.content.default_locale');
@@ -72,9 +80,10 @@ class ContentLocales
             };
         }
 
+        $prefix = $entries[$default]['prefix'] ?? $default;
         unset($entries[$default]);
 
-        return [['code' => $default, 'active' => true], ...array_values($entries)];
+        return [['code' => $default, 'active' => true, 'prefix' => $prefix], ...array_values($entries)];
     }
 
     /**
@@ -137,13 +146,59 @@ class ContentLocales
     }
 
     /**
-     * The language of a public address from its `{locale}` route parameter: the prefix, or the default language
-     * when the address has none. An address whose language is not active answers 404 (isActive()). Shared by
-     * SetContentLocale and LookUpContent, so both read an address the same way.
+     * The first segment of a language's addresses: its prefix, or the code itself for a language not on the site.
+     */
+    public function prefix(string $code): string
+    {
+        foreach ($this->entries() as $entry) {
+            if ($entry['code'] === $code) {
+                return $entry['prefix'];
+            }
+        }
+
+        return $code;
+    }
+
+    /**
+     * Whether the default language's addresses carry its prefix too (the `content_prefix_default` site setting).
+     */
+    public function prefixesDefault(): bool
+    {
+        return (bool) config('hata.content.prefix_default');
+    }
+
+    /**
+     * The language of a public address from its `{locale}` route parameter: the site language whose prefix or code
+     * it is, the default language when the address has none, else the segment itself. An address whose language is
+     * not active answers 404 (isActive()). Shared by SetContentLocale and LookUpContent, so both read an address the
+     * same way.
      */
     public function codeForPrefix(mixed $prefix): string
     {
-        return is_string($prefix) ? $prefix : $this->defaultCode();
+        $entry = $this->entryForPrefix($prefix, $this->entries());
+
+        return $entry['code'] ?? (string) $prefix;
+    }
+
+    /**
+     * The first segment an address in the language codeForPrefix() names should have: null for the default language
+     * while its prefix is off, else that language's prefix. A segment that names no site language is returned as it
+     * is: nothing to redirect to, the address answers 404 later.
+     */
+    public function canonicalPrefix(mixed $prefix): ?string
+    {
+        $entries = $this->entries();
+        $entry = $this->entryForPrefix($prefix, $entries);
+
+        if ($entry === null) {
+            return (string) $prefix;
+        }
+
+        if ($entry['code'] === $entries[0]['code'] && ! $this->prefixesDefault()) {
+            return null;
+        }
+
+        return $entry['prefix'];
     }
 
     /**
@@ -188,17 +243,17 @@ class ContentLocales
 
     /**
      * The address of a localized route in a language (the current one when null): the plain route for the
-     * default language, the prefixed copy for the others.
+     * default language while its prefix is off, the copy prefixed with the language's prefix otherwise.
      *
      * @param  array<string, mixed>  $parameters
      */
     public function route(string $name, array $parameters = [], ?string $locale = null, bool $absolute = true): string
     {
-        $locale ??= $this->current()->code;
+        $prefix = $this->canonicalPrefix($locale ?? $this->current()->code);
 
-        return $locale === $this->defaultCode()
+        return $prefix === null
             ? route($name, $parameters, $absolute)
-            : route(self::ROUTE_PREFIX.$name, ['locale' => $locale, ...$parameters], $absolute);
+            : route(self::ROUTE_PREFIX.$name, ['locale' => $prefix, ...$parameters], $absolute);
     }
 
     /**
@@ -263,6 +318,27 @@ class ContentLocales
     public function useAlternates(array $alternates): void
     {
         $this->alternates = $alternates;
+    }
+
+    /**
+     * The site language an address segment names, by its prefix or its code; the default one for no segment.
+     *
+     * @param  list<array{code: string, active: bool, prefix: string}>  $entries
+     * @return array{code: string, active: bool, prefix: string}|null
+     */
+    private function entryForPrefix(mixed $prefix, array $entries): ?array
+    {
+        if (! is_string($prefix)) {
+            return $entries[0];
+        }
+
+        foreach ($entries as $entry) {
+            if ($entry['prefix'] === $prefix || $entry['code'] === $prefix) {
+                return $entry;
+            }
+        }
+
+        return null;
     }
 
     /**

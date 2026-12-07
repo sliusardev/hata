@@ -252,6 +252,7 @@ class HataServiceProvider extends ServiceProvider
         // Content
         $settings->define('content_locales', 'hata.content.locales');
         $settings->define('content_default_locale', 'hata.content.default_locale');
+        $settings->define('content_prefix_default', 'hata.content.prefix_default', 'bool');
         $settings->define('content_disabled_types', 'hata.content.disabled_types');
         $settings->define('home_page', 'hata.content.home_page', 'int');
 
