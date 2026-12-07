@@ -18,6 +18,7 @@ test('it loads the permissions from the configuration, the content types and the
         'pages' => ['pages.view', 'pages.create', 'pages.edit', 'pages.delete'],
         'makers' => ['makers.view', 'makers.create', 'makers.edit', 'makers.delete'],
         'machines' => ['machines.view', 'machines.create', 'machines.edit', 'machines.delete'],
+        'offices' => ['offices.view'],
     ]);
 });
 

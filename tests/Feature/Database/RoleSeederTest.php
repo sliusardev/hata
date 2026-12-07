@@ -26,6 +26,7 @@ test('it creates the system roles with their default permissions', function () {
             'media.edit',
             'media.upload',
             'media.view',
+            'offices.view',
             'pages.create',
             'pages.delete',
             'pages.edit',

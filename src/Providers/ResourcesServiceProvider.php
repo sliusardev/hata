@@ -81,7 +81,7 @@ class ResourcesServiceProvider extends ServiceProvider
                         icon: $resource->icon(),
                         route: 'admin.resources.index',
                         permission: fn (AdminUser $user): bool => Gate::forUser($user)->allows('admin.access')
-                            && array_any(['view', 'edit', 'create'], fn (string $action): bool => $resource->can($action, $user)),
+                            && array_any(['view', 'edit', 'create'], fn (string $action): bool => $resource->allows($action, $user)),
                         group: $resource->menuGroup(),
                         order: $resource->menuOrder(),
                         activePattern: 'admin.resources.*',
@@ -96,13 +96,15 @@ class ResourcesServiceProvider extends ServiceProvider
 
     /**
      * Hata's own actions of every resource's list: Edit (once the edit page exists) and Delete in the "⋮" menu, and
-     * Delete in the bulk bar, each for a user the resource allows. A site removes or changes them by key under
+     * Delete in the bulk bar, each for a user the resource allows (`Resource::allows()`). On a read-only resource
+     * Edit is View (relabelled by `Resources::register()`) for a user who may view, and Delete stays registered but
+     * allows nothing, so a forged call is a 403 rather than a 404. A site removes or changes them by key under
      * `resources.*` or `resources.<key>`; the list runs a Delete whose handler is still `DeleteRecord` itself, so its
      * dialog can name the record.
      */
     private function registerListActions(): void
     {
-        $allows = fn (string $action): \Closure => fn (AdminUser $user, Model $record, ListContext $context): bool => $context->resource?->can($action, $user, $record) ?? false;
+        $allows = fn (string $action): \Closure => fn (AdminUser $user, Model $record, ListContext $context): bool => $context->resource?->allows($action, $user, $record) ?? false;
 
         Admin::rowActions('resources.*')
             ->add(RowAction::link(
@@ -111,7 +113,7 @@ class ResourcesServiceProvider extends ServiceProvider
                 'pencil-square',
                 fn (Model $record, ListContext $context): string => route('admin.resources.edit', ['resource' => $context->resource?->key(), 'record' => $record->getKey()]),
                 visibleIn: fn (): bool => Route::has('admin.resources.edit'),
-                permission: $allows('edit'),
+                permission: fn (AdminUser $user, Model $record, ListContext $context): bool => $context->resource?->allows($context->resource->readOnly() ? 'view' : 'edit', $user, $record) ?? false,
                 order: 10,
             ))
             ->add(new RowAction(
@@ -129,7 +131,7 @@ class ResourcesServiceProvider extends ServiceProvider
             label: 'hata::resources.actions.delete',
             icon: 'trash',
             handler: DeleteRecord::class,
-            permission: fn (AdminUser $user, ListContext $context): bool => $context->resource?->can('delete', $user) ?? false,
+            permission: fn (AdminUser $user, ListContext $context): bool => $context->resource?->allows('delete', $user) ?? false,
             order: 10,
             danger: true,
         ));

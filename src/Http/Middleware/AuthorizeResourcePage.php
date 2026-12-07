@@ -26,9 +26,9 @@ class AuthorizeResourcePage
         abort_unless($user instanceof AdminUser, 403);
 
         $allowed = match ($page) {
-            'index' => array_any(['view', 'edit', 'create'], fn (string $action): bool => $resource->can($action, $user)),
-            'create' => $resource->can('create', $user),
-            'edit' => $resource->can('view', $user, $resource->query($resource->newModel()->newQuery())->whereKey($request->route('record'))->first() ?? abort(404)),
+            'index' => array_any(['view', 'edit', 'create'], fn (string $action): bool => $resource->allows($action, $user)),
+            'create' => $resource->allows('create', $user),
+            'edit' => $resource->allows('view', $user, $resource->query($resource->newModel()->newQuery())->whereKey($request->route('record'))->first() ?? abort(404)),
             default => false,
         };
 

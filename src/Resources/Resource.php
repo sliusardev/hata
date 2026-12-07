@@ -179,12 +179,36 @@ abstract class Resource
     public function deleting(Model $record): void {}
 
     /**
+     * Whether the resource only shows its records: no Add, no Delete, no bulk actions, its form opens for viewing
+     * only, and every write is refused whatever the user's permissions (`allows()`). Only `<key>.view` is
+     * registered for it.
+     */
+    public function readOnly(): bool
+    {
+        return false;
+    }
+
+    /**
      * Whether the user may take the action (`view`, `create`, `edit`, `delete`), on the record when one is given.
-     * By default the permission `<key>.<action>`.
+     * By default the permission `<key>.<action>`. A site may narrow it; Hata asks `allows()`, which also holds a
+     * read-only resource to `view`.
      */
     public function can(string $action, AdminUser $user, ?Model $record = null): bool
     {
         return Gate::forUser($user)->allows($this->permission($action));
+    }
+
+    /**
+     * What Hata asks before it shows or takes an action: nothing but `view` on a read-only resource (even for a
+     * super-admin, who passes every Gate check), else the resource's `can()`.
+     */
+    final public function allows(string $action, AdminUser $user, ?Model $record = null): bool
+    {
+        if ($action !== 'view' && $this->readOnly()) {
+            return false;
+        }
+
+        return $this->can($action, $user, $record);
     }
 
     /**

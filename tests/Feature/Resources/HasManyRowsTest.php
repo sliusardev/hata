@@ -369,9 +369,12 @@ it('draws the rows read-only and refuses row changes for a user who may only vie
     specsEditForm($machine)
         ->assertDontSeeHtml('data-test="has-many-specs-add"')
         ->assertDontSeeHtml('data-test="has-many-specs-handle-0"')
-        ->call('addChildRow', 'specs')
-        ->call('removeChildRow', 'specs', 0)
+        ->assertDontSeeHtml('data-test="has-many-specs-remove-0"')
         ->assertCount('children.specs', 1);
+
+    specsEditForm($machine)->call('addChildRow', 'specs')->assertForbidden();
+    specsEditForm($machine)->call('removeChildRow', 'specs', 0)->assertForbidden();
+    specsEditForm($machine)->call('moveChildRow', 'specs', 0, 0)->assertForbidden();
 });
 
 it('refuses a sub-field kind a row may not hold, a twice-declared name and the names Hata sets, without a query', function (array $fields, string $message) {

@@ -26,7 +26,7 @@ class DeleteRecord
      *
      * @param  Model|Collection<int, Model>  $records
      *
-     * @throws AuthorizationException when the list is not a resource's, or the user may not delete the record
+     * @throws AuthorizationException when the list is not a resource's, or the user may not delete the record (none on a read-only one)
      * @throws ProtectedActionException when nothing could be deleted because it is in use
      */
     public function __invoke(Model|Collection $records, AdminUser $actor, ListContext $context): string
@@ -62,12 +62,12 @@ class DeleteRecord
     }
 
     /**
-     * @throws AuthorizationException when the user may not delete the record
+     * @throws AuthorizationException when the user may not delete the record, or the resource is read-only
      * @throws ProtectedActionException when other records still refer to it
      */
     public function handle(AdminUser $actor, Resource $resource, Model $record): void
     {
-        if (! $resource->can('delete', $actor, $record)) {
+        if (! $resource->allows('delete', $actor, $record)) {
             throw new AuthorizationException;
         }
 

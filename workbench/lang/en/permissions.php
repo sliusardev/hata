@@ -4,6 +4,7 @@ return [
     'groups' => [
         'makers' => 'Makers',
         'machines' => 'Machines',
+        'offices' => 'Offices',
     ],
 
     'items' => [
@@ -18,6 +19,9 @@ return [
             'create' => 'Create machines',
             'edit' => 'Edit machines',
             'delete' => 'Delete machines',
+        ],
+        'offices' => [
+            'view' => 'View offices',
         ],
     ],
 ];

@@ -1,0 +1,6 @@
+[
+    {"id": 1, "city": "Lviv", "address": "12 Market Square", "phone": "+380 32 000 0101"},
+    {"id": 2, "city": "Kyiv", "address": "5 River Street", "phone": "+380 44 000 0202"},
+    {"id": 3, "city": "Odesa", "address": "40 Harbour Lane", "phone": "+380 48 000 0303"},
+    {"id": 4, "city": "Kyiv", "address": "18 Hill Road", "phone": "+380 44 000 0404"}
+]

@@ -37,7 +37,7 @@ class SaveRecord
      * @param  array<string, mixed>  $children  relation → list of rows (`id` and the sub-fields' form values); a
      *                                          relation left out keeps its rows as they are
      *
-     * @throws AuthorizationException when the user may not create or edit the record
+     * @throws AuthorizationException when the user may not create or edit the record, or the resource is read-only
      * @throws ValidationException when the data breaks a field's rules
      * @throws FormCardFailed when `$alsoSave` throws
      */
@@ -47,7 +47,7 @@ class SaveRecord
             throw new InvalidArgumentException('The record ['.$record::class."] is not a [{$resource::$model}] of the resource [{$resource->key()}].");
         }
 
-        if (! $resource->can($record === null ? 'create' : 'edit', $actor, $record)) {
+        if (! $resource->allows($record === null ? 'create' : 'edit', $actor, $record)) {
             throw new AuthorizationException;
         }
 

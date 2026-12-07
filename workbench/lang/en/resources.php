@@ -36,4 +36,14 @@ return [
             ],
         ],
     ],
+
+    'offices' => [
+        'label' => 'Office',
+        'plural' => 'Offices',
+        'fields' => [
+            'city' => 'City',
+            'address' => 'Address',
+            'phone' => 'Phone',
+        ],
+    ],
 ];

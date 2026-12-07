@@ -96,7 +96,7 @@ abstract class ResourceListPage extends Component
         $abilities = [];
 
         foreach (Resources::ACTIONS as $action) {
-            $abilities[$action] = $this->resource->can($action, $user);
+            $abilities[$action] = $this->resource->allows($action, $user);
         }
 
         return $abilities;
@@ -243,7 +243,7 @@ abstract class ResourceListPage extends Component
         $this->authorizeList();
         $record = $this->recordQuery()->whereKey($id)->firstOrFail();
 
-        abort_unless($this->resource->can('delete', $this->listUser(), $record), 403);
+        abort_unless($this->resource->allows('delete', $this->listUser(), $record), 403);
 
         $this->deletingId = $id;
         $this->showDeleteModal = true;
@@ -278,7 +278,7 @@ abstract class ResourceListPage extends Component
     {
         $this->authorizeList();
 
-        abort_unless($this->resource->can('delete', $this->listUser()), 403);
+        abort_unless($this->resource->allows('delete', $this->listUser()), 403);
 
         $this->runBulkAction('delete');
     }
@@ -328,7 +328,7 @@ abstract class ResourceListPage extends Component
     {
         $user = $this->listUser();
 
-        abort_unless(array_any(['view', 'edit', 'create'], fn (string $action): bool => $this->resource->can($action, $user)), 403);
+        abort_unless(array_any(['view', 'edit', 'create'], fn (string $action): bool => $this->resource->allows($action, $user)), 403);
     }
 
     /**

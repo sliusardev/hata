@@ -6,6 +6,7 @@ use Hata\Admin;
 use Hata\Exceptions\ResourceRegistrationException;
 use Hata\Resources\Concerns\Searchable;
 use Hata\Resources\Fields\HasMany;
+use Hata\Support\Admin\Lists\RowAction;
 use Hata\Support\Permissions\PermissionRegistry;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -55,7 +56,8 @@ class Resources
      * column (checked on the declared fields, without reading the relation), and a replaced page (`pages()`) other
      * than `index`, `create` and `edit` or without a component name (the component itself is found when its page
      * opens). A related list (`HasMany::asList()`) is checked when the resource is first found (`find()`), once every
-     * resource has had the chance to register.
+     * resource has had the chance to register. A read-only resource registers only its `view` permission, and Hata's
+     * `edit` row action reads "View" on its list.
      *
      * @throws ResourceRegistrationException
      */
@@ -130,7 +132,11 @@ class Resources
         }
 
         $this->resources[$key] = $resource;
-        $this->permissions->register($key, self::ACTIONS, 'permissions');
+        $this->permissions->register($key, $resource->readOnly() ? ['view'] : self::ACTIONS, 'permissions');
+
+        if ($resource->readOnly()) {
+            Admin::rowActions($resource->target())->modify('edit', fn (RowAction $action): RowAction => $action->with(label: 'hata::resources.actions.view', icon: 'eye'));
+        }
 
         foreach ($columns as $index => $column) {
             Admin::columns($resource->target())->add($column->toTableColumn($resource, ($index + 1) * 10));

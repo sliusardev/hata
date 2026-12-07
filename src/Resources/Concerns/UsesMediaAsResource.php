@@ -42,7 +42,7 @@ trait UsesMediaAsResource
     {
         $resource = $this->mediaResource();
 
-        if ($resource === null || $viewer === null || ! Route::has('admin.resources.edit') || ! $resource->can('view', $viewer, $this)) {
+        if ($resource === null || $viewer === null || ! Route::has('admin.resources.edit') || ! $resource->allows('view', $viewer, $this)) {
             return null;
         }
 

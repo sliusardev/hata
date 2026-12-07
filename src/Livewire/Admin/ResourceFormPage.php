@@ -44,11 +44,12 @@ use Livewire\WithPagination;
  * the side one), the form cards registered under `resources.*` and `resources.<key>`, Save through `SaveRecord`
  * (a new record then opens on its edit page, a saved one stays), "Save and go" from the leave-page warning, and
  * Delete through the list's registered `delete` row action. A user with `view` but not `edit` sees the record
- * read-only. A `BelongsTo` field offers its choices when the form renders (one query each) and searches them with
- * `searchRelated()`; the create page takes its first value from the query string (`?maker_id=5`) when the record is
- * one of its choices. The rows of a `HasMany` field are `children[<relation>]`, read when the page opens (one query
- * per relation) and changed only in the page's state by `addChildRow()`, `removeChildRow()` and `moveChildRow()`
- * until Save. A `HasMany` declared `asList()` is a card of the related records on the edit page (`relatedList()`),
+ * read-only, as every user does on a read-only resource (`Resource::readOnly()`, which has no create page), and
+ * every write of a read-only form is a 403. A `BelongsTo` field offers its choices when the form renders (one query
+ * each) and searches them with `searchRelated()`; the create page takes its first value from the query string
+ * (`?maker_id=5`) when the record is one of its choices. The rows of a `HasMany` field are `children[<relation>]`,
+ * read when the page opens (one query per relation) and changed only in the page's state by `addChildRow()`,
+ * `removeChildRow()` and `moveChildRow()` until Save. A `HasMany` declared `asList()` is a card of the related records on the edit page (`relatedList()`),
  * paged under its own page name, so turning its pages leaves the form's unsaved values as they are. The pages
  * `hata::admin.resources.create|edit` extend it and hold the markup (decision 32).
  *
@@ -109,7 +110,7 @@ abstract class ResourceFormPage extends Component
 
         $saved = $this->record;
 
-        abort_unless($this->resource->can($saved === null ? 'create' : 'view', $this->user(), $saved), 403);
+        abort_unless($this->resource->allows($saved === null ? 'create' : 'view', $this->user(), $saved), 403);
 
         $this->data = $this->form->fill($saved);
         $this->children = $this->form->fillChildren($saved);
@@ -149,11 +150,12 @@ abstract class ResourceFormPage extends Component
     }
 
     /**
-     * Whether every control is disabled: a saved record the user may view but not edit.
+     * Whether every control is disabled: a saved record the user may view but not edit, or any record of a
+     * read-only resource (`Resource::allows()` refuses `edit` there).
      */
     public function readOnly(): bool
     {
-        return $this->record !== null && ! $this->resource->can('edit', $this->user(), $this->record);
+        return $this->record !== null && ! $this->resource->allows('edit', $this->user(), $this->record);
     }
 
     /**
@@ -389,7 +391,7 @@ abstract class ResourceFormPage extends Component
         $related = app(Resources::class)->forModel($relation->getRelated());
         $user = $this->user();
 
-        if ($related === null || ! $related->can('view', $user)) {
+        if ($related === null || ! $related->allows('view', $user)) {
             return null;
         }
 
@@ -402,7 +404,7 @@ abstract class ResourceFormPage extends Component
             'records' => $field->relatedPage($record, $related, $columns),
             'context' => new ListContext($related->target(), null, resource: $related),
             'rowUrl' => fn (Model $child): string => route('admin.resources.edit', ['resource' => $key, 'record' => $child->getKey()]),
-            'createUrl' => $related->can('create', $user)
+            'createUrl' => $related->allows('create', $user)
                 ? route('admin.resources.create', ['resource' => $key, $relation->getForeignKeyName() => $record->getKey()])
                 : null,
         ];
@@ -530,11 +532,14 @@ abstract class ResourceFormPage extends Component
     }
 
     /**
-     * The form's `HasMany` field of the relation, or null when there is none or the form is read-only.
+     * The form's `HasMany` field of the relation, or null when there is none; 403 when the form is read-only (a
+     * read-only resource, or a user who may not edit the record).
      */
     private function editableChildren(string $relation): ?HasMany
     {
-        return $this->readOnly() ? null : $this->form->hasMany($relation);
+        abort_if($this->readOnly(), 403);
+
+        return $this->form->hasMany($relation);
     }
 
     /**
@@ -575,7 +580,7 @@ abstract class ResourceFormPage extends Component
         $record = $this->record;
         $user = $this->user();
 
-        abort_unless($this->resource->can($record === null ? 'create' : 'edit', $user, $record), 403);
+        abort_unless($this->resource->allows($record === null ? 'create' : 'edit', $user, $record), 403);
 
         // Each save reports what is wrong now: errors of an earlier attempt that were fixed go away.
         $this->resetErrorBag();

@@ -38,6 +38,7 @@ return [
     ],
 
     'actions' => [
+        'view' => 'View',
         'edit' => 'Edit',
         'delete' => 'Delete',
         'delete_heading' => 'Delete the record?',

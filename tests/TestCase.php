@@ -18,6 +18,7 @@ use Orchestra\Testbench\TestCase as BaseTestCase;
 use Symfony\Component\HttpFoundation\Response;
 use Tests\Fixtures\Resources\MachineResource;
 use Tests\Fixtures\Resources\MakerResource;
+use Tests\Fixtures\Resources\OfficeResource;
 
 abstract class TestCase extends BaseTestCase
 {
@@ -81,7 +82,7 @@ abstract class TestCase extends BaseTestCase
         // the fixture themes (full, partial, broken, with-code, boot-fails and a folder that is not a key), never the host's themes/
         $app['config']->set('hata.themes.path', __DIR__.'/fixtures/themes');
 
-        $app['config']->set('hata.resources', [MakerResource::class, MachineResource::class]);
+        $app['config']->set('hata.resources', [MakerResource::class, MachineResource::class, OfficeResource::class]);
     }
 
     /**
