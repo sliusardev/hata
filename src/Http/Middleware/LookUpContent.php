@@ -9,9 +9,10 @@ use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Looks up what a content address holds before the session starts (it is ordered before StartSession in
- * bootstrap/app.php), so a slug-shaped address with no record and no redirect (`/wp-admin`, `/xmlrpc`) answers 404
- * with no session, no cookie and at most two queries. Only on the `content` routes, which never serve Livewire.
+ * Looks up what a content address holds before the session starts (it is ordered before StartSession by
+ * HataServiceProvider::configureMiddleware()), so a slug-shaped address with no record and no redirect (`/wp-admin`,
+ * `/xmlrpc`) answers 404 with no session, no cookie and at most two queries. Only on the `content` routes, which
+ * never serve Livewire.
  *
  * The language is read from the address as SetContentLocale reads it (ContentLocales::codeForPrefix()): a language
  * that is off or not added keeps its 404. An address with the wrong prefix never gets here: RedirectToLanguagePrefix,

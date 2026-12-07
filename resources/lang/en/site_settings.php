@@ -79,7 +79,7 @@ return [
             'heading' => 'Addresses in :language',
             'description' => 'The first part of every address in :language.',
             'label' => 'Prefix',
-            'code_note' => 'The language itself stays :code: in the page\'s language, in hreflang and for search engines.',
+            'code_note' => 'The language itself stays ":code" in the page\'s language, in hreflang and for search engines.',
         ],
         'add' => 'Add language',
         'badges' => [

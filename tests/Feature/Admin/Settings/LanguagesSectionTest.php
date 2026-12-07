@@ -139,6 +139,23 @@ describe('address prefixes', function () {
             ->assertSeeHtml('data-test="language-address-uk">/ua/…</div>');
     });
 
+    it('closes the dialog without storing, a toast or a reload when the prefix is not changed', function () {
+        app(SiteSettings::class)->put(['content_locales' => [['code' => 'en', 'active' => true], ['code' => 'uk', 'active' => true, 'prefix' => 'ua']]]);
+        $stored = Setting::query()->orderBy('key')->get(['key', 'value', 'updated_at'])->toArray();
+        $this->travel(5)->minutes();
+
+        Livewire::test('hata::admin.settings.sections.languages')
+            ->call('editPrefix', 'uk')
+            ->assertSet('prefixChoice', 'ua')
+            ->call('savePrefix')
+            ->assertSet('showPrefixModal', false)
+            ->assertNoRedirect()
+            ->assertNotDispatched('toast-show');
+
+        expect(Setting::query()->orderBy('key')->get(['key', 'value', 'updated_at'])->toArray())->toBe($stored)
+            ->and(session(Toast::SESSION_KEY))->toBeNull();
+    });
+
     it('refuses a prefix that is not a variant with a danger toast and stores nothing', function () {
         Livewire::test('hata::admin.settings.sections.languages')
             ->call('editPrefix', 'uk')

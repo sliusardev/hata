@@ -500,11 +500,11 @@ class HataServiceProvider extends ServiceProvider
     }
 
     /**
-     * `Route::localized(fn () => ...)` registers public routes twice: as they are (the default content
-     * language) and under `/{locale}` with the names prefixed `localized.`. The prefix matches any code of
-     * the language catalogue, which is code, so the routes never depend on the site settings and can be
-     * cached; RedirectToLanguagePrefix sends an address to the prefix its language should have, and SetContentLocale
-     * decides per request whether that language is on.
+     * `Route::localized(fn () => ...)` registers public routes twice: as they are (the default content language) and
+     * under `/{locale}` with the names prefixed `localized.`. The prefix matches any code and any valid variant of the
+     * language catalogue, which is code, so the routes never depend on the site settings and can be cached;
+     * RedirectToLanguagePrefix sends an address to the prefix its language should have, and SetContentLocale decides
+     * per request whether that language is on.
      */
     private function registerLocalizedRoutes(): void
     {

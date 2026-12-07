@@ -3,6 +3,7 @@
 use App\Models\User;
 use Hata\Actions\Settings\SetDefaultContentLocale;
 use Hata\Models\Entry;
+use Hata\Support\Content\ContentTypes;
 use Hata\Support\Localization\ContentLocales;
 use Hata\Support\Settings\SiteSettings;
 use Illuminate\Support\Facades\Blade;
@@ -11,6 +12,7 @@ use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\View;
 use Livewire\Component;
 use Livewire\Livewire;
+use Tests\Fixtures\ProductsType;
 
 /**
  * The site of these tests: Ukrainian (prefix `ua`, the default) and English, both on, with a published page `about`
@@ -320,4 +322,36 @@ it('shows in the record form another language\'s prefix, not its code', function
 
     expect(Livewire::test('hata::admin.content.edit', ['type' => $entry->type, 'entry' => $entry])->instance()->addressPrefix)
         ->toEndWith('/ua/');
+});
+
+it('answers a switched-off language the same by its prefix and by its other spelling: 404, a preview for an editor', function (string $chosen, string $other) {
+    seedRolesAndPermissions();
+    prefixedAddressesSite(false);
+    app(SiteSettings::class)->put([
+        'content_locales' => [['code' => 'en', 'active' => true, 'prefix' => 'en'], ['code' => 'uk', 'active' => false, 'prefix' => $chosen]],
+        'content_default_locale' => 'en',
+    ]);
+
+    $this->get('/'.$chosen.'/about')->assertNotFound();
+    $this->get('/'.$other.'/about')->assertStatus(301)->assertRedirect(url('/'.$chosen.'/about'));
+
+    // signed in, with the session cookie LookUpContent looks for before the session starts
+    $this->actingAs(User::factory()->withPermissions(['admin.access', 'pages.view', 'pages.edit'])->create())
+        ->withCookie((string) config('session.cookie'), 'a-session');
+
+    $this->get('/'.$chosen.'/about')->assertOk()->assertSee('<html lang="uk"', escape: false);
+    $this->get('/'.$other.'/about')->assertStatus(301)->assertRedirect(url('/'.$chosen.'/about'));
+})->with([
+    'the variant chosen' => ['ua', 'uk'],
+    'the code chosen' => ['uk', 'ua'],
+]);
+
+it('serves the list of a type with a base under the default language\'s prefix', function () {
+    prefixedAddressesSite(true);
+    app(ContentTypes::class)->register(new ProductsType);
+    Entry::factory()->published()->create(['type' => 'products', 'locale' => 'uk', 'title' => 'Чашка', 'slug' => 'mug', 'path' => 'mug']);
+
+    $this->get('/ua/products')->assertOk()->assertSeeText('Чашка')->assertSee('href="'.url('/ua/products/mug').'"', escape: false);
+    $this->get('/products?page=2')->assertStatus(301)->assertRedirect(url('/ua/products?page=2'));
+    $this->get('/ua/products/mug')->assertOk()->assertSeeText('Чашка');
 });

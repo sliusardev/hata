@@ -21,8 +21,8 @@ class ReservedSlugs
 
     /**
      * Every language code of the catalogue and every valid variant (a language may be switched on tomorrow, its
-     * prefix changed to a variant), the first path segment
-     * of every route that is not a localized public one, and the names the web server answers itself.
+     * prefix changed to a variant), the first path segment of every route that is not a localized public one, and
+     * the names the web server answers itself.
      *
      * @return list<string>
      */

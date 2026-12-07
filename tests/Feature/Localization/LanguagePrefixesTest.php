@@ -8,7 +8,7 @@ use Hata\Support\Settings\SiteSettings;
 /**
  * @param  list<array<string, mixed>>  $entries
  */
-function languages(array $entries, string $default, bool $prefixed = false): void
+function prefixLanguages(array $entries, string $default, bool $prefixed = false): void
 {
     config([
         'hata.content.locales' => $entries,
@@ -18,7 +18,7 @@ function languages(array $entries, string $default, bool $prefixed = false): voi
 }
 
 it('uses the code as the prefix unless a valid variant is stored', function () {
-    languages([['code' => 'uk', 'active' => true, 'prefix' => 'ua'], ['code' => 'en', 'active' => true, 'prefix' => 'xx']], 'uk');
+    prefixLanguages([['code' => 'uk', 'active' => true, 'prefix' => 'ua'], ['code' => 'en', 'active' => true, 'prefix' => 'xx']], 'uk');
     $locales = app(ContentLocales::class);
     expect($locales->prefix('uk'))->toBe('ua')
         ->and($locales->prefix('en'))->toBe('en')
@@ -31,13 +31,13 @@ it('uses the code as the prefix unless a valid variant is stored', function () {
 
 it('falls back to the code when the stored prefix is no longer a variant', function () {
     config(['hata.content.prefixes' => ['uk' => []]]);
-    languages([['code' => 'uk', 'active' => true, 'prefix' => 'ua'], ['code' => 'en', 'active' => true]], 'en');
+    prefixLanguages([['code' => 'uk', 'active' => true, 'prefix' => 'ua'], ['code' => 'en', 'active' => true]], 'en');
     expect(app(ContentLocales::class)->prefix('uk'))->toBe('uk')
         ->and(app(ContentLocales::class)->route('home', [], 'uk', false))->toBe('/uk');
 });
 
 it('reads a language from its prefix or its code', function () {
-    languages([['code' => 'uk', 'active' => true, 'prefix' => 'ua'], ['code' => 'en', 'active' => true]], 'uk');
+    prefixLanguages([['code' => 'uk', 'active' => true, 'prefix' => 'ua'], ['code' => 'en', 'active' => true]], 'uk');
     $locales = app(ContentLocales::class);
     expect($locales->codeForPrefix('ua'))->toBe('uk')
         ->and($locales->codeForPrefix('uk'))->toBe('uk')
@@ -46,7 +46,7 @@ it('reads a language from its prefix or its code', function () {
 });
 
 it('reads a language from an unchosen variant of its own, and only of a site language', function () {
-    languages([['code' => 'uk', 'active' => true, 'prefix' => 'uk'], ['code' => 'en', 'active' => true]], 'en');
+    prefixLanguages([['code' => 'uk', 'active' => true, 'prefix' => 'uk'], ['code' => 'en', 'active' => true]], 'en');
     $locales = app(ContentLocales::class);
     expect($locales->codeForPrefix('ua'))->toBe('uk')
         ->and($locales->canonicalPrefix('ua'))->toBe('uk')
@@ -55,7 +55,7 @@ it('reads a language from an unchosen variant of its own, and only of a site lan
 });
 
 it('names the prefix for an unchosen variant of the default language', function (bool $prefixed, ?string $should) {
-    languages([['code' => 'uk', 'active' => true, 'prefix' => 'uk'], ['code' => 'en', 'active' => true]], 'uk', $prefixed);
+    prefixLanguages([['code' => 'uk', 'active' => true, 'prefix' => 'uk'], ['code' => 'en', 'active' => true]], 'uk', $prefixed);
     expect(app(ContentLocales::class)->canonicalPrefix('ua'))->toBe($should);
 })->with([[false, null], [true, 'uk']]);
 
@@ -84,15 +84,15 @@ it('builds the entries again whenever a config value they are read from changes'
 ]);
 
 it('reads the switch for the default language\'s prefix', function () {
-    languages([['code' => 'en', 'active' => true]], 'en', true);
+    prefixLanguages([['code' => 'en', 'active' => true]], 'en', true);
     expect(app(ContentLocales::class)->prefixesDefault())->toBeTrue();
 
-    languages([['code' => 'en', 'active' => true]], 'en');
+    prefixLanguages([['code' => 'en', 'active' => true]], 'en');
     expect(app(ContentLocales::class)->prefixesDefault())->toBeFalse();
 });
 
 it('names the prefix an address should carry', function (bool $prefixed, mixed $has, ?string $should) {
-    languages([['code' => 'uk', 'active' => true, 'prefix' => 'ua'], ['code' => 'en', 'active' => true]], 'uk', $prefixed);
+    prefixLanguages([['code' => 'uk', 'active' => true, 'prefix' => 'ua'], ['code' => 'en', 'active' => true]], 'uk', $prefixed);
     expect(app(ContentLocales::class)->canonicalPrefix($has))->toBe($should);
 })->with([
     [false, null, null], [false, 'ua', null], [false, 'uk', null], [false, 'en', 'en'],
@@ -100,7 +100,7 @@ it('names the prefix an address should carry', function (bool $prefixed, mixed $
 ]);
 
 it('builds addresses with the prefix', function (bool $prefixed, string $home, string $about) {
-    languages([['code' => 'uk', 'active' => true, 'prefix' => 'ua'], ['code' => 'en', 'active' => true]], 'uk', $prefixed);
+    prefixLanguages([['code' => 'uk', 'active' => true, 'prefix' => 'ua'], ['code' => 'en', 'active' => true]], 'uk', $prefixed);
     $locales = app(ContentLocales::class);
     expect($locales->route('home', [], 'uk', false))->toBe($home)
         ->and($locales->route('content', ['path' => 'about'], 'uk', false))->toBe($about)
@@ -108,7 +108,7 @@ it('builds addresses with the prefix', function (bool $prefixed, string $home, s
 })->with([[false, '/', '/about'], [true, '/ua', '/ua/about']]);
 
 it('builds a non-default language\'s addresses with its prefix', function () {
-    languages([['code' => 'en', 'active' => true], ['code' => 'uk', 'active' => true, 'prefix' => 'ua']], 'en');
+    prefixLanguages([['code' => 'en', 'active' => true], ['code' => 'uk', 'active' => true, 'prefix' => 'ua']], 'en');
     expect(app(ContentLocales::class)->route('content', ['path' => 'about'], 'uk', false))->toBe('/ua/about');
 });
 

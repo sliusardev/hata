@@ -243,7 +243,8 @@ new class extends SettingsSectionPage {
         $this->showPrefixModal = false;
         $this->prefixCode = '';
 
-        if ($code === '') {
+        // Nothing to change: the dialog closes without storing, a message or a reload.
+        if ($code === '' || $prefix === app(ContentLocales::class)->prefix($code)) {
             return;
         }
 
@@ -287,11 +288,14 @@ new class extends SettingsSectionPage {
 }; ?>
 
 <div>
+    {{-- One definition for the section and its dialogs: the default language is the first of the site's. --}}
+    @php
+        $siteLanguages = $this->siteLanguages;
+        $defaultLanguage = $siteLanguages[0]['language'];
+        $defaultPrefix = $siteLanguages[0]['prefix'];
+    @endphp
+
     <x-hata::admin.settings-section>
-        @php
-            $siteLanguages = $this->siteLanguages;
-            $defaultLanguage = $siteLanguages[0]['language'];
-        @endphp
 
         <div class="overflow-hidden rounded-xl border border-zinc-200 bg-white dark:border-white/10 dark:bg-zinc-900" data-test="site-languages">
             <div class="flex flex-wrap items-start justify-between gap-4 border-b border-zinc-200 p-5 dark:border-white/10">
@@ -307,7 +311,6 @@ new class extends SettingsSectionPage {
 
             @php
                 $prefixesDefault = app(Hata\Support\Localization\ContentLocales::class)->prefixesDefault();
-                $defaultPrefix = $siteLanguages[0]['prefix'];
             @endphp
             <div class="flex items-center gap-4 border-b border-zinc-200 bg-zinc-50/60 px-5 py-4 dark:border-white/10 dark:bg-white/[0.02]" data-test="prefix-default">
                 <div class="min-w-0 flex-1">
@@ -412,8 +415,6 @@ new class extends SettingsSectionPage {
     {{-- The dialogs sit outside the form, so Enter in the search never submits it. --}}
     @php
         $confirmLanguage = $languageCode === '' ? null : app(Hata\Support\Localization\ContentLocales::class)->language($languageCode);
-        $defaultLanguage = app(Hata\Support\Localization\ContentLocales::class)->default();
-        $defaultPrefix = app(Hata\Support\Localization\ContentLocales::class)->prefix($defaultLanguage->code);
         $prefixLanguage = $prefixCode === '' ? null : app(Hata\Support\Localization\ContentLocales::class)->language($prefixCode);
     @endphp
 

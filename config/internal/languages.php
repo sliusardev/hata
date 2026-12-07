@@ -21,6 +21,11 @@
 | variant changes the route pattern, so rebuild the route cache after
 | editing.
 |
+| A variant must never be a code of this file: a variant that is also a
+| code is dropped. So adding a language whose code is a shipped variant
+| (Kanuri `kr`, Twi `tw`, Ewe `ee`) would drop that variant and move the
+| addresses of every site that uses it as a prefix.
+|
 */
 
 return [
