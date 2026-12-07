@@ -51,3 +51,13 @@ it('leaves a miss under the configured admin path to Laravel, and draws one unde
     $this->get('/cp-7f3k/nope')->assertNotFound()->assertDontSee('THEME full');
     $this->get('/admin/nope')->assertNotFound()->assertSee('THEME full: 404');
 });
+
+it('serves the resources\' pages, replaced ones too, under the configured path', function () {
+    $this->actingAs(User::factory()->withPermissions(['admin.access', 'makers.view', 'machines.view'])->create());
+
+    $this->get('/cp-7f3k/resources/makers')->assertOk()->assertSeeHtml('data-test="custom-makers-index"');
+    $this->get('/cp-7f3k/resources/machines')->assertOk()->assertDontSeeHtml('data-test="custom-makers-index"');
+    $this->get('/admin/resources/makers')->assertNotFound();
+
+    expect(route('admin.resources.index', 'makers'))->toEndWith('/cp-7f3k/resources/makers');
+});

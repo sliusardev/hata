@@ -7,6 +7,7 @@ use Hata\Enums\MaintenanceAction;
 use Hata\Enums\MaintenanceStatus;
 use Hata\Models\MaintenanceRun;
 use Hata\Models\Role;
+use Hata\Resources\Resources;
 use Hata\Support\Maintenance\ArtisanRunner;
 use Hata\Support\Maintenance\PendingMigrations;
 use Hata\Support\Maintenance\SeederCatalog;
@@ -288,6 +289,29 @@ describe('search index', function () {
 
         expect($fake->calls)->toBe([['content:reindex-search', []]])
             ->and(MaintenanceRun::query()->latest('id')->first()->action)->toBe(MaintenanceAction::ReindexSearch);
+    });
+
+    it('rebuilds the search index of the resources\' records and shows its card while a resource is searchable', function () {
+        $fake = fakeArtisan();
+
+        Livewire::actingAs(maintainer())->test('hata::admin.maintenance.index')
+            ->assertSeeHtml('data-test="maintenance-run-reindex_resource_search"')
+            ->call('confirm', 'reindex_resource_search')
+            ->assertSee(__('hata::maintenance.actions.reindex_resource_search.confirm'));
+
+        runMaintenance('reindex_resource_search')->assertRedirect(route('admin.maintenance'));
+
+        expect($fake->calls)->toBe([['resources:reindex-search', []]])
+            ->and(MaintenanceRun::query()->latest('id')->first()->action)->toBe(MaintenanceAction::ReindexResourceSearch);
+    });
+
+    it('leaves the resources\' card out when no resource has a search index', function () {
+        config(['hata.resources' => []]);
+        app()->forgetInstance(Resources::class);
+
+        Livewire::actingAs(maintainer())->test('hata::admin.maintenance.index')
+            ->assertSeeHtml('data-test="maintenance-run-reindex_search"')
+            ->assertDontSeeHtml('data-test="maintenance-reindex_resource_search"');
     });
 });
 

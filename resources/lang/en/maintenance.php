@@ -44,6 +44,12 @@ return [
             'button' => 'Rebuild the index',
             'confirm' => 'The search index of every content record will be written again. Nothing else changes: the records and their dates stay as they are.',
         ],
+        'reindex_resource_search' => [
+            'title' => 'Rebuild the data search index',
+            'description' => 'Writes the search index of every record in the Data section again. Run it after a field or column of a resource was made searchable, so records saved earlier are found by it too.',
+            'button' => 'Rebuild the index',
+            'confirm' => 'The search index of every record in the Data section will be written again. Nothing else changes: the records and their dates stay as they are.',
+        ],
     ],
     'confirm' => [
         'heading' => 'Run this action?',

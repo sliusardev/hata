@@ -22,6 +22,14 @@ class MakerResource extends Resource
         ];
     }
 
+    /**
+     * The list is the site's own page (`fixtures.makers-index`, tests/fixtures/views/livewire); create and edit stay Hata's.
+     */
+    public function pages(): array
+    {
+        return ['index' => 'fixtures.makers-index'];
+    }
+
     public function table(): array
     {
         return [

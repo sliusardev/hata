@@ -23,6 +23,11 @@ class Resources
     public const array ACTIONS = ['view', 'create', 'edit', 'delete'];
 
     /**
+     * The pages of a resource that `Resource::pages()` may replace with a Livewire component.
+     */
+    public const array PAGES = ['index', 'create', 'edit'];
+
+    /**
      * @var array<string, \Hata\Resources\Resource>
      */
     private array $resources = [];
@@ -47,8 +52,10 @@ class Resources
      * (`maker.name`) marked `sortable()`, and a field that links to content records (`Link`, `MenuItems`, a repeater
      * with a link in its rows), whose editors need a content record's form, and a `HasMany` whose rows hold a kind
      * other than the scalar ones (`HasMany::SUB_FIELDS`), a name twice, or a sub-field named `id` or like its order
-     * column (checked on the declared fields, without reading the relation). A related list (`HasMany::asList()`) is
-     * checked when the resource is first found (`find()`), once every resource has had the chance to register.
+     * column (checked on the declared fields, without reading the relation), and a replaced page (`pages()`) other
+     * than `index`, `create` and `edit` or without a component name (the component itself is found when its page
+     * opens). A related list (`HasMany::asList()`) is checked when the resource is first found (`find()`), once every
+     * resource has had the chance to register.
      *
      * @throws ResourceRegistrationException
      */
@@ -109,6 +116,15 @@ class Resources
             }
         }
 
+        /** @var array<mixed> $pages what a site's `pages()` may hold, whatever its declared type */
+        $pages = $resource->pages();
+
+        foreach ($pages as $page => $component) {
+            if (! in_array($page, self::PAGES, true) || ! is_string($component) || trim($component) === '') {
+                throw ResourceRegistrationException::pageNotReplaceable($resource, (string) $page);
+            }
+        }
+
         $this->resources[$key] = $resource;
         $this->permissions->register($key, self::ACTIONS, 'permissions');
 
@@ -127,6 +143,16 @@ class Resources
     public function all(): array
     {
         return $this->resources;
+    }
+
+    /**
+     * The resources whose model is `Searchable` (has a search index), by key.
+     *
+     * @return array<string, \Hata\Resources\Resource>
+     */
+    public function searchable(): array
+    {
+        return array_filter($this->resources, fn (Resource $resource): bool => in_array(Searchable::class, class_uses_recursive($resource::$model), true));
     }
 
     /**

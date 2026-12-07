@@ -70,7 +70,7 @@ class SaveRecord
             }
 
             $record->forceFill($stored);
-            $this->fillSearchIndex($resource, $form, $record, $stored);
+            $this->fillSearchIndex($form, $record, $stored);
             $record->save();
 
             foreach ($form->inlineChildren() as $field) {
@@ -158,33 +158,16 @@ class SaveRecord
 
     /**
      * On a `Searchable` model, the lowercased text of the `searchable()` fields and of the `searchable()` columns
-     * that are the record's own attributes.
+     * that are the record's own attributes (`ResourceForm::searchTexts()`).
      *
      * @param  array<string, mixed>  $stored
      */
-    private function fillSearchIndex(Resource $resource, ResourceForm $form, Model $record, array $stored): void
+    private function fillSearchIndex(ResourceForm $form, Model $record, array $stored): void
     {
         if (! in_array(Searchable::class, class_uses_recursive($record), true) || ! method_exists($record, 'fillSearchIndex')) {
             return;
         }
 
-        $texts = [];
-
-        foreach ($form->plain() as $field) {
-            if ($field->isSearchable) {
-                $value = array_key_exists($field->name, $stored) ? $stored[$field->name] : $record->getAttribute($field->name);
-                $texts[$field->name] = $field->searchText($value);
-            }
-        }
-
-        $attributes = $record->getAttributes();
-
-        foreach ($resource->table() as $column) {
-            if ($column->isSearchable() && ! $column->isRelated() && ! isset($texts[$column->name]) && array_key_exists($column->name, $attributes)) {
-                $texts[$column->name] = $record->getAttribute($column->name);
-            }
-        }
-
-        $record->fillSearchIndex($texts);
+        $record->fillSearchIndex($form->searchTexts($record, $stored));
     }
 }

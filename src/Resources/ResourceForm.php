@@ -8,6 +8,7 @@ use DateTimeInterface;
 use Hata\Resources\Fields\BelongsTo;
 use Hata\Resources\Fields\HasMany;
 use Hata\Resources\Fields\Section;
+use Hata\Resources\Tables\Column;
 use Hata\Support\Content\Fields\Field;
 use Hata\Support\Content\Fields\Number;
 use Hata\Support\Content\Fields\Text;
@@ -57,6 +58,13 @@ class ResourceForm
      * @var array{main: list<Field|Section>, side: list<Field|Section>}|null
      */
     private ?array $layout = null;
+
+    /**
+     * The names of the `searchable()` columns that are the model's own attributes, once asked for.
+     *
+     * @var list<string>|null
+     */
+    private ?array $searchableColumns = null;
 
     private function __construct(private readonly Resource $resource)
     {
@@ -256,6 +264,40 @@ class ResourceForm
         }
 
         return $values;
+    }
+
+    /**
+     * What a `Searchable` record's index is made of (`Searchable::searchableText()`): the text of the `searchable()`
+     * fields, each from `$stored` (the values a save is writing) or else the record's attribute as the fields store
+     * it, and the `searchable()` columns that are the record's own attributes. Reads no relation and runs no query.
+     *
+     * @param  array<string, mixed>  $stored
+     * @return array<string, mixed>
+     */
+    public function searchTexts(Model $record, array $stored = []): array
+    {
+        $texts = [];
+
+        foreach ($this->plain() as $field) {
+            if ($field->isSearchable) {
+                $value = array_key_exists($field->name, $stored) ? $stored[$field->name] : self::storedValue($record->getAttribute($field->name));
+                $texts[$field->name] = $field->searchText($value);
+            }
+        }
+
+        $this->searchableColumns ??= array_values(array_map(
+            fn (Column $column): string => $column->name,
+            array_filter($this->resource->table(), fn (Column $column): bool => $column->isSearchable() && ! $column->isRelated()),
+        ));
+        $attributes = $record->getAttributes();
+
+        foreach ($this->searchableColumns as $name) {
+            if (! isset($texts[$name]) && array_key_exists($name, $attributes)) {
+                $texts[$name] = $record->getAttribute($name);
+            }
+        }
+
+        return $texts;
     }
 
     /**

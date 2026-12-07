@@ -21,8 +21,10 @@ use Illuminate\Support\Facades\Route;
 |
 */
 
+$adminPath = AdminPath::resolve();
+
 Route::middleware(['auth', 'verified', 'can:admin.access'])
-    ->prefix(AdminPath::resolve())
+    ->prefix($adminPath)
     ->name('admin.')
     ->group(function () {
         Route::view('/', 'hata::dashboard')->name('dashboard');
@@ -35,15 +37,6 @@ Route::middleware(['auth', 'verified', 'can:admin.access'])
         // an active block type
         Route::livewire('blocks', 'hata::admin.blocks.index')->name('blocks');
         Route::livewire('blocks/positions', 'hata::admin.blocks.positions')->name('blocks.positions');
-
-        // the site's own models (config/hata.php → resources); each page checks the resource's permissions
-        $resources = app(Resources::class);
-
-        if ($resources->all() !== []) {
-            Route::livewire('resources/{resource}', 'hata::admin.resources.index')->where('resource', $resources->pattern())->name('resources.index');
-            Route::livewire('resources/{resource}/create', 'hata::admin.resources.create')->where('resource', $resources->pattern())->name('resources.create');
-            Route::livewire('resources/{resource}/{record}/edit', 'hata::admin.resources.edit')->where('resource', $resources->pattern())->whereNumber('record')->name('resources.edit');
-        }
 
         Route::livewire('media', 'hata::admin.media.index')->name('media.index');
         Route::get('media/zip', MediaZipController::class)->middleware('can:media.view')->name('media.zip');
@@ -71,3 +64,47 @@ Route::middleware(['auth', 'verified', 'can:admin.access'])
         Route::post('maintenance/run', MaintenanceRunController::class)->middleware('can:maintenance.run')->name('maintenance.run');
         Route::get('maintenance/logs/{key}', MaintenanceLogChunkController::class)->where('key', '[a-f0-9]{32}')->middleware('can:maintenance.run')->name('maintenance.logs.chunk');
     });
+
+/*
+| The site's own models (config/hata.php → resources, or a module's register()): registered once every provider has
+| booted, so a resource registered in any provider's boot() gets its pages whatever the provider order. A page a
+| resource replaces (`Resource::pages()`) is a route at its key's own address (the same address the generic route
+| builds, with `resource` given as a default, as the generic route passes it), before the generic ones and without a
+| name, so `route('admin.resources.index', $key)` still builds the address; the replacing component checks the
+| permissions as Hata's page does (by extending `ResourceListPage` or `ResourceFormPage`). Read once while the routes
+| register: a cached route list holds them all and runs none of this. No query: `all()` and `pages()` are code.
+*/
+app()->booted(function () use ($adminPath): void {
+    $resources = app(Resources::class);
+
+    if ($resources->all() === []) {
+        return;
+    }
+
+    Route::middleware(['web', 'auth', 'verified', 'can:admin.access'])
+        ->prefix($adminPath)
+        ->group(function () use ($resources) {
+            foreach ($resources->all() as $key => $resource) {
+                $pages = $resource->pages();
+
+                if (isset($pages['index'])) {
+                    Route::livewire("resources/{$key}", $pages['index'])->defaults('resource', $key);
+                }
+
+                if (isset($pages['create'])) {
+                    Route::livewire("resources/{$key}/create", $pages['create'])->defaults('resource', $key);
+                }
+
+                if (isset($pages['edit'])) {
+                    Route::livewire("resources/{$key}/{record}/edit", $pages['edit'])->defaults('resource', $key)->whereNumber('record');
+                }
+            }
+
+            Route::livewire('resources/{resource}', 'hata::admin.resources.index')->where('resource', $resources->pattern())->name('admin.resources.index');
+            Route::livewire('resources/{resource}/create', 'hata::admin.resources.create')->where('resource', $resources->pattern())->name('admin.resources.create');
+            Route::livewire('resources/{resource}/{record}/edit', 'hata::admin.resources.edit')->where('resource', $resources->pattern())->whereNumber('record')->name('admin.resources.edit');
+        });
+
+    // the names above are set fluently, after the routes joined the list
+    Route::getRoutes()->refreshNameLookups();
+});

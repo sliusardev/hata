@@ -53,6 +53,11 @@ class ResourceRegistrationException extends InvalidArgumentException
         return new self("The field [{$field}] of the resource [{$resource->key()}] links to content records (Link, MenuItems), which a resource's form does not support.");
     }
 
+    public static function pageNotReplaceable(Resource $resource, string $page): self
+    {
+        return new self("The resource [{$resource->key()}] replaces the page [{$page}]: pages() names a Livewire component for index, create or edit only.");
+    }
+
     public static function rowsNotSupported(Resource $resource, string $relation, string $problem): self
     {
         return new self("The rows of [{$relation}] in the resource [{$resource->key()}] cannot be edited: {$problem}.");

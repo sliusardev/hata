@@ -6,6 +6,7 @@ use Hata\Exceptions\MaintenanceException;
 use Hata\Http\Controllers\Admin\MaintenanceRunController;
 use Hata\Enums\MaintenanceAction;
 use Hata\Models\MaintenanceRun;
+use Hata\Resources\Resources;
 use Hata\Support\Maintenance\LogFiles;
 use Hata\Support\Maintenance\PendingMigrations;
 use Hata\Support\Maintenance\SeederCatalog;
@@ -323,6 +324,15 @@ new #[Layout('hata::layouts.app')] #[Title('hata::maintenance.title')] class ext
     }
 
     /**
+     * Whether a resource's model has a search index to rebuild (registry only, no query).
+     */
+    #[Computed]
+    public function hasSearchableResources(): bool
+    {
+        return app(Resources::class)->searchable() !== [];
+    }
+
+    /**
      * The journal, newest first, without the outputs. Empty while the journal table does not exist yet (this
      * feature's own migration is still pending).
      *
@@ -366,6 +376,7 @@ new #[Layout('hata::layouts.app')] #[Title('hata::maintenance.title')] class ext
             MaintenanceAction::ClearCaches => __('hata::maintenance.actions.clear_caches.confirm'),
             MaintenanceAction::RebuildCaches => __('hata::maintenance.actions.rebuild_caches.confirm'),
             MaintenanceAction::ReindexSearch => __('hata::maintenance.actions.reindex_search.confirm'),
+            MaintenanceAction::ReindexResourceSearch => __('hata::maintenance.actions.reindex_resource_search.confirm'),
             null => '',
         };
     }
@@ -472,8 +483,8 @@ new #[Layout('hata::layouts.app')] #[Title('hata::maintenance.title')] class ext
             @endif
         </div>
 
-        {{-- Caches, and the content search index --}}
-        @foreach ([['clear_caches', 'trash'], ['rebuild_caches', 'bolt'], ['reindex_search', 'magnifying-glass']] as [$key, $icon])
+        {{-- Caches, and the search indexes of the content records and of the resources' records --}}
+        @foreach ([['clear_caches', 'trash'], ['rebuild_caches', 'bolt'], ['reindex_search', 'magnifying-glass'], ...($this->hasSearchableResources ? [['reindex_resource_search', 'table-cells']] : [])] as [$key, $icon])
             <div class="{{ $cardClasses }}" wire:key="card-{{ $key }}" data-test="maintenance-{{ $key }}">
                 <div class="flex items-start gap-4">
                     <div class="{{ $iconClasses }}"><flux:icon :name="$icon" variant="outline" class="size-5" /></div>

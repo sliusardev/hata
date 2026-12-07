@@ -57,8 +57,9 @@ class AdminRegistriesCommand extends Command
     }
 
     /**
-     * Each registered resource with what its list and form resolve (`resources.*` and its own target): a table per
-     * registry that holds something for it, or one line when none does.
+     * Each registered resource with the pages it replaces (`Resource::pages()`, a line each) and what its list and
+     * form resolve (`resources.*` and its own target): a table per registry that holds something for it, or one line
+     * when none does.
      */
     private function showResources(): void
     {
@@ -71,8 +72,12 @@ class AdminRegistriesCommand extends Command
         $this->newLine();
         $this->components->info('Resources');
 
-        foreach (array_keys($resources) as $key) {
+        foreach ($resources as $key => $resource) {
             $shown = false;
+
+            foreach ($resource->pages() as $page => $component) {
+                $this->line("{$key}: the {$page} page is replaced by [{$component}]");
+            }
 
             foreach ($this->targetedRegistries() as $title => $registry) {
                 $resolved = $registry->resolve("resources.{$key}");

@@ -12,6 +12,7 @@ enum MaintenanceAction: string
     case ClearCaches = 'clear_caches';
     case RebuildCaches = 'rebuild_caches';
     case ReindexSearch = 'reindex_search';
+    case ReindexResourceSearch = 'reindex_resource_search';
 
     /**
      * The Artisan command and its options.
@@ -26,6 +27,7 @@ enum MaintenanceAction: string
             self::ClearCaches => ['optimize:clear', []],
             self::RebuildCaches => ['optimize', []],
             self::ReindexSearch => ['content:reindex-search', []],
+            self::ReindexResourceSearch => ['resources:reindex-search', []],
         };
     }
 

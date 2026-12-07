@@ -12,6 +12,7 @@ use Hata\Support\Permissions\PermissionRegistry;
 use Illuminate\Foundation\Application;
 use Illuminate\Testing\TestResponse;
 use Laravel\Fortify\Features;
+use Livewire\Livewire;
 use Orchestra\Testbench\Concerns\WithWorkbench;
 use Orchestra\Testbench\TestCase as BaseTestCase;
 use Symfony\Component\HttpFoundation\Response;
@@ -38,6 +39,9 @@ abstract class TestCase extends BaseTestCase
         $this->app->forgetScopedInstances();
 
         $this->useKitContentTypes();
+
+        // the site's own page that replaces the makers' list (MakerResource::pages()), as a site registers its components
+        Livewire::addComponent('fixtures.makers-index', viewPath: __DIR__.'/fixtures/views/livewire/makers-index.blade.php');
     }
 
     /**

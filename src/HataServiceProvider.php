@@ -20,6 +20,7 @@ use Hata\Console\Commands\OptimizeMedia;
 use Hata\Console\Commands\PruneContentTrash;
 use Hata\Console\Commands\PruneMediaDeletions;
 use Hata\Console\Commands\ReindexContentSearch;
+use Hata\Console\Commands\ReindexResourceSearch;
 use Hata\Console\Commands\SyncPermissions;
 use Hata\Contracts\AdminUser;
 use Hata\Http\Middleware\EnsureRegistrationIsEnabled;
@@ -286,6 +287,7 @@ class HataServiceProvider extends ServiceProvider
             AdminRegistriesCommand::class,
             CheckContentAddresses::class,
             ReindexContentSearch::class,
+            ReindexResourceSearch::class,
             CreateAdmin::class,
             InstallCommand::class,
             LinkThemes::class,
