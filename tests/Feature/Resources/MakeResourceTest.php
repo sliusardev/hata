@@ -16,6 +16,7 @@ use Hata\Support\Content\Fields\Toggle;
 use Hata\Support\Permissions\PermissionRegistry;
 use Hata\Support\Resources\ResourceGenerator;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Console\ResourceMakeCommand;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\File;
@@ -50,6 +51,7 @@ beforeEach(function () {
 afterEach(function () {
     File::deleteDirectory($this->root);
     Schema::dropIfExists('equipment');
+    Schema::dropIfExists('make_resource_probes');
 });
 
 /** Classes of the same name come from a new temp folder in every test, and a class loads once. */
@@ -77,7 +79,7 @@ function makeResourceFiles(string $root): array
 test('with --migration it writes the model, its migration, the resource, its config entry and its lines', function () {
     $this->travelTo('2026-12-08 10:20:30');
 
-    $this->artisan('make:hata-resource', ['name' => 'Equipment', '--migration' => true])
+    $this->artisan('hata:resource', ['name' => 'Equipment', '--migration' => true])
         ->expectsOutputToContain('Resource [equipment] created for the model [App\Models\Equipment].')
         ->assertSuccessful();
 
@@ -136,7 +138,7 @@ test('with --migration it writes the model, its migration, the resource, its con
 test('from an existing table it writes a field and a column per plain column and leaves the others out, naming them', function () {
     $this->withoutMockingConsoleOutput();
 
-    expect(Artisan::call('make:hata-resource', ['name' => 'Gadget', '--model' => Machine::class]))->toBe(0)
+    expect(Artisan::call('hata:resource', ['name' => 'Gadget', '--model' => Machine::class]))->toBe(0)
         ->and(Artisan::output())->toContain('photo_id (no belongsTo relation photo() on the model)')
         ->toContain('gallery (cast to array)')
         ->not->toContain('search_index');
@@ -184,8 +186,32 @@ test('from an existing table it writes a field and a column per plain column and
     ]);
 });
 
+test('a *_id column named like a method of Model itself is never called, and is left out and named; a uuid, ulid or enum is text', function () {
+    Schema::create('make_resource_probes', function (Blueprint $table) {
+        $table->id();
+        $table->string('name')->nullable();
+        $table->unsignedBigInteger('touch_id')->nullable();
+        $table->unsignedBigInteger('push_id')->nullable();
+        $table->uuid('code')->nullable();
+        $table->ulid('reference')->nullable();
+        $table->enum('status', ['draft', 'done'])->nullable();
+        $table->timestamps();
+    });
+
+    $this->withoutMockingConsoleOutput();
+
+    expect(Artisan::call('hata:resource', ['name' => 'Probe', '--model' => '\\MakeResourceProbeModel']))->toBe(0)
+        ->and(Artisan::output())->toContain('touch_id (no belongsTo relation touch() on the model)')
+        ->toContain('push_id (no belongsTo relation push() on the model)')
+        ->and(MakeResourceProbeModel::query()->count())->toBe(0)
+        ->and(File::get($this->root.'/app/Resources/ProbeResource.php'))->not->toContain('touch')->not->toContain('push')
+        ->toContain("Text::make('code'),")
+        ->toContain("Text::make('reference'),")
+        ->toContain("Text::make('status'),");
+});
+
 test('a model of the default namespace is named without it, and a name of several words gives a kebab key', function () {
-    $this->artisan('make:hata-resource', ['name' => 'QuoteRequest', '--migration' => true])->assertSuccessful();
+    $this->artisan('hata:resource', ['name' => 'QuoteRequest', '--migration' => true])->assertSuccessful();
 
     expect(File::exists($this->root.'/app/Resources/QuoteRequestResource.php'))->toBeTrue()
         ->and(File::glob($this->root.'/database/migrations/*_create_quote_requests_table.php'))->toHaveCount(1)
@@ -197,7 +223,7 @@ test('it refuses an unusable resource and changes nothing', function (array $arg
     $prepare?->call($this);
     $before = makeResourceFiles($this->root);
 
-    $this->artisan('make:hata-resource', $arguments)
+    $this->artisan('hata:resource', $arguments)
         ->expectsOutputToContain($message)
         ->assertFailed();
 
@@ -227,7 +253,7 @@ test('it refuses to run while the config is cached', function () {
     $this->app->instance('config_loaded_from_cache', true);
     $before = makeResourceFiles($this->root);
 
-    $this->artisan('make:hata-resource', ['name' => 'Equipment', '--migration' => true])
+    $this->artisan('hata:resource', ['name' => 'Equipment', '--migration' => true])
         ->expectsOutputToContain('The config is cached')
         ->assertFailed();
 
@@ -235,10 +261,10 @@ test('it refuses to run while the config is cached', function () {
 });
 
 test('a second run for the same name is refused and changes nothing', function () {
-    $this->artisan('make:hata-resource', ['name' => 'Equipment', '--migration' => true])->assertSuccessful();
+    $this->artisan('hata:resource', ['name' => 'Equipment', '--migration' => true])->assertSuccessful();
     $before = makeResourceFiles($this->root);
 
-    $this->artisan('make:hata-resource', ['name' => 'Equipment', '--migration' => true])
+    $this->artisan('hata:resource', ['name' => 'Equipment', '--migration' => true])
         ->expectsOutputToContain('already exists')
         ->assertFailed();
 
@@ -249,7 +275,7 @@ test('a failure at the language files puts the config back and removes what it w
     $before = makeResourceFiles($this->root);
     chmod($this->root.'/lang/uk/permissions.php', 0444);
 
-    $this->artisan('make:hata-resource', ['name' => 'Equipment', '--migration' => true])
+    $this->artisan('hata:resource', ['name' => 'Equipment', '--migration' => true])
         ->expectsOutputToContain('Nothing was changed')
         ->assertFailed();
 
@@ -264,7 +290,7 @@ test('a failure at the language files puts the config back and removes what it w
 test('its last line names permissions:sync', function () {
     $this->withoutMockingConsoleOutput();
 
-    expect(Artisan::call('make:hata-resource', ['name' => 'Equipment', '--migration' => true]))->toBe(0);
+    expect(Artisan::call('hata:resource', ['name' => 'Equipment', '--migration' => true]))->toBe(0);
 
     $lines = array_values(array_filter(array_map(trim(...), explode("\n", Artisan::output()))));
 
@@ -274,7 +300,7 @@ test('its last line names permissions:sync', function () {
 test('it publishes the hata config first when the site has none, keeping its defaults', function () {
     File::delete($this->root.'/config/hata.php');
 
-    $this->artisan('make:hata-resource', ['name' => 'Equipment', '--migration' => true])
+    $this->artisan('hata:resource', ['name' => 'Equipment', '--migration' => true])
         ->expectsOutputToContain('published')
         ->assertSuccessful();
 
@@ -292,7 +318,7 @@ test('it adds to a list of resources the site already has', function () {
         str_replace("<?php\n\n", "<?php\n\nuse Tests\\Fixtures\\Resources\\MakerResource;\n", File::get($this->root.'/config/hata.php')),
     ));
 
-    $this->artisan('make:hata-resource', ['name' => 'Equipment', '--migration' => true])->assertSuccessful();
+    $this->artisan('hata:resource', ['name' => 'Equipment', '--migration' => true])->assertSuccessful();
 
     expect((require $this->root.'/config/hata.php')['resources'])->toBe([MakerResource::class, 'App\Resources\EquipmentResource']);
 });
@@ -300,7 +326,7 @@ test('it adds to a list of resources the site already has', function () {
 test('it writes the language files when the site has none', function () {
     File::deleteDirectory($this->root.'/lang');
 
-    $this->artisan('make:hata-resource', ['name' => 'Equipment', '--migration' => true])->assertSuccessful();
+    $this->artisan('hata:resource', ['name' => 'Equipment', '--migration' => true])->assertSuccessful();
 
     foreach (array_keys(config('hata.admin.interface_locales')) as $locale) {
         expect((require "{$this->root}/lang/{$locale}/resources.php")['equipment']['plural'])->toBe('Equipment')
@@ -312,7 +338,7 @@ test('it writes the language files when the site has none', function () {
 test('it leaves a file of another shape alone and prints its lines to add by hand', function () {
     File::put($this->root.'/lang/uk/resources.php', "<?php\n\nreturn ['makers' => ['label' => 'Виробник']];\n");
 
-    $this->artisan('make:hata-resource', ['name' => 'Equipment', '--migration' => true])
+    $this->artisan('hata:resource', ['name' => 'Equipment', '--migration' => true])
         ->expectsOutputToContain('Add these lines by hand')
         ->expectsOutputToContain("'plural' => 'Equipment',")
         ->assertSuccessful();
@@ -325,7 +351,7 @@ test('Laravel\'s own make:resource stays Laravel\'s', function () {
     $commands = Artisan::all();
 
     expect($commands['make:resource'])->toBeInstanceOf(ResourceMakeCommand::class)
-        ->and($commands['make:hata-resource'])->toBeInstanceOf(MakeResource::class);
+        ->and($commands['hata:resource'])->toBeInstanceOf(MakeResource::class);
 });
 
 /**
@@ -334,4 +360,12 @@ test('Laravel\'s own make:resource stays Laravel\'s', function () {
 class MakeResourceTablelessModel extends Model
 {
     protected $table = 'nowhere';
+}
+
+/**
+ * A model whose `*_id` columns are named like methods of `Model` that write a row.
+ */
+class MakeResourceProbeModel extends Model
+{
+    protected $table = 'make_resource_probes';
 }

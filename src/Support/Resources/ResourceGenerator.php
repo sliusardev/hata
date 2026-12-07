@@ -14,10 +14,12 @@ use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
+use ReflectionMethod;
+use ReflectionNamedType;
 use Throwable;
 
 /**
- * Writes a new resource into the site (`make:hata-resource`): its class (`app/Resources/<Name>Resource.php`), its entry in
+ * Writes a new resource into the site (`hata:resource`): its class (`app/Resources/<Name>Resource.php`), its entry in
  * the site's `config/hata.php` → `resources` (the file is published first when the site has none), and its lines in
  * the site's `lang/<locale>/resources.php` (label, plural, a label per field) and `permissions.php` (the group and
  * its four actions) for every interface language, English text in each, to be translated; a missing file is created.
@@ -51,10 +53,12 @@ class ResourceGenerator
 
     /**
      * The database types of each kind, as `Schema::getColumns()` names them (`type_name`) on SQLite, MySQL and
-     * PostgreSQL. A boolean is `tinyint(1)` on SQLite and MySQL (read from the full `type`), `bool` on PostgreSQL.
+     * PostgreSQL. A boolean is `tinyint(1)` on SQLite and MySQL (read from the full `type`), `bool` on PostgreSQL. An
+     * enum, a UUID and a ULID are text, as SQLite stores them; a JSON column without a cast is text on SQLite (which
+     * has no JSON type) and is left out on MySQL and PostgreSQL.
      */
     private const array COLUMN_TYPES = [
-        'text' => ['varchar', 'char', 'bpchar', 'character', 'character varying', 'nvarchar', 'nchar'],
+        'text' => ['varchar', 'char', 'bpchar', 'character', 'character varying', 'nvarchar', 'nchar', 'enum', 'uuid', 'ulid'],
         'textarea' => ['text', 'tinytext', 'mediumtext', 'longtext'],
         'number' => ['integer', 'int', 'int2', 'int4', 'int8', 'smallint', 'mediumint', 'bigint', 'tinyint', 'decimal', 'numeric', 'float', 'float4', 'float8', 'double', 'double precision', 'real'],
         'toggle' => ['bool', 'boolean'],
@@ -328,12 +332,37 @@ class ResourceGenerator
     }
 
     /**
+     * Whether the method may be called to see if it is a relation: a public, non-static method without required
+     * parameters, declared by the model's own classes (below `Model`, outside the framework), whose declared return
+     * type, if any, can be a `BelongsTo`. So a column such as `touch_id` or `push_id` never calls `Model::touch()` or
+     * `push()`, which would write a row.
+     */
+    private function mayBeRelation(Model $model, string $method): bool
+    {
+        if (! method_exists($model, $method)) {
+            return false;
+        }
+
+        $reflection = new ReflectionMethod($model, $method);
+        $declaring = $reflection->getDeclaringClass()->getName();
+
+        if (! $reflection->isPublic() || $reflection->isStatic() || $reflection->getNumberOfRequiredParameters() > 0
+            || ! is_subclass_of($declaring, Model::class) || str_starts_with($declaring, 'Illuminate\\')) {
+            return false;
+        }
+
+        $type = $reflection->getReturnType();
+
+        return ! $type instanceof ReflectionNamedType || (! $type->isBuiltin() && is_a($type->getName(), BelongsTo::class, true));
+    }
+
+    /**
      * The related column that names a record of the `belongsTo` relation set by the column (`name`, else `title`, else
      * the first string column of the related table, else its key), or null when the model has no such relation.
      */
     private function relationDisplay(Model $model, string $relation, string $column): ?string
     {
-        if (! method_exists($model, $relation)) {
+        if (! $this->mayBeRelation($model, $relation)) {
             return null;
         }
 
