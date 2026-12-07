@@ -360,7 +360,7 @@ answer to "is this language taken" for `CreateEntry`, `UpdateEntry` and the crea
 | `depth()` | slashes in `path` (0 at the top) |
 | `descendants()` | query of the records under this one: same type and language, `path` starting with this path and `/` (live ones unless the caller adds `withTrashed()`/`onlyTrashed()`) |
 | `descendantsCount()` | how many descendants are in the record's own state, one query; for the confirmation text. For a live record the live ones (what trashing takes along); for a trashed record every trashed record under its path, which is exactly what deleting it for good removes besides itself |
-| `url($absolute = true)` | the site address from the `content` route (`ContentLocales::route()` in the record's language): the language prefix (none for the default content language, `/<code>` for the others), the type's base for that language, then `path`. No query |
+| `url($absolute = true)` | the site address from the `content` route (`ContentLocales::route()` in the record's language): the language's prefix (`/<prefix>`, which may differ from its code, `/ua` for `uk`; none for the default content language unless `content_prefix_default` is on), the type's base for that language, then `path`. No query |
 | `fieldValue($name)` | a shared field's value from the group's `shared`, any other from `fields` |
 
 `Hata\Enums\EntryStatus` (`Draft`, `Published`) is stored; `EntryState` is not.
@@ -784,7 +784,8 @@ error instead of creating a record outside the group. Save calls
   (`data-test="translation-callout"`). Page title:
   `content.form.page_title` (":type: :title") through `->title()`.
 - **Left column**: a card with the title, the address (the prefix as text: the site address without the scheme, the
-  language prefix when not the default, the type's base, the parent's path; the slug is the input; a type without
+  language's code when not the default (its code, not its address prefix, and nothing for the default language even
+  when its prefix is on: a known limit in [languages](languages.md)), the type's base, the parent's path; the slug is the input; a type without
   addresses, a block, shows the slug alone as its "Internal name", `content.form.slug_internal`, with a line that no
   address is built from it), the body
   (`<x-hata::admin.rich-text>`, its images given as `editorImages`, id => URL with one query for the body and the rich text
@@ -871,7 +872,7 @@ cached table). Every path the application can store fits it, so `Entry::url()` n
 Both copies are fallbacks:
 every explicit route (admin, Fortify, settings, media, `up`, Livewire, the home page) is tried first, and the prefixed
 copy still precedes the plain one, so `/de/about` is the German page `about`, never a default-language page `de/about`
-(a first segment equal to a catalogue code is always a language). GET and HEAD only, which changes three answers for
+(a first segment equal to a catalogue code or a language's variant is always a language). GET and HEAD only, which changes three answers for
 slug-shaped addresses: a POST (or PUT, DELETE) to an unknown one answers 405 instead of 404, as with Laravel's own
 `Route::fallback()`; a GET to an address that only has a POST route (`/logout`) answers 404 from the content route
 instead of 405 (asserted); an OPTIONS request to an unknown one answers 200 with `Allow: GET,HEAD`. The routes serialize and the compiled
@@ -883,8 +884,10 @@ Livewire). `HataServiceProvider` puts it in the middleware priority list right b
 (`addToMiddlewarePriorityBefore()`), so the router sorts it ahead of the session (after `EncryptCookies` and
 `AddQueuedCookiesToResponse`), although the route sits in the `web` group (asserted on both routes). It reads the
 language from the address the way `SetContentLocale` does, through the same `ContentLocales` methods:
-`codeForPrefix($prefix)` (the `{locale}` parameter, else the default) and `isDefaultPrefix($prefix)`. The default
-language's own prefix is passed on untouched, so `SetContentLocale` redirects it (after the session, as before); a
+`codeForPrefix($prefix)` (the `{locale}` parameter, a language's prefix or code, else the default). An address with
+the wrong first segment (the default language's prefix while the switch is off, no prefix while it is on, a code whose
+language uses a variant) never gets here: `RedirectToLanguagePrefix`, ordered before it and the session, answers its
+301 ([languages](languages.md), Addresses and Routing). A
 language that is not added answers 404 here, before the session, and so does one that is off unless the request may
 come from a signed-in user (below): that one goes on, and `SetContentLocale` decides after the session. Then `ContentRouter::lookup()`, and the rule
 that keeps hidden content indistinguishable from a miss, decided on the request, not on the record
@@ -1124,7 +1127,7 @@ builds it on request, streamed (`response()->stream`) from cursors with no bodie
   scheduled record goes live without a write), the latest `entry_groups.updated_at` (linking and unlinking a
   translation touch the groups, not the records, since that is not an edit) and the `updated_at` of the settings that
   change the sitemap (`Sitemap::SETTINGS`: `home_page`, `content_locales`, `content_default_locale`,
-  `content_disabled_types`; the media probe's stored-only settings are left out) and of the marker
+  `content_prefix_default`, `content_disabled_types`, `theme`; the media probe's stored-only settings are left out) and of the marker
   `sitemap_changed_at`, which `SiteSettings::put()` rewrites whenever one of those is stored or removed (a removed
   row, such as `home_page` cleared in Site settings or by a purge, leaves no `updated_at` behind). A matching `If-Modified-Since` gets
   304 and no body is built. Moving a page bumps its descendants' `updated_at` (`EntryPaths`), so `lastmod` follows a
@@ -1264,9 +1267,8 @@ gallery).
 
 ## Known limitations
 
-- `/<default code>/<anything slug-shaped>` is passed on to `SetContentLocale`, which starts the session and redirects
-  it to the address without the prefix, where the visitor now carries a session cookie, so a miss there is answered
-  after the session.
+- None known. (The redirect from the default language's prefix used to start a session; since decision 88
+  `RedirectToLanguagePrefix` answers it before the session.)
 
 ## Not included yet
 

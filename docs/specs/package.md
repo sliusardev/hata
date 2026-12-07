@@ -87,6 +87,24 @@ Hata's `/sitemap.xml` and `/robots.txt` routes for a site that serves its own fi
 so set them before the routes load). The first two are stored by Site settings. `content.home_page` is the chosen home
 page's record id, also stored by Site settings.
 
+`content.prefixes` (default `[]`) is the site's own list of address-prefix variants per language code
+(`['uk' => ['ua']]`): a language listed there replaces the catalogue's shipped variants (`'uk' => []` leaves it none
+and frees the slug), one not listed keeps them. The variants are part of the route pattern and reserved slugs, so a
+change needs a route cache rebuild (`php artisan optimize`) on a site that caches; an invalid one is dropped and
+listed by `php artisan content:check`. `content.prefix_default` (default false) is written by Site settings
+(`content_prefix_default`): whether the default language's addresses carry its prefix. Which variant a language uses
+is chosen in Site settings → Languages and stored in `content.locales`. See `docs/specs/languages.md`.
+
+### What changed for v0.8.0 (language address prefixes)
+
+A language's addresses may carry a prefix other than its code (Ukrainian `uk` at `/ua/…`), and the default language
+may carry its prefix too (`/` → `/ua`), both chosen in Site settings → Languages (decision 88). A site that changes
+neither setting keeps its addresses. No migration. **Check after updating:** the shipped variants (`by`, `cn`, `cz`,
+`dk`, `ee`, `ge`, `gr`, `il`, `jp`, `kr`, `kz`, `rs`, `tw`, `ua`, `vn`) are now reserved slugs and route prefixes, so a
+record whose first segment is one of them can no longer be reached; `php artisan content:check` lists such records.
+*Do:* change the record's slug, or drop the variant with `content.prefixes` (`'uk' => []`). Rebuild the route cache
+(`php artisan optimize`) on a site that caches.
+
 ### What changed for v0.7.0 (blocks and menus)
 
 Blocks (`docs/specs/blocks.md`): pieces of content drawn inside the public pages (a text, contacts, a slider, a menu,

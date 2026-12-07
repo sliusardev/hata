@@ -402,8 +402,9 @@ own way are left to it: `AuthenticationException` (the redirect to the login), `
 above. Reporting is unchanged: the handler reports the exception before it renders it. Whatever fails while drawing
 the page (deciding the theme, its view) leaves Laravel's own page.
 
-Before rendering it sets the content language from the address as `SetContentLocale` would (an active prefix, else the
-default language; a language that is off or not added is the default here), unless that middleware already ran (it
+Before rendering it sets the content language from the address as `SetContentLocale` would (the language whose prefix or
+code the first segment is, `ContentLocales::codeForPrefix()`, also when no route matched, so `/ua/…` is Ukrainian whose
+prefix is `ua`; a language that is off or not added is the default here), unless that middleware already ran (it
 sets the request attribute `SetContentLocale::APPLIED`; an editor's preview in a language that is off keeps it):
 `setCurrent()`, `app()->setLocale()` and the translator's fallback, so `<html lang>` and `__()` follow the address. It
 sets `noindex` on `PageMeta`, so the head prints no sharing tags and looks up no share image. A theme error view that
