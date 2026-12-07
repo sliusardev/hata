@@ -173,6 +173,23 @@ it('follows a change of the default language without a redirect loop', function 
     }
 });
 
+it('keeps a redirect inside the site for a path with empty segments', function (bool $prefixed, string $address, string $location) {
+    prefixedAddressesSite($prefixed);
+    Route::localized(fn () => Route::get('{any}', fn () => 'any')->where('any', '.*')->name('prefix.any'));
+    Route::getRoutes()->refreshNameLookups();
+    Route::getRoutes()->refreshActionLookups();
+
+    $target = (string) $this->get($address)->assertStatus(301)->headers->get('Location');
+
+    expect(parse_url($target, PHP_URL_HOST))->toBe(parse_url(url('/'), PHP_URL_HOST))
+        ->and((string) parse_url($target, PHP_URL_PATH))->not->toStartWith('//')
+        ->and($target)->toBe(url($location));
+})->with([
+    'prefix removed' => [false, '/ua///evil.com', '/evil.com'],
+    'prefix added' => [true, '/a///evil.com', '/ua/a/evil.com'],
+    'prefix replaced' => [true, '/uk///evil.com', '/ua/evil.com'],
+]);
+
 it('keeps the page\'s language on Livewire\'s update requests under the default language\'s prefix', function () {
     prefixedAddressesSite(true);
     Livewire::component('prefix-locale-probe', PrefixLocaleProbeComponent::class);

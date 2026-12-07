@@ -39,7 +39,8 @@ class RedirectToLanguagePrefix
             return $next($request);
         }
 
-        $segments = $request->path() === '/' ? [] : explode('/', $request->path());
+        // Empty segments dropped: `/ua///evil.com` without its prefix must not become `//evil.com`, another site.
+        $segments = array_values(array_filter(explode('/', $request->path()), fn (string $segment): bool => $segment !== ''));
 
         if (is_string($prefix)) {
             array_shift($segments);
