@@ -217,6 +217,14 @@ it('keeps the rows as they are when the save carries none', function () {
         ->and($machine->fresh()?->name)->toBe('Big press');
 });
 
+it('removes every row when the save carries an empty list', function () {
+    $machine = machineWithSpecs('Press', ['Power' => '1500', 'Weight' => '40']);
+
+    saveMachineWithSpecs(['name' => 'Press'], [], $machine);
+
+    expect(storedSpecs($machine))->toBe([]);
+});
+
 it('rewrites the positions after a drag in the form', function () {
     $machine = machineWithSpecs('Press', ['Power' => '1500', 'Weight' => '40', 'Noise' => '70']);
     [$power, $weight, $noise] = array_column(storedSpecs($machine), 0);
