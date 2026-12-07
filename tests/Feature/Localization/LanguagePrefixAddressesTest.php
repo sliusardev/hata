@@ -273,3 +273,51 @@ it('keeps the page\'s language on Livewire\'s update requests under the default 
         ]],
     ])->assertOk()->assertSee('probe:uk|uk|\/ua\/prefix-probe|1', escape: false);
 });
+
+it('links the admin and the sign-in pages to the home page with the default language\'s prefix', function () {
+    seedRolesAndPermissions();
+    prefixedAddressesSite(true);
+
+    $this->get(route('login'))->assertOk()
+        ->assertSee('href="'.url('/ua').'"', escape: false)
+        ->assertDontSee('href="'.url('/').'"', escape: false);
+
+    foreach (['card', 'split'] as $layout) {
+        expect(Blade::render('<x-hata::layouts.auth.'.$layout.'>x</x-hata::layouts.auth.'.$layout.'>'))
+            ->toContain('href="'.url('/ua').'"')
+            ->not->toContain('href="'.url('/').'"');
+    }
+
+    $this->actingAs(User::factory()->withPermissions(['admin.access'])->create())
+        ->get(route('admin.dashboard'))->assertOk()
+        ->assertSee('href="'.url('/ua').'"', escape: false)
+        ->assertSee('href="/ua"', escape: false)
+        ->assertDontSee('href="'.url('/').'"', escape: false)
+        ->assertDontSee('href="/"', escape: false);
+});
+
+it('shows in the record form the address with the prefix the record\'s language has', function (bool $prefixed, string $locale, string $expected) {
+    seedRolesAndPermissions();
+    prefixedAddressesSite($prefixed);
+    $this->actingAs(User::factory()->withPermissions(['admin.access', 'pages.view', 'pages.edit'])->create());
+    $entry = Entry::query()->where('locale', $locale)->firstOrFail();
+    $host = preg_replace('#^https?://#', '', rtrim(url('/'), '/'));
+
+    expect(Livewire::test('hata::admin.content.edit', ['type' => $entry->type, 'entry' => $entry])->instance()->addressPrefix)
+        ->toBe($host.$expected);
+})->with([
+    'the default language, the switch off' => [false, 'uk', '/'],
+    'the default language, the switch on' => [true, 'uk', '/ua/'],
+    'another language' => [false, 'en', '/en/'],
+]);
+
+it('shows in the record form another language\'s prefix, not its code', function () {
+    seedRolesAndPermissions();
+    prefixedAddressesSite(false);
+    app(SiteSettings::class)->put(['content_default_locale' => 'en']);
+    $this->actingAs(User::factory()->withPermissions(['admin.access', 'pages.view', 'pages.edit'])->create());
+    $entry = Entry::query()->where('locale', 'uk')->firstOrFail();
+
+    expect(Livewire::test('hata::admin.content.edit', ['type' => $entry->type, 'entry' => $entry])->instance()->addressPrefix)
+        ->toEndWith('/ua/');
+});

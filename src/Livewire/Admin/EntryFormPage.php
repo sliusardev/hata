@@ -447,16 +447,18 @@ abstract class EntryFormPage extends Component
     }
 
     /**
-     * The part of the address in front of the parent's path: the site address without the scheme, the language
-     * prefix (none for the default content language) and the type's base, ending with a slash.
+     * The part of the address in front of the parent's path: the site address without the scheme, the language's
+     * prefix (none for the default content language while its prefix is off) and the type's base, ending with a slash.
      */
     #[Computed]
     public function addressPrefix(): string
     {
         $segments = [preg_replace('#^https?://#', '', rtrim(url('/'), '/'))];
 
-        if ($this->locale !== app(ContentLocales::class)->defaultCode()) {
-            $segments[] = $this->locale;
+        $prefix = app(ContentLocales::class)->canonicalPrefix($this->locale);
+
+        if ($prefix !== null) {
+            $segments[] = $prefix;
         }
 
         $base = $this->contentType->base($this->locale);

@@ -135,7 +135,7 @@
             <flux:spacer />
 
             <flux:sidebar.nav class="px-3 pb-2 lg:hidden">
-                <flux:sidebar.item icon="arrow-top-right-on-square" :href="route('home')" target="_blank">
+                <flux:sidebar.item icon="arrow-top-right-on-square" :href="home_url()" target="_blank">
                     {{ __('hata::navigation.view_site') }}
                 </flux:sidebar.item>
             </flux:sidebar.nav>

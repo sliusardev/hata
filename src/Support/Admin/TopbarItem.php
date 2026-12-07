@@ -6,13 +6,15 @@ use Closure;
 use Hata\Contracts\AdminUser;
 use Hata\Support\Admin\Registry\Entry;
 use Hata\Support\Admin\Registry\HasChanges;
+use Hata\Support\Localization\ContentLocales;
 use WeakMap;
 
 /**
  * One item of the desktop top bar: a link (an icon button) or a Blade component a module renders itself.
  *
  * `$label` is a translation key or a plain string. A link points to a route (`$route`, with `$routeParameters`) or
- * to a plain `$url`. `$side` is `start` (left) or `end` (right); `$permission` works as for the menu items.
+ * to a plain `$url`; `$localized` builds the route as a public address in the content language
+ * (ContentLocales::route(): the default language's, with its prefix when the site's addresses carry it). `$side` is `start` (left) or `end` (right); `$permission` works as for the menu items.
  */
 final readonly class TopbarItem implements Entry
 {
@@ -34,15 +36,16 @@ final readonly class TopbarItem implements Entry
         public int $order = 100,
         public string $side = 'end',
         public ?string $component = null,
+        public bool $localized = false,
     ) {}
 
     /**
      * @param  array<string, mixed>  $routeParameters
      * @param  string|Closure(AdminUser): bool|null  $permission
      */
-    public static function link(string $key, string $label, string $icon, string $route = '', array $routeParameters = [], ?string $url = null, bool $newTab = false, string|Closure|null $permission = null, int $order = 100, string $side = 'end'): self
+    public static function link(string $key, string $label, string $icon, string $route = '', array $routeParameters = [], ?string $url = null, bool $newTab = false, string|Closure|null $permission = null, int $order = 100, string $side = 'end', bool $localized = false): self
     {
-        return new self($key, $label, $icon, $route, $routeParameters, $url, $newTab, $permission, $order, $side);
+        return new self($key, $label, $icon, $route, $routeParameters, $url, $newTab, $permission, $order, $side, localized: $localized);
     }
 
     /**
@@ -64,8 +67,10 @@ final readonly class TopbarItem implements Entry
             return null;
         }
 
-        return $hrefs[$this] ??= $this->route !== ''
-            ? route($this->route, $this->routeParameters, absolute: false)
-            : $this->url;
+        return $hrefs[$this] ??= match (true) {
+            $this->route === '' => $this->url,
+            $this->localized => app(ContentLocales::class)->route($this->route, $this->routeParameters, absolute: false),
+            default => route($this->route, $this->routeParameters, absolute: false),
+        };
     }
 }

@@ -6,7 +6,7 @@
     <body class="min-h-screen bg-neutral-100 antialiased dark:bg-linear-to-b dark:from-neutral-950 dark:to-neutral-900">
         <div class="bg-muted flex min-h-svh flex-col items-center justify-center gap-6 p-6 md:p-10">
             <div class="flex w-full max-w-md flex-col gap-6">
-                <a href="{{ route('home') }}" class="flex flex-col items-center gap-2 font-medium" wire:navigate>
+                <a href="{{ home_url() }}" class="flex flex-col items-center gap-2 font-medium" wire:navigate>
                     <x-hata::site-logo class="h-9" />
 
                     <span class="sr-only">{{ config('app.name', 'Laravel') }}</span>

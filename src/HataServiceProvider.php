@@ -337,7 +337,7 @@ class HataServiceProvider extends ServiceProvider
     private function registerAdminTopbar(): void
     {
         $this->app->make(AdminTopbar::class)
-            ->add(TopbarItem::link('view-site', 'hata::navigation.view_site', 'arrow-top-right-on-square', route: 'home', newTab: true, order: 100));
+            ->add(TopbarItem::link('view-site', 'hata::navigation.view_site', 'arrow-top-right-on-square', route: 'home', newTab: true, order: 100, localized: true));
     }
 
     /**
