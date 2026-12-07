@@ -45,6 +45,44 @@ it('reads a language from its prefix or its code', function () {
         ->and($locales->codeForPrefix('de'))->toBe('de');
 });
 
+it('reads a language from an unchosen variant of its own, and only of a site language', function () {
+    languages([['code' => 'uk', 'active' => true, 'prefix' => 'uk'], ['code' => 'en', 'active' => true]], 'en');
+    $locales = app(ContentLocales::class);
+    expect($locales->codeForPrefix('ua'))->toBe('uk')
+        ->and($locales->canonicalPrefix('ua'))->toBe('uk')
+        ->and($locales->codeForPrefix('jp'))->toBe('jp')
+        ->and($locales->canonicalPrefix('jp'))->toBe('jp');
+});
+
+it('names the prefix for an unchosen variant of the default language', function (bool $prefixed, ?string $should) {
+    languages([['code' => 'uk', 'active' => true, 'prefix' => 'uk'], ['code' => 'en', 'active' => true]], 'uk', $prefixed);
+    expect(app(ContentLocales::class)->canonicalPrefix('ua'))->toBe($should);
+})->with([[false, null], [true, 'uk']]);
+
+it('builds the entries again whenever a config value they are read from changes', function (string $key, mixed $value, array $expected) {
+    config([
+        'hata.content.locales' => [['code' => 'uk', 'active' => true, 'prefix' => 'ua'], ['code' => 'en', 'active' => true]],
+        'hata.content.default_locale' => 'nope',
+        'hata.content.interface_default' => null,
+        'app.locale' => 'en',
+    ]);
+    $locales = app(ContentLocales::class);
+    $before = $locales->entries();
+    expect($locales->entries())->toBe($before);
+
+    config([$key => $value]);
+
+    expect($locales->entries())->toBe($expected)->not->toBe($before)
+        ->and(app(ContentLocales::class))->toBe($locales);
+})->with([
+    'the languages' => ['hata.content.locales', [['code' => 'de', 'active' => true]], [['code' => 'de', 'active' => true, 'prefix' => 'de']]],
+    'the default language' => ['hata.content.default_locale', 'uk', [['code' => 'uk', 'active' => true, 'prefix' => 'ua'], ['code' => 'en', 'active' => true, 'prefix' => 'en']]],
+    'the interface default' => ['hata.content.interface_default', 'uk', [['code' => 'uk', 'active' => true, 'prefix' => 'ua'], ['code' => 'en', 'active' => true, 'prefix' => 'en']]],
+    'the application locale' => ['app.locale', 'uk', [['code' => 'uk', 'active' => true, 'prefix' => 'ua'], ['code' => 'en', 'active' => true, 'prefix' => 'en']]],
+    'the site\'s variants' => ['hata.content.prefixes', ['uk' => []], [['code' => 'en', 'active' => true, 'prefix' => 'en'], ['code' => 'uk', 'active' => true, 'prefix' => 'uk']]],
+    'the catalogue' => ['hata.languages', ['en' => ['name' => 'English', 'native' => 'English']], [['code' => 'en', 'active' => true, 'prefix' => 'en']]],
+]);
+
 it('reads the switch for the default language\'s prefix', function () {
     languages([['code' => 'en', 'active' => true]], 'en', true);
     expect(app(ContentLocales::class)->prefixesDefault())->toBeTrue();

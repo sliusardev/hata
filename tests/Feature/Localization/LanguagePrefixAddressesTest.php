@@ -82,6 +82,22 @@ it('answers an address by the prefix it carries', function (bool $prefixed, stri
     }
 })->with(prefixAddressRows());
 
+it('sends an unchosen variant of a site language to the prefix that language has', function (string $default, bool $prefixed, string $address, string $location) {
+    prefixedAddressesSite($prefixed);
+    app(SiteSettings::class)->put([
+        'content_locales' => [['code' => 'uk', 'active' => true, 'prefix' => 'uk'], ['code' => 'en', 'active' => true, 'prefix' => 'en']],
+        'content_default_locale' => $default,
+    ]);
+
+    $response = $this->get($address)->assertStatus(301)->assertRedirect(url($location))->assertHeader('Cache-Control', 'no-cache, private');
+    expect($response->headers->getCookies())->toBe([]);
+    $this->get($location)->assertOk()->assertSee('<html lang="uk"', escape: false);
+})->with([
+    'the default language, the switch on' => ['uk', true, '/ua/about?x=1', '/uk/about?x=1'],
+    'the default language, the switch off' => ['uk', false, '/ua/about', '/about'],
+    'another language' => ['en', false, '/ua/about', '/uk/about'],
+]);
+
 it('answers every redirect before the session, with no query', function () {
     prefixedAddressesSite(false);
 
@@ -159,6 +175,27 @@ it('follows a change of the default language without a redirect loop', function 
     foreach (['uk', 'en'] as $default) {
         foreach ([false, true] as $prefixed) {
             app(SiteSettings::class)->put(['content_default_locale' => $default, 'content_prefix_default' => $prefixed]);
+
+            foreach (['/', '/about', '/ua', '/ua/about', '/uk', '/uk/about', '/en', '/en/about'] as $address) {
+                $response = $this->get($address);
+
+                if ($response->getStatusCode() === 301) {
+                    $this->get((string) $response->headers->get('Location'))->assertOk();
+                } else {
+                    $response->assertOk();
+                }
+            }
+        }
+    }
+
+    // Ukrainian's prefix back at its code: `ua` is now an unchosen variant.
+    foreach (['uk', 'en'] as $default) {
+        foreach ([false, true] as $prefixed) {
+            app(SiteSettings::class)->put([
+                'content_locales' => [['code' => 'uk', 'active' => true, 'prefix' => 'uk'], ['code' => 'en', 'active' => true, 'prefix' => 'en']],
+                'content_default_locale' => $default,
+                'content_prefix_default' => $prefixed,
+            ]);
 
             foreach (['/', '/about', '/ua', '/ua/about', '/uk', '/uk/about', '/en', '/en/about'] as $address) {
                 $response = $this->get($address);

@@ -40,6 +40,15 @@ class ContentLocales
      */
     private ?array $alternates = null;
 
+    /**
+     * The config the memo of entries() was built from, and its result: built again when any of it changes (the site
+     * settings are applied after this singleton may be made, and a test sets config mid-test). An identical array
+     * is compared by pointer first, so the check costs three config reads.
+     *
+     * @var array{content: mixed, languages: mixed, locale: mixed, entries: list<array{code: string, active: bool, prefix: string}>}|null
+     */
+    private ?array $entries = null;
+
     public function __construct(private readonly LanguageCatalog $catalog) {}
 
     /**
@@ -50,6 +59,28 @@ class ContentLocales
      * @return list<array{code: string, active: bool, prefix: string}>
      */
     public function entries(): array
+    {
+        // Everything the entries are read from: `hata.content` holds the languages, the default, the interface
+        // default and the site's variants, `hata.languages` the catalogue, and `app.locale` stands in for an unset
+        // interface default.
+        $content = config('hata.content');
+        $languages = config('hata.languages');
+        $locale = config('app.locale');
+
+        if ($this->entries !== null && $this->entries['content'] === $content && $this->entries['languages'] === $languages && $this->entries['locale'] === $locale) {
+            return $this->entries['entries'];
+        }
+
+        $entries = $this->buildEntries();
+        $this->entries = ['content' => $content, 'languages' => $languages, 'locale' => $locale, 'entries' => $entries];
+
+        return $entries;
+    }
+
+    /**
+     * @return list<array{code: string, active: bool, prefix: string}>
+     */
+    private function buildEntries(): array
     {
         $entries = [];
 
@@ -168,10 +199,10 @@ class ContentLocales
     }
 
     /**
-     * The language of a public address from its `{locale}` route parameter: the site language whose prefix or code
-     * it is, the default language when the address has none, else the segment itself. An address whose language is
-     * not active answers 404 (isActive()). Shared by SetContentLocale and LookUpContent, so both read an address the
-     * same way.
+     * The language of a public address from its `{locale}` route parameter: the site language whose prefix, code or
+     * other variant it is, the default language when the address has none, else the segment itself. An address
+     * whose language is not active answers 404 (isActive()). Shared by SetContentLocale and LookUpContent, so both
+     * read an address the same way.
      */
     public function codeForPrefix(mixed $prefix): string
     {
@@ -310,7 +341,8 @@ class ContentLocales
     }
 
     /**
-     * The site language an address segment names, by its prefix or its code; the default one for no segment.
+     * The site language an address segment names, by its prefix, its code or another of its variants; the default one
+     * for no segment.
      *
      * @param  list<array{code: string, active: bool, prefix: string}>  $entries
      * @return array{code: string, active: bool, prefix: string}|null
@@ -323,6 +355,14 @@ class ContentLocales
 
         foreach ($entries as $entry) {
             if ($entry['prefix'] === $prefix || $entry['code'] === $prefix) {
+                return $entry;
+            }
+        }
+
+        // An unchosen variant (`ua` while Ukrainian's prefix is `uk`) is reserved for its language anyway: it is read
+        // as that language, so its old addresses are sent to the chosen prefix instead of answering 404.
+        foreach ($entries as $entry) {
+            if (in_array($prefix, $this->catalog->variantsOf($entry['code']), true)) {
                 return $entry;
             }
         }
