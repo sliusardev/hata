@@ -12,8 +12,9 @@ use Symfony\Component\HttpFoundation\Response;
  * Sends an address of a public page (routes registered with Route::localized()) to the first segment its language
  * should have (ContentLocales::canonicalPrefix()): `/uk/…` to `/ua/…` when `ua` is that language's prefix, the
  * default language's prefix away while its prefix is off, and onto an address without one while it is on (`/` →
- * `/ua`). A 301 with the path and the query kept, answered before the session (ordered before StartSession and
- * LookUpContent by HataServiceProvider), so it starts no session, sets no cookie and runs no query.
+ * `/ua`). Only GET and HEAD: any other method is served where it was sent. A 301 with the path and the query kept,
+ * answered before the session (ordered before StartSession and LookUpContent by HataServiceProvider), so it starts
+ * no session, sets no cookie and runs no query.
  *
  * Not a Livewire persistent middleware: Livewire's update requests never run it (SetContentLocale reads their language).
  */
@@ -28,7 +29,9 @@ class RedirectToLanguagePrefix
     {
         $route = $request->route();
 
-        if (! $route instanceof Route) {
+        // Only a read is redirected: a form sent with another method would lose its body on the way, so it is served
+        // at its own address, in the language that address names (SetContentLocale reads a code or no prefix too).
+        if (! $route instanceof Route || ! in_array($request->getMethod(), ['GET', 'HEAD'], true)) {
             return $next($request);
         }
 
@@ -53,7 +56,8 @@ class RedirectToLanguagePrefix
         $query = $request->getQueryString();
 
         // Not cacheable for good: after the language settings change, this address may be a real one.
-        return redirect(url(implode('/', $segments)).($query === null ? '' : '?'.$query), 301)
+        // The leading slash: `url()` returns a first segment such as `mailto:x` or `file:/x` as it is, off the site.
+        return redirect(url('/'.implode('/', $segments)).($query === null ? '' : '?'.$query), 301)
             ->header('Cache-Control', 'no-cache');
     }
 }

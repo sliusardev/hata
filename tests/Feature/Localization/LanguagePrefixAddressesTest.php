@@ -188,7 +188,30 @@ it('keeps a redirect inside the site for a path with empty segments', function (
     'prefix removed' => [false, '/ua///evil.com', '/evil.com'],
     'prefix added' => [true, '/a///evil.com', '/ua/a/evil.com'],
     'prefix replaced' => [true, '/uk///evil.com', '/ua/evil.com'],
+    'a mailto: first segment, prefix removed' => [false, '/ua/mailto:x', '/mailto:x'],
+    'a news: first segment, prefix removed' => [false, '/ua/news:x', '/news:x'],
+    'a file: first segment, prefix removed' => [false, '/ua/file:/x', '/file:/x'],
 ]);
+
+it('serves a request other than GET and HEAD at its own address, in the language that address names', function (bool $prefixed, string $method, string $address, string $code) {
+    prefixedAddressesSite($prefixed);
+    Route::localized(fn () => Route::match(['POST', 'PUT', 'DELETE'], 'prefix-post', fn () => 'posted:'.app(ContentLocales::class)->current()->code)->name('prefix.post'));
+    Route::getRoutes()->refreshNameLookups();
+    Route::getRoutes()->refreshActionLookups();
+
+    $this->call($method, $address, ['field' => 'kept'])->assertOk()->assertSee('posted:'.$code);
+})->with([
+    'no prefix, the switch on' => [true, 'POST', '/prefix-post', 'uk'],
+    'the code instead of the prefix' => [true, 'POST', '/uk/prefix-post', 'uk'],
+    'the default prefix, the switch off' => [false, 'PUT', '/ua/prefix-post', 'uk'],
+    'another language' => [true, 'DELETE', '/en/prefix-post', 'en'],
+]);
+
+it('redirects a HEAD request like a GET one', function () {
+    prefixedAddressesSite(true);
+
+    $this->call('HEAD', '/about')->assertStatus(301)->assertRedirect(url('/ua/about'));
+});
 
 it('keeps the page\'s language on Livewire\'s update requests under the default language\'s prefix', function () {
     prefixedAddressesSite(true);
