@@ -1,3 +1,5 @@
+import recordForm from './record-form.js';
+
 /**
  * Alpine component of the record form (resources/views/partials/admin/content/entry-form.blade.php).
  *
@@ -5,7 +7,8 @@
  * values are the saved ones (`onSaved()`).
  *
  * Runs in the browser without a request: the address prefix (it follows the parent select), the search preview,
- * the leave-page warning, Ctrl/Cmd+S and scrolling to the first error. The one request is the slug suggestion,
+ * and, from the form part every record form shares (record-form.js), the leave-page warning, Ctrl/Cmd+S and
+ * scrolling to the first error. The one request is the slug suggestion,
  * 400 ms after the title stops changing, while the slug still follows the title (a new record whose slug was not
  * typed by hand).
  *
@@ -29,43 +32,34 @@ export default function entryForm({ readonly, slugFollows, prefix, siteName, now
     };
     let ticket = 0;
 
-    return {
-        slugFollows: slugFollows && !readonly,
-        prefix,
-        optionsVersion: 0,
-        editorChanged: false,
-        savedLocale,
-        savedState,
-        pendingUrl: null,
-        leaveAfterSave: false,
-        leaving: false,
-        // What the form held when it was opened or last saved. Reactive, so the "unsaved" mark follows a save.
-        initial: null,
-
-        init() {
-            this.initial = this.snapshot();
-        },
-
-        /**
-         * The form's values without the rich text ones, the registered cards' values (`extensions`, outside the form
-         * object) and a block's placement (`placement`, `placementTargets`), as a string to compare.
-         */
-        snapshot() {
-            const form = JSON.parse(JSON.stringify(this.$wire.form ?? {}));
+    // What is compared for the "unsaved" mark: the form's values without the rich text ones, the registered cards'
+    // values (`extensions`, outside the form object) and a block's placement (`placement`, `placementTargets`).
+    const base = recordForm({
+        readonly,
+        leaveModal,
+        values: (wire) => {
+            const form = JSON.parse(JSON.stringify(wire.form ?? {}));
 
             delete form.body;
             editorModels.forEach((name) => delete form.fields?.[name]);
 
-            return JSON.stringify([form, this.$wire.extensions ?? {}, this.$wire.placement ?? null, this.$wire.placementTargets ?? null]);
+            return [form, wire.extensions ?? {}, wire.placement ?? null, wire.placementTargets ?? null];
         },
+    });
+
+    return {
+        ...base,
+        slugFollows: slugFollows && !readonly,
+        prefix,
+        optionsVersion: 0,
+        savedLocale,
+        savedState,
+        leaveAfterSave: false,
 
         isDirty() {
-            if (readonly || this.$wire.finished) {
-                return false;
-            }
-
             // A saved record whose language was changed in the form has that to save.
-            return this.editorChanged || this.snapshot() !== this.initial || (!!this.savedLocale && this.$wire.locale !== this.savedLocale);
+            return base.isDirty.call(this)
+                || (!readonly && !this.$wire.finished && !!this.savedLocale && this.$wire.locale !== this.savedLocale);
         },
 
         addressPrefix() {
@@ -210,63 +204,5 @@ export default function entryForm({ readonly, slugFollows, prefix, siteName, now
             this.$refs.form.requestSubmit();
         },
 
-        shortcutHint(text) {
-            const mac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
-
-            return text.replace(':key', mac ? '⌘' : 'Ctrl');
-        },
-
-        onKeydown(event) {
-            if (readonly || !(event.ctrlKey || event.metaKey) || event.altKey || event.key?.toLowerCase() !== 's') {
-                return;
-            }
-
-            event.preventDefault();
-
-            // Not while a dialog (a media picker, a confirmation) is open over the form.
-            if (document.querySelector('dialog[open]')) {
-                return;
-            }
-
-            this.$refs.form.requestSubmit();
-        },
-
-        /**
-         * After a failed save: bring the first field with an error into view (after Livewire has morphed the page).
-         */
-        scrollToError() {
-            requestAnimationFrame(() => {
-                const error = this.$root.querySelector('[data-flux-error]:not(.hidden)');
-
-                if (!error) {
-                    return;
-                }
-
-                const field = error.closest('[data-flux-field]') ?? error.parentElement ?? error;
-                field.scrollIntoView({ block: 'center', behavior: 'smooth' });
-                field.querySelector('input:not([type=hidden]), textarea, select')?.focus({ preventScroll: true });
-            });
-        },
-
-        onNavigate(event) {
-            if (!this.leaving && !event.detail.history && this.isDirty()) {
-                event.preventDefault();
-                this.pendingUrl = event.detail.url.toString();
-                this.$flux.modal(leaveModal).show();
-            }
-        },
-
-        onUnload(event) {
-            if (!this.leaving && this.isDirty()) {
-                event.preventDefault();
-                event.returnValue = '';
-            }
-        },
-
-        leave() {
-            this.leaving = true;
-            this.$flux.modal(leaveModal).close();
-            window.Livewire.navigate(this.pendingUrl);
-        },
     };
 }

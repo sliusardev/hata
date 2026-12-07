@@ -1,0 +1,403 @@
+<?php
+
+use App\Models\User;
+use Hata\Admin;
+use Hata\Resources\Fields\Section;
+use Hata\Resources\Resource;
+use Hata\Resources\Resources;
+use Hata\Support\Admin\Forms\FormCard;
+use Hata\Support\Admin\Lists\RowAction;
+use Hata\Support\Content\Fields\Text;
+use Hata\Support\Content\Fields\Toggle;
+use Hata\Support\Toast;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\View;
+use Livewire\Features\SupportTesting\Testable;
+use Livewire\Livewire;
+use Tests\Fixtures\Forms\SubtitleExtension;
+use Tests\Fixtures\Resources\Machine;
+use Tests\Fixtures\Resources\Maker;
+use Tests\Fixtures\Resources\Rating;
+
+beforeEach(function () {
+    seedRolesAndPermissions();
+});
+
+/**
+ * @param  list<string>  $permissions
+ */
+function actingAsFormUser(array $permissions): User
+{
+    $user = User::factory()->withPermissions(['admin.access', ...$permissions])->create();
+    test()->actingAs($user);
+
+    return $user;
+}
+
+/**
+ * @param  array<string, mixed>  $attributes
+ */
+function formMachine(string $name, array $attributes = []): Machine
+{
+    $machine = new Machine;
+    $machine->forceFill(['name' => $name, ...$attributes])->save();
+
+    return $machine;
+}
+
+function machineCreateForm(): Testable
+{
+    return Livewire::test('hata::admin.resources.create', ['resource' => 'machines']);
+}
+
+function machineEditForm(Machine $machine): Testable
+{
+    return Livewire::test('hata::admin.resources.edit', ['resource' => 'machines', 'record' => $machine->id]);
+}
+
+/**
+ * Registers a resource over the machines with sections, an aside field and a site field kind, under the key
+ * `rated-machines`.
+ */
+function registerRatedMachines(): Resource
+{
+    View::addNamespace('fixtures', dirname(__DIR__, 3).'/fixtures/views');
+
+    $resource = new class extends Resource
+    {
+        public static string $model = Machine::class;
+
+        public function key(): string
+        {
+            return 'rated-machines';
+        }
+
+        public function form(): array
+        {
+            return [
+                Section::make('Characteristics')->fields([
+                    Text::make('name')->required(),
+                    Rating::make('power')->label('resources.machines.fields.power'),
+                ]),
+                Section::make('Visibility')->fields([Toggle::make('featured')])->aside(),
+                Text::make('model')->aside(),
+            ];
+        }
+
+        public function table(): array
+        {
+            return [];
+        }
+    };
+
+    app(Resources::class)->register($resource);
+
+    return $resource;
+}
+
+/**
+ * The form controls of the page's HTML that a user could change: every input (but hidden ones), textarea, select
+ * and button inside the form that is not disabled.
+ *
+ * @return list<string>
+ */
+function enabledFormControls(string $html): array
+{
+    preg_match('/<form\b.*<\/form>/s', $html, $form);
+    preg_match_all('/<(input|textarea|select)\b[^>]*>/', $form[0] ?? '', $tags);
+
+    return array_values(array_filter($tags[0], fn (string $tag): bool => ! str_contains($tag, 'type="hidden"') && ! preg_match('/\sdisabled(=|\s|>)/', $tag)));
+}
+
+it('opens the create page with the resource\'s create permission only', function () {
+    actingAsFormUser(['machines.create']);
+    $this->get(route('admin.resources.create', ['resource' => 'machines']))
+        ->assertOk()
+        ->assertSee('New Machine')
+        ->assertSee('data-test="save-record"', false);
+
+    actingAsFormUser(['machines.view', 'machines.edit']);
+    $this->get(route('admin.resources.create', ['resource' => 'machines']))->assertForbidden();
+});
+
+it('opens the edit page with view alone, read-only, and refuses a forged save', function () {
+    actingAsFormUser(['machines.view']);
+    $machine = formMachine('Extruder', ['model' => 'X-1', 'power' => 40, 'body' => '<p>Strong</p>']);
+
+    $this->get(route('admin.resources.edit', ['resource' => 'machines', 'record' => $machine->id]))
+        ->assertOk()
+        ->assertSee('Extruder');
+
+    $page = machineEditForm($machine);
+    $html = $page->html();
+
+    expect($html)->not->toContain('data-test="save-record"')
+        ->not->toContain('data-test="save-bar"')
+        ->not->toContain('data-test="delete-record"')
+        ->toContain('data-test="read-only-callout"')
+        ->toContain('wire:model="data.name"')
+        ->and(enabledFormControls($html))->toBe([]);
+
+    $page->set('data.name', 'Forged')->call('save')->assertForbidden();
+    machineEditForm($machine)->set('data.name', 'Forged')->call('saveAndGo', '/admin')->assertForbidden();
+
+    expect($machine->fresh()->name)->toBe('Extruder');
+});
+
+it('answers 404 for a record that does not exist and for an unknown resource', function () {
+    actingAsFormUser(['machines.view', 'machines.edit']);
+
+    $this->get(route('admin.resources.edit', ['resource' => 'machines', 'record' => 999]))->assertNotFound();
+    $this->get('/admin/resources/nothing/1/edit')->assertNotFound();
+    $this->get('/admin/resources/machines/abc/edit')->assertNotFound();
+});
+
+it('saves a new machine and goes to its edit page with a toast', function () {
+    actingAsFormUser(['machines.view', 'machines.create', 'machines.edit']);
+
+    $page = machineCreateForm()
+        ->assertSet('data.name', '')
+        ->set('data.name', 'Press')
+        ->set('data.power', '75')
+        ->set('data.featured', true)
+        ->call('save')
+        ->assertHasNoErrors();
+
+    $machine = Machine::query()->sole();
+
+    $page->assertRedirect(route('admin.resources.edit', ['resource' => 'machines', 'record' => $machine->id]))
+        ->assertSet('finished', true);
+
+    expect($machine->name)->toBe('Press')
+        ->and($machine->power)->toBe(75)
+        ->and($machine->featured)->toBeTrue()
+        ->and(session(Toast::SESSION_KEY)['text'])->toBe(__('hata::resources.form.created', ['title' => 'Press']));
+});
+
+it('saves an existing machine and stays on the page', function () {
+    actingAsFormUser(['machines.view', 'machines.edit']);
+    $machine = formMachine('Press', ['power' => 10]);
+
+    machineEditForm($machine)
+        ->assertSet('data.name', 'Press')
+        ->set('data.name', 'Big press')
+        ->set('data.power', '12')
+        ->call('save')
+        ->assertHasNoErrors()
+        ->assertNoRedirect()
+        ->assertDispatched('record-saved')
+        ->assertDispatched('toast-show', fn (string $event, array $params): bool => ($params['dataset']['variant'] ?? null) === 'success'
+            && $params['slots']['text'] === __('hata::resources.form.saved'))
+        ->assertSee('Big press');
+
+    expect($machine->fresh())->name->toBe('Big press')->power->toBe(12);
+});
+
+it('saves and goes to a page of the site, and never to another site', function () {
+    actingAsFormUser(['machines.view', 'machines.edit']);
+    $machine = formMachine('Press');
+
+    machineEditForm($machine)
+        ->set('data.name', 'Big press')
+        ->call('saveAndGo', url('/admin/media'))
+        ->assertRedirect(url('/admin/media'));
+
+    expect($machine->fresh()->name)->toBe('Big press');
+
+    machineEditForm($machine)
+        ->call('saveAndGo', 'https://elsewhere.test/steal')
+        ->assertRedirect(route('admin.resources.index', ['resource' => 'machines']));
+
+    machineEditForm($machine)
+        ->call('saveAndGo', '//elsewhere.test/steal')
+        ->assertRedirect(route('admin.resources.index', ['resource' => 'machines']));
+});
+
+it('shows the field errors under their fields and saves nothing', function () {
+    actingAsFormUser(['machines.view', 'machines.create']);
+
+    machineCreateForm()
+        ->set('data.name', '')
+        ->set('data.power', 'a lot')
+        ->call('save')
+        ->assertHasErrors(['data.name', 'data.power'])
+        ->assertNoRedirect()
+        ->assertDispatched('record-form-invalid')
+        ->assertSee(__('validation.required', ['attribute' => 'Name']))
+        ->assertSee(__('validation.numeric', ['attribute' => 'Power']));
+
+    expect(Machine::query()->count())->toBe(0);
+});
+
+it('opens a record whose nullable columns are all null', function () {
+    actingAsFormUser(['machines.view', 'machines.edit']);
+    $machine = formMachine('Bare');
+
+    machineEditForm($machine)
+        ->assertOk()
+        ->assertSet('data.model', '')
+        ->assertSet('data.power', '')
+        ->assertSet('data.featured', false)
+        ->assertSet('data.released_on', '')
+        ->assertSee('Bare');
+});
+
+it('draws a section as a card with its heading, and an aside field in the side column', function () {
+    registerRatedMachines();
+    actingAsFormUser(['rated-machines.create']);
+
+    $html = Livewire::test('hata::admin.resources.create', ['resource' => 'rated-machines'])->html();
+
+    $main = strpos($html, 'data-test="form-main"');
+    $side = strpos($html, 'data-test="form-side"');
+
+    expect($main)->toBeInt()
+        ->and($side)->toBeInt()->toBeGreaterThan($main)
+        ->and(strpos($html, 'Characteristics'))->toBeGreaterThan($main)->toBeLessThan($side)
+        ->and(strpos($html, 'wire:model="data.name"'))->toBeGreaterThan($main)->toBeLessThan($side)
+        ->and(strpos($html, 'Visibility'))->toBeGreaterThan($side)
+        ->and(strpos($html, 'wire:model="data.featured"'))->toBeGreaterThan($side)
+        ->and(strpos($html, 'wire:model="data.model"'))->toBeGreaterThan($side)
+        ->and($html)->toContain('data-test="form-section-characteristics"');
+});
+
+it('draws a site field kind with its own view', function () {
+    registerRatedMachines();
+    actingAsFormUser(['rated-machines.create']);
+
+    Livewire::test('hata::admin.resources.create', ['resource' => 'rated-machines'])
+        ->assertSeeHtml('data-test="rating-field"')
+        ->assertSeeHtml('wire:model="data.power"')
+        ->assertSee('Power');
+});
+
+describe('a form card under resources.machines', function () {
+    beforeEach(function () {
+        SubtitleExtension::register();
+        SubtitleExtension::$saves = [];
+        SubtitleExtension::$fail = false;
+        SubtitleExtension::$duplicate = false;
+        SubtitleExtension::$invalid = null;
+
+        Admin::formCards('resources.machines')->add(new FormCard('subtitle', SubtitleExtension::class));
+    });
+
+    it('renders, validates with the form and saves with the record', function () {
+        actingAsFormUser(['machines.view', 'machines.create', 'machines.edit']);
+
+        machineCreateForm()
+            ->assertSeeHtml('data-test="form-card-subtitle"')
+            ->assertSeeHtml('wire:model="extensions.subtitle.text"')
+            ->assertSet('extensions', ['subtitle' => ['text' => '']])
+            ->set('data.name', '')
+            ->call('save')
+            ->assertHasErrors(['data.name', 'extensions.subtitle.text'])
+            ->set('data.name', 'Press')
+            ->set('extensions.subtitle.text', 'The big one')
+            ->call('save')
+            ->assertHasNoErrors();
+
+        $machine = Machine::query()->sole();
+
+        expect(DB::table('entry_subtitles')->where('entry_id', $machine->id)->value('subtitle'))->toBe('The big one')
+            ->and(SubtitleExtension::$saves)->toHaveCount(1);
+
+        machineEditForm($machine)->assertSet('extensions.subtitle.text', 'The big one');
+    });
+
+    it('rolls the record back when the card fails to save', function () {
+        actingAsFormUser(['machines.view', 'machines.edit']);
+        $machine = formMachine('Press');
+        SubtitleExtension::$invalid = ['text' => 'Taken'];
+
+        machineEditForm($machine)
+            ->set('data.name', 'Renamed')
+            ->set('extensions.subtitle.text', 'Hello')
+            ->call('save')
+            ->assertHasErrors(['extensions.subtitle.text'])
+            ->assertSet('data.name', 'Renamed');
+
+        expect($machine->fresh()->name)->toBe('Press');
+    });
+});
+
+it('asks before deleting on the edit page, deletes and goes back to the list', function () {
+    actingAsFormUser(['machines.view', 'machines.edit', 'machines.delete']);
+    $machine = formMachine('Extruder');
+
+    machineEditForm($machine)
+        ->assertSeeHtml('data-test="delete-record"')
+        ->call('confirmDelete')
+        ->assertSet('showDeleteModal', true)
+        ->assertSee('“Extruder” will be deleted for good.', false)
+        ->call('delete')
+        ->assertRedirect(route('admin.resources.index', ['resource' => 'machines']));
+
+    $this->assertModelMissing($machine);
+    expect(session(Toast::SESSION_KEY)['text'])->toBe(__('hata::resources.messages.deleted', ['title' => 'Extruder']));
+});
+
+it('keeps a record that others refer to and says it is in use', function () {
+    actingAsFormUser(['makers.view', 'makers.edit', 'makers.delete']);
+    $maker = new Maker;
+    $maker->forceFill(['name' => 'Siemens'])->save();
+    formMachine('Extruder', ['maker_id' => $maker->id]);
+
+    Livewire::test('hata::admin.resources.edit', ['resource' => 'makers', 'record' => $maker->id])
+        ->call('delete')
+        ->assertNoRedirect()
+        ->assertDispatched('toast-show', fn (string $event, array $params): bool => ($params['dataset']['variant'] ?? null) === 'danger'
+            && $params['slots']['text'] === __('hata::resources.messages.in_use', ['title' => 'Siemens']));
+
+    $this->assertModelExists($maker);
+});
+
+it('deletes on the edit page only through the registered delete row action', function () {
+    actingAsFormUser(['machines.view', 'machines.edit', 'machines.delete']);
+    $machine = formMachine('Extruder');
+
+    Admin::rowActions('resources.machines')->modify('delete', fn (RowAction $action): RowAction => $action->with(permission: fn (): bool => false));
+
+    machineEditForm($machine)
+        ->assertDontSeeHtml('data-test="delete-record"')
+        ->call('delete')
+        ->assertForbidden();
+
+    Admin::rowActions('resources.machines')->remove('delete');
+
+    machineEditForm($machine)
+        ->assertDontSeeHtml('data-test="delete-record"')
+        ->call('delete')
+        ->assertNotFound();
+
+    $this->assertModelExists($machine);
+});
+
+it('refuses a delete without the delete permission', function () {
+    actingAsFormUser(['machines.view', 'machines.edit']);
+    $machine = formMachine('Extruder');
+
+    machineEditForm($machine)
+        ->assertDontSeeHtml('data-test="delete-record"')
+        ->call('delete')
+        ->assertForbidden();
+
+    $this->assertModelExists($machine);
+});
+
+it('leads the list\'s New button, its first column and its Edit action to the form pages', function () {
+    actingAsFormUser(['machines.view', 'machines.create', 'machines.edit']);
+    $machine = formMachine('Extruder');
+
+    Livewire::test('hata::admin.resources.index', ['resource' => 'machines'])
+        ->assertSeeHtml('href="'.route('admin.resources.create', ['resource' => 'machines']).'"')
+        ->assertSeeHtml('href="'.route('admin.resources.edit', ['resource' => 'machines', 'record' => $machine->id]).'"');
+});
+
+it('gives the media library the record\'s edit page', function () {
+    $viewer = actingAsFormUser(['machines.view']);
+    $machine = formMachine('Extruder');
+
+    expect($machine->mediaUsageUrl('photo_id', $viewer))->toBe(route('admin.resources.edit', ['resource' => 'machines', 'record' => $machine->id]))
+        ->and($machine->mediaUsageUrl('photo_id', User::factory()->withPermissions(['admin.access'])->create()))->toBeNull();
+});

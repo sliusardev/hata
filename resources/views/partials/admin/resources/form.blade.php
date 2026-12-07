@@ -1,0 +1,156 @@
+{{--
+    The form of a resource's record, shared by the create and edit pages (Hata\Livewire\Admin\ResourceFormPage).
+
+    The resource's fields in their cards (a Section is a card with its heading, the fields between sections share
+    one), in the main column or, sent there with aside(), in the side one; the cards a site or module registers
+    (Admin::formCards()) after them in their area. A field's view gets $field, $model (`data.<name>`), $readOnly,
+    $images, $locale and $fieldLabel.
+
+    What the browser does without a request (the leave-page warning, Ctrl/Cmd+S, scrolling to the first error) is the
+    Alpine component `resourceForm` (resources/js/record-form.js).
+--}}
+@php
+    $resource = $this->resource;
+    $resourceForm = $this->form;
+    $record = $this->record;
+    $readOnly = $this->readOnly();
+    $mainGroups = $this->formGroups('main');
+    $sideGroups = $this->formGroups('side');
+    $formCards = $this->formCards;
+    $canDelete = $this->canDelete;
+    $images = $this->editorImages;
+    $locale = $this->formLocale();
+    $richText = $this->richTextNames();
+    $hasSide = $sideGroups !== [] || $canDelete || collect($formCards)->contains(fn ($formCard) => $formCard->area === 'side');
+    $card = 'rounded-xl border border-zinc-200 bg-white shadow-xs dark:border-zinc-700 dark:bg-zinc-900/40';
+    $config = [
+        'readonly' => $readOnly,
+        'leaveModal' => 'leave-record-form',
+        'editorModels' => $richText,
+    ];
+@endphp
+
+<section
+    @class(['w-full', 'max-w-6xl' => $hasSide, 'max-w-3xl' => ! $hasSide])
+    x-data="resourceForm(@js($config))"
+    x-on:keydown.window="onKeydown($event)"
+    x-on:rich-text:changed="editorChanged = true"
+    x-on:record-form-invalid.window="scrollToError()"
+    x-on:record-saved.window="onSaved($event.detail)"
+    x-on:livewire:navigate.document="onNavigate($event)"
+    x-on:beforeunload.window="onUnload($event)"
+    data-readonly="{{ $readOnly ? 'true' : 'false' }}"
+    data-test="record-form"
+>
+    <form wire:submit="save" x-ref="form" class="space-y-6" novalidate>
+        <div class="flex flex-wrap items-end justify-between gap-4">
+            <div class="min-w-0">
+                <a href="{{ route('admin.resources.index', ['resource' => $resource->key()]) }}" wire:navigate class="inline-flex items-center gap-1 text-sm text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-white" data-test="back-to-list">
+                    <flux:icon.arrow-left variant="micro" class="rtl:-scale-x-100" />
+                    {{ $resource->pluralLabel() }}
+                </a>
+                <flux:heading size="xl" level="1" class="mt-1 min-w-0 break-words">
+                    {{ $record !== null ? $resource->recordTitle($record) : __('hata::resources.form.new', ['label' => $resource->label()]) }}
+                </flux:heading>
+            </div>
+
+            @unless ($readOnly)
+                <flux:button type="submit" variant="primary" data-test="save-record">{{ __('hata::resources.form.save') }}</flux:button>
+            @endunless
+        </div>
+
+        @if ($readOnly)
+            <flux:callout icon="eye" data-test="read-only-callout">
+                <flux:callout.text>{{ __('hata::resources.form.read_only') }}</flux:callout.text>
+            </flux:callout>
+        @endif
+
+        <div @class(['grid items-start gap-6', 'lg:grid-cols-[minmax(0,1fr)_20rem]' => $hasSide])>
+            @foreach (['main' => $mainGroups, 'side' => $sideGroups] as $column => $groups)
+                @continue($column === 'side' && ! $hasSide)
+                <div class="min-w-0 space-y-6" data-test="form-{{ $column }}">
+                    @foreach ($groups as $group)
+                        <div
+                            class="{{ $card }} p-5"
+                            wire:key="form-{{ $column }}-group-{{ $loop->index }}"
+                            @if ($group['section'] !== null) data-test="form-section-{{ Illuminate\Support\Str::slug($group['section']->labelText()) }}" @endif
+                        >
+                            @if ($group['section'] !== null)
+                                <flux:heading level="2" class="mb-5">{{ $group['section']->labelText() }}</flux:heading>
+                            @endif
+                            <div class="space-y-6">
+                                @foreach ($group['fields'] as $field)
+                                    <div wire:key="field-{{ $field->name }}" data-test="field-{{ $field->name }}">
+                                        @include($field->viewName(), [
+                                            'field' => $field,
+                                            'model' => 'data.'.$field->name,
+                                            'readOnly' => $readOnly,
+                                            'images' => $images,
+                                            'locale' => $locale,
+                                            'fieldLabel' => $resourceForm->labelFor($field),
+                                        ])
+                                    </div>
+                                @endforeach
+                            </div>
+                        </div>
+                    @endforeach
+
+                    @if ($formCards !== [])
+                        @include('hata::partials.admin.forms.cards', ['cards' => $formCards, 'area' => $column, 'frame' => $card, 'values' => $this->extensions, 'livewire' => true, 'readOnly' => $readOnly])
+                    @endif
+
+                    @if ($column === 'side' && $canDelete)
+                        <button type="button" wire:click="confirmDelete" class="flex w-full items-center justify-center gap-2 rounded-lg border border-red-200 px-4 py-2 text-sm font-medium text-red-600 transition-colors hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-red-500 dark:border-red-500/30 dark:text-red-400 dark:hover:bg-red-500/10" data-test="delete-record">
+                            <flux:icon.trash variant="micro" />
+                            {{ __('hata::resources.actions.delete') }}
+                        </button>
+                    @endif
+                </div>
+            @endforeach
+        </div>
+
+        @unless ($readOnly)
+            <div class="sticky bottom-4 z-10 flex items-center justify-end gap-3 rounded-xl border border-zinc-200 bg-white/95 px-4 py-3 shadow-lg backdrop-blur dark:border-zinc-700 dark:bg-zinc-900/95" data-test="save-bar">
+                <span class="me-auto flex items-center gap-2 text-sm text-zinc-500 dark:text-zinc-400" x-show="isDirty()" x-cloak>
+                    <span class="size-2 rounded-full bg-amber-400"></span>{{ __('hata::resources.form.unsaved') }}
+                </span>
+                <span class="hidden text-xs text-zinc-400 sm:inline dark:text-zinc-500" x-text="shortcutHint(@js(__('hata::resources.form.shortcut')))"></span>
+                <flux:button type="submit" variant="primary">{{ __('hata::resources.form.save') }}</flux:button>
+            </div>
+        @endunless
+    </form>
+
+    @if ($canDelete)
+        <x-hata::confirm-modal
+            wire:model.self="showDeleteModal"
+            :heading="__('hata::resources.actions.delete_heading')"
+            :confirm-label="__('hata::resources.actions.delete')"
+            confirm-action="delete"
+            data-test="delete-record-modal"
+        >
+            {{ __('hata::resources.actions.delete_confirm', ['title' => $resource->recordTitle($record)]) }}
+        </x-hata::confirm-modal>
+    @endif
+
+    @unless ($readOnly)
+        @if ($richText !== [])
+            <livewire:hata::media-picker detached accept="image" key="record-detached-picker" />
+        @endif
+
+        <flux:modal name="leave-record-form" class="max-w-md md:min-w-md">
+            <div class="space-y-6">
+                <div class="space-y-2">
+                    <flux:heading size="lg">{{ __('hata::resources.form.leave.title') }}</flux:heading>
+                    <flux:text>{{ __('hata::resources.form.leave.body') }}</flux:text>
+                </div>
+                <div class="flex flex-wrap justify-end gap-3">
+                    <flux:modal.close>
+                        <flux:button variant="outline">{{ __('hata::common.actions.cancel') }}</flux:button>
+                    </flux:modal.close>
+                    <flux:button variant="danger" x-on:click="leave()">{{ __('hata::resources.form.leave.submit') }}</flux:button>
+                    <flux:button variant="primary" x-on:click="saveAndGo()" data-test="save-and-go">{{ __('hata::resources.form.leave.save') }}</flux:button>
+                </div>
+            </div>
+        </flux:modal>
+    @endunless
+</section>

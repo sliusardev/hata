@@ -41,6 +41,8 @@ Route::middleware(['auth', 'verified', 'can:admin.access'])
 
         if ($resources->all() !== []) {
             Route::livewire('resources/{resource}', 'hata::admin.resources.index')->where('resource', $resources->pattern())->name('resources.index');
+            Route::livewire('resources/{resource}/create', 'hata::admin.resources.create')->where('resource', $resources->pattern())->name('resources.create');
+            Route::livewire('resources/{resource}/{record}/edit', 'hata::admin.resources.edit')->where('resource', $resources->pattern())->whereNumber('record')->name('resources.edit');
         }
 
         Route::livewire('media', 'hata::admin.media.index')->name('media.index');

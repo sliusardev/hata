@@ -21,6 +21,22 @@ return [
         ],
     ],
 
+    'form' => [
+        'new' => 'New :label',
+        'save' => 'Save',
+        'saved' => 'Changes saved.',
+        'created' => '“:title” created.',
+        'unsaved' => 'Unsaved changes',
+        'shortcut' => ':key+S to save',
+        'read_only' => 'You can view this record but not change it.',
+        'leave' => [
+            'title' => 'Leave without saving?',
+            'body' => 'The changes you made on this page will be lost.',
+            'submit' => 'Leave without saving',
+            'save' => 'Save and go',
+        ],
+    ],
+
     'actions' => [
         'edit' => 'Edit',
         'delete' => 'Delete',

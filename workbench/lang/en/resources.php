@@ -17,7 +17,13 @@ return [
         'fields' => [
             'name' => 'Name',
             'maker' => 'Maker',
+            'model' => 'Model',
+            'power' => 'Power',
             'featured' => 'Featured',
+            'photo_id' => 'Photo',
+            'gallery' => 'Gallery',
+            'body' => 'Description',
+            'released_on' => 'Released on',
             'updated_at' => 'Updated',
         ],
     ],
