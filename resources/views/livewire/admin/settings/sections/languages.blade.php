@@ -319,6 +319,12 @@ new class extends SettingsSectionPage {
                         {{ __('hata::site_settings.languages.prefix_default_description', ['language' => $defaultLanguage->name]) }}
                         <span class="whitespace-nowrap font-mono text-xs" data-test="prefix-default-patterns"><span @class(['text-zinc-800 dark:text-white' => ! $prefixesDefault])>/about</span> ↔ <span @class(['text-zinc-800 dark:text-white' => $prefixesDefault])>/{{ $defaultPrefix }}/about</span></span>
                     </flux:text>
+                    @if ($defaultPrefix !== $defaultLanguage->code)
+                        <flux:text size="sm" class="mt-1 flex items-start gap-1.5 text-amber-700 dark:text-amber-400" data-test="prefix-replaced-note">
+                            <flux:icon.information-circle variant="micro" class="mt-0.5 shrink-0" />
+                            <span>{{ __('hata::site_settings.languages.prefix_replaced', ['code' => $defaultLanguage->code, 'prefix' => $defaultPrefix]) }}</span>
+                        </flux:text>
+                    @endif
                 </div>
 
                 {{-- A plain button, not flux:switch: it shows the stored state and changes only once the confirmation
@@ -353,7 +359,7 @@ new class extends SettingsSectionPage {
                             <flux:text size="sm">{{ $language->name }}</flux:text>
                         </div>
 
-                        <div class="w-40 font-mono text-xs text-zinc-500 max-sm:hidden dark:text-zinc-400" data-test="language-address-{{ $language->code }}">{{ $row['default'] && ! $prefixesDefault ? '/' : '/'.$row['prefix'].'/…' }}</div>
+                        <div class="w-40 font-mono text-xs text-zinc-500 max-sm:hidden dark:text-zinc-400" data-test="language-address-{{ $language->code }}">{{ $row['default'] && ! $prefixesDefault ? '/' : '/'.$row['prefix'].'/…' }}@if ($row['prefix'] !== $language->code)<div class="mt-0.5 font-sans text-zinc-400 dark:text-zinc-500" data-test="language-code-note-{{ $language->code }}">{{ __('hata::site_settings.languages.prefix_replaces_code', ['code' => $language->code]) }}</div>@endif</div>
 
                         <div class="flex w-32 items-center justify-end gap-2">
                             @if ($row['default'])

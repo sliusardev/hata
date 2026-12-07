@@ -74,6 +74,8 @@ return [
         'list_description' => 'The languages of the site\'s content. Each opens at its own prefix, /code/…; the default language opens without one unless its code is shown in addresses. A language that is off is not available on the site.',
         'prefix_default' => 'Show the default language\'s code in addresses',
         'prefix_default_description' => 'The addresses of :language without and with its code:',
+        'prefix_replaced' => 'This language\'s own code is «:code»; its addresses use «:prefix» instead (chosen under “In addresses” in the language\'s menu).',
+        'prefix_replaces_code' => 'instead of :code',
         'in_addresses' => 'In addresses',
         'prefix' => [
             'heading' => 'Addresses in :language',
