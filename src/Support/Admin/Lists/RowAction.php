@@ -12,9 +12,10 @@ use Illuminate\Support\Facades\Gate;
 /**
  * One item of a list's "⋮" menu, after Hata's own, behind a separator. Made with `link()` or `handler()`.
  *
- * `$label` is a translation key or a plain string. A link's `$url` is a `Closure(Model): string`; a handler is the
- * name of a class the container resolves and calls as `__invoke(Model, AdminUser): ?string`, the returned text
- * being shown as a success toast (null: none); it refuses by throwing `ProtectedActionException` (or a
+ * `$label` is a translation key or a plain string. A link's `$url` is a `Closure(Model, ListContext): string` (a
+ * closure that takes the record alone works too); a handler is the name of a class the container resolves and calls
+ * as `__invoke(Model, AdminUser, ListContext): ?string` (the context may be left out of the signature), the returned
+ * text being shown as a success toast (null: none); it refuses by throwing `ProtectedActionException` (or a
  * `ValidationException`), whose message is shown as a danger toast. `$confirm` is a translation key or text; with it
  * the action asks first in the list's shared dialog. `$visibleIn` is a `Closure(ListContext): bool`; without it the
  * action is not shown in the trash. `$permission` is checked per record: a string ability goes through
@@ -28,7 +29,7 @@ final readonly class RowAction implements Entry
     use HasChanges;
 
     /**
-     * @param  (Closure(Model): string)|null  $url
+     * @param  (Closure(Model, ListContext): string)|null  $url
      * @param  class-string|null  $handler
      * @param  (Closure(ListContext): bool)|null  $visibleIn
      * @param  string|Closure(AdminUser, Model, ListContext): bool|null  $permission
@@ -50,7 +51,7 @@ final readonly class RowAction implements Entry
     /**
      * An item that links to an address worked out from the row's record.
      *
-     * @param  Closure(Model): string  $url
+     * @param  Closure(Model, ListContext): string  $url
      * @param  (Closure(ListContext): bool)|null  $visibleIn
      * @param  string|Closure(AdminUser, Model, ListContext): bool|null  $permission
      */

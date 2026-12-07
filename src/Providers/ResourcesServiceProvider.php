@@ -2,11 +2,22 @@
 
 namespace Hata\Providers;
 
+use Hata\Actions\Resources\DeleteRecord;
+use Hata\Admin;
+use Hata\Contracts\AdminUser;
 use Hata\Resources\Resource;
 use Hata\Resources\Resources;
+use Hata\Support\Admin\AdminMenu;
+use Hata\Support\Admin\AdminMenuItem;
+use Hata\Support\Admin\Lists\BulkAction;
+use Hata\Support\Admin\Lists\ListContext;
+use Hata\Support\Admin\Lists\RowAction;
 use Hata\Support\Permissions\PermissionRegistry;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Database\Schema\ColumnDefinition;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
 
 class ResourcesServiceProvider extends ServiceProvider
@@ -47,5 +58,80 @@ class ResourcesServiceProvider extends ServiceProvider
         });
 
         $this->app->make(Resources::class);
+
+        $this->registerAdminMenu();
+        $this->registerListActions();
+    }
+
+    /**
+     * The group `data` (shown only when it has items) and an item per resource, worked out each time the menu is
+     * built: shown to a user who may open the admin and the list (any of `view`, `edit`, `create`).
+     */
+    private function registerAdminMenu(): void
+    {
+        $this->app->make(AdminMenu::class)
+            ->group('data', 'hata::resources.menu.group', 700, collapsible: true)
+            ->lazy(function (): array {
+                $items = [];
+
+                foreach ($this->app->make(Resources::class)->all() as $key => $resource) {
+                    $items[] = new AdminMenuItem(
+                        key: 'resources.'.$key,
+                        label: $resource->pluralLabel(),
+                        icon: $resource->icon(),
+                        route: 'admin.resources.index',
+                        permission: fn (AdminUser $user): bool => Gate::forUser($user)->allows('admin.access')
+                            && array_any(['view', 'edit', 'create'], fn (string $action): bool => $resource->can($action, $user)),
+                        group: $resource->menuGroup(),
+                        order: $resource->menuOrder(),
+                        activePattern: 'admin.resources.*',
+                        parent: $resource->menuParent(),
+                        routeParameters: ['resource' => $key],
+                    );
+                }
+
+                return $items;
+            });
+    }
+
+    /**
+     * Hata's own actions of every resource's list: Edit (once the edit page exists) and Delete in the "⋮" menu, and
+     * Delete in the bulk bar, each for a user the resource allows. A site removes or changes them by key under
+     * `resources.*` or `resources.<key>`; the list runs a Delete whose handler is still `DeleteRecord` itself, so its
+     * dialog can name the record.
+     */
+    private function registerListActions(): void
+    {
+        $allows = fn (string $action): \Closure => fn (AdminUser $user, Model $record, ListContext $context): bool => $context->resource?->can($action, $user, $record) ?? false;
+
+        Admin::rowActions('resources.*')
+            ->add(RowAction::link(
+                'edit',
+                'hata::resources.actions.edit',
+                'pencil-square',
+                fn (Model $record, ListContext $context): string => route('admin.resources.edit', ['resource' => $context->resource?->key(), 'record' => $record->getKey()]),
+                visibleIn: fn (): bool => Route::has('admin.resources.edit'),
+                permission: $allows('edit'),
+                order: 10,
+            ))
+            ->add(new RowAction(
+                key: 'delete',
+                label: 'hata::resources.actions.delete',
+                icon: 'trash',
+                handler: DeleteRecord::class,
+                permission: $allows('delete'),
+                order: 20,
+                danger: true,
+            ));
+
+        Admin::bulkActions('resources.*')->add(new BulkAction(
+            key: 'delete',
+            label: 'hata::resources.actions.delete',
+            icon: 'trash',
+            handler: DeleteRecord::class,
+            permission: fn (AdminUser $user, ListContext $context): bool => $context->resource?->can('delete', $user) ?? false,
+            order: 10,
+            danger: true,
+        ));
     }
 }

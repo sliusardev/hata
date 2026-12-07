@@ -91,6 +91,11 @@ it('shows hata\'s sections to a super admin in today\'s order', function () {
             sidebarItem('Maintenance', '/admin/maintenance', 'wrench-screwdriver'),
         ],
         'Account' => [sidebarItem('My profile', '/settings/profile', 'user-circle')],
+        // the suite's fixture resources (tests/fixtures/Resources)
+        'Data' => [
+            sidebarItem('Makers', '/admin/resources/makers', 'table-cells'),
+            sidebarItem('Machines', '/admin/resources/machines', 'table-cells'),
+        ],
     ]);
 });
 
@@ -133,7 +138,7 @@ it('adds a module item and group', function () {
 
     $sidebar = renderedSidebar($this->get(route('admin.dashboard')));
 
-    expect(array_keys($sidebar))->toBe(['Platform', 'Shop', 'Content', 'Administration', 'Account'])
+    expect(array_keys($sidebar))->toBe(['Platform', 'Shop', 'Content', 'Administration', 'Account', 'Data'])
         ->and($sidebar['Shop'][0]['label'])->toBe('Orders')
         ->and($sidebar['Shop'][0]['path'])->toBe('/admin');
 });
@@ -275,11 +280,11 @@ it('shows each kind of user only the items they may open', function (callable $u
 })->with([
     'super admin' => [
         fn () => User::factory()->withRole('super-admin')->create(),
-        ['Dashboard', 'Pages', 'Media', 'Users', 'Roles', 'Site settings', 'Themes', 'Maintenance', 'My profile'],
+        ['Dashboard', 'Pages', 'Media', 'Users', 'Roles', 'Site settings', 'Themes', 'Maintenance', 'My profile', 'Makers', 'Machines'],
     ],
     'admin (maintenance is reserved)' => [
         fn () => User::factory()->withRole('admin')->create(),
-        ['Dashboard', 'Pages', 'Media', 'Users', 'Roles', 'Site settings', 'Themes', 'My profile'],
+        ['Dashboard', 'Pages', 'Media', 'Users', 'Roles', 'Site settings', 'Themes', 'My profile', 'Makers', 'Machines'],
     ],
     'users.view without roles.view' => [
         fn () => User::factory()->withPermissions(['admin.access', 'users.view'])->create(),

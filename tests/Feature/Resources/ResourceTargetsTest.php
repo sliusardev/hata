@@ -52,13 +52,17 @@ test('hata:admin lists each resource with what its target resolves', function ()
         ->assertSuccessful();
 });
 
-test('hata:admin lists a resource\'s own columns, and names a resource that nothing targets', function () {
+test('hata:admin lists a resource\'s own columns and Hata\'s actions, and names a resource that nothing targets', function () {
     app(Resources::class)->register(new QuoteRequestResource);
+    Admin::rowActions('resources.quote-requests')->remove('edit')->remove('delete');
+    Admin::bulkActions('resources.quote-requests')->remove('delete');
 
     $this->artisan('hata:admin')
         ->expectsOutputToContain('Resources')
         ->expectsOutputToContain('List columns [resources.makers]')
         ->expectsOutputToContain('machines_count')
+        ->expectsOutputToContain('Row actions [resources.makers]')
+        ->expectsOutputToContain('Bulk actions [resources.makers]')
         ->expectsOutputToContain('quote-requests: nothing registered')
         ->assertSuccessful();
 });

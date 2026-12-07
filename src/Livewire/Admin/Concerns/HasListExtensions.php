@@ -290,7 +290,7 @@ trait HasListExtensions
         $user = $this->rowActionUser();
         $record = $this->recordFor($action, $id);
 
-        $this->runHandler(fn (): mixed => app($action->handler)($record, $user));
+        $this->runHandler(fn (): mixed => app($action->handler)($record, $user, $this->listContext()));
 
         $this->showRowActionModal = false;
         $this->rowActionKey = null;
@@ -386,7 +386,7 @@ trait HasListExtensions
             return;
         }
 
-        $this->runHandler(fn (): mixed => app($action->handler)($records, $user));
+        $this->runHandler(fn (): mixed => app($action->handler)($records, $user, $this->listContext()));
 
         $this->forgetList();
     }

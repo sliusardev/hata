@@ -5,6 +5,36 @@ return [
         'group' => 'Data',
     ],
 
+    'list' => [
+        'count' => ':count record|:count records',
+        'create' => 'Add',
+        'search' => 'Search',
+        'select_all' => 'Select every record on the page',
+        'empty' => [
+            'title' => 'Nothing here yet',
+            'description' => 'The records you add will be listed here.',
+        ],
+        'no_results' => [
+            'title' => 'Nothing found',
+            'description' => 'Try another search or clear the filters.',
+            'clear' => 'Clear filters',
+        ],
+    ],
+
+    'actions' => [
+        'edit' => 'Edit',
+        'delete' => 'Delete',
+        'delete_heading' => 'Delete the record?',
+        'delete_confirm' => '“:title” will be deleted for good. This cannot be undone.',
+    ],
+
+    'messages' => [
+        'deleted' => '“:title” deleted.',
+        'deleted_many' => ':count record deleted.|:count records deleted.',
+        'in_use' => '“:title” is in use by other records, so it was not deleted.',
+        'refused_many' => ':count picked record was not deleted: it is in use, or your role may not delete it.|:count picked records were not deleted: they are in use, or your role may not delete them.',
+    ],
+
     'filters' => [
         'toggle' => [
             'yes' => 'Yes',

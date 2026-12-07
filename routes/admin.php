@@ -6,6 +6,7 @@ use Hata\Http\Controllers\Admin\MediaDirectCheckController;
 use Hata\Http\Controllers\Admin\ThemePreviewController;
 use Hata\Http\Controllers\MediaSourcePreviewController;
 use Hata\Http\Controllers\MediaZipController;
+use Hata\Resources\Resources;
 use Hata\Support\Admin\AdminPath;
 use Hata\Support\Content\ContentTypes;
 use Illuminate\Support\Facades\Route;
@@ -34,6 +35,13 @@ Route::middleware(['auth', 'verified', 'can:admin.access'])
         // an active block type
         Route::livewire('blocks', 'hata::admin.blocks.index')->name('blocks');
         Route::livewire('blocks/positions', 'hata::admin.blocks.positions')->name('blocks.positions');
+
+        // the site's own models (config/hata.php → resources); each page checks the resource's permissions
+        $resources = app(Resources::class);
+
+        if ($resources->all() !== []) {
+            Route::livewire('resources/{resource}', 'hata::admin.resources.index')->where('resource', $resources->pattern())->name('resources.index');
+        }
 
         Route::livewire('media', 'hata::admin.media.index')->name('media.index');
         Route::get('media/zip', MediaZipController::class)->middleware('can:media.view')->name('media.zip');

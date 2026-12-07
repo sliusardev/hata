@@ -9,8 +9,9 @@ use Hata\Support\Admin\Registry\HasChanges;
 
 /**
  * One button of a list's bulk bar, after Hata's own. `$handler` is the name of a class the container resolves and
- * calls once, as `__invoke(Collection $records, AdminUser $actor): ?string`, with the selected records of the
- * list's view; the returned text is shown as a success toast (null: none).
+ * calls once, as `__invoke(Collection $records, AdminUser $actor, ListContext $context): ?string` (the context may be
+ * left out of the signature), with the selected records of the list's view; the returned text is shown as a success
+ * toast (null: none).
  *
  * `$label` is a translation key or a plain string. `$visibleIn` is a `Closure(ListContext): bool`; without it the
  * action is not shown in the trash. `$permission` is checked for the user when the actions are listed (there is no
