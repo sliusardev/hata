@@ -61,7 +61,9 @@ Three site settings, applied over config like the others (`docs/specs/site-setti
 
 `Hata\Support\Localization\ContentLocales` (singleton) reads config only:
 
-- `entries()`: the list made valid, the default first, each entry `['code', 'active', 'prefix']`: codes outside the
+- `entries()`: the list made valid, the default first, each entry `['code', 'active', 'prefix']` (built once and kept
+  with the config it was built from: `hata.content`, `hata.languages` and `app.locale`; built again when any of them
+  changes, so it follows the site settings and a test's config): codes outside the
   catalogue and repeats are dropped; a default that is not in the list is replaced (the default interface language
   if listed, else the first entry); an empty list is the default alone; the default is always on; a stored prefix is
   kept only when it is the code or one of that language's valid variants, else the prefix is the code (a variant
@@ -72,8 +74,9 @@ Three site settings, applied over config like the others (`docs/specs/site-setti
 - `prefix($code)`: a language's prefix (the code itself for a language not on the site). `prefixesDefault()`: the
   `content_prefix_default` switch.
 - `codeForPrefix($prefix)`: the language of a public address from its `{locale}` parameter: the site language whose
-  prefix **or** code the segment is (so `/uk/…` still names Ukrainian whose prefix is `ua`, and can be redirected),
-  the default language without a segment, else the segment itself (which then fails `isActive()`: 404).
+  prefix, code **or** other valid variant the segment is (so `/uk/…` still names Ukrainian whose prefix is `ua`, and
+  `/ua/…` names it while its prefix is `uk`, and both can be redirected), the default language without a segment,
+  else the segment itself (which then fails `isActive()`: 404).
 - `canonicalPrefix($prefix)`: the first segment an address in the language `codeForPrefix()` names should have: null
   for the default language while `prefixesDefault()` is off, else that language's prefix; a segment that names no
   site language is returned as it is (nothing to redirect to). `RedirectToLanguagePrefix` redirects whenever it
@@ -87,7 +90,9 @@ Three site settings, applied over config like the others (`docs/specs/site-setti
   the default language while its prefix is off, else the `localized.` copy with `{locale}` set to the language's
   prefix (`canonicalPrefix()`). The public addresses Hata prints go through it (`Entry::url()` for records, lists and
   terms, the home page, menus, the switcher, canonical, `hreflang`, `/sitemap.xml`, `home_url()`, the Themes page's
-  "Open site" and the theme preview's redirect).
+  "Open site", the admin's "View site" (sidebar and top bar, a `TopbarItem` with `localized: true`), the logo of the
+  sign-in pages, the record form's address line (`EntryFormPage::addressPrefix()`, through `canonicalPrefix()`) and
+  the theme preview's redirect).
 - `alternates()`: the current public page in every active language (code → address); empty elsewhere.
 - `useAlternates($alternates)`: a page whose address differs per language (a content record) hands over its own
   alternates (code → address); `alternates()` then returns exactly these. `setCurrent()` clears them, so they never
@@ -106,18 +111,25 @@ Three site settings, applied over config like the others (`docs/specs/site-setti
   | the default language's prefix (`/ua/about`) | 301 to `/about` (`/ua` to `/`) | the page |
   | another language's prefix (`/en/about`) | the page | the page |
   | a language's code while its prefix is a variant (`/uk/about`) | 301 to the address with its prefix, or without one for the default language | 301 to the address with its prefix |
-  | a variant the language has not chosen (`/ua/…` while Ukrainian's prefix is `uk`), a code or variant of a language not on the site | 404 | 404 |
+  | a variant the language has not chosen (`/ua/about` while Ukrainian's prefix is `uk`) | 301 to the address with its prefix (`/uk/about`), or without one for the default language | 301 to the address with its prefix (`/uk/about`) |
+  | a code or variant of a language not on the site | 404 | 404 |
 
+- Only **GET and HEAD** requests are redirected. Any other method (a form's POST) is served at the address it was
+  sent to, in the language that address names (a code, a prefix, an unchosen variant or no prefix, as above), so its
+  body is never lost on a redirect.
 - Every redirect is a **301** with the query string kept and `Cache-Control: no-cache`: after the language settings
   change, the old address may be a real one again, so a browser must not keep the redirect for good. Empty path
-  segments are dropped (`/ua///evil.com` → `/evil.com`, never `//evil.com`, another host).
+  segments are dropped (`/ua///evil.com` → `/evil.com`, never `//evil.com`, another host), and the target starts
+  with `/`, so a first remaining segment such as `mailto:x` or `file:/x` is a path on the site, never a scheme.
 - Addresses carry no trailing slash: `/ua`, not `/ua/`. A request for `/ua/` is answered as `/ua` by the framework; on
   Apache the `public/.htaccess` from `stubs/htaccess` first answers it with a 308 (a permanent redirect) to `/ua`, so an old site's `/ua/`
   still arrives, by one redirect.
 - With the switch on, every slug-shaped address without a prefix is redirected before anything is looked up
   (`/wp-admin` → `/ua/wp-admin`, then the sessionless 404); an address that is not slug-shaped (`/favicon.ico`,
   `/wp-login.php`) matches no localized route and stays the router's 404.
-- A language that is off, or not added to the site: **404**. Switching a language on works at once.
+- A language that is off, or not added to the site: **404** (an editor may preview a content record in a language
+  that is off). A language that is off is first redirected like any other (its code or unchosen variant to its
+  prefix), so it answers the same whichever spelling the address uses. Switching a language on works at once.
 - Not localized: `admin/*`, `settings/*`, `dashboard`, Fortify's routes, `media/*`, `storage/*`, `themes/*`, Livewire's
   routes.
 
@@ -132,9 +144,9 @@ The pattern comes from the catalogue file and `content.prefixes` (codes and vali
 routes can be cached and never change when a language is switched or its prefix chosen. Catalogue codes and variants
 are reserved slugs, so a first segment equal to one is always a language.
 
-`RedirectToLanguagePrefix` answers every redirect of the table above: it compares the `{locale}` parameter (none on
-the plain copy) with `ContentLocales::canonicalPrefix()` and, when they differ, puts the right first segment in front
-of the rest of the path. `HataServiceProvider::configureMiddleware()` puts it in the middleware priority list before
+`RedirectToLanguagePrefix` answers every redirect of the table above, for GET and HEAD only: it compares the
+`{locale}` parameter (none on the plain copy) with `ContentLocales::canonicalPrefix()` and, when they differ, puts the
+right first segment in front of the rest of the path. `HataServiceProvider::configureMiddleware()` puts it in the middleware priority list before
 `StartSession` and `LookUpContent` (`addToMiddlewarePriorityBefore()`), so the router sorts it ahead of the session
 although the routes sit in the `web` group: a redirect starts no session, sets no cookie and runs no query (asserted
 for every redirect of the table). It is not a Livewire persistent middleware, so Livewire's update requests never
@@ -142,7 +154,8 @@ run it.
 
 `SetContentLocale`, per request: decides the language (above; through `ContentLocales::codeForPrefix()`, which
 `LookUpContent` uses too, so the content route's sessionless lookup reads an address the same way) and no longer
-redirects: an address with the wrong first segment never reaches it. Whatever the prefix, the language's **code** is
+redirects: an address with the wrong first segment never reaches it on a GET or HEAD (another method arrives as it
+was sent, and is read the same way). Whatever the prefix, the language's **code** is
 what it sets. It removes `{locale}` from the route's parameters
 (pages never receive it), sets `ContentLocales::current()` and `app()->setLocale()`, points the translator's
 fallback at the site's default interface language (a string the content language lacks shows in that
@@ -216,7 +229,8 @@ its actions are in the section's view and class.
   without variants has no menu.
 - **In addresses**: a dialog "Addresses in :language" with a select of the language's code and its variants
   (`/uk/…`, `/ua/…`) and a line that the language itself stays its code (page language, `hreflang`, search
-  engines). Not opened for a language without variants or not on the site.
+  engines). Not opened for a language without variants or not on the site. Saving it unchanged closes it without
+  storing, a toast or a reload.
 - **Add language**: a dialog listing the catalogue languages not on the site, filtered in the browser by
   native name, English name or code. A language is added **off**.
 - **Switch**: on at once; off after a confirmation (its pages will answer 404).
@@ -254,7 +268,9 @@ answers itself: `storage`, `build`, `themes`, `robots.txt`, …). Nothing calls 
 
 A record stored before a variant existed (a page `ua` saved before `content.prefixes` or an update gave Ukrainian
 that variant) is hidden behind the prefix route: `/ua` is then Ukrainian's address, or a 404. `php artisan
-content:check` lists such records (every routable type, trashed ones included, one query over the variants) with the
+content:check` lists such records (only those of a type without a base in the record's language, whose path is the
+top of the address: a tag at `/tags/ua` is reached and not listed; trashed ones included; one query over the variants)
+with the
 language whose variant they sit at, and lists every variant `LanguageCatalog` dropped as invalid with the reason; it
 exits with failure when it finds either.
 
@@ -265,8 +281,11 @@ when the visitor changes language and rides on the session write Laravel already
 cookie of its own. Each public route exists twice in the route table. A prefix redirect is answered from the
 `{locale}` parameter and config alone, before the session: no session started, no cookie set, no query (so with the
 switch on a bot's `/wp-admin` costs a 301 and then the content route's sessionless 404, never a session row). The
-variants are computed once per `LanguageCatalog` (a singleton) from config; `entries()` adds one array lookup per
-language.
+variants are computed once per `LanguageCatalog` (a singleton) from config, and the entries once per `ContentLocales`
+(a singleton): each later call reads three config values (`hata.content`, `hata.languages`, `app.locale`) and
+compares them with the ones the memo was built from, by pointer while they are unchanged, so building an address
+(`route()`) costs those reads and a pass over the site's few languages, never a rebuild. A change of any of them
+(the site settings applied, `setLocale()` on a public page) builds the entries once more.
 
 ## Not included
 
@@ -287,22 +306,29 @@ Address prefixes, in `tests/Feature/Localization`:
 - `LanguagePrefixVariantsTest.php`: the shipped `ua`, only valid shipped variants, a site's list replacing the
   catalogue's, invalid variants dropped and named (a trailing line break too), a repeated variant given to the
   language the site lists first, recomputing on a config change, the variants in the route pattern and the reserved
-  slugs, and `content:check` listing invalid variants and records at a variant.
-- `LanguagePrefixesTest.php`: `entries()` keeping only a valid stored prefix, `codeForPrefix()` by prefix or code,
-  `prefixesDefault()`, `canonicalPrefix()` for each case, `route()` with the switch off and on and for another
-  language, and the switch stored as a site setting that moves the sitemap marker.
+  slugs, and `content:check` listing invalid variants and records at a variant (only of a type without a base: a
+  record of a based type at a variant is not listed).
+- `LanguagePrefixesTest.php`: `entries()` keeping only a valid stored prefix and built again after each config value
+  it reads changes, `codeForPrefix()` by prefix, code or unchosen variant, `prefixesDefault()`, `canonicalPrefix()` for
+  each case, `route()` with the switch off and on and for another language, and the switch stored as a site setting
+  that moves the sitemap marker.
 - `LanguagePrefixAddressesTest.php`: every row of the address table (status and `Location`, the cache header, no
-  cookie), every redirect without a session and with no query, a page under the default language's prefix in that
-  language, the sitemap's prefixed addresses, a 404 in the prefix's language (a theme's error page, also with no
-  route matched), a change of the default language without a redirect loop, empty path segments kept inside the
-  site, and a Livewire update under the default language's prefix.
+  cookie), an unchosen variant redirected to the chosen prefix, every redirect without a session and with no query, a
+  page under the default language's prefix in that language, the sitemap's prefixed addresses, a 404 in the prefix's
+  language (a theme's error page, also with no route matched), a change of the default language and of a prefix
+  without a redirect loop, empty path segments and a first segment with a scheme (`mailto:x`) kept inside the site,
+  another method than GET and HEAD served where it was sent in the language it names, a HEAD redirected, a Livewire
+  update under the default language's prefix, the record form's address line, the admin's and sign-in pages' links
+  to the home page, a switched-off language by its prefix and its other spelling (404, a preview for an editor), and
+  a based type's list under the default language's prefix.
 - `LanguagePrefixActionsTest.php`: the two actions, their refusals and `settings.edit`, a stored prefix kept through
   the other language actions.
 
 `tests/Feature/Admin/Settings/LanguagesSectionTest.php`: the switch row and its two patterns, the confirmation in
 both directions with its toast, "In addresses" only for a language with variants (the default one included, no menu
 for a default without variants), a chosen prefix stored and printed in the row, the default language's prefix in its
-row only while the switch is on, a refused prefix as a danger toast with nothing stored, no dialog for a language
+row only while the switch is on, the dialog saved unchanged closing with nothing stored, a refused prefix as a danger
+toast with nothing stored, no dialog for a language
 without variants or not on the site, and `settings.edit` on every action.
 
 ## Known limitations
@@ -313,19 +339,14 @@ without variants or not on the site, and `settings.edit` on every action.
   default are not redirected. With the switch on every language keeps its prefixed addresses, and only the
   unprefixed ones redirect to the new default's.
 - Turning the switch either way, or choosing another prefix for a language, changes every address of that language;
-  the old ones redirect (301) for as long as the settings stay so. Search engines and links follow the redirect.
+  the old ones (the code, an unchosen variant, the default language with or without its prefix) redirect (301) for
+  as long as the settings stay so. Search engines and links follow the redirect.
 - A variant is chosen from a list: a prefix nobody listed (in the catalogue or `content.prefixes`) needs a config
   line from the site's developer, then a route cache rebuild on a site that caches. The admin cannot type one.
-- Every variant in the pattern is a reserved slug whether or not a language uses it, and an unchosen variant (`/ua/…`
-  while Ukrainian's prefix is `uk`) is a 404, not a redirect.
+- Every variant in the pattern is a reserved slug whether or not a language uses it. An unchosen variant of a site
+  language redirects to its chosen prefix; a variant of a language not on the site is a 404.
 - A record saved before a variant existed can be hidden behind it; `content:check` reports it, and its slug must be
   changed by hand (or the variant dropped with `content.prefixes`).
-- The redirect is answered for every HTTP method a localized route accepts, as a 301 (a client may repeat a POST
-  as a GET); Hata's own localized routes are GET and HEAD only.
-- Not every link goes through `route()`: the admin's "View site" (top bar and sidebar) and the logo of the sign-in
-  pages link to `route('home')`, `/`, which with the switch on reaches the home page by one redirect.
-- The record form's address line (`EntryFormPage::addressPrefix()`) prints the language's code, not its prefix, and
-  no prefix for the default language even with the switch on; the saved record's real address is right.
 - Signing out starts a new session, so the remembered site language is forgotten until the visitor opens a
   public page again.
 - Two administrators changing the list at the same moment: the later write wins, the earlier change can be

@@ -75,7 +75,7 @@ Desktop only (`lg` and up): a bar across the top of the content area, the height
 
 `TopbarItem` entries, two kinds:
 
-- `TopbarItem::link($key, $label, $icon, route: '', routeParameters: [], url: null, newTab: false, permission: null, order: 100, side: 'end')`: a ghost button with the icon and the label (`$label` is a translation key or a plain string). It points to a route (built with `route()`, never by hand) or to a plain `url`.
+- `TopbarItem::link($key, $label, $icon, route: '', routeParameters: [], url: null, newTab: false, permission: null, order: 100, side: 'end', localized: false)`: a ghost button with the icon and the label (`$label` is a translation key or a plain string). It points to a route (built with `route()`, never by hand) or to a plain `url`. With `localized: true` the route is a public one registered with `Route::localized()`, built with `ContentLocales::route()` in the default content language (with its prefix while the site's addresses carry it), as Hata's own `view-site` item is, so it never lands on a redirect.
 - `TopbarItem::component($key, $component, permission: null, order: 100, side: 'end')`: a Blade component name rendered with no attributes but a `wire:key` (`'shop::topbar-cart-status'`). Something that needs live data is a Livewire component placed inside that Blade component, at its own cost.
 
 `side` is `start` or `end`; items are ordered within each side. A link with neither a route nor a url, an undefined route and an unknown side are registration mistakes. No query.

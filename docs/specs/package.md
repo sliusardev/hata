@@ -353,7 +353,9 @@ Breaking for code that reached into the old settings page; a site that only inst
 ## Admin path
 
 `hata.admin.path` (env `HATA_ADMIN_PATH`, default `admin`). `Hata\Support\Admin\AdminPath::resolve()` validates it
-while the routes register: one segment of `[a-z0-9]` and inner hyphens, not a catalogue language code, not a segment
+while the routes register: one segment of `[a-z0-9]` and inner hyphens, not a catalogue language code, not a language
+prefix variant (`LanguageCatalog::variants()`: the shipped ones such as `ua`, and the site's own from
+`hata.content.prefixes`), not a segment
 Hata, Fortify, Livewire or Laravel use (`login`, `settings`, `livewire`, …), not the first segment of another route.
 A bad value throws an `InvalidArgumentException` naming the reason. Route names stay `admin.*`; code links with
 `route('admin.…')`, never `/admin`. With cached routes, `php artisan optimize` after a change.

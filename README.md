@@ -162,8 +162,8 @@ in Admin → Site settings override the file and `.env`.
 ### Admin path
 
 The admin answers at `/admin` unless the site picks another path, so bots probing `/admin` find nothing. Set
-`HATA_ADMIN_PATH=cp-7f3k` in `.env` (one segment of lowercase letters, digits and hyphens; not a language code or an
-address another route uses, otherwise Hata refuses to register its routes and names the reason), then rebuild the
+`HATA_ADMIN_PATH=cp-7f3k` in `.env` (one segment of lowercase letters, digits and hyphens; not a language code, a language
+prefix such as `ua`, or an address another route uses, otherwise Hata refuses to register its routes and names the reason), then rebuild the
 route cache with `php artisan optimize`. The `/admin` slug is then free for content. It is config only, never a site
 setting, so a wrong value can't lock you out.
 

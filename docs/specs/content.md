@@ -784,8 +784,9 @@ error instead of creating a record outside the group. Save calls
   (`data-test="translation-callout"`). Page title:
   `content.form.page_title` (":type: :title") through `->title()`.
 - **Left column**: a card with the title, the address (the prefix as text: the site address without the scheme, the
-  language's code when not the default (its code, not its address prefix, and nothing for the default language even
-  when its prefix is on: a known limit in [languages](languages.md)), the type's base, the parent's path; the slug is the input; a type without
+  language's address prefix as `ContentLocales::canonicalPrefix()` gives it (`ua` for `uk` when that is its prefix;
+  none for the default language while its prefix is off, see [languages](languages.md)), the type's base, the
+  parent's path; the slug is the input; a type without
   addresses, a block, shows the slug alone as its "Internal name", `content.form.slug_internal`, with a line that no
   address is built from it), the body
   (`<x-hata::admin.rich-text>`, its images given as `editorImages`, id => URL with one query for the body and the rich text
@@ -884,10 +885,11 @@ Livewire). `HataServiceProvider` puts it in the middleware priority list right b
 (`addToMiddlewarePriorityBefore()`), so the router sorts it ahead of the session (after `EncryptCookies` and
 `AddQueuedCookiesToResponse`), although the route sits in the `web` group (asserted on both routes). It reads the
 language from the address the way `SetContentLocale` does, through the same `ContentLocales` methods:
-`codeForPrefix($prefix)` (the `{locale}` parameter, a language's prefix or code, else the default). An address with
-the wrong first segment (the default language's prefix while the switch is off, no prefix while it is on, a code whose
-language uses a variant) never gets here: `RedirectToLanguagePrefix`, ordered before it and the session, answers its
-301 ([languages](languages.md), Addresses and Routing). A
+`codeForPrefix($prefix)` (the `{locale}` parameter, a language's prefix, code or unchosen variant, else the default).
+On a GET or HEAD, an address with the wrong first segment (the default language's prefix while the switch is off, no
+prefix while it is on, a code or an unchosen variant of a language that uses another prefix) never gets here:
+`RedirectToLanguagePrefix`, ordered before it and the session, answers its 301 ([languages](languages.md), Addresses
+and Routing); another method arrives as it was sent and is read the same way. A
 language that is not added answers 404 here, before the session, and so does one that is off unless the request may
 come from a signed-in user (below): that one goes on, and `SetContentLocale` decides after the session. Then `ContentRouter::lookup()`, and the rule
 that keeps hidden content indistinguishable from a miss, decided on the request, not on the record
