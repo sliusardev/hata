@@ -37,8 +37,15 @@ final class AdminPath
             throw self::refuse($path, 'it must be one segment of lowercase letters, digits and hyphens (such as "cp-7f3k")');
         }
 
-        if (app(LanguageCatalog::class)->has($path)) {
+        $catalog = app(LanguageCatalog::class);
+
+        if ($catalog->has($path)) {
             throw self::refuse($path, 'it is a content language code and would collide with /'.$path.'/…');
+        }
+
+        // Shipped in the catalogue or the site's own (`hata.content.prefixes`): the prefix route takes it too.
+        if (in_array($path, array_merge(...array_values($catalog->variants())), true)) {
+            throw self::refuse($path, 'it is a language prefix variant and would collide with /'.$path.'/…');
         }
 
         if (in_array($path, self::TAKEN, true) || in_array($path, self::otherRouteSegments(), true)) {
