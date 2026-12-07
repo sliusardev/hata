@@ -47,4 +47,8 @@ return [
             'year' => 'Цей рік',
         ],
     ],
+
+    'usage' => [
+        'record' => ':type: :title',
+    ],
 ];

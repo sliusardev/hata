@@ -35,8 +35,9 @@ class Resources
      * lowercase letters, digits and hyphens, a model that is not an Eloquent model, a model without an
      * auto-incrementing integer key (the list actions and media usages hold integer ids), a model using
      * `SoftDeletes` (no trash for resources yet), a key another resource or a permission group (`users`, a content
-     * type) already has, a `searchable()` column on a model without the `Searchable` trait, and a related column
-     * (`maker.name`) marked `sortable()`.
+     * type) already has, a `searchable()` column or field on a model without the `Searchable` trait, a related column
+     * (`maker.name`) marked `sortable()`, and a field that links to content records (`Link`, `MenuItems`, a repeater
+     * with a link in its rows), whose editors need a content record's form.
      *
      * @throws ResourceRegistrationException
      */
@@ -78,6 +79,16 @@ class Resources
 
             if ($column->isSortable() && $column->isRelated()) {
                 throw ResourceRegistrationException::relationNotSortable($resource, $column->name);
+            }
+        }
+
+        foreach (ResourceForm::for($resource)->fields() as $field) {
+            if ($field->holdsLinks()) {
+                throw ResourceRegistrationException::fieldNotSupported($resource, $field->name);
+            }
+
+            if ($field->isSearchable && ! $searchable) {
+                throw ResourceRegistrationException::notSearchable($resource, 'Add $table->searchable() to its migration and the Searchable trait to the model');
             }
         }
 

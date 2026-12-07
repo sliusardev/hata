@@ -113,7 +113,7 @@ new #[Layout('hata::layouts.app')] class extends ThemeSettingsPage {
                             <div class="space-y-4" wire:key="theme-field-{{ $field->name }}" data-test="theme-field-{{ $field->name }}">
                                 @foreach ($languages as $language)
                                     <div wire:key="theme-field-{{ $field->name }}-{{ $language->code }}">
-                                        @include('hata::partials.admin.content.fields.'.$field->view(), [
+                                        @include($field->viewName(), [
                                             'field' => $field,
                                             'model' => 'values.'.$field->name.'.'.$language->code,
                                             'readOnly' => false,
@@ -127,7 +127,7 @@ new #[Layout('hata::layouts.app')] class extends ThemeSettingsPage {
                             </div>
                         @else
                             <div wire:key="theme-field-{{ $field->name }}" data-test="theme-field-{{ $field->name }}">
-                                @include('hata::partials.admin.content.fields.'.$field->view(), [
+                                @include($field->viewName(), [
                                     'field' => $field,
                                     'model' => 'values.'.$field->name,
                                     'readOnly' => false,

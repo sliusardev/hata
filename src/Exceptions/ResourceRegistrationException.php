@@ -38,11 +38,16 @@ class ResourceRegistrationException extends InvalidArgumentException
 
     public static function notSearchable(Resource $resource, string $hint): self
     {
-        return new self("The resource [{$resource->key()}] has a searchable column, but its model [{$resource::$model}] is not searchable. {$hint}.");
+        return new self("The resource [{$resource->key()}] has a searchable column or field, but its model [{$resource::$model}] is not searchable. {$hint}.");
     }
 
     public static function relationNotSortable(Resource $resource, string $column): self
     {
         return new self("The column [{$column}] of the resource [{$resource->key()}] reads a related row, which cannot be sorted: remove its sortable().");
+    }
+
+    public static function fieldNotSupported(Resource $resource, string $field): self
+    {
+        return new self("The field [{$field}] of the resource [{$resource->key()}] links to content records (Link, MenuItems), which a resource's form does not support.");
     }
 }

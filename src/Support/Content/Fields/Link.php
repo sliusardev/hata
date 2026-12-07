@@ -24,7 +24,7 @@ class Link extends Field
 
     public function rules(): array
     {
-        return [$this->isRequired ? 'required' : 'nullable', 'array'];
+        return [$this->isRequired ? 'required' : 'nullable', 'array', ...$this->addedRules];
     }
 
     /**

@@ -24,3 +24,7 @@ parameters:
             # A trait for the site's models (resources), which are not analysed.
             identifier: trait.unused
             path: src/Resources/Concerns/Searchable.php
+        -
+            # A trait for the site's models (resources), which are not analysed.
+            identifier: trait.unused
+            path: src/Resources/Concerns/UsesMediaAsResource.php

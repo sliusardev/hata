@@ -47,4 +47,8 @@ return [
             'year' => 'This year',
         ],
     ],
+
+    'usage' => [
+        'record' => ':type: :title',
+    ],
 ];

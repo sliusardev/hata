@@ -2,7 +2,9 @@
 
 namespace Tests\Fixtures\Resources;
 
+use Hata\Contracts\UsesMedia;
 use Hata\Resources\Concerns\Searchable;
+use Hata\Resources\Concerns\UsesMediaAsResource;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -23,9 +25,10 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $released_on
  * @property string|null $search_index
  */
-class Machine extends Model
+class Machine extends Model implements UsesMedia
 {
     use Searchable;
+    use UsesMediaAsResource;
 
     protected $table = 'fixture_machines';
 

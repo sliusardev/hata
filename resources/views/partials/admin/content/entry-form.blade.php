@@ -219,7 +219,7 @@
                         <div class="space-y-6">
                             @foreach ($localFields as $field)
                                 <div wire:key="field-{{ $field->name }}" data-test="field-{{ $field->name }}">
-                                    @include('hata::partials.admin.content.fields.'.$field->view(), ['field' => $field, 'model' => 'form.fields.'.$field->name, 'readOnly' => $readOnly, 'images' => $images, 'locale' => $locale])
+                                    @include($field->viewName(), ['field' => $field, 'model' => 'form.fields.'.$field->name, 'readOnly' => $readOnly, 'images' => $images, 'locale' => $locale])
                                 </div>
                             @endforeach
                         </div>
@@ -372,7 +372,7 @@
                         <div class="space-y-6 p-5">
                             @foreach ($sharedFields as $field)
                                 <div wire:key="field-{{ $field->name }}" data-test="field-{{ $field->name }}">
-                                    @include('hata::partials.admin.content.fields.'.$field->view(), ['field' => $field, 'model' => 'form.fields.'.$field->name, 'readOnly' => $readOnly || $sharedLocked, 'images' => $images, 'locale' => $locale])
+                                    @include($field->viewName(), ['field' => $field, 'model' => 'form.fields.'.$field->name, 'readOnly' => $readOnly || $sharedLocked, 'images' => $images, 'locale' => $locale])
                                 </div>
                             @endforeach
                         </div>

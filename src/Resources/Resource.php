@@ -3,6 +3,7 @@
 namespace Hata\Resources;
 
 use Hata\Contracts\AdminUser;
+use Hata\Resources\Fields\Section;
 use Hata\Resources\Tables\Column;
 use Hata\Resources\Tables\Filter;
 use Hata\Support\Content\Fields\Field;
@@ -78,9 +79,9 @@ abstract class Resource
     }
 
     /**
-     * The fields of the form, each named by the model's attribute it edits.
+     * The fields of the form, each named by the model's attribute it edits, grouped in `Section`s where wanted.
      *
-     * @return list<Field>
+     * @return list<Field|Section>
      */
     abstract public function form(): array;
 
@@ -140,12 +141,12 @@ abstract class Resource
     }
 
     /**
-     * What names a record in headers, confirmations and toasts: the value of the form's first `Text` field, else
-     * `#<key>`.
+     * What names a record in headers, confirmations and toasts: the value of the form's first `Text` field (in a
+     * section too), else `#<key>`.
      */
     public function recordTitle(Model $record): string
     {
-        foreach ($this->form() as $field) {
+        foreach (ResourceForm::for($this)->fields() as $field) {
             if ($field instanceof Text) {
                 $value = $record->getAttribute($field->name);
 

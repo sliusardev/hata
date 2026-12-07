@@ -13,6 +13,18 @@ class Text extends Field
     public ?string $format = null;
 
     /**
+     * In a resource's form: no other record of the model may hold the same value (the record itself excepted).
+     */
+    public bool $isUnique = false;
+
+    public function unique(): static
+    {
+        $this->isUnique = true;
+
+        return $this;
+    }
+
+    /**
      * The value must be an e-mail address.
      */
     public function email(): static

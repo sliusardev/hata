@@ -32,7 +32,7 @@
             <div class="space-y-5 p-4">
                 @foreach ($field->subFields as $subField)
                     <div wire:key="{{ $model }}-row-{{ $rowKey }}-{{ $subField->name }}" data-test="field-{{ $field->name }}-{{ $index }}-{{ $subField->name }}">
-                        @include('hata::partials.admin.content.fields.'.$subField->view(), [
+                        @include($subField->viewName(), [
                             'field' => $subField,
                             'model' => $model.'.'.$index.'.'.$subField->name,
                             'fieldKey' => $model.'.'.$index.'.'.$subField->name.'.'.$rowKey,

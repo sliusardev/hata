@@ -17,9 +17,21 @@ abstract class Field
 
     public bool $isTranslatable = false;
 
+    /**
+     * Drawn in the side column of a resource's form.
+     */
+    public bool $isAside = false;
+
     public ?string $labelKey = null;
 
     public ?string $helpKey = null;
+
+    /**
+     * Rules added with `withRules()`, checked after the field's own.
+     *
+     * @var list<mixed>
+     */
+    protected array $addedRules = [];
 
     final public function __construct(public readonly string $name) {}
 
@@ -116,13 +128,35 @@ abstract class Field
     }
 
     /**
-     * Validation rules for the field's value.
+     * Sends the field to the side column of a resource's form (a content type's form ignores it).
+     */
+    public function aside(): static
+    {
+        $this->isAside = true;
+
+        return $this;
+    }
+
+    /**
+     * Adds validation rules, checked after the field's own (`['max:5']`, a rule object).
+     *
+     * @param  list<mixed>  $rules
+     */
+    public function withRules(array $rules): static
+    {
+        $this->addedRules = [...$this->addedRules, ...$rules];
+
+        return $this;
+    }
+
+    /**
+     * Validation rules for the field's value: required or nullable, the kind's own, then the added ones.
      *
      * @return list<mixed>
      */
     public function rules(): array
     {
-        return [$this->isRequired ? 'required' : 'nullable', ...$this->typeRules()];
+        return [$this->isRequired ? 'required' : 'nullable', ...$this->typeRules(), ...$this->addedRules];
     }
 
     /**
@@ -202,9 +236,21 @@ abstract class Field
     }
 
     /**
-     * The Blade partial that renders the input, under `partials.admin.content.fields`.
+     * The Blade view that renders the input: the name of one of Hata's partials under
+     * `partials.admin.content.fields`, or a view of the site or a namespace (`admin.fields.rating`,
+     * `shop::fields.price`).
      */
     abstract public function view(): string;
+
+    /**
+     * The full name of the input's view: `view()` as it is when it has a namespace or a dot, else Hata's partial.
+     */
+    public function viewName(): string
+    {
+        $view = $this->view();
+
+        return str_contains($view, '::') || str_contains($view, '.') ? $view : 'hata::partials.admin.content.fields.'.$view;
+    }
 
     /**
      * Media ids a stored value refers to.
