@@ -2,6 +2,7 @@
 
 namespace Tests\Fixtures\Resources;
 
+use Hata\Resources\Fields\BelongsTo;
 use Hata\Resources\Resource;
 use Hata\Resources\Tables\Column;
 use Hata\Support\Content\Fields\Text;
@@ -15,6 +16,7 @@ class MakerResource extends Resource
         return [
             Text::make('name')->required(),
             Text::make('country'),
+            BelongsTo::make('parent'),
         ];
     }
 

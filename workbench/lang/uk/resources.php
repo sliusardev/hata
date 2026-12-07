@@ -7,6 +7,7 @@ return [
         'fields' => [
             'name' => 'Назва',
             'country' => 'Країна',
+            'parent' => 'Головний виробник',
             'machines' => 'Машини',
         ],
     ],

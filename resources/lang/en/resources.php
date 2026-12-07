@@ -51,6 +51,16 @@ return [
         'refused_many' => ':count picked record was not deleted: it is in use, or your role may not delete it.|:count picked records were not deleted: they are in use, or your role may not delete them.',
     ],
 
+    'belongs_to' => [
+        'none' => '— None —',
+        'choose' => 'Choose…',
+        'clear' => 'Clear',
+        'dialog_title' => 'Choose: :label',
+        'search' => 'Search',
+        'not_found' => 'Nothing found.',
+        'more' => 'The first :count matches are shown. Type more to narrow them.',
+    ],
+
     'filters' => [
         'toggle' => [
             'yes' => 'Yes',

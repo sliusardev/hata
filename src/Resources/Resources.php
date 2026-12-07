@@ -82,7 +82,7 @@ class Resources
             }
         }
 
-        foreach (ResourceForm::for($resource)->fields() as $field) {
+        foreach (ResourceForm::for($resource)->declared() as $field) {
             if ($field->holdsLinks()) {
                 throw ResourceRegistrationException::fieldNotSupported($resource, $field->name);
             }

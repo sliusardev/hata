@@ -4,6 +4,7 @@ namespace Hata\Resources;
 
 use BackedEnum;
 use DateTimeInterface;
+use Hata\Resources\Fields\BelongsTo;
 use Hata\Resources\Fields\Section;
 use Hata\Support\Content\Fields\Field;
 use Hata\Support\Content\Fields\Number;
@@ -17,6 +18,10 @@ use WeakMap;
  * A resource's form as the pages and `SaveRecord` use it: its fields with the sections taken away, the two columns
  * of the layout, the validation rules keyed by their place in the form's data (`data.<name>`), the form values of a
  * record and the labels. Built once per resource instance (`for()`), so `form()` runs once.
+ *
+ * A `BelongsTo` field is named by the relation it declares and written to the relation's foreign key: the form binds
+ * it to that attribute (`data.maker_id`) the first time its fields are asked for, which reads the relation from a new
+ * model (no query). Registration reads `declared()`, so it never does.
  */
 class ResourceForm
 {
@@ -26,25 +31,37 @@ class ResourceForm
     private static ?WeakMap $forms = null;
 
     /**
+     * The fields as the resource declares them, those of the sections in their place.
+     *
      * @var list<Field>
      */
-    private array $fields = [];
+    private array $declared = [];
 
     /**
-     * @var array{main: list<Field|Section>, side: list<Field|Section>}
+     * @var list<Field|Section>
      */
-    private array $layout = ['main' => [], 'side' => []];
+    private array $items = [];
+
+    /**
+     * @var list<Field>|null
+     */
+    private ?array $fields = null;
+
+    /**
+     * @var array{main: list<Field|Section>, side: list<Field|Section>}|null
+     */
+    private ?array $layout = null;
 
     private function __construct(private readonly Resource $resource)
     {
         foreach ($resource->form() as $item) {
             if ($item instanceof Section) {
-                $this->fields = [...$this->fields, ...$item->fields];
+                $this->declared = [...$this->declared, ...$item->fields];
             } else {
-                $this->fields[] = $item;
+                $this->declared[] = $item;
             }
 
-            $this->layout[$item->isAside ? 'side' : 'main'][] = $item;
+            $this->items[] = $item;
         }
     }
 
@@ -56,13 +73,25 @@ class ResourceForm
     }
 
     /**
-     * Every field, in order, those of the sections in their place.
+     * The fields as the resource declares them, without reading any relation: a `BelongsTo` is named by its relation.
+     *
+     * @return list<Field>
+     */
+    public function declared(): array
+    {
+        return $this->declared;
+    }
+
+    /**
+     * Every field, in order, those of the sections in their place, a `BelongsTo` named by its foreign key.
      *
      * @return list<Field>
      */
     public function fields(): array
     {
-        return $this->fields;
+        $this->bind();
+
+        return $this->fields ?? [];
     }
 
     /**
@@ -72,12 +101,12 @@ class ResourceForm
      */
     public function plain(): array
     {
-        return $this->fields;
+        return $this->fields();
     }
 
     public function field(string $name): ?Field
     {
-        foreach ($this->fields as $field) {
+        foreach ($this->fields() as $field) {
             if ($field->name === $name) {
                 return $field;
             }
@@ -93,12 +122,29 @@ class ResourceForm
      */
     public function layout(): array
     {
-        return $this->layout;
+        $this->bind();
+
+        return $this->layout ?? ['main' => [], 'side' => []];
+    }
+
+    /**
+     * The `BelongsTo` field of the relation, as the form holds it (named by its foreign key).
+     */
+    public function belongsTo(string $relation): ?BelongsTo
+    {
+        foreach ($this->fields() as $field) {
+            if ($field instanceof BelongsTo && $field->relation === $relation) {
+                return $field;
+            }
+        }
+
+        return null;
     }
 
     /**
      * The rules of the plain fields, keyed `data.<name>` (and deeper for a field holding rows). A `unique()` field
-     * may not hold a value another record of the model holds, within the resource's `scopeFor()`.
+     * may not hold a value another record of the model holds, within the resource's `scopeFor()`; a `BelongsTo`
+     * holds the key of a record its choices offer (`exists` through its `scope()` and `scopeFor()`).
      *
      * @return array<string, array<int, mixed>>
      */
@@ -111,6 +157,10 @@ class ResourceForm
 
             if (($field instanceof Text || $field instanceof Number) && $field->isUnique) {
                 $rules["data.{$field->name}"][] = $this->uniqueRule($field, $record);
+            }
+
+            if ($field instanceof BelongsTo) {
+                $rules["data.{$field->name}"][] = $field->existsRule($this->resource, $record);
             }
         }
 
@@ -134,11 +184,60 @@ class ResourceForm
     }
 
     /**
-     * The field's label: its own key when it set one, else the site's `resources.<key>.fields.<name>`.
+     * The field's label: its own key when it set one, else the site's `resources.<key>.fields.<name>` (a
+     * `BelongsTo`'s relation name).
      */
     public function labelFor(Field $field): string
     {
-        return (string) __($field->labelKey ?? "resources.{$this->resource->key()}.fields.{$field->name}");
+        $name = $field instanceof BelongsTo ? $field->relation : $field->name;
+
+        return (string) __($field->labelKey ?? "resources.{$this->resource->key()}.fields.{$name}");
+    }
+
+    /**
+     * Binds each `BelongsTo` to the relation's foreign key, once, and lays the bound fields out in their columns.
+     */
+    private function bind(): void
+    {
+        if ($this->fields !== null) {
+            return;
+        }
+
+        $model = null;
+        $fields = [];
+        $layout = ['main' => [], 'side' => []];
+        $bound = function (Field $field) use (&$model): Field {
+            if (! $field instanceof BelongsTo) {
+                return $field;
+            }
+
+            $model ??= $this->resource->newModel();
+
+            return $field->bindTo($field->attribute($model));
+        };
+
+        foreach ($this->items as $item) {
+            if ($item instanceof Section) {
+                $section = $item;
+                $sectionFields = array_map($bound, $item->fields);
+
+                // A section holding a `BelongsTo` is drawn with the bound field; the resource's own stays as it is.
+                if ($sectionFields !== $item->fields) {
+                    $section = Section::make($item->labelKey)->fields($sectionFields);
+                    $section->isAside = $item->isAside;
+                }
+
+                $fields = [...$fields, ...$section->fields];
+                $layout[$item->isAside ? 'side' : 'main'][] = $section;
+            } else {
+                $field = $bound($item);
+                $fields[] = $field;
+                $layout[$item->isAside ? 'side' : 'main'][] = $field;
+            }
+        }
+
+        $this->fields = $fields;
+        $this->layout = $layout;
     }
 
     /**

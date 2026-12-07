@@ -15,6 +15,7 @@ return new class extends Migration
             $table->id();
             $table->string('name');
             $table->string('country')->nullable();
+            $table->foreignId('parent_id')->nullable()->constrained('fixture_makers');
             $table->searchable();
             $table->timestamps();
         });

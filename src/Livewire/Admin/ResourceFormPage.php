@@ -10,6 +10,7 @@ use Hata\Exceptions\ProtectedActionException;
 use Hata\Livewire\Admin\Concerns\HasFormExtensions;
 use Hata\Livewire\Admin\Concerns\HasRepeaterRows;
 use Hata\Models\Media;
+use Hata\Resources\Fields\BelongsTo;
 use Hata\Resources\Fields\Section;
 use Hata\Resources\Resource;
 use Hata\Resources\ResourceForm;
@@ -38,7 +39,9 @@ use Livewire\Component;
  * the side one), the form cards registered under `resources.*` and `resources.<key>`, Save through `SaveRecord`
  * (a new record then opens on its edit page, a saved one stays), "Save and go" from the leave-page warning, and
  * Delete through the list's registered `delete` row action. A user with `view` but not `edit` sees the record
- * read-only. The pages `hata::admin.resources.create|edit` extend it and hold the markup (decision 32).
+ * read-only. A `BelongsTo` field offers its choices when the form renders (one query each) and searches them with
+ * `searchRelated()`; the create page takes its first value from the query string (`?maker_id=5`) when the record is
+ * one of its choices. The pages `hata::admin.resources.create|edit` extend it and hold the markup (decision 32).
  *
  * @property-read \Hata\Resources\Resource $resource
  * @property-read Model|null $record
@@ -75,6 +78,13 @@ abstract class ResourceFormPage extends Component
 
     public bool $showDeleteModal = false;
 
+    /**
+     * The choices of the `BelongsTo` fields for this render, by field name.
+     *
+     * @var array<string, array<int, string>>
+     */
+    private array $relatedOptions = [];
+
     public function mount(string $resource, ?int $record = null): void
     {
         $this->resourceKey = $resource;
@@ -85,6 +95,11 @@ abstract class ResourceFormPage extends Component
         abort_unless($this->resource->can($saved === null ? 'create' : 'view', $this->user(), $saved), 403);
 
         $this->data = $this->form->fill($saved);
+
+        if ($saved === null) {
+            $this->prefillRelations();
+        }
+
         $this->mountExtensions($saved);
     }
 
@@ -247,6 +262,49 @@ abstract class ResourceFormPage extends Component
     }
 
     /**
+     * Up to `BelongsTo::SEARCH_LIMIT` records the relation's field may choose that match the term, in order, for its
+     * search dialog. One query; nothing for a read-only form or a relation the form has no field for.
+     *
+     * @return list<array{id: int, label: string}>
+     */
+    public function searchRelated(string $field, string $term): array
+    {
+        $relation = $this->form->belongsTo($field);
+
+        if ($relation === null || $this->readOnly()) {
+            return [];
+        }
+
+        $found = [];
+
+        foreach ($relation->search($this->resource, $this->record, mb_substr($term, 0, 100)) as $id => $label) {
+            $found[] = ['id' => $id, 'label' => $label];
+        }
+
+        return $found;
+    }
+
+    /**
+     * The choices of a `BelongsTo` field (key => display value), read once per render; more than
+     * `BelongsTo::SELECT_LIMIT` of them means the field searches in a dialog.
+     *
+     * @return array<int, string>
+     */
+    public function relatedOptions(BelongsTo $field): array
+    {
+        return $this->relatedOptions[$field->name] ??= $field->options($this->resource, $this->record);
+    }
+
+    /**
+     * The display value of the record a `BelongsTo` field holds, for its closed dialog field: one query, none while
+     * it holds nothing.
+     */
+    public function relatedLabel(BelongsTo $field): ?string
+    {
+        return $field->chosenLabel($this->resource, $this->record, $this->data[$field->name] ?? null);
+    }
+
+    /**
      * Current URLs of the images in the rich text fields (id => url), so the editors can show them. One query when
      * there is any image, none otherwise.
      *
@@ -350,6 +408,21 @@ abstract class ResourceFormPage extends Component
     public function formLocale(): string
     {
         return app(ContentLocales::class)->defaultCode();
+    }
+
+    /**
+     * Takes each `BelongsTo` field's value from the query string under its foreign key, when it names a record the
+     * field may choose; anything else is ignored.
+     */
+    private function prefillRelations(): void
+    {
+        foreach ($this->form->plain() as $field) {
+            $value = request()->query($field->name);
+
+            if ($field instanceof BelongsTo && is_string($value) && $field->allows($this->resource, null, $value)) {
+                $this->data[$field->name] = $field->toForm($value);
+            }
+        }
     }
 
     protected function formContext(): FormContext

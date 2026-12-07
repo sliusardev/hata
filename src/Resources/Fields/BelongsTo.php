@@ -1,0 +1,312 @@
+<?php
+
+namespace Hata\Resources\Fields;
+
+use Closure;
+use Hata\Resources\Concerns\Searchable;
+use Hata\Resources\Resource;
+use Hata\Support\Content\Fields\Field;
+use Illuminate\Contracts\Database\Query\Expression as ExpressionContract;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo as BelongsToRelation;
+use Illuminate\Database\Grammar;
+use InvalidArgumentException;
+
+/**
+ * A resource's field choosing the record its model belongs to (`BelongsTo::make('maker')`, the name of the model's
+ * `belongsTo` relation): a native select of the related records ordered by the display column, or, when there are
+ * more than `SELECT_LIMIT` of them, a dialog that searches them. The value is the relation's foreign key, so the
+ * resource's form names the field by that attribute (`ResourceForm` binds it with `bindTo()`); nullable unless
+ * `required()`. The choices, the search and the `exists` check all run through `scope()` and the resource's
+ * `scopeFor()`, and a record never belongs to itself.
+ *
+ * Nothing here touches the database or reads the relation until the form renders or saves.
+ */
+class BelongsTo extends Field
+{
+    /**
+     * The most records a select offers; with more the field searches them in a dialog.
+     */
+    public const int SELECT_LIMIT = 200;
+
+    /**
+     * The most records one search answers with.
+     */
+    public const int SEARCH_LIMIT = 20;
+
+    /**
+     * The model's relation the field sets.
+     */
+    public string $relation = '';
+
+    public string $displayColumn = 'name';
+
+    /**
+     * @var (Closure(Builder<Model>, Model|null): mixed)|null
+     */
+    public ?Closure $scope = null;
+
+    /**
+     * @param  string  $relation  the name of the model's `belongsTo` relation
+     */
+    public static function make(string $relation): static
+    {
+        $field = new static($relation);
+        $field->relation = $relation;
+
+        return $field;
+    }
+
+    /**
+     * The related column that names a record in the choices (default `name`).
+     */
+    public function display(string $column): static
+    {
+        $this->displayColumn = $column;
+
+        return $this;
+    }
+
+    /**
+     * Narrows the related records that may be chosen: `fn (Builder $query, ?Model $record) => $query->where(...)`,
+     * with the record being edited (null on the create page).
+     *
+     * @param  Closure(Builder<Model>, Model|null): mixed  $scope
+     */
+    public function scope(Closure $scope): static
+    {
+        $this->scope = $scope;
+
+        return $this;
+    }
+
+    /**
+     * The same field named by the model's attribute it writes (the relation's foreign key).
+     */
+    public function bindTo(string $attribute): static
+    {
+        $bound = new static($attribute);
+
+        foreach (get_object_vars($this) as $property => $value) {
+            if ($property !== 'name') {
+                $bound->{$property} = $value;
+            }
+        }
+
+        return $bound;
+    }
+
+    /**
+     * The name of the relation's foreign key on the model.
+     *
+     * @throws InvalidArgumentException when the model has no `belongsTo` relation of that name
+     */
+    public function attribute(Model $model): string
+    {
+        return $this->relationOf($model)->getForeignKeyName();
+    }
+
+    /**
+     * The records that may be chosen, key => display value, ordered by the display column: one query of up to
+     * `SELECT_LIMIT + 1` rows, so a result longer than `SELECT_LIMIT` means "too many for a select".
+     *
+     * @return array<int, string>
+     */
+    public function options(Resource $resource, ?Model $record): array
+    {
+        [$query, $key] = $this->choosable($resource, $record);
+
+        return $this->choices($query, $key, self::SELECT_LIMIT + 1);
+    }
+
+    /**
+     * Up to `SEARCH_LIMIT` records that may be chosen and match the term, ignoring case: through the related model's
+     * `search` scope when it is `Searchable`, else a `LIKE` on the display column. One query.
+     *
+     * @return array<int, string>
+     */
+    public function search(Resource $resource, ?Model $record, string $term): array
+    {
+        [$query, $key] = $this->choosable($resource, $record);
+        $term = trim($term);
+
+        if ($term !== '') {
+            if (in_array(Searchable::class, class_uses_recursive($query->getModel()), true)) {
+                $query = $query->scopes(['search' => [$term]]);
+            } else {
+                $escaped = str_replace(['!', '%', '_'], ['!!', '!%', '!_'], mb_strtolower($term));
+                $query->whereRaw(self::lowerLike($query->qualifyColumn($this->displayColumn)), ['%'.$escaped.'%']);
+            }
+        }
+
+        return $this->choices($query, $key, self::SEARCH_LIMIT);
+    }
+
+    /**
+     * The display value of the record with the key, if it may be chosen; one query (none for an empty key).
+     */
+    public function chosenLabel(Resource $resource, ?Model $record, mixed $key): ?string
+    {
+        $key = self::key($key);
+
+        if ($key === null) {
+            return null;
+        }
+
+        [$query, $ownerKey] = $this->choosable($resource, $record);
+        $value = $query->where($ownerKey, $key)->value($query->qualifyColumn($this->displayColumn));
+
+        return is_scalar($value) ? (string) $value : null;
+    }
+
+    /**
+     * Whether the record with the key may be chosen; one query (none for an empty key).
+     */
+    public function allows(Resource $resource, ?Model $record, mixed $key): bool
+    {
+        $key = self::key($key);
+
+        if ($key === null) {
+            return false;
+        }
+
+        [$query, $ownerKey] = $this->choosable($resource, $record);
+
+        return $query->where($ownerKey, $key)->exists();
+    }
+
+    /**
+     * The rule that the chosen key is a record that may be chosen (`validation.exists`).
+     */
+    public function existsRule(Resource $resource, ?Model $record): Closure
+    {
+        return function (string $attribute, mixed $value, Closure $fail) use ($resource, $record): void {
+            // A value that is not a key is the `integer` rule's error.
+            if (self::key($value) !== null && ! $this->allows($resource, $record, $value)) {
+                $fail(__('validation.exists'));
+            }
+        };
+    }
+
+    /**
+     * The related records that may be chosen for the record: through `scope()` and the resource's `scopeFor()`,
+     * never the record itself.
+     *
+     * @return Builder<Model>
+     */
+    public function query(Resource $resource, ?Model $record): Builder
+    {
+        return $this->choosable($resource, $record)[0];
+    }
+
+    protected function typeRules(): array
+    {
+        return ['integer'];
+    }
+
+    public function toStorage(mixed $formValue): mixed
+    {
+        return self::key($formValue);
+    }
+
+    public function toForm(mixed $stored): mixed
+    {
+        $key = self::key($stored);
+
+        return $key === null ? '' : (string) $key;
+    }
+
+    public function view(): string
+    {
+        return 'hata::partials.admin.resources.fields.belongs-to';
+    }
+
+    /**
+     * The query of the records that may be chosen and the qualified column the foreign key points at.
+     *
+     * @return array{Builder<Model>, string}
+     */
+    private function choosable(Resource $resource, ?Model $record): array
+    {
+        $relation = $this->relationOf($resource->newModel());
+        $related = $relation->getRelated();
+        $query = $related->newQuery();
+
+        if ($this->scope !== null) {
+            ($this->scope)($query, $record);
+        }
+
+        $query = $resource->scopeFor($query, $record);
+
+        if ($record !== null && $record->exists && $record::class === $related::class) {
+            $query->whereKeyNot($record->getKey());
+        }
+
+        return [$query, $related->qualifyColumn($relation->getOwnerKeyName())];
+    }
+
+    /**
+     * @param  Builder<Model>  $query
+     * @return array<int, string>
+     */
+    private function choices(Builder $query, string $key, int $limit): array
+    {
+        $display = $query->qualifyColumn($this->displayColumn);
+
+        return $query->toBase()
+            ->reorder()
+            ->orderBy($display)
+            ->orderBy($key)
+            ->limit($limit)
+            ->get([$key.' as choice_key', $display.' as choice_label'])
+            ->mapWithKeys(fn (object $row): array => [(int) $row->choice_key => (string) $row->choice_label])
+            ->all();
+    }
+
+    /**
+     * @return BelongsToRelation<Model, Model>
+     *
+     * @throws InvalidArgumentException when the model has no `belongsTo` relation of the field's name
+     */
+    private function relationOf(Model $model): BelongsToRelation
+    {
+        $relation = method_exists($model, $this->relation) ? $model->{$this->relation}() : null;
+
+        if (! $relation instanceof BelongsToRelation) {
+            throw new InvalidArgumentException('The model ['.$model::class."] has no belongsTo relation [{$this->relation}].");
+        }
+
+        return $relation;
+    }
+
+    /**
+     * `lower(<column>) like ? escape '!'`, the column wrapped by the query's grammar: the term is a binding with its
+     * wildcards escaped by `!` (SQLite has no default escape character).
+     */
+    private static function lowerLike(string $column): ExpressionContract
+    {
+        return new readonly class($column) implements ExpressionContract
+        {
+            public function __construct(private string $column) {}
+
+            public function getValue(Grammar $grammar): string
+            {
+                return 'lower('.$grammar->wrap($this->column).") like ? escape '!'";
+            }
+        };
+    }
+
+    private static function key(mixed $value): ?int
+    {
+        if (is_int($value)) {
+            return $value;
+        }
+
+        if (is_string($value) && preg_match('/\A[1-9][0-9]{0,18}\z/', $value) === 1) {
+            return (int) $value;
+        }
+
+        return null;
+    }
+}

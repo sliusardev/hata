@@ -1,0 +1,112 @@
+{{--
+    A resource's belongs-to field (Hata\Resources\Fields\BelongsTo). Receives $field, $model (`data.<foreign key>`),
+    $readOnly and $fieldLabel. Up to BelongsTo::SELECT_LIMIT choices: a native select ordered by the display column,
+    with an empty choice unless the field is required. With more: the chosen record's name on a button that opens a
+    dialog searching them ($wire.searchRelated, 300 ms after the last key), and a clear button unless required.
+--}}
+@php
+    $relatedChoices = $this->relatedOptions($field);
+    $tooManyChoices = count($relatedChoices) > Hata\Resources\Fields\BelongsTo::SELECT_LIMIT;
+@endphp
+
+@if (! $tooManyChoices)
+    <flux:select
+        wire:model="{{ $model }}"
+        :label="$fieldLabel"
+        :description="$field->helpText()"
+        :disabled="$readOnly"
+        :placeholder="$field->isRequired ? __('hata::resources.belongs_to.choose') : null"
+        class="max-w-sm"
+        data-test="belongs-to-select"
+    >
+        @unless ($field->isRequired)
+            <flux:select.option value="">{{ __('hata::resources.belongs_to.none') }}</flux:select.option>
+        @endunless
+        @foreach ($relatedChoices as $choiceKey => $choiceLabel)
+            <flux:select.option :value="$choiceKey" wire:key="{{ $model }}-{{ $choiceKey }}">{{ $choiceLabel }}</flux:select.option>
+        @endforeach
+    </flux:select>
+@else
+    @php
+        $chosenLabel = $this->relatedLabel($field);
+        $dialog = 'belongs-to-'.$field->name;
+        $noneLabel = $field->isRequired ? __('hata::resources.belongs_to.choose') : __('hata::resources.belongs_to.none');
+    @endphp
+    <flux:field>
+        <flux:label>{{ $fieldLabel }}</flux:label>
+        @if ($field->helpText() !== null)
+            <flux:description>{{ $field->helpText() }}</flux:description>
+        @endif
+        <div
+            x-data="{
+                label: @js($chosenLabel),
+                term: '',
+                results: [],
+                searching: false,
+                async find() {
+                    this.searching = true;
+                    this.results = await this.$wire.searchRelated(@js($field->relation), this.term);
+                    this.searching = false;
+                },
+                open() {
+                    this.term = '';
+                    this.results = [];
+                    this.find();
+                    this.$flux.modal(@js($dialog)).show();
+                },
+                choose(row) {
+                    this.$wire.$set(@js($model), String(row.id), false);
+                    this.label = row.label;
+                    this.$flux.modal(@js($dialog)).close();
+                },
+                clear() {
+                    this.$wire.$set(@js($model), '', false);
+                    this.label = null;
+                },
+            }"
+            class="flex max-w-sm items-center gap-2"
+        >
+            <button
+                type="button"
+                x-on:click="open()"
+                @disabled($readOnly)
+                class="flex h-10 min-w-0 flex-1 items-center justify-between gap-2 rounded-lg border border-zinc-200 border-b-zinc-300/80 bg-white px-3 text-start text-sm text-zinc-700 shadow-xs hover:border-zinc-300 disabled:cursor-default disabled:text-zinc-500 disabled:shadow-none dark:border-white/10 dark:bg-white/10 dark:text-zinc-300 dark:disabled:bg-white/[7%]"
+                data-test="belongs-to-trigger"
+            >
+                <span class="truncate" x-bind:class="label === null && 'text-zinc-400'" x-text="label ?? @js($noneLabel)" data-test="belongs-to-chosen">{{ $chosenLabel ?? $noneLabel }}</span>
+                <flux:icon.magnifying-glass variant="micro" class="shrink-0 text-zinc-400" />
+            </button>
+            @unless ($field->isRequired || $readOnly)
+                <flux:button type="button" variant="ghost" size="sm" icon="x-mark" x-show="label !== null" x-on:click="clear()" :aria-label="__('hata::resources.belongs_to.clear')" data-test="belongs-to-clear" />
+            @endunless
+
+            @unless ($readOnly)
+                <flux:modal :name="$dialog" class="w-full max-w-lg" data-test="belongs-to-dialog">
+                    <div class="space-y-5">
+                        <flux:heading size="lg">{{ __('hata::resources.belongs_to.dialog_title', ['label' => $fieldLabel]) }}</flux:heading>
+
+                        <flux:input x-model="term" x-on:input.debounce.300ms="find()" x-on:keydown.enter.prevent icon="magnifying-glass" :placeholder="__('hata::resources.belongs_to.search')" data-test="belongs-to-search" />
+
+                        <div class="max-h-80 space-y-1 overflow-y-auto" x-bind:class="searching && 'opacity-60'">
+                            <template x-for="row in results" x-bind:key="row.id">
+                                <button type="button" x-on:click="choose(row)" class="flex w-full items-center rounded-lg px-3 py-2 text-start text-sm font-medium text-zinc-900 hover:bg-zinc-100 dark:text-white dark:hover:bg-white/10">
+                                    <span class="truncate" x-text="row.label"></span>
+                                </button>
+                            </template>
+                            <flux:text x-show="! searching && results.length === 0" x-cloak class="px-3 py-6 text-center text-sm">{{ __('hata::resources.belongs_to.not_found') }}</flux:text>
+                        </div>
+
+                        <flux:text x-show="results.length >= {{ Hata\Resources\Fields\BelongsTo::SEARCH_LIMIT }}" x-cloak class="text-xs">{{ __('hata::resources.belongs_to.more', ['count' => Hata\Resources\Fields\BelongsTo::SEARCH_LIMIT]) }}</flux:text>
+
+                        <div class="flex justify-end">
+                            <flux:modal.close>
+                                <flux:button type="button" variant="outline">{{ __('hata::common.actions.cancel') }}</flux:button>
+                            </flux:modal.close>
+                        </div>
+                    </div>
+                </flux:modal>
+            @endunless
+        </div>
+        <flux:error :name="$model" />
+    </flux:field>
+@endif

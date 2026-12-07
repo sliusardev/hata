@@ -2,6 +2,7 @@
 
 namespace Tests\Fixtures\Resources;
 
+use Hata\Resources\Fields\BelongsTo;
 use Hata\Resources\Resource;
 use Hata\Resources\Tables\Column;
 use Hata\Resources\Tables\Filter;
@@ -21,6 +22,7 @@ class MachineResource extends Resource
     {
         return [
             Text::make('name')->required(),
+            BelongsTo::make('maker'),
             Text::make('model'),
             Number::make('power'),
             Toggle::make('featured'),

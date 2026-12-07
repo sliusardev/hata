@@ -129,9 +129,11 @@ test('creating and updating a machine round-trips every plain field through its 
     $first = Media::factory()->image()->create();
     $second = Media::factory()->image()->create();
     $body = '<p>A <strong>steady</strong> press</p><script>alert(1)</script>';
+    $maker = Maker::query()->forceCreate(['name' => 'Bosch']);
 
     $machine = saveMachine([
         'name' => '  Press  ',
+        'maker_id' => (string) $maker->id,
         'model' => 'P-100',
         'power' => '1500',
         'featured' => true,
@@ -144,6 +146,7 @@ test('creating and updating a machine round-trips every plain field through its 
     $stored = Machine::query()->findOrFail($machine->id);
 
     expect($stored->name)->toBe('Press')
+        ->and($stored->maker_id)->toBe($maker->id)
         ->and($stored->model)->toBe('P-100')
         ->and($stored->power)->toBe(1500)
         ->and($stored->featured)->toBeTrue()
@@ -155,6 +158,7 @@ test('creating and updating a machine round-trips every plain field through its 
 
     expect(ResourceForm::for(machinesResource())->fill($stored))->toBe([
         'name' => 'Press',
+        'maker_id' => (string) $maker->id,
         'model' => 'P-100',
         'power' => 1500,
         'featured' => true,
@@ -164,11 +168,12 @@ test('creating and updating a machine round-trips every plain field through its 
         'released_on' => '2026-03-05',
     ]);
 
-    saveMachine(['name' => 'Press 2', 'model' => '', 'power' => '', 'featured' => false, 'photo_id' => null, 'gallery' => [], 'body' => '', 'released_on' => ''], $stored);
+    saveMachine(['name' => 'Press 2', 'maker_id' => '', 'model' => '', 'power' => '', 'featured' => false, 'photo_id' => null, 'gallery' => [], 'body' => '', 'released_on' => ''], $stored);
 
     $updated = Machine::query()->findOrFail($machine->id);
 
     expect($updated->name)->toBe('Press 2')
+        ->and($updated->maker_id)->toBeNull()
         ->and($updated->model)->toBeNull()
         ->and($updated->power)->toBeNull()
         ->and($updated->featured)->toBeFalse()
@@ -181,6 +186,7 @@ test('creating and updating a machine round-trips every plain field through its 
 test('a new record fills the form with each field\'s empty value', function () {
     expect(ResourceForm::for(machinesResource())->fill(null))->toBe([
         'name' => '',
+        'maker_id' => '',
         'model' => '',
         'power' => '',
         'featured' => false,
