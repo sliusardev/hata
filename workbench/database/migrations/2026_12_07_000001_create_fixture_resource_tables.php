@@ -1,0 +1,53 @@
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+/**
+ * The tables of the fixture resources (`Tests\Fixtures\Resources`): makers, their machines and the machines' specs.
+ */
+return new class extends Migration
+{
+    public function up(): void
+    {
+        Schema::create('fixture_makers', function (Blueprint $table) {
+            $table->id();
+            $table->string('name');
+            $table->string('country')->nullable();
+            $table->text('search_index')->nullable();
+            $table->timestamps();
+        });
+
+        Schema::create('fixture_machines', function (Blueprint $table) {
+            $table->id();
+            $table->string('name');
+            $table->foreignId('maker_id')->nullable()->constrained('fixture_makers');
+            $table->string('model')->nullable();
+            $table->integer('power')->nullable();
+            $table->boolean('featured')->default(false);
+            $table->unsignedBigInteger('photo_id')->nullable();
+            $table->json('gallery')->nullable();
+            $table->text('body')->nullable();
+            $table->date('released_on')->nullable();
+            $table->text('search_index')->nullable();
+            $table->timestamps();
+        });
+
+        Schema::create('fixture_machine_specs', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('machine_id')->constrained('fixture_machines')->cascadeOnDelete();
+            $table->string('name');
+            $table->string('value');
+            $table->string('unit')->nullable();
+            $table->integer('position')->default(0);
+        });
+    }
+
+    public function down(): void
+    {
+        Schema::dropIfExists('fixture_machine_specs');
+        Schema::dropIfExists('fixture_machines');
+        Schema::dropIfExists('fixture_makers');
+    }
+};

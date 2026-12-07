@@ -1,0 +1,157 @@
+<?php
+
+use App\Models\User;
+use Hata\Exceptions\ResourceRegistrationException;
+use Hata\Resources\Resource;
+use Hata\Resources\Resources;
+use Hata\Support\Content\Fields\Number;
+use Hata\Support\Permissions\PermissionRegistry;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\SoftDeletes;
+use Tests\Fixtures\Resources\Machine;
+use Tests\Fixtures\Resources\MachineResource;
+use Tests\Fixtures\Resources\Maker;
+use Tests\Fixtures\Resources\MakerResource;
+use Tests\Fixtures\Resources\QuoteRequestResource;
+
+/**
+ * A resource of the given model under the given key, for the refusals.
+ */
+function resourceOf(string $model, string $key = 'gadgets'): Resource
+{
+    $resource = new class extends Resource
+    {
+        public static string $model = Maker::class;
+
+        public string $resourceKey = 'gadgets';
+
+        public function key(): string
+        {
+            return $this->resourceKey;
+        }
+
+        public function form(): array
+        {
+            return [];
+        }
+
+        public function table(): array
+        {
+            return [];
+        }
+    };
+
+    $resource::$model = $model;
+    $resource->resourceKey = $key;
+
+    return $resource;
+}
+
+test('the resources listed in the config are registered by their keys', function () {
+    $resources = app(Resources::class);
+
+    expect(array_keys($resources->all()))->toBe(['makers', 'machines'])
+        ->and($resources->get('machines'))->toBeInstanceOf(MachineResource::class)
+        ->and($resources->find('nothing'))->toBeNull()
+        ->and($resources->pattern())->toBe('makers|machines')
+        ->and($resources->forModel(Machine::class))->toBeInstanceOf(MachineResource::class)
+        ->and($resources->forModel(new Maker))->toBeInstanceOf(MakerResource::class)
+        ->and($resources->forModel(User::class))->toBeNull();
+});
+
+test('an unknown key is refused by get()', function () {
+    app(Resources::class)->get('nothing');
+})->throws(InvalidArgumentException::class);
+
+test('an empty registry has a pattern that matches nothing', function () {
+    expect((new Resources(new PermissionRegistry))->pattern())->toBe('(?!)');
+});
+
+test('a key is the kebab plural of the class name without Resource', function () {
+    $resource = new QuoteRequestResource;
+
+    expect($resource->key())->toBe('quote-requests')
+        ->and($resource->target())->toBe('resources.quote-requests')
+        ->and($resource->permission('edit'))->toBe('quote-requests.edit');
+});
+
+test('a resource has its defaults', function () {
+    $resource = app(Resources::class)->get('machines');
+
+    expect($resource->icon())->toBe('table-cells')
+        ->and($resource->menuGroup())->toBe('data')
+        ->and($resource->menuOrder())->toBe(100)
+        ->and($resource->menuParent())->toBeNull()
+        ->and($resource->filters())->toBe([])
+        ->and($resource->perPage())->toBe(25)
+        ->and($resource->defaultSort())->toBe(['id', 'desc'])
+        ->and($resource->pages())->toBe([])
+        ->and($resource->newModel())->toBeInstanceOf(Machine::class)
+        ->and($resource->label())->toBe('Machine')
+        ->and($resource->pluralLabel())->toBe('Machines');
+});
+
+test('a mistake in a resource is refused at registration', function (Closure $resource, string $message) {
+    expect(fn () => app(Resources::class)->register($resource()))
+        ->toThrow(ResourceRegistrationException::class, $message);
+})->with([
+    'a model class that does not exist' => [fn () => resourceOf('Tests\Fixtures\Resources\Nothing'), 'does not exist'],
+    'a key already registered' => [fn () => resourceOf(Maker::class, 'makers'), 'already taken'],
+    'a key of a permission group' => [fn () => resourceOf(Maker::class, 'users'), 'already taken'],
+    'a key with other characters' => [fn () => resourceOf(Maker::class, 'Bad_Key'), 'Invalid resource key'],
+    'a model whose key does not increment' => [fn () => resourceOf((new class extends Model
+    {
+        public $incrementing = false;
+    })::class), 'auto-incrementing integer'],
+    'a model with a string key' => [fn () => resourceOf((new class extends Model
+    {
+        protected $keyType = 'string';
+    })::class), 'auto-incrementing integer'],
+    'a model with soft deletes' => [fn () => resourceOf((new class extends Model
+    {
+        use SoftDeletes;
+    })::class), 'SoftDeletes'],
+]);
+
+test('a resource registers its permissions, labelled by the site', function () {
+    $registry = app(PermissionRegistry::class);
+
+    expect($registry->groups()['machines'])->toBe(['machines.view', 'machines.create', 'machines.edit', 'machines.delete'])
+        ->and($registry->has('machines.edit'))->toBeTrue()
+        ->and($registry->groupLabel('machines'))->toBe('Machines')
+        ->and($registry->permissionLabel('machines.edit'))->toBe('Edit machines');
+});
+
+test('can() follows the permission of the action', function () {
+    $editor = User::factory()->withPermissions(['machines.edit'])->create();
+    $other = User::factory()->create();
+    $resource = app(Resources::class)->get('machines');
+
+    expect($resource->can('edit', $editor))->toBeTrue()
+        ->and($resource->can('delete', $editor))->toBeFalse()
+        ->and($resource->can('edit', $other))->toBeFalse();
+});
+
+test('a record is named by its first Text field, else by its key', function () {
+    $maker = Maker::query()->forceCreate(['name' => 'Bosch']);
+    $nameless = Maker::query()->forceCreate(['name' => '']);
+
+    $numbered = new class extends Resource
+    {
+        public static string $model = Maker::class;
+
+        public function form(): array
+        {
+            return [Number::make('id')];
+        }
+
+        public function table(): array
+        {
+            return [];
+        }
+    };
+
+    expect(app(Resources::class)->get('makers')->recordTitle($maker))->toBe('Bosch')
+        ->and(app(Resources::class)->get('makers')->recordTitle($nameless))->toBe("#{$nameless->id}")
+        ->and($numbered->recordTitle($maker))->toBe("#{$maker->id}");
+});

@@ -5,6 +5,7 @@ namespace Tests;
 use App\Models\User;
 use App\Providers\WorkbenchServiceProvider;
 use Hata\HataServiceProvider;
+use Hata\Resources\Resources;
 use Hata\Support\Content\ContentTypes;
 use Hata\Support\Content\Types\PagesType;
 use Hata\Support\Permissions\PermissionRegistry;
@@ -14,6 +15,8 @@ use Laravel\Fortify\Features;
 use Orchestra\Testbench\Concerns\WithWorkbench;
 use Orchestra\Testbench\TestCase as BaseTestCase;
 use Symfony\Component\HttpFoundation\Response;
+use Tests\Fixtures\Resources\MachineResource;
+use Tests\Fixtures\Resources\MakerResource;
 
 abstract class TestCase extends BaseTestCase
 {
@@ -50,13 +53,15 @@ abstract class TestCase extends BaseTestCase
     }
 
     /**
-     * The workbench is the host application: its User model, and its seeders for the maintenance page.
+     * The workbench is the host application: its User model, its seeders for the maintenance page, its own
+     * translations (the fixture resources' labels and permissions) and its resources.
      *
      * @param  Application  $app
      */
     protected function defineEnvironment($app): void
     {
         $app->useDatabasePath(dirname(__DIR__).'/workbench/database');
+        $app->useLangPath(dirname(__DIR__).'/workbench/lang');
 
         $app['config']->set('auth.providers.users.model', User::class);
 
@@ -69,6 +74,8 @@ abstract class TestCase extends BaseTestCase
 
         // the fixture themes (full, partial, broken, with-code, boot-fails and a folder that is not a key), never the host's themes/
         $app['config']->set('hata.themes.path', __DIR__.'/fixtures/themes');
+
+        $app['config']->set('hata.resources', [MakerResource::class, MachineResource::class]);
     }
 
     /**
@@ -96,7 +103,9 @@ abstract class TestCase extends BaseTestCase
 
         $this->app->forgetInstance(PermissionRegistry::class);
         $this->app->forgetInstance(ContentTypes::class);
+        $this->app->forgetInstance(Resources::class);
         $this->app->make(ContentTypes::class);
+        $this->app->make(Resources::class);
     }
 
     /**

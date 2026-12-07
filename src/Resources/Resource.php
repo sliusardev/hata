@@ -1,0 +1,214 @@
+<?php
+
+namespace Hata\Resources;
+
+use Hata\Contracts\AdminUser;
+use Hata\Support\Content\Fields\Field;
+use Hata\Support\Content\Fields\Text;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Str;
+
+/**
+ * One of the site's models in the admin: its list, its form, its menu item and its permissions. A site writes one
+ * class per model (`app/Resources`) and lists it in `config/hata.php` → `resources`; the model needs an
+ * auto-incrementing integer key and, for now, no `SoftDeletes`.
+ */
+abstract class Resource
+{
+    /**
+     * The Eloquent model the resource edits.
+     *
+     * @var class-string<Model>
+     */
+    public static string $model;
+
+    /**
+     * The resource's key in addresses, permissions and translations: the kebab plural of the class name without
+     * `Resource` (`QuoteRequestResource` → `quote-requests`, `EquipmentResource` → `equipment`).
+     */
+    public function key(): string
+    {
+        return Str::kebab(Str::pluralStudly(Str::beforeLast(class_basename(static::class), 'Resource')));
+    }
+
+    /**
+     * The site's `resources.<key>.label`.
+     */
+    public function label(): string
+    {
+        return (string) __("resources.{$this->key()}.label");
+    }
+
+    /**
+     * The site's `resources.<key>.plural`.
+     */
+    public function pluralLabel(): string
+    {
+        return (string) __("resources.{$this->key()}.plural");
+    }
+
+    /**
+     * A Heroicon name for the menu item.
+     */
+    public function icon(): string
+    {
+        return 'table-cells';
+    }
+
+    public function menuGroup(): string
+    {
+        return 'data';
+    }
+
+    public function menuOrder(): int
+    {
+        return 100;
+    }
+
+    /**
+     * The key of the menu item the resource's item is nested under, if any.
+     */
+    public function menuParent(): ?string
+    {
+        return null;
+    }
+
+    /**
+     * The fields of the form, each named by the model's attribute it edits.
+     *
+     * @return list<Field>
+     */
+    abstract public function form(): array;
+
+    /**
+     * The columns of the list.
+     *
+     * @return list<mixed>
+     */
+    abstract public function table(): array;
+
+    /**
+     * The filters of the list.
+     *
+     * @return list<mixed>
+     */
+    public function filters(): array
+    {
+        return [];
+    }
+
+    /**
+     * The list's base query: scopes, eager loads.
+     *
+     * @param  Builder<Model>  $query
+     * @return Builder<Model>
+     */
+    public function query(Builder $query): Builder
+    {
+        return $query;
+    }
+
+    /**
+     * Narrows the queries that choose or check related rows for the record (a relation's options, `exists` and
+     * `unique`). Untouched by default.
+     *
+     * @param  Builder<Model>  $query
+     * @return Builder<Model>
+     */
+    public function scopeFor(Builder $query, ?Model $record): Builder
+    {
+        return $query;
+    }
+
+    /**
+     * The list's order while the user has chosen none: the model's key, newest first.
+     *
+     * @return array{string, 'asc'|'desc'}
+     */
+    public function defaultSort(): array
+    {
+        return [$this->newModel()->getKeyName(), 'desc'];
+    }
+
+    public function perPage(): int
+    {
+        return 25;
+    }
+
+    /**
+     * What names a record in headers, confirmations and toasts: the value of the form's first `Text` field, else
+     * `#<key>`.
+     */
+    public function recordTitle(Model $record): string
+    {
+        foreach ($this->form() as $field) {
+            if ($field instanceof Text) {
+                $value = $record->getAttribute($field->name);
+
+                if (is_scalar($value) && trim((string) $value) !== '') {
+                    return (string) $value;
+                }
+
+                break;
+            }
+        }
+
+        return '#'.$record->getKey();
+    }
+
+    /**
+     * Called before the record is saved, inside the save's transaction, with the validated form data.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    public function saving(Model $record, array $data): void {}
+
+    /**
+     * Called after the record is saved, inside the save's transaction.
+     */
+    public function saved(Model $record): void {}
+
+    /**
+     * Called before the record is deleted, inside the delete's transaction.
+     */
+    public function deleting(Model $record): void {}
+
+    /**
+     * Whether the user may take the action (`view`, `create`, `edit`, `delete`), on the record when one is given.
+     * By default the permission `<key>.<action>`.
+     */
+    public function can(string $action, AdminUser $user, ?Model $record = null): bool
+    {
+        return Gate::forUser($user)->allows($this->permission($action));
+    }
+
+    /**
+     * Livewire component names that replace Hata's pages of the resource.
+     *
+     * @return array{index?: string, create?: string, edit?: string}
+     */
+    public function pages(): array
+    {
+        return [];
+    }
+
+    public function permission(string $action): string
+    {
+        return "{$this->key()}.{$action}";
+    }
+
+    public function newModel(): Model
+    {
+        return new static::$model;
+    }
+
+    /**
+     * The target of the resource's list columns, filters, actions and form cards in the admin registries.
+     */
+    public function target(): string
+    {
+        return 'resources.'.$this->key();
+    }
+}

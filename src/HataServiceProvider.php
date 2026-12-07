@@ -38,6 +38,7 @@ use Hata\Models\Setting;
 use Hata\Policies\UserPolicy;
 use Hata\Providers\ContentServiceProvider;
 use Hata\Providers\FortifyServiceProvider;
+use Hata\Providers\ResourcesServiceProvider;
 use Hata\Support\Admin\AdminAssets;
 use Hata\Support\Admin\AdminMenu;
 use Hata\Support\Admin\AdminMenuItem;
@@ -181,6 +182,7 @@ class HataServiceProvider extends ServiceProvider
         $this->registerMorphMap();
 
         $this->app->register(ContentServiceProvider::class);
+        $this->app->register(ResourcesServiceProvider::class);
         $this->app->register(FortifyServiceProvider::class);
     }
 

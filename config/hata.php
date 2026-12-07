@@ -362,6 +362,21 @@ return [
 
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Resources
+    |--------------------------------------------------------------------------
+    |
+    | The site's own models in the admin, one Resource class each (a list, a
+    | form, a menu item and the permissions view, create, edit and delete
+    | under the resource's key), registered in this order by
+    | ResourcesServiceProvider. A module may register its own from its
+    | service provider instead.
+    |
+    */
+
+    'resources' => [],
+
     'themes' => [
 
         /*

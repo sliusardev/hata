@@ -8,7 +8,15 @@ test('it creates every registered permission', function () {
 
     expect(Permission::pluck('name')->sort()->values()->all())->toBe([
         'admin.access',
+        'machines.create',
+        'machines.delete',
+        'machines.edit',
+        'machines.view',
         'maintenance.run',
+        'makers.create',
+        'makers.delete',
+        'makers.edit',
+        'makers.view',
         'media.delete',
         'media.edit',
         'media.upload',
@@ -35,7 +43,7 @@ test('running it again does not duplicate permissions', function () {
 
     $this->artisan('permissions:sync')->assertSuccessful();
 
-    expect(Permission::count())->toBe(20);
+    expect(Permission::count())->toBe(28);
 });
 
 test('it creates permissions registered by modules', function () {

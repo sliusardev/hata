@@ -1,0 +1,56 @@
+<?php
+
+namespace Tests\Fixtures\Resources;
+
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Carbon;
+
+/**
+ * A site's model for the resources' tests: a machine with a field of each plain kind, its maker and its specs.
+ *
+ * @property int $id
+ * @property string $name
+ * @property int|null $maker_id
+ * @property string|null $model
+ * @property int|null $power
+ * @property bool $featured
+ * @property int|null $photo_id
+ * @property list<int>|null $gallery
+ * @property string|null $body
+ * @property Carbon|null $released_on
+ * @property string|null $search_index
+ */
+class Machine extends Model
+{
+    protected $table = 'fixture_machines';
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'featured' => 'boolean',
+            'gallery' => 'array',
+            'released_on' => 'date',
+        ];
+    }
+
+    /**
+     * @return BelongsTo<Maker, $this>
+     */
+    public function maker(): BelongsTo
+    {
+        return $this->belongsTo(Maker::class);
+    }
+
+    /**
+     * @return HasMany<MachineSpec, $this>
+     */
+    public function specs(): HasMany
+    {
+        return $this->hasMany(MachineSpec::class);
+    }
+}
