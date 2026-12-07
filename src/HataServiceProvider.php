@@ -23,6 +23,7 @@ use Hata\Console\Commands\ReindexContentSearch;
 use Hata\Console\Commands\ReindexResourceSearch;
 use Hata\Console\Commands\SyncPermissions;
 use Hata\Contracts\AdminUser;
+use Hata\Http\Middleware\AuthorizeResourcePage;
 use Hata\Http\Middleware\EnsureRegistrationIsEnabled;
 use Hata\Http\Middleware\LookUpContent;
 use Hata\Http\Middleware\RedirectToLanguagePrefix;
@@ -308,6 +309,8 @@ class HataServiceProvider extends ServiceProvider
 
         // A Livewire component on a public page keeps the page's content language on its update requests.
         Livewire::addPersistentMiddleware(SetContentLocale::class);
+        // A resource's replaced page keeps its resource's permission check on its update requests.
+        Livewire::addPersistentMiddleware(AuthorizeResourcePage::class);
     }
 
     /**

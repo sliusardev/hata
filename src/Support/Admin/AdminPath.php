@@ -63,9 +63,8 @@ final class AdminPath
         $segments = [];
 
         foreach (Route::getRoutes()->getRoutes() as $route) {
-            // the admin's own routes, when they are registered already (a resource's replaced page has no name)
-            if (str_starts_with((string) $route->getName(), 'admin.') || in_array('can:admin.access', $route->middleware(), true)) {
-                continue;
+            if (str_starts_with((string) $route->getName(), 'admin.')) {
+                continue;   // the admin's own routes, when they are registered already
             }
 
             $segments[] = mb_strtolower(explode('/', trim($route->uri(), '/'))[0]);

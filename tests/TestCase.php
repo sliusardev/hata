@@ -40,8 +40,10 @@ abstract class TestCase extends BaseTestCase
 
         $this->useKitContentTypes();
 
-        // the site's own page that replaces the makers' list (MakerResource::pages()), as a site registers its components
+        // the site's own pages that replace the makers' list and edit page (MakerResource::pages()), as a site
+        // registers its components
         Livewire::addComponent('fixtures.makers-index', viewPath: __DIR__.'/fixtures/views/livewire/makers-index.blade.php');
+        Livewire::addComponent('fixtures.maker-edit', viewPath: __DIR__.'/fixtures/views/livewire/maker-edit.blade.php');
     }
 
     /**

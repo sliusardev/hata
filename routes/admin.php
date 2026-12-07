@@ -6,6 +6,7 @@ use Hata\Http\Controllers\Admin\MediaDirectCheckController;
 use Hata\Http\Controllers\Admin\ThemePreviewController;
 use Hata\Http\Controllers\MediaSourcePreviewController;
 use Hata\Http\Controllers\MediaZipController;
+use Hata\Http\Middleware\AuthorizeResourcePage;
 use Hata\Resources\Resources;
 use Hata\Support\Admin\AdminPath;
 use Hata\Support\Content\ContentTypes;
@@ -69,10 +70,11 @@ Route::middleware(['auth', 'verified', 'can:admin.access'])
 | The site's own models (config/hata.php → resources, or a module's register()): registered once every provider has
 | booted, so a resource registered in any provider's boot() gets its pages whatever the provider order. A page a
 | resource replaces (`Resource::pages()`) is a route at its key's own address (the same address the generic route
-| builds, with `resource` given as a default, as the generic route passes it), before the generic ones and without a
-| name, so `route('admin.resources.index', $key)` still builds the address; the replacing component checks the
-| permissions as Hata's page does (by extending `ResourceListPage` or `ResourceFormPage`). Read once while the routes
-| register: a cached route list holds them all and runs none of this. No query: `all()` and `pages()` are code.
+| builds, with `resource` given as a default, as the generic route passes it), before the generic ones, named
+| `admin.resources.pages.<key>.<page>` so the menu marks the resource's item as current; `route('admin.resources.index',
+| $key)` still builds the address. `AuthorizeResourcePage` checks the resource's permissions on it as Hata's page does,
+| whatever the component extends. Read once while the routes register: a cached route list holds them all and runs
+| none of this. No query: `all()` and `pages()` are code.
 */
 app()->booted(function () use ($adminPath): void {
     $resources = app(Resources::class);
@@ -87,16 +89,14 @@ app()->booted(function () use ($adminPath): void {
             foreach ($resources->all() as $key => $resource) {
                 $pages = $resource->pages();
 
-                if (isset($pages['index'])) {
-                    Route::livewire("resources/{$key}", $pages['index'])->defaults('resource', $key);
-                }
-
-                if (isset($pages['create'])) {
-                    Route::livewire("resources/{$key}/create", $pages['create'])->defaults('resource', $key);
-                }
-
-                if (isset($pages['edit'])) {
-                    Route::livewire("resources/{$key}/{record}/edit", $pages['edit'])->defaults('resource', $key)->whereNumber('record');
+                foreach (['index' => '', 'create' => '/create', 'edit' => '/{record}/edit'] as $page => $path) {
+                    if (isset($pages[$page])) {
+                        Route::livewire("resources/{$key}{$path}", $pages[$page])
+                            ->defaults('resource', $key)
+                            ->whereNumber('record')
+                            ->middleware(AuthorizeResourcePage::class.':'.$page)
+                            ->name("admin.resources.pages.{$key}.{$page}");
+                    }
                 }
             }
 

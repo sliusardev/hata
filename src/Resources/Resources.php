@@ -120,8 +120,12 @@ class Resources
         $pages = $resource->pages();
 
         foreach ($pages as $page => $component) {
-            if (! in_array($page, self::PAGES, true) || ! is_string($component) || trim($component) === '') {
+            if (! in_array($page, self::PAGES, true)) {
                 throw ResourceRegistrationException::pageNotReplaceable($resource, (string) $page);
+            }
+
+            if (! is_string($component) || trim($component) === '') {
+                throw ResourceRegistrationException::pageWithoutComponent($resource, (string) $page);
             }
         }
 

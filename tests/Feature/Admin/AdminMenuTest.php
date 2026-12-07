@@ -110,6 +110,8 @@ it('marks the current item of each section', function (string $url, string $labe
     'a media page' => ['/admin/media', 'Media'],
     'a users page' => ['/admin/users/create', 'Users'],
     'a settings page' => ['/admin/settings', 'Site settings'],
+    'a resource list' => ['/admin/resources/machines', 'Machines'],
+    'a resource list the site replaced' => ['/admin/resources/makers', 'Makers'],
     'the profile' => ['/settings/profile', 'My profile'],
     'the language page' => ['/settings/language', 'My profile'],
     'the appearance page' => ['/settings/appearance', 'My profile'],

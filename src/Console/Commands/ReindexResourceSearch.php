@@ -71,10 +71,7 @@ class ReindexResourceSearch extends Command
                 /** @var Model $record */
                 $checked++;
 
-                if (! method_exists($record, 'fillSearchIndex')) {
-                    continue;   // only a Searchable model's rows reach here
-                }
-
+                assert(method_exists($record, 'fillSearchIndex'));   // only a Searchable model's rows reach here
                 $record->fillSearchIndex($form->searchTexts($record));
 
                 if (! $record->isDirty('search_index')) {

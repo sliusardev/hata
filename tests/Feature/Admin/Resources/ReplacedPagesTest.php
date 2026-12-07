@@ -2,6 +2,7 @@
 
 use App\Models\User;
 use Hata\Exceptions\ResourceRegistrationException;
+use Hata\Http\Middleware\AuthorizeResourcePage;
 use Hata\Resources\Resources;
 use Illuminate\Http\Request;
 use Illuminate\Routing\CompiledRouteCollection;
@@ -53,17 +54,38 @@ test('the replaced list is checked like Hata\'s: the admin middleware, then the 
 
     $route = routeAnswering('/admin/resources/makers');
 
-    expect($route->getName())->toBeNull()
+    expect($route->getName())->toBe('admin.resources.pages.makers.index')
         ->and($route->getAction('livewire_component'))->toBe('fixtures.makers-index')
-        ->and($route->gatherMiddleware())->toContain('web', 'auth', 'verified', 'can:admin.access');
+        ->and($route->gatherMiddleware())->toContain('web', 'auth', 'verified', 'can:admin.access', AuthorizeResourcePage::class.':index');
+});
+
+test('the replaced list opens with any of view, edit and create, as Hata\'s list does', function (string $permission) {
+    actingAsMakersUser([$permission]);
+
+    $this->get('/admin/resources/makers')->assertOk()->assertSeeHtml('data-test="custom-makers-index"');
+})->with(['makers.view', 'makers.edit', 'makers.create']);
+
+test('a replaced page that extends no Hata page still holds the resource\'s permissions', function () {
+    $maker = Maker::query()->forceCreate(['name' => 'Bosch']);
+    $address = route('admin.resources.edit', ['resource' => 'makers', 'record' => $maker->id]);
+
+    expect($address)->toEndWith("/admin/resources/makers/{$maker->id}/edit");
+
+    actingAsMakersUser(['machines.view', 'machines.edit']);
+    $this->get($address)->assertForbidden();
+
+    // as Hata's edit page: `view` opens it (read-only there), a record outside the resource's query is a 404
+    actingAsMakersUser(['makers.view']);
+    $this->get($address)->assertOk()->assertSeeHtml('data-test="custom-maker-edit"')->assertSee("Maker {$maker->id}");
+    $this->get('/admin/resources/makers/999999/edit')->assertNotFound();
+
+    expect(routeAnswering($address)->getName())->toBe('admin.resources.pages.makers.edit');
 });
 
 test('the pages a resource does not replace stay Hata\'s, and other resources keep theirs', function () {
     actingAsMakersUser(['makers.view', 'makers.create', 'makers.edit', 'machines.view']);
-    $maker = Maker::query()->forceCreate(['name' => 'Bosch']);
 
     $this->get(route('admin.resources.create', 'makers'))->assertOk()->assertSeeHtml('data-test="record-form"');
-    $this->get(route('admin.resources.edit', ['resource' => 'makers', 'record' => $maker->id]))->assertOk()->assertSeeHtml('data-test="record-form"');
     $this->get(route('admin.resources.index', 'machines'))->assertOk()->assertDontSeeHtml('data-test="custom-makers-index"');
 
     expect(routeAnswering('/admin/resources/makers/create')->getName())->toBe('admin.resources.create')
@@ -87,6 +109,7 @@ test('the replaced list and Hata\'s pages keep their order in a cached route lis
 
     expect($replaced->getAction('livewire_component'))->toBe('fixtures.makers-index')
         ->and($replaced->parameter('resource'))->toBe('makers')
+        ->and($replaced->getName())->toBe('admin.resources.pages.makers.index')
         ->and($generic->getName())->toBe('admin.resources.index')
         ->and($cached->getByName('admin.resources.index')?->uri())->toBe('admin/resources/{resource}');
 });
@@ -94,11 +117,12 @@ test('the replaced list and Hata\'s pages keep their order in a cached route lis
 test('hata:admin names the pages a resource replaces', function () {
     $this->artisan('hata:admin')
         ->expectsOutputToContain('makers: the index page is replaced by [fixtures.makers-index]')
+        ->expectsOutputToContain('makers: the edit page is replaced by [fixtures.maker-edit]')
         ->doesntExpectOutputToContain('machines: the index page')
         ->assertSuccessful();
 });
 
-test('a resource names only the pages it can replace', function (array $pages) {
+test('a resource names only the pages it can replace', function (array $pages, string $message) {
     $resource = new class extends MakerResource
     {
         /** @var array<mixed> */
@@ -118,8 +142,8 @@ test('a resource names only the pages it can replace', function (array $pages) {
     $resource->replaced = $pages;
 
     expect(fn () => app(Resources::class)->register($resource))
-        ->toThrow(ResourceRegistrationException::class, '[brands]');
+        ->toThrow(ResourceRegistrationException::class, $message);
 })->with([
-    'an unknown page' => [['show' => 'brands.show']],
-    'an empty name' => [['index' => '']],
+    'an unknown page' => [['show' => 'brands.show'], 'The resource [brands] replaces the page [show]: pages() names a Livewire component for index, create or edit only.'],
+    'an empty name' => [['index' => ' '], 'The resource [brands] replaces its [index] page without a component'],
 ]);
