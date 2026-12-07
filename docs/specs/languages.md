@@ -112,7 +112,7 @@ Three site settings, applied over config like the others (`docs/specs/site-setti
   change, the old address may be a real one again, so a browser must not keep the redirect for good. Empty path
   segments are dropped (`/ua///evil.com` → `/evil.com`, never `//evil.com`, another host).
 - Addresses carry no trailing slash: `/ua`, not `/ua/`. A request for `/ua/` is answered as `/ua` by the framework; on
-  Apache the `public/.htaccess` from `stubs/htaccess` first answers it with a 301 to `/ua`, so an old site's `/ua/`
+  Apache the `public/.htaccess` from `stubs/htaccess` first answers it with a 308 (a permanent redirect) to `/ua`, so an old site's `/ua/`
   still arrives, by one redirect.
 - With the switch on, every slug-shaped address without a prefix is redirected before anything is looked up
   (`/wp-admin` → `/ua/wp-admin`, then the sessionless 404); an address that is not slug-shaped (`/favicon.ico`,

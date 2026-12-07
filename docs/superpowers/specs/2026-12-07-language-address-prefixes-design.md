@@ -133,7 +133,7 @@ sitemap's `Last-Modified` moves when they change.
 ### Home page and the rest
 
 - `/` with the switch on is a 301 to `/<default prefix>` (no trailing slash: `route()` prints none, and the
-  shipped `.htaccess` already answers `/ua/` with a 301 to `/ua`; an old site's `/ua/` therefore still arrives,
+  shipped `.htaccess` already answers `/ua/` with a 308 (a permanent redirect) to `/ua`; an old site's `/ua/` therefore still arrives,
   by one redirect). `HomeController`, the content controller's "this
   record is the home page" redirect, `home_url()`, the theme preview's redirect and the admin's "Open the site"
   already go through `ContentLocales::route('home')` and need no change.
