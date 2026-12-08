@@ -21,7 +21,7 @@ class HataSeeder extends Seeder
      */
     public function run(CreateSuperAdmin $createSuperAdmin): void
     {
-        Artisan::call('permissions:sync');
+        Artisan::call('hata:permissions-sync');
 
         $this->call(RoleSeeder::class);
 

@@ -61,7 +61,7 @@ function starterRecord(string $type, string $title, array $attributes = []): Ent
 }
 
 test('it writes the starter theme and prints the next steps', function () {
-    $this->artisan('make:theme', ['key' => 'my-site'])
+    $this->artisan('hata:theme', ['key' => 'my-site'])
         ->expectsOutputToContain('themes')
         ->expectsOutputToContain('Admin > Themes')
         ->assertSuccessful();
@@ -106,7 +106,7 @@ test('it writes the starter theme and prints the next steps', function () {
 });
 
 test('the generated manifest loads unbroken, with its settings and template', function () {
-    $this->artisan('make:theme', ['key' => 'my-site', '--name' => 'Our "Site"'])->assertSuccessful();
+    $this->artisan('hata:theme', ['key' => 'my-site', '--name' => 'Our "Site"'])->assertSuccessful();
 
     $theme = app(ThemeRepository::class)->find('my-site');
 
@@ -134,7 +134,7 @@ test('the generated manifest loads unbroken, with its settings and template', fu
 });
 
 test('the name defaults to the key in title case', function () {
-    $this->artisan('make:theme', ['key' => 'my-site'])->assertSuccessful();
+    $this->artisan('hata:theme', ['key' => 'my-site'])->assertSuccessful();
 
     expect(app(ThemeRepository::class)->find('my-site')->name)->toBe('My Site');
 });
@@ -149,7 +149,7 @@ describe('with the generated theme active', function () {
             ->register(new TextBlock)
             ->register(new MenuBlock);
 
-        $this->artisan('make:theme', ['key' => 'starter'])->assertSuccessful();
+        $this->artisan('hata:theme', ['key' => 'starter'])->assertSuccessful();
         app(SiteSettings::class)->put(['theme' => 'starter']);
 
         // Livewire remembers between tests that a component was rendered and would inject its assets
@@ -257,16 +257,16 @@ describe('with the generated theme active', function () {
 });
 
 test('it refuses an existing folder and a key that is not a key, writing nothing', function () {
-    $this->artisan('make:theme', ['key' => 'my-site'])->assertSuccessful();
+    $this->artisan('hata:theme', ['key' => 'my-site'])->assertSuccessful();
     file_put_contents($this->themesRoot.'/my-site/theme.php', 'mine');
 
-    $this->artisan('make:theme', ['key' => 'my-site'])
+    $this->artisan('hata:theme', ['key' => 'my-site'])
         ->expectsOutputToContain('already exists')
         ->assertFailed();
     expect(file_get_contents($this->themesRoot.'/my-site/theme.php'))->toBe('mine');
 
     foreach (['Bad_Key', 'Nyam', '..', 'a/b', '2024', '1st-theme', 'a--b'] as $key) {
-        $this->artisan('make:theme', ['key' => $key])->assertFailed();
+        $this->artisan('hata:theme', ['key' => $key])->assertFailed();
     }
 
     expect(File::directories($this->themesRoot))->toBe([$this->themesRoot.'/my-site'])
@@ -277,7 +277,7 @@ test('a failed write leaves nothing behind, so a retry works', function () {
     chmod($this->themesRoot, 0555);
 
     try {
-        $this->artisan('make:theme', ['key' => 'my-site'])
+        $this->artisan('hata:theme', ['key' => 'my-site'])
             ->expectsOutputToContain('could not')
             ->assertFailed();
 
@@ -286,7 +286,7 @@ test('a failed write leaves nothing behind, so a retry works', function () {
         chmod($this->themesRoot, 0755);
     }
 
-    $this->artisan('make:theme', ['key' => 'my-site'])->assertSuccessful();
+    $this->artisan('hata:theme', ['key' => 'my-site'])->assertSuccessful();
     expect(app(ThemeRepository::class)->find('my-site')?->broken)->toBeNull()
         ->and(scandir($this->themesRoot))->toBe(['.', '..', 'my-site']);
 });
@@ -297,7 +297,7 @@ test('a language code with a region gets a lang folder the translator loads', fu
         'content_default_locale' => 'en',
     ]);
 
-    $this->artisan('make:theme', ['key' => 'starter'])->assertSuccessful();
+    $this->artisan('hata:theme', ['key' => 'starter'])->assertSuccessful();
     $file = $this->themesRoot.'/starter/lang/pt-br/trans.php';
     expect($file)->toBeFile();
     file_put_contents($file, str_replace("'Skip to content'", "'Pular para o conteudo'", (string) file_get_contents($file)));

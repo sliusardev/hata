@@ -155,7 +155,7 @@ it('asks for the super admin on an interactive console and never invents a passw
     User::query()->delete();
 
     $this->artisan('hata:install', ['--no-interaction' => true])
-        ->expectsOutputToContain('php artisan admin:create')
+        ->expectsOutputToContain('php artisan hata:admin-create')
         ->assertSuccessful();
 
     expect(User::query()->count())->toBe(0);

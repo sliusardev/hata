@@ -145,7 +145,7 @@ test('a record linked as a translation is searched by the shared field of its ne
     expect(productsFound('bosch'))->toBe(['Kettle', 'Чайник'])->and(productsFound('philips'))->toBe([]);
 });
 
-test('content:reindex-search rebuilds the index of stored records, trashed ones too, without touching their dates', function () {
+test('hata:content-reindex-search rebuilds the index of stored records, trashed ones too, without touching their dates', function () {
     $entry = app(CreateEntry::class)->handle($this->admin, $this->type, 'uk', searchableProductData(['fields' => ['sku' => 'SKU-5']]));
     $trashed = app(CreateEntry::class)->handle($this->admin, $this->type, 'uk', searchableProductData(['title' => 'Праска', 'slug' => 'praska', 'fields' => ['sku' => 'SKU-6']]));
     $trashed->delete();
@@ -155,13 +155,13 @@ test('content:reindex-search rebuilds the index of stored records, trashed ones 
     $updatedAt = $entry->fresh()->updated_at;
     $this->travel(5)->minutes();
 
-    $this->artisan('content:reindex-search')->expectsOutputToContain('2')->assertSuccessful();
+    $this->artisan('hata:content-reindex-search')->expectsOutputToContain('2')->assertSuccessful();
 
     expect(productsFound('sku-5'))->toBe(['Чайник'])
         ->and(Entry::onlyTrashed()->value('search_index'))->toContain('sku-6')
         ->and($entry->fresh()->updated_at->equalTo($updatedAt))->toBeTrue();
 
-    $this->artisan('content:reindex-search')->expectsOutputToContain('0')->assertSuccessful();
+    $this->artisan('hata:content-reindex-search')->expectsOutputToContain('0')->assertSuccessful();
 });
 
 test('a type without searchable fields is searched by title and slug as before', function () {

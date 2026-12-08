@@ -192,7 +192,7 @@ class InstallCommand extends Command
     /**
      * Hata's seeding (`HataSeeder`: permissions, roles and the super admin of `hata.admin.initial_admin`), with
      * the super admin taken from the `ADMIN_*` settings first, then the options, then the prompts. A password is
-     * never made up: without one, the admin is left to `admin:create`.
+     * never made up: without one, the admin is left to `hata:admin-create`.
      *
      * Hata's provider checks the user model while the application boots, so on a first install this process holds
      * the host's `User` as it was before the edit: the seeder then runs in a new process, which loads the edited one.
@@ -310,7 +310,7 @@ class InstallCommand extends Command
         }
 
         if (count($given) < 3 && ! $this->input->isInteractive()) {
-            $this->step('Super admin', self::BY_HAND, 'php artisan admin:create');
+            $this->step('Super admin', self::BY_HAND, 'php artisan hata:admin-create');
 
             return null;
         }
@@ -335,7 +335,7 @@ class InstallCommand extends Command
         ]);
 
         if ($validator->fails()) {
-            $this->step('Super admin', self::BY_HAND, implode("\n", [...$validator->errors()->all(), 'php artisan admin:create']));
+            $this->step('Super admin', self::BY_HAND, implode("\n", [...$validator->errors()->all(), 'php artisan hata:admin-create']));
 
             return null;
         }

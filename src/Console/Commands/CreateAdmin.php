@@ -14,7 +14,7 @@ use Illuminate\Validation\Rules\Password;
 use function Laravel\Prompts\password;
 use function Laravel\Prompts\text;
 
-#[Signature('admin:create
+#[Signature('hata:admin-create
     {--name= : The name of the super admin}
     {--email= : The email address of the super admin}
     {--password= : The password (omit to be prompted securely)}')]

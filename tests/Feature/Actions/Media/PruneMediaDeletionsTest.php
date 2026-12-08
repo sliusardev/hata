@@ -59,11 +59,11 @@ it('never deletes an object a media row still uses', function () {
 it('prunes from the scheduled command', function () {
     pendingObject('media/2026/11/a-v1.webp', -1);
 
-    $this->artisan('media:prune-deleted')->assertSuccessful();
+    $this->artisan('hata:media-prune-deleted')->assertSuccessful();
 
     $this->disk->assertMissing('media/2026/11/a-v1.webp');
 
-    $events = collect(app(Schedule::class)->events())->filter(fn ($event) => str_contains((string) $event->command, 'media:prune-deleted'));
+    $events = collect(app(Schedule::class)->events())->filter(fn ($event) => str_contains((string) $event->command, 'hata:media-prune-deleted'));
     expect($events)->toHaveCount(1)
         ->and($events->first()->expression)->toBe('0 0 * * *');
 });

@@ -30,7 +30,7 @@ class ContentTypes
 
     /**
      * Adds the type and registers its permissions, so a type registered at any time (by a module, or a test)
-     * is seen by `permissions:sync` and the role matrix. Refuses a key already registered, and a base that is not
+     * is seen by `hata:permissions-sync` and the role matrix. Refuses a key already registered, and a base that is not
      * one slug in some language of the catalogue (ContentType::assertValidBase()): Entry::url() could not build
      * the address. Checking every catalogue language costs one base() call each (about 130), once per request.
      *
@@ -152,7 +152,7 @@ class ContentTypes
     /**
      * Checks that every registered type's base is one slug in every language of the catalogue. Not part of
      * `register()`: it is about 130 calls per type, and the registry is built on every request, while a wrong base is
-     * a developer's mistake that `make:content-type`, `content:check` and the test suite catch.
+     * a developer's mistake that `hata:content-type`, `hata:content-check` and the test suite catch.
      *
      * @throws InvalidArgumentException
      */

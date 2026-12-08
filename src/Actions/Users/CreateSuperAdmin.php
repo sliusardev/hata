@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
- * Create a user with the super-admin role. Used by the admin:create command and the
+ * Create a user with the super-admin role. Used by the hata:admin-create command and the
  * HataSeeder, where no authenticated user performs the action.
  */
 class CreateSuperAdmin

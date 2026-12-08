@@ -11,7 +11,7 @@ use Illuminate\Database\Seeder;
  * Create the system roles and grant their default permissions.
  *
  * Safe to run repeatedly: permissions are only added, never revoked, so changes made
- * by administrators survive. Run `permissions:sync` first. "*" grants every permission but the
+ * by administrators survive. Run `hata:permissions-sync` first. "*" grants every permission but the
  * reserved ones (config/permissions.php).
  */
 class RoleSeeder extends Seeder

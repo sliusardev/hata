@@ -86,7 +86,7 @@ expect()->extend('toBeOne', function () {
  */
 function seedRolesAndPermissions(): void
 {
-    test()->artisan('permissions:sync');
+    test()->artisan('hata:permissions-sync');
     test()->seed(RoleSeeder::class);
 }
 

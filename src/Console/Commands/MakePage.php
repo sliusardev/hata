@@ -53,7 +53,7 @@ class MakePage extends Command
         $this->components->bulletList([
             'Translate the new lines in lang/*/hata_pages.php and lang/*/permissions.php (they are in English).',
             'Where the config is cached (a production server), rebuild the cache when you deploy (`php artisan optimize`).',
-            "Run `php artisan permissions:sync`, then give the {$page->key}.view permission to roles (Admin → Roles).",
+            "Run `php artisan hata:permissions-sync`, then give the {$page->key}.view permission to roles (Admin → Roles).",
         ]);
 
         return self::SUCCESS;

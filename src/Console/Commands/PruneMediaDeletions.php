@@ -7,7 +7,7 @@ use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
 
-#[Signature('media:prune-deleted')]
+#[Signature('hata:media-prune-deleted')]
 #[Description('Delete the replaced cloud media files whose 7-day delay is over')]
 class PruneMediaDeletions extends Command
 {

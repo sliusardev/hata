@@ -287,7 +287,7 @@ describe('search index', function () {
 
         runMaintenance('reindex_search')->assertRedirect(route('admin.maintenance'));
 
-        expect($fake->calls)->toBe([['content:reindex-search', []]])
+        expect($fake->calls)->toBe([['hata:content-reindex-search', []]])
             ->and(MaintenanceRun::query()->latest('id')->first()->action)->toBe(MaintenanceAction::ReindexSearch);
     });
 
@@ -301,7 +301,7 @@ describe('search index', function () {
 
         runMaintenance('reindex_resource_search')->assertRedirect(route('admin.maintenance'));
 
-        expect($fake->calls)->toBe([['resources:reindex-search', []]])
+        expect($fake->calls)->toBe([['hata:resources-reindex-search', []]])
             ->and(MaintenanceRun::query()->latest('id')->first()->action)->toBe(MaintenanceAction::ReindexResourceSearch);
     });
 

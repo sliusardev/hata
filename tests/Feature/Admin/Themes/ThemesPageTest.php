@@ -355,13 +355,13 @@ describe('theme independence', function () {
 });
 
 describe('asset links', function () {
-    it('runs themes:link through the Artisan runner', function () {
+    it('runs hata:themes-link through the Artisan runner', function () {
         $fake = fakeThemesArtisan();
         $this->actingAs(themesManager());
 
         Livewire::test('hata::admin.themes.index')->call('linkAssets');
 
-        expect($fake->calls)->toBe(['themes:link']);
+        expect($fake->calls)->toBe(['hata:themes-link']);
     });
 
     it('says calmly that the app serves the files when no link could be made', function () {

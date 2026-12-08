@@ -7,7 +7,7 @@ use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
 
-#[Signature('content:prune-trash')]
+#[Signature('hata:content-prune-trash')]
 #[Description('Delete for good the content records whose time in the trash is over')]
 class PruneContentTrash extends Command
 {

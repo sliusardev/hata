@@ -20,7 +20,7 @@ afterEach(function () {
 });
 
 test('it writes the widget class and its view and prints the line to register', function () {
-    $this->artisan('make:dashboard-widget', ['name' => 'RecentOrders'])
+    $this->artisan('hata:dashboard-widget', ['name' => 'RecentOrders'])
         ->expectsOutputToContain("Admin::dashboard()->add(new DashboardWidget('recent-orders', \\App\\Livewire\\Widgets\\RecentOrdersWidget::class, width: 'third'));")
         ->expectsOutputToContain('did not edit')
         ->assertSuccessful();
@@ -43,7 +43,7 @@ test('it writes the widget class and its view and prints the line to register', 
 });
 
 test('it does not double the Widget suffix and takes the width', function () {
-    $this->artisan('make:dashboard-widget', ['name' => 'OrdersWidget', '--width' => 'full'])
+    $this->artisan('hata:dashboard-widget', ['name' => 'OrdersWidget', '--width' => 'full'])
         ->expectsOutputToContain("new DashboardWidget('orders', \\App\\Livewire\\Widgets\\OrdersWidget::class, width: 'full')")
         ->assertSuccessful();
 
@@ -51,13 +51,13 @@ test('it does not double the Widget suffix and takes the width', function () {
 });
 
 test('it refuses to overwrite and rejects a bad width', function () {
-    $this->artisan('make:dashboard-widget', ['name' => 'Orders'])->assertSuccessful();
+    $this->artisan('hata:dashboard-widget', ['name' => 'Orders'])->assertSuccessful();
     $path = $this->root.'/app/Livewire/Widgets/OrdersWidget.php';
     file_put_contents($path, 'mine');
 
-    $this->artisan('make:dashboard-widget', ['name' => 'Orders'])->assertFailed();
+    $this->artisan('hata:dashboard-widget', ['name' => 'Orders'])->assertFailed();
     expect(file_get_contents($path))->toBe('mine');
 
-    $this->artisan('make:dashboard-widget', ['name' => 'Other', '--width' => 'huge'])->assertFailed();
+    $this->artisan('hata:dashboard-widget', ['name' => 'Other', '--width' => 'huge'])->assertFailed();
     expect($this->root.'/app/Livewire/Widgets/OtherWidget.php')->not->toBeFile();
 });

@@ -8,7 +8,7 @@ use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
 use Illuminate\Support\Str;
 
-#[Signature('make:dashboard-widget
+#[Signature('hata:dashboard-widget
     {name : The name of the widget, such as Orders or RecentOrders}
     {--width=third : The width on the dashboard: third, half or full}')]
 #[Description('Create a dashboard widget: its Livewire class and its view')]

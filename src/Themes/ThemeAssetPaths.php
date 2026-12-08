@@ -10,7 +10,7 @@ use UnexpectedValueException;
 
 /**
  * The one rule for what of a theme's `assets/` may be public: used by the `theme.asset` route for each request and by
- * `themes:link` for the whole folder before it hands the folder to the web server (which would serve dot files and
+ * `hata:themes-link` for the whole folder before it hands the folder to the web server (which would serve dot files and
  * might run PHP there).
  */
 final class ThemeAssetPaths

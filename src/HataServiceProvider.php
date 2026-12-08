@@ -323,8 +323,8 @@ class HataServiceProvider extends ServiceProvider
         ]);
 
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
-            $schedule->command('media:prune-deleted')->daily();
-            $schedule->command('content:prune-trash')->daily();
+            $schedule->command('hata:media-prune-deleted')->daily();
+            $schedule->command('hata:content-prune-trash')->daily();
         });
 
         // A Livewire component on a public page keeps the page's content language on its update requests.

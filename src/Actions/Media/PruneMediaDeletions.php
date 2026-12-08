@@ -11,7 +11,7 @@ use Throwable;
 
 /**
  * Deletes the replaced cloud objects whose delay is over (MediaPendingDeletion), oldest first. Runs from
- * `media:prune-deleted` (scheduled daily), at the end of each optimize batch and from the library page at most once
+ * `hata:media-prune-deleted` (scheduled daily), at the end of each optimize batch and from the library page at most once
  * an hour, so no worker or cron is needed: the delay is a minimum, not an exact time.
  */
 class PruneMediaDeletions

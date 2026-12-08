@@ -92,7 +92,7 @@ abstract class Field
     /**
      * The admin list's search also finds a record by this field's value: it is kept in the record's `search_index`
      * with the title and the slug, so searching costs no more than before. Records stored earlier get it on their
-     * next save, or all at once with `php artisan content:reindex-search`.
+     * next save, or all at once with `php artisan hata:content-reindex-search`.
      */
     public function searchable(): static
     {

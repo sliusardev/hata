@@ -41,7 +41,7 @@ class ThemeAssetController extends Controller
      * web server did not answer the address itself. Any theme with a valid manifest is served (an inactive one too:
      * its screenshot shows on the themes page); a key that is not a key, a missing or broken theme is 404. Only a
      * regular file whose real path is inside the real `assets/` folder qualifies, with no path segment (asked or real)
-     * starting with a dot and no PHP-like extension (`ThemeAssetPaths`, the rule `themes:link` checks too); nothing is read before those checks pass. No query and no session (the
+     * starting with a dot and no PHP-like extension (`ThemeAssetPaths`, the rule `hata:themes-link` checks too); nothing is read before those checks pass. No query and no session (the
      * route runs without the `web` group), and no theme is decided or booted: the repository reads one manifest.
      */
     public function __invoke(Request $request, ThemeRepository $themes, string $key, string $path): BinaryFileResponse

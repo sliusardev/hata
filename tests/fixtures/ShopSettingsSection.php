@@ -18,7 +18,7 @@ class ShopSettingsSection extends SettingsSectionPage
 {
     /**
      * What a module does in its provider: define the keys, register the permission, the component and the section.
-     * Permissions still need `permissions:sync` (or `seedRolesAndPermissions()`) afterwards.
+     * Permissions still need `hata:permissions-sync` (or `seedRolesAndPermissions()`) afterwards.
      */
     public static function register(): void
     {

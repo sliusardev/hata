@@ -9,7 +9,7 @@ use Illuminate\Console\Command;
 use InvalidArgumentException;
 use Throwable;
 
-#[Signature('make:content-type
+#[Signature('hata:content-type
     {name : The plural name of the type, such as Posts or CaseStudies}
     {--key= : The stored type, admin address segment and permission group (the name in kebab case by default)}
     {--base= : The first segment of the public address (the key by default)}
@@ -66,9 +66,9 @@ class MakeContentType extends Command
 
         $this->components->bulletList(array_filter([
             'Translate the new lines in lang/*/content.php and lang/*/permissions.php (they are in English).',
-            "Run `php artisan permissions:sync`, then give the {$type->key}.* permissions to roles (Admin → Roles).",
+            "Run `php artisan hata:permissions-sync`, then give the {$type->key}.* permissions to roles (Admin → Roles).",
             'If the config or the routes are cached, rebuild them (`php artisan optimize`).',
-            $block ? null : 'If the type has a base path, run `php artisan content:check`: a page already at that address would be hidden by it.',
+            $block ? null : 'If the type has a base path, run `php artisan hata:content-check`: a page already at that address would be hidden by it.',
         ]));
 
         return self::SUCCESS;

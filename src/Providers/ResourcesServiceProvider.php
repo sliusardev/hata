@@ -46,7 +46,7 @@ class ResourcesServiceProvider extends ServiceProvider
 
     /**
      * Builds the registry, so the resources have registered their permissions, columns and filters before anything
-     * (such as `permissions:sync` or a list) reads them. It runs after `ContentServiceProvider`'s boot, so a
+     * (such as `hata:permissions-sync` or a list) reads them. It runs after `ContentServiceProvider`'s boot, so a
      * resource key equal to a content type's is refused; the list registries replay their calls when a list opens,
      * so a site's `remove()` or `modify()` of a resource's column applies whichever provider booted first.
      *

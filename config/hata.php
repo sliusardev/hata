@@ -149,7 +149,7 @@ return [
         | The content types of the site, one ContentType class each, registered in
         | this order by ContentServiceProvider. Block types (BlockType classes,
         | drawn inside the pages and never at an address of their own) are listed
-        | here too, after the content types. `php artisan make:content-type`
+        | here too, after the content types. `php artisan hata:content-type`
         | writes a new class and adds it here. A module may register its own type
         | from its service provider instead (see docs/specs/content.md).
         |
@@ -200,7 +200,7 @@ return [
         | and 'uk' => [] leaves it none. Each variant is a reserved slug and part
         | of the route pattern. An invalid one (not 2 to 10 of a-z, 0-9 and `-`,
         | a language code, or already another language's) is dropped and listed
-        | by `php artisan content:check`.
+        | by `php artisan hata:content-check`.
         |
         | `prefix_default` is written when the site settings are applied: whether
         | the default language's prefix is in its addresses too.

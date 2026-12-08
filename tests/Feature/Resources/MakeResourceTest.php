@@ -287,14 +287,14 @@ test('a failure at the language files puts the config back and removes what it w
         ->and(File::glob($this->root.'/database/migrations/*'))->toBe([]);
 })->skip(fn (): bool => function_exists('posix_geteuid') && posix_geteuid() === 0, 'root may write a read-only file');
 
-test('its last line names permissions:sync', function () {
+test('its last line names hata:permissions-sync', function () {
     $this->withoutMockingConsoleOutput();
 
     expect(Artisan::call('hata:resource', ['name' => 'Equipment', '--migration' => true]))->toBe(0);
 
     $lines = array_values(array_filter(array_map(trim(...), explode("\n", Artisan::output()))));
 
-    expect(end($lines))->toContain('php artisan permissions:sync');
+    expect(end($lines))->toContain('php artisan hata:permissions-sync');
 });
 
 test('it publishes the hata config first when the site has none, keeping its defaults', function () {

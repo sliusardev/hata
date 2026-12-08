@@ -9,7 +9,7 @@ use Illuminate\Console\Command;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\PermissionRegistrar;
 
-#[Signature('permissions:sync {--prune : Delete permissions that are no longer in the registry}')]
+#[Signature('hata:permissions-sync {--prune : Delete permissions that are no longer in the registry}')]
 #[Description('Create the permissions declared in the permission registry')]
 class SyncPermissions extends Command
 {

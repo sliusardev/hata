@@ -112,11 +112,11 @@ it('reserves no slug for a block: its slug is an internal name, never an address
         ->and($paths->isReserved(app(ContentTypes::class)->get('pages'), 'en', null, 'login'))->toBeTrue();
 });
 
-it('leaves block records out of content:check', function () {
+it('leaves block records out of hata:content-check', function () {
     app(ContentTypes::class)->register(new ProductsType);
     Entry::factory()->create(['type' => 'banners', 'title' => 'Products', 'slug' => 'products', 'path' => 'products']);
 
-    $this->artisan('content:check')->assertSuccessful();
+    $this->artisan('hata:content-check')->assertSuccessful();
 });
 
 it('shows the content dashboard widget only to a user who may list a routable type', function () {

@@ -27,7 +27,7 @@ it('moves every file to the given disk and reports progress', function () {
         moveCommandCandidate();
     }
 
-    $this->artisan('media:move-disk s3')
+    $this->artisan('hata:media-move-disk s3')
         ->expectsOutputToContain('3 file(s) to move')
         ->expectsOutputToContain('3/3')
         ->expectsOutputToContain('Done.')
@@ -39,7 +39,7 @@ it('moves every file to the given disk and reports progress', function () {
 it('moves files back to this server', function () {
     $media = moveCommandCandidate('s3');
 
-    $this->artisan('media:move-disk public')
+    $this->artisan('hata:media-move-disk public')
         ->expectsOutputToContain('Starting a new move to This server (public): 1 file(s) to move.')
         ->assertSuccessful();
 
@@ -48,11 +48,11 @@ it('moves files back to this server', function () {
 });
 
 it('refuses an unknown or unconfigured disk', function () {
-    $this->artisan('media:move-disk ftp')->expectsOutputToContain('Unknown disk')->assertFailed();
-    $this->artisan('media:move-disk local')->expectsOutputToContain('Unknown disk [local]; use one of: public, s3.')->assertFailed();
+    $this->artisan('hata:media-move-disk ftp')->expectsOutputToContain('Unknown disk')->assertFailed();
+    $this->artisan('hata:media-move-disk local')->expectsOutputToContain('Unknown disk [local]; use one of: public, s3.')->assertFailed();
 
     config(['filesystems.disks.s3.bucket' => null]);
-    $this->artisan('media:move-disk s3')->expectsOutputToContain('not configured')->assertFailed();
+    $this->artisan('hata:media-move-disk s3')->expectsOutputToContain('not configured')->assertFailed();
 
     expect(app(DiskMoveRunStore::class)->get())->toBeNull();
 });
@@ -64,10 +64,10 @@ it('resumes a paused move to the same disk and starts over for another one', fun
     $paused = $engine->startWithoutActor('s3');
     $engine->pause();
 
-    $this->artisan('media:move-disk s3')->expectsOutputToContain('Resuming')->assertSuccessful();
+    $this->artisan('hata:media-move-disk s3')->expectsOutputToContain('Resuming')->assertSuccessful();
     expect(app(DiskMoveRunStore::class)->get()->id)->toBe($paused->id);
 
-    $this->artisan('media:move-disk public')->expectsOutputToContain('Starting a new move')->assertSuccessful();
+    $this->artisan('hata:media-move-disk public')->expectsOutputToContain('Starting a new move')->assertSuccessful();
     expect(app(DiskMoveRunStore::class)->get()->id)->not->toBe($paused->id)
         ->and(Media::query()->where('disk', 'public')->count())->toBe(2);
 });
@@ -78,7 +78,7 @@ it('gives up when another batch keeps the lock', function () {
     $lock = Cache::lock(MoveMediaToDisk::LOCK, 60);
     $lock->get();
 
-    $this->artisan('media:move-disk s3')
+    $this->artisan('hata:media-move-disk s3')
         ->expectsOutputToContain('Another batch is running; try again later.')
         ->assertFailed();
 

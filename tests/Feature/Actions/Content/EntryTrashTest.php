@@ -387,15 +387,15 @@ test('pruning a record also removes a record under it trashed after the cut-off'
         ->and(Entry::withTrashed()->count())->toBe(0);
 });
 
-test('content:prune-trash prunes and runs daily', function () {
+test('hata:content-prune-trash prunes and runs daily', function () {
     $page = Entry::factory()->page()->create();
     $this->travel(-31)->days();
     app(TrashEntry::class)->handle($this->editor, $page);
     $this->travelBack();
 
-    $this->artisan('content:prune-trash')->expectsOutputToContain('Removed 1 trashed record(s).')->assertSuccessful();
+    $this->artisan('hata:content-prune-trash')->expectsOutputToContain('Removed 1 trashed record(s).')->assertSuccessful();
 
-    $events = collect(app(Schedule::class)->events())->filter(fn ($event) => str_contains((string) $event->command, 'content:prune-trash'));
+    $events = collect(app(Schedule::class)->events())->filter(fn ($event) => str_contains((string) $event->command, 'hata:content-prune-trash'));
 
     expect(trashedEntry($page->id))->toBeNull()
         ->and($events)->toHaveCount(1)

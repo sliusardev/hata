@@ -19,7 +19,7 @@ use Throwable;
  * link is removed: the route, which checks every request, keeps serving it. Only links named by a theme key are touched: a real folder or file in
  * `public/themes` is never deleted. A hosting that refuses links gets one line per theme and the route keeps serving.
  */
-#[Signature('themes:link {--remove : Remove the theme links in public/themes}')]
+#[Signature('hata:themes-link {--remove : Remove the theme links in public/themes}')]
 #[Description('Link each theme\'s assets folder into public/themes, so the web server serves it')]
 class LinkThemes extends Command
 {

@@ -19,7 +19,7 @@ use InvalidArgumentException;
  * The same holds for a language's prefix variant (`ua` for `uk`): the prefix route takes that first segment, so a
  * record stored at `/ua` before the variant existed is hidden. It also lists the variants dropped as invalid.
  */
-#[Signature('content:check')]
+#[Signature('hata:content-check')]
 #[Description('Check the base paths of the content types and list the records hidden by another type\'s base path')]
 class CheckContentAddresses extends Command
 {

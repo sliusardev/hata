@@ -4,7 +4,7 @@ use Hata\Support\Permissions\PermissionRegistry;
 use Spatie\Permission\Models\Permission;
 
 test('it creates every registered permission', function () {
-    $this->artisan('permissions:sync')->assertSuccessful();
+    $this->artisan('hata:permissions-sync')->assertSuccessful();
 
     expect(Permission::pluck('name')->sort()->values()->all())->toBe([
         'admin.access',
@@ -41,9 +41,9 @@ test('it creates every registered permission', function () {
 });
 
 test('running it again does not duplicate permissions', function () {
-    $this->artisan('permissions:sync');
+    $this->artisan('hata:permissions-sync');
 
-    $this->artisan('permissions:sync')->assertSuccessful();
+    $this->artisan('hata:permissions-sync')->assertSuccessful();
 
     expect(Permission::count())->toBe(30);
 });
@@ -51,7 +51,7 @@ test('running it again does not duplicate permissions', function () {
 test('it creates permissions registered by modules', function () {
     app(PermissionRegistry::class)->register('pages', ['view', 'edit']);
 
-    $this->artisan('permissions:sync')->assertSuccessful();
+    $this->artisan('hata:permissions-sync')->assertSuccessful();
 
     $this->assertDatabaseHas('permissions', ['name' => 'pages.view', 'guard_name' => 'web']);
     $this->assertDatabaseHas('permissions', ['name' => 'pages.edit', 'guard_name' => 'web']);
@@ -60,7 +60,7 @@ test('it creates permissions registered by modules', function () {
 test('it lists permissions that are no longer registered without deleting them', function () {
     Permission::create(['name' => 'legacy.view', 'guard_name' => 'web']);
 
-    $this->artisan('permissions:sync')
+    $this->artisan('hata:permissions-sync')
         ->expectsOutputToContain('legacy.view')
         ->assertSuccessful();
 
@@ -70,7 +70,7 @@ test('it lists permissions that are no longer registered without deleting them',
 test('it deletes permissions that are no longer registered with --prune', function () {
     Permission::create(['name' => 'legacy.view', 'guard_name' => 'web']);
 
-    $this->artisan('permissions:sync', ['--prune' => true])->assertSuccessful();
+    $this->artisan('hata:permissions-sync', ['--prune' => true])->assertSuccessful();
 
     $this->assertDatabaseMissing('permissions', ['name' => 'legacy.view']);
     $this->assertDatabaseHas('permissions', ['name' => 'users.view']);

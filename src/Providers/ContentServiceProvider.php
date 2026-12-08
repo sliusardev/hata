@@ -44,7 +44,7 @@ class ContentServiceProvider extends ServiceProvider
 
     /**
      * Builds the registry, so the kit's types have registered their permissions before anything (such as
-     * `permissions:sync`) reads them. A type registered later registers its own.
+     * `hata:permissions-sync`) reads them. A type registered later registers its own.
      */
     public function boot(): void
     {

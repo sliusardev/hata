@@ -44,7 +44,7 @@
     </If>
 </IfModule>
 
-# A theme's public files under /themes/ (when `php artisan themes:link` linked public/themes/<key> to the theme's
+# A theme's public files under /themes/ (when `php artisan hata:themes-link` linked public/themes/<key> to the theme's
 # assets/ folder, the web server serves them itself): a week of caching and no type sniffing, as Hata's theme.asset
 # route sends. Their addresses carry ?v=<the file's mtime>, so a changed file always gets a new address. A request
 # Apache hands on to Laravel (no link) is not matched here and keeps the route's own headers.

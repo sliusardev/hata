@@ -18,7 +18,7 @@ test('it passes when no page sits at the base path of another type', function ()
     Entry::factory()->create(['slug' => 'products-list', 'path' => 'products-list']);
     Entry::factory()->create(['type' => 'products', 'slug' => 'chair', 'path' => 'chair']);
 
-    $this->artisan('content:check')->assertSuccessful();
+    $this->artisan('hata:content-check')->assertSuccessful();
 });
 
 test('it lists the pages at and under the base path of another type, in every language and in the trash', function () {
@@ -27,7 +27,7 @@ test('it lists the pages at and under the base path of another type, in every la
     Entry::factory()->childOf($page)->create(['slug' => 'sale', 'path' => 'products/sale']);
     Entry::factory()->inLocale('uk')->create(['slug' => 'products', 'path' => 'products', 'deleted_at' => now()]);
 
-    $this->artisan('content:check')
+    $this->artisan('hata:content-check')
         ->expectsOutputToContain('3 record(s) cannot be reached')
         ->expectsOutputToContain('/products/sale')
         ->expectsOutputToContain('/products (in the trash)')
@@ -48,5 +48,5 @@ test('it fails for a type whose base is not one slug', function () {
         }
     });
 
-    $this->artisan('content:check')->expectsOutputToContain('is not a slug')->assertFailed();
+    $this->artisan('hata:content-check')->expectsOutputToContain('is not a slug')->assertFailed();
 });

@@ -13,7 +13,7 @@ use Hata\Support\Settings\SiteSettings;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 
-#[Signature('media:optimize {--restart : Discard the current run and start over}')]
+#[Signature('hata:media-optimize {--restart : Discard the current run and start over}')]
 #[Description('Re-optimize existing images with the current media settings')]
 class OptimizeMedia extends MediaBatchCommand
 {

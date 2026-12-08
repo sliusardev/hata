@@ -58,36 +58,36 @@ it('puts the variants into the route pattern and the reserved slugs', function (
         ->and(app(ReservedSlugs::class)->contains('ua'))->toBeTrue();
 });
 
-it('lists the invalid variants in content:check', function () {
+it('lists the invalid variants in hata:content-check', function () {
     config(['hata.content.prefixes' => ['uk' => ['UA', 'de']]]);
 
-    $this->artisan('content:check')
+    $this->artisan('hata:content-check')
         ->expectsOutputToContain('"UA" of uk')
         ->expectsOutputToContain('"de" of uk')
         ->assertFailed();
 });
 
-it('lists in content:check a record whose first segment is a language prefix', function () {
+it('lists in hata:content-check a record whose first segment is a language prefix', function () {
     Entry::factory()->create(['slug' => 'ua', 'path' => 'ua']);
     Entry::factory()->create(['slug' => 'about', 'path' => 'about']);
 
-    $this->artisan('content:check')
+    $this->artisan('hata:content-check')
         ->expectsOutputToContain('1 record(s) cannot be reached')
         ->expectsOutputToContain('/ua')
         ->doesntExpectOutputToContain('/about')
         ->assertFailed();
 });
 
-it('leaves out of content:check a record of a type with a base, reachable under that base', function () {
+it('leaves out of hata:content-check a record of a type with a base, reachable under that base', function () {
     app(ContentTypes::class)->register(new ProductsType);
     Entry::factory()->create(['type' => 'products', 'slug' => 'ua', 'path' => 'ua']);
     Entry::factory()->create(['type' => 'products', 'slug' => 'jp', 'path' => 'jp', 'deleted_at' => now()]);
 
-    $this->artisan('content:check')->assertSuccessful();
+    $this->artisan('hata:content-check')->assertSuccessful();
 
     Entry::factory()->create(['slug' => 'kr', 'path' => 'kr']);
 
-    $this->artisan('content:check')
+    $this->artisan('hata:content-check')
         ->expectsOutputToContain('1 record(s) cannot be reached: their address starts with a language prefix')
         ->expectsOutputToContain('/kr')
         ->assertFailed();

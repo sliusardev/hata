@@ -65,7 +65,7 @@ class HataAdminServiceProvider extends ServiceProvider
         // Admin::topbar()->add(TopbarItem::link('help', 'Help', 'question-mark-circle', url: 'https://example.com/help', newTab: true));
         // Admin::topbar()->add(TopbarItem::component('orders-bell', 'topbar.orders-bell', permission: 'orders.view'));
 
-        // Dashboard: add a widget (a Livewire component; `php artisan make:dashboard-widget` writes one), or remove one of Hata's.
+        // Dashboard: add a widget (a Livewire component; `php artisan hata:dashboard-widget` writes one), or remove one of Hata's.
         //
         // Admin::dashboard()->add(new DashboardWidget(key: 'orders', component: 'widgets.orders', permission: 'orders.view', width: 'half', order: 30));
         // Admin::dashboard()->remove('recent-changes');

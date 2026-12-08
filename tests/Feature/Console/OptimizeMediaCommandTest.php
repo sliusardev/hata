@@ -34,7 +34,7 @@ it('optimizes every candidate and reports progress', function () {
         commandCandidate();
     }
 
-    $this->artisan('media:optimize')
+    $this->artisan('hata:media-optimize')
         ->expectsOutputToContain('3/3')
         ->assertSuccessful();
 
@@ -53,7 +53,7 @@ it('resumes a paused run instead of starting over', function () {
     $engine->startWithoutActor();
     $engine->pause();
 
-    $this->artisan('media:optimize')->assertSuccessful();
+    $this->artisan('hata:media-optimize')->assertSuccessful();
 
     $run = app(OptimizationRunStore::class)->get();
 
@@ -65,11 +65,11 @@ it('resumes a paused run instead of starting over', function () {
 it('starts a fresh run with --restart', function () {
     commandCandidate();
     commandCandidate();
-    $this->artisan('media:optimize')->assertSuccessful();
+    $this->artisan('hata:media-optimize')->assertSuccessful();
 
     // Everything is optimized now; a plain run would start over too (the run is done), so add one more candidate.
     commandCandidate();
-    $this->artisan('media:optimize --restart')->assertSuccessful();
+    $this->artisan('hata:media-optimize --restart')->assertSuccessful();
 
     $run = app(OptimizationRunStore::class)->get();
 
@@ -80,7 +80,7 @@ it('starts a fresh run with --restart', function () {
 it('fails when optimization is off', function () {
     config(['hata.media.optimize.enabled' => false]);
 
-    $this->artisan('media:optimize')
+    $this->artisan('hata:media-optimize')
         ->expectsOutputToContain('Optimization is off in the media settings.')
         ->assertFailed();
 
@@ -92,7 +92,7 @@ it('starts over when the stored run is stale', function () {
     app(OptimizeExistingMedia::class)->startWithoutActor();
     config(['hata.media.optimize.quality' => 55]);
 
-    $this->artisan('media:optimize')->assertSuccessful();
+    $this->artisan('hata:media-optimize')->assertSuccessful();
 
     expect(app(OptimizationRunStore::class)->get()->total)->toBe(1);
 });
@@ -103,7 +103,7 @@ it('gives up when another batch keeps the lock', function () {
     $lock = Cache::lock(OptimizeExistingMedia::LOCK, 60);
     $lock->get();
 
-    $this->artisan('media:optimize')
+    $this->artisan('hata:media-optimize')
         ->expectsOutputToContain('Another batch is running; try again later.')
         ->doesntExpectOutputToContain('Processed')
         ->assertFailed();
@@ -119,7 +119,7 @@ it('stops with an error when optimization is turned off during the run', functio
     commandCandidate();
     Media::updated(fn () => config(['hata.media.optimize.enabled' => false]));
 
-    $this->artisan('media:optimize')
+    $this->artisan('hata:media-optimize')
         ->expectsOutputToContain('Optimization is off in the media settings.')
         ->doesntExpectOutputToContain('Another batch is running')
         ->assertFailed();
@@ -136,7 +136,7 @@ it('sees settings saved in the admin after it started', function () {
     Setting::query()->create(['key' => 'media_optimize', 'value' => false]);
     Cache::forget(SiteSettings::CACHE_KEY);
 
-    $this->artisan('media:optimize')
+    $this->artisan('hata:media-optimize')
         ->expectsOutputToContain('Optimization is off in the media settings.')
         ->assertFailed();
 

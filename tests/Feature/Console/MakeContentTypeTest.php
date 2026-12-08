@@ -77,7 +77,7 @@ function generatedFiles(string $root): array
 }
 
 test('it writes a flat type with its config entry and its lines in every language', function () {
-    $this->artisan('make:content-type', ['name' => 'Recipes'])
+    $this->artisan('hata:content-type', ['name' => 'Recipes'])
         ->expectsOutputToContain('Content type [recipes] created.')
         ->assertSuccessful();
 
@@ -120,7 +120,7 @@ test('it writes a flat type with its config entry and its lines in every languag
 });
 
 test('it takes the key from a name of several words and applies the options', function () {
-    $this->artisan('make:content-type', ['name' => 'CaseStudiesType', '--tree' => true, '--base' => 'cases', '--icon' => 'briefcase'])
+    $this->artisan('hata:content-type', ['name' => 'CaseStudiesType', '--tree' => true, '--base' => 'cases', '--icon' => 'briefcase'])
         ->assertSuccessful();
 
     loadGenerated($this->root, 'CaseStudiesType');
@@ -141,7 +141,7 @@ test('it takes the key from a name of several words and applies the options', fu
 });
 
 test('it writes a block type with --block and registers it', function () {
-    $this->artisan('make:content-type', ['name' => 'Notices', '--block' => true, '--icon' => 'megaphone'])
+    $this->artisan('hata:content-type', ['name' => 'Notices', '--block' => true, '--icon' => 'megaphone'])
         ->expectsOutputToContain('Block type [notices] created.')
         ->assertSuccessful();
 
@@ -163,13 +163,13 @@ test('a block record is no address a new base would hide', function () {
     app(ContentTypes::class)->register(new BannersBlockType);
     Entry::factory()->create(['type' => 'banners', 'slug' => 'reviews', 'path' => 'reviews']);
 
-    $this->artisan('make:content-type', ['name' => 'Reviews'])->assertSuccessful();
+    $this->artisan('hata:content-type', ['name' => 'Reviews'])->assertSuccessful();
 });
 
 test('it refuses a block type with a base or a tree and changes nothing', function (array $options) {
     $before = generatedFiles($this->root);
 
-    $this->artisan('make:content-type', ['name' => 'Notices', '--block' => true, ...$options])
+    $this->artisan('hata:content-type', ['name' => 'Notices', '--block' => true, ...$options])
         ->expectsOutputToContain('A block type has no public address and no tree')
         ->assertFailed();
 
@@ -180,7 +180,7 @@ test('it refuses a block type with a base or a tree and changes nothing', functi
 ]);
 
 test('it takes the key from the option', function () {
-    $this->artisan('make:content-type', ['name' => 'News', '--key' => 'articles'])->assertSuccessful();
+    $this->artisan('hata:content-type', ['name' => 'News', '--key' => 'articles'])->assertSuccessful();
 
     expect(File::get($this->root.'/app/ContentTypes/NewsType.php'))->toContain("return 'articles';")
         ->and((require $this->root.'/lang/uk/permissions.php')['groups'])->toHaveKey('articles');
@@ -190,7 +190,7 @@ test('it refuses an unusable type and changes nothing', function (array $argumen
     app(ContentTypes::class)->register(new ProductsType);
     $before = generatedFiles($this->root);
 
-    $this->artisan('make:content-type', $arguments)
+    $this->artisan('hata:content-type', $arguments)
         ->expectsOutputToContain($message)
         ->assertFailed();
 
@@ -209,8 +209,8 @@ test('it refuses an unusable type and changes nothing', function (array $argumen
 ]);
 
 test('it keeps an acronym one word and makes the default base of an underscored key a slug', function () {
-    $this->artisan('make:content-type', ['name' => 'FAQs'])->assertSuccessful();
-    $this->artisan('make:content-type', ['name' => 'Notes', '--key' => 'blog_notes'])->assertSuccessful();
+    $this->artisan('hata:content-type', ['name' => 'FAQs'])->assertSuccessful();
+    $this->artisan('hata:content-type', ['name' => 'Notes', '--key' => 'blog_notes'])->assertSuccessful();
 
     expect(File::get($this->root.'/app/ContentTypes/FAQsType.php'))->toContain("return 'faqs';")
         ->and((require $this->root.'/lang/en/content.php')['types']['faqs']['plural'])->toBe('Faqs')
@@ -218,7 +218,7 @@ test('it keeps an acronym one word and makes the default base of an underscored 
 });
 
 test('it keeps the imports of the config in sorted order', function () {
-    $this->artisan('make:content-type', ['name' => 'Articles'])->assertSuccessful();
+    $this->artisan('hata:content-type', ['name' => 'Articles'])->assertSuccessful();
 
     $config = File::get($this->root.'/config/hata.php');
 
@@ -239,7 +239,7 @@ test('it refuses a base that is the address of an existing page, trashed or not'
 
     $before = generatedFiles($this->root);
 
-    $this->artisan('make:content-type', ['name' => 'Reviews'])
+    $this->artisan('hata:content-type', ['name' => 'Reviews'])
         ->expectsOutputToContain('The base [reviews] is the address of an existing record')
         ->assertFailed();
 
@@ -254,7 +254,7 @@ test('it does not touch a file that already holds the lines of the type', functi
     );
     File::put($this->root.'/lang/uk/content.php', $translated);
 
-    $this->artisan('make:content-type', ['name' => 'Reviews'])->assertSuccessful();
+    $this->artisan('hata:content-type', ['name' => 'Reviews'])->assertSuccessful();
 
     expect(File::get($this->root.'/lang/uk/content.php'))->toBe($translated)
         ->and((require $this->root.'/lang/en/content.php')['types']['reviews']['label'])->toBe('Review');
@@ -264,7 +264,7 @@ test('it puts every file back when one cannot be written', function () {
     $before = generatedFiles($this->root);
     chmod($this->root.'/lang/uk/permissions.php', 0444);
 
-    $this->artisan('make:content-type', ['name' => 'Reviews'])
+    $this->artisan('hata:content-type', ['name' => 'Reviews'])
         ->expectsOutputToContain('Nothing was changed')
         ->assertFailed();
 
@@ -275,7 +275,7 @@ test('it refuses to overwrite an existing class file', function () {
     File::ensureDirectoryExists($this->root.'/app/ContentTypes');
     File::put($this->root.'/app/ContentTypes/ReviewsType.php', '<?php // mine');
 
-    $this->artisan('make:content-type', ['name' => 'Reviews'])
+    $this->artisan('hata:content-type', ['name' => 'Reviews'])
         ->expectsOutputToContain('already exists')
         ->assertFailed();
 
@@ -285,7 +285,7 @@ test('it refuses to overwrite an existing class file', function () {
 test('it leaves a file of another shape alone and prints its lines to add by hand', function () {
     File::put($this->root.'/lang/uk/content.php', "<?php\n\nreturn ['types' => []];\n");
 
-    $this->artisan('make:content-type', ['name' => 'Reviews'])
+    $this->artisan('hata:content-type', ['name' => 'Reviews'])
         ->expectsOutputToContain('Add these lines by hand')
         ->expectsOutputToContain("'create' => 'Create review',")
         ->assertSuccessful();
@@ -296,7 +296,7 @@ test('it leaves a file of another shape alone and prints its lines to add by han
 });
 
 test('it writes the class into the site\'s app/ContentTypes', function () {
-    $this->artisan('make:content-type', ['name' => 'Recipes'])->assertSuccessful();
+    $this->artisan('hata:content-type', ['name' => 'Recipes'])->assertSuccessful();
 
     $source = File::get($this->root.'/app/ContentTypes/RecipesType.php');
 
@@ -308,7 +308,7 @@ test('it writes the class into the site\'s app/ContentTypes', function () {
 });
 
 test('it adds the class to the site\'s published hata config and keeps the kit types', function () {
-    $this->artisan('make:content-type', ['name' => 'Recipes'])->assertSuccessful();
+    $this->artisan('hata:content-type', ['name' => 'Recipes'])->assertSuccessful();
 
     $types = (require $this->root.'/config/hata.php')['content']['types'];
 
@@ -323,7 +323,7 @@ test('it adds the class to the site\'s published hata config and keeps the kit t
 test('it publishes the hata config first when the site has none', function () {
     File::delete($this->root.'/config/hata.php');
 
-    $this->artisan('make:content-type', ['name' => 'Recipes'])
+    $this->artisan('hata:content-type', ['name' => 'Recipes'])
         ->expectsOutputToContain('published')
         ->assertSuccessful();
 
@@ -334,7 +334,7 @@ test('it publishes the hata config first when the site has none', function () {
 test('it writes labels into the site\'s lang files, creating them', function () {
     File::deleteDirectory($this->root.'/lang');
 
-    $this->artisan('make:content-type', ['name' => 'Recipes'])->assertSuccessful();
+    $this->artisan('hata:content-type', ['name' => 'Recipes'])->assertSuccessful();
 
     foreach (array_keys(config('hata.admin.interface_locales')) as $locale) {
         expect((require "{$this->root}/lang/{$locale}/content.php")['types']['recipes']['label'])->toBe('Recipe')
@@ -348,14 +348,14 @@ test('it removes the files it made when a later one fails', function () {
     File::delete($this->root.'/config/hata.php');
     File::put($this->root.'/lang', 'not a directory');
 
-    $this->artisan('make:content-type', ['name' => 'Recipes'])->assertFailed();
+    $this->artisan('hata:content-type', ['name' => 'Recipes'])->assertFailed();
 
     expect(File::exists($this->root.'/config/hata.php'))->toBeFalse()
         ->and(File::exists($this->root.'/app/ContentTypes/RecipesType.php'))->toBeFalse();
 });
 
 test('it labels a generated type from the site\'s translations at runtime', function () {
-    $this->artisan('make:content-type', ['name' => 'Recipes'])->assertSuccessful();
+    $this->artisan('hata:content-type', ['name' => 'Recipes'])->assertSuccessful();
 
     loadGenerated($this->root, 'RecipesType');
     app('translator')->getLoader()->addPath($this->root.'/lang');
@@ -371,7 +371,7 @@ test('it labels a generated type from the site\'s translations at runtime', func
 });
 
 test('a generated type appears in the admin menu once registered', function () {
-    $this->artisan('make:content-type', ['name' => 'Recipes'])->assertSuccessful();
+    $this->artisan('hata:content-type', ['name' => 'Recipes'])->assertSuccessful();
 
     loadGenerated($this->root, 'RecipesType');
     app('translator')->getLoader()->addPath($this->root.'/lang');

@@ -14,7 +14,7 @@ use Illuminate\Database\Eloquent\Collection;
  * record, trashed ones too, and leaves their dates alone. Safe to run again: only records whose index changed are
  * written.
  */
-#[Signature('content:reindex-search')]
+#[Signature('hata:content-reindex-search')]
 #[Description('Rebuild the search index of the content records, after a field was made searchable')]
 class ReindexContentSearch extends Command
 {

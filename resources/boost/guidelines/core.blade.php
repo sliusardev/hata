@@ -15,8 +15,8 @@ This site runs Hata, a content management framework (CMF) for Laravel installed 
 
 ## Extension points
 
-- Content types: `php artisan make:content-type Recipes [--tree]` writes `app/ContentTypes/RecipesType.php`, lists it in `config/hata.php` → `content.types` and adds lines to `lang/<locale>/{content,permissions}.php`; then `php artisan permissions:sync`. Extra fields go in the type's `fields()` (`Hata\Support\Content\Fields\Text`, `Number`, `Select`, `Gallery`, …), stored as JSON, no migration.
-- Permissions: `app(Hata\Support\Permissions\PermissionRegistry::class)->register('reports', ['view', 'export'])` (labels in `lang/<locale>/permissions.php` → `groups.reports`, `items.reports.view`; a module passes its own prefix, `'shop::permissions'`), then `php artisan permissions:sync`.
+- Content types: `php artisan hata:content-type Recipes [--tree]` writes `app/ContentTypes/RecipesType.php`, lists it in `config/hata.php` → `content.types` and adds lines to `lang/<locale>/{content,permissions}.php`; then `php artisan hata:permissions-sync`. Extra fields go in the type's `fields()` (`Hata\Support\Content\Fields\Text`, `Number`, `Select`, `Gallery`, …), stored as JSON, no migration.
+- Permissions: `app(Hata\Support\Permissions\PermissionRegistry::class)->register('reports', ['view', 'export'])` (labels in `lang/<locale>/permissions.php` → `groups.reports`, `items.reports.view`; a module passes its own prefix, `'shop::permissions'`), then `php artisan hata:permissions-sync`.
 - Admin menu: `app(Hata\Support\Admin\AdminMenu::class)->add(new AdminMenuItem(key:, label:, icon:, route:, permission:, group:, order:))` in a provider's `boot()`; groups `platform`, `content`, `administration`, `account`.
 - Admin routes: middleware `web, auth, verified, can:admin.access`, prefix `config('hata.admin.path')`, names `admin.`. Full Livewire pages use `#[Layout('hata::layouts.app')]`; Blade pages `<x-hata::layouts.app :title="...">`.
 - Admin assets of a module: `app(Hata\Support\Admin\AdminAssets::class)->add('vendor/shop', ['resources/css/admin.css'])`.
@@ -28,4 +28,4 @@ This site runs Hata, a content management framework (CMF) for Laravel installed 
 
 ## Commands
 
-`hata:install`, `admin:create`, `permissions:sync [--prune]`, `make:content-type`, `content:check`, `media:optimize`, `media:move-disk public|s3`. After `composer update`: `php artisan migrate`, and `php artisan db:seed --force` when permissions were added.
+`hata:install`, `hata:admin-create`, `hata:permissions-sync [--prune]`, `hata:content-type`, `hata:content-check`, `hata:media-optimize`, `hata:media-move-disk public|s3`. After `composer update`: `php artisan migrate`, and `php artisan db:seed --force` when permissions were added.

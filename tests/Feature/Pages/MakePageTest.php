@@ -195,12 +195,12 @@ test('it leaves a file of another shape alone and prints its lines to add by han
     expect(File::get($this->root.'/lang/en/permissions.php'))->toBe("<?php\n\nreturn array_merge([], []);\n");
 });
 
-test('its last line names permissions:sync', function () {
+test('its last line names hata:permissions-sync', function () {
     $this->withoutMockingConsoleOutput();
 
     expect(Artisan::call('hata:page', ['name' => 'Sales']))->toBe(0);
 
     $lines = array_values(array_filter(array_map(trim(...), explode("\n", Artisan::output()))));
 
-    expect(end($lines))->toContain('php artisan permissions:sync');
+    expect(end($lines))->toContain('php artisan hata:permissions-sync');
 });

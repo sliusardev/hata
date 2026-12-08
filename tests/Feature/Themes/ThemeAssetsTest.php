@@ -16,7 +16,7 @@ function fullThemeCss(): string
 }
 
 /**
- * A public folder of its own for `themes:link`, removed after the test.
+ * A public folder of its own for `hata:themes-link`, removed after the test.
  */
 function useTemporaryPublicPath(): string
 {
@@ -199,12 +199,12 @@ describe('the asset address', function () {
     });
 });
 
-describe('themes:link', function () {
+describe('hata:themes-link', function () {
     it('links each clean theme that has assets, once', function () {
         $public = useTemporaryPublicPath();
         $themes = cleanThemes(['clean']);
 
-        $this->artisan('themes:link')
+        $this->artisan('hata:themes-link')
             ->expectsOutputToContain('clean: linked')
             ->assertSuccessful();
 
@@ -212,7 +212,7 @@ describe('themes:link', function () {
             ->and(readlink("{$public}/themes/clean"))->toBe("{$themes}/clean/assets")
             ->and(file_exists("{$public}/themes/bare"))->toBeFalse();
 
-        $this->artisan('themes:link')
+        $this->artisan('hata:themes-link')
             ->expectsOutputToContain('clean: the link already exists')
             ->assertSuccessful();
     });
@@ -220,7 +220,7 @@ describe('themes:link', function () {
     it('refuses to link assets holding a dot file or PHP, and the route still serves the theme', function () {
         $public = useTemporaryPublicPath();
 
-        $this->artisan('themes:link')
+        $this->artisan('hata:themes-link')
             ->expectsOutputToContain('full: not linked')
             ->assertSuccessful();
 
@@ -241,7 +241,7 @@ describe('themes:link', function () {
             symlink(str_replace('{theme}', "{$themes}/clean", $target), "{$themes}/clean/assets/{$name}");
         }
 
-        $this->artisan('themes:link')
+        $this->artisan('hata:themes-link')
             ->expectsOutputToContain('clean: not linked')
             ->assertSuccessful();
 
@@ -262,10 +262,10 @@ describe('themes:link', function () {
     it('removes the link of a theme that is no longer clean', function () {
         $public = useTemporaryPublicPath();
         $themes = cleanThemes(['clean']);
-        $this->artisan('themes:link')->assertSuccessful();
+        $this->artisan('hata:themes-link')->assertSuccessful();
         File::put("{$themes}/clean/assets/run.php", '<?php');
 
-        $this->artisan('themes:link')
+        $this->artisan('hata:themes-link')
             ->expectsOutputToContain('clean: not linked')
             ->assertSuccessful();
 
@@ -278,7 +278,7 @@ describe('themes:link', function () {
         File::moveDirectory("{$themes}/clean/assets", "{$themes}/clean/built");
         symlink("{$themes}/clean/built", "{$themes}/clean/assets");
 
-        $this->artisan('themes:link')->expectsOutputToContain('clean: linked')->assertSuccessful();
+        $this->artisan('hata:themes-link')->expectsOutputToContain('clean: linked')->assertSuccessful();
         $this->get('/themes/clean/css/site.css')->assertOk();
     });
 
@@ -288,7 +288,7 @@ describe('themes:link', function () {
         File::put("{$public}/themes/own/file.css", 'kept');
         symlink(sys_get_temp_dir().'/hata-no-such-theme-'.bin2hex(random_bytes(4)), "{$public}/themes/gone");
 
-        $this->artisan('themes:link')
+        $this->artisan('hata:themes-link')
             ->expectsOutputToContain('gone: removed the link, the theme is gone')
             ->assertSuccessful();
 
@@ -301,7 +301,7 @@ describe('themes:link', function () {
         cleanThemes(['clean']);
         File::ensureDirectoryExists("{$public}/themes/clean");
 
-        $this->artisan('themes:link')
+        $this->artisan('hata:themes-link')
             ->expectsOutputToContain('clean: public/themes/clean exists and is not a link')
             ->assertSuccessful();
 
@@ -312,10 +312,10 @@ describe('themes:link', function () {
     it('removes the links with --remove, never a real folder', function () {
         $public = useTemporaryPublicPath();
         cleanThemes(['clean']);
-        $this->artisan('themes:link')->assertSuccessful();
+        $this->artisan('hata:themes-link')->assertSuccessful();
         File::ensureDirectoryExists("{$public}/themes/own");
 
-        $this->artisan('themes:link --remove')
+        $this->artisan('hata:themes-link --remove')
             ->expectsOutputToContain('clean: removed the link')
             ->assertSuccessful();
 

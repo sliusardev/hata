@@ -22,7 +22,7 @@ use Throwable;
  * writes into `themes/`; it never overwrites a folder that exists. The key must start with a letter, since a theme's
  * code lives in a namespace named after it.
  */
-#[Signature('make:theme
+#[Signature('hata:theme
     {key : The theme\'s folder name: lowercase letters and digits joined by hyphens, such as my-site}
     {--name= : The name shown in the admin (default: the key in title case)}')]
 #[Description('Create a starter theme in the themes folder')]
@@ -79,7 +79,7 @@ class MakeTheme extends Command
         $this->line('  Next steps:');
         $this->line('  - Open Admin > Themes, preview "'.OutputFormatter::escape($name).'" or activate it.');
         $this->line('  - Its settings (colour scheme, accent colour, footer text) are under Settings on its card.');
-        $this->line('  - Optional: php artisan themes:link, so the web server serves its assets/ folder itself.');
+        $this->line('  - Optional: php artisan hata:themes-link, so the web server serves its assets/ folder itself.');
 
         return self::SUCCESS;
     }

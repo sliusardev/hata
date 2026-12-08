@@ -12,7 +12,7 @@ use function Illuminate\Support\enum_value;
  * One time-boxed batch of "Move files to another disk" on a queue worker (see MediaBatchJob). Its timeout is the
  * engine's queue batch lock: the budget plus a file's time, clamped below the job connection's retry_after so a second
  * worker is never handed a job that still runs. A file that outlives it is killed and abandoned by the next batch;
- * very large files go through `media:move-disk`.
+ * very large files go through `hata:media-move-disk`.
  *
  * @extends MediaBatchJob<DiskMoveRun>
  */

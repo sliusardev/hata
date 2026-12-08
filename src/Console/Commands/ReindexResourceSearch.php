@@ -18,7 +18,7 @@ use Illuminate\Database\Eloquent\Model;
  * and events alone. Safe to run again: only rows whose index changed are written. A resource whose model is not
  * `Searchable` has no index and is skipped.
  */
-#[Signature('resources:reindex-search {resource? : The key of one resource; every resource when left out}')]
+#[Signature('hata:resources-reindex-search {resource? : The key of one resource; every resource when left out}')]
 #[Description('Rebuild the search index of the resources\' records, after a field or column was made searchable')]
 class ReindexResourceSearch extends Command
 {

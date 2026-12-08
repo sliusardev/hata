@@ -4,7 +4,7 @@ use App\Models\User;
 use Illuminate\Support\Facades\Hash;
 
 test('it creates a super admin from options without interaction', function () {
-    $this->artisan('admin:create', [
+    $this->artisan('hata:admin-create', [
         '--name' => 'Ada Lovelace',
         '--email' => 'Ada@Example.com',
         '--password' => 'secret-password',
@@ -19,7 +19,7 @@ test('it creates a super admin from options without interaction', function () {
 });
 
 test('it asks for missing values interactively', function () {
-    $this->artisan('admin:create')
+    $this->artisan('hata:admin-create')
         ->expectsQuestion('Name', 'Ada Lovelace')
         ->expectsQuestion('Email', 'ada@example.com')
         ->expectsQuestion('Password', 'secret-password')
@@ -29,7 +29,7 @@ test('it asks for missing values interactively', function () {
 });
 
 test('it fails without interaction when values are missing', function () {
-    $this->artisan('admin:create', ['--email' => 'ada@example.com', '--no-interaction' => true])
+    $this->artisan('hata:admin-create', ['--email' => 'ada@example.com', '--no-interaction' => true])
         ->assertFailed();
 
     expect(User::count())->toBe(0);
@@ -38,7 +38,7 @@ test('it fails without interaction when values are missing', function () {
 test('it rejects an email that is already taken', function () {
     User::factory()->create(['email' => 'ada@example.com']);
 
-    $this->artisan('admin:create', [
+    $this->artisan('hata:admin-create', [
         '--name' => 'Ada Lovelace',
         '--email' => 'ada@example.com',
         '--password' => 'secret-password',

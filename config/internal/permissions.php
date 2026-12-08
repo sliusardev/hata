@@ -6,7 +6,7 @@
 |--------------------------------------------------------------------------
 |
 | Permissions are declared in code and synced to the database with
-| `php artisan permissions:sync`. Administrators can only assign them to
+| `php artisan hata:permissions-sync`. Administrators can only assign them to
 | roles. Names follow the "resource.action" format. Interface labels live
 | in lang/{locale}/permissions.php (groups.<resource>, items.<resource>.<action>).
 |

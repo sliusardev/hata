@@ -26,13 +26,13 @@ function staleMakers(int $count): void
     }
 }
 
-test('resources:reindex-search rebuilds the index of every record of every resource, without touching their dates', function () {
+test('hata:resources-reindex-search rebuilds the index of every record of every resource, without touching their dates', function () {
     staleMakers(501);
     DB::table('fixture_machines')->insert(['name' => 'Drill X', 'search_index' => null, 'created_at' => now()->subDay(), 'updated_at' => now()->subDay()]);
     $updatedAt = Machine::query()->value('updated_at');
     $this->travel(5)->minutes();
 
-    $this->artisan('resources:reindex-search')
+    $this->artisan('hata:resources-reindex-search')
         ->expectsOutputToContain('Updated the search index of 501 of 501 records of [makers].')
         ->expectsOutputToContain('Updated the search index of 1 of 1 records of [machines].')
         ->assertSuccessful();
@@ -42,16 +42,16 @@ test('resources:reindex-search rebuilds the index of every record of every resou
         ->and(Machine::query()->value('search_index'))->toBe('drill x')
         ->and((string) Machine::query()->value('updated_at'))->toBe((string) $updatedAt);
 
-    $this->artisan('resources:reindex-search')
+    $this->artisan('hata:resources-reindex-search')
         ->expectsOutputToContain('Updated the search index of 0 of 501 records of [makers].')
         ->assertSuccessful();
 });
 
-test('resources:reindex-search rebuilds one resource when given its key', function () {
+test('hata:resources-reindex-search rebuilds one resource when given its key', function () {
     staleMakers(2);
     DB::table('fixture_machines')->insert(['name' => 'Drill X', 'search_index' => 'stale']);
 
-    $this->artisan('resources:reindex-search', ['resource' => 'makers'])
+    $this->artisan('hata:resources-reindex-search', ['resource' => 'makers'])
         ->expectsOutputToContain('Updated the search index of 2 of 2 records of [makers].')
         ->doesntExpectOutputToContain('[machines]')
         ->assertSuccessful();
@@ -59,7 +59,7 @@ test('resources:reindex-search rebuilds one resource when given its key', functi
     expect(Machine::query()->value('search_index'))->toBe('stale');
 });
 
-test('resources:reindex-search goes through the model, whatever the resource\'s own query leaves out', function () {
+test('hata:resources-reindex-search goes through the model, whatever the resource\'s own query leaves out', function () {
     app(Resources::class)->register(new class extends MakerResource
     {
         public function key(): string
@@ -74,12 +74,12 @@ test('resources:reindex-search goes through the model, whatever the resource\'s 
     });
     staleMakers(3);
 
-    $this->artisan('resources:reindex-search', ['resource' => 'german-makers'])
+    $this->artisan('hata:resources-reindex-search', ['resource' => 'german-makers'])
         ->expectsOutputToContain('Updated the search index of 3 of 3 records of [german-makers].')
         ->assertSuccessful();
 });
 
-test('resources:reindex-search skips a resource whose model is not searchable, and refuses an unknown key', function () {
+test('hata:resources-reindex-search skips a resource whose model is not searchable, and refuses an unknown key', function () {
     app(Resources::class)->register(new class extends Resource
     {
         public static string $model = MachineSpec::class;
@@ -100,11 +100,11 @@ test('resources:reindex-search skips a resource whose model is not searchable, a
         }
     });
 
-    $this->artisan('resources:reindex-search', ['resource' => 'specs'])
+    $this->artisan('hata:resources-reindex-search', ['resource' => 'specs'])
         ->expectsOutputToContain('Skipped [specs]: its model is not searchable.')
         ->assertSuccessful();
 
-    $this->artisan('resources:reindex-search', ['resource' => 'nothing'])
+    $this->artisan('hata:resources-reindex-search', ['resource' => 'nothing'])
         ->expectsOutputToContain('Unknown resource [nothing].')
         ->assertFailed();
 });

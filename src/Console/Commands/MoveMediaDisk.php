@@ -12,7 +12,7 @@ use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use InvalidArgumentException;
 
-#[Signature('media:move-disk {to : Where to move the files: public (this server: images public, the rest private) or s3} {--restart : Discard the current move and start over}')]
+#[Signature('hata:media-move-disk {to : Where to move the files: public (this server: images public, the rest private) or s3} {--restart : Discard the current move and start over}')]
 #[Description('Move media files between this server and the cloud disk')]
 class MoveMediaDisk extends MediaBatchCommand
 {

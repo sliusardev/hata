@@ -62,7 +62,7 @@ class MoveMediaToDisk extends MediaBatchEngine
     /**
      * Seconds one file's copy may take in the CLI (no time limit there): the row lock lives this long and the batch lock
      * this much past its budget. The browser and the queue are bounded much tighter (see lockSeconds()); a file that
-     * outlives them is abandoned and its copies are swept, so very large files go through `media:move-disk`.
+     * outlives them is abandoned and its copies are swept, so very large files go through `hata:media-move-disk`.
      */
     public const int FILE_SECONDS = 1800;
 

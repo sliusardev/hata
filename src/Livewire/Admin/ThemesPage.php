@@ -146,7 +146,7 @@ abstract class ThemesPage extends Component
     }
 
     /**
-     * Link each theme's `assets/` into `public/themes` (`themes:link`). A theme that cannot be linked (no links on
+     * Link each theme's `assets/` into `public/themes` (`hata:themes-link`). A theme that cannot be linked (no links on
      * the hosting, or files the web server should not serve) is still served by the app: a note, not an error.
      */
     public function linkAssets(): void
@@ -154,7 +154,7 @@ abstract class ThemesPage extends Component
         $this->authorizeThemes();
 
         try {
-            $exitCode = app(ArtisanRunner::class)->run('themes:link')['exit_code'];
+            $exitCode = app(ArtisanRunner::class)->run('hata:themes-link')['exit_code'];
         } catch (Throwable) {
             $exitCode = 1;
         }

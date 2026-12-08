@@ -26,8 +26,8 @@ enum MaintenanceAction: string
             self::Seed => ['db:seed', ['--class' => $seeder, '--force' => true]],
             self::ClearCaches => ['optimize:clear', []],
             self::RebuildCaches => ['optimize', []],
-            self::ReindexSearch => ['content:reindex-search', []],
-            self::ReindexResourceSearch => ['resources:reindex-search', []],
+            self::ReindexSearch => ['hata:content-reindex-search', []],
+            self::ReindexResourceSearch => ['hata:resources-reindex-search', []],
         };
     }
 

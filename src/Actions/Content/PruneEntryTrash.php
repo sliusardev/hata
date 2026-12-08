@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\DB;
 /**
  * Deletes for good the records trashed more than `content.trash_days` days ago, in chunks, each in its own
  * transaction, together with every trashed record under their paths (DeleteEntry::purge()), so no trashed record is
- * left under a parent that is gone. No actor (decision 16): it runs from `content:prune-trash`, scheduled daily.
+ * left under a parent that is gone. No actor (decision 16): it runs from `hata:content-prune-trash`, scheduled daily.
  */
 class PruneEntryTrash
 {
