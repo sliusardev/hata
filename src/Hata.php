@@ -5,6 +5,7 @@ namespace Hata;
 use Hata\Contracts\HataUser;
 use Hata\Models\Concerns\IsHataUser;
 use Hata\Pages\Pages;
+use Hata\Resources\Resources;
 use Hata\Support\Admin\AdminAssets;
 use Hata\Support\Admin\AdminMenu;
 use Hata\Support\Admin\AdminTopbar;
@@ -106,6 +107,15 @@ final class Hata
     public static function pages(): Pages
     {
         return app(Pages::class);
+    }
+
+    /**
+     * The resources, an admin over a site's or a module's own models: `Hata::resources()->register(new GearResource)`
+     * in a provider's `boot()`, so its pages, menu item and permissions are there once every provider has booted.
+     */
+    public static function resources(): Resources
+    {
+        return app(Resources::class);
     }
 
     /**

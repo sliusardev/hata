@@ -3,16 +3,25 @@
 use App\Models\User;
 use Hata\Exceptions\ResourceRegistrationException;
 use Hata\Fields\Number;
+use Hata\Hata;
 use Hata\Resources\Resource;
 use Hata\Resources\Resources;
+use Hata\Support\Admin\AdminMenu;
 use Hata\Support\Permissions\PermissionRegistry;
+use Illuminate\Container\Container;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Facade;
 use Tests\Fixtures\Resources\Machine;
 use Tests\Fixtures\Resources\MachineResource;
 use Tests\Fixtures\Resources\Maker;
 use Tests\Fixtures\Resources\MakerResource;
+use Tests\Fixtures\Resources\ModuleMachineResource;
+use Tests\Fixtures\Resources\ModuleResourcesProvider;
 use Tests\Fixtures\Resources\QuoteRequestResource;
+use Tests\TestCase;
 
 /**
  * A resource of the given model under the given key, for the refusals.
@@ -154,4 +163,34 @@ test('a record is named by its first Text field, else by its key', function () {
     expect(app(Resources::class)->get('makers')->recordTitle($maker))->toBe('Bosch')
         ->and(app(Resources::class)->get('makers')->recordTitle($nameless))->toBe("#{$nameless->id}")
         ->and($numbered->recordTitle($maker))->toBe("#{$maker->id}");
+});
+
+test('a module that adds a resource through Hata::resources() in its boot() gets its pages and its menu item', function () {
+    seedRolesAndPermissions();
+    $user = User::factory()->withRole('super-admin')->create();
+    $pdo = DB::connection()->getPdo();
+
+    TestCase::$moduleProviders = [ModuleResourcesProvider::class];
+
+    try {
+        // A second application, booted with the module's provider after Hata's, over this test's database.
+        $app = $this->createApplication();
+        $app['db']->connection()->setPdo($pdo);
+
+        $routes = $app['router']->getRoutes();
+        $index = $routes->match(Request::create('/admin/resources/module-machines'));
+
+        expect(Hata::resources())->toBe($app->make(Resources::class))
+            ->and($app->make(Resources::class)->find('module-machines'))->toBeInstanceOf(ModuleMachineResource::class)
+            ->and($index->getName())->toBe('admin.resources.index')
+            ->and($index->parameter('resource'))->toBe('module-machines')
+            ->and($routes->match(Request::create('/admin/resources/module-machines/create'))->getName())->toBe('admin.resources.create')
+            ->and($app->make(PermissionRegistry::class)->groups())->toHaveKey('module-machines')
+            ->and(collect($app->make(AdminMenu::class)->for($user)['data']['items'] ?? [])->pluck('key')->all())->toContain('resources.module-machines');
+    } finally {
+        TestCase::$moduleProviders = [];
+        Facade::clearResolvedInstances();
+        Facade::setFacadeApplication($this->app);
+        Container::setInstance($this->app);
+    }
 });

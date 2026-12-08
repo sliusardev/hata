@@ -73,8 +73,9 @@ Route::middleware(['auth', 'verified', 'can:admin.access'])
 | a module adds in its boot() gets its route, and checked once more against the admin routes registered by then (a
 | module's own). A cached route list holds them and runs none of this.
 |
-| The site's own models (config/hata.php → resources, or a module's register()): registered once every provider has
-| booted, so a resource registered in any provider's boot() gets its pages whatever the provider order. A page a
+| The site's own models (config/hata.php → resources, or a module's Hata::resources()->register() in its boot(), never
+| its register()): registered once every provider has booted, so a resource registered in any provider's boot() gets
+| its pages whatever the provider order. A page a
 | resource replaces (`Resource::pages()`) is a route at its key's own address (the same address the generic route
 | builds, with `resource` given as a default, as the generic route passes it), before the generic ones, named
 | `admin.resources.pages.<key>.<page>` so the menu marks the resource's item as current; `route('admin.resources.index',

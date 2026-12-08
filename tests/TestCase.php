@@ -58,8 +58,16 @@ abstract class TestCase extends BaseTestCase
      */
     protected function getPackageProviders($app): array
     {
-        return [HataServiceProvider::class, WorkbenchServiceProvider::class];
+        return [HataServiceProvider::class, WorkbenchServiceProvider::class, ...self::$moduleProviders];
     }
+
+    /**
+     * A module's providers, listed after Hata's, for a test that builds a second application with them
+     * (`createApplication()`): set it before, empty it after.
+     *
+     * @var list<class-string>
+     */
+    public static array $moduleProviders = [];
 
     /**
      * The workbench is the host application: its User model, its seeders for the maintenance page, its own
