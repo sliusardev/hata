@@ -34,8 +34,8 @@ final class SortColumn
     /**
      * Whether a default sort by the name can order the query. A query that is grouped, `distinct` or a union can be
      * ordered only by what it selects or groups by (PostgreSQL, and MySQL with ONLY_FULL_GROUP_BY, refuse the rest),
-     * so there the name must be selected (as a column, an alias or a bare raw select) or grouped by; any other query
-     * takes any column.
+     * so there the name must be selected (as a column of the model's table, an alias or a bare raw select; `*` and
+     * `<table>.*` select every column of the model's table) or grouped by; any other query takes any column.
      *
      * @template TModel of Model
      *
@@ -52,7 +52,7 @@ final class SortColumn
         $selected = self::selected($query);
         $table = $query->getModel()->getTable();
 
-        if (in_array($name, $selected['own'], true) || in_array($name, $selected['columns'], true)) {
+        if ($selected['all'] || in_array($name, $selected['own'], true) || in_array($name, $selected['columns'], true)) {
             return true;
         }
 
@@ -70,19 +70,23 @@ final class SortColumn
     }
 
     /**
-     * The names the select list gives values of their own (`own`: aliases and bare raw selects) and the plain columns
-     * it selects under their own names (`columns`: `name`, `machines.name`).
+     * The names the select list gives values of their own (`own`: aliases and bare raw selects), the plain columns of
+     * the model's table it selects under their own names (`columns`: `name`, `machines.name`; another table's
+     * `makers.name` is not one of them) and whether it selects every column of the model's table (`all`: `*` or
+     * `machines.*`).
      *
      * @template TModel of Model
      *
      * @param  Builder<TModel>  $query
-     * @return array{own: list<string>, columns: list<string>}
+     * @return array{own: list<string>, columns: list<string>, all: bool}
      */
     private static function selected(Builder $query): array
     {
         $base = $query->getQuery();
+        $table = $query->getModel()->getTable();
         $own = [];
         $columns = [];
+        $all = false;
 
         foreach ($base->columns ?? [] as $column) {
             if ($column instanceof Expression) {
@@ -98,11 +102,15 @@ final class SortColumn
 
             if (preg_match('/\s+as\s+([A-Za-z_][A-Za-z0-9_]*)\z/i', $column, $match) === 1) {
                 $own[] = $match[1];
-            } elseif (! str_ends_with($column, '*')) {
-                $columns[] = str_contains($column, '.') ? substr($column, strrpos($column, '.') + 1) : $column;
+            } elseif (in_array($column, ['*', "{$table}.*"], true)) {
+                $all = true;
+            } elseif (! str_contains($column, '.')) {
+                $columns[] = $column;
+            } elseif (str_starts_with($column, "{$table}.") && ! str_ends_with($column, '*')) {
+                $columns[] = substr($column, strlen($table) + 1);
             }
         }
 
-        return ['own' => $own, 'columns' => $columns];
+        return ['own' => $own, 'columns' => $columns, 'all' => $all];
     }
 }

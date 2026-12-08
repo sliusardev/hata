@@ -15,6 +15,7 @@ use Hata\Resources\Resources;
 use Hata\Support\Config\HataConfig;
 use Hata\Support\Permissions\PermissionRegistry;
 use Hata\Support\Resources\ResourceGenerator;
+use Illuminate\Database\Connection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo as BelongsToRelation;
 use Illuminate\Database\Schema\Blueprint;
@@ -191,7 +192,7 @@ test('from an existing table it writes a field and a column per plain column and
     ]);
 });
 
-test('it reads a model on a connection the model sets up itself, and a related model on one', function () {
+test('it reads a model on a connection the model sets up itself, and a related model on a connection it builds', function () {
     $this->withoutMockingConsoleOutput();
     config(['database.connections.'.Office::CONNECTION => null]);
 
@@ -203,16 +204,16 @@ test('it reads a model on a connection the model sets up itself, and a related m
         ->toContain("Text::make('address')->required()")
         ->toContain("Text::make('phone')->required()");
 
-    DB::purge(Office::CONNECTION);
-    config(['database.connections.'.Office::CONNECTION => null]);
+    // the region's connection is built by its own getConnection() and is never named in the config, so only the
+    // model's connection object finds the related table, not a connection looked up by the model's connection name
     Schema::create('make_resource_visits', function (Blueprint $table) {
         $table->id();
-        $table->unsignedBigInteger('office_id');
+        $table->unsignedBigInteger('region_id');
     });
 
     expect(Artisan::call('hata:resource', ['name' => 'Visit', '--model' => '\\'.MakeResourceVisitModel::class]))->toBe(0)
-        ->and(File::get($this->root.'/app/Hata/Resources/VisitResource.php'))->toContain("BelongsTo::make('office')->display('city')->required()")
-        ->toContain("Column::make('office.city')");
+        ->and(File::get($this->root.'/app/Hata/Resources/VisitResource.php'))->toContain("BelongsTo::make('region')->display('title')->required()")
+        ->toContain("Column::make('region.title')");
 });
 
 test('a *_id column named like a method of Model itself is never called, and is left out and named; a uuid, ulid or enum is text', function () {
@@ -479,17 +480,49 @@ class MakeResourceProbeModel extends Model
 }
 
 /**
- * A model of the default connection that belongs to a model of a connection that model sets up itself.
+ * A model of the default connection that belongs to a model on a connection the related model builds itself.
  */
 class MakeResourceVisitModel extends Model
 {
     protected $table = 'make_resource_visits';
 
     /**
-     * @return BelongsToRelation<Office, $this>
+     * @return BelongsToRelation<MakeResourceRegionModel, $this>
      */
-    public function office(): BelongsToRelation
+    public function region(): BelongsToRelation
     {
-        return $this->belongsTo(Office::class);
+        return $this->belongsTo(MakeResourceRegionModel::class, 'region_id');
+    }
+}
+
+/**
+ * A model whose connection (named `make_resource_regions`, which no config holds) is an in-memory SQLite connection
+ * its getConnection() builds on demand, with its table made.
+ */
+class MakeResourceRegionModel extends Model
+{
+    protected $connection = 'make_resource_regions';
+
+    protected $table = 'regions';
+
+    private static ?Connection $built = null;
+
+    /**
+     * @return Connection
+     */
+    public function getConnection()
+    {
+        if (self::$built === null) {
+            /** @var Connection $connection */
+            $connection = DB::build(['driver' => 'sqlite', 'database' => ':memory:', 'prefix' => '', 'name' => 'make_resource_regions_built']);
+            $connection->getSchemaBuilder()->create('regions', function (Blueprint $table) {
+                $table->id();
+                $table->integer('rank');
+                $table->string('title');
+            });
+            self::$built = $connection;
+        }
+
+        return self::$built;
     }
 }

@@ -33,7 +33,7 @@ use InvalidArgumentException;
  * the tooltip), `lineClamp()` hides the lines after the first few, `wrap()` lets it wrap, `tooltip()` names the text
  * shown on hover. Only the drawn text is shortened: search and sort read the whole value.
  *
- * A text or badge column draws its value through `formatStateUsing(fn ($state, $record) => …)`, else through
+ * A text, badge or count column draws its value through `formatStateUsing(fn ($state, $record) => …)`, else through
  * `labels([value => label])`, else, on a resource's list, through the option labels of the form's `Select` of the same
  * name; then it is shortened. Search and sort read the stored value.
  */
@@ -424,7 +424,7 @@ class Column
         ]));
 
         if (! in_array($drawnBy, ['text', 'badge', 'count'], true) && $formats !== []) {
-            throw new InvalidArgumentException("The column [{$this->name}] is drawn by {$drawnBy}(), so it cannot take {$formats[0]}(): formatStateUsing and labels are for text and badge columns.");
+            throw new InvalidArgumentException("The column [{$this->name}] is drawn by {$drawnBy}(), so it cannot take {$formats[0]}(): formatStateUsing and labels are for text, badge and count columns.");
         }
     }
 

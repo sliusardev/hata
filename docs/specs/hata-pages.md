@@ -222,9 +222,13 @@ key) is used for the other query too. A page without a table is a plain view und
   Hata reads only the select list (no schema query), so an alias must be written with `as`. The month expression
   differs per database (`date_format(created_at, '%Y-%m')` on MySQL, `to_char(created_at, 'YYYY-MM')` on PostgreSQL).
 - **The default sort on a grouped query.** A query that has groups, is `distinct` or has unions can be ordered only
-  by what it selects or groups by. There the default sort is applied only when the select list names it (a column, an
-  alias or a bare raw select) or the query groups by it; otherwise it is left out and the query keeps its own order. So
-  a grouped page that keeps the inherited `defaultSort()` (the key) draws in its own order instead of failing.
+  by what it selects or groups by. There the default sort is applied only when the select list names it (a column of
+  the model's table, unqualified or qualified with that table; `*` or `<table>.*`, which name every column of the
+  model's table; an alias; a bare raw select) or the query groups by it. Another table's column (`makers.name`) does
+  not name the model's `name`. Otherwise the default sort is left out, the query keeps its own order, and the header
+  shows no sort arrow (`tableSort()` called after `tableRecords()`, as the page's view does, shows a sort only when it
+  was applied). So a grouped page that keeps the inherited `defaultSort()` (the key) draws in its own order instead of
+  failing, and `->select('orders.*')->distinct()` over a join is sorted by its default as usual.
 - **Unions.** A union's order can name only the result's columns, so every sort of a union uses the bare name, and
   the chosen or default sort comes before the union's own order. A union's columns cannot be qualified: a name both
   parts select under another table's name still sorts by the result's column of that name.

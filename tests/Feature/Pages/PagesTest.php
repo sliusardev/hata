@@ -7,6 +7,7 @@ use Hata\Pages\Page;
 use Hata\Pages\Pages;
 use Hata\Resources\Tables\Column;
 use Hata\Support\Admin\AdminMenu;
+use Hata\Support\Admin\Lists\SortColumn;
 use Hata\Support\Content\ContentTypes;
 use Hata\Support\Permissions\PermissionRegistry;
 use Hata\Testing\AssertsListQueries;
@@ -620,6 +621,52 @@ test('a sort names a column of the table qualified, and an alias or a bare raw s
         ->and($sql(Machine::query()->select(['id', 'name as title']), 'title'))->toStartWith('title asc')
         ->and($sql(Machine::query()->select('id')->selectRaw('upper(name) as name'), 'name'))->toStartWith('name asc')
         ->and($sql(Machine::query()->select('id')->selectRaw('name'), 'name'))->toStartWith('name asc');
+});
+
+/**
+ * A table of the query with the default sort given, and the sort its header shows after it.
+ *
+ * @param  Builder<Machine>|Builder<Maker>  $query
+ * @param  array{0: string, 1: string}  $defaultSort
+ * @return array{0: list<string>, 1: array{0: string, 1: string}}
+ */
+function pagesTestDefaultSorted(Builder $query, array $defaultSort): array
+{
+    $table = new class
+    {
+        use WithRecordTable;
+    };
+
+    $names = $table->tableRecords($query, [], 25, $defaultSort)->pluck('name')->all();
+
+    return [$names, $table->tableSort([], $defaultSort)];
+}
+
+test('a distinct or grouped query that selects every column of the table takes the default sort', function (Closure $query) {
+    foreach (['Beta', 'Alpha', 'Gamma'] as $name) {
+        $maker = reportedMaker($name);
+        reportedMachine("{$name} lathe", ['maker_id' => $maker->id]);
+        reportedMachine("{$name} drill", ['maker_id' => $maker->id]);
+    }
+
+    expect(pagesTestDefaultSorted($query(), ['name', 'asc']))->toBe([['Alpha', 'Beta', 'Gamma'], ['name', 'asc']])
+        ->and(pagesTestDefaultSorted($query(), ['name', 'desc']))->toBe([['Gamma', 'Beta', 'Alpha'], ['name', 'desc']]);
+})->with([
+    // makers, not machines: PostgreSQL cannot compare the machines' json column for distinct
+    'distinct over a join, the table\'s *' => fn () => Maker::query()->join('fixture_machines', 'fixture_machines.maker_id', '=', 'fixture_makers.id')->select('fixture_makers.*')->distinct(),
+    'distinct, *' => fn () => Maker::query()->select('*')->whereHas('machines')->distinct(),
+    'grouped by the key over a join, the table\'s *' => fn () => Maker::query()->join('fixture_machines', 'fixture_machines.maker_id', '=', 'fixture_makers.id')->select('fixture_makers.*')->groupBy('fixture_makers.id'),
+]);
+
+test('a column another table selects does not count as the model\'s, and the header shows no sort that was left out', function () {
+    $acme = reportedMaker('Acme');
+    reportedMachine('Beta', ['maker_id' => $acme->id]);
+    $query = fn () => Machine::query()->join('fixture_makers', 'fixture_makers.id', '=', 'fixture_machines.maker_id')->select('fixture_makers.name')->distinct();
+
+    expect(SortColumn::fitsDefault($query(), 'name'))->toBeFalse()
+        ->and(SortColumn::fitsDefault(Machine::query()->select('fixture_machines.name')->distinct(), 'name'))->toBeTrue()
+        ->and(pagesTestTableSql($query()))->not->toContain('order by')
+        ->and(pagesTestDefaultSorted($query(), ['name', 'asc']))->toBe([['Acme'], ['', 'asc']]);
 });
 
 test('a union is sorted by the bare names of its result', function () {

@@ -39,6 +39,12 @@ trait WithRecordTable
     public string $dir = '';
 
     /**
+     * Whether the last `tableRecords()` of this request applied its default sort (null before any): a default sort
+     * the query cannot take is left out, and the header then shows no sort. Not a public property: never in the state.
+     */
+    private ?bool $tableDefaultApplied = null;
+
+    /**
      * Sorts by a column, ascending first; the same column again flips the direction, and so does the column the
      * table is sorted by while no sort is chosen (`tableDefaultSort()`). Whether the key is a sortable column is
      * decided where the records are read, which ignores any other.
@@ -107,10 +113,13 @@ trait WithRecordTable
         $own = ($union ? $base->unionOrders : $base->orders) ?? [];
         $union ? $base->unionOrders = [] : $base->orders = [];
 
+        $this->tableDefaultApplied = false;
+
         if ($chosen !== null) {
             $chosen($query, $this->dir === 'desc' ? 'desc' : 'asc');
         } elseif ($defaultSort !== null && SortColumn::fitsDefault($query, $defaultSort[0])) {
             $query->orderBy(SortColumn::for($query, $defaultSort[0]), $defaultSort[1] === 'desc' ? 'desc' : 'asc');
+            $this->tableDefaultApplied = true;
         }
 
         if ($union) {
@@ -175,6 +184,8 @@ trait WithRecordTable
 
     /**
      * The sort the table is drawn with, for its header: the chosen sortable column, else `$defaultSort`, else none.
+     * Called after `tableRecords()` (as the page's view does), it shows the default sort only when that call applied
+     * it: a grouped or distinct query that does not select the column keeps its own order, and no arrow.
      *
      * @param  list<Column|TableColumn>  $columns
      * @param  array{0: string, 1: string}|null  $defaultSort
@@ -189,6 +200,6 @@ trait WithRecordTable
             }
         }
 
-        return $defaultSort === null ? ['', 'asc'] : [$defaultSort[0], $defaultSort[1] === 'desc' ? 'desc' : 'asc'];
+        return $defaultSort === null || $this->tableDefaultApplied === false ? ['', 'asc'] : [$defaultSort[0], $defaultSort[1] === 'desc' ? 'desc' : 'asc'];
     }
 }
