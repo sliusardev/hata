@@ -28,7 +28,7 @@ a missing or broken theme never takes the site down.
 ## Create one
 
 ```bash
-php artisan make:theme my-theme
+php artisan hata:theme my-theme
 ```
 
 This writes a working starter into `themes/my-theme/`. Open **Admin → Themes**, press **Preview** to see the site

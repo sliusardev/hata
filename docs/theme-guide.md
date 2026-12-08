@@ -30,7 +30,7 @@ template's HTML with the sample text replaced by variables.
 Run in the site's folder (the key is lowercase letters, digits and hyphens, and starts with a letter):
 
 ```
-php artisan make:theme my-theme --name="My Theme"
+php artisan hata:theme my-theme --name="My Theme"
 ```
 
 This writes a **working** theme into `themes/my-theme/`. Every file you need already exists. Your job is to put the
@@ -341,7 +341,7 @@ Calling the same list twice (`isNotEmpty()`, then the loop) costs one query, not
 ## Step 9. Fixed words: `lang/<language>/trans.php`
 
 A word of the design that is not content ("Read more", "Menu", "Page not found") goes into the strings file, once per
-language folder that `make:theme` created (`lang/en/trans.php`, `lang/uk/trans.php`, …). Use the same keys in every
+language folder that `hata:theme` created (`lang/en/trans.php`, `lang/uk/trans.php`, …). Use the same keys in every
 file and translate the values into the folder's language (`uk` is Ukrainian, `de` German); a key missing from a file
 is printed as its raw name, so add every new key to every file:
 
@@ -412,7 +412,7 @@ The steps above are one way to build a theme. Nothing in Hata forbids another:
 
 Nothing is built and Node is not needed: the framework's ready files are the theme's assets.
 
-1. Run `php artisan make:theme <key>` as in Step 1, then delete the starter's `assets/css/theme.css`.
+1. Run `php artisan hata:theme <key>` as in Step 1, then delete the starter's `assets/css/theme.css`.
 2. Download Bootstrap's compiled files and put them in the theme: `assets/vendor/bootstrap.min.css` and
    `assets/vendor/bootstrap.bundle.min.js`. Rules of your own go in `assets/css/site.css`.
 3. Link them in `layouts/main.blade.php`, in place of the `theme_vite()` line of Step 3 (every other KEEP line stays):

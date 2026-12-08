@@ -13,7 +13,7 @@ making a block type, known limits, tests.
 
 ## Block types
 
-`Hata\Support\Content\BlockType` extends `ContentType` ([content](content.md)). A block type is a content type that
+`Hata\Content\BlockType` extends `ContentType` ([content](content.md)). A block type is a content type that
 is never routed:
 
 | Method | In a block type |
@@ -54,7 +54,7 @@ A block type is never part of the public site or of the site's content counts:
 - `ContentRouter` looks a path up only among `ContentTypes::routable()`, so a block record never answers an address
   (`/<its path>` is a 404, a preview included), and its type has no list at a base.
 - The sitemap lists records, lists and terms of routable types only.
-- `make:content-type` does not refuse a new base because a block record has that path (only records of routable
+- `hata:content-type` does not refuse a new base because a block record has that path (only records of routable
   types at the root are addresses a base would hide).
 - A term page lists records of routable types only (`EntryPage`).
 - An editor's preview of a page in a switched-off language is granted by the `edit` permission of a routable type
@@ -68,7 +68,7 @@ A block type is never part of the public site or of the site's content counts:
 
 ### Block types shipped with Hata
 
-Hata ships four block types in `src/Support/Content/Types/Blocks`, listed in the default `config/hata.php` →
+Hata ships four block types in `src/Content/Types/Blocks`, listed in the default `config/hata.php` →
 `content.types` after the four content types. Their keys (`text`, `contacts`, `slider`, `menu`) are not the key of
 any kit content type. Their names and permission labels are Hata's (`translationPrefix()` is `hata::`:
 `hata::content.types.<key>.*`, `hata::permissions.groups.<key>` and `items.<key>.*`); their field labels and hints are
@@ -129,7 +129,7 @@ record it previews.
 
 ### Saving: `SaveBlockPlacement`
 
-`Hata\Actions\Blocks\SaveBlockPlacement::handle(AdminUser $actor, EntryGroup $group, array $data): BlockPlacement`
+`Hata\Actions\Blocks\SaveBlockPlacement::handle(HataUser $actor, EntryGroup $group, array $data): BlockPlacement`
 creates the group's placement or replaces all of its values (`position`, `order`, `visibility`, `targets`, `fallback`;
 a value left out takes its default). Its rules:
 
@@ -156,7 +156,7 @@ a value left out takes its default). Its rules:
 
 **Positions.** A theme declares the places of its layout where blocks may go in its manifest, `'positions' => ['header'
 => 'Header', 'footer' => 'theme::positions.footer']` (keys follow `BlockPlacement::POSITION_PATTERN`, labels literal or
-`theme::` keys; [Themes](themes.md), "The manifest" and "Blocks in a theme"). The theme made by `make:theme` declares
+`theme::` keys; [Themes](themes.md), "The manifest" and "Blocks in a theme"). The theme made by `hata:theme` declares
 `header` and `footer` and prints them in its header and footer partials.
 
 **Printing a position.** A theme's layout prints a position with `@hataBlocks('footer')` (a Blade directive compiled to
@@ -471,7 +471,7 @@ the second tab of the Blocks page.
 
 #### Reordering: `ReorderBlockPlacements`
 
-`Hata\Actions\Blocks\ReorderBlockPlacements::handle(AdminUser $actor, string $position, int $groupId, string
+`Hata\Actions\Blocks\ReorderBlockPlacements::handle(HataUser $actor, string $position, int $groupId, string
 $direction)` (`up` or `down`) moves the group's block one place in the position and renumbers the whole position to
 `STEP`, `2 × STEP`, … (`STEP` = 10, so a block can still be put between two others by its form's number) in the public
 order, so equal orders stop being ambiguous; at the first or last place the block stays and the position is still
@@ -486,12 +486,12 @@ without `<type>.edit` for the type of every block taking part (`reorder_denied`,
 
 - **Per block type**, as for any content type: `<key>.view|create|edit|delete`, registered with `PermissionRegistry`
   when the type registers (group `<key>`; labels from the type's `translationPrefix()`: `hata::permissions.*` for the
-  four shipped types, the site's `permissions.*` for its own). `EntryPolicy` decides the list and the form as for
+  four shipped types, the site's `hata_permissions.*` for its own). `EntryPolicy` decides the list and the form as for
   pages (`view`, `edit` or `create` opens the list).
 - **Roles.** The system role `editor` gets the four shipped types' `view|create|edit|delete`, as for pages and posts
   (`config/internal/permissions.php` → `roles`); `admin` gets them through `*`; a super admin passes every check
   (`Gate::before`). The seeder only adds permissions (decision 14): on a site installed before v0.7.0 the roles gain
-  them when `php artisan permissions:sync` and then the seeder (`php artisan db:seed --force`, or Admin → Maintenance)
+  them when `php artisan hata:permissions-sync` and then the seeder (`php artisan db:seed --force`, or Admin → Maintenance)
   run, or when an administrator grants them in Roles; until then only a super admin sees the Blocks entry.
 - **Placement.** Changing a block's placement needs the type's `edit` (`SaveBlockPlacement`); a user who may only
   view the block sees the Placement card disabled, and a creator without `edit` stores a new block unplaced.
@@ -503,9 +503,9 @@ without `<type>.edit` for the type of every block taking part (`reorder_denied`,
 
 ## Making a block type
 
-`php artisan make:content-type Notices --block` writes `app/ContentTypes/NoticesType.php` extending `BlockType` (key,
+`php artisan hata:content-type Notices --block` writes `app/Hata/ContentTypes/NoticesType.php` extending `BlockType` (key,
 icon, an empty `fields()` and `without()` returning `['seo', 'image']`), adds it to `config/hata.php` →
-`content.types` and adds its lines to `lang/<locale>/content.php` and `permissions.php`, like any type
+`content.types` and adds its lines to `lang/<locale>/hata_content.php` and `hata_permissions.php`, like any type
 ([content](content.md), "Adding a type"). `--key=` and `--icon=` apply; `--base=` and `--tree` are refused with
 `--block` (a block type has neither), changing nothing.
 

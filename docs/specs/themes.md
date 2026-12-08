@@ -1,7 +1,7 @@
 # Themes
 
 A theme gives the public site its own look without editing or overriding a Hata file. It is a folder in the site's
-themes folder; Hata reads it, and writes into that folder only through `make:theme`. Design:
+themes folder; Hata reads it, and writes into that folder only through `hata:theme`. Design:
 `docs/superpowers/specs/2026-11-26-themes-design.md`.
 
 To turn a finished HTML template into a theme, follow the step-by-step [theme guide](../theme-guide.md); this spec is
@@ -40,7 +40,7 @@ The key is the folder name and must match `ThemeRepository::KEY_PATTERN`, `/^[a-
 letters and digits, joined by single hyphens; the `D` modifier refuses a trailing newline). **A theme with code** (a
 `class` or a `src/` folder) **needs a key that starts with a letter**, since a PHP namespace (`Themes\<StudlyKey>`)
 cannot start with a digit: such a theme with a digit-led key is broken when put in use (see "The guard"), and
-`make:theme` refuses the key. A theme of templates only may have a key like `2024`. A numeric template key
+`hata:theme` refuses the key. A theme of templates only may have a key like `2024`. A numeric template key
 such as `2024` is accepted although PHP keeps it as an int array key; code reading `templates` or `templatesFor()`
 compares keys as strings (`(string) $key`). A folder of any other name (`Nyam`, `my_theme`)
 is not a theme: it is not listed and `find()` returns null for it. A value that is not a key (`..`, `a/b`) is never
@@ -58,7 +58,7 @@ classes, since it may be read more than once in one process (put them in `functi
 | `screenshot` | string, a file in `assets/` | null |
 | `class` | string, a class extending `Hata\Themes\Theme` | null (only stored here; not checked, since the theme's autoloader is registered only for the theme in use) |
 | `templates` | `key => ['label' => string, 'types' => list<string>?]`; keys match `KEY_PATTERN`; no `types` = every type | none |
-| `settings` | a list of `Hata\Support\Content\Fields\Field` with unique names, or a map of tabs (below) | none |
+| `settings` | a list of `Hata\Fields\Field` with unique names, or a map of tabs (below) | none |
 | `positions` | `key => label`: the places where blocks may go (below) | none (`[]`) |
 
 **Settings in tabs.** `settings` may instead be a map `tabKey => ['label' => string, 'icon' => ?string, 'fields' =>
@@ -231,9 +231,9 @@ the browser's colour picker beside the hex value, both bound to the same propert
 such a field is refused on registration (`ContentTypes::register()` throws `InvalidArgumentException` naming the
 field and the type), since a record is already one per language.
 A field the settings page cannot edit (`Field::usableInThemeSettings()` false: `Repeater`, `MenuItems` and `Link`, which
-need row or tree actions or a record picker) marks the manifest broken, naming it (`settings: the field "slides" cannot
-be a theme setting (Repeater holds rows or links the settings page cannot edit).`); a theme puts such content in a
-block instead.
+need row or tree actions or a record picker, and `Info`, which holds no value) marks the manifest broken, naming it
+(`settings: the field "slides" cannot be a theme setting (Repeater holds rows, links or no value, which the settings
+page cannot edit).`); a theme puts such content in a block instead.
 
 `Hata\Themes\ThemeSettings` stores them:
 
@@ -487,7 +487,7 @@ Files in a theme's `assets/` are public; nothing else of a theme ever is. `Activ
 `filemtime` per call, no query); a missing file gets the address without `?v=` and no error. The address is answered
 two ways, so it never changes when a link appears or goes:
 
-- **The link.** `public/themes/<key>` → `<theme>/assets`, made by `php artisan themes:link`: then the web server serves
+- **The link.** `public/themes/<key>` → `<theme>/assets`, made by `php artisan hata:themes-link`: then the web server serves
   the file and PHP is not called.
 - **The route** `theme.asset`, `GET themes/{key}/{path}` (`ThemeAssetController`), declared before the content
   fallback and without the `web` middleware group, like `media.static` (decision 51): no session, no cookie, no query,
@@ -505,7 +505,7 @@ extension is server-executed (`ThemeAssetPaths::SERVER_EXECUTED`: shtml, cgi, pl
 `datepicker.pl.min.js` are not; and the name does not end in a dot or a
 space (Windows servers drop them, so `x.php.` is `x.php`). A symlink inside `assets/` that leaves it, or that points
 at a dot file or such a file in it, is 404. Nothing is read
-before these checks pass. `Hata\Themes\ThemeAssetPaths` holds the rule once, for the route and for `themes:link`. An
+before these checks pass. `Hata\Themes\ThemeAssetPaths` holds the rule once, for the route and for `hata:themes-link`. An
 `assets` folder that is itself a symlink (to a build folder, say) is the developer's choice and is served: containment
 is checked against the folder it resolves to. The response:
 
@@ -518,9 +518,9 @@ is checked against the folder it resolves to. The response:
 A theme's SVG is served as an image with no sandbox header, unlike an uploaded SVG in the media library: a theme's
 files are the site developer's code, not uploads.
 
-### `themes:link`
+### `hata:themes-link`
 
-`php artisan themes:link` links `public/themes/<key>` → `<theme>/assets` (an absolute link, `File::link`, a junction
+`php artisan hata:themes-link` links `public/themes/<key>` → `<theme>/assets` (an absolute link, `File::link`, a junction
 on Windows) for every theme that is not broken and has an `assets/` folder, one line per theme: `linked`, `the link
 already exists`, `linked again` (a link of that name that pointed elsewhere), or a warning when `public/themes/<key>`
 is a real folder or file (left as it is). First it removes each link named by a theme key whose target is missing or
@@ -537,7 +537,7 @@ junction). Where links are not allowed (some hostings), each theme gets an error
 exit code is 1; the route keeps serving the files. The public folder is Laravel's `public_path()` (tests set it with
 `usePublicPath()`).
 
-**Re-run `themes:link` after every deploy and every asset build.** The scan runs only when the link is made: a file
+**Re-run `hata:themes-link` after every deploy and every asset build.** The scan runs only when the link is made: a file
 added to a linked `assets/` later (a build, a copy, a pull) is served by the web server unchecked, and a deploy into a
 new release folder leaves the absolute link pointing at the old one. Running the command again checks the folder
 again, removes the link when the folder now holds something unsafe, and points it at the current folder. Without a
@@ -650,7 +650,7 @@ gets it through `*`). Menu item `themes` in the group `administration`, order 35
 - **The strip's "Activate"** opens `admin.themes.index?activate=<key>`: `mount()` calls `confirmActivate()` with it,
   so the usual confirmation opens (or a danger toast for a key that is not a listed, unbroken theme).
 - **Asset links** card: whether `public/themes/<key>` links the active theme's `assets/` (or that it has none, or that
-  no theme is active), and "Link assets", which runs `themes:link` through `ArtisanRunner`. When the command fails
+  no theme is active), and "Link assets", which runs `hata:themes-link` through `ArtisanRunner`. When the command fails
   (no links on the hosting) or the active theme's assets stay unlinked (the link scan refused its folder), a calm
   note says the app keeps serving those files; it is not an error.
 
@@ -693,14 +693,14 @@ stateless; the state is the session value `hata.theme_preview`, `ThemePreview::S
   "Activate" (a link to the themes page's confirmation). It renders nothing unless `Themes::previewing()` names a
   theme. Styled inline, since a theme brings its own CSS. Hata's built-in layout includes it above everything; **a
   theme's own layout includes it as the first thing in its `<body>`**:
-  `@include('hata::partials.site.theme-preview-strip')` (the starter of `make:theme` does).
+  `@include('hata::partials.site.theme-preview-strip')` (the starter of `hata:theme` does).
 - **Everyone else pays nothing**: a guest (no session cookie) gets the stored theme, no strip, no `no-store`, and a
   cookieless 404 still starts no session and sets no cookie; a signed-in user without `themes.manage` whose session
   holds a key (forged or left over) gets the stored theme.
 
-## `make:theme`
+## `hata:theme`
 
-`php artisan make:theme <key> [--name="My Site"]` (`Hata\Console\Commands\MakeTheme`) writes a working starter theme
+`php artisan hata:theme <key> [--name="My Site"]` (`Hata\Console\Commands\MakeTheme`) writes a working starter theme
 into `config('hata.themes.path')/<key>` from `stubs/theme/**` (each stub's name minus `.stub`; ASCII names,
 `PackageFilesTest`). It is the only way Hata writes into `themes/`.
 
@@ -720,7 +720,7 @@ into `config('hata.themes.path')/<key>` from `stubs/theme/**` (each stub's name 
   `app.fallback_locale`, the folder named exactly by the code (`pt-br`), which is the locale the translator is given
   (the admin reads the settings' labels in the interface language, then the fallback). Only the
   PHP stubs carry placeholders (`__THEME_NAME__`, `__THEME_NAMESPACE__`); Blade and CSS are copied as they are.
-- **Prints** the next steps: open Admin > Themes, preview or activate it, its settings, and `themes:link` (optional).
+- **Prints** the next steps: open Admin > Themes, preview or activate it, its settings, and `hata:themes-link` (optional).
 
 The starter (plain Blade and CSS, no build step, no Livewire, Flux or admin JavaScript; a test asserts no `wire:` or
 `flux:` in what it writes):
@@ -901,7 +901,7 @@ site. Each piece guarantees it:
 - **Deleting an inactive theme.** Nothing reads it: it simply leaves the list.
 - **Its settings row** (`theme.<key>`) stays in `settings` and is never read for another theme; its media usages are
   labelled with the raw key ("Theme setting: nyam.hero_image"), and deleting such a file still empties the value.
-- **Its links.** `themes:link` removes a `public/themes/<key>` link whose theme is gone; the asset route answers 404
+- **Its links.** `hata:themes-link` removes a `public/themes/<key>` link whose theme is gone; the asset route answers 404
   for a deleted theme.
 - **A preview session** naming a deleted theme is ignored and dropped on the next visit to the themes page.
 - **Block placements** belong to no theme: a position key the theme in use does not declare is drawn nowhere and kept;
@@ -932,7 +932,7 @@ removing the theme does not break the site's build. Two themes that should share
 - **A theme's error page** is drawn only for a public address; a miss under a reserved first segment (`/media/…`,
   `/settings/…`) or of a static file shows Laravel's own page. `message` for other statuses than 404 and 500 may be
   internal text. A server error is themed only while `app.debug` is off.
-- **A link's residual risk** (hard links; see "Assets") and the need to re-run `themes:link` after a deploy or build.
+- **A link's residual risk** (hard links; see "Assets") and the need to re-run `hata:themes-link` after a deploy or build.
 - **One theme's strings in one request**: the translator keeps loaded groups, so if two themes' `theme::` strings
   were read in one request (only possible in an admin request that activates a candidate), the first's lines would
   stay. The admin redirects right after a candidate's boot, so nothing renders them.

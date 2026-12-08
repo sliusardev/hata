@@ -57,23 +57,23 @@ Livewire Form object `Hata\Livewire\Forms\UserForm`, shared partial `partials/ad
 | `SyncUserRoles` | the caller authorizes | not your own roles (4), last super admin keeps the role (3), super-admin role only by a super admin (2), only roles whose permissions you all have (5) |
 | `CreateSuperAdmin` | none (CLI and seeder) | — |
 
-Each action takes `AdminUser $actor` plus validated data and runs in a transaction. A violation throws `ProtectedActionException` with a translated message. The rules themselves are in `Hata\Support\Permissions\AccessRules`, and the permission checks are in `Hata\Policies\UserPolicy`.
+Each action takes `HataUser $actor` plus validated data and runs in a transaction. A violation throws `ProtectedActionException` with a translated message. The rules themselves are in `Hata\Support\Permissions\AccessRules`, and the permission checks are in `Hata\Policies\UserPolicy`.
 
 ## The user model
 
 The site owns its `User` model and `auth.providers.users.model`; Hata never names the class. The host's model is
 
 ```php
-class User extends Authenticatable implements AdminUser   // Hata\Contracts\AdminUser
+class User extends Authenticatable implements HataUser   // Hata\Contracts\HataUser
 {
-    use HasFactory, IsAdminUser, Notifiable;                 // Hata\Models\Concerns\IsAdminUser
+    use HasFactory, IsHataUser, Notifiable;                 // Hata\Models\Concerns\IsHataUser
 }
 ```
 
-- `AdminUser` extends `HasLocalePreference` and Fortify's `PasskeyUser` and declares `isSuperAdmin()` and `initials()`; it is the type Hata takes and returns for users (`Authenticatable&AdminUser` in Eloquent generics).
-- `IsAdminUser` brings `HasRoles`, `HasSearchIndex`, `PasskeyAuthenticatable`, `TwoFactorAuthenticatable`, `preferredLocale()` and the methods above, and adds Hata's fillable (`name, email, password, locale`; skipped for an unguarded host model, `$guarded = []`, which already fills every column), hidden (password, 2FA secrets, remember token, `search_index`) and casts (`email_verified_at`, `password` hashed) in `initializeIsAdminUser()` on top of the host's own; a cast the host declares for the same column wins.
-- `Hata::userModel()` returns the configured class and throws a `LogicException` naming `IsAdminUser` unless it extends `Illuminate\Foundation\Auth\User`, implements `AdminUser` and uses `IsAdminUser` (checked once per class in a process). Queries, creation and relations (`Entry::author`, `Media::uploader`, `MaintenanceRun::user`) go through it.
-- `UserPolicy` is registered for the configured class exactly (when it implements `AdminUser`), so a host policy Laravel would guess (`App\Policies\UserPolicy`) never replaces Hata's users checks, and for the `AdminUser` interface as the fallback (the Gate matches any class implementing it). Boot never throws for a host without the trait yet. The edit page receives the route's raw key and resolves it with the model's `resolveRouteBinding()` (the host's route key name; 404 when missing), since Livewire binds route models only to a class type.
+- `HataUser` extends `HasLocalePreference` and Fortify's `PasskeyUser` and declares `isSuperAdmin()` and `initials()`; it is the type Hata takes and returns for users (`Authenticatable&HataUser` in Eloquent generics).
+- `IsHataUser` brings `HasRoles`, `HasSearchIndex`, `PasskeyAuthenticatable`, `TwoFactorAuthenticatable`, `preferredLocale()` and the methods above, and adds Hata's fillable (`name, email, password, locale`; skipped for an unguarded host model, `$guarded = []`, which already fills every column), hidden (password, 2FA secrets, remember token, `search_index`) and casts (`email_verified_at`, `password` hashed) in `initializeIsHataUser()` on top of the host's own; a cast the host declares for the same column wins.
+- `Hata::userModel()` returns the configured class and throws a `LogicException` naming `IsHataUser` unless it extends `Illuminate\Foundation\Auth\User`, implements `HataUser` and uses `IsHataUser` (checked once per class in a process). Queries, creation and relations (`Entry::author`, `Media::uploader`, `MaintenanceRun::user`) go through it.
+- `UserPolicy` is registered for the configured class exactly (when it implements `HataUser`), so a host policy Laravel would guess (`App\Policies\UserPolicy`) never replaces Hata's users checks, and for the `HataUser` interface as the fallback (the Gate matches any class implementing it). Boot never throws for a host without the trait yet. The edit page receives the route's raw key and resolves it with the model's `resolveRouteBinding()` (the host's route key name; 404 when missing), since Livewire binds route models only to a class type.
 - Hata's columns on `users` (2FA, `locale`, `search_index`) come from its own `add_*_to_users_table` migrations.
 
 ## Tests
