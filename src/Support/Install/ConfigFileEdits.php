@@ -79,7 +79,7 @@ final class ConfigFileEdits
      * `$created`, so a failed run can delete it.
      *
      * @param  list<Edit>  $edits
-     * @param  array<string, list<string>>  $sections  the empty sections of a new file, by its name (`permissions.php`)
+     * @param  array<string, list<string>>  $sections  the empty sections of a new file, by its name (`hata_permissions.php`)
      * @param  list<string>  $created
      */
     public function ensureFiles(array $edits, string $configFile, array $sections, array &$created): void

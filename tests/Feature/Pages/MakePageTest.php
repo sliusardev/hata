@@ -79,14 +79,14 @@ test('it writes the page class, its config entry and its lines in every language
 
     foreach (['en', 'uk'] as $locale) {
         $pages = require "{$this->root}/lang/{$locale}/hata_pages.php";
-        $permissions = require "{$this->root}/lang/{$locale}/permissions.php";
+        $permissions = require "{$this->root}/lang/{$locale}/hata_permissions.php";
         $workbench = dirname(__DIR__, 3)."/workbench/lang/{$locale}";
 
         expect($pages['sales-summary'])->toBe(['label' => 'Sales summary', 'fields' => ['name' => 'Name', 'email' => 'Email', 'created_at' => 'Created']])
             ->and($pages['reports'])->toBe((require "{$workbench}/hata_pages.php")['reports'])
             ->and($permissions['groups']['sales-summary'])->toBe('Sales summary')
             ->and($permissions['items']['sales-summary'])->toBe(['view' => 'View sales summary'])
-            ->and($permissions['items']['makers'])->toBe((require "{$workbench}/permissions.php")['items']['makers']);
+            ->and($permissions['items']['makers'])->toBe((require "{$workbench}/hata_permissions.php")['items']['makers']);
     }
 
     Hata::pages()->add(SalesSummaryPage::class);
@@ -157,13 +157,13 @@ test('a second run for the same name is refused and changes nothing', function (
 
 test('a failure at the language files puts the config back and removes what it wrote', function () {
     $before = makePageFiles($this->root);
-    chmod($this->root.'/lang/uk/permissions.php', 0444);
+    chmod($this->root.'/lang/uk/hata_permissions.php', 0444);
 
     $this->artisan('hata:page', ['name' => 'Sales'])
         ->expectsOutputToContain('Nothing was changed')
         ->assertFailed();
 
-    chmod($this->root.'/lang/uk/permissions.php', 0644);
+    chmod($this->root.'/lang/uk/hata_permissions.php', 0644);
 
     expect(makePageFiles($this->root))->toBe($before)
         ->and(File::exists($this->root.'/app/Hata/Pages/SalesPage.php'))->toBeFalse();
@@ -180,18 +180,18 @@ test('it publishes the hata config and writes the language files when the site h
     expect($config['pages'])->toBe(['App\Hata\Pages\SalesPage'])
         ->and($config['admin']['path'])->toBe('admin')
         ->and((require $this->root.'/lang/en/hata_pages.php')['sales']['label'])->toBe('Sales')
-        ->and((require $this->root.'/lang/uk/permissions.php')['items']['sales'])->toBe(['view' => 'View sales']);
+        ->and((require $this->root.'/lang/uk/hata_permissions.php')['items']['sales'])->toBe(['view' => 'View sales']);
 });
 
 test('it leaves a file of another shape alone and prints its lines to add by hand', function () {
-    File::put($this->root.'/lang/en/permissions.php', "<?php\n\nreturn array_merge([], []);\n");
+    File::put($this->root.'/lang/en/hata_permissions.php', "<?php\n\nreturn array_merge([], []);\n");
 
     $this->artisan('hata:page', ['name' => 'Sales'])
         ->expectsOutputToContain('Add these lines by hand')
         ->expectsOutputToContain("'sales' => 'Sales',")
         ->assertSuccessful();
 
-    expect(File::get($this->root.'/lang/en/permissions.php'))->toBe("<?php\n\nreturn array_merge([], []);\n");
+    expect(File::get($this->root.'/lang/en/hata_permissions.php'))->toBe("<?php\n\nreturn array_merge([], []);\n");
 });
 
 test('its last line names hata:permissions-sync', function () {

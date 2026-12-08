@@ -109,7 +109,7 @@ test('with --migration it writes the model, its migration, the resource, its con
 
     foreach (['en', 'uk'] as $locale) {
         $resources = require "{$this->root}/lang/{$locale}/hata_resources.php";
-        $permissions = require "{$this->root}/lang/{$locale}/permissions.php";
+        $permissions = require "{$this->root}/lang/{$locale}/hata_permissions.php";
 
         expect($resources['equipment'])->toBe(['label' => 'Equipment', 'plural' => 'Equipment', 'fields' => ['name' => 'Name']])
             ->and($resources['makers'])->toBe((require dirname(__DIR__, 3)."/workbench/lang/{$locale}/hata_resources.php")['makers'])
@@ -120,7 +120,7 @@ test('with --migration it writes the model, its migration, the resource, its con
                 'edit' => 'Edit equipment',
                 'delete' => 'Delete equipment',
             ])
-            ->and($permissions['items']['makers'])->toBe((require dirname(__DIR__, 3)."/workbench/lang/{$locale}/permissions.php")['items']['makers']);
+            ->and($permissions['items']['makers'])->toBe((require dirname(__DIR__, 3)."/workbench/lang/{$locale}/hata_permissions.php")['items']['makers']);
     }
 
     app('translator')->getLoader()->addPath($this->root.'/lang');
@@ -216,7 +216,7 @@ test('a model of the default namespace is named without it, and a name of severa
     expect(File::exists($this->root.'/app/Hata/Resources/QuoteRequestResource.php'))->toBeTrue()
         ->and(File::glob($this->root.'/database/migrations/*_create_quote_requests_table.php'))->toHaveCount(1)
         ->and((require $this->root.'/lang/uk/hata_resources.php')['quote-requests'])->toMatchArray(['label' => 'Quote request', 'plural' => 'Quote requests'])
-        ->and((require $this->root.'/lang/uk/permissions.php')['items']['quote-requests']['view'])->toBe('View quote requests');
+        ->and((require $this->root.'/lang/uk/hata_permissions.php')['items']['quote-requests']['view'])->toBe('View quote requests');
 });
 
 test('it refuses an unusable resource and changes nothing', function (array $arguments, string $message, ?Closure $prepare = null) {
@@ -273,13 +273,13 @@ test('a second run for the same name is refused and changes nothing', function (
 
 test('a failure at the language files puts the config back and removes what it wrote', function () {
     $before = makeResourceFiles($this->root);
-    chmod($this->root.'/lang/uk/permissions.php', 0444);
+    chmod($this->root.'/lang/uk/hata_permissions.php', 0444);
 
     $this->artisan('hata:resource', ['name' => 'Equipment', '--migration' => true])
         ->expectsOutputToContain('Nothing was changed')
         ->assertFailed();
 
-    chmod($this->root.'/lang/uk/permissions.php', 0644);
+    chmod($this->root.'/lang/uk/hata_permissions.php', 0644);
 
     expect(makeResourceFiles($this->root))->toBe($before)
         ->and(File::exists($this->root.'/app/Hata/Resources/EquipmentResource.php'))->toBeFalse()
@@ -330,8 +330,8 @@ test('it writes the language files when the site has none', function () {
 
     foreach (array_keys(config('hata.admin.interface_locales')) as $locale) {
         expect((require "{$this->root}/lang/{$locale}/hata_resources.php")['equipment']['plural'])->toBe('Equipment')
-            ->and((require "{$this->root}/lang/{$locale}/permissions.php")['groups']['equipment'])->toBe('Equipment')
-            ->and((require "{$this->root}/lang/{$locale}/permissions.php")['items']['equipment']['edit'])->toBe('Edit equipment');
+            ->and((require "{$this->root}/lang/{$locale}/hata_permissions.php")['groups']['equipment'])->toBe('Equipment')
+            ->and((require "{$this->root}/lang/{$locale}/hata_permissions.php")['items']['equipment']['edit'])->toBe('Edit equipment');
     }
 });
 

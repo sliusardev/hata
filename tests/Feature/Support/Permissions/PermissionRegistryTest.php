@@ -95,7 +95,7 @@ it('keeps the first owner\'s prefix for a group and gives an added permission it
 });
 
 it('falls back to the site\'s own permissions labels when the owner has none', function () {
-    trans()->addLines(['permissions.groups.blog' => 'Blog', 'permissions.items.blog.view' => 'View blog'], 'en');
+    trans()->addLines(['hata_permissions.groups.blog' => 'Blog', 'hata_permissions.items.blog.view' => 'View blog'], 'en');
 
     $registry = (new PermissionRegistry)->registerMany(['blog' => ['view']], 'hata::permissions');
 

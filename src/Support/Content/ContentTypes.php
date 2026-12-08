@@ -59,7 +59,7 @@ class ContentTypes
         }
 
         $this->types[$type->key()] = $type;
-        $this->permissions->register($type->key(), self::ACTIONS, "{$type->translationPrefix()}permissions");
+        $this->permissions->register($type->key(), self::ACTIONS, $type->translationGroup('permissions'));
 
         return $this;
     }

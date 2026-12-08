@@ -21,7 +21,7 @@ use Throwable;
 /**
  * Writes a new resource into the site (`hata:resource`): its class (`app/Hata/Resources/<Name>Resource.php`), its entry in
  * the site's `config/hata.php` → `resources` (the file is published first when the site has none), and its lines in
- * the site's `lang/<locale>/hata_resources.php` (label, plural, a label per field) and `permissions.php` (the group and
+ * the site's `lang/<locale>/hata_resources.php` (label, plural, a label per field) and `hata_permissions.php` (the group and
  * its four actions) for every interface language, English text in each, to be translated; a missing file is created.
  *
  * With an existing table the form and the list are filled from its columns, read through the `Schema` facade and the
@@ -153,7 +153,7 @@ class ResourceGenerator
         $manual = [];
 
         try {
-            $this->ensureFiles($edits, $created);
+            $this->files->ensureFiles($edits, $this->configFile, ['hata_permissions.php' => ['groups', 'items']], $created);
             File::ensureDirectoryExists(dirname($classFile));
             File::put($classFile, $this->classSource($class, $model, $fields, $searchable));
 
@@ -431,7 +431,7 @@ class ResourceGenerator
             ];
 
             $edits[] = [
-                'file' => $directory.'/permissions.php',
+                'file' => $directory.'/hata_permissions.php',
                 'lines' => "'groups' => [\n{$group}],\n'items' => [\n{$items}],\n",
                 'inserts' => [['section' => 'groups', 'lines' => $group], ['section' => 'items', 'lines' => $items]],
                 'import' => null,
@@ -441,34 +441,6 @@ class ResourceGenerator
         }
 
         return $edits;
-    }
-
-    /**
-     * Publishes the site's config when it has none (the file the `hata-config` tag copies) and creates the language
-     * files that are missing, with the sections the edits add to. Every file made is listed in `$created`.
-     *
-     * @param  list<array{file: string, ...}>  $edits
-     * @param  list<string>  $created
-     */
-    private function ensureFiles(array $edits, array &$created): void
-    {
-        if (! File::exists($this->configFile)) {
-            File::ensureDirectoryExists(dirname($this->configFile));
-            File::copy(Hata::path('config/hata.php'), $this->configFile);
-            $created[] = $this->configFile;
-        }
-
-        foreach ($edits as $edit) {
-            if (File::exists($edit['file']) || $edit['file'] === $this->configFile) {
-                continue;
-            }
-
-            $sections = basename($edit['file']) === 'permissions.php' ? ['groups', 'items'] : [];
-
-            File::ensureDirectoryExists(dirname($edit['file']));
-            File::put($edit['file'], "<?php\n\nreturn [\n".implode('', array_map(fn (string $section): string => "    '{$section}' => [\n    ],\n", $sections))."];\n");
-            $created[] = $edit['file'];
-        }
     }
 
     /**

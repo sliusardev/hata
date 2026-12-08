@@ -57,7 +57,7 @@ abstract class Field
             return VendorTranslations::label($this->labelKey);
         }
 
-        $siteKey = "content.fields.{$this->name}";
+        $siteKey = "hata_content.fields.{$this->name}";
 
         return Lang::has($siteKey) ? __($siteKey) : __("hata::content.fields.{$this->name}");
     }

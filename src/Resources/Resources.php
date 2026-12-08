@@ -132,7 +132,7 @@ class Resources
         }
 
         $this->resources[$key] = $resource;
-        $this->permissions->register($key, $resource->readOnly() ? ['view'] : self::ACTIONS, 'permissions');
+        $this->permissions->register($key, $resource->readOnly() ? ['view'] : self::ACTIONS, 'hata_permissions');
 
         if ($resource->readOnly()) {
             Hata::rowActions($resource->target())->modify('edit', fn (RowAction $action): RowAction => $action->with(label: 'hata::resources.actions.view', icon: 'eye'));

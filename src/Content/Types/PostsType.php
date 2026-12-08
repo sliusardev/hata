@@ -39,7 +39,7 @@ class PostsType extends ContentType
 
     /**
      * The type's extra fields, from `Hata\Fields` (`Text::make('subtitle')`); `->shared()`
-     * keeps one value for every language. Each label is `content.fields.<name>` in the language files.
+     * keeps one value for every language. Each label is `hata_content.fields.<name>` in the language files.
      *
      * @return list<Field>
      */

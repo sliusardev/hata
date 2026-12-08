@@ -27,7 +27,7 @@ it('reads a site type\'s labels from the site\'s translations', function () {
         }
     };
 
-    trans()->addLines(['content.types.products.label' => 'Products'], 'en');
+    trans()->addLines(['hata_content.types.products.label' => 'Products'], 'en');
 
     expect($type->translationPrefix())->toBe('')
         ->and($type->label())->toBe('Products');

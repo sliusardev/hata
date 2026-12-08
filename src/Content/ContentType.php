@@ -178,47 +178,59 @@ abstract class ContentType
     }
 
     /**
-     * Where the type's translations live: empty for a site's or a module's type (`content.types.<key>.*` in the
-     * site's own lang files), `hata::` for the types Hata ships.
+     * Where the type's translations live: empty for a site's type (`hata_content.types.<key>.*` and
+     * `hata_permissions.php` in the site's own lang files), a module's namespace (`shop::`) for a module's type,
+     * `hata::` for the types Hata ships.
      */
     public function translationPrefix(): string
     {
         return '';
     }
 
+    /**
+     * The translation group of one of the type's files (`content`, `permissions`): the site's `hata_<file>` when
+     * the prefix is empty, else the prefixed file (`hata::content`, `shop::permissions`).
+     */
+    public function translationGroup(string $file): string
+    {
+        $prefix = $this->translationPrefix();
+
+        return $prefix === '' ? "hata_{$file}" : $prefix.$file;
+    }
+
     public function label(): string
     {
-        return __("{$this->translationPrefix()}content.types.{$this->key()}.label");
+        return __("{$this->translationGroup('content')}.types.{$this->key()}.label");
     }
 
     public function pluralLabel(): string
     {
-        return __("{$this->translationPrefix()}content.types.{$this->key()}.plural");
+        return __("{$this->translationGroup('content')}.types.{$this->key()}.plural");
     }
 
     /**
-     * One line under the admin list's heading, from `content.types.<key>.description`.
+     * One line under the admin list's heading, from `<group>.types.<key>.description`.
      */
     public function description(): string
     {
-        return __("{$this->translationPrefix()}content.types.{$this->key()}.description");
+        return __("{$this->translationGroup('content')}.types.{$this->key()}.description");
     }
 
     /**
-     * The admin list's "Create" button, from `content.types.<key>.create` ("Create page").
+     * The admin list's "Create" button, from `<group>.types.<key>.create` ("Create page").
      */
     public function createLabel(): string
     {
-        return __("{$this->translationPrefix()}content.types.{$this->key()}.create");
+        return __("{$this->translationGroup('content')}.types.{$this->key()}.create");
     }
 
     /**
-     * The heading of the form for a new record ("New page"), from `content.types.<key>.new`; the create label
+     * The heading of the form for a new record ("New page"), from `<group>.types.<key>.new`; the create label
      * when the type has no such line.
      */
     public function newLabel(): string
     {
-        $key = "{$this->translationPrefix()}content.types.{$this->key()}.new";
+        $key = "{$this->translationGroup('content')}.types.{$this->key()}.new";
 
         return Lang::has($key) ? __($key) : $this->createLabel();
     }

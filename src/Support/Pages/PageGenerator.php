@@ -15,7 +15,7 @@ use Throwable;
 /**
  * Writes a new page into the site (`hata:page`): its class (`app/Hata/Pages/<Name>Page.php`), its entry in the
  * site's `config/hata.php` → `pages` (the file is published first when the site has none), and its lines in the
- * site's `lang/<locale>/hata_pages.php` (the label and a label per column) and `permissions.php` (the group and its `view`)
+ * site's `lang/<locale>/hata_pages.php` (the label and a label per column) and `hata_permissions.php` (the group and its `view`)
  * for every interface language, English text in each, to be translated; a missing file is created.
  *
  * The page starts as a table of the site's users (its user model, read from the config), drawn by `Page`'s own view
@@ -84,7 +84,7 @@ class PageGenerator
         $manual = [];
 
         try {
-            $this->files->ensureFiles($edits, $this->configFile, ['permissions.php' => ['groups', 'items']], $created);
+            $this->files->ensureFiles($edits, $this->configFile, ['hata_permissions.php' => ['groups', 'items']], $created);
 
             File::ensureDirectoryExists(dirname($classFile));
             File::put($classFile, $this->classSource($class, $key));
@@ -177,7 +177,7 @@ class PageGenerator
             ];
 
             $edits[] = [
-                'file' => $directory.'/permissions.php',
+                'file' => $directory.'/hata_permissions.php',
                 'lines' => "'groups' => [\n{$group}],\n'items' => [\n{$items}],\n",
                 'inserts' => [['section' => 'groups', 'lines' => $group], ['section' => 'items', 'lines' => $items]],
                 'import' => null,

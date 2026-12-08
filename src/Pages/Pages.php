@@ -91,7 +91,7 @@ final class Pages extends Registry
         parent::add($page instanceof PageEntry ? $page : new PageEntry($key, $class, $instance, $permission, $instance->menuOrder()));
 
         if ($ownsPermission) {
-            $this->permissions->register($key, ['view'], 'permissions');
+            $this->permissions->register($key, ['view'], 'hata_permissions');
         }
 
         return $this;

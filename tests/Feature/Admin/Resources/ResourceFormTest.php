@@ -272,7 +272,7 @@ it('draws a site field kind with its own view', function () {
 });
 
 it('draws a field labelled like a site language file, as the label itself', function () {
-    // `__('permissions')` is the site's whole permissions.php (an array): the label is shown as given
+    // `__('hata_permissions')` is the site's whole hata_permissions.php (an array): the label is shown as given
     app(Resources::class)->register(new class extends Resource
     {
         public static string $model = Machine::class;
@@ -285,8 +285,8 @@ it('draws a field labelled like a site language file, as the label itself', func
         public function form(): array
         {
             return [
-                Section::make('permissions')->fields([
-                    Text::make('name')->label('permissions')->required(),
+                Section::make('hata_permissions')->fields([
+                    Text::make('name')->label('hata_permissions')->required(),
                 ]),
             ];
         }
@@ -298,12 +298,12 @@ it('draws a field labelled like a site language file, as the label itself', func
     });
     actingAsFormUser(['labelled-machines.create']);
 
-    expect(__('permissions'))->toBeArray();
+    expect(__('hata_permissions'))->toBeArray();
 
     Livewire::test('hata::admin.resources.create', ['resource' => 'labelled-machines'])
         ->assertOk()
         ->assertSeeHtml('wire:model="data.name"')
-        ->assertSee('permissions');
+        ->assertSee('hata_permissions');
 });
 
 describe('a form card under resources.machines', function () {

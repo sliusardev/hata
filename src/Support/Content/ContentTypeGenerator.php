@@ -20,7 +20,7 @@ use Throwable;
 /**
  * Writes a new content type into the site: its class (`app/Hata/ContentTypes`), its entry in the site's
  * `config/hata.php` → `content.types` (the file is published first when the site has none, and keeps Hata's own
- * types in its list), and its lines in the site's `lang/<locale>/content.php` and `permissions.php` for every
+ * types in its list), and its lines in the site's `lang/<locale>/hata_content.php` and `hata_permissions.php` for every
  * interface language (English text in each, to be translated; a missing file is created).
  *
  * The config and language files are edited as text by `ConfigFileEdits` (the type list is the `types` section
@@ -92,7 +92,7 @@ class ContentTypeGenerator
         $manual = [];
 
         try {
-            $this->ensureFiles($edits, $created);
+            $this->files->ensureFiles($edits, $this->configFile, ['hata_content.php' => ['types'], 'hata_permissions.php' => ['groups', 'items']], $created);
             File::ensureDirectoryExists($this->typesPath);
             File::put($classFile, $block ? $this->blockClassSource($class, $key, $icon) : $this->classSource($class, $key, $base, $hierarchical, $icon));
 
@@ -263,7 +263,7 @@ class ContentTypeGenerator
             $directory = $this->langPath.'/'.$locale;
 
             $edits[] = [
-                'file' => $directory.'/content.php',
+                'file' => $directory.'/hata_content.php',
                 'lines' => "'types' => [\n{$content}],\n",
                 'inserts' => [['section' => 'types', 'lines' => $content]],
                 'import' => null,
@@ -272,7 +272,7 @@ class ContentTypeGenerator
             ];
 
             $edits[] = [
-                'file' => $directory.'/permissions.php',
+                'file' => $directory.'/hata_permissions.php',
                 'lines' => "'groups' => [\n{$group}],\n'items' => [\n{$items}],\n",
                 'inserts' => [['section' => 'groups', 'lines' => $group], ['section' => 'items', 'lines' => $items]],
                 'import' => null,
@@ -282,34 +282,6 @@ class ContentTypeGenerator
         }
 
         return $edits;
-    }
-
-    /**
-     * Publishes the site's config when it has none (the file the `hata-config` tag copies) and creates the language
-     * files that are missing, with the sections the edits add to. Every file made is listed in `$created`.
-     *
-     * @param  list<array{file: string, ...}>  $edits
-     * @param  list<string>  $created
-     */
-    private function ensureFiles(array $edits, array &$created): void
-    {
-        if (! File::exists($this->configFile)) {
-            File::ensureDirectoryExists(dirname($this->configFile));
-            File::copy(Hata::path('config/hata.php'), $this->configFile);
-            $created[] = $this->configFile;
-        }
-
-        foreach ($edits as $edit) {
-            if (File::exists($edit['file']) || $edit['file'] === $this->configFile) {
-                continue;
-            }
-
-            $sections = basename($edit['file']) === 'permissions.php' ? ['groups', 'items'] : ['types'];
-
-            File::ensureDirectoryExists(dirname($edit['file']));
-            File::put($edit['file'], "<?php\n\nreturn [\n".implode('', array_map(fn (string $section): string => "    '{$section}' => [\n    ],\n", $sections))."];\n");
-            $created[] = $edit['file'];
-        }
     }
 
     private function contentLines(string $key, string $singular, string $plural, bool $hierarchical): string
@@ -361,7 +333,7 @@ class ContentTypeGenerator
 
                 /**
                  * The block's fields, from `Hata\Fields` (`Text::make('subtitle')`); `->shared()`
-                 * keeps one value for every language. Each label is `content.fields.<name>` in the language files.
+                 * keeps one value for every language. Each label is `hata_content.fields.<name>` in the language files.
                  *
                  * @return list<Field>
                  */
@@ -426,7 +398,7 @@ class ContentTypeGenerator
 
                 /**
                  * The type's extra fields, from `Hata\Fields` (`Text::make('subtitle')`); `->shared()`
-                 * keeps one value for every language. Each label is `content.fields.<name>` in the language files.
+                 * keeps one value for every language. Each label is `hata_content.fields.<name>` in the language files.
                  *
                  * @return list<Field>
                  */

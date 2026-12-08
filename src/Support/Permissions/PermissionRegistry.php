@@ -36,12 +36,12 @@ class PermissionRegistry
      * Register actions for a resource group. Registering the same group again merges the actions.
      *
      * The labels are read from `{$translationPrefix}.groups.<group>` and `{$translationPrefix}.items.<permission>`
-     * of the registering owner's translations; a site's or module's own groups use the default `permissions`
+     * of the registering owner's translations; a site's or module's own groups use the default `hata_permissions`
      * (the site's lang files), a package passes its namespace (`shop::permissions`).
      *
      * @param  list<string>  $actions
      */
-    public function register(string $group, array $actions, string $translationPrefix = 'permissions'): static
+    public function register(string $group, array $actions, string $translationPrefix = 'hata_permissions'): static
     {
         foreach ([$group, ...$actions] as $segment) {
             if (preg_match('/^[a-z0-9_-]+$/', $segment) !== 1) {
@@ -63,7 +63,7 @@ class PermissionRegistry
     /**
      * @param  array<string, list<string>>  $groups
      */
-    public function registerMany(array $groups, string $translationPrefix = 'permissions'): static
+    public function registerMany(array $groups, string $translationPrefix = 'hata_permissions'): static
     {
         foreach ($groups as $group => $actions) {
             $this->register($group, $actions, $translationPrefix);
@@ -89,17 +89,17 @@ class PermissionRegistry
     }
 
     /**
-     * The group's label from its owner's translations, else from the site's own `permissions.groups.<group>`
+     * The group's label from its owner's translations, else from the site's own `hata_permissions.groups.<group>`
      * (a group a site added to `config/internal/permissions.php` is labelled there).
      */
     public function groupLabel(string $group): string
     {
-        return $this->label(($this->groupPrefixes[$group] ?? 'permissions').".groups.{$group}", "permissions.groups.{$group}");
+        return $this->label(($this->groupPrefixes[$group] ?? 'hata_permissions').".groups.{$group}", "hata_permissions.groups.{$group}");
     }
 
     public function permissionLabel(string $permission): string
     {
-        return $this->label(($this->permissionPrefixes[$permission] ?? 'permissions').".items.{$permission}", "permissions.items.{$permission}");
+        return $this->label(($this->permissionPrefixes[$permission] ?? 'hata_permissions').".items.{$permission}", "hata_permissions.items.{$permission}");
     }
 
     /**
@@ -107,12 +107,12 @@ class PermissionRegistry
      */
     public function permissionLabelKey(string $permission): string
     {
-        return ($this->permissionPrefixes[$permission] ?? 'permissions').".items.{$permission}";
+        return ($this->permissionPrefixes[$permission] ?? 'hata_permissions').".items.{$permission}";
     }
 
     public function groupLabelKey(string $group): string
     {
-        return ($this->groupPrefixes[$group] ?? 'permissions').".groups.{$group}";
+        return ($this->groupPrefixes[$group] ?? 'hata_permissions').".groups.{$group}";
     }
 
     private function label(string $key, string $siteKey): string

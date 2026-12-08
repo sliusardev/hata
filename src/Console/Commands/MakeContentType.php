@@ -65,7 +65,7 @@ class MakeContentType extends Command
         }
 
         $this->components->bulletList(array_filter([
-            'Translate the new lines in lang/*/content.php and lang/*/permissions.php (they are in English).',
+            'Translate the new lines in lang/*/hata_content.php and lang/*/hata_permissions.php (they are in English).',
             "Run `php artisan hata:permissions-sync`, then give the {$type->key}.* permissions to roles (Admin → Roles).",
             'If the config or the routes are cached, rebuild them (`php artisan optimize`).',
             $block ? null : 'If the type has a base path, run `php artisan hata:content-check`: a page already at that address would be hidden by it.',

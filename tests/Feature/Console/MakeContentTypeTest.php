@@ -36,8 +36,8 @@ beforeEach(function () {
 
     foreach (['en', 'uk'] as $locale) {
         File::ensureDirectoryExists("{$this->root}/lang/{$locale}");
-        File::copy(Hata::path("resources/lang/{$locale}/content.php"), "{$this->root}/lang/{$locale}/content.php");
-        File::copy(Hata::path("resources/lang/{$locale}/permissions.php"), "{$this->root}/lang/{$locale}/permissions.php");
+        File::copy(Hata::path("resources/lang/{$locale}/content.php"), "{$this->root}/lang/{$locale}/hata_content.php");
+        File::copy(Hata::path("resources/lang/{$locale}/permissions.php"), "{$this->root}/lang/{$locale}/hata_permissions.php");
     }
 
     $this->app->bind(ContentTypeGenerator::class, fn ($app): ContentTypeGenerator => new ContentTypeGenerator(
@@ -97,8 +97,8 @@ test('it writes a flat type with its config entry and its lines in every languag
         ->toBe([...(require Hata::path('config/hata.php'))['content']['types'], 'App\Hata\ContentTypes\RecipesType']);
 
     foreach (['en', 'uk'] as $locale) {
-        $content = require "{$this->root}/lang/{$locale}/content.php";
-        $permissions = require "{$this->root}/lang/{$locale}/permissions.php";
+        $content = require "{$this->root}/lang/{$locale}/hata_content.php";
+        $permissions = require "{$this->root}/lang/{$locale}/hata_permissions.php";
 
         expect($content['types']['recipes'])->toBe([
             'label' => 'Recipe',
@@ -131,7 +131,7 @@ test('it takes the key from a name of several words and applies the options', fu
         ->and($type->hierarchical())->toBeTrue()
         ->and($type->base('en'))->toBe('cases');
 
-    expect((require $this->root.'/lang/en/content.php')['types']['case-studies'])->toBe([
+    expect((require $this->root.'/lang/en/hata_content.php')['types']['case-studies'])->toBe([
         'label' => 'Case study',
         'plural' => 'Case studies',
         'description' => 'The case studies of your site, arranged in a tree.',
@@ -155,8 +155,8 @@ test('it writes a block type with --block and registers it', function () {
         ->and($type->base('en'))->toBeNull()
         ->and((new ContentTypes)->register($type)->find('notices'))->toBe($type)
         ->and((require $this->root.'/config/hata.php')['content']['types'])->toContain('App\Hata\ContentTypes\NoticesType')
-        ->and((require $this->root.'/lang/uk/content.php')['types']['notices']['plural'])->toBe('Notices')
-        ->and((require $this->root.'/lang/en/permissions.php')['items']['notices']['edit'])->toBe('Edit and publish notices');
+        ->and((require $this->root.'/lang/uk/hata_content.php')['types']['notices']['plural'])->toBe('Notices')
+        ->and((require $this->root.'/lang/en/hata_permissions.php')['items']['notices']['edit'])->toBe('Edit and publish notices');
 });
 
 test('a block record is no address a new base would hide', function () {
@@ -183,7 +183,7 @@ test('it takes the key from the option', function () {
     $this->artisan('hata:content-type', ['name' => 'News', '--key' => 'articles'])->assertSuccessful();
 
     expect(File::get($this->root.'/app/Hata/ContentTypes/NewsType.php'))->toContain("return 'articles';")
-        ->and((require $this->root.'/lang/uk/permissions.php')['groups'])->toHaveKey('articles');
+        ->and((require $this->root.'/lang/uk/hata_permissions.php')['groups'])->toHaveKey('articles');
 });
 
 test('it refuses an unusable type and changes nothing', function (array $arguments, string $message) {
@@ -213,7 +213,7 @@ test('it keeps an acronym one word and makes the default base of an underscored 
     $this->artisan('hata:content-type', ['name' => 'Notes', '--key' => 'blog_notes'])->assertSuccessful();
 
     expect(File::get($this->root.'/app/Hata/ContentTypes/FAQsType.php'))->toContain("return 'faqs';")
-        ->and((require $this->root.'/lang/en/content.php')['types']['faqs']['plural'])->toBe('Faqs')
+        ->and((require $this->root.'/lang/en/hata_content.php')['types']['faqs']['plural'])->toBe('Faqs')
         ->and(File::get($this->root.'/app/Hata/ContentTypes/NotesType.php'))->toContain("return 'blog_notes';")->toContain("return 'blog-notes';");
 });
 
@@ -250,19 +250,19 @@ test('it does not touch a file that already holds the lines of the type', functi
     $translated = str_replace(
         "    'types' => [\n",
         "    'types' => [\n        'reviews' => ['label' => 'Відгук', 'plural' => 'Відгуки', 'description' => 'Відгуки.', 'new' => 'Новий відгук', 'create' => 'Створити відгук'],\n",
-        File::get($this->root.'/lang/uk/content.php'),
+        File::get($this->root.'/lang/uk/hata_content.php'),
     );
-    File::put($this->root.'/lang/uk/content.php', $translated);
+    File::put($this->root.'/lang/uk/hata_content.php', $translated);
 
     $this->artisan('hata:content-type', ['name' => 'Reviews'])->assertSuccessful();
 
-    expect(File::get($this->root.'/lang/uk/content.php'))->toBe($translated)
-        ->and((require $this->root.'/lang/en/content.php')['types']['reviews']['label'])->toBe('Review');
+    expect(File::get($this->root.'/lang/uk/hata_content.php'))->toBe($translated)
+        ->and((require $this->root.'/lang/en/hata_content.php')['types']['reviews']['label'])->toBe('Review');
 });
 
 test('it puts every file back when one cannot be written', function () {
     $before = generatedFiles($this->root);
-    chmod($this->root.'/lang/uk/permissions.php', 0444);
+    chmod($this->root.'/lang/uk/hata_permissions.php', 0444);
 
     $this->artisan('hata:content-type', ['name' => 'Reviews'])
         ->expectsOutputToContain('Nothing was changed')
@@ -283,16 +283,16 @@ test('it refuses to overwrite an existing class file', function () {
 });
 
 test('it leaves a file of another shape alone and prints its lines to add by hand', function () {
-    File::put($this->root.'/lang/uk/content.php', "<?php\n\nreturn ['types' => []];\n");
+    File::put($this->root.'/lang/uk/hata_content.php', "<?php\n\nreturn ['types' => []];\n");
 
     $this->artisan('hata:content-type', ['name' => 'Reviews'])
         ->expectsOutputToContain('Add these lines by hand')
         ->expectsOutputToContain("'create' => 'Create review',")
         ->assertSuccessful();
 
-    expect(File::get($this->root.'/lang/uk/content.php'))->toBe("<?php\n\nreturn ['types' => []];\n")
-        ->and((require $this->root.'/lang/en/content.php')['types'])->toHaveKey('reviews')
-        ->and((require $this->root.'/lang/uk/permissions.php')['items'])->toHaveKey('reviews');
+    expect(File::get($this->root.'/lang/uk/hata_content.php'))->toBe("<?php\n\nreturn ['types' => []];\n")
+        ->and((require $this->root.'/lang/en/hata_content.php')['types'])->toHaveKey('reviews')
+        ->and((require $this->root.'/lang/uk/hata_permissions.php')['items'])->toHaveKey('reviews');
 });
 
 test('it writes the class into the site\'s app/Hata/ContentTypes', function () {
@@ -337,9 +337,9 @@ test('it writes labels into the site\'s lang files, creating them', function () 
     $this->artisan('hata:content-type', ['name' => 'Recipes'])->assertSuccessful();
 
     foreach (array_keys(config('hata.admin.interface_locales')) as $locale) {
-        expect((require "{$this->root}/lang/{$locale}/content.php")['types']['recipes']['label'])->toBe('Recipe')
-            ->and((require "{$this->root}/lang/{$locale}/permissions.php")['groups']['recipes'])->toBe('Recipes')
-            ->and((require "{$this->root}/lang/{$locale}/permissions.php")['items']['recipes']['view'])->toBe('View recipes');
+        expect((require "{$this->root}/lang/{$locale}/hata_content.php")['types']['recipes']['label'])->toBe('Recipe')
+            ->and((require "{$this->root}/lang/{$locale}/hata_permissions.php")['groups']['recipes'])->toBe('Recipes')
+            ->and((require "{$this->root}/lang/{$locale}/hata_permissions.php")['items']['recipes']['view'])->toBe('View recipes');
     }
 });
 
@@ -363,7 +363,7 @@ test('it labels a generated type from the site\'s translations at runtime', func
 
     $type = new RecipesType;
     $registry = app(PermissionRegistry::class);
-    $registry->register('recipes', ContentTypes::ACTIONS, $type->translationPrefix().'permissions');
+    $registry->register('recipes', ContentTypes::ACTIONS, $type->translationGroup('permissions'));
 
     expect($type->label())->toBe('Recipe')
         ->and($registry->groupLabel('recipes'))->toBe('Recipes')
