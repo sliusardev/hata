@@ -147,20 +147,20 @@ final class HostFiles
     }
 
     /**
-     * `app/Providers/HataAdminServiceProvider.php`, written from the stub when it is missing (an existing file is the
+     * `app/Providers/HataProvider.php`, written from the stub when it is missing (an existing file is the
      * site's own and is never overwritten), and listed in `bootstrap/providers.php` as
      * `ServiceProvider::addProviderToBootstrapFile()` lists it: already listed means unchanged, the list sorted. The
      * providers file is edited only in Laravel's skeleton shape (one `Class::class,` per line); otherwise it is left
      * untouched, with the line to add.
      */
-    public function addAdminProvider(string $providerPath, string $bootstrapProviders): HostFileResult
+    public function addHataProvider(string $providerPath, string $bootstrapProviders): HostFileResult
     {
-        $class = 'App\\Providers\\HataAdminServiceProvider';
+        $class = 'App\\Providers\\HataProvider';
         $manual = "Add this line to the list in bootstrap/providers.php:\n\n    {$class}::class,";
 
         $source = $this->read($bootstrapProviders);
 
-        $short = 'HataAdminServiceProvider';
+        $short = 'HataProvider';
         $fullShape = '/\A<\?php\n\nreturn \[\n((?:    [\w\\\\]+::class,\n)*)\];\n\z/';
         $importShape = '/\A<\?php\n\n((?:use [\w\\\\]+;\n)+)\nreturn \[\n((?:    [\w\\\\]+::class,\n)*)\];\n\z/';
 
@@ -188,10 +188,10 @@ final class HostFiles
                 @mkdir(dirname($providerPath), 0755, true);
             }
 
-            $providerWritten = @file_put_contents($providerPath, $this->stub('hata-admin-service-provider.stub')) !== false;
+            $providerWritten = @file_put_contents($providerPath, $this->stub('hata-provider.stub')) !== false;
 
             if (! $providerWritten) {
-                return HostFileResult::unrecognized("Create {$providerPath} from Hata's stubs/hata-admin-service-provider.stub, then:\n\n".$manual);
+                return HostFileResult::unrecognized("Create {$providerPath} from Hata's stubs/hata-provider.stub, then:\n\n".$manual);
             }
         }
 

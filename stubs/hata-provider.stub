@@ -23,7 +23,7 @@ use Illuminate\Support\ServiceProvider;
  *
  * Pint may remove the imports above while every example is commented out; your IDE adds them back.
  */
-class HataAdminServiceProvider extends ServiceProvider
+class HataProvider extends ServiceProvider
 {
     /**
      * Register any application services.

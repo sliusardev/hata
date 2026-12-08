@@ -52,7 +52,7 @@ function hostSnapshot(string $host): array
         'database/seeders/DatabaseSeeder.php',
         'composer.json',
         'bootstrap/providers.php',
-        'app/Providers/HataAdminServiceProvider.php',
+        'app/Providers/HataProvider.php',
         'config/hata.php',
         'resources/views/welcome.blade.php',
         'public/robots.txt',
@@ -91,14 +91,14 @@ it('writes the admin provider on install and reports it done, then already done'
     $options = ['--name' => 'Owner', '--email' => 'owner@example.test', '--password' => 'secret-password'];
 
     $this->artisan('hata:install', $options)
-        ->expectsOutputToContain('Admin extensions provider')
+        ->expectsOutputToContain('Hata provider')
         ->assertSuccessful();
 
-    expect(File::exists($this->host.'/app/Providers/HataAdminServiceProvider.php'))->toBeTrue()
-        ->and(File::get($this->host.'/bootstrap/providers.php'))->toContain('use App\\Providers\\HataAdminServiceProvider;', '    HataAdminServiceProvider::class,');
+    expect(File::exists($this->host.'/app/Providers/HataProvider.php'))->toBeTrue()
+        ->and(File::get($this->host.'/bootstrap/providers.php'))->toContain('use App\\Providers\\HataProvider;', '    HataProvider::class,');
 
     $this->artisan('hata:install', $options)
-        ->expectsOutputToContain('Admin extensions provider')
+        ->expectsOutputToContain('Hata provider')
         ->assertSuccessful();
 });
 
