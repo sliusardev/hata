@@ -2,7 +2,7 @@
 
 namespace Hata\Actions\Content;
 
-use Hata\Contracts\AdminUser;
+use Hata\Contracts\HataUser;
 use Hata\Exceptions\ProtectedActionException;
 use Hata\Models\Entry;
 use Hata\Models\EntryGroup;
@@ -24,7 +24,7 @@ class LinkTranslations
      * @throws ProtectedActionException when the records are of different types, already linked, in the trash, or
      *                                  the group already has a record in that language (in the trash too)
      */
-    public function handle(AdminUser $actor, Entry $entry, Entry $joining): void
+    public function handle(HataUser $actor, Entry $entry, Entry $joining): void
     {
         Gate::forUser($actor)->authorize('update', $entry);
         Gate::forUser($actor)->authorize('update', $joining);

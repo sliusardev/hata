@@ -2,7 +2,7 @@
 
 namespace Hata\Support\Admin;
 
-use Hata\Contracts\AdminUser;
+use Hata\Contracts\HataUser;
 use Hata\Support\Admin\Registry\Entry;
 use Hata\Support\Admin\Registry\Registry;
 use Symfony\Component\Routing\Exception\RouteNotFoundException;
@@ -36,7 +36,7 @@ final class AdminTopbar extends Registry
      *
      * @return array{start: list<TopbarItem>, end: list<TopbarItem>}
      */
-    public function for(AdminUser $user): array
+    public function for(HataUser $user): array
     {
         $items = $this->entriesFor($user);
 

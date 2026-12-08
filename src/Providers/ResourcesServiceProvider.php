@@ -3,7 +3,7 @@
 namespace Hata\Providers;
 
 use Hata\Actions\Resources\DeleteRecord;
-use Hata\Contracts\AdminUser;
+use Hata\Contracts\HataUser;
 use Hata\Hata;
 use Hata\Pages\PageEntry;
 use Hata\Pages\Pages;
@@ -84,7 +84,7 @@ class ResourcesServiceProvider extends ServiceProvider
                         label: $resource->pluralLabel(),
                         icon: $resource->icon(),
                         route: 'admin.resources.index',
-                        permission: fn (AdminUser $user): bool => Gate::forUser($user)->allows('admin.access')
+                        permission: fn (HataUser $user): bool => Gate::forUser($user)->allows('admin.access')
                             && array_any(['view', 'edit', 'create'], fn (string $action): bool => $resource->allows($action, $user)),
                         group: $resource->menuGroup(),
                         order: $resource->menuOrder(),
@@ -102,7 +102,7 @@ class ResourcesServiceProvider extends ServiceProvider
                     label: $page->page->label(),
                     icon: $page->page->icon(),
                     route: $page->route(),
-                    permission: fn (AdminUser $user): bool => Gate::forUser($user)->allows('admin.access')
+                    permission: fn (HataUser $user): bool => Gate::forUser($user)->allows('admin.access')
                         && $this->app->make(Pages::class)->allows($user, $page),
                     group: $page->page->menuGroup(),
                     order: $page->order,
@@ -122,7 +122,7 @@ class ResourcesServiceProvider extends ServiceProvider
      */
     private function registerListActions(): void
     {
-        $allows = fn (string $action): \Closure => fn (AdminUser $user, Model $record, ListContext $context): bool => $context->resource?->allows($action, $user, $record) ?? false;
+        $allows = fn (string $action): \Closure => fn (HataUser $user, Model $record, ListContext $context): bool => $context->resource?->allows($action, $user, $record) ?? false;
 
         Hata::rowActions('resources.*')
             ->add(RowAction::link(
@@ -131,7 +131,7 @@ class ResourcesServiceProvider extends ServiceProvider
                 'pencil-square',
                 fn (Model $record, ListContext $context): string => route('admin.resources.edit', ['resource' => $context->resource?->key(), 'record' => $record->getKey()]),
                 visibleIn: fn (): bool => Route::has('admin.resources.edit'),
-                permission: fn (AdminUser $user, Model $record, ListContext $context): bool => $context->resource?->allows($context->resource->readOnly() ? 'view' : 'edit', $user, $record) ?? false,
+                permission: fn (HataUser $user, Model $record, ListContext $context): bool => $context->resource?->allows($context->resource->readOnly() ? 'view' : 'edit', $user, $record) ?? false,
                 order: 10,
             ))
             ->add(new RowAction(
@@ -149,7 +149,7 @@ class ResourcesServiceProvider extends ServiceProvider
             label: 'hata::resources.actions.delete',
             icon: 'trash',
             handler: DeleteRecord::class,
-            permission: fn (AdminUser $user, ListContext $context): bool => $context->resource?->allows('delete', $user) ?? false,
+            permission: fn (HataUser $user, ListContext $context): bool => $context->resource?->allows('delete', $user) ?? false,
             order: 10,
             danger: true,
         ));

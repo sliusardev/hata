@@ -2,7 +2,7 @@
 
 namespace Hata\Models\Concerns;
 
-use Hata\Contracts\AdminUser;
+use Hata\Contracts\HataUser;
 use Hata\Enums\SystemRole;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Support\Str;
@@ -13,14 +13,14 @@ use Spatie\Permission\Traits\HasRoles;
 /**
  * What Hata needs on the host's `User`: roles and permissions, the search index, the locale preference, passkeys
  * and two-factor authentication. The host keeps its own model (`class User extends Authenticatable implements
- * AdminUser { use HasFactory, IsAdminUser, Notifiable; }`); the trait adds Hata's fillable, hidden and cast
+ * HataUser { use HasFactory, IsHataUser, Notifiable; }`); the trait adds Hata's fillable, hidden and cast
  * attributes to the host's own and never replaces them.
  *
  * @phpstan-require-extends Authenticatable
  *
- * @phpstan-require-implements AdminUser
+ * @phpstan-require-implements HataUser
  */
-trait IsAdminUser
+trait IsHataUser
 {
     use HasRoles, HasSearchIndex, PasskeyAuthenticatable, TwoFactorAuthenticatable;
 
@@ -29,7 +29,7 @@ trait IsAdminUser
      * Eloquent's own initializers (the model's traits come first), so the host's `#[Fillable]`, `#[Guarded]` and
      * `#[Unguarded]` are already applied.
      */
-    public function initializeIsAdminUser(): void
+    public function initializeIsHataUser(): void
     {
         // Only a host that lists its fillable columns, or guards everything, gets Hata's columns added to that list. A
         // host without a fillable list that guards some columns (`$guarded = ['id']`) or none (`$guarded = []`)

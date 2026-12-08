@@ -2,7 +2,7 @@
 
 namespace Tests\Fixtures\Lists;
 
-use Hata\Contracts\AdminUser;
+use Hata\Contracts\HataUser;
 use Illuminate\Database\Eloquent\Model;
 use Throwable;
 
@@ -23,7 +23,7 @@ final class ArchiveHandler
      */
     public static ?Throwable $throw = null;
 
-    public function __invoke(Model $record, AdminUser $user): ?string
+    public function __invoke(Model $record, HataUser $user): ?string
     {
         if (self::$throw !== null) {
             throw self::$throw;

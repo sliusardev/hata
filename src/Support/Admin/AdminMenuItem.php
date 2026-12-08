@@ -3,7 +3,7 @@
 namespace Hata\Support\Admin;
 
 use Closure;
-use Hata\Contracts\AdminUser;
+use Hata\Contracts\HataUser;
 use Hata\Support\Admin\Registry\Entry;
 use Hata\Support\Admin\Registry\HasChanges;
 use WeakMap;
@@ -12,7 +12,7 @@ use WeakMap;
  * One link of the admin sidebar.
  *
  * `$label` is a translation key or a plain string (rendered with `__()`, which returns a missing key unchanged).
- * `$permission` is a gate ability checked with `can`, a `Closure(AdminUser): bool`, or null for everyone signed in.
+ * `$permission` is a gate ability checked with `can`, a `Closure(HataUser): bool`, or null for everyone signed in.
  * `$activePattern` is a `routeIs()` pattern (several may be joined with `|`); by default the item's own route.
  * `$parent` is the key of the item it is nested under: it follows its parent in the list, whatever its own order.
  * `$routeParameters` are passed to `route()`, and the item counts as the current one only while the current route
@@ -26,7 +26,7 @@ final readonly class AdminMenuItem implements Entry
     use HasChanges;
 
     /**
-     * @param  string|Closure(AdminUser): bool|null  $permission
+     * @param  string|Closure(HataUser): bool|null  $permission
      * @param  array<string, string>  $routeParameters
      * @param  (Closure(): bool)|null  $current
      */
@@ -44,7 +44,7 @@ final readonly class AdminMenuItem implements Entry
         public ?Closure $current = null,
     ) {}
 
-    public function isVisibleTo(AdminUser $user): bool
+    public function isVisibleTo(HataUser $user): bool
     {
         return app(AdminMenu::class)->allows($user, $this);
     }

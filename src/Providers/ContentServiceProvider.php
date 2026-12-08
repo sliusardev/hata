@@ -2,7 +2,7 @@
 
 namespace Hata\Providers;
 
-use Hata\Contracts\AdminUser;
+use Hata\Contracts\HataUser;
 use Hata\Models\Entry;
 use Hata\Support\Admin\AdminMenu;
 use Hata\Support\Admin\AdminMenuItem;
@@ -87,7 +87,7 @@ class ContentServiceProvider extends ServiceProvider
                 label: $type->pluralLabel(),
                 icon: $type->icon(),
                 route: 'admin.content.index',
-                permission: fn (AdminUser $user): bool => Gate::forUser($user)->allows('admin.access')
+                permission: fn (HataUser $user): bool => Gate::forUser($user)->allows('admin.access')
                     && Gate::forUser($user)->allows('viewAny', [Entry::class, $type->key()]),
                 group: 'content',
                 order: $order++,
@@ -118,7 +118,7 @@ class ContentServiceProvider extends ServiceProvider
         // Remembered per user for this build of the menu only (the closure is made anew each time the menu is built,
         // so nothing outlives the request).
         $listsOne = [];
-        $mayListOne = function (AdminUser $user) use (&$listsOne, $blockTypes): bool {
+        $mayListOne = function (HataUser $user) use (&$listsOne, $blockTypes): bool {
             return $listsOne[$user->id] ??= Gate::forUser($user)->allows('admin.access')
                 && array_any($blockTypes, fn (ContentType $type): bool => Gate::forUser($user)->allows('viewAny', [Entry::class, $type->key()]));
         };

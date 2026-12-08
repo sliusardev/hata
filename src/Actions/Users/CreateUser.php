@@ -3,7 +3,7 @@
 namespace Hata\Actions\Users;
 
 use Closure;
-use Hata\Contracts\AdminUser;
+use Hata\Contracts\HataUser;
 use Hata\Exceptions\FormCardFailed;
 use Hata\Hata;
 use Illuminate\Support\Facades\DB;
@@ -16,15 +16,15 @@ class CreateUser
 
     /**
      * @param  array{name: string, email: string, password: string, locale: string, roles: list<int>, email_verified: bool}  $data  Validated input.
-     * @param  (Closure(AdminUser): void)|null  $alsoSave  Called with the saved user inside the transaction, after the roles are synced (the form's registered cards save there); whatever it throws rolls everything back as a `FormCardFailed`.
+     * @param  (Closure(HataUser): void)|null  $alsoSave  Called with the saved user inside the transaction, after the roles are synced (the form's registered cards save there); whatever it throws rolls everything back as a `FormCardFailed`.
      *
      * @throws FormCardFailed when `$alsoSave` throws
      */
-    public function handle(AdminUser $actor, array $data, ?Closure $alsoSave = null): AdminUser
+    public function handle(HataUser $actor, array $data, ?Closure $alsoSave = null): HataUser
     {
         Gate::forUser($actor)->authorize('create', Hata::userModel());
 
-        return DB::transaction(function () use ($actor, $data, $alsoSave): AdminUser {
+        return DB::transaction(function () use ($actor, $data, $alsoSave): HataUser {
             $user = new (Hata::userModel())([
                 'name' => $data['name'],
                 'email' => Str::lower($data['email']),

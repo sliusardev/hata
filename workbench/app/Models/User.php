@@ -3,8 +3,8 @@
 namespace App\Models;
 
 use Database\Factories\UserFactory;
-use Hata\Contracts\AdminUser;
-use Hata\Models\Concerns\IsAdminUser;
+use Hata\Contracts\HataUser;
+use Hata\Models\Concerns\IsHataUser;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
@@ -17,10 +17,10 @@ use Illuminate\Notifications\Notifiable;
  * @property string|null $nickname
  */
 #[Fillable(['nickname'])]
-class User extends Authenticatable implements AdminUser
+class User extends Authenticatable implements HataUser
 {
     /** @use HasFactory<UserFactory> */
-    use HasFactory, IsAdminUser, Notifiable;
+    use HasFactory, IsHataUser, Notifiable;
 
     /**
      * @return array<string, string>

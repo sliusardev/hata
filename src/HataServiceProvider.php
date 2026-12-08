@@ -24,7 +24,7 @@ use Hata\Console\Commands\PruneMediaDeletions;
 use Hata\Console\Commands\ReindexContentSearch;
 use Hata\Console\Commands\ReindexResourceSearch;
 use Hata\Console\Commands\SyncPermissions;
-use Hata\Contracts\AdminUser;
+use Hata\Contracts\HataUser;
 use Hata\Http\Middleware\AuthorizeResourcePage;
 use Hata\Http\Middleware\EnsureRegistrationIsEnabled;
 use Hata\Http\Middleware\LookUpContent;
@@ -341,7 +341,7 @@ class HataServiceProvider extends ServiceProvider
     private function registerAdminMenu(): void
     {
         $menu = $this->app->make(AdminMenu::class);
-        $admin = fn (?string $permission = null): Closure => fn (AdminUser $user): bool => Gate::forUser($user)->allows('admin.access')
+        $admin = fn (?string $permission = null): Closure => fn (HataUser $user): bool => Gate::forUser($user)->allows('admin.access')
             && ($permission === null || Gate::forUser($user)->allows($permission));
 
         $menu->group('platform', 'hata::navigation.platform', 10)
@@ -352,7 +352,7 @@ class HataServiceProvider extends ServiceProvider
             ->add(new AdminMenuItem('media', 'hata::navigation.media', 'photo', 'admin.media.index', $admin('media.view'), 'content', 900, 'admin.media.*'))
             ->add(new AdminMenuItem('users', 'hata::navigation.users', 'users', 'admin.users.index', $admin('users.view'), 'administration', 10, 'admin.users.*'))
             ->add(new AdminMenuItem('roles', 'hata::navigation.roles', 'shield-check', 'admin.roles.index', $admin('roles.view'), 'administration', 20, 'admin.roles.*'))
-            ->add(new AdminMenuItem('settings', 'hata::navigation.site_settings', 'adjustments-horizontal', 'admin.settings.edit', fn (AdminUser $user): bool => $admin()($user) && $this->app->make(SettingsSections::class)->visibleTo($user), 'administration', 30, 'admin.settings.*'))
+            ->add(new AdminMenuItem('settings', 'hata::navigation.site_settings', 'adjustments-horizontal', 'admin.settings.edit', fn (HataUser $user): bool => $admin()($user) && $this->app->make(SettingsSections::class)->visibleTo($user), 'administration', 30, 'admin.settings.*'))
             ->add(new AdminMenuItem('themes', 'hata::navigation.themes', 'swatch', 'admin.themes.index', $admin('themes.manage'), 'administration', 35, 'admin.themes.*'))
             ->add(new AdminMenuItem('maintenance', 'hata::navigation.maintenance', 'wrench-screwdriver', 'admin.maintenance', $admin('maintenance.run'), 'administration', 40))
             ->add(new AdminMenuItem('profile', 'hata::navigation.my_profile', 'user-circle', 'profile.edit', null, 'account', 10, 'profile.edit|language.edit|security.edit|appearance.edit'));
@@ -642,14 +642,14 @@ class HataServiceProvider extends ServiceProvider
     {
         $model = config('auth.providers.users.model');
 
-        if (is_string($model) && is_subclass_of($model, AdminUser::class)) {
+        if (is_string($model) && is_subclass_of($model, HataUser::class)) {
             Gate::policy($model, UserPolicy::class);
         }
 
-        Gate::policy(AdminUser::class, UserPolicy::class);
+        Gate::policy(HataUser::class, UserPolicy::class);
 
         Gate::before(
-            fn (mixed $user): ?bool => $user instanceof AdminUser && $user->isSuperAdmin() ? true : null,
+            fn (mixed $user): ?bool => $user instanceof HataUser && $user->isSuperAdmin() ? true : null,
         );
     }
 

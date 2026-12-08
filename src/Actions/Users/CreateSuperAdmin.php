@@ -2,7 +2,7 @@
 
 namespace Hata\Actions\Users;
 
-use Hata\Contracts\AdminUser;
+use Hata\Contracts\HataUser;
 use Hata\Enums\SystemRole;
 use Hata\Hata;
 use Hata\Models\Role;
@@ -18,9 +18,9 @@ class CreateSuperAdmin
     /**
      * @param  array{name: string, email: string, password: string}  $data  Validated input.
      */
-    public function handle(array $data): AdminUser
+    public function handle(array $data): HataUser
     {
-        return DB::transaction(function () use ($data): AdminUser {
+        return DB::transaction(function () use ($data): HataUser {
             $role = Role::firstOrCreate(
                 ['name' => SystemRole::SuperAdmin->value, 'guard_name' => 'web'],
                 ['is_system' => true],

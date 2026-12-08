@@ -2,7 +2,7 @@
 
 namespace Hata\Actions\Settings;
 
-use Hata\Contracts\AdminUser;
+use Hata\Contracts\HataUser;
 use Hata\Exceptions\ContentLocaleException;
 use Hata\Models\Entry;
 
@@ -14,7 +14,7 @@ class RemoveContentLocale extends ContentLocaleAction
      *
      * @throws ContentLocaleException
      */
-    public function handle(AdminUser $actor, string $code): void
+    public function handle(HataUser $actor, string $code): void
     {
         $this->authorize($actor);
 

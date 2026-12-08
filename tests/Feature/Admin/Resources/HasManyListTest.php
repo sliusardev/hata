@@ -2,7 +2,7 @@
 
 use App\Models\User;
 use Hata\Actions\Resources\SaveRecord;
-use Hata\Contracts\AdminUser;
+use Hata\Contracts\HataUser;
 use Hata\Exceptions\ResourceRegistrationException;
 use Hata\Resources\Fields\HasMany;
 use Hata\Resources\Resource;
@@ -123,7 +123,7 @@ it('lists only the machines the machines resource reaches', function () {
             return [];
         }
 
-        public function can(string $action, AdminUser $user, ?Model $record = null): bool
+        public function can(string $action, HataUser $user, ?Model $record = null): bool
         {
             return true;
         }
@@ -140,7 +140,7 @@ it('lists only the machines the machines resource reaches', function () {
             return $query->where('name', '!=', 'Saw');
         }
 
-        public function can(string $action, AdminUser $user, ?Model $record = null): bool
+        public function can(string $action, HataUser $user, ?Model $record = null): bool
         {
             return true;
         }

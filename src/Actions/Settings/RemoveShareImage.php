@@ -2,7 +2,7 @@
 
 namespace Hata\Actions\Settings;
 
-use Hata\Contracts\AdminUser;
+use Hata\Contracts\HataUser;
 use Hata\Models\MediaUsage;
 use Hata\Models\Setting;
 use Hata\Support\Settings\SiteSettings;
@@ -16,7 +16,7 @@ class RemoveShareImage
     /**
      * Stop using the image for sharing. The file stays in the library.
      */
-    public function handle(AdminUser $actor): void
+    public function handle(HataUser $actor): void
     {
         Gate::forUser($actor)->authorize('settings.edit');
 

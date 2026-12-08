@@ -2,7 +2,7 @@
 
 namespace Hata\Policies;
 
-use Hata\Contracts\AdminUser;
+use Hata\Contracts\HataUser;
 use Hata\Models\Entry;
 
 /**
@@ -12,37 +12,37 @@ use Hata\Models\Entry;
  */
 class EntryPolicy
 {
-    public function viewAny(AdminUser $actor, string $type): bool
+    public function viewAny(HataUser $actor, string $type): bool
     {
         return $actor->canAny(["{$type}.view", "{$type}.edit", "{$type}.create"]);
     }
 
-    public function view(AdminUser $actor, Entry $entry): bool
+    public function view(HataUser $actor, Entry $entry): bool
     {
         return $this->viewAny($actor, $entry->type);
     }
 
-    public function create(AdminUser $actor, string $type): bool
+    public function create(HataUser $actor, string $type): bool
     {
         return $actor->can("{$type}.create");
     }
 
-    public function update(AdminUser $actor, Entry $entry): bool
+    public function update(HataUser $actor, Entry $entry): bool
     {
         return $actor->can("{$entry->type}.edit");
     }
 
-    public function delete(AdminUser $actor, Entry $entry): bool
+    public function delete(HataUser $actor, Entry $entry): bool
     {
         return $actor->can("{$entry->type}.delete");
     }
 
-    public function restore(AdminUser $actor, Entry $entry): bool
+    public function restore(HataUser $actor, Entry $entry): bool
     {
         return $actor->can("{$entry->type}.edit");
     }
 
-    public function forceDelete(AdminUser $actor, Entry $entry): bool
+    public function forceDelete(HataUser $actor, Entry $entry): bool
     {
         return $actor->can("{$entry->type}.delete");
     }
@@ -50,7 +50,7 @@ class EntryPolicy
     /**
      * Opening a draft or scheduled record at its address.
      */
-    public function preview(AdminUser $actor, Entry $entry): bool
+    public function preview(HataUser $actor, Entry $entry): bool
     {
         return $actor->can("{$entry->type}.edit");
     }

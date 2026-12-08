@@ -3,7 +3,7 @@
 namespace Hata\Actions\Content;
 
 use Closure;
-use Hata\Contracts\AdminUser;
+use Hata\Contracts\HataUser;
 use Hata\Enums\EntryStatus;
 use Hata\Exceptions\FormCardFailed;
 use Hata\Exceptions\ProtectedActionException;
@@ -43,7 +43,7 @@ class UpdateEntry
      * @throws FormCardFailed when `$alsoSave` throws
      * @throws ProtectedActionException when the record is in the trash (it is restored first)
      */
-    public function handle(AdminUser $actor, Entry $entry, array $data, ?string $locale = null, ?Closure $alsoSave = null): Entry
+    public function handle(HataUser $actor, Entry $entry, array $data, ?string $locale = null, ?Closure $alsoSave = null): Entry
     {
         Gate::forUser($actor)->authorize('update', $entry);
 

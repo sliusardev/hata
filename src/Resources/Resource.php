@@ -2,7 +2,7 @@
 
 namespace Hata\Resources;
 
-use Hata\Contracts\AdminUser;
+use Hata\Contracts\HataUser;
 use Hata\Resources\Fields\Section;
 use Hata\Resources\Tables\Column;
 use Hata\Resources\Tables\Filter;
@@ -193,7 +193,7 @@ abstract class Resource
      * By default the permission `<key>.<action>`. A site may narrow it; Hata asks `allows()`, which also holds a
      * read-only resource to `view`.
      */
-    public function can(string $action, AdminUser $user, ?Model $record = null): bool
+    public function can(string $action, HataUser $user, ?Model $record = null): bool
     {
         return Gate::forUser($user)->allows($this->permission($action));
     }
@@ -202,7 +202,7 @@ abstract class Resource
      * What Hata asks before it shows or takes an action: nothing but `view` on a read-only resource (even for a
      * super-admin, who passes every Gate check), else the resource's `can()`.
      */
-    final public function allows(string $action, AdminUser $user, ?Model $record = null): bool
+    final public function allows(string $action, HataUser $user, ?Model $record = null): bool
     {
         if ($action !== 'view' && $this->readOnly()) {
             return false;

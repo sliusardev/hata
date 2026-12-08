@@ -2,17 +2,17 @@
 
 namespace App\Models;
 
-use Hata\Contracts\AdminUser;
-use Hata\Models\Concerns\IsAdminUser;
+use Hata\Contracts\HataUser;
+use Hata\Models\Concerns\IsHataUser;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 
 /**
  * A second host user model on a table of its own (`members`, created by the test that uses it), to prove Hata
  * follows `auth.providers.users.model` rather than a fixed class.
  */
-class Member extends Authenticatable implements AdminUser
+class Member extends Authenticatable implements HataUser
 {
-    use IsAdminUser;
+    use IsHataUser;
 
     protected $table = 'members';
 }

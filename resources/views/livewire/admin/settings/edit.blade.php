@@ -1,6 +1,6 @@
 <?php
 
-use Hata\Contracts\AdminUser;
+use Hata\Contracts\HataUser;
 use Hata\Support\Admin\SettingsSection;
 use Hata\Support\Admin\SettingsSections;
 use Illuminate\Support\Facades\Auth;
@@ -42,11 +42,11 @@ new #[Layout('hata::layouts.app')] #[Title('hata::site_settings.title')] class e
         return $this->user() === null ? [] : app(SettingsSections::class)->for($this->user());
     }
 
-    private function user(): ?AdminUser
+    private function user(): ?HataUser
     {
         $user = Auth::user();
 
-        return $user instanceof AdminUser ? $user : null;
+        return $user instanceof HataUser ? $user : null;
     }
 }; ?>
 

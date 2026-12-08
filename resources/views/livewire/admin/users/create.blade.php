@@ -7,7 +7,7 @@ use Hata\Livewire\Admin\Concerns\HasFormExtensions;
 use Hata\Livewire\Forms\UserForm;
 use Hata\Support\Admin\Forms\FormContext;
 use Hata\Models\Role;
-use Hata\Contracts\AdminUser;
+use Hata\Contracts\HataUser;
 use Hata\Hata;
 use Hata\Support\Toast;
 use Illuminate\Support\Facades\Auth;
@@ -57,7 +57,7 @@ new #[Layout('hata::layouts.app')] #[Title('hata::users.create.title')] class ex
         }
 
         try {
-            $createUser->handle(Auth::user(), $data, alsoSave: fn (AdminUser $saved) => $this->saveExtensions($saved));
+            $createUser->handle(Auth::user(), $data, alsoSave: fn (HataUser $saved) => $this->saveExtensions($saved));
         } catch (FormCardFailed $failure) {
             $this->showCardFailure($failure);
 

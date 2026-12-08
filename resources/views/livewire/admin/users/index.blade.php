@@ -3,7 +3,7 @@
 use Hata\Actions\Users\DeleteUser;
 use Hata\Exceptions\ProtectedActionException;
 use Hata\Models\Role;
-use Hata\Contracts\AdminUser;
+use Hata\Contracts\HataUser;
 use Hata\Hata;
 use Hata\Livewire\Admin\Concerns\HasListExtensions;
 use Hata\Support\Admin\Lists\ListContext;
@@ -132,7 +132,7 @@ new #[Layout('hata::layouts.app')] #[Title('hata::users.index.title')] class ext
     }
 
     /**
-     * @return LengthAwarePaginator<int, AdminUser>
+     * @return LengthAwarePaginator<int, HataUser>
      */
     #[Computed]
     public function users(): LengthAwarePaginator
@@ -168,13 +168,13 @@ new #[Layout('hata::layouts.app')] #[Title('hata::users.index.title')] class ext
         return Hata::userModel()::query()->exists();
     }
 
-    public function canEdit(AdminUser $user): bool
+    public function canEdit(HataUser $user): bool
     {
         return Auth::user()->can('update', $user)
             && app(AccessRules::class)->userUpdateDenial(Auth::user(), $user) === null;
     }
 
-    public function canDelete(AdminUser $user): bool
+    public function canDelete(HataUser $user): bool
     {
         return Auth::user()->can('delete', $user)
             && app(AccessRules::class)->userDeletionDenial(Auth::user(), $user, $this->superAdminCount) === null;
@@ -190,7 +190,7 @@ new #[Layout('hata::layouts.app')] #[Title('hata::users.index.title')] class ext
     }
 
     #[Computed]
-    public function deletingUser(): ?AdminUser
+    public function deletingUser(): ?HataUser
     {
         return $this->deletingUserId ? Hata::userModel()::find($this->deletingUserId) : null;
     }

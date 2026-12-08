@@ -2,7 +2,7 @@
 
 namespace Hata\Pages\Concerns;
 
-use Hata\Contracts\AdminUser;
+use Hata\Contracts\HataUser;
 use Hata\Pages\Page;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\View\View;
@@ -22,7 +22,7 @@ trait GuardsPage
     {
         $user = Auth::user();
 
-        abort_unless($user instanceof AdminUser && $this->allows($user), 403);
+        abort_unless($user instanceof HataUser && $this->allows($user), 403);
     }
 
     /**

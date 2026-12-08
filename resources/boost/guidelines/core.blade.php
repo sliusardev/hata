@@ -7,7 +7,7 @@ This site runs Hata, a content management framework (CMF) for Laravel installed 
 - Never edit `vendor/sliusardev/hata`, and never copy Hata's classes into `app/`. Extend through the points below; they keep receiving Hata's fixes on `composer update`.
 - Don't publish or override Hata's admin views to change a detail: an overridden view (`resources/views/vendor/hata/...`) stops receiving fixes. Overriding the public `site/*` and `layouts/site` views for the site's theme is fine. Livewire pages (`hata::admin.*`, `hata::settings.*`) cannot be overridden.
 - Check permissions, never role names: `can('users.edit')`. A super admin passes every check.
-- Never name `App\Models\User` in code meant for a module; use `Hata::userModel()` and the `Hata\Contracts\AdminUser` interface. The site's `User` implements `AdminUser` and uses `Hata\Models\Concerns\IsAdminUser`.
+- Never name `App\Models\User` in code meant for a module; use `Hata::userModel()` and the `Hata\Contracts\HataUser` interface. The site's `User` implements `HataUser` and uses `Hata\Models\Concerns\IsHataUser`.
 - Link admin pages with `route('admin.…')`, never `/admin`: the admin path is `config('hata.admin.path')` (env `HATA_ADMIN_PATH`).
 - Keep `post-update-cmd` in `composer.json` running `vendor:publish --tag=laravel-assets --force` and `view:clear`.
 - Don't publish Fortify's two-factor or laravel/passkeys' migrations: Hata ships those columns and that table.

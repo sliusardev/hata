@@ -4,7 +4,7 @@ namespace Hata\Livewire\Admin;
 
 use Closure;
 use Hata\Actions\Resources\DeleteRecord;
-use Hata\Contracts\AdminUser;
+use Hata\Contracts\HataUser;
 use Hata\Livewire\Admin\Concerns\HasListExtensions;
 use Hata\Resources\Concerns\Searchable;
 use Hata\Resources\Resource;
@@ -365,11 +365,11 @@ abstract class ResourceListPage extends Component
         unset($this->deletingRecord);
     }
 
-    private function listUser(): AdminUser
+    private function listUser(): HataUser
     {
         $user = Auth::user();
 
-        abort_unless($user instanceof AdminUser, 403);
+        abort_unless($user instanceof HataUser, 403);
 
         return $user;
     }

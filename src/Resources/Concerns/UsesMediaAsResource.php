@@ -2,7 +2,7 @@
 
 namespace Hata\Resources\Concerns;
 
-use Hata\Contracts\AdminUser;
+use Hata\Contracts\HataUser;
 use Hata\Contracts\UsesMedia;
 use Hata\Resources\Resource;
 use Hata\Resources\ResourceForm;
@@ -38,7 +38,7 @@ trait UsesMediaAsResource
     /**
      * The record's edit page, for a viewer who may view the resource.
      */
-    public function mediaUsageUrl(string $field, ?AdminUser $viewer): ?string
+    public function mediaUsageUrl(string $field, ?HataUser $viewer): ?string
     {
         $resource = $this->mediaResource();
 

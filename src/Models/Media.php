@@ -3,7 +3,7 @@
 namespace Hata\Models;
 
 use Hata\Actions\Media\OptimizeImage;
-use Hata\Contracts\AdminUser;
+use Hata\Contracts\HataUser;
 use Hata\Database\Factories\MediaFactory;
 use Hata\Enums\MediaKind;
 use Hata\Hata;
@@ -115,7 +115,7 @@ class Media extends Model
     }
 
     /**
-     * @return BelongsTo<Authenticatable&AdminUser, $this>
+     * @return BelongsTo<Authenticatable&HataUser, $this>
      */
     public function uploader(): BelongsTo
     {

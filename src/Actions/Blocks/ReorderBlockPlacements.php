@@ -3,7 +3,7 @@
 namespace Hata\Actions\Blocks;
 
 use Hata\Blocks\BlockPositions;
-use Hata\Contracts\AdminUser;
+use Hata\Contracts\HataUser;
 use Hata\Exceptions\ProtectedActionException;
 use Hata\Models\BlockPlacement;
 use Hata\Models\Entry;
@@ -38,7 +38,7 @@ class ReorderBlockPlacements
      * @throws ProtectedActionException when the theme lacks the position, the group is not placed in it, or the
      *                                  actor may not edit every block of it
      */
-    public function handle(AdminUser $actor, string $position, int $groupId, string $direction): void
+    public function handle(HataUser $actor, string $position, int $groupId, string $direction): void
     {
         $step = match ($direction) {
             'up' => -1,

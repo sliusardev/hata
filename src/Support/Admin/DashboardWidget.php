@@ -3,7 +3,7 @@
 namespace Hata\Support\Admin;
 
 use Closure;
-use Hata\Contracts\AdminUser;
+use Hata\Contracts\HataUser;
 use Hata\Support\Admin\Registry\Entry;
 use Hata\Support\Admin\Registry\HasChanges;
 
@@ -20,7 +20,7 @@ final readonly class DashboardWidget implements Entry
     public const array WIDTHS = ['third', 'half', 'full'];
 
     /**
-     * @param  string|Closure(AdminUser): bool|null  $permission
+     * @param  string|Closure(HataUser): bool|null  $permission
      */
     public function __construct(
         public string $key,

@@ -2,7 +2,7 @@
 
 namespace Hata\Actions\Media;
 
-use Hata\Contracts\AdminUser;
+use Hata\Contracts\HataUser;
 use Hata\Models\Media;
 use Hata\Models\MediaFolder;
 use Illuminate\Support\Facades\Gate;
@@ -11,7 +11,7 @@ class CreateFolder
 {
     public function __construct(private FolderNameValidator $names) {}
 
-    public function handle(AdminUser $actor, string $name, ?MediaFolder $parent): MediaFolder
+    public function handle(HataUser $actor, string $name, ?MediaFolder $parent): MediaFolder
     {
         Gate::forUser($actor)->authorize('manageFolders', Media::class);
 

@@ -2,7 +2,7 @@
 
 namespace Hata\Livewire\Admin\Widgets;
 
-use Hata\Contracts\AdminUser;
+use Hata\Contracts\HataUser;
 use Hata\Livewire\Admin\Widget;
 use Hata\Models\Entry;
 use Hata\Support\Localization\ContentLocales;
@@ -27,7 +27,7 @@ class RecentChangesWidget extends Widget
 
     protected function body(): View
     {
-        /** @var AdminUser $user */
+        /** @var HataUser $user */
         $user = auth()->user();
         $types = self::visibleTypesFor($user);
         $entries = $types === [] ? collect() : Entry::query()

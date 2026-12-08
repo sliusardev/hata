@@ -2,7 +2,7 @@
 
 namespace Hata\Livewire\Admin\Widgets;
 
-use Hata\Contracts\AdminUser;
+use Hata\Contracts\HataUser;
 use Hata\Models\Entry;
 use Hata\Support\Content\ContentType;
 use Hata\Support\Content\ContentTypes;
@@ -16,7 +16,7 @@ trait VisibleContentTypes
     /**
      * @return array<string, ContentType> keyed by type key, in registry order
      */
-    public static function visibleTypesFor(AdminUser $user): array
+    public static function visibleTypesFor(HataUser $user): array
     {
         return array_filter(
             app(ContentTypes::class)->active(),
@@ -24,7 +24,7 @@ trait VisibleContentTypes
         );
     }
 
-    public static function mayViewAnyType(AdminUser $user): bool
+    public static function mayViewAnyType(HataUser $user): bool
     {
         return self::visibleTypesFor($user) !== [];
     }

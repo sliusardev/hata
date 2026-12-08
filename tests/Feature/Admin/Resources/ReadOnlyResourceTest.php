@@ -3,7 +3,7 @@
 use App\Models\User;
 use Hata\Actions\Resources\DeleteRecord;
 use Hata\Actions\Resources\SaveRecord;
-use Hata\Contracts\AdminUser;
+use Hata\Contracts\HataUser;
 use Hata\Http\Middleware\AuthorizeResourcePage;
 use Hata\Resources\Resources;
 use Hata\Support\Admin\Lists\ListContext;
@@ -187,7 +187,7 @@ it('holds a read-only resource to view even when its can() allows everything', f
     $user = actingAsOfficeViewer();
     $resource = new class extends OfficeResource
     {
-        public function can(string $action, AdminUser $user, ?Model $record = null): bool
+        public function can(string $action, HataUser $user, ?Model $record = null): bool
         {
             return true;
         }

@@ -3,7 +3,7 @@
 namespace Hata\Support\Admin;
 
 use Closure;
-use Hata\Contracts\AdminUser;
+use Hata\Contracts\HataUser;
 use Hata\Support\Admin\Registry\Entry;
 use Hata\Support\Admin\Registry\Registry;
 use Symfony\Component\Routing\Exception\RouteNotFoundException;
@@ -91,7 +91,7 @@ final class AdminMenu extends Registry
      *
      * @return array<string, array{label: string, collapsible: bool, items: list<AdminMenuItem>}>
      */
-    public function for(AdminUser $user): array
+    public function for(HataUser $user): array
     {
         $groups = $this->resolvedGroups();
         $all = $this->all();

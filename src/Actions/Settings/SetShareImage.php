@@ -2,7 +2,7 @@
 
 namespace Hata\Actions\Settings;
 
-use Hata\Contracts\AdminUser;
+use Hata\Contracts\HataUser;
 use Hata\Models\Media;
 use Hata\Models\MediaUsage;
 use Hata\Models\Setting;
@@ -23,7 +23,7 @@ class SetShareImage
      *
      * @throws ValidationException when the file is missing, not an image or not a shareable format (error key `media`)
      */
-    public function handle(AdminUser $actor, int $mediaId): void
+    public function handle(HataUser $actor, int $mediaId): void
     {
         Gate::forUser($actor)->authorize('settings.edit');
 

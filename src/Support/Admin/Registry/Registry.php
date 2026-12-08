@@ -3,7 +3,7 @@
 namespace Hata\Support\Admin\Registry;
 
 use Closure;
-use Hata\Contracts\AdminUser;
+use Hata\Contracts\HataUser;
 use Illuminate\Support\Facades\Gate;
 use Throwable;
 
@@ -172,7 +172,7 @@ abstract class Registry
      *
      * @return list<TEntry>
      */
-    public function entriesFor(AdminUser $user, ?object $context = null): array
+    public function entriesFor(HataUser $user, ?object $context = null): array
     {
         return array_values(array_filter($this->all(), fn (Entry $entry): bool => $this->allows($user, $entry, $context)));
     }
@@ -183,7 +183,7 @@ abstract class Registry
      *
      * @param  TEntry  $entry
      */
-    public function allows(AdminUser $user, Entry $entry, ?object $context = null): bool
+    public function allows(HataUser $user, Entry $entry, ?object $context = null): bool
     {
         if ($entry->permission === null) {
             return true;

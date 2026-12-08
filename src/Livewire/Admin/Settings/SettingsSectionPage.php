@@ -2,7 +2,7 @@
 
 namespace Hata\Livewire\Admin\Settings;
 
-use Hata\Contracts\AdminUser;
+use Hata\Contracts\HataUser;
 use Hata\Livewire\Admin\Settings\Concerns\AuthorizesSettingsSection;
 use Hata\Support\Admin\SettingsSections;
 use Hata\Support\Settings\SiteSettings;
@@ -206,7 +206,7 @@ abstract class SettingsSectionPage extends Component
         $sections = app(SettingsSections::class);
         $section = $sections->find(static::key());
 
-        if (! $user instanceof AdminUser || $section === null || ! $sections->allows($user, $section)) {
+        if (! $user instanceof HataUser || $section === null || ! $sections->allows($user, $section)) {
             throw new AuthorizationException;
         }
     }

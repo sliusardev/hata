@@ -4,7 +4,7 @@ use Hata\Actions\Settings\RemoveLogo;
 use Hata\Actions\Settings\SetLogo;
 use Hata\Actions\Settings\UpdateSiteSettings;
 use Hata\Livewire\Admin\Settings\SettingsSectionPage;
-use Hata\Contracts\AdminUser;
+use Hata\Contracts\HataUser;
 use Hata\Models\Media;
 use Hata\Support\Media\MediaAcceptance;
 use Hata\Support\ColorScheme\ColorScheme;
@@ -168,7 +168,7 @@ new class extends SettingsSectionPage {
         $logos = ['light' => SiteLogo::own('light'), 'dark' => SiteLogo::own('dark')];
         $user = Auth::user();
 
-        if (! $user instanceof AdminUser || ! $user->can('viewAny', Media::class)) {
+        if (! $user instanceof HataUser || ! $user->can('viewAny', Media::class)) {
             return $logos;
         }
 

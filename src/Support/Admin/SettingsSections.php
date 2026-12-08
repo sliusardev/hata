@@ -2,7 +2,7 @@
 
 namespace Hata\Support\Admin;
 
-use Hata\Contracts\AdminUser;
+use Hata\Contracts\HataUser;
 use Hata\Support\Admin\Registry\Entry;
 use Hata\Support\Admin\Registry\Registry;
 use Livewire\Livewire;
@@ -40,7 +40,7 @@ final class SettingsSections extends Registry
      *
      * @return list<SettingsSection>
      */
-    public function for(AdminUser $user): array
+    public function for(HataUser $user): array
     {
         return $this->entriesFor($user);
     }
@@ -50,7 +50,7 @@ final class SettingsSections extends Registry
      * on every admin request, so it never resolves a component; a broken registration is reported by `for()`, which
      * only the settings page calls.
      */
-    public function visibleTo(AdminUser $user): bool
+    public function visibleTo(HataUser $user): bool
     {
         foreach ($this->resolve()['entries'] as $section) {
             if ($this->allows($user, $section)) {
@@ -66,7 +66,7 @@ final class SettingsSections extends Registry
      * the user may open it, else the user's first section; null when the user has none. Resolved from `for()`, so a
      * broken registration never opens.
      */
-    public function open(AdminUser $user, string $key): ?SettingsSection
+    public function open(HataUser $user, string $key): ?SettingsSection
     {
         return $this->pick($this->for($user), $key);
     }

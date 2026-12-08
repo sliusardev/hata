@@ -8,7 +8,7 @@ use Hata\Livewire\Admin\Concerns\HasFormExtensions;
 use Hata\Livewire\Forms\UserForm;
 use Hata\Support\Admin\Forms\FormContext;
 use Hata\Models\Role;
-use Hata\Contracts\AdminUser;
+use Hata\Contracts\HataUser;
 use Hata\Hata;
 use Hata\Support\Permissions\AccessRules;
 use Hata\Support\Toast;
@@ -27,7 +27,7 @@ new #[Layout('hata::layouts.app')] #[Title('hata::users.edit.title')] class exte
      * Untyped on purpose: Livewire resolves a typed public property named like a route parameter from the container,
      * and an interface cannot be built. `mount()` sets the host's model.
      *
-     * @var AdminUser
+     * @var HataUser
      */
     #[Locked]
     public $user;
@@ -43,7 +43,7 @@ new #[Layout('hata::layouts.app')] #[Title('hata::users.edit.title')] class exte
      */
     public function mount(mixed $user, AccessRules $rules): void
     {
-        if (! $user instanceof AdminUser) {
+        if (! $user instanceof HataUser) {
             $model = Hata::userModel();
             $user = (new $model)->resolveRouteBinding($user) ?? abort(404);
         }
@@ -98,7 +98,7 @@ new #[Layout('hata::layouts.app')] #[Title('hata::users.edit.title')] class exte
         }
 
         try {
-            $updateUser->handle(Auth::user(), $this->user, $data, alsoSave: fn (AdminUser $saved) => $this->saveExtensions($saved));
+            $updateUser->handle(Auth::user(), $this->user, $data, alsoSave: fn (HataUser $saved) => $this->saveExtensions($saved));
         } catch (FormCardFailed $failure) {
             $this->showCardFailure($failure);
 

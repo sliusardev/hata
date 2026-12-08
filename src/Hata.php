@@ -2,8 +2,8 @@
 
 namespace Hata;
 
-use Hata\Contracts\AdminUser;
-use Hata\Models\Concerns\IsAdminUser;
+use Hata\Contracts\HataUser;
+use Hata\Models\Concerns\IsHataUser;
 use Hata\Pages\Pages;
 use Hata\Support\Admin\AdminAssets;
 use Hata\Support\Admin\AdminMenu;
@@ -28,7 +28,7 @@ final class Hata
     /**
      * User model classes already checked by `userModel()`.
      *
-     * @var array<string, class-string<Authenticatable&AdminUser>>
+     * @var array<string, class-string<Authenticatable&HataUser>>
      */
     private static array $validUserModels = [];
 
@@ -48,12 +48,12 @@ final class Hata
      * The host's user model class (`auth.providers.users.model`). Hata never names the host's class: it queries,
      * creates and relates users through this.
      *
-     * @return class-string<Authenticatable&AdminUser>
+     * @return class-string<Authenticatable&HataUser>
      *
      * The check runs once per class in a process: this is called on every user query.
      *
-     * @throws LogicException When the configured class is not an Eloquent user that implements `AdminUser` and uses
-     *                        the `IsAdminUser` trait.
+     * @throws LogicException When the configured class is not an Eloquent user that implements `HataUser` and uses
+     *                        the `IsHataUser` trait.
      */
     public static function userModel(): string
     {
@@ -64,15 +64,15 @@ final class Hata
         }
 
         if (! is_string($model)
-            || ! is_subclass_of($model, AdminUser::class)
+            || ! is_subclass_of($model, HataUser::class)
             || ! is_subclass_of($model, Authenticatable::class)
-            || ! in_array(IsAdminUser::class, class_uses_recursive($model), true)) {
+            || ! in_array(IsHataUser::class, class_uses_recursive($model), true)) {
             throw new LogicException(sprintf(
                 'The user model [%s] (config auth.providers.users.model) must extend %s, implement %s and use the %s trait.',
                 is_string($model) ? $model : get_debug_type($model),
                 Authenticatable::class,
-                AdminUser::class,
-                IsAdminUser::class,
+                HataUser::class,
+                IsHataUser::class,
             ));
         }
 

@@ -21,7 +21,7 @@ interface Entry
     public int $order { get; }
 
     /**
-     * Who sees the entry: an ability checked through the Gate, a `Closure(AdminUser): bool`, or null for everyone.
+     * Who sees the entry: an ability checked through the Gate, a `Closure(HataUser): bool`, or null for everyone.
      */
     public string|Closure|null $permission { get; }
 }

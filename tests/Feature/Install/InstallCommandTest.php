@@ -74,7 +74,7 @@ it('installs on a fresh skeleton', function () {
     }
 
     expect($installed['public/robots.txt'])->toBeNull()
-        ->and($installed['app/Models/User.php'])->toContain('implements AdminUser')
+        ->and($installed['app/Models/User.php'])->toContain('implements HataUser')
         ->and($installed['routes/web.php'])->not->toContain('welcome')
         ->and($installed['resources/views/welcome.blade.php'])->toBeNull()
         ->and($installed['config/hata.php'])->toBe(File::get(Hata::path('config/hata.php')))
@@ -126,7 +126,7 @@ it('reports what it could not do', function () {
 
     $this->artisan('hata:install', ['--name' => 'Owner', '--email' => 'owner@example.test', '--password' => 'secret-password'])
         ->expectsOutputToContain('do by hand')
-        ->expectsOutputToContain('use Hata\Models\Concerns\IsAdminUser;')
+        ->expectsOutputToContain('use Hata\Models\Concerns\IsHataUser;')
         ->assertSuccessful();
 
     expect(File::get($this->host.'/app/Models/User.php'))->toBe($before);
@@ -162,7 +162,7 @@ it('asks for the super admin on an interactive console and never invents a passw
 });
 
 /**
- * The host's user model as it is loaded before the install edits it: no AdminUser, no IsAdminUser.
+ * The host's user model as it is loaded before the install edits it: no HataUser, no IsHataUser.
  */
 function useHostUserBeforeTheEdit(): void
 {

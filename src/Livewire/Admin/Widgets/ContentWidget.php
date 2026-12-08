@@ -2,7 +2,7 @@
 
 namespace Hata\Livewire\Admin\Widgets;
 
-use Hata\Contracts\AdminUser;
+use Hata\Contracts\HataUser;
 use Hata\Enums\EntryStatus;
 use Hata\Livewire\Admin\Widget;
 use Hata\Models\Entry;
@@ -20,7 +20,7 @@ class ContentWidget extends Widget
      * Whether the user may list an active routable type: the widget counts nothing else, so a user who may list only
      * block types is not shown it.
      */
-    public static function mayViewAnyRoutableType(AdminUser $user): bool
+    public static function mayViewAnyRoutableType(HataUser $user): bool
     {
         return array_any(self::visibleTypesFor($user), fn (ContentType $type): bool => $type->routable());
     }
@@ -70,9 +70,9 @@ class ContentWidget extends Widget
         return view('hata::livewire.admin.widgets.content', ['rows' => $rows]);
     }
 
-    private function user(): AdminUser
+    private function user(): HataUser
     {
-        /** @var AdminUser */
+        /** @var HataUser */
         return auth()->user();
     }
 }

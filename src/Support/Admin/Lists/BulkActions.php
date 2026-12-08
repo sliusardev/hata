@@ -2,7 +2,7 @@
 
 namespace Hata\Support\Admin\Lists;
 
-use Hata\Contracts\AdminUser;
+use Hata\Contracts\HataUser;
 use Hata\Support\Admin\Registry\Registry;
 use Hata\Support\Admin\Registry\TargetedRegistry;
 
@@ -24,7 +24,7 @@ final class BulkActions extends TargetedRegistry
      *
      * @return list<BulkAction>
      */
-    public function for(AdminUser $user, ListContext $context): array
+    public function for(HataUser $user, ListContext $context): array
     {
         return array_values(array_filter(
             $this->resolve($context->target)->entriesFor($user, $context),

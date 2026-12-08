@@ -2,7 +2,7 @@
 
 namespace Hata\Actions\Blocks;
 
-use Hata\Contracts\AdminUser;
+use Hata\Contracts\HataUser;
 use Hata\Exceptions\ProtectedActionException;
 use Hata\Models\BlockPlacement;
 use Hata\Models\EntryGroup;
@@ -36,7 +36,7 @@ class SaveBlockPlacement
      * @throws ProtectedActionException when the group is not of a block type
      * @throws ValidationException
      */
-    public function handle(AdminUser $actor, EntryGroup $group, array $data): BlockPlacement
+    public function handle(HataUser $actor, EntryGroup $group, array $data): BlockPlacement
     {
         Gate::forUser($actor)->authorize("{$group->type}.edit");
 

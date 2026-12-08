@@ -2,7 +2,7 @@
 
 namespace Hata\Models;
 
-use Hata\Contracts\AdminUser;
+use Hata\Contracts\HataUser;
 use Hata\Contracts\UsesMedia;
 use Hata\Support\Settings\SiteLogo;
 use Hata\Support\Settings\SiteSettings;
@@ -48,7 +48,7 @@ class Setting extends Model implements UsesMedia
         return $field === 'logo_dark' ? __('hata::site_settings.logo.usage_dark') : __('hata::site_settings.logo.usage_light');
     }
 
-    public function mediaUsageUrl(string $field, ?AdminUser $viewer): ?string
+    public function mediaUsageUrl(string $field, ?HataUser $viewer): ?string
     {
         if (ThemeSettings::isUsage($this, $field)) {
             return app(ThemeSettings::class)->usageUrl($this, $field, $viewer);

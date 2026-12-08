@@ -3,7 +3,7 @@
 namespace Hata\Support\Admin\Lists;
 
 use Closure;
-use Hata\Contracts\AdminUser;
+use Hata\Contracts\HataUser;
 use Hata\Support\Admin\Registry\Entry;
 use Hata\Support\Admin\Registry\HasChanges;
 use Illuminate\Database\Eloquent\Model;
@@ -14,12 +14,12 @@ use Illuminate\Support\Facades\Gate;
  *
  * `$label` is a translation key or a plain string. A link's `$url` is a `Closure(Model, ListContext): string` (a
  * closure that takes the record alone works too); a handler is the name of a class the container resolves and calls
- * as `__invoke(Model, AdminUser, ListContext): ?string` (the context may be left out of the signature), the returned
+ * as `__invoke(Model, HataUser, ListContext): ?string` (the context may be left out of the signature), the returned
  * text being shown as a success toast (null: none); it refuses by throwing `ProtectedActionException` (or a
  * `ValidationException`), whose message is shown as a danger toast. `$confirm` is a translation key or text; with it
  * the action asks first in the list's shared dialog. `$visibleIn` is a `Closure(ListContext): bool`; without it the
  * action is not shown in the trash. `$permission` is checked per record: a string ability goes through
- * `Gate::forUser($user)->allows($ability, $record)`, a `Closure(AdminUser, Model, ListContext): bool` is called once
+ * `Gate::forUser($user)->allows($ability, $record)`, a `Closure(HataUser, Model, ListContext): bool` is called once
  * per row, so it must not query (use eager-loaded data).
  *
  * The tail options (`visibleIn`, `permission`, `order`, …) are best given as named arguments.
@@ -32,7 +32,7 @@ final readonly class RowAction implements Entry
      * @param  (Closure(Model, ListContext): string)|null  $url
      * @param  class-string|null  $handler
      * @param  (Closure(ListContext): bool)|null  $visibleIn
-     * @param  string|Closure(AdminUser, Model, ListContext): bool|null  $permission
+     * @param  string|Closure(HataUser, Model, ListContext): bool|null  $permission
      */
     public function __construct(
         public string $key,
@@ -53,7 +53,7 @@ final readonly class RowAction implements Entry
      *
      * @param  Closure(Model, ListContext): string  $url
      * @param  (Closure(ListContext): bool)|null  $visibleIn
-     * @param  string|Closure(AdminUser, Model, ListContext): bool|null  $permission
+     * @param  string|Closure(HataUser, Model, ListContext): bool|null  $permission
      */
     public static function link(string $key, string $label, string $icon, Closure $url, ?Closure $visibleIn = null, string|Closure|null $permission = null, int $order = 100, bool $newTab = false): self
     {
@@ -65,7 +65,7 @@ final readonly class RowAction implements Entry
      *
      * @param  class-string  $handler
      * @param  (Closure(ListContext): bool)|null  $visibleIn
-     * @param  string|Closure(AdminUser, Model, ListContext): bool|null  $permission
+     * @param  string|Closure(HataUser, Model, ListContext): bool|null  $permission
      */
     public static function handler(string $key, string $label, string $icon, string $handler, ?Closure $visibleIn = null, string|Closure|null $permission = null, int $order = 100, bool $danger = false, ?string $confirm = null): self
     {
@@ -81,7 +81,7 @@ final readonly class RowAction implements Entry
      * Whether the user may take this action on this record, in the list the context names (passed to a permission
      * closure as its last argument).
      */
-    public function allows(AdminUser $user, Model $record, ListContext $context): bool
+    public function allows(HataUser $user, Model $record, ListContext $context): bool
     {
         if ($this->permission === null) {
             return true;

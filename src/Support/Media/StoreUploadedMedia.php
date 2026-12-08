@@ -3,7 +3,7 @@
 namespace Hata\Support\Media;
 
 use Hata\Actions\Media\UploadMedia;
-use Hata\Contracts\AdminUser;
+use Hata\Contracts\HataUser;
 use Hata\Exceptions\MediaUploadException;
 use Hata\Models\Media;
 use Hata\Models\MediaFolder;
@@ -26,7 +26,7 @@ class StoreUploadedMedia
      * @return array{ok: bool, id?: int, name?: string, meta?: string, error?: string}
      */
     public function handle(
-        AdminUser $actor,
+        HataUser $actor,
         TemporaryUploadedFile $file,
         ?int $folderId,
         ?int $pickedSize,

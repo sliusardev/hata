@@ -4,7 +4,7 @@ namespace Hata\Actions\Fortify;
 
 use Hata\Concerns\PasswordValidationRules;
 use Hata\Concerns\ProfileValidationRules;
-use Hata\Contracts\AdminUser;
+use Hata\Contracts\HataUser;
 use Hata\Exceptions\FormCardFailed;
 use Hata\Hata;
 use Hata\Models\Role;
@@ -26,7 +26,7 @@ class CreateNewUser implements CreatesNewUsers
      *
      * @param  array<string, mixed>  $input
      */
-    public function create(array $input): AdminUser
+    public function create(array $input): HataUser
     {
         $context = new FormContext('register', null, null, true);
         $cards = app(FormCards::class)->for($context);
@@ -44,7 +44,7 @@ class CreateNewUser implements CreatesNewUsers
         )->validate();
 
         try {
-            return DB::transaction(function () use ($input, $cards, $extensions, $context): AdminUser {
+            return DB::transaction(function () use ($input, $cards, $extensions, $context): HataUser {
                 $user = new (Hata::userModel())([
                     'name' => $input['name'],
                     'email' => $input['email'],
@@ -72,7 +72,7 @@ class CreateNewUser implements CreatesNewUsers
     /**
      * Give the role chosen in the site settings, never super-admin.
      */
-    private function assignDefaultRole(AdminUser $user): void
+    private function assignDefaultRole(HataUser $user): void
     {
         $roleName = config('hata.admin.default_role');
 

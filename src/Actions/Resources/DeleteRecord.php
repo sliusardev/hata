@@ -2,7 +2,7 @@
 
 namespace Hata\Actions\Resources;
 
-use Hata\Contracts\AdminUser;
+use Hata\Contracts\HataUser;
 use Hata\Exceptions\ProtectedActionException;
 use Hata\Models\MediaUsage;
 use Hata\Resources\Resource;
@@ -29,7 +29,7 @@ class DeleteRecord
      * @throws AuthorizationException when the list is not a resource's, or the user may not delete the record (none on a read-only one)
      * @throws ProtectedActionException when nothing could be deleted because it is in use
      */
-    public function __invoke(Model|Collection $records, AdminUser $actor, ListContext $context): string
+    public function __invoke(Model|Collection $records, HataUser $actor, ListContext $context): string
     {
         $resource = $context->resource ?? throw new AuthorizationException;
 
@@ -65,7 +65,7 @@ class DeleteRecord
      * @throws AuthorizationException when the user may not delete the record, or the resource is read-only
      * @throws ProtectedActionException when other records still refer to it
      */
-    public function handle(AdminUser $actor, Resource $resource, Model $record): void
+    public function handle(HataUser $actor, Resource $resource, Model $record): void
     {
         if (! $resource->allows('delete', $actor, $record)) {
             throw new AuthorizationException;

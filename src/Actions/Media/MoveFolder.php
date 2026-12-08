@@ -2,7 +2,7 @@
 
 namespace Hata\Actions\Media;
 
-use Hata\Contracts\AdminUser;
+use Hata\Contracts\HataUser;
 use Hata\Models\Media;
 use Hata\Models\MediaFolder;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -19,7 +19,7 @@ class MoveFolder
      *
      * @throws ValidationException
      */
-    public function handle(AdminUser $actor, MediaFolder $folder, ?MediaFolder $target): MediaFolder
+    public function handle(HataUser $actor, MediaFolder $folder, ?MediaFolder $target): MediaFolder
     {
         Gate::forUser($actor)->authorize('manageFolders', Media::class);
 

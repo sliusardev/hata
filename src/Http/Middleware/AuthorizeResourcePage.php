@@ -3,7 +3,7 @@
 namespace Hata\Http\Middleware;
 
 use Closure;
-use Hata\Contracts\AdminUser;
+use Hata\Contracts\HataUser;
 use Hata\Resources\Resources;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -23,7 +23,7 @@ class AuthorizeResourcePage
         $resource = app(Resources::class)->find((string) $request->route('resource')) ?? abort(404);
         $user = $request->user();
 
-        abort_unless($user instanceof AdminUser, 403);
+        abort_unless($user instanceof HataUser, 403);
 
         $allowed = match ($page) {
             'index' => array_any(['view', 'edit', 'create'], fn (string $action): bool => $resource->allows($action, $user)),

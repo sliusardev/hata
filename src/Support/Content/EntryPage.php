@@ -3,7 +3,7 @@
 namespace Hata\Support\Content;
 
 use Hata\Blocks\BlockContext;
-use Hata\Contracts\AdminUser;
+use Hata\Contracts\HataUser;
 use Hata\Models\Entry;
 use Hata\Models\Media;
 use Hata\Support\Content\Fields\Gallery;
@@ -35,7 +35,7 @@ class EntryPage
      * own address (the home page's). The alternates are whatever `ContentLocales` holds: the caller sets them first
      * when they differ from the default. `$home` draws it through the home page's chain (`theme::home` first).
      */
-    public function response(Entry $entry, ?AdminUser $viewer, bool $preview, bool $languageOff, ?string $canonical = null, bool $home = false): Response
+    public function response(Entry $entry, ?HataUser $viewer, bool $preview, bool $languageOff, ?string $canonical = null, bool $home = false): Response
     {
         $type = $entry->type();
         $taxonomy = $type->isTaxonomy();

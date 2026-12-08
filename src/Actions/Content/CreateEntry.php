@@ -3,7 +3,7 @@
 namespace Hata\Actions\Content;
 
 use Closure;
-use Hata\Contracts\AdminUser;
+use Hata\Contracts\HataUser;
 use Hata\Enums\EntryStatus;
 use Hata\Exceptions\FormCardFailed;
 use Hata\Models\Entry;
@@ -45,7 +45,7 @@ class CreateEntry
      * @throws ValidationException
      * @throws FormCardFailed when `$alsoSave` throws
      */
-    public function handle(AdminUser $actor, ContentType $type, string $locale, array $data, ?Entry $source = null, ?Closure $alsoSave = null): Entry
+    public function handle(HataUser $actor, ContentType $type, string $locale, array $data, ?Entry $source = null, ?Closure $alsoSave = null): Entry
     {
         Gate::forUser($actor)->authorize('create', [Entry::class, $type->key()]);
 

@@ -2,7 +2,7 @@
 
 namespace Hata\Themes;
 
-use Hata\Contracts\AdminUser;
+use Hata\Contracts\HataUser;
 use Illuminate\Http\Request;
 
 /**
@@ -28,7 +28,7 @@ final readonly class ThemePreview
      * fixed theme previews at once). Refused, too, when another theme's code was already put
      * in use in this request: two themes' code in one request could declare one function twice.
      */
-    public function start(AdminUser $user, string $key): bool
+    public function start(HataUser $user, string $key): bool
     {
         if (! $user->can('themes.manage') || $key === $this->themes->activeKey()) {
             return false;
@@ -89,7 +89,7 @@ final readonly class ThemePreview
 
         $user = $request->user();
 
-        return $user instanceof AdminUser && $user->can('themes.manage') ? $key : null;
+        return $user instanceof HataUser && $user->can('themes.manage') ? $key : null;
     }
 
     /**

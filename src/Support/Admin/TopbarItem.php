@@ -3,7 +3,7 @@
 namespace Hata\Support\Admin;
 
 use Closure;
-use Hata\Contracts\AdminUser;
+use Hata\Contracts\HataUser;
 use Hata\Support\Admin\Registry\Entry;
 use Hata\Support\Admin\Registry\HasChanges;
 use Hata\Support\Localization\ContentLocales;
@@ -23,7 +23,7 @@ final readonly class TopbarItem implements Entry
 
     /**
      * @param  array<string, mixed>  $routeParameters
-     * @param  string|Closure(AdminUser): bool|null  $permission
+     * @param  string|Closure(HataUser): bool|null  $permission
      */
     public function __construct(
         public string $key,
@@ -42,7 +42,7 @@ final readonly class TopbarItem implements Entry
 
     /**
      * @param  array<string, mixed>  $routeParameters
-     * @param  string|Closure(AdminUser): bool|null  $permission
+     * @param  string|Closure(HataUser): bool|null  $permission
      */
     public static function link(string $key, string $label, string $icon, string $route = '', array $routeParameters = [], ?string $url = null, bool $newTab = false, string|Closure|null $permission = null, int $order = 100, string $side = 'end', bool $localized = false): self
     {
@@ -50,7 +50,7 @@ final readonly class TopbarItem implements Entry
     }
 
     /**
-     * @param  string|Closure(AdminUser): bool|null  $permission
+     * @param  string|Closure(HataUser): bool|null  $permission
      */
     public static function component(string $key, string $component, string|Closure|null $permission = null, int $order = 100, string $side = 'end'): self
     {

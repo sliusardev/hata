@@ -2,7 +2,7 @@
 
 namespace Hata\Support\Content;
 
-use Hata\Contracts\AdminUser;
+use Hata\Contracts\HataUser;
 use Hata\Enums\SystemRole;
 use Hata\Hata;
 use Illuminate\Database\Eloquent\Builder;
@@ -17,7 +17,7 @@ use Illuminate\Foundation\Auth\User as Authenticatable;
 final class EntryAuthors
 {
     /**
-     * @return Builder<Authenticatable&AdminUser>
+     * @return Builder<Authenticatable&HataUser>
      */
     public static function query(ContentType $type): Builder
     {

@@ -12,11 +12,11 @@ use Laravel\Fortify\Contracts\PasskeyUser;
 use Spatie\Permission\Models\Permission;
 
 /**
- * The host's user model, as Hata uses it. The host's `User` implements it and uses `IsAdminUser`, which provides
+ * The host's user model, as Hata uses it. The host's `User` implements it and uses `IsHataUser`, which provides
  * every method here; Hata names this interface wherever it takes or returns a user and resolves the class through
  * `Hata::userModel()`, never by the host's class name.
  *
- * The `@method` lines are the spatie/laravel-permission methods (from `HasRoles`, used by `IsAdminUser`) that Hata
+ * The `@method` lines are the spatie/laravel-permission methods (from `HasRoles`, used by `IsHataUser`) that Hata
  * calls on a user, declared here for static analysis only so that their real signatures stay spatie's.
  *
  * @phpstan-require-extends Authenticatable
@@ -37,7 +37,7 @@ use Spatie\Permission\Models\Permission;
  * @property-read Collection<int, Role> $roles
  * @property-read Collection<int, Permission> $permissions
  *
- * @method BelongsToMany<Role, Authenticatable&AdminUser> roles()
+ * @method BelongsToMany<Role, Authenticatable&HataUser> roles()
  * @method bool hasRole(mixed $roles, ?string $guard = null)
  * @method $this assignRole(mixed ...$roles)
  * @method $this syncRoles(mixed ...$roles)
@@ -46,7 +46,7 @@ use Spatie\Permission\Models\Permission;
  * @method \Illuminate\Support\Collection<int, Permission> getAllPermissions()
  * @method \Illuminate\Support\Collection<int, string> getRoleNames()
  */
-interface AdminUser extends HasLocalePreference, PasskeyUser
+interface HataUser extends HasLocalePreference, PasskeyUser
 {
     /**
      * Whether the user has the super-admin role.

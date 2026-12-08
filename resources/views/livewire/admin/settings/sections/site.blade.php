@@ -3,7 +3,7 @@
 use Hata\Actions\Settings\RemoveShareImage;
 use Hata\Actions\Settings\SetShareImage;
 use Hata\Actions\Settings\UpdateSiteSettings;
-use Hata\Contracts\AdminUser;
+use Hata\Contracts\HataUser;
 use Hata\Exceptions\ProtectedActionException;
 use Hata\Livewire\Admin\Settings\SettingsSectionPage;
 use Hata\Models\Entry;
@@ -220,7 +220,7 @@ new class extends SettingsSectionPage {
 
         $user = Auth::user();
 
-        if (! $user instanceof AdminUser || ! $user->can('viewAny', Media::class)) {
+        if (! $user instanceof HataUser || ! $user->can('viewAny', Media::class)) {
             return $this->storedShareImage();
         }
 

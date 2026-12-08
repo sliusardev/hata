@@ -60,7 +60,7 @@ final class HostFiles
         PHP;
 
     /**
-     * `implements AdminUser` and `use IsAdminUser` on the host's user model, with their imports.
+     * `implements HataUser` and `use IsHataUser` on the host's user model, with their imports.
      */
     public function addUserTrait(string $userModel): HostFileResult
     {
@@ -71,8 +71,8 @@ final class HostFiles
             return HostFileResult::unrecognized($manual);
         }
 
-        $hasInterface = preg_match('/^(?:final |abstract )?class \w+ extends Authenticatable implements [^{]*\bAdminUser\b/m', $source) === 1;
-        $hasTrait = preg_match('/^    use [^;(]*\bIsAdminUser\b[^;]*;$/m', $source) === 1;
+        $hasInterface = preg_match('/^(?:final |abstract )?class \w+ extends Authenticatable implements [^{]*\bHataUser\b/m', $source) === 1;
+        $hasTrait = preg_match('/^    use [^;(]*\bIsHataUser\b[^;]*;$/m', $source) === 1;
 
         if ($hasInterface && $hasTrait) {
             return HostFileResult::alreadyDone();
@@ -83,22 +83,22 @@ final class HostFiles
         if (! $hasInterface) {
             $updated = preg_replace_callback(
                 '/^((?:final )?class \w+ extends Authenticatable)(?: implements ([\w\\\\]+(?:, [\w\\\\]+)*))?\n(?=\{\n)/m',
-                fn (array $match): string => $match[1].' implements '.implode(', ', [...array_filter(explode(', ', $match[2] ?? '')), 'AdminUser'])."\n",
+                fn (array $match): string => $match[1].' implements '.implode(', ', [...array_filter(explode(', ', $match[2] ?? '')), 'HataUser'])."\n",
                 $updated,
                 1,
                 $count,
             );
 
-            $updated = $count === 1 ? $this->addImports((string) $updated, ['Hata\\Contracts\\AdminUser']) : null;
+            $updated = $count === 1 ? $this->addImports((string) $updated, ['Hata\\Contracts\\HataUser']) : null;
         }
 
         if (! $hasTrait && $updated !== null) {
             $classStart = (int) strpos($updated, "\n{\n");
 
             if (preg_match('/^    use ([\w, ]+);$/m', $updated, $match, PREG_OFFSET_CAPTURE, $classStart) === 1) {
-                $traits = $this->insertSorted(explode(', ', $match[1][0]), 'IsAdminUser');
+                $traits = $this->insertSorted(explode(', ', $match[1][0]), 'IsHataUser');
                 $updated = substr_replace($updated, implode(', ', $traits), $match[1][1], strlen($match[1][0]));
-                $updated = $this->addImports($updated, ['Hata\\Models\\Concerns\\IsAdminUser']);
+                $updated = $this->addImports($updated, ['Hata\\Models\\Concerns\\IsHataUser']);
             } else {
                 $updated = null;
             }

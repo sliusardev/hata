@@ -3,7 +3,7 @@
 namespace Hata\Actions\Resources;
 
 use Closure;
-use Hata\Contracts\AdminUser;
+use Hata\Contracts\HataUser;
 use Hata\Exceptions\FormCardFailed;
 use Hata\Models\MediaUsage;
 use Hata\Resources\Concerns\Searchable;
@@ -41,7 +41,7 @@ class SaveRecord
      * @throws ValidationException when the data breaks a field's rules
      * @throws FormCardFailed when `$alsoSave` throws
      */
-    public function handle(AdminUser $actor, Resource $resource, ?Model $record, array $data, ?Closure $alsoSave = null, array $children = []): Model
+    public function handle(HataUser $actor, Resource $resource, ?Model $record, array $data, ?Closure $alsoSave = null, array $children = []): Model
     {
         if ($record !== null && ! $record instanceof $resource::$model) {
             throw new InvalidArgumentException('The record ['.$record::class."] is not a [{$resource::$model}] of the resource [{$resource->key()}].");

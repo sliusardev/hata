@@ -3,7 +3,7 @@
 use Hata\Actions\Media\UpdateMedia;
 use Hata\Models\Media;
 use Hata\Models\MediaFolder;
-use Hata\Contracts\AdminUser;
+use Hata\Contracts\HataUser;
 use Hata\Support\Media\MediaAcceptance;
 use Hata\Support\Media\MediaFilters;
 use Hata\Support\Media\MediaIds;
@@ -659,11 +659,11 @@ new class extends Component {
         return MediaIds::normalize([$value]);
     }
 
-    private function actor(): AdminUser
+    private function actor(): HataUser
     {
         $user = Auth::user();
 
-        abort_unless($user instanceof AdminUser, 403);
+        abort_unless($user instanceof HataUser, 403);
 
         return $user;
     }

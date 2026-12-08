@@ -5,7 +5,7 @@ namespace Hata\Livewire\Admin;
 use Flux\Flux;
 use Hata\Actions\Blocks\ReorderBlockPlacements;
 use Hata\Blocks\BlockPositions;
-use Hata\Contracts\AdminUser;
+use Hata\Contracts\HataUser;
 use Hata\Exceptions\ProtectedActionException;
 use Hata\Models\BlockPlacement;
 use Hata\Models\Entry;
@@ -239,11 +239,11 @@ abstract class BlockPositionsPage extends Component
         abort_unless(array_any($this->viewableTypes(), fn (BlockType $type): bool => $types->isActive($type->key())), 403);
     }
 
-    private function actor(): AdminUser
+    private function actor(): HataUser
     {
         $user = Auth::user();
 
-        abort_unless($user instanceof AdminUser, 403);
+        abort_unless($user instanceof HataUser, 403);
 
         return $user;
     }

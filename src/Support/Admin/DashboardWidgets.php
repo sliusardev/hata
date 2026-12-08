@@ -2,7 +2,7 @@
 
 namespace Hata\Support\Admin;
 
-use Hata\Contracts\AdminUser;
+use Hata\Contracts\HataUser;
 use Hata\Support\Admin\Registry\Entry;
 use Hata\Support\Admin\Registry\Registry;
 use Livewire\Livewire;
@@ -30,7 +30,7 @@ final class DashboardWidgets extends Registry
      *
      * @return list<DashboardWidget>
      */
-    public function for(AdminUser $user): array
+    public function for(HataUser $user): array
     {
         return $this->entriesFor($user);
     }

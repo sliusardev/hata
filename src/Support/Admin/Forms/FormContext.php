@@ -2,7 +2,7 @@
 
 namespace Hata\Support\Admin\Forms;
 
-use Hata\Contracts\AdminUser;
+use Hata\Contracts\HataUser;
 use Hata\Resources\Resource;
 use Hata\Support\Content\ContentType;
 
@@ -17,7 +17,7 @@ final readonly class FormContext
     public function __construct(
         public string $target,
         public ?ContentType $type,
-        public ?AdminUser $actor,
+        public ?HataUser $actor,
         public bool $creating,
         public ?Resource $resource = null,
     ) {}

@@ -2,7 +2,7 @@
 
 namespace Hata\Policies;
 
-use Hata\Contracts\AdminUser;
+use Hata\Contracts\HataUser;
 
 /**
  * Permission checks for managing users. Protection rules that also bind super admins
@@ -10,27 +10,27 @@ use Hata\Contracts\AdminUser;
  */
 class UserPolicy
 {
-    public function viewAny(AdminUser $actor): bool
+    public function viewAny(HataUser $actor): bool
     {
         return $actor->can('users.view');
     }
 
-    public function view(AdminUser $actor, AdminUser $user): bool
+    public function view(HataUser $actor, HataUser $user): bool
     {
         return $actor->can('users.view');
     }
 
-    public function create(AdminUser $actor): bool
+    public function create(HataUser $actor): bool
     {
         return $actor->can('users.create');
     }
 
-    public function update(AdminUser $actor, AdminUser $user): bool
+    public function update(HataUser $actor, HataUser $user): bool
     {
         return $actor->can('users.edit');
     }
 
-    public function delete(AdminUser $actor, AdminUser $user): bool
+    public function delete(HataUser $actor, HataUser $user): bool
     {
         return $actor->can('users.delete');
     }

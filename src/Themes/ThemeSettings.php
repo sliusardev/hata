@@ -2,7 +2,7 @@
 
 namespace Hata\Themes;
 
-use Hata\Contracts\AdminUser;
+use Hata\Contracts\HataUser;
 use Hata\Models\MediaUsage;
 use Hata\Models\Setting;
 use Hata\Support\Content\BodySanitizer;
@@ -321,7 +321,7 @@ final readonly class ThemeSettings
     /**
      * Where a viewer who may manage themes edits the setting; null when the theme is gone or the page does not exist.
      */
-    public function usageUrl(Setting $setting, string $usage, ?AdminUser $viewer): ?string
+    public function usageUrl(Setting $setting, string $usage, ?HataUser $viewer): ?string
     {
         [$key] = $this->parse($setting, $usage);
 

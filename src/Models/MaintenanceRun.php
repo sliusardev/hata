@@ -2,7 +2,7 @@
 
 namespace Hata\Models;
 
-use Hata\Contracts\AdminUser;
+use Hata\Contracts\HataUser;
 use Hata\Database\Factories\MaintenanceRunFactory;
 use Hata\Enums\MaintenanceAction;
 use Hata\Enums\MaintenanceStatus;
@@ -73,7 +73,7 @@ class MaintenanceRun extends Model
     }
 
     /**
-     * @return BelongsTo<Authenticatable&AdminUser, $this>
+     * @return BelongsTo<Authenticatable&HataUser, $this>
      */
     public function user(): BelongsTo
     {

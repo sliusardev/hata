@@ -2,7 +2,7 @@
 
 namespace Hata\Models;
 
-use Hata\Contracts\AdminUser;
+use Hata\Contracts\HataUser;
 use Hata\Contracts\UsesMedia;
 use Hata\Database\Factories\EntryFactory;
 use Hata\Enums\EntryState;
@@ -182,7 +182,7 @@ class Entry extends Model implements UsesMedia
     }
 
     /**
-     * @return BelongsTo<Authenticatable&AdminUser, $this>
+     * @return BelongsTo<Authenticatable&HataUser, $this>
      */
     public function author(): BelongsTo
     {
@@ -533,7 +533,7 @@ class Entry extends Model implements UsesMedia
     /**
      * The record's edit page (read-only while it is in the trash), for a viewer who may view the type.
      */
-    public function mediaUsageUrl(string $field, ?AdminUser $viewer): ?string
+    public function mediaUsageUrl(string $field, ?HataUser $viewer): ?string
     {
         // A type that is switched off has no admin pages to link to.
         if ($viewer === null || ! app(ContentTypes::class)->isActive($this->type) || ! Gate::forUser($viewer)->allows('view', $this)) {

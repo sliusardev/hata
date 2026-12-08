@@ -2,7 +2,7 @@
 
 namespace Hata\Support\Admin\Lists;
 
-use Hata\Contracts\AdminUser;
+use Hata\Contracts\HataUser;
 use Hata\Support\Admin\Registry\Registry;
 use Hata\Support\Admin\Registry\TargetedRegistry;
 
@@ -23,7 +23,7 @@ final class TableColumns extends TargetedRegistry
      *
      * @return list<TableColumn>
      */
-    public function for(AdminUser $user, ListContext $context): array
+    public function for(HataUser $user, ListContext $context): array
     {
         $registry = $this->resolve($context->target);
 

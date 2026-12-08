@@ -2,7 +2,7 @@
 
 namespace Hata\Actions\Settings;
 
-use Hata\Contracts\AdminUser;
+use Hata\Contracts\HataUser;
 use Hata\Exceptions\ProtectedActionException;
 use Hata\Exceptions\StorageSettingsException;
 use Hata\Models\Entry;
@@ -32,7 +32,7 @@ class UpdateSiteSettings
      *
      * @throws ProtectedActionException|StorageSettingsException
      */
-    public function handle(AdminUser $actor, array $data): void
+    public function handle(HataUser $actor, array $data): void
     {
         Gate::forUser($actor)->authorize('settings.edit');
 

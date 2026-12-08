@@ -3,7 +3,7 @@
 namespace Hata\Support\Admin\Forms;
 
 use Closure;
-use Hata\Contracts\AdminUser;
+use Hata\Contracts\HataUser;
 use Hata\Support\Admin\Registry\Entry;
 use Hata\Support\Admin\Registry\HasChanges;
 use Illuminate\Support\Facades\Gate;
@@ -15,7 +15,7 @@ use Illuminate\Support\Facades\Gate;
  *
  * `$extension` is the class doing the work (a `FormExtension`). `$permission` is null for anyone (a guest too, on
  * registration), an ability checked through the Gate for the actor (never for a guest), or a
- * `Closure(?AdminUser, FormContext): bool`.
+ * `Closure(?HataUser, FormContext): bool`.
  */
 final readonly class FormCard implements Entry
 {
@@ -23,7 +23,7 @@ final readonly class FormCard implements Entry
 
     /**
      * @param  class-string<FormExtension>  $extension
-     * @param  string|Closure(?AdminUser, FormContext): bool|null  $permission
+     * @param  string|Closure(?HataUser, FormContext): bool|null  $permission
      */
     public function __construct(
         public string $key,
@@ -37,7 +37,7 @@ final readonly class FormCard implements Entry
      * Whether the actor (null: a guest) sees the card and may save it on the form the context names (passed to a
      * permission closure as its last argument).
      */
-    public function allows(?AdminUser $actor, FormContext $context): bool
+    public function allows(?HataUser $actor, FormContext $context): bool
     {
         if ($this->permission === null) {
             return true;

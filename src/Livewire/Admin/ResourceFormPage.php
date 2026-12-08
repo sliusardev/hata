@@ -5,7 +5,7 @@ namespace Hata\Livewire\Admin;
 use Closure;
 use Flux\Flux;
 use Hata\Actions\Resources\SaveRecord;
-use Hata\Contracts\AdminUser;
+use Hata\Contracts\HataUser;
 use Hata\Exceptions\FormCardFailed;
 use Hata\Exceptions\ProtectedActionException;
 use Hata\Livewire\Admin\Concerns\HasFormExtensions;
@@ -667,11 +667,11 @@ abstract class ResourceFormPage extends Component
         return new ListContext($this->resource->target(), null, resource: $this->resource);
     }
 
-    private function user(): AdminUser
+    private function user(): HataUser
     {
         $user = Auth::user();
 
-        abort_unless($user instanceof AdminUser, 403);
+        abort_unless($user instanceof HataUser, 403);
 
         return $user;
     }

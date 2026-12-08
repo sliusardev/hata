@@ -4,7 +4,7 @@ namespace Hata\Livewire\Admin\Concerns;
 
 use Closure;
 use Flux\Flux;
-use Hata\Contracts\AdminUser;
+use Hata\Contracts\HataUser;
 use Hata\Exceptions\ProtectedActionException;
 use Hata\Support\Admin\Lists\BulkAction;
 use Hata\Support\Admin\Lists\BulkActions;
@@ -474,11 +474,11 @@ trait HasListExtensions
         return $record;
     }
 
-    private function rowActionUser(): AdminUser
+    private function rowActionUser(): HataUser
     {
         $user = Auth::user();
 
-        abort_unless($user instanceof AdminUser, 403);
+        abort_unless($user instanceof HataUser, 403);
 
         return $user;
     }

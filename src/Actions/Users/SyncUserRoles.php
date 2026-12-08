@@ -2,7 +2,7 @@
 
 namespace Hata\Actions\Users;
 
-use Hata\Contracts\AdminUser;
+use Hata\Contracts\HataUser;
 use Hata\Exceptions\ProtectedActionException;
 use Hata\Models\Role;
 use Hata\Support\Permissions\AccessRules;
@@ -22,7 +22,7 @@ class SyncUserRoles
      *
      * @throws ProtectedActionException
      */
-    public function handle(AdminUser $actor, AdminUser $user, array $roleIds): AdminUser
+    public function handle(HataUser $actor, HataUser $user, array $roleIds): HataUser
     {
         $currentIds = $user->roles()->pluck('id')->map(fn (mixed $id): int => (int) $id)->all();
         $targetIds = array_values(array_unique(array_map('intval', $roleIds)));

@@ -2,7 +2,7 @@
 
 namespace Hata\Http\Controllers\Admin;
 
-use Hata\Contracts\AdminUser;
+use Hata\Contracts\HataUser;
 use Hata\Http\Controllers\Controller;
 use Hata\Support\Localization\ContentLocales;
 use Hata\Support\Toast;
@@ -29,7 +29,7 @@ class ThemePreviewController extends Controller
         $theme = is_string($key) && $repository->isKey($key) ? $repository->find($key) : null;
         $name = $theme === null ? null : ThemePreview::name($theme);
 
-        if ($theme === null || ! $user instanceof AdminUser || ! $preview->start($user, $theme->key)) {
+        if ($theme === null || ! $user instanceof HataUser || ! $preview->start($user, $theme->key)) {
             Toast::danger($theme !== null && $themes->failedNow($theme->key) !== null
                 ? __('hata::themes.preview.failed', ['name' => $name])
                 : __('hata::themes.not_available'));

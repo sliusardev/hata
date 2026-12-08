@@ -2,7 +2,7 @@
 
 namespace Hata\Support\Admin\Lists;
 
-use Hata\Contracts\AdminUser;
+use Hata\Contracts\HataUser;
 use Hata\Support\Admin\Registry\Entry;
 use Hata\Support\Admin\Registry\Registry;
 
@@ -27,7 +27,7 @@ final class RowActionRegistry extends Registry
      * An action's permission needs the record, so the registry lets every action through and the list asks
      * `RowAction::allows()` per record.
      */
-    public function allows(AdminUser $user, Entry $entry, ?object $context = null): bool
+    public function allows(HataUser $user, Entry $entry, ?object $context = null): bool
     {
         return true;
     }

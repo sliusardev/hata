@@ -2,7 +2,7 @@
 
 namespace Hata\Pages;
 
-use Hata\Contracts\AdminUser;
+use Hata\Contracts\HataUser;
 use Hata\Livewire\Admin\Concerns\WithRecordTable;
 use Hata\Pages\Concerns\GuardsPage;
 use Hata\Resources\Tables\Column;
@@ -182,7 +182,7 @@ abstract class Page extends Component
      * Whether the user may open the page: `admin.access` and the page's permission as registered (a `modify()` of
      * its entry applies), or its own `permission()` while the page is not registered.
      */
-    public function allows(AdminUser $user): bool
+    public function allows(HataUser $user): bool
     {
         if (! Gate::forUser($user)->allows('admin.access')) {
             return false;

@@ -3,7 +3,7 @@
 namespace Hata\Support\Admin\Lists;
 
 use Closure;
-use Hata\Contracts\AdminUser;
+use Hata\Contracts\HataUser;
 use Hata\Support\Admin\Registry\Entry;
 use Hata\Support\Admin\Registry\HasChanges;
 
@@ -15,7 +15,7 @@ use Hata\Support\Admin\Registry\HasChanges;
  * array for `->with()` or a `Closure(Builder): void` (`withCount`, `addSelect`), applied once per page, never per
  * row. `$sort` makes the column sortable by its key: `Closure(Builder, string $direction): void`. `$visibleIn` is a
  * `Closure(ListContext): bool` (null: every tab). `$permission` is a string ability or a
- * `Closure(AdminUser, ListContext): bool`. `$hideBelow` is `md` or `lg`, `$align` is `start`, `center` or `end`.
+ * `Closure(HataUser, ListContext): bool`. `$hideBelow` is `md` or `lg`, `$align` is `start`, `center` or `end`.
  *
  * The options after `value` are best given as named arguments.
  */
@@ -29,7 +29,7 @@ final readonly class TableColumn implements Entry
 
     /**
      * @param  array<int|string, mixed>|Closure  $with
-     * @param  string|Closure(AdminUser, ListContext): bool|null  $permission
+     * @param  string|Closure(HataUser, ListContext): bool|null  $permission
      */
     public function __construct(
         public string $key,

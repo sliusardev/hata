@@ -3,7 +3,7 @@
 namespace Hata\Livewire\Admin;
 
 use Hata\Actions\Media\MediaBatchEngine;
-use Hata\Contracts\AdminUser;
+use Hata\Contracts\HataUser;
 use Hata\Support\Media\MediaBatchRun;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Computed;
@@ -52,7 +52,7 @@ abstract class MediaBatchPage extends Component
     /**
      * Start a fresh run as the actor; false when it was refused (the page has told the user why).
      */
-    abstract protected function startRun(AdminUser $actor): bool;
+    abstract protected function startRun(HataUser $actor): bool;
 
     /**
      * Queue the first batch of the run.
@@ -174,11 +174,11 @@ abstract class MediaBatchPage extends Component
         }
     }
 
-    protected function actor(): AdminUser
+    protected function actor(): HataUser
     {
         $user = Auth::user();
 
-        abort_unless($user instanceof AdminUser, 403);
+        abort_unless($user instanceof HataUser, 403);
 
         return $user;
     }

@@ -2,7 +2,7 @@
 
 namespace Hata\Models;
 
-use Hata\Contracts\AdminUser;
+use Hata\Contracts\HataUser;
 use Hata\Contracts\UsesMedia;
 use Hata\Database\Factories\EntryGroupFactory;
 use Hata\Support\Content\ContentTypes;
@@ -120,7 +120,7 @@ class EntryGroup extends Model implements UsesMedia
         ]);
     }
 
-    public function mediaUsageUrl(string $field, ?AdminUser $viewer): ?string
+    public function mediaUsageUrl(string $field, ?HataUser $viewer): ?string
     {
         return $this->representative()?->mediaUsageUrl($field, $viewer);
     }

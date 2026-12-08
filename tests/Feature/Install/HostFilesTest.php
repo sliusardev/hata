@@ -63,9 +63,9 @@ describe('addUserTrait', function () {
                 'use HasFactory, Notifiable;',
             ],
             [
-                "use Database\\Factories\\UserFactory;\nuse Hata\\Contracts\\AdminUser;\nuse Hata\\Models\\Concerns\\IsAdminUser;\n",
-                "class User extends Authenticatable implements AdminUser\n",
-                'use HasFactory, IsAdminUser, Notifiable;',
+                "use Database\\Factories\\UserFactory;\nuse Hata\\Contracts\\HataUser;\nuse Hata\\Models\\Concerns\\IsHataUser;\n",
+                "class User extends Authenticatable implements HataUser\n",
+                'use HasFactory, IsHataUser, Notifiable;',
             ],
             $skeleton,
         ));
@@ -80,7 +80,7 @@ describe('addUserTrait', function () {
 
         app(HostFiles::class)->addUserTrait($path);
 
-        expect(File::get($path))->toContain("class User extends Authenticatable implements MustVerifyEmail, AdminUser\n");
+        expect(File::get($path))->toContain("class User extends Authenticatable implements MustVerifyEmail, HataUser\n");
     });
 
     it('leaves a user that extends another class alone', function () {
@@ -90,7 +90,7 @@ describe('addUserTrait', function () {
             $source,
         ));
 
-        expectLeftUntouched($path, fn (string $file) => app(HostFiles::class)->addUserTrait($file), 'use Hata\Models\Concerns\IsAdminUser;');
+        expectLeftUntouched($path, fn (string $file) => app(HostFiles::class)->addUserTrait($file), 'use Hata\Models\Concerns\IsHataUser;');
     });
 });
 

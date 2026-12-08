@@ -39,7 +39,7 @@ it('explains a user model without the hata trait', function () {
     $plain = new class extends Authenticatable {};
     config(['auth.providers.users.model' => $plain::class]);
 
-    expect(fn () => Hata::userModel())->toThrow(LogicException::class, 'IsAdminUser');
+    expect(fn () => Hata::userModel())->toThrow(LogicException::class, 'IsHataUser');
 });
 
 it('keeps the host\'s own fillable and casts', function () {

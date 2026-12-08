@@ -2,7 +2,7 @@
 
 namespace Hata\Actions\Settings;
 
-use Hata\Contracts\AdminUser;
+use Hata\Contracts\HataUser;
 use Hata\Exceptions\ContentLocaleException;
 
 class SetDefaultContentLocale extends ContentLocaleAction
@@ -16,7 +16,7 @@ class SetDefaultContentLocale extends ContentLocaleAction
      *
      * @throws ContentLocaleException
      */
-    public function handle(AdminUser $actor, string $code, bool $alsoInterface = false): void
+    public function handle(HataUser $actor, string $code, bool $alsoInterface = false): void
     {
         $this->authorize($actor);
 

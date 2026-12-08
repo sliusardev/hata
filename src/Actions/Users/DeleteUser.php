@@ -2,7 +2,7 @@
 
 namespace Hata\Actions\Users;
 
-use Hata\Contracts\AdminUser;
+use Hata\Contracts\HataUser;
 use Hata\Exceptions\ProtectedActionException;
 use Hata\Support\Permissions\AccessRules;
 use Illuminate\Support\Facades\DB;
@@ -15,7 +15,7 @@ class DeleteUser
     /**
      * @throws ProtectedActionException
      */
-    public function handle(AdminUser $actor, AdminUser $user): void
+    public function handle(HataUser $actor, HataUser $user): void
     {
         Gate::forUser($actor)->authorize('delete', $user);
 

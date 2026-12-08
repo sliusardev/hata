@@ -2,7 +2,7 @@
 
 namespace Hata\Support\Permissions;
 
-use Hata\Contracts\AdminUser;
+use Hata\Contracts\HataUser;
 use Hata\Enums\SystemRole;
 use Hata\Hata;
 use Hata\Models\Role;
@@ -24,7 +24,7 @@ class AccessRules
      * Only super admins handle the super-admin role (rule 2). Everyone else may only assign
      * roles whose permissions they all have themselves (rule 5).
      */
-    public function canAssignRole(AdminUser $actor, Role $role): bool
+    public function canAssignRole(HataUser $actor, Role $role): bool
     {
         if ($actor->isSuperAdmin()) {
             return true;
@@ -42,7 +42,7 @@ class AccessRules
     /**
      * Whether the actor may add the permission to a role (rule 5).
      */
-    public function canGrantPermission(AdminUser $actor, string $permission): bool
+    public function canGrantPermission(HataUser $actor, string $permission): bool
     {
         return $actor->isSuperAdmin() || in_array($permission, $this->permissionNamesOf($actor), true);
     }
@@ -50,7 +50,7 @@ class AccessRules
     /**
      * Whether the user is the only remaining super admin (rule 3).
      */
-    public function isLastSuperAdmin(AdminUser $user): bool
+    public function isLastSuperAdmin(HataUser $user): bool
     {
         if (! $user->isSuperAdmin()) {
             return false;
@@ -73,7 +73,7 @@ class AccessRules
      * Only super admins edit super admins: changing their email or password would let
      * anyone else take over the account (follows from rule 2).
      */
-    public function userUpdateDenial(AdminUser $actor, AdminUser $user): ?string
+    public function userUpdateDenial(HataUser $actor, HataUser $user): ?string
     {
         return $user->isSuperAdmin() && ! $actor->isSuperAdmin()
             ? 'hata::users.errors.cannot_manage_super_admin'
@@ -86,7 +86,7 @@ class AccessRules
      * A list that asks for many users passes $superAdminCount (counted once), so the "last super admin" rule
      * costs no query per row; without it the rule asks the database.
      */
-    public function userDeletionDenial(AdminUser $actor, AdminUser $user, ?int $superAdminCount = null): ?string
+    public function userDeletionDenial(HataUser $actor, HataUser $user, ?int $superAdminCount = null): ?string
     {
         $isLastSuperAdmin = $superAdminCount === null
             ? $this->isLastSuperAdmin($user)
@@ -127,7 +127,7 @@ class AccessRules
     /**
      * @return array<int, string>
      */
-    private function permissionNamesOf(AdminUser $user): array
+    private function permissionNamesOf(HataUser $user): array
     {
         return $user->getAllPermissions()->map(fn (Permission $permission): string => $permission->name)->all();
     }
@@ -136,7 +136,7 @@ class AccessRules
      * The super admins, by their role (as spatie's `role()` scope, which static analysis cannot see on the host's
      * model).
      *
-     * @return Builder<Authenticatable&AdminUser>
+     * @return Builder<Authenticatable&HataUser>
      */
     private function superAdmins(): Builder
     {

@@ -2,8 +2,8 @@
 
 namespace App\Models;
 
-use Hata\Contracts\AdminUser;
-use Hata\Models\Concerns\IsAdminUser;
+use Hata\Contracts\HataUser;
+use Hata\Models\Concerns\IsHataUser;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 
 /**
@@ -12,9 +12,9 @@ use Illuminate\Foundation\Auth\User as Authenticatable;
  *
  * @property string|null $title
  */
-class PartlyGuardedMember extends Authenticatable implements AdminUser
+class PartlyGuardedMember extends Authenticatable implements HataUser
 {
-    use IsAdminUser;
+    use IsHataUser;
 
     protected $table = 'members';
 

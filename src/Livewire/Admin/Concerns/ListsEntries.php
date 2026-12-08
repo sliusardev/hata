@@ -10,7 +10,7 @@ use Hata\Actions\Content\PruneEntryTrash;
 use Hata\Actions\Content\RestoreEntry;
 use Hata\Actions\Content\SetEntryStatus;
 use Hata\Actions\Content\TrashEntry;
-use Hata\Contracts\AdminUser;
+use Hata\Contracts\HataUser;
 use Hata\Enums\EntryStatus;
 use Hata\Exceptions\ProtectedActionException;
 use Hata\Models\Entry;
@@ -525,11 +525,11 @@ trait ListsEntries
         }
     }
 
-    protected function actor(): AdminUser
+    protected function actor(): HataUser
     {
         $user = Auth::user();
 
-        abort_unless($user instanceof AdminUser, 403);
+        abort_unless($user instanceof HataUser, 403);
 
         return $user;
     }
