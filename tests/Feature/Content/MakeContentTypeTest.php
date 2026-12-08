@@ -19,6 +19,7 @@ use Hata\Support\Content\ContentTypes;
 use Hata\Support\Localization\LanguageCatalog;
 use Hata\Support\Localization\ReservedSlugs;
 use Hata\Support\Permissions\PermissionRegistry;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
 use Tests\Fixtures\Content\BannersBlockType;
@@ -341,6 +342,20 @@ test('it writes labels into the site\'s lang files, creating them', function () 
             ->and((require "{$this->root}/lang/{$locale}/hata_permissions.php")['groups']['recipes'])->toBe('Recipes')
             ->and((require "{$this->root}/lang/{$locale}/hata_permissions.php")['items']['recipes']['view'])->toBe('View recipes');
     }
+});
+
+test('a file it created is listed once, as created or published, never as updated too', function () {
+    $this->withoutMockingConsoleOutput();
+    File::delete($this->root.'/config/hata.php');
+    File::deleteDirectory($this->root.'/lang');
+
+    expect(Artisan::call('hata:content-type', ['name' => 'Recipes']))->toBe(0);
+
+    $output = Artisan::output();
+
+    expect($output)->toContain('published')
+        ->and(preg_match_all('#/hata_content\\.php[ .]+created#', $output))->toBe(2)
+        ->and($output)->not->toContain('updated');
 });
 
 test('it removes the files it made when a later one fails', function () {

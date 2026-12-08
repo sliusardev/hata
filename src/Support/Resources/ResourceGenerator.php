@@ -256,7 +256,7 @@ class ResourceGenerator
 
         $instance = new $model;
 
-        if (! Schema::connection($instance->getConnectionName())->hasTable($instance->getTable())) {
+        if (! $instance->getConnection()->getSchemaBuilder()->hasTable($instance->getTable())) {
             throw new InvalidArgumentException("The table [{$instance->getTable()}] of the model [{$model}] does not exist. Run its migration first.");
         }
 
@@ -277,7 +277,7 @@ class ResourceGenerator
         $fields = [];
         $skipped = [];
 
-        foreach (Schema::connection($instance->getConnectionName())->getColumns($instance->getTable()) as $column) {
+        foreach ($instance->getConnection()->getSchemaBuilder()->getColumns($instance->getTable()) as $column) {
             $name = $column['name'];
 
             if (in_array($name, $ignored, true)) {
@@ -395,7 +395,7 @@ class ResourceGenerator
         }
 
         $related = $instance->getRelated();
-        $columns = Schema::connection($related->getConnectionName())->getColumns($related->getTable());
+        $columns = $related->getConnection()->getSchemaBuilder()->getColumns($related->getTable());
         $names = array_column($columns, 'name');
 
         foreach (['name', 'title'] as $preferred) {

@@ -183,6 +183,20 @@ test('it publishes the hata config and writes the language files when the site h
         ->and((require $this->root.'/lang/uk/hata_permissions.php')['items']['sales'])->toBe(['view' => 'View sales']);
 });
 
+test('a file it created is listed once, as created or published, never as updated too', function () {
+    $this->withoutMockingConsoleOutput();
+    File::delete($this->root.'/config/hata.php');
+    File::deleteDirectory($this->root.'/lang');
+
+    expect(Artisan::call('hata:page', ['name' => 'Sales']))->toBe(0);
+
+    $output = Artisan::output();
+
+    expect($output)->toContain('published')
+        ->and(preg_match_all('#/hata_pages\\.php[ .]+created#', $output))->toBe(2)
+        ->and($output)->not->toContain('updated');
+});
+
 test('it leaves a file of another shape alone and prints its lines to add by hand', function () {
     File::put($this->root.'/lang/en/hata_permissions.php', "<?php\n\nreturn array_merge([], []);\n");
 

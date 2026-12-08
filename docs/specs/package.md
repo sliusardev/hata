@@ -116,6 +116,9 @@ aliases**: a site on 0.8 updates its own files by the table below (decision 91).
 - **New commands**: `hata:resource`, `hata:page`, `hata:resources-reindex-search`; the maintenance page has the action
   "Rebuild the data search index".
 - No new migration. Run `php artisan hata:permissions-sync` after adding a resource or a page.
+- **A config published before 0.9** has no `resources` and no `pages` keys. Add them at the top level of
+  `config/hata.php` (`'resources' => [],` and `'pages' => [],`); otherwise `hata:resource` and `hata:page` leave the
+  file alone and print the lines to add by hand.
 
 #### Renamed in 0.9.0
 

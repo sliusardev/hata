@@ -49,7 +49,7 @@ class MakeResource extends Command
             $this->components->twoColumnDetail($this->relative($file), basename($file) === 'hata.php' ? 'published' : 'created');
         }
 
-        foreach ($resource->updated as $file) {
+        foreach (array_diff($resource->updated, $resource->created) as $file) {
             $this->components->twoColumnDetail($this->relative($file), 'updated');
         }
 

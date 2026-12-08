@@ -16,14 +16,17 @@ use Hata\Support\Config\HataConfig;
 use Hata\Support\Permissions\PermissionRegistry;
 use Hata\Support\Resources\ResourceGenerator;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo as BelongsToRelation;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Console\ResourceMakeCommand;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Tests\Fixtures\Resources\Machine;
 use Tests\Fixtures\Resources\MakerResource;
+use Tests\Fixtures\Resources\Office;
 
 /**
  * The generator works on a copy of the host fixture (tests/fixtures/host) with Hata's config published into it and
@@ -53,6 +56,7 @@ afterEach(function () {
     Schema::dropIfExists('equipment');
     Schema::dropIfExists('make_resource_probes');
     Schema::dropIfExists('make_resource_date_probes');
+    Schema::dropIfExists('make_resource_visits');
 });
 
 /** Classes of the same name come from a new temp folder in every test, and a class loads once. */
@@ -185,6 +189,30 @@ test('from an existing table it writes a field and a column per plain column and
             'released_on' => 'Released on',
         ],
     ]);
+});
+
+test('it reads a model on a connection the model sets up itself, and a related model on one', function () {
+    $this->withoutMockingConsoleOutput();
+    config(['database.connections.'.Office::CONNECTION => null]);
+
+    expect(Artisan::call('hata:resource', ['name' => 'Branch', '--model' => Office::class]))->toBe(0);
+
+    $source = File::get($this->root.'/app/Hata/Resources/BranchResource.php');
+
+    expect($source)->toContain("Text::make('city')->required()")
+        ->toContain("Text::make('address')->required()")
+        ->toContain("Text::make('phone')->required()");
+
+    DB::purge(Office::CONNECTION);
+    config(['database.connections.'.Office::CONNECTION => null]);
+    Schema::create('make_resource_visits', function (Blueprint $table) {
+        $table->id();
+        $table->unsignedBigInteger('office_id');
+    });
+
+    expect(Artisan::call('hata:resource', ['name' => 'Visit', '--model' => '\\'.MakeResourceVisitModel::class]))->toBe(0)
+        ->and(File::get($this->root.'/app/Hata/Resources/VisitResource.php'))->toContain("BelongsTo::make('office')->display('city')->required()")
+        ->toContain("Column::make('office.city')");
 });
 
 test('a *_id column named like a method of Model itself is never called, and is left out and named; a uuid, ulid or enum is text', function () {
@@ -378,6 +406,20 @@ test('it writes the language files when the site has none', function () {
     }
 });
 
+test('a file it created is listed once, as created or published, never as updated too', function () {
+    $this->withoutMockingConsoleOutput();
+    File::delete($this->root.'/config/hata.php');
+    File::deleteDirectory($this->root.'/lang');
+
+    expect(Artisan::call('hata:resource', ['name' => 'Equipment', '--migration' => true]))->toBe(0);
+
+    $output = Artisan::output();
+
+    expect($output)->toContain('published')
+        ->and(preg_match_all('#/hata_resources\\.php[ .]+created#', $output))->toBe(2)
+        ->and($output)->not->toContain('updated');
+});
+
 test('it leaves a file of another shape alone and prints its lines to add by hand', function () {
     File::put($this->root.'/lang/uk/hata_resources.php', "<?php\n\nreturn ['makers' => ['label' => 'Виробник']];\n");
 
@@ -434,4 +476,20 @@ class MakeResourceDateProbeModel extends Model
 class MakeResourceProbeModel extends Model
 {
     protected $table = 'make_resource_probes';
+}
+
+/**
+ * A model of the default connection that belongs to a model of a connection that model sets up itself.
+ */
+class MakeResourceVisitModel extends Model
+{
+    protected $table = 'make_resource_visits';
+
+    /**
+     * @return BelongsToRelation<Office, $this>
+     */
+    public function office(): BelongsToRelation
+    {
+        return $this->belongsTo(Office::class);
+    }
 }

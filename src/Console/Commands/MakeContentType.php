@@ -55,7 +55,7 @@ class MakeContentType extends Command
             $this->components->twoColumnDetail($this->relative($file), basename($file) === 'hata.php' ? 'published' : 'created');
         }
 
-        foreach ($type->updated as $file) {
+        foreach (array_diff($type->updated, $type->created) as $file) {
             $this->components->twoColumnDetail($this->relative($file), 'updated');
         }
 

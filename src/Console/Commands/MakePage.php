@@ -41,7 +41,7 @@ class MakePage extends Command
             $this->components->twoColumnDetail($this->relative($file), basename($file) === 'hata.php' ? 'published' : 'created');
         }
 
-        foreach ($page->updated as $file) {
+        foreach (array_diff($page->updated, $page->created) as $file) {
             $this->components->twoColumnDetail($this->relative($file), 'updated');
         }
 
