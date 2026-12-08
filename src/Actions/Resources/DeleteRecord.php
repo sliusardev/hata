@@ -22,12 +22,13 @@ class DeleteRecord
 {
     /**
      * As a list's handler: deletes the record, or each of the selected records, of the list's resource, and says
-     * what it did. A bulk delete keeps the records the user may not delete or that are in use, and counts them.
+     * what it did. A bulk delete goes through every selected record: one the user may not delete or that is in use
+     * is kept and counted, and the message names both counts ("N deleted, M kept").
      *
      * @param  Model|Collection<int, Model>  $records
      *
-     * @throws AuthorizationException when the list is not a resource's, or the user may not delete the record (none on a read-only one)
-     * @throws ProtectedActionException when nothing could be deleted because it is in use
+     * @throws AuthorizationException when the list is not a resource's, or the user may not delete the one record (none on a read-only one)
+     * @throws ProtectedActionException when the one record is in use, or none of the selected records could be deleted
      */
     public function __invoke(Model|Collection $records, HataUser $actor, ListContext $context): string
     {
@@ -48,6 +49,7 @@ class DeleteRecord
                 $this->handle($actor, $resource, $record);
                 $deleted++;
             } catch (AuthorizationException) {
+                // Refused or in use: `ProtectedActionException` is an `AuthorizationException` too.
                 $refused++;
             }
         }

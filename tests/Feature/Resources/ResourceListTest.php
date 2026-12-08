@@ -292,6 +292,43 @@ it('keeps a maker its machines still refer to, and says it is in use', function 
     $this->assertModelExists($maker);
 });
 
+it('deletes the free records of a bulk delete and keeps the one in use, counting both', function () {
+    actingAsResourceUser(['makers.view', 'makers.delete']);
+    $used = listedMaker('Siemens');
+    $free = listedMaker('Bosch');
+    $other = listedMaker('Makita');
+    listedMachine('Extruder', ['maker_id' => $used->id]);
+
+    Livewire::test('hata::admin.resources.index', ['resource' => 'makers'])
+        ->set('selected', [(string) $used->id, (string) $free->id, (string) $other->id])
+        ->call('confirmBulkAction', 'delete')
+        ->call('runPendingBulkAction')
+        ->assertDispatched('toast-show', fn (string $event, array $params): bool => ($params['dataset']['variant'] ?? null) !== 'danger'
+            && $params['slots']['text'] === trans_choice('hata::resources.messages.deleted_many', 2).' '.trans_choice('hata::resources.messages.refused_many', 1));
+
+    $this->assertModelExists($used);
+    $this->assertModelMissing($free);
+    $this->assertModelMissing($other);
+});
+
+it('says nothing was deleted when every selected record is in use', function () {
+    actingAsResourceUser(['makers.view', 'makers.delete']);
+    $first = listedMaker('Siemens');
+    $second = listedMaker('Bosch');
+    listedMachine('Extruder', ['maker_id' => $first->id]);
+    listedMachine('Press', ['maker_id' => $second->id]);
+
+    Livewire::test('hata::admin.resources.index', ['resource' => 'makers'])
+        ->set('selected', [(string) $first->id, (string) $second->id])
+        ->call('confirmBulkAction', 'delete')
+        ->call('runPendingBulkAction')
+        ->assertDispatched('toast-show', fn (string $event, array $params): bool => ($params['dataset']['variant'] ?? null) === 'danger'
+            && $params['slots']['text'] === trans_choice('hata::resources.messages.refused_many', 2));
+
+    $this->assertModelExists($first);
+    $this->assertModelExists($second);
+});
+
 it('lists the resources under Data in the sidebar for a permitted user only', function () {
     actingAsResourceUser(['machines.view']);
 
