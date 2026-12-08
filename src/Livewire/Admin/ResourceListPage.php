@@ -332,16 +332,21 @@ abstract class ResourceListPage extends Component
     }
 
     /**
-     * The address the first column links to: the record's edit page, once that page exists.
+     * The address the first column links to: the record's edit page, once that page exists and for a user it opens
+     * for (`view` on the record, as the edit page checks), so a user who may only create gets no link to a 403.
      *
      * @return Closure(Model): ?string
      */
     protected function rowUrl(): Closure
     {
-        $key = $this->resource->key();
+        $resource = $this->resource;
+        $key = $resource->key();
         $exists = Route::has('admin.resources.edit');
+        $user = $this->listUser();
 
-        return fn (Model $record): ?string => $exists ? route('admin.resources.edit', ['resource' => $key, 'record' => $record->getKey()]) : null;
+        return fn (Model $record): ?string => $exists && $resource->allows('view', $user, $record)
+            ? route('admin.resources.edit', ['resource' => $key, 'record' => $record->getKey()])
+            : null;
     }
 
     /**

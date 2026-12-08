@@ -70,6 +70,19 @@ it('opens for a user who may view, edit or create, and for nobody else', functio
     $this->get(route('admin.resources.index', ['resource' => 'machines']))->assertForbidden();
 });
 
+it('links a record to its edit page only for a user that page opens for', function () {
+    $machine = listedMachine('Extruder');
+    $edit = route('admin.resources.edit', ['resource' => 'machines', 'record' => $machine->id], false);
+
+    actingAsResourceUser(['machines.view']);
+    machineList()->assertSee('Extruder')->assertSeeHtml('href="'.url($edit).'"');
+    $this->get($edit)->assertOk();
+
+    actingAsResourceUser(['machines.create']);
+    machineList()->assertSee('Extruder')->assertDontSeeHtml($edit.'"');
+    $this->get($edit)->assertForbidden();
+});
+
 it('answers 404 for a key that is not a resource', function () {
     actingAsResourceUser(['machines.view']);
 
