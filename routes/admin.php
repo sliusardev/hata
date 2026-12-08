@@ -68,7 +68,7 @@ Route::middleware(['auth', 'verified', 'can:admin.access'])
     });
 
 /*
-| The pages (config/hata.php → pages, or a module's Admin::pages()->add()), each at `<admin>/<key>`, named
+| The pages (config/hata.php → pages, or a module's Hata::pages()->add()), each at `<admin>/<key>`, named
 | `admin.pages.<key>`; the page authorizes itself (`Hata\Pages\Page`). Registered once every provider has booted, so a page
 | a module adds in its boot() gets its route, and checked once more against the admin routes registered by then (a
 | module's own). A cached route list holds them and runs none of this.

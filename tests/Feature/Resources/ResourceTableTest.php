@@ -1,7 +1,7 @@
 <?php
 
-use Hata\Admin;
 use Hata\Exceptions\ResourceRegistrationException;
+use Hata\Hata;
 use Hata\Models\Media;
 use Hata\Resources\Resource;
 use Hata\Resources\Resources;
@@ -106,7 +106,7 @@ test('a resource\'s columns are compiled under its target in order, and a module
     expect(array_map(fn (TableColumn $column): string => $column->key, app(TableColumns::class)->resolve('resources.machines')->all()))
         ->toBe(['name', 'maker.name', 'featured', 'updated_at']);
 
-    Admin::columns('resources.machines')->add(new TableColumn('power', 'Power', fn (): string => '', order: 5));
+    Hata::columns('resources.machines')->add(new TableColumn('power', 'Power', fn (): string => '', order: 5));
 
     expect(array_map(fn (TableColumn $column): string => $column->key, app(TableColumns::class)->resolve('resources.machines')->all()))
         ->toBe(['power', 'name', 'maker.name', 'featured', 'updated_at']);

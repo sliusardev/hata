@@ -24,7 +24,7 @@ use Livewire\Component;
 /**
  * A page of the admin that is not a model's list and form (a report, a tool, a screen of numbers): a site's or a
  * module's full-page Livewire component. A site writes one class per page (`app/Hata/Pages`, `hata:page`) and lists
- * it in `config/hata.php` → `pages`; a module adds its own with `Admin::pages()->add()`. Hata gives it the route
+ * it in `config/hata.php` → `pages`; a module adds its own with `Hata::pages()->add()`. Hata gives it the route
  * `<admin>/<key>` (named `admin.pages.<key>`), a menu item and, by default, the permission `<key>.view`.
  *
  * It is declared as a resource is (`Hata\Resources\Resource`), with the same methods and meanings: `key()`,

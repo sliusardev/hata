@@ -1,7 +1,7 @@
 <?php
 
 use App\Models\User;
-use Hata\Admin;
+use Hata\Hata;
 use Hata\Support\Admin\AdminAssets;
 use Hata\Support\Admin\AdminMenu;
 use Hata\Support\Admin\AdminTopbar;
@@ -42,7 +42,7 @@ it('keeps the sidebar view site link for mobile only', function () {
 
 it('lets a site add a link and a component to the top bar', function () {
     Blade::anonymousComponentPath(__DIR__.'/../../fixtures/components');
-    Admin::topbar()
+    Hata::topbar()
         ->add(TopbarItem::link('docs', 'Docs-Link', 'book-open', url: 'https://example.com', side: 'start'))
         ->add(TopbarItem::component('note', 'test-topbar-note'));
     $this->actingAs(User::factory()->withRole('super-admin')->create());
@@ -55,7 +55,7 @@ it('lets a site add a link and a component to the top bar', function () {
 });
 
 it('hides top bar items from users without the permission', function () {
-    Admin::topbar()->add(TopbarItem::link('secret', 'Secret-Link', 'lock-closed', url: '/x', permission: 'users.view'));
+    Hata::topbar()->add(TopbarItem::link('secret', 'Secret-Link', 'lock-closed', url: '/x', permission: 'users.view'));
 
     $this->actingAs(User::factory()->withPermissions(['admin.access'])->create());
     expect(topbarHtml($this->get(route('admin.dashboard'))))->not->toContain('Secret-Link');
@@ -65,7 +65,7 @@ it('hides top bar items from users without the permission', function () {
 });
 
 it('treats an undefined route as a registration mistake', function () {
-    Admin::topbar()->add(TopbarItem::link('ghost', 'Ghost', 'bolt', route: 'no.such.route'));
+    Hata::topbar()->add(TopbarItem::link('ghost', 'Ghost', 'bolt', route: 'no.such.route'));
     $this->actingAs(User::factory()->withRole('super-admin')->create());
 
     $this->withoutExceptionHandling();
@@ -84,7 +84,7 @@ it('treats an undefined route as a registration mistake', function () {
 });
 
 it('treats a link without a target or a bad side as a registration mistake', function (Closure $make, string $message) {
-    Admin::topbar()->add($make());
+    Hata::topbar()->add($make());
     $user = User::factory()->withRole('super-admin')->create();
 
     expect(fn () => app(AdminTopbar::class)->for($user))->toThrow(LogicException::class, $message);
@@ -104,8 +104,8 @@ it('builds the top bar without a query', function () {
 });
 
 it('returns the singletons from Admin', function () {
-    expect(Admin::menu())->toBe(app(AdminMenu::class))
-        ->and(Admin::topbar())->toBe(app(AdminTopbar::class))
-        ->and(Admin::settings())->toBe(app(SettingsSections::class))
-        ->and(Admin::assets())->toBe(app(AdminAssets::class));
+    expect(Hata::menu())->toBe(app(AdminMenu::class))
+        ->and(Hata::topbar())->toBe(app(AdminTopbar::class))
+        ->and(Hata::settings())->toBe(app(SettingsSections::class))
+        ->and(Hata::assets())->toBe(app(AdminAssets::class));
 });

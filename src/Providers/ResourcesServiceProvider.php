@@ -3,8 +3,8 @@
 namespace Hata\Providers;
 
 use Hata\Actions\Resources\DeleteRecord;
-use Hata\Admin;
 use Hata\Contracts\AdminUser;
+use Hata\Hata;
 use Hata\Pages\PageEntry;
 use Hata\Pages\Pages;
 use Hata\Resources\Resource;
@@ -124,7 +124,7 @@ class ResourcesServiceProvider extends ServiceProvider
     {
         $allows = fn (string $action): \Closure => fn (AdminUser $user, Model $record, ListContext $context): bool => $context->resource?->allows($action, $user, $record) ?? false;
 
-        Admin::rowActions('resources.*')
+        Hata::rowActions('resources.*')
             ->add(RowAction::link(
                 'edit',
                 'hata::resources.actions.edit',
@@ -144,7 +144,7 @@ class ResourcesServiceProvider extends ServiceProvider
                 danger: true,
             ));
 
-        Admin::bulkActions('resources.*')->add(new BulkAction(
+        Hata::bulkActions('resources.*')->add(new BulkAction(
             key: 'delete',
             label: 'hata::resources.actions.delete',
             icon: 'trash',

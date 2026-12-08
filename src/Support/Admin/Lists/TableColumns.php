@@ -7,7 +7,7 @@ use Hata\Support\Admin\Registry\Registry;
 use Hata\Support\Admin\Registry\TargetedRegistry;
 
 /**
- * The columns of the admin lists, aimed with `Admin::columns('users')` (or `content.*`, `content.posts`, …).
+ * The columns of the admin lists, aimed with `Hata::columns('users')` (or `content.*`, `content.posts`, …).
  *
  * @extends TargetedRegistry<TableColumnRegistry>
  */

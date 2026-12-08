@@ -9,7 +9,7 @@
     - $localeChoices   the languages the language select offers (EntryFormPage::localeChoices()); with fewer than
                        two the language is shown as fixed.
 
-    The cards a site or module registers (Admin::formCards()) are drawn after Hata's own: `main` below the SEO card,
+    The cards a site or module registers (Hata::formCards()) are drawn after Hata's own: `main` below the SEO card,
     `side` at the end of the sidebar; their values are `extensions`, outside `form`.
 
     Everything the browser does without a request (the slug following the title, the address prefix, the search

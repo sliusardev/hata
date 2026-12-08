@@ -1,7 +1,7 @@
 <?php
 
 use App\Models\User;
-use Hata\Admin;
+use Hata\Hata;
 use Hata\Models\Media;
 use Hata\Models\MediaUsage;
 use Hata\Support\Admin\Lists\RowAction;
@@ -235,7 +235,7 @@ it('refuses deleteRecord once a site removed the delete row action', function ()
     actingAsResourceUser(['machines.view', 'machines.delete']);
     $machine = listedMachine('Extruder');
 
-    Admin::rowActions('resources.machines')->remove('delete');
+    Hata::rowActions('resources.machines')->remove('delete');
 
     machineList()
         ->assertDontSeeHtml('data-test="row-action-delete-')
@@ -249,7 +249,7 @@ it('refuses deleteRecord when a site gave the delete row action a stricter permi
     actingAsResourceUser(['machines.view', 'machines.delete']);
     $machine = listedMachine('Extruder');
 
-    Admin::rowActions('resources.machines')->modify('delete', fn (RowAction $action): RowAction => $action->with(permission: fn (): bool => false));
+    Hata::rowActions('resources.machines')->modify('delete', fn (RowAction $action): RowAction => $action->with(permission: fn (): bool => false));
 
     machineList()
         ->assertDontSeeHtml('data-test="row-action-delete-'.$machine->id.'"')
@@ -311,7 +311,7 @@ it('shows a site\'s row action registered for one resource in the row menu', fun
     actingAsResourceUser(['machines.view']);
     $machine = listedMachine('Extruder');
 
-    Admin::rowActions('resources.machines')->add(RowAction::link('datasheet', 'Datasheet', 'document', fn ($record): string => '/datasheets/'.$record->id));
+    Hata::rowActions('resources.machines')->add(RowAction::link('datasheet', 'Datasheet', 'document', fn ($record): string => '/datasheets/'.$record->id));
 
     machineList()
         ->assertSeeHtml('data-test="row-action-datasheet-'.$machine->id.'"')

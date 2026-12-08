@@ -1,6 +1,6 @@
 <?php
 
-use Hata\Admin;
+use Hata\Hata;
 use Hata\Resources\Resources;
 use Hata\Support\Admin\Forms\FormCards;
 use Hata\Support\Admin\Lists\BulkActions;
@@ -20,8 +20,8 @@ function resourceColumnKeys(string $target): array
 }
 
 test('an entry under resources.* and one under resources.machines are both on the machines list, in order', function () {
-    Admin::columns('resources.machines')->add(new TableColumn('power', 'Power', fn () => '1'));
-    Admin::columns('resources.*')->add(new TableColumn('origin', 'Origin', fn () => 'UA'));
+    Hata::columns('resources.machines')->add(new TableColumn('power', 'Power', fn () => '1'));
+    Hata::columns('resources.*')->add(new TableColumn('origin', 'Origin', fn () => 'UA'));
 
     expect(app(TableColumns::class)->chain('resources.machines'))->toBe(['resources.*', 'resources.machines'])
         ->and(resourceColumnKeys('resources.machines'))->toBe(['name', 'maker.name', 'featured', 'updated_at', 'origin', 'power'])
@@ -39,11 +39,11 @@ test('every targeted registry accepts a resource target, existing or not yet', f
 })->with([TableColumns::class, TableFilters::class, RowActions::class, BulkActions::class, FormCards::class]);
 
 test('a bad resource target is a registration mistake', function (string $target) {
-    expect(fn () => Admin::columns($target))->toThrow(LogicException::class, "[{$target}]");
+    expect(fn () => Hata::columns($target))->toThrow(LogicException::class, "[{$target}]");
 })->with(['resources.Bad', 'resources.', 'resources.a_b', 'resources.@x']);
 
 test('hata:admin lists each resource with what its target resolves', function () {
-    Admin::columns('resources.machines')->add(new TableColumn('horsepower', 'Horsepower', fn () => '1'));
+    Hata::columns('resources.machines')->add(new TableColumn('horsepower', 'Horsepower', fn () => '1'));
 
     $this->artisan('hata:admin')
         ->expectsOutputToContain('Resources')
@@ -54,8 +54,8 @@ test('hata:admin lists each resource with what its target resolves', function ()
 
 test('hata:admin lists a resource\'s own columns and Hata\'s actions, and names a resource that nothing targets', function () {
     app(Resources::class)->register(new QuoteRequestResource);
-    Admin::rowActions('resources.quote-requests')->remove('edit')->remove('delete');
-    Admin::bulkActions('resources.quote-requests')->remove('delete');
+    Hata::rowActions('resources.quote-requests')->remove('edit')->remove('delete');
+    Hata::bulkActions('resources.quote-requests')->remove('delete');
 
     $this->artisan('hata:admin')
         ->expectsOutputToContain('Resources')

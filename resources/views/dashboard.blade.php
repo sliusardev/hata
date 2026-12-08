@@ -1,4 +1,4 @@
-@php($widgets = \Hata\Admin::dashboard()->for(auth()->user()))
+@php($widgets = \Hata\Hata::dashboard()->for(auth()->user()))
 
 <x-hata::layouts.app :title="__('hata::navigation.dashboard')">
     <div class="flex h-full w-full flex-1 flex-col gap-6">

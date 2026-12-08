@@ -1,8 +1,8 @@
 <?php
 
 use App\Models\User;
-use Hata\Admin;
 use Hata\Enums\SystemRole;
+use Hata\Hata;
 use Hata\Models\Entry;
 use Hata\Support\Admin\Forms\FormCard;
 use Hata\Support\Admin\Lists\RowAction;
@@ -32,9 +32,9 @@ beforeEach(function () {
  */
 function extendTarget(string $target, string $key): void
 {
-    Admin::columns($target)->add(new TableColumn(key: $key, label: 'Column '.$key, value: fn (): string => 'value-'.$key));
-    Admin::rowActions($target)->add(RowAction::link($key, 'Action '.$key, 'eye', fn (): string => 'https://example.test/'.$key));
-    Admin::formCards($target)->add(new FormCard(key: $key, extension: SubtitleExtension::class));
+    Hata::columns($target)->add(new TableColumn(key: $key, label: 'Column '.$key, value: fn (): string => 'value-'.$key));
+    Hata::rowActions($target)->add(RowAction::link($key, 'Action '.$key, 'eye', fn (): string => 'https://example.test/'.$key));
+    Hata::formCards($target)->add(new FormCard(key: $key, extension: SubtitleExtension::class));
 }
 
 /**

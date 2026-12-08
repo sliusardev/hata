@@ -7,7 +7,7 @@ use Hata\Support\Admin\Registry\Registry;
 use Hata\Support\Admin\Registry\TargetedRegistry;
 
 /**
- * The "⋮" menu items of the admin lists, aimed with `Admin::rowActions('users')` (or `content.*`, `content.posts`, …).
+ * The "⋮" menu items of the admin lists, aimed with `Hata::rowActions('users')` (or `content.*`, `content.posts`, …).
  *
  * @extends TargetedRegistry<RowActionRegistry>
  */

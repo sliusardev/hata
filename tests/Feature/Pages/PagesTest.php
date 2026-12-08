@@ -1,7 +1,7 @@
 <?php
 
 use App\Models\User;
-use Hata\Admin;
+use Hata\Hata;
 use Hata\Pages\Page;
 use Hata\Pages\Pages;
 use Hata\Resources\Tables\Column;
@@ -266,7 +266,7 @@ test('its permission is registered with the site\'s labels', function () {
 });
 
 test('a page without a permission opens for any user of the admin and registers no permission', function () {
-    Admin::pages()->add(PagesTestOpenPage::class);
+    Hata::pages()->add(PagesTestOpenPage::class);
     Route::middleware(['web', 'auth', 'verified', 'can:admin.access'])->prefix('admin')
         ->group(fn () => Route::livewire('open-notes', PagesTestOpenPage::class)->name('admin.pages.open-notes'));
     Route::getRoutes()->refreshNameLookups();
@@ -284,7 +284,7 @@ test('a page without a permission opens for any user of the admin and registers 
 });
 
 test('a page is refused at registration when it is not usable', function (string $class, string $message) {
-    expect(fn () => Admin::pages()->add($class))->toThrow(InvalidArgumentException::class, $message);
+    expect(fn () => Hata::pages()->add($class))->toThrow(InvalidArgumentException::class, $message);
 })->with([
     'not a page' => [PagesTestPlainComponent::class, 'is not a subclass of '.Page::class],
     'not a class' => ['NoSuchPage', 'is not a subclass of '.Page::class],
@@ -303,7 +303,7 @@ test('a page whose default permission is another part\'s group is refused', func
         }
     };
 
-    expect(fn () => Admin::pages()->add($page::class))
+    expect(fn () => Hata::pages()->add($page::class))
         ->toThrow(InvalidArgumentException::class, 'its permission [makers.view] belongs to the permission group [makers]');
 });
 
@@ -320,7 +320,7 @@ test('every first segment of the admin\'s own routes is refused as a key', funct
 });
 
 test('the registry holds the page by its key', function () {
-    $pages = Admin::pages();
+    $pages = Hata::pages();
 
     expect($pages->find('reports')?->class)->toBe(ReportsPage::class)
         ->and($pages->find('reports')?->page)->toBeInstanceOf(ReportsPage::class)

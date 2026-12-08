@@ -5,7 +5,7 @@ namespace Hata\Support\Admin\Forms;
 use Illuminate\Database\Eloquent\Model;
 
 /**
- * What a form card does, written by a site or module and registered with `Admin::formCards(...)->add(new FormCard(...))`.
+ * What a form card does, written by a site or module and registered with `Hata::formCards(...)->add(new FormCard(...))`.
  *
  * A card is part of the form, not a component of its own: its values live in the form page's `extensions` array
  * under the card's key, are validated together with the form (any error stops the whole save) and are saved inside

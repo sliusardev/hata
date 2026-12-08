@@ -385,7 +385,7 @@ return [
     | The site's own pages in the admin (a report, a tool), one Page class
     | each (a menu item, a route under the admin path and the permission
     | view under the page's key), registered in this order. A module may
-    | add its own with Admin::pages()->add() instead. Write a new one with
+    | add its own with Hata::pages()->add() instead. Write a new one with
     | `php artisan hata:page`.
     |
     */

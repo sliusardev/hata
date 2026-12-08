@@ -2,8 +2,8 @@
 
 namespace Hata\Resources;
 
-use Hata\Admin;
 use Hata\Exceptions\ResourceRegistrationException;
+use Hata\Hata;
 use Hata\Resources\Concerns\Searchable;
 use Hata\Resources\Fields\HasMany;
 use Hata\Support\Admin\Lists\RowAction;
@@ -135,15 +135,15 @@ class Resources
         $this->permissions->register($key, $resource->readOnly() ? ['view'] : self::ACTIONS, 'permissions');
 
         if ($resource->readOnly()) {
-            Admin::rowActions($resource->target())->modify('edit', fn (RowAction $action): RowAction => $action->with(label: 'hata::resources.actions.view', icon: 'eye'));
+            Hata::rowActions($resource->target())->modify('edit', fn (RowAction $action): RowAction => $action->with(label: 'hata::resources.actions.view', icon: 'eye'));
         }
 
         foreach ($columns as $index => $column) {
-            Admin::columns($resource->target())->add($column->toTableColumn($resource, ($index + 1) * 10));
+            Hata::columns($resource->target())->add($column->toTableColumn($resource, ($index + 1) * 10));
         }
 
         foreach ($resource->filters() as $index => $filter) {
-            Admin::filters($resource->target())->add($filter->toTableFilter($resource, ($index + 1) * 10));
+            Hata::filters($resource->target())->add($filter->toTableFilter($resource, ($index + 1) * 10));
         }
     }
 

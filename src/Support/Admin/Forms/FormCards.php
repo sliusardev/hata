@@ -6,7 +6,7 @@ use Hata\Support\Admin\Registry\Registry;
 use Hata\Support\Admin\Registry\TargetedRegistry;
 
 /**
- * The cards a site or module adds to the forms, aimed with `Admin::formCards('content.posts')` (or `content.*`,
+ * The cards a site or module adds to the forms, aimed with `Hata::formCards('content.posts')` (or `content.*`,
  * `users`, `profile`, `register`).
  *
  * @extends TargetedRegistry<FormCardRegistry>

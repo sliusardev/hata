@@ -3,7 +3,7 @@
 namespace Hata\Console\Commands;
 
 use Closure;
-use Hata\Admin;
+use Hata\Hata;
 use Hata\Resources\Resources;
 use Hata\Support\Admin\Forms\FormCards;
 use Hata\Support\Admin\Lists\BulkActions;
@@ -26,11 +26,11 @@ class AdminRegistriesCommand extends Command
 
     public function handle(): int
     {
-        $this->show('Admin menu', Admin::menu());
-        $this->show('Top bar', Admin::topbar());
-        $this->show('Dashboard widgets', Admin::dashboard());
-        $this->show('Settings sections', Admin::settings());
-        $this->show('Pages', Admin::pages());
+        $this->show('Admin menu', Hata::menu());
+        $this->show('Top bar', Hata::topbar());
+        $this->show('Dashboard widgets', Hata::dashboard());
+        $this->show('Settings sections', Hata::settings());
+        $this->show('Pages', Hata::pages());
 
         foreach ($this->targetedRegistries() as $title => $registry) {
             $this->showTargets($title, $registry);

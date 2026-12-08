@@ -1,7 +1,7 @@
 <?php
 
 use App\Models\User;
-use Hata\Admin;
+use Hata\Hata;
 use Hata\Resources\Fields\Section;
 use Hata\Resources\Resource;
 use Hata\Resources\Resources;
@@ -314,7 +314,7 @@ describe('a form card under resources.machines', function () {
         SubtitleExtension::$duplicate = false;
         SubtitleExtension::$invalid = null;
 
-        Admin::formCards('resources.machines')->add(new FormCard('subtitle', SubtitleExtension::class));
+        Hata::formCards('resources.machines')->add(new FormCard('subtitle', SubtitleExtension::class));
     });
 
     it('renders, validates with the form and saves with the record', function () {
@@ -391,14 +391,14 @@ it('deletes on the edit page only through the registered delete row action', fun
     actingAsFormUser(['machines.view', 'machines.edit', 'machines.delete']);
     $machine = formMachine('Extruder');
 
-    Admin::rowActions('resources.machines')->modify('delete', fn (RowAction $action): RowAction => $action->with(permission: fn (): bool => false));
+    Hata::rowActions('resources.machines')->modify('delete', fn (RowAction $action): RowAction => $action->with(permission: fn (): bool => false));
 
     machineEditForm($machine)
         ->assertDontSeeHtml('data-test="delete-record"')
         ->call('delete')
         ->assertForbidden();
 
-    Admin::rowActions('resources.machines')->remove('delete');
+    Hata::rowActions('resources.machines')->remove('delete');
 
     machineEditForm($machine)
         ->assertDontSeeHtml('data-test="delete-record"')

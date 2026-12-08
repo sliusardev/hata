@@ -2,7 +2,6 @@
 
 use App\Hata\Pages\SalesSummaryPage;
 use App\Models\User;
-use Hata\Admin;
 use Hata\Hata;
 use Hata\Pages\Pages;
 use Hata\Support\Pages\PageGenerator;
@@ -90,11 +89,11 @@ test('it writes the page class, its config entry and its lines in every language
             ->and($permissions['items']['makers'])->toBe((require "{$workbench}/permissions.php")['items']['makers']);
     }
 
-    Admin::pages()->add(SalesSummaryPage::class);
+    Hata::pages()->add(SalesSummaryPage::class);
     app('translator')->getLoader()->addPath($this->root.'/lang');
     app('translator')->setLoaded([]);
 
-    expect(Admin::pages()->find('sales-summary')?->class)->toBe(SalesSummaryPage::class)
+    expect(Hata::pages()->find('sales-summary')?->class)->toBe(SalesSummaryPage::class)
         ->and($page->label())->toBe('Sales summary')
         ->and(app(PermissionRegistry::class)->permissionLabel('sales-summary.view'))->toBe('View sales summary');
 

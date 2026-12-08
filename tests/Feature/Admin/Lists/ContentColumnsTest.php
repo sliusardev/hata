@@ -2,7 +2,7 @@
 
 use App\Models\User;
 use Hata\Actions\Content\TrashEntry;
-use Hata\Admin;
+use Hata\Hata;
 use Hata\Models\Entry;
 use Hata\Support\Admin\Lists\TableColumn;
 use Hata\Support\Content\ContentTypes;
@@ -87,8 +87,8 @@ test('the trash shows the removal column instead of status and date', function (
 });
 
 test('a site column on content.* shows on every type and on content.posts only on posts', function () {
-    Admin::columns('content.*')->add(viewsColumn());
-    Admin::columns('content.posts')->add(viewsColumn(['key' => 'reads', 'label' => 'Reads']));
+    Hata::columns('content.*')->add(viewsColumn());
+    Hata::columns('content.posts')->add(viewsColumn(['key' => 'reads', 'label' => 'Reads']));
 
     expect(contentList('pages')->html())->toContain('Views')->not->toContain('Reads')
         ->and(contentList('categories')->html())->toContain('Views')
@@ -96,14 +96,14 @@ test('a site column on content.* shows on every type and on content.posts only o
 });
 
 test('content.posts can remove the author column for posts only', function () {
-    Admin::columns('content.posts')->remove('author');
+    Hata::columns('content.posts')->remove('author');
 
     expect(contentList('posts')->html())->not->toContain(__('hata::content.list.columns.author'))
         ->and(contentList('pages')->html())->toContain(__('hata::content.list.columns.author'));
 });
 
 test('sorting by a registered column flattens the tree', function () {
-    Admin::columns('content.*')->add(viewsColumn());
+    Hata::columns('content.*')->add(viewsColumn());
     $parent = Entry::factory()->published()->create(['title' => 'Parent', 'slug' => 'parent', 'path' => 'parent']);
     Entry::factory()->published()->create(['title' => 'Child', 'slug' => 'child', 'path' => 'parent/child', 'parent_id' => $parent->id]);
 
@@ -119,7 +119,7 @@ test('sorting by a registered column flattens the tree', function () {
 });
 
 test('a column that is not visible cannot be sorted by', function () {
-    Admin::columns('content.*')->add(viewsColumn(['permission' => 'nobody.can']));
+    Hata::columns('content.*')->add(viewsColumn(['permission' => 'nobody.can']));
 
     $component = contentList('pages')->call('sort', 'views');
 
@@ -127,7 +127,7 @@ test('a column that is not visible cannot be sorted by', function () {
 });
 
 test('the content list does not grow in queries with rows', function () {
-    Admin::columns('content.*')->add(viewsColumn([
+    Hata::columns('content.*')->add(viewsColumn([
         'value' => fn (Entry $entry): string => (string) $entry->author?->name,
         'with' => ['author'],
     ]));

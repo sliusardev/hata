@@ -3,7 +3,7 @@
 
     The resource's fields in their cards (a Section is a card with its heading, the fields between sections share
     one), in the main column or, sent there with aside(), in the side one; the cards a site or module registers
-    (Admin::formCards()) after them in their area; on the edit page the related lists (HasMany::asList()) come as
+    (Hata::formCards()) after them in their area; on the edit page the related lists (HasMany::asList()) come as
     cards of their own after the main column's fields, before the registered cards. A field's view gets $field,
     $model (`data.<name>`), $readOnly, $images, $locale and $fieldLabel.
 

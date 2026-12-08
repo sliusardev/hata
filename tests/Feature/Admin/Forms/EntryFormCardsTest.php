@@ -1,7 +1,7 @@
 <?php
 
 use App\Models\User;
-use Hata\Admin;
+use Hata\Hata;
 use Hata\Models\Entry;
 use Hata\Support\Admin\Forms\FormCard;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -43,7 +43,7 @@ test('without a registered card the form holds no card values and draws no card'
 });
 
 test('a card renders below the fields in main and after Hata\'s cards in side', function () {
-    Admin::formCards('content.pages')->add(subtitleCard())->add(subtitleCard('aside', ['area' => 'side']));
+    Hata::formCards('content.pages')->add(subtitleCard())->add(subtitleCard('aside', ['area' => 'side']));
 
     $html = cardCreateForm()->assertSet('extensions', ['subtitle' => ['text' => ''], 'aside' => ['text' => '']])->html();
 
@@ -56,7 +56,7 @@ test('a card renders below the fields in main and after Hata\'s cards in side', 
 });
 
 test('on create the card saves the new record inside the transaction, then the page redirects', function () {
-    Admin::formCards('content.pages')->add(subtitleCard());
+    Hata::formCards('content.pages')->add(subtitleCard());
     $level = DB::transactionLevel();
 
     $form = cardCreateForm()
@@ -78,7 +78,7 @@ test('on create the card saves the new record inside the transaction, then the p
 });
 
 test('on edit the card is filled from the record, its values persist and the page stays', function () {
-    Admin::formCards('content.pages')->add(subtitleCard());
+    Hata::formCards('content.pages')->add(subtitleCard());
     $entry = Entry::factory()->published()->create(['type' => 'pages', 'title' => 'About', 'slug' => 'about', 'path' => 'about']);
     DB::table('entry_subtitles')->insert(['entry_id' => $entry->id, 'subtitle' => 'Old']);
 
@@ -96,7 +96,7 @@ test('on edit the card is filled from the record, its values persist and the pag
 });
 
 test('a card invalid, the entry valid writes nothing', function () {
-    Admin::formCards('content.pages')->add(subtitleCard());
+    Hata::formCards('content.pages')->add(subtitleCard());
 
     cardCreateForm()
         ->set('form.title', 'About')->set('form.slug', 'about')
@@ -112,7 +112,7 @@ test('a card invalid, the entry valid writes nothing', function () {
 });
 
 test('a card invalid and the entry invalid show both errors and write nothing', function () {
-    Admin::formCards('content.pages')->add(subtitleCard());
+    Hata::formCards('content.pages')->add(subtitleCard());
 
     $form = cardCreateForm()
         ->set('form.title', '')
@@ -127,7 +127,7 @@ test('a card invalid and the entry invalid show both errors and write nothing', 
 });
 
 test('an exception in a card\'s save rolls the record back', function () {
-    Admin::formCards('content.pages')->add(subtitleCard());
+    Hata::formCards('content.pages')->add(subtitleCard());
     SubtitleExtension::$fail = true;
 
     $form = cardCreateForm()
@@ -141,7 +141,7 @@ test('an exception in a card\'s save rolls the record back', function () {
 });
 
 test('a card hidden by its permission neither renders nor saves, even when its values are posted', function () {
-    Admin::formCards('content.pages')
+    Hata::formCards('content.pages')
         ->add(subtitleCard('secret', ['permission' => fn (): bool => false]))
         ->add(subtitleCard('admins', ['permission' => 'users.delete']));
 
@@ -161,17 +161,17 @@ test('a card hidden by its permission neither renders nor saves, even when its v
 });
 
 test('a card whose extension is not a FormExtension, or whose area is unknown, is a registration mistake', function () {
-    Admin::formCards('content.pages')->add(new FormCard('broken', stdClass::class));
+    Hata::formCards('content.pages')->add(new FormCard('broken', stdClass::class));
 
     expect(fn () => cardCreateForm())->toThrow('The form card [broken] is left out: its extension [stdClass] is not a class extending');
 
-    Admin::formCards('content.pages')->add(subtitleCard('broken', ['area' => 'footer']));
+    Hata::formCards('content.pages')->add(subtitleCard('broken', ['area' => 'footer']));
 
     expect(fn () => cardCreateForm())->toThrow('its area [footer] is not main or side');
 });
 
 test('a unique violation in a card\'s own table on create rolls back and surfaces as itself, never as a taken slug', function () {
-    Admin::formCards('content.pages')->add(subtitleCard());
+    Hata::formCards('content.pages')->add(subtitleCard());
     SubtitleExtension::$duplicate = true;
 
     $form = cardCreateForm()
@@ -185,7 +185,7 @@ test('a unique violation in a card\'s own table on create rolls back and surface
 });
 
 test('a unique violation in a card\'s own table on edit rolls the record back and surfaces as itself', function () {
-    Admin::formCards('content.pages')->add(subtitleCard());
+    Hata::formCards('content.pages')->add(subtitleCard());
     $entry = Entry::factory()->published()->create(['type' => 'pages', 'title' => 'About', 'slug' => 'about', 'path' => 'about']);
     SubtitleExtension::$duplicate = true;
 
@@ -200,7 +200,7 @@ test('a unique violation in a card\'s own table on edit rolls the record back an
 });
 
 test('an exception in a card\'s save on edit rolls the record back', function () {
-    Admin::formCards('content.pages')->add(subtitleCard());
+    Hata::formCards('content.pages')->add(subtitleCard());
     $entry = Entry::factory()->published()->create(['type' => 'pages', 'title' => 'About', 'slug' => 'about', 'path' => 'about']);
     SubtitleExtension::$fail = true;
 
@@ -213,7 +213,7 @@ test('an exception in a card\'s save on edit rolls the record back', function ()
 });
 
 test('a ValidationException from a card\'s save on edit is shown under the card and writes nothing', function () {
-    Admin::formCards('content.pages')->add(subtitleCard());
+    Hata::formCards('content.pages')->add(subtitleCard());
     $entry = Entry::factory()->published()->create(['type' => 'pages', 'title' => 'About', 'slug' => 'about', 'path' => 'about']);
     SubtitleExtension::$invalid = ['text' => 'This subtitle is used elsewhere.', 'sku' => 'The SKU is taken.'];
 
@@ -232,7 +232,7 @@ test('a ValidationException from a card\'s save on edit is shown under the card 
 });
 
 test('a card whose fill() names no field still holds every field its rules name', function () {
-    Admin::formCards('content.pages')->add(subtitleCard('empty', ['extension' => EmptyFillExtension::class]));
+    Hata::formCards('content.pages')->add(subtitleCard('empty', ['extension' => EmptyFillExtension::class]));
 
     cardCreateForm()->assertSet('extensions', ['empty' => ['text' => null]]);
 });

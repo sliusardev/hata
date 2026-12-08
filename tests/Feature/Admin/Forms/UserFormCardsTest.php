@@ -1,7 +1,7 @@
 <?php
 
 use App\Models\User;
-use Hata\Admin;
+use Hata\Hata;
 use Hata\Models\Role;
 use Hata\Support\Admin\Forms\FormCard;
 use Illuminate\Support\Facades\DB;
@@ -44,7 +44,7 @@ test('without a registered card the user form holds no card values and draws no 
 });
 
 test('a card renders on the create form, a side card too', function () {
-    Admin::formCards('users')->add(personalCard())->add(personalCard(['key' => 'aside', 'area' => 'side']));
+    Hata::formCards('users')->add(personalCard())->add(personalCard(['key' => 'aside', 'area' => 'side']));
 
     $html = Livewire::test('hata::admin.users.create')->html();
 
@@ -53,7 +53,7 @@ test('a card renders on the create form, a side card too', function () {
 });
 
 test('create saves the card\'s values with the user inside the transaction', function () {
-    Admin::formCards('users')->add(personalCard());
+    Hata::formCards('users')->add(personalCard());
     $level = DB::transactionLevel();
 
     fillNewUser(Livewire::test('hata::admin.users.create'))
@@ -71,7 +71,7 @@ test('create saves the card\'s values with the user inside the transaction', fun
 });
 
 test('edit fills the card from the user and saves its new values', function () {
-    Admin::formCards('users')->add(personalCard());
+    Hata::formCards('users')->add(personalCard());
     $user = User::factory()->withRole('author')->create();
     DB::table('users')->where('id', $user->id)->update(['birthday' => '1980-01-02', 'gender' => 'male']);
 
@@ -86,7 +86,7 @@ test('edit fills the card from the user and saves its new values', function () {
 });
 
 test('a card error with a valid user creates nothing', function () {
-    Admin::formCards('users')->add(personalCard());
+    Hata::formCards('users')->add(personalCard());
 
     fillNewUser(Livewire::test('hata::admin.users.create'))
         ->set('extensions.personal.birthday', 'not a date')
@@ -100,7 +100,7 @@ test('a card error with a valid user creates nothing', function () {
 });
 
 test('a card error and a form error are shown together and nothing is saved', function () {
-    Admin::formCards('users')->add(personalCard());
+    Hata::formCards('users')->add(personalCard());
 
     Livewire::test('hata::admin.users.create')
         ->set('form.email', 'not-an-email')
@@ -112,7 +112,7 @@ test('a card error and a form error are shown together and nothing is saved', fu
 });
 
 test('the card validates by target: users leave it optional', function () {
-    Admin::formCards('users')->add(personalCard());
+    Hata::formCards('users')->add(personalCard());
 
     fillNewUser(Livewire::test('hata::admin.users.create'))->call('save')->assertHasNoErrors();
 
@@ -120,7 +120,7 @@ test('the card validates by target: users leave it optional', function () {
 });
 
 test('an exception in the card\'s save rolls the user back', function () {
-    Admin::formCards('users')->add(personalCard());
+    Hata::formCards('users')->add(personalCard());
     PersonalExtension::$fail = true;
 
     $form = fillNewUser(Livewire::test('hata::admin.users.create'));
@@ -130,7 +130,7 @@ test('an exception in the card\'s save rolls the user back', function () {
 });
 
 test('a protected action refused by UpdateUser leaves the card\'s values unsaved', function () {
-    Admin::formCards('users')->add(personalCard());
+    Hata::formCards('users')->add(personalCard());
     $user = User::factory()->withRole('author')->create();
 
     Livewire::test('hata::admin.users.edit', ['user' => $user])

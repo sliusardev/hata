@@ -1,7 +1,7 @@
 <?php
 
 use App\Models\User;
-use Hata\Admin;
+use Hata\Hata;
 use Hata\Models\Entry;
 use Hata\Support\Admin\Lists\TableFilter;
 use Livewire\Livewire;
@@ -29,7 +29,7 @@ function filterEntries(): void
 }
 
 test('a registered filter narrows the content list and is in the query string', function () {
-    Admin::filters('content.pages')->add(stockFilter());
+    Hata::filters('content.pages')->add(stockFilter());
     filterEntries();
 
     $component = Livewire::test('hata::admin.content.index', ['type' => 'pages'])->set('filters.stock', 'out');
@@ -43,7 +43,7 @@ test('a registered filter narrows the content list and is in the query string', 
 
 test('a value that is not among the options is ignored and apply is never called', function () {
     $called = false;
-    Admin::filters('content.pages')->add(stockFilter(['apply' => function () use (&$called) {
+    Hata::filters('content.pages')->add(stockFilter(['apply' => function () use (&$called) {
         $called = true;
     }]));
     filterEntries();
@@ -54,7 +54,7 @@ test('a value that is not among the options is ignored and apply is never called
 });
 
 test('clearing the filters empties a registered one', function () {
-    Admin::filters('content.pages')->add(stockFilter());
+    Hata::filters('content.pages')->add(stockFilter());
     filterEntries();
 
     $component = Livewire::test('hata::admin.content.index', ['type' => 'pages'])->set('filters.stock', 'out');
@@ -64,7 +64,7 @@ test('clearing the filters empties a registered one', function () {
 });
 
 test('a filter hidden by permission is ignored even when it is in the url', function () {
-    Admin::filters('content.pages')->add(stockFilter(['permission' => 'roles.edit']));
+    Hata::filters('content.pages')->add(stockFilter(['permission' => 'roles.edit']));
     filterEntries();
     $this->actingAs(User::factory()->withPermissions(['admin.access', 'pages.view'])->create());
 
@@ -74,7 +74,7 @@ test('a filter hidden by permission is ignored even when it is in the url', func
 });
 
 test('the users list filter works the same', function () {
-    Admin::filters('users')->add(new TableFilter(
+    Hata::filters('users')->add(new TableFilter(
         key: 'mail',
         label: 'Mail',
         options: fn () => ['x' => 'X mail'],
@@ -92,7 +92,7 @@ test('the users list filter works the same', function () {
 });
 
 test('a filter hidden in a tab by visibleIn is not applied there', function () {
-    Admin::filters('content.pages')->add(stockFilter(['visibleIn' => fn ($context) => ! $context->isTrash()]));
+    Hata::filters('content.pages')->add(stockFilter(['visibleIn' => fn ($context) => ! $context->isTrash()]));
     filterEntries();
 
     $component = Livewire::test('hata::admin.content.index', ['type' => 'pages'])->set('filters.stock', 'out')->set('tab', 'trash');
@@ -105,7 +105,7 @@ test('lists without a registered filter draw none', function () {
 });
 
 test('a registered filter holding one of its values turns the tree indent off', function () {
-    Admin::filters('content.pages')->add(stockFilter(['apply' => fn ($query, string $value) => $query->where('title', 'Child')]));
+    Hata::filters('content.pages')->add(stockFilter(['apply' => fn ($query, string $value) => $query->where('title', 'Child')]));
     $parent = Entry::factory()->published()->create(['type' => 'pages', 'title' => 'Parent', 'slug' => 'parent', 'path' => 'parent']);
     Entry::factory()->published()->create(['type' => 'pages', 'title' => 'Child', 'slug' => 'child', 'path' => 'parent/child', 'parent_id' => $parent->id]);
 
@@ -122,7 +122,7 @@ test('a registered filter holding one of its values turns the tree indent off', 
 
 test('a value of no visible filter, or not among the options, does not count as filtered', function (string $list) {
     // apply narrows nothing: the stock filter's own column is not on users
-    Admin::filters($list === 'users' ? 'users' : 'content.pages')->add(stockFilter(['apply' => fn ($query) => $query]));
+    Hata::filters($list === 'users' ? 'users' : 'content.pages')->add(stockFilter(['apply' => fn ($query) => $query]));
 
     $params = ['filter' => ['nope' => 'x', 'stock' => 'bogus']];
     $component = $list === 'users'
@@ -137,7 +137,7 @@ test('a value of no visible filter, or not among the options, does not count as 
 
 test('forged filter input answers 200 and never reaches apply', function (mixed $filter, string $list) {
     $called = false;
-    Admin::filters($list === 'users' ? 'users' : 'content.pages')->add(stockFilter(['apply' => function () use (&$called) {
+    Hata::filters($list === 'users' ? 'users' : 'content.pages')->add(stockFilter(['apply' => function () use (&$called) {
         $called = true;
     }]));
     filterEntries();
@@ -155,7 +155,7 @@ test('forged filter input answers 200 and never reaches apply', function (mixed 
 ])->with(['content', 'users']);
 
 test('the empty option of a registered filter names the filter', function () {
-    Admin::filters(['content.pages', 'users'])->add(stockFilter());
+    Hata::filters(['content.pages', 'users'])->add(stockFilter());
 
     Livewire::test('hata::admin.content.index', ['type' => 'pages'])->assertSeeHtml('>Stock: all<');
     Livewire::test('hata::admin.users.index')->assertSeeHtml('>Stock: all<');

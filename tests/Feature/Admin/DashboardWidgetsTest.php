@@ -1,7 +1,7 @@
 <?php
 
 use App\Models\User;
-use Hata\Admin;
+use Hata\Hata;
 use Hata\Support\Admin\DashboardWidget;
 use Hata\Support\Admin\DashboardWidgets;
 use Illuminate\Support\Facades\Log;
@@ -16,7 +16,7 @@ beforeEach(function () {
 });
 
 it('renders the widgets the user may see, in order and width', function () {
-    Admin::dashboard()
+    Hata::dashboard()
         ->add(new DashboardWidget('late', 'test-hello-widget', 'users.view', 'third', 50))
         ->add(new DashboardWidget('hello', 'test-hello-widget', width: 'half', order: 5));
     $this->actingAs(User::factory()->withPermissions(['admin.access'])->create());
@@ -29,7 +29,7 @@ it('renders the widgets the user may see, in order and width', function () {
 });
 
 it('orders the widgets by their order', function () {
-    Admin::dashboard()
+    Hata::dashboard()
         ->add(new DashboardWidget('b', 'test-hello-widget', order: 20, width: 'full'))
         ->add(new DashboardWidget('a', 'test-hello-widget', order: 10, width: 'third'));
     $this->actingAs(User::factory()->withPermissions(['admin.access'])->create());
@@ -48,7 +48,7 @@ it('shows the empty state when no widget is visible', function () {
 });
 
 it('loads a widget lazily and bundles all of them in one request', function () {
-    Admin::dashboard()
+    Hata::dashboard()
         ->add(new DashboardWidget('one', 'test-hello-widget'))
         ->add(new DashboardWidget('two', 'test-hello-widget'));
     $this->actingAs(User::factory()->withPermissions(['admin.access'])->create());
@@ -89,13 +89,13 @@ it('shows an error card for a broken widget in production', function () {
 });
 
 it('treats a widget whose component does not exist as a registration mistake', function () {
-    Admin::dashboard()->add(new DashboardWidget('ghost', 'no-such-widget'));
+    Hata::dashboard()->add(new DashboardWidget('ghost', 'no-such-widget'));
 
     app(DashboardWidgets::class)->all();
 })->throws(LogicException::class, 'ghost');
 
 it('rejects an unknown width', function () {
-    Admin::dashboard()->add(new DashboardWidget('wide', 'test-hello-widget', width: 'huge'));
+    Hata::dashboard()->add(new DashboardWidget('wide', 'test-hello-widget', width: 'huge'));
 
     app(DashboardWidgets::class)->all();
 })->throws(LogicException::class, 'width');
@@ -103,7 +103,7 @@ it('rejects an unknown width', function () {
 it('keeps the dashboard when a widget title throws in production', function () {
     $this->app['env'] = 'production';
     Log::spy();
-    Admin::dashboard()->add(new DashboardWidget('bad-title', BrokenTitleWidget::class));
+    Hata::dashboard()->add(new DashboardWidget('bad-title', BrokenTitleWidget::class));
     $this->actingAs(User::factory()->withPermissions(['admin.access'])->create());
 
     $this->get(route('admin.dashboard'))->assertOk();
@@ -112,7 +112,7 @@ it('keeps the dashboard when a widget title throws in production', function () {
 });
 
 it('renders a widget registered by its class name', function () {
-    Admin::dashboard()->add(new DashboardWidget('orders', HelloWidget::class, width: 'third'));
+    Hata::dashboard()->add(new DashboardWidget('orders', HelloWidget::class, width: 'third'));
     $this->actingAs(User::factory()->withPermissions(['admin.access'])->create());
 
     $html = $this->get(route('admin.dashboard'))->assertOk()->getContent();

@@ -1,7 +1,7 @@
 <?php
 
 use App\Models\User;
-use Hata\Admin;
+use Hata\Hata;
 use Hata\Support\Admin\Forms\FormCard;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
@@ -30,7 +30,7 @@ test('without a registered card the profile page draws no card', function () {
 test('the profile page shows the card with the user\'s values', function () {
     DB::table('users')->where('id', $this->user->id)->update(['birthday' => '1990-12-10', 'gender' => 'f']);
     $this->user->refresh();
-    Admin::formCards('profile')->add(profileCard());
+    Hata::formCards('profile')->add(profileCard());
 
     $component = Livewire::test('hata::settings.profile')->assertSet('extensions.personal.birthday', '1990-12-10');
 
@@ -38,7 +38,7 @@ test('the profile page shows the card with the user\'s values', function () {
 });
 
 test('saving the profile saves the card with the user inside one transaction', function () {
-    Admin::formCards('profile')->add(profileCard());
+    Hata::formCards('profile')->add(profileCard());
     $level = DB::transactionLevel();
 
     Livewire::test('hata::settings.profile')
@@ -55,7 +55,7 @@ test('saving the profile saves the card with the user inside one transaction', f
 });
 
 test('a card error saves nothing', function () {
-    Admin::formCards('profile')->add(profileCard());
+    Hata::formCards('profile')->add(profileCard());
 
     Livewire::test('hata::settings.profile')
         ->set('name', 'New Name')
@@ -67,7 +67,7 @@ test('a card error saves nothing', function () {
 });
 
 test('a card that fails while saving rolls the user back', function () {
-    Admin::formCards('profile')->add(profileCard());
+    Hata::formCards('profile')->add(profileCard());
     PersonalExtension::$fail = true;
 
     expect(fn () => Livewire::test('hata::settings.profile')
@@ -79,7 +79,7 @@ test('a card that fails while saving rolls the user back', function () {
 });
 
 test('a card the user may not see is not drawn or saved', function () {
-    Admin::formCards('profile')->add(new FormCard(key: 'personal', extension: PersonalExtension::class, permission: 'users.view'));
+    Hata::formCards('profile')->add(new FormCard(key: 'personal', extension: PersonalExtension::class, permission: 'users.view'));
 
     $component = Livewire::test('hata::settings.profile')->assertSet('extensions', []);
     $component->set('name', 'New Name')
@@ -93,7 +93,7 @@ test('a card the user may not see is not drawn or saved', function () {
 });
 
 test('a side card is drawn on the profile page after the main ones', function () {
-    Admin::formCards('profile')
+    Hata::formCards('profile')
         ->add(new FormCard(key: 'aside', extension: PersonalExtension::class, area: 'side'))
         ->add(profileCard());
 
@@ -104,7 +104,7 @@ test('a side card is drawn on the profile page after the main ones', function ()
 });
 
 test('a ValidationException from the card\'s save rolls back and leaves the signed-in user as stored', function () {
-    Admin::formCards('profile')->add(profileCard());
+    Hata::formCards('profile')->add(profileCard());
     PersonalExtension::$refuse = true;
 
     Livewire::test('hata::settings.profile')
@@ -117,7 +117,7 @@ test('a ValidationException from the card\'s save rolls back and leaves the sign
 });
 
 test('a form card permission closure gets the form context', function () {
-    Admin::formCards('profile')->add(new FormCard(key: 'personal', extension: PersonalExtension::class, permission: fn ($actor, $context) => $context->target === 'profile' && ! $context->isCreate()));
+    Hata::formCards('profile')->add(new FormCard(key: 'personal', extension: PersonalExtension::class, permission: fn ($actor, $context) => $context->target === 'profile' && ! $context->isCreate()));
 
     expect(Livewire::test('hata::settings.profile')->html())->toContain('data-test="form-card-personal"');
 });

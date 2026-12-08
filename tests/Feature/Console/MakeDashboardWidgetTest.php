@@ -21,7 +21,7 @@ afterEach(function () {
 
 test('it writes the widget class and its view and prints the line to register', function () {
     $this->artisan('hata:dashboard-widget', ['name' => 'RecentOrders'])
-        ->expectsOutputToContain("Admin::dashboard()->add(new DashboardWidget('recent-orders', \\App\\Livewire\\Widgets\\RecentOrdersWidget::class, width: 'third'));")
+        ->expectsOutputToContain("Hata::dashboard()->add(new DashboardWidget('recent-orders', \\App\\Livewire\\Widgets\\RecentOrdersWidget::class, width: 'third'));")
         ->expectsOutputToContain('did not edit')
         ->assertSuccessful();
 

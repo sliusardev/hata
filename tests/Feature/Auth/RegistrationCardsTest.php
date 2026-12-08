@@ -1,7 +1,7 @@
 <?php
 
 use App\Models\User;
-use Hata\Admin;
+use Hata\Hata;
 use Hata\Support\Admin\Forms\FormCard;
 use Illuminate\Support\Facades\DB;
 use Tests\Fixtures\Forms\PersonalExtension;
@@ -36,7 +36,7 @@ test('without a registered card the form has no card', function () {
 });
 
 test('the card is on the registration form with plain field names', function () {
-    Admin::formCards('register')->add(registrationCard());
+    Hata::formCards('register')->add(registrationCard());
 
     $this->get(route('register'))->assertOk()
         ->assertSee('data-test="form-card-personal"', false)
@@ -44,7 +44,7 @@ test('the card is on the registration form with plain field names', function () 
 });
 
 test('registration saves the card with the user and the default role', function () {
-    Admin::formCards('register')->add(registrationCard());
+    Hata::formCards('register')->add(registrationCard());
     $level = DB::transactionLevel();
 
     $this->post(route('register.store'), registrationInput(['extensions' => ['personal' => ['birthday' => '1990-12-10', 'gender' => 'f']]]))
@@ -59,7 +59,7 @@ test('registration saves the card with the user and the default role', function 
 });
 
 test('a missing required card field creates no user and brings every error and the old input back', function () {
-    Admin::formCards('register')->add(registrationCard());
+    Hata::formCards('register')->add(registrationCard());
 
     $this->from(route('register'))
         ->post(route('register.store'), registrationInput(['email' => 'not-an-email', 'extensions' => ['personal' => ['birthday' => '', 'gender' => 'f']]]))
@@ -72,7 +72,7 @@ test('a missing required card field creates no user and brings every error and t
 });
 
 test('the error shows under the card field and the old input refills it', function () {
-    Admin::formCards('register')->add(registrationCard());
+    Hata::formCards('register')->add(registrationCard());
 
     $html = $this->followingRedirects()->from(route('register'))
         ->post(route('register.store'), registrationInput(['extensions' => ['personal' => ['birthday' => '', 'gender' => 'f']]]))
@@ -82,7 +82,7 @@ test('the error shows under the card field and the old input refills it', functi
 });
 
 test('a card that fails while saving leaves no user', function () {
-    Admin::formCards('register')->add(registrationCard());
+    Hata::formCards('register')->add(registrationCard());
     PersonalExtension::$fail = true;
 
     $this->withoutExceptionHandling();
@@ -94,7 +94,7 @@ test('a card that fails while saving leaves no user', function () {
 });
 
 test('a card behind an ability is not shown to a guest and its values are ignored', function () {
-    Admin::formCards('register')->add(registrationCard('users.view'));
+    Hata::formCards('register')->add(registrationCard('users.view'));
 
     $this->get(route('register'))->assertDontSee('form-card-personal');
 
@@ -105,13 +105,13 @@ test('a card behind an ability is not shown to a guest and its values are ignore
 });
 
 test('a closure permission receives null for a guest and the form context', function () {
-    Admin::formCards('register')->add(registrationCard(fn ($actor, $context) => $actor === null && $context->target === 'register' && $context->isCreate()));
+    Hata::formCards('register')->add(registrationCard(fn ($actor, $context) => $actor === null && $context->target === 'register' && $context->isCreate()));
 
     $this->get(route('register'))->assertSee('form-card-personal', false);
 });
 
 test('a side card is drawn after the main ones, and the plain form carries no wire:key', function () {
-    Admin::formCards('register')
+    Hata::formCards('register')
         ->add(new FormCard(key: 'aside', extension: PersonalExtension::class, area: 'side'))
         ->add(registrationCard());
 
@@ -123,7 +123,7 @@ test('a side card is drawn after the main ones, and the plain form carries no wi
 });
 
 test('a ValidationException from a card\'s save comes back under its field and creates no user', function () {
-    Admin::formCards('register')->add(registrationCard());
+    Hata::formCards('register')->add(registrationCard());
     PersonalExtension::$refuse = true;
 
     $this->from(route('register'))

@@ -1,8 +1,8 @@
 <?php
 
 use App\Models\User;
-use Hata\Admin;
 use Hata\Exceptions\ProtectedActionException;
+use Hata\Hata;
 use Hata\Models\Entry;
 use Hata\Support\Admin\Lists\BulkAction;
 use Illuminate\Validation\ValidationException;
@@ -35,7 +35,7 @@ function bulkPage(string $title): Entry
 }
 
 test('a bulk action gets exactly the selected records of the view and toasts its message', function () {
-    Admin::bulkActions('content.pages')->add(archiveBulk());
+    Hata::bulkActions('content.pages')->add(archiveBulk());
     $one = bulkPage('One');
     $two = bulkPage('Two');
     bulkPage('Three');
@@ -52,7 +52,7 @@ test('a bulk action gets exactly the selected records of the view and toasts its
 });
 
 test('an empty selection calls no handler', function () {
-    Admin::bulkActions('content.pages')->add(archiveBulk());
+    Hata::bulkActions('content.pages')->add(archiveBulk());
 
     Livewire::test('hata::admin.content.index', ['type' => 'pages'])->call('runBulkAction', 'archive');
 
@@ -60,9 +60,9 @@ test('an empty selection calls no handler', function () {
 });
 
 test('a danger action always confirms, and so does one with a confirmation text', function () {
-    Admin::bulkActions('content.pages')->add(archiveBulk(['danger' => true]));
-    Admin::bulkActions('content.pages')->add(archiveBulk(['key' => 'plain', 'confirm' => 'Sure?']));
-    Admin::bulkActions('content.pages')->add(archiveBulk(['key' => 'quick']));
+    Hata::bulkActions('content.pages')->add(archiveBulk(['danger' => true]));
+    Hata::bulkActions('content.pages')->add(archiveBulk(['key' => 'plain', 'confirm' => 'Sure?']));
+    Hata::bulkActions('content.pages')->add(archiveBulk(['key' => 'quick']));
     $entry = bulkPage('One');
 
     $component = Livewire::test('hata::admin.content.index', ['type' => 'pages'])
@@ -84,9 +84,9 @@ test('a danger action always confirms, and so does one with a confirmation text'
 });
 
 test('an action is not shown in the trash by default, and a permission hides it', function () {
-    Admin::bulkActions('content.pages')->add(archiveBulk());
-    Admin::bulkActions('content.pages')->add(archiveBulk(['key' => 'locked', 'permission' => 'nobody.can']));
-    Admin::bulkActions('content.pages')->add(archiveBulk(['key' => 'trashy', 'visibleIn' => fn ($context): bool => $context->isTrash()]));
+    Hata::bulkActions('content.pages')->add(archiveBulk());
+    Hata::bulkActions('content.pages')->add(archiveBulk(['key' => 'locked', 'permission' => 'nobody.can']));
+    Hata::bulkActions('content.pages')->add(archiveBulk(['key' => 'trashy', 'visibleIn' => fn ($context): bool => $context->isTrash()]));
     bulkPage('Live');
     $entry = bulkPage('One');
     $entry->delete();
@@ -100,7 +100,7 @@ test('an action is not shown in the trash by default, and a permission hides it'
 });
 
 test('an action that is not shown cannot be run', function () {
-    Admin::bulkActions('content.pages')->add(archiveBulk(['permission' => 'nobody.can']));
+    Hata::bulkActions('content.pages')->add(archiveBulk(['permission' => 'nobody.can']));
     $entry = bulkPage('One');
 
     Livewire::test('hata::admin.content.index', ['type' => 'pages'])
@@ -116,14 +116,14 @@ test('the users list has checkboxes and the bar only with a visible bulk action'
 
     expect($without)->not->toContain('data-test="bulk-bar"')->not->toContain('type="checkbox"')->not->toContain('data-row-check');
 
-    Admin::bulkActions('users')->add(archiveBulk());
+    Hata::bulkActions('users')->add(archiveBulk());
     $with = Livewire::test('hata::admin.users.index')->html();
 
     expect($with)->toContain('data-test="bulk-bar"')->toContain('data-row-check')->toContain('data-test="select-all"')->toContain('bulk-action-archive');
 });
 
 test('a bulk action on users gets the selected users and the selection clears on search', function () {
-    Admin::bulkActions('users')->add(archiveBulk());
+    Hata::bulkActions('users')->add(archiveBulk());
     $other = User::factory()->create();
     $actor = auth()->user();
 
@@ -141,7 +141,7 @@ test('a bulk handler refuses with a ProtectedActionException or a ValidationExce
     ArchiveBulkHandler::$throw = $case === 'refusal'
         ? new ProtectedActionException('Not these')
         : ValidationException::withMessages(['reason' => 'Not these']);
-    Admin::bulkActions('content.pages')->add(archiveBulk());
+    Hata::bulkActions('content.pages')->add(archiveBulk());
     $one = bulkPage('One');
 
     Livewire::test('hata::admin.content.index', ['type' => 'pages'])
@@ -153,7 +153,7 @@ test('a bulk handler refuses with a ProtectedActionException or a ValidationExce
 })->with(['refusal', 'validation']);
 
 test('a user who lost the list\'s permission cannot run a bulk action', function () {
-    Admin::bulkActions('content.pages')->add(archiveBulk());
+    Hata::bulkActions('content.pages')->add(archiveBulk());
     $user = User::factory()->withPermissions(['admin.access', 'pages.view'])->create();
     $this->actingAs($user);
     $one = bulkPage('One');
@@ -168,13 +168,13 @@ test('a user who lost the list\'s permission cannot run a bulk action', function
 });
 
 test('a bulk action handler class without __invoke is a registration mistake', function () {
-    Admin::bulkActions('users')->add(archiveBulk(['handler' => stdClass::class]));
+    Hata::bulkActions('users')->add(archiveBulk(['handler' => stdClass::class]));
 
     expect(fn () => Livewire::test('hata::admin.users.index'))->toThrow(ViewException::class, 'has no __invoke');
 });
 
 test('the users list clears its selection on a page change', function () {
-    Admin::bulkActions('users')->add(archiveBulk());
+    Hata::bulkActions('users')->add(archiveBulk());
     User::factory()->count(30)->create();
 
     Livewire::test('hata::admin.users.index')

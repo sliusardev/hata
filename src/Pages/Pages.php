@@ -11,7 +11,7 @@ use InvalidArgumentException;
 /**
  * The site's and its modules' pages (`Hata\Pages\Page` subclasses), by key: those listed in `config/hata.php` →
  * `pages` are added when the singleton is built, before any provider boots, and a module adds its own with
- * `Admin::pages()->add(ReportsPage::class)` in its provider's `boot()`. Each page gets the route `<admin>/<key>`
+ * `Hata::pages()->add(ReportsPage::class)` in its provider's `boot()`. Each page gets the route `<admin>/<key>`
  * (registered by routes/admin.php once every provider has booted), a menu item and, with the default
  * `permission()`, the permission group `<key>` with the action `view`, labelled by the site's `permissions` lines.
  *

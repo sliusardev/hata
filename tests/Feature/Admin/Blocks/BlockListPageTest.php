@@ -1,9 +1,9 @@
 <?php
 
 use App\Models\User;
-use Hata\Admin;
 use Hata\Enums\EntryStatus;
 use Hata\Enums\SystemRole;
+use Hata\Hata;
 use Hata\Livewire\Admin\BlockListPage;
 use Hata\Models\BlockPlacement;
 use Hata\Models\Entry;
@@ -395,14 +395,14 @@ it('resolves registered list entries for content.@blocks only, with the listed t
     $block = blockOf('text', 'Note');
     $seen = [];
 
-    Admin::columns('content.@blocks')->add(new TableColumn(key: 'kinds', label: 'Kinds', value: function (Entry $entry, ListContext $context) use (&$seen): string {
+    Hata::columns('content.@blocks')->add(new TableColumn(key: 'kinds', label: 'Kinds', value: function (Entry $entry, ListContext $context) use (&$seen): string {
         $seen = [$context->target, $context->type, array_map(fn ($type) => $type->key(), $context->types)];
 
         return 'kinds-cell';
     }));
-    Admin::columns('content.text')->add(new TableColumn(key: 'texty', label: 'Texty only', value: fn (): string => 'texty-cell'));
-    Admin::rowActions('content.*')->add(RowAction::link('everywhere', 'Everywhere', 'eye', fn (): string => 'https://example.test/x'));
-    Admin::bulkActions('content.text')->add(new BulkAction('texty-bulk', 'Texty bulk', 'star', ArchiveBulkHandler::class));
+    Hata::columns('content.text')->add(new TableColumn(key: 'texty', label: 'Texty only', value: fn (): string => 'texty-cell'));
+    Hata::rowActions('content.*')->add(RowAction::link('everywhere', 'Everywhere', 'eye', fn (): string => 'https://example.test/x'));
+    Hata::bulkActions('content.text')->add(new BulkAction('texty-bulk', 'Texty bulk', 'star', ArchiveBulkHandler::class));
 
     $html = blockList(['type' => 'text'])->html();
 

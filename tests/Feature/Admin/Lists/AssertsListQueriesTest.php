@@ -1,7 +1,7 @@
 <?php
 
 use App\Models\User;
-use Hata\Admin;
+use Hata\Hata;
 use Hata\Support\Admin\Lists\TableColumn;
 use Hata\Testing\AssertsListQueries;
 use Illuminate\Support\Facades\DB;
@@ -16,7 +16,7 @@ beforeEach(function () {
 });
 
 test('the helper fails on a column that queries once per row', function () {
-    Admin::columns('users')->add(new TableColumn(key: 'logins', label: 'Logins', value: fn (User $user): string => (string) DB::table('users')->where('id', $user->id)->count()));
+    Hata::columns('users')->add(new TableColumn(key: 'logins', label: 'Logins', value: fn (User $user): string => (string) DB::table('users')->where('id', $user->id)->count()));
 
     expect(fn () => $this->assertListQueriesStable(
         fn (int $count) => User::factory()->count($count)->create(),

@@ -1,7 +1,7 @@
 <?php
 
 use App\Models\User;
-use Hata\Admin;
+use Hata\Hata;
 use Hata\Support\Admin\Lists\TableColumn;
 use Hata\Testing\AssertsListQueries;
 use Livewire\Livewire;
@@ -51,7 +51,7 @@ test('the users list renders Hata columns from the registry in order', function 
 });
 
 test('a site hides a Hata column and adds one with its own eager load', function () {
-    Admin::columns('users')->remove('locale')->add(loginsColumn());
+    Hata::columns('users')->remove('locale')->add(loginsColumn());
     User::factory()->withRole('editor')->create(['name' => 'Ed Itor']);
 
     $html = Livewire::test('hata::admin.users.index')->html();
@@ -61,7 +61,7 @@ test('a site hides a Hata column and adds one with its own eager load', function
 });
 
 test('a sortable site column sorts the list and an unknown sort falls back', function () {
-    Admin::columns('users')->add(loginsColumn());
+    Hata::columns('users')->add(loginsColumn());
     User::factory()->withRole('editor')->create(['name' => 'Ed Itor']);
 
     $component = Livewire::test('hata::admin.users.index')->set('sortBy', 'logins')->set('sortDirection', 'desc');
@@ -76,7 +76,7 @@ test('a sortable site column sorts the list and an unknown sort falls back', fun
 
 test('a column hidden by permission is neither shown nor loaded nor sortable', function () {
     $loaded = false;
-    Admin::columns('users')->add(loginsColumn([
+    Hata::columns('users')->add(loginsColumn([
         'permission' => 'roles.edit',
         'with' => function ($query) use (&$loaded) {
             $loaded = true;
@@ -92,7 +92,7 @@ test('a column hidden by permission is neither shown nor loaded nor sortable', f
 });
 
 test('the users list does not grow in queries with rows', function () {
-    Admin::columns('users')->add(loginsColumn());
+    Hata::columns('users')->add(loginsColumn());
 
     $this->assertListQueriesStable(
         fn (int $count) => User::factory()->count($count)->withRole('editor')->create(),

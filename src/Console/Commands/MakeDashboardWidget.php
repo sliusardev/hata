@@ -62,8 +62,8 @@ class MakeDashboardWidget extends Command
         $this->components->twoColumnDetail($this->relative($viewFile), 'created');
 
         $this->components->warn('Hata did not edit your provider. Add this to HataAdminServiceProvider::boot():');
-        $this->line("    Admin::dashboard()->add(new DashboardWidget('{$kebab}', \\App\\Livewire\\Widgets\\{$class}::class, width: '{$width}'));");
-        $this->line('    use Hata\Admin;  use Hata\Support\Admin\DashboardWidget;');
+        $this->line("    Hata::dashboard()->add(new DashboardWidget('{$kebab}', \\App\\Livewire\\Widgets\\{$class}::class, width: '{$width}'));");
+        $this->line('    use Hata\Hata;  use Hata\Support\Admin\DashboardWidget;');
 
         return self::SUCCESS;
     }
