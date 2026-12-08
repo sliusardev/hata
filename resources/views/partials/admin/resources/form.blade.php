@@ -3,9 +3,10 @@
 
     The resource's fields in their cards (a Section is a card with its heading, the fields between sections share
     one), in the main column or, sent there with aside(), in the side one; the cards a site or module registers
-    (Hata::formCards()) after them in their area; on the edit page the related lists (HasMany::asList()) come as
+    (Hata::formCards()) after them in their area, the `top` ones above the main column's first card; on the edit page the related lists (HasMany::asList()) come as
     cards of their own after the main column's fields, before the registered cards. A field's view gets $field,
-    $model (`data.<name>`), $readOnly, $images, $locale and $fieldLabel.
+    $model (`data.<name>`), $readOnly, $images, $locale, $fieldLabel, $record and $context (the FormContext, which an
+    Info field's view gets too).
 
     What the browser does without a request (the leave-page warning, Ctrl/Cmd+S, scrolling to the first error) is the
     Alpine component `resourceForm` (resources/js/record-form.js).
@@ -18,6 +19,7 @@
     $mainGroups = $this->formGroups('main');
     $sideGroups = $this->formGroups('side');
     $formCards = $this->formCards;
+    $formContext = $this->formCardContext;
     $relatedLists = $record !== null ? $resourceForm->relatedLists() : [];
     $canDelete = $this->canDelete;
     $images = $this->editorImages;
@@ -67,6 +69,10 @@
             @foreach (['main' => $mainGroups, 'side' => $sideGroups] as $column => $groups)
                 @continue($column === 'side' && ! $hasSide)
                 <div class="min-w-0 space-y-6" data-test="form-{{ $column }}">
+                    @if ($column === 'main' && $formCards !== [])
+                        @include('hata::partials.admin.forms.cards', ['cards' => $formCards, 'area' => 'top', 'frame' => $card, 'values' => $this->extensions, 'livewire' => true, 'readOnly' => $readOnly, 'record' => $record, 'context' => $formContext])
+                    @endif
+
                     @foreach ($groups as $group)
                         <div
                             class="{{ $card }} p-5"
@@ -86,6 +92,8 @@
                                             'images' => $images,
                                             'locale' => $locale,
                                             'fieldLabel' => $resourceForm->labelFor($field),
+                                            'record' => $record,
+                                            'context' => $formContext,
                                         ])
                                     </div>
                                 @endforeach
@@ -103,7 +111,7 @@
                     @endif
 
                     @if ($formCards !== [])
-                        @include('hata::partials.admin.forms.cards', ['cards' => $formCards, 'area' => $column, 'frame' => $card, 'values' => $this->extensions, 'livewire' => true, 'readOnly' => $readOnly])
+                        @include('hata::partials.admin.forms.cards', ['cards' => $formCards, 'area' => $column, 'frame' => $card, 'values' => $this->extensions, 'livewire' => true, 'readOnly' => $readOnly, 'record' => $record, 'context' => $formContext])
                     @endif
 
                     @if ($column === 'side' && $canDelete)

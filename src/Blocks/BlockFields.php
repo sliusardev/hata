@@ -89,7 +89,7 @@ final class BlockFields
     {
         $fields = [];
 
-        foreach ($block->type()->fields() as $field) {
+        foreach ($block->type()->valueFields() as $field) {
             $fields[$field->name] = $this->value($field, $block->fieldValue($field->name));
         }
 

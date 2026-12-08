@@ -13,6 +13,8 @@
 
         <form method="POST" action="{{ route('register.store') }}" class="flex flex-col gap-6">
             @csrf
+            @include('hata::partials.admin.forms.cards', ['cards' => $formCards, 'area' => 'top', 'frame' => '', 'values' => $formValues, 'livewire' => false, 'readOnly' => false, 'bare' => true, 'record' => null, 'context' => $registerContext])
+
             <!-- Name -->
             <flux:input
                 name="name"
@@ -38,7 +40,7 @@
 
             {{-- The registered form cards (site and module fields), plain fields in this form; one column, so the side cards come after the main ones. --}}
             @foreach (['main', 'side'] as $cardArea)
-                @include('hata::partials.admin.forms.cards', ['cards' => $formCards, 'area' => $cardArea, 'frame' => '', 'values' => $formValues, 'livewire' => false, 'readOnly' => false, 'bare' => true])
+                @include('hata::partials.admin.forms.cards', ['cards' => $formCards, 'area' => $cardArea, 'frame' => '', 'values' => $formValues, 'livewire' => false, 'readOnly' => false, 'bare' => true, 'record' => null, 'context' => $registerContext])
             @endforeach
 
             <!-- Password -->

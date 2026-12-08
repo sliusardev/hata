@@ -94,7 +94,7 @@ class EntryForm extends Form
             'seo_description' => $entry->seo_description,
             'body' => $entry->body,
             'template' => $entry->template,
-            'fields' => collect($entry->type()->fields())
+            'fields' => collect($entry->type()->valueFields())
                 ->mapWithKeys(fn ($field): array => [$field->name => $field->toForm($entry->fieldValue($field->name))])
                 ->all(),
         ]);
@@ -133,7 +133,7 @@ class EntryForm extends Form
     {
         $this->fillFromData([
             'author_id' => $authorId,
-            'fields' => collect($type->fields())->mapWithKeys(fn ($field): array => [$field->name => $field->toForm(null)])->all(),
+            'fields' => collect($type->valueFields())->mapWithKeys(fn ($field): array => [$field->name => $field->toForm(null)])->all(),
         ]);
     }
 

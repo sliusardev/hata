@@ -178,6 +178,7 @@ it('marks a manifest of the wrong shape as broken, naming the entry', function (
         'settings: the tab "nav": the field "menu" cannot be a theme setting',
     ],
     'a link setting' => ['<?php return ["settings" => [Hata\\Fields\\Link::make("cta")]];', 'the field "cta" cannot be a theme setting'],
+    'an Info setting, which holds no value' => ['<?php return ["settings" => [Hata\\Fields\\Info::make("hint")->text("Read me")]];', 'the field "hint" cannot be a theme setting (Info holds rows, links or no value'],
     'a class that is not a string' => ['<?php return ["class" => 5];', 'class'],
     'a name that is not a string' => ['<?php return ["name" => ["Nyam"]];', 'name'],
     'a manifest that is not an array' => ['<?php return "Nyam";', 'array'],

@@ -165,9 +165,8 @@ test('a card whose extension is not a FormExtension, or whose area is unknown, i
 
     expect(fn () => cardCreateForm())->toThrow('The form card [broken] is left out: its extension [stdClass] is not a class extending');
 
-    Hata::formCards('content.pages')->add(subtitleCard('broken', ['area' => 'footer']));
-
-    expect(fn () => cardCreateForm())->toThrow('its area [footer] is not main or side');
+    // the card itself refuses an unknown area, before it reaches the registry
+    expect(fn () => subtitleCard('broken', ['area' => 'footer']))->toThrow(InvalidArgumentException::class, 'The form card [broken] has the area [footer]: a form card is in top, main or side.');
 });
 
 test('a unique violation in a card\'s own table on create rolls back and surfaces as itself, never as a taken slug', function () {

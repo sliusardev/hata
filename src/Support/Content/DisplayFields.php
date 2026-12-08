@@ -43,7 +43,7 @@ class DisplayFields
     {
         $rows = [];
 
-        foreach ($entry->type()->fields() as $field) {
+        foreach ($entry->type()->valueFields() as $field) {
             $value = $entry->fieldValue($field->name);
 
             if ($this->isSkipped($field) || $value === null || $value === '' || $value === []) {

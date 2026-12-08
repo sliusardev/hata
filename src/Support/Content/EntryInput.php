@@ -86,7 +86,7 @@ final class EntryInput
 
         $fields = [];
 
-        foreach ($withSharedFields ? $type->fields() : $type->localFields() as $field) {
+        foreach ($withSharedFields ? $type->valueFields() : $type->localFields() as $field) {
             $fields[$field->name] = $validated['fields'][$field->name] ?? null;
         }
 
@@ -224,7 +224,7 @@ final class EntryInput
             'template' => ['bail', 'nullable', 'string', 'max:64', self::templateRule($type, $keptTemplate)],
         ];
 
-        foreach ($withSharedFields ? $type->fields() : $type->localFields() as $field) {
+        foreach ($withSharedFields ? $type->valueFields() : $type->localFields() as $field) {
             $rules = [...$rules, ...$field->rulesAt("fields.{$field->name}")];
         }
 

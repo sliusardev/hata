@@ -500,7 +500,7 @@ class Entry extends Model implements UsesMedia
 
         $fields = [];
 
-        foreach ($this->type()->fields() as $field) {
+        foreach ($this->type()->valueFields() as $field) {
             $fields[$field->name] = $field->toForm($this->fieldValue($field->name));
         }
 

@@ -4,7 +4,15 @@
     Expects: $mode ('create'|'edit'), $roleOptions (list of ['role' => Role, 'assignable' => bool]),
     $rolesLocked (bool), $editedUser (?User).
 --}}
+@php
+    $cardFrame = 'rounded-xl border border-zinc-200 bg-white shadow-xs dark:border-zinc-700 dark:bg-zinc-900/40';
+    $cardRecord = $mode === 'edit' ? ($editedUser ?? null) : null;
+@endphp
 <div class="space-y-6">
+    @if ($this->formCards !== [])
+        @include('hata::partials.admin.forms.cards', ['cards' => $this->formCards, 'area' => 'top', 'frame' => $cardFrame, 'values' => $this->extensions, 'livewire' => true, 'readOnly' => false, 'record' => $cardRecord, 'context' => $this->formCardContext])
+    @endif
+
     <flux:fieldset class="space-y-6">
         <flux:legend>{{ __('hata::users.form.account') }}</flux:legend>
 
@@ -86,13 +94,9 @@
     </flux:fieldset>
 
     @if ($this->formCards !== [])
-        @php
-            $cardFrame = 'rounded-xl border border-zinc-200 bg-white shadow-xs dark:border-zinc-700 dark:bg-zinc-900/40';
-        @endphp
-
         {{-- The registered form cards; a side card is shown here too, as this form has one column. --}}
         @foreach (['main', 'side'] as $cardArea)
-            @include('hata::partials.admin.forms.cards', ['cards' => $this->formCards, 'area' => $cardArea, 'frame' => $cardFrame, 'values' => $this->extensions, 'livewire' => true, 'readOnly' => false])
+            @include('hata::partials.admin.forms.cards', ['cards' => $this->formCards, 'area' => $cardArea, 'frame' => $cardFrame, 'values' => $this->extensions, 'livewire' => true, 'readOnly' => false, 'record' => $cardRecord, 'context' => $this->formCardContext])
         @endforeach
     @endif
 </div>

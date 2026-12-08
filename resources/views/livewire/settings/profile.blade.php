@@ -78,13 +78,15 @@ new #[Layout('hata::layouts.app')] #[Title('hata::settings.profile.title')] clas
 
     <x-hata::settings.layout :heading="__('hata::settings.profile.heading')" :subheading="__('hata::settings.profile.description')">
         <form wire:submit="updateProfileInformation" class="my-6 w-full space-y-6">
+            @include('hata::partials.admin.forms.cards', ['cards' => $this->formCards, 'area' => 'top', 'frame' => '', 'values' => $this->extensions, 'livewire' => true, 'readOnly' => false, 'bare' => true, 'record' => auth()->user(), 'context' => $this->formCardContext])
+
             <flux:input wire:model="name" :label="__('hata::common.fields.name')" type="text" required autofocus autocomplete="name" />
 
             <flux:input wire:model="email" :label="__('hata::common.fields.email')" type="email" required autocomplete="email" />
 
             {{-- The registered form cards (site and module fields), bare like the fields above; one column, so the side cards come after the main ones. --}}
             @foreach (['main', 'side'] as $cardArea)
-                @include('hata::partials.admin.forms.cards', ['cards' => $this->formCards, 'area' => $cardArea, 'frame' => '', 'values' => $this->extensions, 'livewire' => true, 'readOnly' => false, 'bare' => true])
+                @include('hata::partials.admin.forms.cards', ['cards' => $this->formCards, 'area' => $cardArea, 'frame' => '', 'values' => $this->extensions, 'livewire' => true, 'readOnly' => false, 'bare' => true, 'record' => auth()->user(), 'context' => $this->formCardContext])
             @endforeach
 
             <div class="flex items-center gap-4">

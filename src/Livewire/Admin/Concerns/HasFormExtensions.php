@@ -22,6 +22,7 @@ use Livewire\Attributes\Computed;
  * together with the form's own) and passes `saveExtensions()` to its action, which calls it with the saved record.
  *
  * @property-read list<FormCard> $formCards
+ * @property-read FormContext $formCardContext
  */
 trait HasFormExtensions
 {
@@ -48,6 +49,16 @@ trait HasFormExtensions
         return app(FormCards::class)->for($this->formContext());
     }
 
+    /**
+     * What the form tells the cards' and the Info fields' views, as `$context`. A computed property, so the browser
+     * cannot call it.
+     */
+    #[Computed]
+    public function formCardContext(): FormContext
+    {
+        return $this->formContext();
+    }
+
     protected function mountExtensions(?Model $record): void
     {
         $this->extensions = app(FormExtensions::class)->fill($this->formCards, $record, $this->formContext());
@@ -61,7 +72,7 @@ trait HasFormExtensions
      */
     protected function extensionErrors(): array
     {
-        if ($this->formCards === []) {
+        if (app(FormExtensions::class)->withValues($this->formCards) === []) {
             return [];
         }
 
@@ -82,7 +93,7 @@ trait HasFormExtensions
      */
     protected function saveExtensions(Model $record): void
     {
-        if ($this->formCards === []) {
+        if (app(FormExtensions::class)->withValues($this->formCards) === []) {
             return;
         }
 

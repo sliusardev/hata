@@ -19,7 +19,9 @@ final class FormCardRegistry extends Registry
 
     public function describe(Entry $entry): string
     {
-        return "extension [{$entry->extension}] in [{$entry->area}]";
+        return $entry->isInfo()
+            ? "info card [{$entry->view}] in [{$entry->area}]"
+            : "extension [{$entry->extension}] in [{$entry->area}]";
     }
 
     /**
@@ -37,12 +39,12 @@ final class FormCardRegistry extends Registry
 
     protected function validate(Entry $entry): ?string
     {
-        if (! class_exists($entry->extension) || ! is_subclass_of($entry->extension, FormExtension::class)) {
+        if (! $entry->isInfo() && (! class_exists((string) $entry->extension) || ! is_subclass_of((string) $entry->extension, FormExtension::class))) {
             return "its extension [{$entry->extension}] is not a class extending ".FormExtension::class;
         }
 
-        if (! in_array($entry->area, ['main', 'side'], true)) {
-            return "its area [{$entry->area}] is not main or side";
+        if (! in_array($entry->area, FormCard::AREAS, true)) {
+            return "its area [{$entry->area}] is not top, main or side";
         }
 
         return null;

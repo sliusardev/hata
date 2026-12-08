@@ -9,8 +9,9 @@
     - $localeChoices   the languages the language select offers (EntryFormPage::localeChoices()); with fewer than
                        two the language is shown as fixed.
 
-    The cards a site or module registers (Hata::formCards()) are drawn after Hata's own: `main` below the SEO card,
-    `side` at the end of the sidebar; their values are `extensions`, outside `form`.
+    The cards a site or module registers (Hata::formCards()): `top` above the first fields card, `main` below the SEO
+    card, `side` at the end of the sidebar; their values are `extensions`, outside `form`. An information card's view
+    and an Info field's view get $record ($entry) and $context (the FormContext).
 
     Everything the browser does without a request (the slug following the title, the address prefix, the search
     preview, the leave-page warning, Ctrl/Cmd+S) is the Alpine component `entryForm` (resources/js/entry-form.js).
@@ -24,7 +25,7 @@
     $languages = $this->languages;
     $multilingual = count($languages) > 1;
     $parentOptions = $this->parentOptions;
-    $localFields = $contentType->localFields();
+    $localFields = $contentType->localFormFields();
     $sharedFields = $contentType->sharedFields();
     $sharedLocked = ! $readOnly && $this->sharedFieldsLocked();
     $images = $this->editorImages;
@@ -33,6 +34,7 @@
     $languageCodes = array_map(fn ($language) => $language->code, $languages);
     $present = collect($groupEntries)->whereIn('locale', $languageCodes);
     $formCards = $this->formCards;
+    $formContext = $this->formCardContext;
     $templateOptions = $this->templateOptions;
     $card = 'rounded-xl border border-zinc-200 bg-white shadow-xs dark:border-zinc-700 dark:bg-zinc-900/40';
     $config = [
@@ -172,6 +174,10 @@
         <div class="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
             {{-- Left: this language --}}
             <div class="min-w-0 space-y-6">
+                @if ($formCards !== [])
+                    @include('hata::partials.admin.forms.cards', ['cards' => $formCards, 'area' => 'top', 'frame' => $card, 'values' => $this->extensions, 'livewire' => true, 'readOnly' => $readOnly, 'record' => $entry, 'context' => $formContext])
+                @endif
+
                 <div class="{{ $card }} space-y-6 p-5">
                     <flux:input
                         wire:model="form.title"
@@ -219,7 +225,7 @@
                         <div class="space-y-6">
                             @foreach ($localFields as $field)
                                 <div wire:key="field-{{ $field->name }}" data-test="field-{{ $field->name }}">
-                                    @include($field->viewName(), ['field' => $field, 'model' => 'form.fields.'.$field->name, 'readOnly' => $readOnly, 'images' => $images, 'locale' => $locale])
+                                    @include($field->viewName(), ['field' => $field, 'model' => 'form.fields.'.$field->name, 'readOnly' => $readOnly, 'images' => $images, 'locale' => $locale, 'record' => $entry, 'context' => $formContext])
                                 </div>
                             @endforeach
                         </div>
@@ -245,7 +251,7 @@
                 @endif
 
                 @if ($formCards !== [])
-                    @include('hata::partials.admin.forms.cards', ['cards' => $formCards, 'area' => 'main', 'frame' => $card, 'values' => $this->extensions, 'livewire' => true, 'readOnly' => $readOnly])
+                    @include('hata::partials.admin.forms.cards', ['cards' => $formCards, 'area' => 'main', 'frame' => $card, 'values' => $this->extensions, 'livewire' => true, 'readOnly' => $readOnly, 'record' => $entry, 'context' => $formContext])
                 @endif
             </div>
 
@@ -372,7 +378,7 @@
                         <div class="space-y-6 p-5">
                             @foreach ($sharedFields as $field)
                                 <div wire:key="field-{{ $field->name }}" data-test="field-{{ $field->name }}">
-                                    @include($field->viewName(), ['field' => $field, 'model' => 'form.fields.'.$field->name, 'readOnly' => $readOnly || $sharedLocked, 'images' => $images, 'locale' => $locale])
+                                    @include($field->viewName(), ['field' => $field, 'model' => 'form.fields.'.$field->name, 'readOnly' => $readOnly || $sharedLocked, 'images' => $images, 'locale' => $locale, 'record' => $entry, 'context' => $formContext])
                                 </div>
                             @endforeach
                         </div>
@@ -436,7 +442,7 @@
                 @endif
 
                 @if ($formCards !== [])
-                    @include('hata::partials.admin.forms.cards', ['cards' => $formCards, 'area' => 'side', 'frame' => $card, 'values' => $this->extensions, 'livewire' => true, 'readOnly' => $readOnly])
+                    @include('hata::partials.admin.forms.cards', ['cards' => $formCards, 'area' => 'side', 'frame' => $card, 'values' => $this->extensions, 'livewire' => true, 'readOnly' => $readOnly, 'record' => $entry, 'context' => $formContext])
                 @endif
 
                 @if ($entry !== null && ! $readOnly && $abilities['delete'])

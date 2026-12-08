@@ -172,6 +172,16 @@ abstract class Field
     }
 
     /**
+     * Whether the field holds a value. One that does not (`Info`) is only drawn: it has no place in the form's state
+     * and is never validated, stored, searched, shared or copied to a translation; every path that reads or writes
+     * values goes through the fields that hold one (`ContentType::valueFields()`, `ResourceForm::plain()`).
+     */
+    public function holdsValue(): bool
+    {
+        return true;
+    }
+
+    /**
      * Whether the field may be declared `shared()`. A field holding a list (a repeater's rows) belongs to each
      * translation, so `ContentTypes::register()` refuses it shared.
      */

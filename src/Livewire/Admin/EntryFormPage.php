@@ -619,7 +619,7 @@ abstract class EntryFormPage extends Component
      */
     protected function formContext(): FormContext
     {
-        return new FormContext('content.'.$this->type, $this->contentType, Auth::user(), $this->record() === null);
+        return new FormContext('content.'.$this->type, $this->contentType, Auth::user(), $this->record() === null, locale: $this->locale);
     }
 
     /**

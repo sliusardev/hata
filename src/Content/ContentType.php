@@ -174,7 +174,7 @@ abstract class ContentType
      */
     public function searchableFields(): array
     {
-        return array_values(array_filter($this->fields(), fn (Field $field): bool => $field->isSearchable));
+        return array_values(array_filter($this->valueFields(), fn (Field $field): bool => $field->isSearchable));
     }
 
     /**
@@ -268,19 +268,42 @@ abstract class ContentType
     }
 
     /**
+     * The fields that hold a value (`Field::holdsValue()`): every field but an `Info`. The form's state, validation,
+     * the writer, the search index, a translation's copy and the public values read these, never `fields()`.
+     *
+     * @return list<Field>
+     */
+    public function valueFields(): array
+    {
+        return array_values(array_filter($this->fields(), fn (Field $field): bool => $field->holdsValue()));
+    }
+
+    /**
      * Fields whose value is the same in every language of a record group.
      *
      * @return list<Field>
      */
     public function sharedFields(): array
     {
-        return array_values(array_filter($this->fields(), fn (Field $field): bool => $field->isShared));
+        return array_values(array_filter($this->valueFields(), fn (Field $field): bool => $field->isShared));
     }
 
     /**
+     * Fields whose value belongs to each translation.
+     *
      * @return list<Field>
      */
     public function localFields(): array
+    {
+        return array_values(array_filter($this->valueFields(), fn (Field $field): bool => ! $field->isShared));
+    }
+
+    /**
+     * The fields the form draws in the record's own card: the local fields and the `Info` fields, in their order.
+     *
+     * @return list<Field>
+     */
+    public function localFormFields(): array
     {
         return array_values(array_filter($this->fields(), fn (Field $field): bool => ! $field->isShared));
     }

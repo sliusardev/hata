@@ -7,31 +7,64 @@ use Hata\Contracts\HataUser;
 use Hata\Support\Admin\Registry\Entry;
 use Hata\Support\Admin\Registry\HasChanges;
 use Illuminate\Support\Facades\Gate;
+use InvalidArgumentException;
 
 /**
- * One card a site or module adds to a form, drawn after Hata's own. On the entry form `main` is below the form's
- * fields and `side` at the end of its sidebar, after Hata's cards. The user form, the profile page and registration
- * have one column: they draw every `main` card after their fields, then every `side` card.
+ * One card a site or module adds to a form. `top` is above the form's own fields, in the main column, for notices
+ * and warnings; on the entry and resource forms `main` is below the form's fields and `side` at the end of the
+ * sidebar, after Hata's cards. The user form, the profile page and registration have one column: they draw every
+ * `top` card before their fields, and every `main` card after them, then every `side` card.
  *
- * `$extension` is the class doing the work (a `FormExtension`). `$permission` is null for anyone (a guest too, on
- * registration), an ability checked through the Gate for the actor (never for a guest), or a
- * `Closure(?HataUser, FormContext): bool`.
+ * `$extension` is the class doing the work (a `FormExtension`). An information card (`FormCard::info()`) has none:
+ * it is a Blade view, `$view`, given `$record` (null on a create form) and `$context` (the `FormContext`), with no
+ * values, rules or save. `$permission` is null for anyone (a guest too, on registration), an ability checked through
+ * the Gate for the actor (never for a guest), or a `Closure(?HataUser, FormContext): bool`.
  */
 final readonly class FormCard implements Entry
 {
     use HasChanges;
 
+    public const array AREAS = ['top', 'main', 'side'];
+
     /**
-     * @param  class-string<FormExtension>  $extension
+     * @param  class-string<FormExtension>|null  $extension  null for an information card, which has a `$view`
      * @param  string|Closure(?HataUser, FormContext): bool|null  $permission
+     *
+     * @throws InvalidArgumentException for an area other than top, main or side, or a card with both or neither of an extension and a view
      */
     public function __construct(
         public string $key,
-        public string $extension,
+        public ?string $extension = null,
         public string|Closure|null $permission = null,
         public int $order = 100,
         public string $area = 'main',
-    ) {}
+        public ?string $view = null,
+    ) {
+        if (! in_array($area, self::AREAS, true)) {
+            throw new InvalidArgumentException("The form card [{$key}] has the area [{$area}]: a form card is in top, main or side.");
+        }
+
+        if (($extension === null) === ($view === null)) {
+            throw new InvalidArgumentException("The form card [{$key}] needs an extension or, made with FormCard::info(), a view: one of the two.");
+        }
+    }
+
+    /**
+     * A card that only shows information (a notice, a hint, related figures, a link): the Blade view `$view`, drawn in
+     * the card frame with `$record` (null on a create form) and `$context` (the form's `FormContext`). It holds no
+     * values and is never validated or saved; the cost is the view, and any query it makes.
+     *
+     * @param  string|Closure(?HataUser, FormContext): bool|null  $permission
+     */
+    public static function info(string $key, string $view, string $area = 'main', int $order = 100, string|Closure|null $permission = null): self
+    {
+        return new self($key, null, $permission, $order, $area, $view);
+    }
+
+    public function isInfo(): bool
+    {
+        return $this->extension === null;
+    }
 
     /**
      * Whether the actor (null: a guest) sees the card and may save it on the form the context names (passed to a

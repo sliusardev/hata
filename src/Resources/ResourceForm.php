@@ -111,13 +111,14 @@ class ResourceForm
 
     /**
      * The fields written to the model's own attributes (the field's name is the attribute): every field but the
-     * `HasMany` ones.
+     * `HasMany` ones and those that hold no value (`Info`, which is only drawn). The rules, the values, the save and
+     * the search index read these.
      *
      * @return list<Field>
      */
     public function plain(): array
     {
-        return array_values(array_filter($this->fields(), fn (Field $field): bool => ! $field instanceof HasMany));
+        return array_values(array_filter($this->fields(), fn (Field $field): bool => ! $field instanceof HasMany && $field->holdsValue()));
     }
 
     /**

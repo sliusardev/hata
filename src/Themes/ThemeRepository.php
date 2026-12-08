@@ -301,7 +301,7 @@ final class ThemeRepository
             }
 
             if (! $field->usableInThemeSettings()) {
-                throw new InvalidArgumentException("{$where}: the field \"{$field->name}\" cannot be a theme setting (".class_basename($field).' holds rows or links the settings page cannot edit).');
+                throw new InvalidArgumentException("{$where}: the field \"{$field->name}\" cannot be a theme setting (".class_basename($field).' holds rows, links or no value, which the settings page cannot edit).');
             }
 
             if (isset($names[$field->name])) {

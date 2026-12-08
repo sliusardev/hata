@@ -11,7 +11,8 @@ use Illuminate\View\ComponentAttributeBag;
  * Stateless: the form passes the cards it shows (`FormCards::for()`) and the values it holds, keyed by card key.
  *
  * A card's values are untrusted input: only the fields its `rules()` name are validated and passed to `save()`, and
- * the values of a card the form does not show are never read.
+ * the values of a card the form does not show are never read. An information card (`FormCard::info()`) is skipped by
+ * every method here: it has no values, rules or save.
  */
 final class FormExtensions
 {
@@ -25,7 +26,7 @@ final class FormExtensions
     {
         $values = [];
 
-        foreach ($cards as $card) {
+        foreach ($this->withValues($cards) as $card) {
             $extension = $this->extension($card);
 
             // Every field the rules name is there, so the card's values are an object in the browser from the start.
@@ -45,7 +46,7 @@ final class FormExtensions
     {
         $rules = [];
 
-        foreach ($cards as $card) {
+        foreach ($this->withValues($cards) as $card) {
             foreach ($this->extension($card)->rules($context) as $field => $fieldRules) {
                 $rules["extensions.{$card->key}.{$field}"] = $fieldRules;
             }
@@ -87,7 +88,7 @@ final class FormExtensions
      */
     public function save(array $cards, Model $record, array $values, FormContext $context): void
     {
-        foreach ($cards as $card) {
+        foreach ($this->withValues($cards) as $card) {
             $extension = $this->extension($card);
             $posted = is_array($values[$card->key] ?? null) ? $values[$card->key] : [];
             $own = [];
@@ -118,6 +119,17 @@ final class FormExtensions
     }
 
     /**
+     * The cards that hold values (a `FormExtension`'s), leaving out the information cards.
+     *
+     * @param  list<FormCard>  $cards
+     * @return list<FormCard>
+     */
+    public function withValues(array $cards): array
+    {
+        return array_values(array_filter($cards, fn (FormCard $card): bool => ! $card->isInfo()));
+    }
+
+    /**
      * The top-level fields a card's rules name (`tags.*` names `tags`).
      *
      * @return list<string>
@@ -132,6 +144,6 @@ final class FormExtensions
 
     private function extension(FormCard $card): FormExtension
     {
-        return app($card->extension);
+        return app((string) $card->extension);
     }
 }
