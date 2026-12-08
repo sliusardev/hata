@@ -246,6 +246,30 @@ removed by key.
 | `->image()` | a media id column, drawn as the file's thumbnail; the page's files are read in one query |
 | `->view('admin.cells.stock')` | a Blade view draws the cell, with `record` and `context` |
 | `->hideBelow('md'\|'lg')` | hidden on narrow screens |
+| `->limit(40)` | the text cut to 40 characters (multibyte-safe, `Str::limit`) and `…` added (`->limit(40, ' →')` for another end) |
+| `->words(8)` | the text cut to 8 words (`Str::words`) and `…` added |
+| `->lineClamp(2)` | at most 2 lines of the whole text, the rest hidden by CSS; the cell wraps |
+| `->wrap()` | the text wraps inside the cell |
+| `->tooltip('hata_resources.equipment.hints.model')` or `->tooltip(fn (Equipment $item) => $item->model)` | the text shown on hover: a translation key or a plain string, or a `Closure` that receives the record |
+
+**Long text.** A table's cells stay on one line by default: a long value widens its column and the table scrolls
+sideways. `limit()` and `words()` cut the drawn text on the server (both may be set: words first, then characters);
+when they did cut it and the column has no `tooltip()`, the whole value is the tooltip. `lineClamp()` keeps the whole
+text in the cell and shows its first lines, so it gets a tooltip only when one is given. `wrap()` and `lineClamp()`
+make the cell wrap (at least 12rem wide). The tooltip is the native `title` attribute, escaped, with no script per row;
+a `Closure` tooltip runs over the records the page already loaded, so it reads what the columns eager-load and adds no
+query. Search and sort read the whole value. These five belong to text columns: Hata refuses them (an
+`InvalidArgumentException` when the column is compiled) on `boolean()`, `image()`, `badge()`, `view()` and
+`Column::count()`, and refuses `limit()` and `words()` on `date()`; a date may wrap, clamp and carry a tooltip. The
+same methods work in a page's table and in a related list's card, which draw their cells with the same partial.
+
+```php
+Column::make('name')->searchable()->limit(40),
+Column::make('summary')->words(12),
+Column::make('notes')->lineClamp(2)->tooltip('hata_resources.equipment.hints.notes'),
+Column::make('address')->wrap(),
+Column::make('code')->tooltip(fn (Equipment $item): ?string => $item->model), // an attribute of the row, no query
+```
 
 The first column links to the record's edit page, for a user that page opens for (`view`).
 

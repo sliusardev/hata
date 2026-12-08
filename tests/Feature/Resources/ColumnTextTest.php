@@ -1,0 +1,271 @@
+<?php
+
+use App\Models\User;
+use Hata\Hata;
+use Hata\Pages\Page;
+use Hata\Resources\Resources;
+use Hata\Resources\Tables\Column;
+use Hata\Support\Admin\Lists\ListContext;
+use Hata\Testing\AssertsListQueries;
+use Illuminate\Support\Str;
+use Livewire\Livewire;
+use Tests\Fixtures\Resources\Machine;
+use Tests\Fixtures\Resources\MachineResource;
+use Tests\Fixtures\Resources\Maker;
+
+uses(AssertsListQueries::class);
+
+beforeEach(function () {
+    seedRolesAndPermissions();
+    ColumnTextTestPage::$columns = [];
+});
+
+const COLUMN_TEXT_LONG = 'Довгий токарний верстат з числовим керуванням';
+
+/**
+ * A machine saved with its search index filled, as SaveRecord fills it.
+ *
+ * @param  array<string, mixed>  $attributes
+ */
+function columnTextMachine(string $name, array $attributes = []): Machine
+{
+    $machine = new Machine;
+    $machine->forceFill(['name' => $name, 'power' => 10, ...$attributes]);
+    $machine->fillSearchIndex([$name]);
+    $machine->save();
+
+    return $machine;
+}
+
+/**
+ * @param  list<string>  $permissions
+ */
+function columnTextUser(array $permissions): User
+{
+    $user = User::factory()->withPermissions(['admin.access', ...$permissions])->create();
+    test()->actingAs($user);
+
+    return $user;
+}
+
+/**
+ * The machines' list with its first column (`name`) replaced by the given one, as a module would change it.
+ */
+function columnTextList(Column $column, array $query = []): string
+{
+    Hata::columns('resources.machines')->modify('name', fn () => $column->toTableColumn(app(Resources::class)->get('machines'), 10));
+
+    return Livewire::withQueryParams($query)->test('hata::admin.resources.index', ['resource' => 'machines'])->html();
+}
+
+/**
+ * A page's table with the given columns.
+ *
+ * @param  list<Column>  $columns
+ */
+function columnTextPage(array $columns): string
+{
+    ColumnTextTestPage::$columns = $columns;
+
+    return Livewire::test(ColumnTextTestPage::class)->html();
+}
+
+/**
+ * The maker's edit page, its related list of machines drawn with the given columns.
+ *
+ * @param  list<Column>  $columns
+ */
+function columnTextRelatedList(Maker $maker, array $columns): string
+{
+    $resource = new class extends MachineResource
+    {
+        /** @var list<Column> */
+        public array $columns = [];
+
+        public function key(): string
+        {
+            return 'machines';
+        }
+
+        public function table(): array
+        {
+            return $this->columns;
+        }
+    };
+    $resource->columns = $columns;
+    (fn () => $this->resources['machines'] = $resource)->call(app(Resources::class));
+
+    return Livewire::test('hata::admin.resources.edit', ['resource' => 'makers', 'record' => $maker->id])->html();
+}
+
+function columnTextMaker(): Maker
+{
+    $maker = new Maker;
+    $maker->forceFill(['name' => 'Acme'])->save();
+
+    return $maker;
+}
+
+class ColumnTextTestPage extends Page
+{
+    public static string $model = Machine::class;
+
+    /** @var list<Column> */
+    public static array $columns = [];
+
+    public function permission(): ?string
+    {
+        return null;
+    }
+
+    public function table(): array
+    {
+        return static::$columns;
+    }
+}
+
+/**
+ * Draws one table of each kind with the column: the resource list, a page's table and the related-list card.
+ */
+dataset('column text tables', [
+    'a resource list' => [fn (Column $column): string => columnTextList($column)],
+    'a page table' => [fn (Column $column): string => columnTextPage([$column])],
+    'the related-list card' => [fn (Column $column): string => columnTextRelatedList(Maker::query()->firstOrFail(), [$column])],
+]);
+
+function columnTextSetUp(): Maker
+{
+    columnTextUser(['machines.view', 'makers.view', 'makers.edit']);
+
+    return columnTextMaker();
+}
+
+test('limit cuts a long value by characters, Cyrillic included, and puts the whole value in a tooltip', function (Closure $draw) {
+    $maker = columnTextSetUp();
+    columnTextMachine(COLUMN_TEXT_LONG, ['maker_id' => $maker->id]);
+
+    $html = $draw(Column::make('name')->limit(12));
+
+    expect($html)->toContain('Довгий токар…')
+        ->and($html)->toContain('title="'.e(COLUMN_TEXT_LONG).'"')
+        ->and($html)->not->toContain('>'.COLUMN_TEXT_LONG);
+})->with('column text tables');
+
+test('words cuts a long value by words and puts the whole value in a tooltip', function (Closure $draw) {
+    $maker = columnTextSetUp();
+    columnTextMachine(COLUMN_TEXT_LONG, ['maker_id' => $maker->id]);
+
+    $html = $draw(Column::make('name')->words(2, ' (…)'));
+
+    expect($html)->toContain('Довгий токарний (…)')
+        ->and($html)->toContain('title="'.e(COLUMN_TEXT_LONG).'"');
+})->with('column text tables');
+
+test('a value short enough is drawn whole, without a tooltip', function (Closure $draw) {
+    $maker = columnTextSetUp();
+    columnTextMachine('Прес', ['maker_id' => $maker->id]);
+
+    $html = $draw(Column::make('name')->limit(12)->words(5));
+
+    expect($html)->toContain('Прес')
+        ->and($html)->not->toContain('…')
+        ->and($html)->not->toContain('title="Прес"');
+})->with('column text tables');
+
+test('a Closure tooltip receives the record, and its text is escaped', function (Closure $draw) {
+    $maker = columnTextSetUp();
+    columnTextMachine('Press', ['maker_id' => $maker->id, 'model' => '<b>X-1</b>']);
+
+    $html = $draw(Column::make('name')->tooltip(fn (Machine $machine): string => 'Model '.$machine->model));
+
+    expect($html)->toContain('title="Model &lt;b&gt;X-1&lt;/b&gt;"')
+        ->and($html)->not->toContain('<b>X-1</b>');
+})->with('column text tables');
+
+test('a given tooltip replaces the automatic one', function (Closure $draw) {
+    $maker = columnTextSetUp();
+    columnTextMachine(COLUMN_TEXT_LONG, ['maker_id' => $maker->id]);
+
+    $html = $draw(Column::make('name')->limit(12)->tooltip('A lathe'));
+
+    expect($html)->toContain('title="A lathe"')
+        ->and($html)->not->toContain('title="'.e(COLUMN_TEXT_LONG).'"');
+})->with('column text tables');
+
+test('lineClamp keeps the whole value in a clamped, wrapping cell, without a tooltip of its own', function (Closure $draw) {
+    $maker = columnTextSetUp();
+    columnTextMachine(COLUMN_TEXT_LONG, ['maker_id' => $maker->id]);
+
+    $html = $draw(Column::make('name')->lineClamp(2));
+
+    expect($html)->toContain('-webkit-line-clamp:2')
+        ->and($html)->toContain('white-space:normal')
+        ->and($html)->toContain(COLUMN_TEXT_LONG)
+        ->and($html)->not->toContain('title="'.e(COLUMN_TEXT_LONG).'"');
+})->with('column text tables');
+
+test('wrap lets the cell wrap, and a column without it stays on one line', function (Closure $draw) {
+    $maker = columnTextSetUp();
+    columnTextMachine(COLUMN_TEXT_LONG, ['maker_id' => $maker->id]);
+
+    expect($draw(Column::make('name')->wrap()))->toContain('white-space:normal')->not->toContain('-webkit-line-clamp');
+    expect($draw(Column::make('name')))->not->toContain('white-space:normal')->not->toContain('title=');
+})->with('column text tables');
+
+test('the list still finds a word in the part limit cut off', function () {
+    columnTextUser(['machines.view']);
+    columnTextMachine(COLUMN_TEXT_LONG);
+    columnTextMachine('Прес');
+
+    expect(columnTextList(Column::make('name')->searchable()->limit(12), ['q' => 'керуванням']))
+        ->toContain('Довгий токар…')
+        ->not->toContain('Прес');
+});
+
+test('a shortened column with tooltips costs no query per row', function () {
+    $maker = columnTextSetUp();
+    $seed = function (int $count) use ($maker) {
+        foreach (range(1, $count) as $ignored) {
+            columnTextMachine(COLUMN_TEXT_LONG.' '.Str::random(6), ['maker_id' => $maker->id, 'model' => 'X-'.Str::random(4)]);
+        }
+    };
+    $columns = fn (): array => [
+        Column::make('name')->limit(12),
+        Column::make('model')->tooltip(fn (Machine $machine): string => (string) $machine->name)->lineClamp(2),
+        Column::make('maker.name')->words(1)->wrap(),
+    ];
+
+    Hata::columns('resources.machines')->add(Column::make('model')->tooltip(fn (Machine $machine): string => (string) $machine->name)->lineClamp(2)->toTableColumn(app(Resources::class)->get('machines'), 15));
+    $this->assertListQueriesStable($seed, fn () => columnTextList(Column::make('name')->limit(12)));
+    $this->assertListQueriesStable($seed, fn () => columnTextPage($columns()));
+    $this->assertListQueriesStable($seed, fn () => columnTextRelatedList($maker, $columns()));
+});
+
+test('the shortening options are refused on a column that is not text', function (Column $column, string $message) {
+    expect(fn () => Column::forTable([$column]))->toThrow(InvalidArgumentException::class, $message)
+        ->and(fn () => $column->toTableColumn(app(Resources::class)->get('machines'), 10))->toThrow(InvalidArgumentException::class, $message);
+})->with([
+    'boolean' => [fn () => Column::make('featured')->boolean()->limit(5), 'The column [featured] is drawn by boolean(), so it cannot take limit()'],
+    'image' => [fn () => Column::make('photo_id')->tooltip('Photo')->image(), 'The column [photo_id] is drawn by image(), so it cannot take tooltip()'],
+    'badge' => [fn () => Column::make('model')->badge()->words(2), 'The column [model] is drawn by badge(), so it cannot take words()'],
+    'view' => [fn () => Column::make('model')->view('cells.model')->wrap(), 'The column [model] is drawn by view(), so it cannot take wrap()'],
+    'count' => [fn () => Column::count('specs')->lineClamp(2), 'The column [specs_count] is drawn by count(), so it cannot take lineClamp()'],
+    'date with limit' => [fn () => Column::make('released_on')->date()->limit(5), 'The column [released_on] is drawn by date(), so it cannot take limit()'],
+    'date with words' => [fn () => Column::make('released_on')->words(1)->date(), 'The column [released_on] is drawn by date(), so it cannot take words()'],
+]);
+
+test('a date column may wrap, clamp and carry a tooltip', function () {
+    $column = Column::forTable([Column::make('released_on')->date()->lineClamp(1)->tooltip('Released')])[0];
+
+    expect($column->wrap)->toBeTrue()
+        ->and($column->lineClamp)->toBe(1)
+        ->and(($column->tooltip)(new Machine, new ListContext('resources.machines', null)))->toBe('Released');
+});
+
+test('the lengths are refused below one', function (Closure $call) {
+    expect($call)->toThrow(InvalidArgumentException::class);
+})->with([
+    'limit' => [fn () => Column::make('name')->limit(0)],
+    'words' => [fn () => Column::make('name')->words(0)],
+    'lineClamp' => [fn () => Column::make('name')->lineClamp(0)],
+]);

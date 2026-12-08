@@ -9,6 +9,7 @@ use Hata\Models\Media;
 use Hata\Pages\Page;
 use Hata\Resources\Resource;
 use Hata\Support\Admin\Lists\TableColumn;
+use Hata\Support\Translation\VendorTranslations;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -24,6 +25,10 @@ use InvalidArgumentException;
  *
  * The key is the name: an attribute of the model (`name`), a related attribute read through `data_get` and eager
  * loaded (`maker.name`), or a relation's count (`Column::count('machines')`, key `machines_count`).
+ *
+ * A text column can shorten a long value with Filament's names: `limit()` and `words()` cut it (the whole value becomes
+ * the tooltip), `lineClamp()` hides the lines after the first few, `wrap()` lets it wrap, `tooltip()` names the text
+ * shown on hover. Only the drawn text is shortened: search and sort read the whole value.
  */
 class Column
 {
@@ -51,6 +56,23 @@ class Column
      * The relation whose count the column shows, for `Column::count()`.
      */
     private ?string $countOf = null;
+
+    private ?int $limit = null;
+
+    private string $limitEnd = '…';
+
+    private ?int $words = null;
+
+    private string $wordsEnd = '…';
+
+    private ?int $lineClamp = null;
+
+    private bool $wrap = false;
+
+    /**
+     * @var string|Closure(Model): mixed|null
+     */
+    private string|Closure|null $tooltip = null;
 
     final protected function __construct(public readonly string $name) {}
 
@@ -166,6 +188,61 @@ class Column
         return $this;
     }
 
+    /**
+     * Cuts the drawn text to `$length` characters and adds `$end`; a cut value is shown whole on hover.
+     */
+    public function limit(int $length = 100, string $end = '…'): static
+    {
+        $this->limit = $this->atLeastOne('limit', $length);
+        $this->limitEnd = $end;
+
+        return $this;
+    }
+
+    /**
+     * Cuts the drawn text to `$words` words and adds `$end`; a cut value is shown whole on hover.
+     */
+    public function words(int $words = 100, string $end = '…'): static
+    {
+        $this->words = $this->atLeastOne('words', $words);
+        $this->wordsEnd = $end;
+
+        return $this;
+    }
+
+    /**
+     * Shows at most `$lines` lines of the text and hides the rest; the cell wraps.
+     */
+    public function lineClamp(int $lines): static
+    {
+        $this->lineClamp = $this->atLeastOne('lineClamp', $lines);
+
+        return $this;
+    }
+
+    /**
+     * Lets the text wrap inside the cell (a table's cells stay on one line otherwise).
+     */
+    public function wrap(): static
+    {
+        $this->wrap = true;
+
+        return $this;
+    }
+
+    /**
+     * The text shown on hovering the value: a translation key or a plain string, or a `Closure(Model): ?string`
+     * reading the row's record (no query of its own: read what the page already loaded).
+     *
+     * @param  string|Closure(Model): mixed  $tooltip
+     */
+    public function tooltip(string|Closure $tooltip): static
+    {
+        $this->tooltip = $tooltip;
+
+        return $this;
+    }
+
     public function isSortable(): bool
     {
         return $this->sortable;
@@ -217,6 +294,8 @@ class Column
 
     private function compile(string $label, int $order): TableColumn
     {
+        $this->ensureTextOptionsFit();
+
         return new TableColumn(
             key: $this->name,
             label: $label,
@@ -225,7 +304,93 @@ class Column
             sort: $this->sort(),
             order: $order,
             hideBelow: $this->hideBelow,
+            tooltip: $this->tooltipReader(),
+            wrap: $this->wrap || $this->lineClamp !== null,
+            lineClamp: $this->lineClamp,
         );
+    }
+
+    private function atLeastOne(string $method, int $value): int
+    {
+        if ($value < 1) {
+            throw new InvalidArgumentException("A column's {$method}() takes 1 or more, [{$value}] given.");
+        }
+
+        return $value;
+    }
+
+    /**
+     * `limit`, `words`, `lineClamp`, `wrap` and `tooltip` belong to a text column; a date is never cut.
+     *
+     * @throws InvalidArgumentException
+     */
+    private function ensureTextOptionsFit(): void
+    {
+        $options = array_keys(array_filter([
+            'limit' => $this->limit !== null,
+            'words' => $this->words !== null,
+            'lineClamp' => $this->lineClamp !== null,
+            'wrap' => $this->wrap,
+            'tooltip' => $this->tooltip !== null,
+        ]));
+
+        $drawnBy = match (true) {
+            $this->countOf !== null => 'count',
+            $this->view !== null => 'view',
+            default => $this->format,
+        };
+
+        if ($drawnBy === 'date') {
+            $options = array_values(array_intersect($options, ['limit', 'words']));
+        }
+
+        if ($drawnBy !== 'text' && $options !== []) {
+            throw new InvalidArgumentException("The column [{$this->name}] is drawn by {$drawnBy}(), so it cannot take {$options[0]}(): limit, words, lineClamp, wrap and tooltip are for text columns (a date takes lineClamp, wrap and tooltip).");
+        }
+    }
+
+    /**
+     * The tooltip of a row: the given one, or else the whole value when `limit` or `words` cut it.
+     *
+     * @return Closure(Model): ?string|null
+     */
+    private function tooltipReader(): ?Closure
+    {
+        $tooltip = $this->tooltip;
+
+        if ($tooltip instanceof Closure) {
+            return fn (Model $record): ?string => $this->text($tooltip($record));
+        }
+
+        if ($tooltip !== null) {
+            return fn (): string => VendorTranslations::label($tooltip);
+        }
+
+        if ($this->limit === null && $this->words === null) {
+            return null;
+        }
+
+        return function (Model $record): ?string {
+            $whole = $this->text(data_get($record, $this->name));
+
+            return $whole !== null && $this->shorten($whole) !== $whole ? $whole : null;
+        };
+    }
+
+    /**
+     * The drawn text: cut to `words`, then to `limit`, multibyte-safe.
+     */
+    private function shorten(?string $text): ?string
+    {
+        if ($text === null) {
+            return null;
+        }
+
+        if ($this->words !== null) {
+            $text = Str::words($text, $this->words, $this->wordsEnd);
+        }
+
+        return $this->limit !== null ? Str::limit($text, $this->limit, $this->limitEnd) : $text;
     }
 
     private function labelName(): string
@@ -312,7 +477,7 @@ class Column
                 : view($view.'badge', ['value' => $value, 'color' => $this->colors[$value] ?? 'zinc']),
             'image' => fn (Model $record): Htmlable => view($view.'image', ['media' => $record->getRelationValue($this->mediaRelation())]),
             'date' => fn (Model $record): ?string => $this->dateText($record),
-            default => fn (Model $record): ?string => $this->text(data_get($record, $this->name)),
+            default => fn (Model $record): ?string => $this->shorten($this->text(data_get($record, $this->name))),
         };
     }
 

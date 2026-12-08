@@ -206,7 +206,7 @@ The users list, every content list, the Blocks list and every resource's list (`
 
 ### Columns
 
-`Hata::columns('users')`, `content.*`, `content.posts`, … (`TableColumns`). A `TableColumn(key, label, value, with = [], sort = null, visibleIn = null, permission = null, order = 100, hideBelow = null, align = 'start')`:
+`Hata::columns('users')`, `content.*`, `content.posts`, … (`TableColumns`). A `TableColumn(key, label, value, with = [], sort = null, visibleIn = null, permission = null, order = 100, hideBelow = null, align = 'start', tooltip = null, wrap = false, lineClamp = null)`:
 
 | Argument | Meaning |
 |---|---|
@@ -216,6 +216,7 @@ The users list, every content list, the Blocks list and every resource's list (`
 | `visibleIn` | a `Closure(ListContext): bool`; null is every tab |
 | `permission`, `order` | a string ability or a `Closure(HataUser, ListContext): bool`, and the order; a column the user may not see is neither drawn nor loaded nor sortable |
 | `hideBelow`, `align` | `md` or `lg`; `start`, `center` or `end` |
+| `tooltip`, `wrap`, `lineClamp` | a `Closure(Model, ListContext): ?string`, the native `title` of a `Closure` value (escaped; an empty one is none); the cell's text wraps (cells stay on one line otherwise); at most that many lines of a `Closure` value, the rest hidden (give `wrap: true` with it). A resource's `Column` fills them from `limit()`, `words()`, `lineClamp()`, `wrap()` and `tooltip()` ([resources](resources.md)) |
 
 **What a row carries.** A users row is the whole `users` row, with `roles` loaded (by Hata's `roles` column). A content row is a narrow select (`EntryListQuery::COLUMNS`): `id`, `entry_group_id`, `type`, `locale`, `parent_id`, `author_id`, `image_id`, `title`, `slug`, `path`, `status`, `published_at`, `created_at` and `deleted_at`; **not** `fields`, `body`, `excerpt`, `updated_at` or the SEO texts. It loads `image`, `author` and `groupEntries` (each with a constrained select), and `terms` for a type with taxonomies (a taxonomy's row has `term_records_count` instead). Anything else comes through the column's `with`: `with: fn ($query) => $query->addSelect('fields')` for a value in `fields`, `with: fn ($query) => $query->withCount('comments')` for a count. A site column's `with` for a relation the list already loads (`terms`, `author`, `image`, `groupEntries`; `roles` on users) replaces the list's own constrained load, so name another relation or add a `Closure`. An unknown or hidden `?sortBy=` falls back to the list's default. A registered sort on the content list is flat: the tree order and its indent come back with "Tree order" (or the third click on the header). Registered sorts are never on JSON `fields` keys (decision 57). Hata's own `date` column sorts with the content list's built-in date sort (`EntryListQuery`), so a `modify()` that changes its `sort` has no effect; hide the column and add one of your own to sort dates differently.
 
