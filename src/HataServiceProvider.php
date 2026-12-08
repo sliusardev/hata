@@ -164,6 +164,8 @@ class HataServiceProvider extends ServiceProvider
         $this->app->singleton(SettingsSections::class);
         $this->app->singleton(DashboardWidgets::class);
         $this->app->singleton(Pages::class, function (): Pages {
+            // The content types first, so a page keyed like one (`pages`, `tags`) meets its permission group and is refused.
+            $this->app->make(ContentTypes::class);
             $pages = new Pages($this->app->make(PermissionRegistry::class));
 
             /** @var list<class-string<Page>> $classes a config cache built before the key existed has none */

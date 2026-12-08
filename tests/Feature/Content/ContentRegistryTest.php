@@ -30,6 +30,7 @@ test('pages is registered as a hierarchical type with no base and no fields', fu
 
 test('the types listed in the config are registered in that order', function () {
     config(['hata.content.types' => [ProductsType::class, PagesType::class]]);
+    app()->forgetInstance(PermissionRegistry::class);
     app()->forgetInstance(ContentTypes::class);
 
     expect(array_keys(app(ContentTypes::class)->all()))->toBe(['products', 'pages']);
@@ -37,13 +38,14 @@ test('the types listed in the config are registered in that order', function () 
 
 test('a config cache built before the list of types existed keeps the pages', function () {
     config(['hata.content.types' => null]);
+    app()->forgetInstance(PermissionRegistry::class);
     app()->forgetInstance(ContentTypes::class);
 
     expect(array_keys(app(ContentTypes::class)->all()))->toBe(['pages']);
 });
 
 test('the route pattern matches registered keys only', function () {
-    $pattern = '#^(?:'.(new ContentTypes)->register(new PagesType)->pattern().')$#';
+    $pattern = '#^(?:'.(new ContentTypes(new PermissionRegistry))->register(new PagesType)->pattern().')$#';
 
     expect(preg_match($pattern, 'pages'))->toBe(1)
         ->and(preg_match($pattern, 'page'))->toBe(0)
@@ -54,6 +56,28 @@ test('the route pattern matches registered keys only', function () {
 test('an unknown key gives null or throws', function () {
     expect($this->types->find('nope'))->toBeNull()
         ->and(fn () => $this->types->get('nope'))->toThrow(InvalidArgumentException::class);
+});
+
+test('a key that is already another part\'s permission group is refused', function () {
+    app(PermissionRegistry::class)->register('products-owned', ['view'], 'hata_permissions');
+
+    $type = new class extends ProductsType
+    {
+        public function key(): string
+        {
+            return 'products-owned';
+        }
+    };
+
+    expect(fn () => (new ContentTypes)->register($type))
+        ->toThrow(InvalidArgumentException::class, 'The content type [products-owned] cannot be registered: its key is already the permission group [products-owned]')
+        ->and(fn () => (new ContentTypes)->register(new class extends ProductsType
+        {
+            public function key(): string
+            {
+                return 'users';
+            }
+        }))->toThrow(InvalidArgumentException::class, 'its key is already the permission group [users]');
 });
 
 test('a key cannot be registered twice', function () {
@@ -186,7 +210,7 @@ test('every field names a view', function () {
 });
 
 test('every content type of the site has a valid base in every language', function () {
-    $types = new ContentTypes;
+    $types = new ContentTypes(new PermissionRegistry);
 
     // The file, not the config: tests run with the pages type alone.
     foreach ((require Hata::path('config/hata.php'))['content']['types'] as $class) {

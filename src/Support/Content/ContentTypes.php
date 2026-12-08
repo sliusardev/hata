@@ -32,9 +32,9 @@ class ContentTypes
 
     /**
      * Adds the type and registers its permissions, so a type registered at any time (by a module, or a test)
-     * is seen by `hata:permissions-sync` and the role matrix. Refuses a key already registered, and a base that is not
-     * one slug in some language of the catalogue (ContentType::assertValidBase()): Entry::url() could not build
-     * the address. Checking every catalogue language costs one base() call each (about 130), once per request.
+     * is seen by `hata:permissions-sync` and the role matrix. Refuses a key already registered or already a permission
+     * group (a page's, a resource's, Hata's own `users`), and a base that is not one slug in some language of the
+     * catalogue (ContentType::assertValidBase()): Entry::url() could not build the address. Checking every catalogue language costs one base() call each (about 130), once per request.
      *
      * @throws InvalidArgumentException
      */
@@ -46,6 +46,10 @@ class ContentTypes
 
         if (isset($this->types[$type->key()])) {
             throw new InvalidArgumentException("The content type [{$type->key()}] is already registered.");
+        }
+
+        if (array_key_exists($type->key(), $this->permissions->groups())) {
+            throw new InvalidArgumentException("The content type [{$type->key()}] cannot be registered: its key is already the permission group [{$type->key()}] of another part of the admin, whose permissions it would share. Give the type another key.");
         }
 
         foreach ($type->fields() as $field) {

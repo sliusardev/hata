@@ -6,6 +6,7 @@ use Hata\Pages\Page;
 use Hata\Pages\Pages;
 use Hata\Resources\Tables\Column;
 use Hata\Support\Admin\AdminMenu;
+use Hata\Support\Content\ContentTypes;
 use Hata\Support\Permissions\PermissionRegistry;
 use Hata\Testing\AssertsListQueries;
 use Illuminate\Contracts\View\View;
@@ -144,6 +145,14 @@ class PagesTestPlainComponent extends Component
     public function render(): string
     {
         return '<div></div>';
+    }
+}
+
+class PagesTestContentKeyPage extends Page
+{
+    public function key(): string
+    {
+        return 'pages';
     }
 }
 
@@ -305,6 +314,18 @@ test('a page whose default permission is another part\'s group is refused', func
 
     expect(fn () => Hata::pages()->add($page::class))
         ->toThrow(InvalidArgumentException::class, 'its permission [makers.view] belongs to the permission group [makers]');
+});
+
+test('a page listed in the config under a content type\'s key is refused when the registry is built', function () {
+    config(['hata.pages' => [PagesTestContentKeyPage::class]]);
+
+    // A fresh boot: nothing has built the content types yet when the pages are built.
+    app()->forgetInstance(PermissionRegistry::class);
+    app()->forgetInstance(ContentTypes::class);
+    app()->forgetInstance(Pages::class);
+
+    expect(fn () => app(Pages::class))
+        ->toThrow(InvalidArgumentException::class, 'its permission [pages.view] belongs to the permission group [pages] of another part of the admin');
 });
 
 test('every first segment of the admin\'s own routes is refused as a key', function () {
