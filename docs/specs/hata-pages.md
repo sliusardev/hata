@@ -1,0 +1,217 @@
+# Hata pages
+
+> The admin address is `config('hata.admin.path')` (env `HATA_ADMIN_PATH`, default `admin`); `/admin` in this spec stands for it. Route names stay `admin.*`.
+
+A **Hata page** is a page of the admin that is not a model's list and form: a report, a tool, a screen of numbers.
+It is a site's or a module's full-page Livewire component that extends `Hata\Pages\Page`. Hata gives it a route, a
+menu item and a permission, and draws its header and table with the same markup as a resource's list. Not to be
+confused with the content type Pages (the site's public pages, [content](content.md)). The reasons are decision 90
+in `docs/decisions.md`; resources are in [resources](resources.md).
+
+## Writing a page
+
+```bash
+php artisan hata:page Reports
+php artisan hata:permissions-sync
+```
+
+The command writes `app/Hata/Pages/ReportsPage.php`, lists it in `config/hata.php` → `pages` and adds its lines to
+`lang/<locale>/hata_pages.php` and `hata_permissions.php` ("The generator", below). A page declared like a resource,
+with a table of a model's records:
+
+```php
+namespace App\Hata\Pages;
+
+use App\Models\QuoteRequest;
+use Hata\Pages\Page;
+use Hata\Resources\Tables\{Column, Filter};
+use Illuminate\Database\Eloquent\Builder;
+
+class QuotesReportPage extends Page
+{
+    public static string $model = QuoteRequest::class;
+
+    public function icon(): string
+    {
+        return 'chart-bar';
+    }
+
+    public function table(): array
+    {
+        return [
+            Column::make('name')->sortable(),
+            Column::make('equipment.name'),
+            Column::make('status')->badge(['new' => 'sky', 'done' => 'green']),
+            Column::make('created_at')->date()->sortable(),
+        ];
+    }
+
+    public function filters(): array
+    {
+        return [
+            Filter::select('status', ['new' => 'New', 'done' => 'Done']),
+            Filter::date('created_at'),
+        ];
+    }
+
+    public function query(Builder $query): Builder
+    {
+        return $query->where('created_at', '>=', now()->subYear());
+    }
+}
+```
+
+Without a `render()` of its own the page draws its default view, `hata::partials.admin.page`: the shared page header
+(the label, and the number of records under it) and, when `table()` has columns, the shared table with its filters,
+sorting, pagination and empty state.
+
+## `Hata\Pages\Page`
+
+The page mirrors `Hata\Resources\Resource`: the same method names with the same meanings, so a resource's author is at
+home.
+
+| Resource (`Hata\Resources\Resource`) | Page (`Hata\Pages\Page`) |
+|---|---|
+| `key()`: the kebab plural of `<Name>Resource` | `key()`: the kebab of `<Name>Page` (`ReportsPage` → `reports`, `SalesSummaryPage` → `sales-summary`) |
+| `label()`: `hata_resources.<key>.label` | `label()`: `hata_pages.<key>.label`, the menu item, the header and the title |
+| `icon()` = `table-cells` | `icon()` = `document-chart-bar` |
+| `menuGroup()` = `data` | `menuGroup()` = `data` |
+| `menuOrder()` = 100 | `menuOrder()` = 100 |
+| `menuParent()` = null | `menuParent()` = null |
+| `permission(string $action)`: `<key>.<action>` | `permission()`: `<key>.view` by default, or null for every user of the admin |
+| `static string $model` | `static string $model` (only for a table) |
+| `table(): list<Column>` | `table(): list<Column>` (none: no table) |
+| `filters(): list<Filter>` | `filters(): list<Filter>` |
+| `query(Builder $query): Builder` | `query(Builder $query): Builder` |
+| `defaultSort()` = `[key, 'desc']` | `defaultSort()` = `[key, 'desc']` |
+| `perPage()` = 25 | `perPage()` = 25 |
+| `newModel()` | `newModel()` |
+| `form()`, `pages()`, `readOnly()`, the hooks | none: a page has no form; `render()` for a view of its own |
+
+A column's and a filter's label is `hata_pages.<key>.fields.<name>` unless it sets one. The columns and filters are
+the resource's (`Hata\Resources\Tables\Column` and `Filter`) with the same modifiers ([resources](resources.md), "The
+list"). Unlike a resource's, a page's columns and filters are not registry entries: a module cannot add a column to a
+site's page.
+
+`allows(HataUser $user)` answers whether the user may open the page: `admin.access` and the page's permission as
+registered (a `modify()` of its entry applies).
+
+## Registering
+
+- A site lists its pages in `config/hata.php` → `pages` (a list of classes, top level, beside `resources`). They are
+  added when the registry `Hata\Pages\Pages` is built, before any provider boots, after the content types (so a
+  page's key is checked against theirs).
+- A module adds its own with `Hata::pages()->add(ReportsPage::class)` in its provider's `boot()`.
+- The registry is on the shared base ([admin-extensions](admin-extensions.md)): `remove()` and `modify()` work as for
+  the other registries. A removed page has no route and no menu item; its permission stays registered. Its entry is a
+  `PageEntry` (`key`, `class`, `page`, `permission`, `order`).
+- Unlike the other registries, a page that cannot be registered is refused **at once** with an
+  `InvalidArgumentException`, since its route and permission would otherwise be half made: a class that is not a
+  `Page`; a key that is not lowercase letters, digits and hyphens; a key another page has; a key that is a first
+  segment of the admin's own pages (`Pages::RESERVED`: `content`, `blocks`, `media`, `users`, `roles`, `settings`,
+  `themes`, `maintenance`, `resources`, and those of every admin route registered so far, a module's too); and a
+  default permission whose group already exists (a resource's, a content type's). The route's segment is checked
+  once more when the routes register.
+- With the default `permission()` Hata registers the group `<key>` with the action `view`, labelled by the site's
+  `hata_permissions.php`. Another ability is registered by its owner; null opens the page to every user of the admin.
+
+## Route, menu and permission
+
+- **Route:** `<admin path>/<key>`, named `admin.pages.<key>`, with the admin middleware (`web`, `auth`, `verified`,
+  `can:admin.access`). Registered once every provider has booted, so a page a module adds in its `boot()` gets its
+  route. A cached route list holds them.
+- **Menu:** one lazy item per page, key `pages.<key>`, with the page's label, icon, group, order and parent. It shows
+  to a user the page allows.
+- **Authorization:** the trait `Hata\Pages\Concerns\GuardsPage` checks `allows()` on every request of the page, its
+  first load and each Livewire update (a 403 otherwise), and sets the title from `label()`. Both are Livewire trait
+  hooks, so a page's own `boot()` or `rendering()` neither skips nor replaces them. The base declares
+  `#[Layout('hata::layouts.app')]`, which a subclass inherits.
+
+## A page with a view of its own
+
+A page that draws more than a table overrides `render()`. The shared pieces are there for it:
+
+- `<x-hata::admin.page-header heading="…" description="…" back-url="…" back-label="…">` with an `actions` slot: the
+  same header as a resource's list and form;
+- `<x-hata::admin.table :columns :records :sort-by :direction :filtered>` with a `toolbar` slot: the same card,
+  header, rows, pagination and empty state as a resource's list, without the checkboxes and the "⋮" menu. It takes
+  `Column` definitions and a paginator, and optional `empty-heading`, `empty-text` and `empty-icon`;
+- `tableRecords(Builder $query, array $columns, int $perPage = 25, ?array $defaultSort = null)` (from the trait
+  `WithRecordTable`): a page of any query, with the columns' eager loads and the chosen sort;
+- `$sort` and `$dir` (kept in the address), `sortBy($key)` and `tableSort($columns)`.
+
+```php
+public function render(): View
+{
+    $columns = [Column::make('name')->sortable(), Column::count('equipment')];
+
+    return view('hata.pages.categories', [
+        'columns' => $columns,
+        'records' => $this->tableRecords(Category::query()->whereNull('parent_id'), $columns, 10),
+    ]);
+}
+
+public function tableDefaultSort(): ?array
+{
+    return ['name', 'asc'];
+}
+```
+
+```blade
+{{-- resources/views/hata/pages/categories.blade.php --}}
+<section class="w-full space-y-6">
+    <x-hata::admin.page-header :heading="$this->label()" description="Top-level categories">
+        <x-slot:actions>
+            <flux:button variant="primary" icon="arrow-down-tray" wire:click="export">Export</flux:button>
+        </x-slot:actions>
+    </x-hata::admin.page-header>
+
+    <x-hata::admin.table :columns="$columns" :records="$records" :sort-by="$sort" :direction="$dir" />
+</section>
+```
+
+A page whose `render()` reads another model's query through `tableRecords()` should answer `tableDefaultSort()`
+(as above) or pass the default sort: otherwise, when the page has a `table()`, its own `defaultSort()` (by `$model`'s
+key) is used for the other query too. A page without a table is a plain view under the shared header.
+
+## The page table
+
+- **Sort.** A click on a sortable column's header sorts ascending; a second click flips the direction. The column of
+  the default sort flips on the first click. Only a sortable column of the table sorts; anything else in the address
+  or a forged `sortBy()` falls back to the default order.
+- **Filters.** The same selects as a resource's list; only a value that is one of a filter's options counts. A change
+  resets the page.
+- **Tie-breaker.** The table orders by the qualified key last, in the sort's direction, so its pages neither repeat
+  nor skip a row when values tie. It is skipped on a query that has groups, is `distinct`, has unions, or selects
+  columns without the key (a raw select included), since PostgreSQL and MySQL's `ONLY_FULL_GROUP_BY` refuse it
+  there. Such a query should order by something unique itself.
+- **A union with a default sort fails.** A union's `ORDER BY` can name only the result's unqualified columns, and the
+  default sort is qualified. Give such a page no default sort, and sort the union inside the query.
+- **Cost.** The page query, the count, one query per eager-loaded relation, whatever the number of rows; a relation
+  filter's options add one query. `tableDefaultSort()` calls `table()` up to three times a request (code only).
+
+## The generator: `hata:page`
+
+`php artisan hata:page {name}` (`Hata\Console\Commands\MakePage` over `Hata\Support\Pages\PageGenerator`) writes:
+
+- `app/Hata/Pages/<Name>Page.php` (namespace `App\Hata\Pages`). It starts as a table of the site's user model (read
+  from the config when the command runs) with the columns `name`, `email` and `created_at`, drawn by the default view,
+  so it looks like a resource's list at once. Replace the model, the columns and the query, or override `render()`;
+- the class in `config/hata.php` → `pages` (the file is published first when the site has none);
+- `lang/<locale>/hata_pages.php` (the label and a label per column) and `hata_permissions.php` (the group and its
+  `view`) for every interface language, in English, to be translated.
+
+It refuses on a cached config, rolls everything back when a step fails, prints the lines to add by hand for a file of
+another shape, and ends by naming `php artisan hata:permissions-sync`.
+
+## Cost per request
+
+Every page listed in the config or added by a module is instantiated once a request, when the registry is built
+(every admin request), to read its declaration. Code only: no query. A page's own queries are its own.
+
+## Tests
+
+`tests/Feature/Pages/PagesTest.php` and `MakePageTest.php`, with the fixture `tests/fixtures/Pages/ReportsPage.php`
+(listed in the suite's `hata.pages`), its labels in `workbench/lang/{en,uk}/hata_pages.php` and the views in
+`tests/fixtures/views/pages`. `tests/AdminPath` serves a page under a custom admin path. A test compares the page
+header with the resource list's, element by element.

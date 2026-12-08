@@ -19,13 +19,16 @@ models, controllers and packages work as they always do.
 - **Themes**: a folder per theme in the site, chosen and previewed in the admin.
 - **Blocks and menus**: pieces of a page that editors change and translate (contacts, a slider, the footer, menus),
   placed in the positions a theme declares.
+- **Your own data**: your Eloquent models in the admin as resources (a list, a form, a menu item and permissions,
+  from a short class), and admin pages of your own for reports and tools.
 
 ## How a site is built
 
 1. Create a Laravel app and [install Hata](/hata/start/installation/).
 2. Switch on the content types the site needs and add its languages in **Site settings**.
 3. [Make a theme](/hata/themes/guide/) from the design.
-4. Add the site's own content types, admin sections and code where the project needs them.
+4. Add the site's own content types, [resources and pages](/hata/data/resources-and-pages/), admin sections and code
+   where the project needs them.
 
 Hata's fixes and new features reach the site with `composer update`. A site never edits Hata's files: it extends
 Hata through registries (content types, the admin menu, permissions, settings sections, list columns and form
@@ -35,5 +38,6 @@ cards) and through its theme.
 
 - [Installing and updating](/hata/start/installation/): requirements, the installer, the web server, updates.
 - [How themes work](/hata/themes/overview/) and [A theme step by step](/hata/themes/guide/).
+- [Your own data: resources and pages](/hata/data/resources-and-pages/).
 - **Reference**: one page per part of Hata, with every rule and name. These pages are also the specification Hata
   is developed against, so they are exact and detailed rather than introductory.

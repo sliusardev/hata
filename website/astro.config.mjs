@@ -18,6 +18,10 @@ export default defineConfig({
                     ],
                 },
                 {
+                    label: 'Your own data',
+                    items: [{ label: 'Resources and pages', slug: 'data/resources-and-pages' }],
+                },
+                {
                     label: 'Themes',
                     items: [
                         { label: 'How themes work', slug: 'themes/overview' },

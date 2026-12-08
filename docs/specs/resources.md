@@ -1,0 +1,547 @@
+# Resources
+
+> The admin address is `config('hata.admin.path')` (env `HATA_ADMIN_PATH`, default `admin`); `/admin` in this spec stands for it. Route names stay `admin.*`.
+
+A **resource** puts one of the site's own Eloquent models into Hata's admin: a list, a create and an edit form, a menu
+item and four permissions. The table, the migration and the relations are the site's. Hata draws what the resource
+class describes and requires no column of its own. Resources stand beside the content types: pages, posts, taxonomies
+and blocks stay on `entries`; a resource is for data with real columns and relations (a catalogue, requests sent from
+a form, orders). Design: `docs/superpowers/specs/2026-12-07-resources-design.md`; the reasons are decision 89 in
+`docs/decisions.md`. A page that only shows data (a report, a tool) is a Hata page: [hata-pages](hata-pages.md).
+
+Release 1 (v0.9.0) is the core described here. Translations, publishing and a trash for a resource's records come
+in a later release.
+
+## Writing a resource
+
+```bash
+php artisan hata:resource Equipment            # the model App\Models\Equipment and its existing table
+php artisan hata:permissions-sync
+```
+
+The command writes `app/Hata/Resources/EquipmentResource.php`, lists it in `config/hata.php` → `resources` and adds
+the labels to `lang/<locale>/hata_resources.php` and `hata_permissions.php` ("The generator", below). A resource by
+hand looks like this:
+
+```php
+namespace App\Hata\Resources;
+
+use App\Models\Equipment;
+use Hata\Fields\{Gallery, MediaFile, RichText, Text, Textarea, Toggle};
+use Hata\Resources\Fields\{BelongsTo, HasMany, Section};
+use Hata\Resources\Resource;
+use Hata\Resources\Tables\{Column, Filter};
+
+class EquipmentResource extends Resource
+{
+    public static string $model = Equipment::class;
+
+    public function form(): array
+    {
+        return [
+            Text::make('name')->required()->searchable(),
+            BelongsTo::make('category')->display('name')->required(),
+            Textarea::make('summary'),
+            RichText::make('body'),
+            MediaFile::make('photo_id')->accept('image')->aside(),
+            Toggle::make('featured')->aside(),
+            Section::make('hata_resources.equipment.sections.specs')->fields([
+                HasMany::make('specs')->fields([
+                    Text::make('name')->required(), Text::make('value')->required(), Text::make('unit'),
+                ])->orderedBy('position'),
+            ]),
+        ];
+    }
+
+    public function table(): array
+    {
+        return [
+            Column::make('name')->searchable()->sortable(),
+            Column::make('category.name'),
+            Column::make('featured')->boolean(),
+            Column::make('updated_at')->date()->sortable(),
+        ];
+    }
+
+    public function filters(): array
+    {
+        return [Filter::relation('category'), Filter::toggle('featured')];
+    }
+}
+```
+
+The model needs an **auto-incrementing integer key** and, in this release, **no `SoftDeletes`**. Nothing else is
+required of it. Searching needs the `Searchable` trait and a `search_index` column; media fields need two more lines
+on the model (below).
+
+## `Hata\Resources\Resource`
+
+| Method | Meaning |
+|---|---|
+| `static string $model` | the Eloquent model the resource edits |
+| `key()` | the address segment, the permission group and the label prefix: the kebab plural of the class name without `Resource` (`EquipmentResource` → `equipment`, `QuoteRequestResource` → `quote-requests`); lowercase letters, digits and hyphens |
+| `label()`, `pluralLabel()` | the site's `hata_resources.<key>.label` and `.plural` |
+| `icon()` | a Heroicon name for the menu item, `table-cells` by default |
+| `menuGroup()`, `menuOrder()`, `menuParent()` | the menu group (`data` by default), the order (100) and the key of a parent item (none) |
+| `form()` | the form's fields, each named by the model's attribute it edits, grouped in `Section`s where wanted |
+| `table()` | the list's columns |
+| `filters()` | the list's filters (none by default) |
+| `query(Builder $query)` | the list's base query: scopes, conditions, eager loads |
+| `scopeFor(Builder $query, ?Model $record)` | narrows the queries that choose or check related rows for the record: a `BelongsTo`'s choices, its `exists` check and `unique()`. Untouched by default |
+| `defaultSort()` | the list's order while the user has chosen none: `[key, 'desc']` by default |
+| `perPage()` | 25 |
+| `recordTitle(Model $record)` | what names a record in headers, confirmations and toasts: the value of the form's first `Text` field (in a section too), else `#<key>` |
+| `saving(Model $record, array $data)`, `saved(Model $record)`, `deleting(Model $record)` | hooks, inside the save's or the delete's transaction |
+| `readOnly()` | the resource only shows its records (below); false by default |
+| `can(string $action, HataUser $user, ?Model $record = null)` | whether the user may `view`, `create`, `edit` or `delete`: the permission `<key>.<action>` by default; a site narrows it here |
+| `allows(...)` (final) | what Hata asks before it shows or takes an action: `can()`, and only `view` on a read-only resource, even for a super admin |
+| `pages()` | Livewire components that replace Hata's `index`, `create` or `edit` page (below) |
+| `permission(string $action)` | `"<key>.<action>"` |
+| `target()` | `resources.<key>`, the resource's target in the list and form registries |
+
+## Registering
+
+- A site lists its resources in `config/hata.php` → `resources` (a list of classes). `ResourcesServiceProvider`
+  registers them in that order on the first use of the registry, `Hata\Resources\Resources` (a singleton:
+  `register()`, `all()`, `find()`, `get()`, `searchable()`, `pattern()`, `forModel()`).
+- A module registers its own with `Hata::resources()->register(new GearResource)` **in its provider's `boot()`**,
+  never in `register()`. The resource routes are registered once every provider has booted, so a resource registered
+  in any `boot()` gets its pages, menu item and permissions.
+- `register()` refuses, with a `ResourceRegistrationException` that names the resource:
+  - a key that is not lowercase letters, digits and hyphens;
+  - a model that does not exist or is not an Eloquent model;
+  - a model whose key is not an auto-incrementing integer (ULID and UUID keys are a known limit), or that uses
+    `SoftDeletes`;
+  - a key another resource has, or that is already a permission group (a content type's, a page's, Hata's own such
+    as `users`);
+  - a searchable column or field on a model without `Searchable` (the message names the migration line);
+  - a sortable column that reads a related row (`category.name`);
+  - a `Link` or `MenuItems` field (their editors resolve content records);
+  - a `HasMany` whose rows hold a kind that is not a scalar one, or an `Info`;
+  - an `Info` field with neither `text()` nor `blade()` (an `InvalidArgumentException`);
+  - a `pages()` entry other than `index`, `create` and `edit`, or one without a component.
+- A related list (`HasMany::asList()`) is checked when its resource is first used, not at registration: its relation
+  must be a `hasMany` of the model, and the related model must have a resource. So the related resource may register
+  later, from another provider.
+- Each resource registers its permissions (`view`, `create`, `edit`, `delete`; `view` alone for a read-only one) with
+  `PermissionRegistry` under its key, labelled by the site's `hata_permissions.php`. Run
+  `php artisan hata:permissions-sync`, then give them to roles.
+
+## Labels
+
+A resource's own texts are the site's, in `lang/<locale>/hata_resources.php`:
+
+```php
+return [
+    'equipment' => [
+        'label' => 'Equipment',
+        'plural' => 'Equipment',
+        'fields' => ['name' => 'Name', 'category' => 'Category', 'specs' => 'Specifications'],
+        'rows' => ['specs' => ['name' => 'Name', 'value' => 'Value', 'unit' => 'Unit']],
+        'sections' => ['specs' => 'Specifications'],
+    ],
+];
+```
+
+- A field's label is `hata_resources.<key>.fields.<name>` unless the field sets one with `label()`. A `BelongsTo` and
+  a `HasMany` are named by their relation (`category`, not `category_id`).
+- A sub-field of a `HasMany` row is `hata_resources.<key>.rows.<relation>.<name>`.
+- A column's and a filter's label is `hata_resources.<key>.fields.<name>` (a related column or a count: the
+  relation's name), unless it sets one.
+- A `Section` is labelled by the key it is made with.
+- An `Info` field's heading is its `label()`, else `hata_resources.<key>.fields.<name>` when that line exists, else none.
+
+The file is `hata_resources.php`, not `resources.php`: Laravel reads a key without a dot (`__('Resources')`) as a whole
+group file, so a site file named like a plain label would turn that label into an array. Hata draws its labels through
+`VendorTranslations::label()`, which falls back to the text when `__()` returns an array.
+
+## Fields
+
+The field kinds of the content types (`Hata\Fields`) work in a resource's form as they are, with their views: `Text`,
+`Textarea`, `Number`, `Date`, `Toggle`, `Select`, `Color`, `RichText`, `MediaFile`, `Gallery`, `Repeater` and `Info`
+([content](content.md), "Fields"). A field's name is the model's attribute. `Gallery` and `Repeater` hold a list, so
+their column is JSON with an `array` cast on the model. `Link` and `MenuItems` are refused.
+
+What a resource's form adds to every field:
+
+| Method | Meaning |
+|---|---|
+| `aside()` | the field is drawn in the side column (a content type's form ignores it; inside a `Section` it is ignored too: send the section aside instead) |
+| `withRules([...])` | rules checked after the field's own (`['max:5']`, `['integer']`, a rule object) |
+| `unique()` (`Text`, `Number`) | no other record of the model may hold the value (the record itself excepted), through `scopeFor()` |
+| `label($key)` | the field's own label key, instead of the `hata_resources` line |
+
+**A site's own field kind.** A `Field` subclass whose `view()` names a view with a namespace or a dot
+(`admin.fields.rating`, `shop::fields.price`) is drawn with that view; any other name is one of Hata's partials under
+`hata::partials.admin.content.fields`. The view gets `$field`, `$model` (`data.<name>`), `$readOnly`, `$images`,
+`$locale`, `$fieldLabel`, `$record` (null on the create page) and `$context` (the form's `FormContext`).
+
+**`Section::make($labelKey)->fields([...])`** groups fields in a card with a heading; `->aside()` sends the card to the
+side column. A section only arranges the form: its fields are the resource's fields as if they were listed one by one.
+
+**`Info::make('notice')->text('key')` or `->blade('view')`** draws information among the fields: a text in a callout,
+or a Blade view given `$record` and `$context`. It holds no value: it is never validated, written or searched.
+
+### `BelongsTo`
+
+`BelongsTo::make('category')` sets the model's `belongsTo` relation of that name. The form names it by the relation's
+foreign key (`category_id`); the field is nullable unless `required()`.
+
+- `display('name')`: the related column that names a record in the choices (`name` by default).
+- `scope(fn (Builder $query, ?Model $record) => ...)`: narrows the related records that may be chosen. The record
+  being edited is given (null on the create page). The resource's `scopeFor()` applies too.
+- Up to **200** related records (`BelongsTo::SELECT_LIMIT`): a native select ordered by the display column. With more,
+  a button opens a dialog with a search field: one query per search, 20 rows at most (`SEARCH_LIMIT`). The search
+  answers without drawing the form again.
+- The value is checked on save with an `exists` rule under the same scopes, and a record never belongs to itself.
+- The create page takes its first value from the query string (`?category_id=5`) when that record is one of the
+  choices. A related list's Add button uses this.
+
+### `HasMany` rows
+
+`HasMany::make('specs')->fields([...])` edits the rows of a `hasMany` relation inside the parent's form, with the look
+of the repeater. The rows are saved with the parent, in the same transaction: new rows inserted, changed ones updated,
+removed ones deleted.
+
+- Sub-fields are the scalar kinds: `Text`, `Textarea`, `Number`, `Date`, `Toggle`, `Select`, `Color`
+  (`HasMany::SUB_FIELDS`).
+- `orderedBy('position')`: the child's column that keeps the rows' order; a drag rewrites it.
+- `max(n)`: the most rows the form takes (100 unless set).
+- A row's id only finds a child of the record being saved; the foreign key and the order column are set by Hata.
+- A removed row that other rows still point at (a foreign key refuses the delete) is kept, and the save stops with
+  the error `rows_in_use` under the rows. Nothing is saved.
+- **Removing a row deletes it with a query**, not through the child model: the child's model events and a
+  `deleting()` hook do not run.
+
+### `HasMany` as a list
+
+`HasMany::make('equipment')->asList()` shows the related records as a card on the parent's **edit** page, for children
+that have a form of their own (a resource). The card shows the first three columns of the related resource's table,
+10 rows a page under the page name `<relation>_page` (so turning its pages keeps the form's unsaved values), each row
+linked to its edit page, and an Add button to the related resource's create page with the parent chosen
+(`?<foreign key>=<id>`). Nothing is saved through it. It shows only to a user who may view the related resource. The
+related model must have a resource.
+
+## The list
+
+`/admin/resources/<key>`, `hata::admin.resources.index` (`Hata\Livewire\Admin\ResourceListPage`). It opens for a user
+with any of `view`, `edit` and `create`. The address keeps the search (`q`), the sort (`sort`, `dir`), the filters
+(`filter[...]`) and the page.
+
+**Columns.** `Column::make('name')` is compiled to a `TableColumn` under `resources.<key>` (orders 10, 20, … in the
+order of `table()`), so a module's columns sit beside the resource's own and any of them can be reordered, changed or
+removed by key.
+
+| Column | Meaning |
+|---|---|
+| `Column::make('name')` | an attribute, drawn as text |
+| `Column::make('category.name')` | a related attribute: the relation is eager-loaded once for the page; it cannot be sortable |
+| `Column::count('equipment')` | the number of related rows (`withCount`, key `equipment_count`), sortable, no query per row |
+| `->label($key)` | a translation key or a plain string |
+| `->sortable()` | sortable by its value (own attributes and counts only) |
+| `->searchable()` | part of the record's search text (the model needs `Searchable`) |
+| `->boolean()` | a yes or no mark |
+| `->date()` | the date in the admin's timezone; a date without a time as it is; a value that is not a date as it is stored |
+| `->badge(['new' => 'sky', 'done' => 'green'])` | the value in a badge, coloured by value (zinc for the others) |
+| `->image()` | a media id column, drawn as the file's thumbnail; the page's files are read in one query |
+| `->view('admin.cells.stock')` | a Blade view draws the cell, with `record` and `context` |
+| `->hideBelow('md'\|'lg')` | hidden on narrow screens |
+
+The first column links to the record's edit page, for a user that page opens for (`view`).
+
+**Filters.** Each is compiled to a `TableFilter` (a native select) under the same target:
+
+| Filter | Meaning |
+|---|---|
+| `Filter::select('status', ['new' => 'New', 'done' => 'Done'])` | the attribute equal to one of the values (labels: translation keys or plain strings) |
+| `Filter::toggle('featured')` | a boolean attribute, yes or no |
+| `Filter::relation('category', 'name')` | a `BelongsTo` relation's records by their display column, at most **200** options |
+| `Filter::date('created_at')` | today, the last 7 days, the last 30 days or this year, in the admin's timezone |
+
+Only a value that is one of a filter's options narrows the list; anything else in the address is ignored.
+
+**Search.** The search box shows when the model uses `Searchable`. The match is one `LIKE` on the `search_index`
+column, which holds the lowercased text of the fields and columns marked `searchable()`. So it ignores case the same
+way on SQLite, MySQL and PostgreSQL, Cyrillic included (decisions 20 and 84). See "The search index" below.
+
+**Sorting.** Only a sortable column of the table sorts; anything else in the address falls back to `defaultSort()`.
+
+**Actions.** Hata's own, registered on `resources.*` (so a site removes or changes them by key):
+
+| Registry | Key | Order | What |
+|---|---|---|---|
+| row actions | `edit` | 10 | the edit page, for a user who may `view` and `edit` (on a read-only resource: "View", for `view`) |
+| row actions | `delete` | 20 | confirmed in a dialog that names the record |
+| bulk actions | `delete` | 10 | deletes each selected record the user may delete and that is free; the toast counts the deleted and the kept ones |
+
+A record that other rows still point at is kept, and the toast says it is in use. A site adds its own actions with
+`Hata::rowActions('resources.<key>')` and `Hata::bulkActions(...)` ([admin-extensions](admin-extensions.md)).
+
+**Cost.** The page query, the count, and one query per eager-loaded relation, whatever the number of rows; a
+relation filter's options add one query, an image column one query for the page's files. Hata's own tests assert it
+with `AssertsListQueries`.
+
+## The form
+
+`/admin/resources/<key>/create` and `/admin/resources/<key>/<id>/edit`, `hata::admin.resources.create|edit`
+(`Hata\Livewire\Admin\ResourceFormPage`).
+
+- **Layout.** The shared page header (the record's title, a link back to the list, Save), then two columns, like the
+  entry form. The main column: the form cards of the area `top`, the fields in order (in their sections), the related
+  lists (edit page only), then the form cards of the area `main`. The side column, drawn only when it has something:
+  the fields and sections sent there with `aside()`, the form cards of the area `side`, and Delete.
+- **Saving.** Save in the header and in a sticky bar at the bottom (which marks unsaved changes), Ctrl/Cmd+S, a
+  warning before leaving with unsaved changes, and "Save and go" from that warning, as on the entry form. A new
+  record opens on its edit page after Save; a saved one stays.
+- **`SaveRecord::handle(HataUser $actor, Resource $resource, ?Model $record, array $data, ?Closure $alsoSave = null, array $children = [])`**
+  (`Hata\Actions\Resources`) is the only way the form writes. It authorizes `create` or `edit`, validates the data
+  and the rows again on the server (so a forged request is a field error), then in one transaction: `saving()`, the
+  declared fields written with `forceFill` (nothing else from the request reaches the model), the search index,
+  `save()`, the `HasMany` rows, the media usages, the form cards (`$alsoSave`) and `saved()`. Anything thrown rolls
+  the whole save back.
+- **A `Date` on the record's day keeps the stored value.** When a `Date` field submits the day the record already
+  holds, the attribute is left as it is, so a time it holds is not cut to midnight.
+- **`DeleteRecord::handle(HataUser $actor, Resource $resource, Model $record)`** authorizes `delete`, then in one
+  transaction: `deleting()`, the record's media usages, the row. A foreign key that refuses the delete keeps the record
+  and the refusal says it is in use. Delete on the edit page goes through the list's `delete` row action.
+- **Read-only form.** A user with `view` but not `edit` sees the record read-only, as with content, and every write
+  of a read-only form is a 403 (row actions of a `HasMany` too).
+
+**Media fields** (`MediaFile`, `Gallery`, `RichText`). Their usages are recorded on save and forgotten on delete. The
+model should also implement `Hata\Contracts\UsesMedia` and use `Hata\Resources\Concerns\UsesMediaAsResource`.
+Without them the usages are still recorded, but the media library cannot name the record or link to its edit page,
+and deleting a file does not take it out of the field.
+
+```php
+class Equipment extends Model implements UsesMedia
+{
+    use Searchable, UsesMediaAsResource;
+}
+```
+
+## Permissions, menu and routes
+
+- **Permissions.** `<key>.view|create|edit|delete`. The list opens with any of `view`, `edit`, `create`; the create
+  page with `create`; the edit page with `view` on the record (read-only without `edit`); a delete needs `delete`.
+  A super admin passes every check except on a read-only resource.
+- **Menu.** The group `data` (label "Data", order 700, collapsible, shown only when it has items) and one lazy item per
+  resource, key `resources.<key>`, with the resource's icon, group, order and parent. It shows to a user who may open
+  the admin and the list. No query: the labels and permissions come from code.
+- **Routes** (`routes/admin.php`, registered once every provider has booted): `resources/{resource}`,
+  `resources/{resource}/create` and `resources/{resource}/{record}/edit`, named `admin.resources.index|create|edit`,
+  `{resource}` constrained by `Resources::pattern()`. `resources` is one of the admin's own first segments.
+- **Replacing a page.** `pages()` names a Livewire component for `index`, `create` or `edit`:
+
+  ```php
+  public function pages(): array
+  {
+      return ['index' => 'equipment-board'];
+  }
+  ```
+
+  The component gets a route at the same address, before the generic ones, named
+  **`admin.resources.pages.<key>.<page>`**, so the menu marks the resource's item as current;
+  `route('admin.resources.index', $key)` still builds the address. The middleware `AuthorizeResourcePage` checks the
+  resource's permissions on it as Hata's page does, on the first load and on every Livewire update, whatever the
+  component extends: `index` with any of `view`, `edit`, `create`; `create` with `create`; `edit` with `view` on the
+  record (read within `query()`, 404 when it is not there; one more query). A replaced page that extends
+  `ResourceFormPage` reads the record twice.
+- **A host route can shadow them.** A site's own catch-all route with several segments under the admin path,
+  registered before the resource routes, answers their addresses first.
+
+## Read-only resources
+
+`readOnly()` returning true makes a resource that only shows its records: no Add, no Delete, no bulk actions, the
+form opens for viewing only, and `SaveRecord`/`DeleteRecord` refuse every write whatever the user's permissions
+(`allows()`). Only `<key>.view` is registered. Hata's `edit` row action reads "View" (with the eye icon) for a user who
+may view; a site's own row action with the key `edit` is relabelled too. Delete stays registered but allows nothing, so
+a forged row delete is a 403; a forged bulk delete is a 404, because the bulk bar names only the actions it shows. A
+site that removed Hata's `edit` sees the relabel as an unmatched `modify()` in `hata:admin`.
+
+## Data that is not in the database
+
+A resource always stands on an Eloquent model, because the filters, the sort and the search are query rules. Data from
+a JSON file, an API or a spreadsheet is shown through a model whose rows are loaded into a table of an in-memory
+SQLite connection when the model is first used. For Hata it is an ordinary model: the list, the search, the sort and
+the filters work as they do for any table. Make the resource read-only.
+
+**By hand.** A few lines: an in-memory connection of the model's own, whose table is made and filled from the source
+the first time the model asks for its connection. Not when the model is merely made: Hata makes one when the resource
+registers, on every request, and that must cost nothing.
+
+```php
+namespace App\Models;
+
+use Illuminate\Database\Connection;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
+
+class Dealer extends Model
+{
+    public $timestamps = false;
+
+    protected $connection = 'dealers';
+
+    private static ?Connection $loaded = null;
+
+    public function getConnection()
+    {
+        config(['database.connections.dealers' => ['driver' => 'sqlite', 'database' => ':memory:', 'prefix' => '']]);
+        $connection = DB::connection('dealers');
+
+        if (self::$loaded !== $connection) {
+            $connection->getSchemaBuilder()->create('dealers', function (Blueprint $table): void {
+                $table->id();
+                $table->string('name');
+                $table->string('city')->nullable();
+            });
+
+            $rows = json_decode(file_get_contents(storage_path('app/dealers.json')), true);
+            $connection->table('dealers')->insert(array_map(fn (array $row) => ['name' => $row['name'], 'city' => $row['city'] ?? null], $rows));
+            self::$loaded = $connection;
+        }
+
+        return $connection;
+    }
+}
+```
+
+```php
+class DealerResource extends Resource
+{
+    public static string $model = Dealer::class;
+
+    public function readOnly(): bool
+    {
+        return true;
+    }
+
+    public function form(): array
+    {
+        return [Text::make('name'), Text::make('city')];
+    }
+
+    public function table(): array
+    {
+        return [Column::make('name')->sortable(), Column::make('city')->sortable()];
+    }
+
+    public function filters(): array
+    {
+        return [Filter::select('city', ['Kyiv' => 'Kyiv', 'Lviv' => 'Lviv'])];
+    }
+}
+```
+
+The table is made once per connection object, so once per request under PHP-FPM, and once per worker under a
+long-running one (which then keeps the rows it read until it restarts). The cost is reading the source on the
+requests that use the model. Hata's own suite tests this technique (`tests/fixtures/Resources/Office.php`). To search such data,
+add `$table->searchable()` and the `Searchable` trait, and fill `search_index` yourself when the rows are inserted
+(`Searchable::searchableText([...])`), because nothing is saved through the form.
+
+**With a package.** The Sushi package (`calebporzio/sushi`) does the same with a `$rows` array or a `getRows()`
+method. Its version 2.5.4 supports Laravel 13 (checked on Packagist on 2026-12-08: `illuminate/database ^13.0`) and
+needs the `pdo_sqlite` and `sqlite3` PHP extensions. Hata does not depend on it.
+
+A source that is not Eloquent at all (an interface returning a page of rows) is not built yet.
+
+## The generator: `hata:resource`
+
+`php artisan hata:resource {name} {--model=} {--migration}` (`Hata\Console\Commands\MakeResource` over
+`Hata\Support\Resources\ResourceGenerator`) writes:
+
+- `app/Hata/Resources/<Name>Resource.php` (namespace `App\Hata\Resources`);
+- the class in the site's `config/hata.php` → `resources` (the file is published first when the site has none);
+- the lines in `lang/<locale>/hata_resources.php` (label, plural, a label per field) and `hata_permissions.php` (the
+  group and its four actions) for every interface language, in English, to be translated; a missing file is created.
+
+`--model=` names the model class (by default the name in `App\Models`). With an existing table the form and the list
+are filled from its columns, read through the `Schema` facade and the model's casts, so the result is the same on
+SQLite, MySQL and PostgreSQL:
+
+| Column | Field and column |
+|---|---|
+| a string, an enum, a UUID or ULID | `Text`, a column |
+| a long text | `Textarea`, **no list column** (a long text in every row makes the list unreadable) |
+| a whole number (or an `int` cast) | `Number::make(...)->withRules(['integer'])`, a column |
+| a decimal or float | `Number`, a column |
+| a boolean | `Toggle`, a boolean column |
+| a date | `Date`, a date column |
+| `<relation>_id` with a matching `belongsTo` on the model | `BelongsTo`, a related column |
+
+Left out, and named in the command's output:
+
+- the key, the timestamps and `search_index`;
+- **a date-time column** (`datetime`, `timestamp`, or a `datetime` cast): there is no date-time field yet, and a
+  `Date` field would drop the time;
+- a `*_id` column without a matching relation;
+- a JSON column without a cast (it is text on SQLite and is left out on MySQL and PostgreSQL), and any column whose
+  cast is not a plain one (an array, an enum, a class).
+
+With `--migration` it writes the model (with `Searchable`) and a migration of its table instead, and the resource
+edits its name. It refuses on a cached config, changes nothing when a step fails (every written file is put back),
+and ends by naming `php artisan hata:permissions-sync`. A config or language file of another shape is left alone and
+its lines are printed to add by hand.
+
+## The search index
+
+`$table->searchable()` in a migration adds `search_index` (text, nullable); the trait
+`Hata\Resources\Concerns\Searchable` marks the model. The text of the fields and columns marked `searchable()` (own
+attributes only) is written there, lowercased, **when the form saves the record**.
+
+- **Only the form and the reindex command fill it.** A record written elsewhere (a seeder, an import, the site's own
+  code, the public form that sends a request) has no index until it is saved in the admin or reindexed.
+- **A related column is not indexed** (`category.name`): search by the record's own attributes.
+- `php artisan hata:resources-reindex-search {resource?}` rebuilds the index of every row of one resource or of all of
+  them, through the model (neither `query()` nor global scopes narrow it), 500 rows at a time, leaving dates and
+  events alone and writing only rows whose index changed. Run it after a field or column becomes searchable. Admin →
+  Maintenance has the same action ("Rebuild the data search index"), shown when a resource is searchable.
+
+## Extending a resource
+
+A site or module extends a resource's list and form through the registries that exist, with the targets
+`resources.*` (every resource) and `resources.<key>` (one): `Hata::columns()`, `filters()`, `rowActions()`,
+`bulkActions()` and `formCards()` ([admin-extensions](admin-extensions.md)). A form card's context has the resource.
+An information card (`FormCard::info()`) draws a view of its own in the area `top`, `main` or `side`:
+
+```php
+Hata::formCards('resources.equipment')->add(FormCard::info('stock', 'admin.cards.stock', area: 'side'));
+```
+
+There are three levels: describe the resource; replace a part (a column, a card, a field's view); replace a page
+with `pages()`, while the permissions, the routes and the menu stay the resource's.
+
+## Cost per request
+
+Every resource listed in the config is instantiated, and its columns and filters are compiled, on every request that
+builds the registry (every admin request, and any that reads permissions). It is code only: no query, no file read.
+A list costs the queries above; a form the record, one query per `BelongsTo`'s choices, one per `HasMany` relation and
+one for the media files.
+
+## Known limits
+
+- The model needs an auto-incrementing integer key; no `SoftDeletes`.
+- No date-time field: a date-time column is left out by the generator, and a `Date` field written by hand on a
+  date-time attribute keeps the time while the day is unchanged. Such a `Date` column shows the day in the admin's
+  timezone in the list, and the form shows the stored day.
+- Saves and deletes run in a transaction **on the default database connection only**. A model on another connection
+  is written outside it.
+- A relation filter lists at most 200 records; a `BelongsTo` with more opens the search dialog.
+- A `scope()` or `scopeFor()` that hides the record's current related value makes the save fail on that field, since
+  the value is no longer one of the choices.
+- `HasMany` row deletes skip the child model's events and `deleting()`.
+- The search index is filled by the form and the reindex command only; related columns are not indexed.
+- No `BelongsToMany` field, no sorting by a related column, no inline editing, no import or export.
+- A host catch-all route under the admin path, registered first, shadows the resource routes.
+
+## Tests
+
+The fixture resources (`MakerResource`, `MachineResource`, a read-only `OfficeResource`) and their models live in
+`tests/fixtures/Resources`, their tables in `workbench/database/migrations`, their labels in
+`workbench/lang/{en,uk}/hata_resources.php`. Tests are in `tests/Feature/Resources`: registration, the list (columns,
+search with Cyrillic, the sort whitelist, filters, the query count), the form (every field kind through a real column,
+`BelongsTo` over 200 records, `HasMany` add, change, remove and reorder, forged ids and attributes, `unique()`), the
+permissions per action, read-only resources, media usages, a site's column, filter, action and card on
+`resources.<key>`, replaced pages, the generator and the reindex command. The suite runs on SQLite, MySQL and
+PostgreSQL.

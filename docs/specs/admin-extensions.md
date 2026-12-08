@@ -4,7 +4,7 @@
 
 A site or a module adds, reorders, changes and hides parts of the admin **without editing or overriding a Hata file**, so `composer update` keeps bringing fixes. Hata's own parts are registered through the same API, so a site can reorder or hide any of them by key.
 
-Release 1 (v0.4.0) covers four registries: the sidebar menu, the desktop top bar, the dashboard widgets and the site settings sections. Release 2 (v0.5.0) adds five **targeted** registries (list columns, list filters, row actions, bulk actions and form cards, see "Targets") and the content type's `without()`. Admin assets (`AdminAssets`) stay as they were.
+Release 1 (v0.4.0) covers four registries: the sidebar menu, the desktop top bar, the dashboard widgets and the site settings sections. Release 2 (v0.5.0) adds five **targeted** registries (list columns, list filters, row actions, bulk actions and form cards, see "Targets") and the content type's `without()`. Release 3 (v0.9.0) adds the targets `resources.*` and `resources.<key>` of the resources ([resources](resources.md)), the registry of Hata pages ([hata-pages](hata-pages.md)), information cards and the form area `top`, and one entry point, `Hata::`. Admin assets (`AdminAssets`) stay as they were.
 
 ## The shared base
 
@@ -20,11 +20,11 @@ Release 1 (v0.4.0) covers four registries: the sidebar menu, the desktop top bar
 | `entriesFor($user)` | `all()` limited to what the user may see (the top bar, the dashboard and the settings sections wrap it as `for($user)`; the menu's `for($user)` returns its groups instead). |
 
 ```php
-Admin::menu()->modify('media', fn (AdminMenuItem $item) => $item->with(order: 5));
-Admin::dashboard()->remove('recent-changes');
+Hata::menu()->modify('media', fn (AdminMenuItem $item) => $item->with(order: 5));
+Hata::dashboard()->remove('recent-changes');
 ```
 
-**Permission.** `null` means everyone who reaches the page; a string is a gate ability (`Gate::forUser($user)`); a `Closure(AdminUser): bool` decides itself (an entry of a list or a form registry also receives the list's or form's context as the closure's last argument; see Lists and Form cards). Hata's admin menu items also need `admin.access`; a module's should too.
+**Permission.** `null` means everyone who reaches the page; a string is a gate ability (`Gate::forUser($user)`); a `Closure(HataUser): bool` decides itself (an entry of a list or a form registry also receives the list's or form's context as the closure's last argument; see Lists and Form cards). Hata's admin menu items also need `admin.access`; a module's should too.
 
 **Order.** An integer; lower comes first, ties keep insertion order. Hata's own entries use steps of 10 (the tables below), so a site slots between them with `15`.
 
@@ -40,15 +40,15 @@ A `modify()` closure must return an entry of the same class with the same key (`
 
 **Provider order.** `HataServiceProvider::register()` registers Hata's own entries in an application `booting` callback, which runs before any provider's `boot()`. A site's or module's `boot()` therefore always meets Hata's entries, and `remove()` and `modify()` work in any call order.
 
-## `Hata\Admin` and the site's provider
+## `Hata::` and the site's provider
 
-`Hata\Admin` is a plain class with static methods that resolve the singletons (not a facade, so PHPStan and the IDE see the real types): `Admin::menu()`, `Admin::topbar()`, `Admin::dashboard()`, `Admin::settings()`, `Admin::assets()` and, aimed at a target, `Admin::columns($targets)`, `Admin::filters($targets)`, `Admin::rowActions($targets)`, `Admin::bulkActions($targets)` and `Admin::formCards($targets)`. `app(AdminMenu::class)` and the other old spellings keep working.
+`Hata\Hata` is the one entry point: a plain class with static methods that resolve the singletons (not a facade, so PHPStan and the IDE see the real types): `Hata::menu()`, `Hata::topbar()`, `Hata::dashboard()`, `Hata::settings()`, `Hata::pages()` (the Hata pages), `Hata::resources()` (the resources, for a module), `Hata::assets()` and, aimed at a target, `Hata::columns($targets)`, `Hata::filters($targets)`, `Hata::rowActions($targets)`, `Hata::bulkActions($targets)` and `Hata::formCards($targets)`. `app(AdminMenu::class)` and the other container spellings keep working. Before v0.9.0 these methods lived on another class (`docs/specs/package.md`, "Renamed in 0.9.0"; decision 91).
 
-`php artisan hata:install` writes `app/Providers/HataAdminServiceProvider.php` from `stubs/hata-admin-service-provider.stub` and lists it in `bootstrap/providers.php`. It is the site's file: every example in its `boot()` is commented out, the installer never overwrites it, and Hata never changes it again. The stub imports the classes its examples use; Pint may remove the imports while every example is commented out. A site installed before v0.4.0 runs `php artisan hata:install` again (it skips what is done) or copies the stub. A module registers in its own provider's `boot()` the same way.
+`php artisan hata:install` writes `app/Providers/HataProvider.php` from `stubs/hata-provider.stub` and lists it in `bootstrap/providers.php`. It is the site's file: every example in its `boot()` is commented out, the installer never overwrites it, and Hata never changes it again. The stub imports the classes its examples use; Pint may remove the imports while every example is commented out. A site installed before v0.4.0 runs `php artisan hata:install` again (it skips what is done) or copies the stub. A module registers in its own provider's `boot()` the same way.
 
 **`php artisan hata:admin`** prints, per registry, what is registered (key, order, permission, the route or component), the entries that were left out with their problem, and the `modify()` and `remove()` calls that matched nothing ("Unmatched:"). For each targeted registry it prints one table per target that received a call (`List columns [users]`, `List columns [content.posts]`, `Form cards [profile]`, …), listing what that list or form resolves, Hata's own entries included, so a site sees what a narrower target inherited from `content.*`. It also lists the refused `modify()` results ("Unchanged:"). It is read-only, never throws (a check that fails is listed under "Left out:") and logs nothing. It does not yet mark which entries a `modify()` or `remove()` changed (planned). Known gap: it does not report an admin menu item in an undeclared group or under a missing parent; those show up when the menu is built. A target nobody called is not listed, so Hata's own `content.*` and `users` columns are what a fresh site sees.
 
-**`php artisan make:dashboard-widget Orders [--width=third|half|full]`** writes `app/Livewire/Widgets/OrdersWidget.php` and `resources/views/livewire/widgets/orders.blade.php` (never over an existing file) and prints the line to add to `HataAdminServiceProvider`. It does not edit the provider: a printed line is easier to place by hand than a generated edit is to review.
+**`php artisan hata:dashboard-widget Orders [--width=third|half|full]`** writes `app/Hata/Widgets/OrdersWidget.php` and `resources/views/hata/widgets/orders.blade.php` (never over an existing file) and prints the line to add to `HataProvider`. It does not edit the provider: a printed line is easier to place by hand than a generated edit is to review.
 
 ## Menu
 
@@ -60,18 +60,21 @@ Details, `AdminMenuItem` and the group API: `docs/specs/admin-menu.md`. Hata's o
 | Group | `content` | 100 | collapsible |
 | Group | `administration` | 200 | collapsible |
 | Group | `account` | 300 | |
+| Group | `data` | 700 | collapsible, label "Data"; shown only when it has items (registered by `ResourcesServiceProvider`) |
 | Item | `dashboard` | 100 (default) | group `platform` |
 | Item | `content.<type>` | 100, 101, … by registry order | group `content`, lazy; taxonomies are nested under their type; never a block type |
 | Item | `blocks` | 800 (`ContentServiceProvider::BLOCKS_ORDER`) | group `content`, lazy, no children; shown to those who may list an active block type; route `admin.blocks` (the Blocks page); current on its two tabs and on block forms (`current` closure) |
 | Item | `media` | 900 | group `content` |
 | Item | `users` / `roles` / `settings` / `themes` / `maintenance` | 10 / 20 / 30 / 35 / 40 | group `administration` |
 | Item | `profile` | 10 | group `account` |
+| Item | `resources.<key>` | the resource's `menuOrder()` (100) | group `data` by default, lazy; one per resource ([resources](resources.md)) |
+| Item | `pages.<key>` | the page's `menuOrder()` (100) | group `data` by default, lazy; one per Hata page ([hata-pages](hata-pages.md)) |
 
 **Collapsible groups.** A group registered with `collapsible: true` folds in the sidebar. The open and closed state is kept per browser in `localStorage` under `hata.menu.collapsed` (a list of group keys) and is applied by an inline script before the first paint, so there is no flash. The group that holds the current page is always open. Cost: none on the server.
 
 ## Top bar
 
-Desktop only (`lg` and up): a bar across the top of the content area, the height of the sidebar header. On a phone it is not shown (a second header row would cost space), and "View site" stays at the bottom of the sidebar there. That mobile link is fixed markup, not a registry entry, so `Admin::topbar()->remove('view-site')` affects the desktop bar only. A bar with no visible item is not drawn at all. Its items are plain links (no `wire:navigate`), so a link may leave the admin.
+Desktop only (`lg` and up): a bar across the top of the content area, the height of the sidebar header. On a phone it is not shown (a second header row would cost space), and "View site" stays at the bottom of the sidebar there. That mobile link is fixed markup, not a registry entry, so `Hata::topbar()->remove('view-site')` affects the desktop bar only. A bar with no visible item is not drawn at all. Its items are plain links (no `wire:navigate`), so a link may leave the admin.
 
 `TopbarItem` entries, two kinds:
 
@@ -86,9 +89,9 @@ Desktop only (`lg` and up): a bar across the top of the content area, the height
 
 ## Dashboard widgets
 
-`/admin` (`admin.dashboard`) renders the widgets the user may see in a 6-column grid. A `DashboardWidget(key, component, permission, width = 'third', order = 100)` cell takes 2, 3 or 6 columns for `third`, `half` and `full` from `md` up; below `md` every widget is full width. With no widget visible the page shows an empty state. A widget's `component` is a Livewire component name (`'widgets.orders'`, as the provider stub shows) or a class (`OrdersWidget::class`, as `make:dashboard-widget` prints). The widget's `permission` is checked when the dashboard lists it; the component must still authorize anything sensitive it loads, because a Livewire request can name any component.
+`/admin` (`admin.dashboard`) renders the widgets the user may see in a 6-column grid. A `DashboardWidget(key, component, permission, width = 'third', order = 100)` cell takes 2, 3 or 6 columns for `third`, `half` and `full` from `md` up; below `md` every widget is full width. With no widget visible the page shows an empty state. A widget's `component` is a class (`\App\Hata\Widgets\OrdersWidget::class`, as the provider stub shows and `hata:dashboard-widget` prints) or a Livewire component name. The widget's `permission` is checked when the dashboard lists it; the component must still authorize anything sensitive it loads, because a Livewire request can name any component.
 
-Widgets load lazily in one bundled request (Livewire 4 `lazy.bundle`): the page appears at once and N widgets cost one extra request, not N. A widget is a Livewire component extending `Hata\Livewire\Admin\Widget`, which gives the card frame, a placeholder of the card's shape and the error card.
+Widgets load lazily in one bundled request (Livewire 4 `lazy.bundle`): the page appears at once and N widgets cost one extra request, not N. A widget is a Livewire component extending `Hata\Widgets\Widget`, which gives the card frame, a placeholder of the card's shape and the error card.
 
 | Key | Order | Width | Title | What |
 |---|---|---|---|---|
@@ -100,10 +103,10 @@ Widgets load lazily in one bundled request (Livewire 4 `lazy.bundle`): the page 
 ### Writing a widget
 
 ```php
-namespace App\Livewire\Widgets;
+namespace App\Hata\Widgets;
 
 use App\Models\Order;
-use Hata\Livewire\Admin\Widget;
+use Hata\Widgets\Widget;
 use Illuminate\Contracts\View\View;
 
 class OrdersWidget extends Widget
@@ -115,7 +118,7 @@ class OrdersWidget extends Widget
 
     protected function body(): View
     {
-        return view('livewire.widgets.orders', [
+        return view('hata.widgets.orders', [
             'open' => Order::query()->where('status', 'open')->count(),
         ]);
     }
@@ -123,7 +126,7 @@ class OrdersWidget extends Widget
 ```
 
 ```blade
-{{-- resources/views/livewire/widgets/orders.blade.php --}}
+{{-- resources/views/hata/widgets/orders.blade.php --}}
 <div>
     <flux:heading size="xl">{{ $open }}</flux:heading>
     <flux:text>open orders</flux:text>
@@ -131,8 +134,8 @@ class OrdersWidget extends Widget
 ```
 
 ```php
-// HataAdminServiceProvider::boot()
-Admin::dashboard()->add(new DashboardWidget('orders', \App\Livewire\Widgets\OrdersWidget::class, 'orders.view', 'half', 30));
+// HataProvider::boot()
+Hata::dashboard()->add(new DashboardWidget('orders', \App\Hata\Widgets\OrdersWidget::class, 'orders.view', 'half', 30));
 ```
 
 Rules:
@@ -141,11 +144,11 @@ Rules:
 - Keep `title()` cheap (it runs in the dashboard's own request, for the placeholder too; a throwing `title()` is logged and shown empty outside `local` and `testing`) and `mount()` empty: do the work in `body()`. One bundled lazy request carries every widget, so an exception in `mount()` fails them all.
 - All data work belongs in `body()`; it runs after the dashboard has rendered. If it throws, the card shows "This widget could not be loaded" and the exception is logged; in `local` and `testing` the exception surfaces. A mistake in the Blade markup of the returned view is not turned into that card: Livewire renders the view inside the card, where it surfaces as an ordinary error.
 - A widget's cost is its own: state it (queries per render) and keep it constant, never per row.
-- Use Flux and the Tailwind classes Hata's build already contains, or your own assets through `Admin::assets()`; a site never runs Hata's build.
+- Use Flux and the Tailwind classes Hata's build already contains, or your own assets through `Hata::assets()`; a site never runs Hata's build.
 
 ## Settings sections
 
-The registry and the section contract are in `docs/specs/site-settings.md` and `docs/specs/package.md` ("Adding a settings section"). `SettingsSections` is on the shared base, so `modify()`, `remove()`, `has()` and `find()` work on it (for example `Admin::settings()->modify('mail', fn ($section) => $section->with(order: 5))`). Keys are hyphens-only.
+The registry and the section contract are in `docs/specs/site-settings.md` and `docs/specs/package.md` ("Adding a settings section"). `SettingsSections` is on the shared base, so `modify()`, `remove()`, `has()` and `find()` work on it (for example `Hata::settings()->modify('mail', fn ($section) => $section->with(order: 5))`). Keys are hyphens-only.
 
 | Key | Order |
 |---|---|
@@ -159,11 +162,11 @@ The registry and the section contract are in `docs/specs/site-settings.md` and `
 
 ## Tests
 
-`tests/Feature/Admin/` holds the base and the targeted base (`Registry/`), the menu, the top bar, the dashboard and Hata's widgets, `Lists/` (columns, filters, row actions, bulk actions, `AssertsListQueries` itself) and `Forms/` (entry and user form cards, `FormExtensions`); the profile and registration cards are in `tests/Feature/Settings/ProfileCardsTest.php` and `tests/Feature/Auth/RegistrationCardsTest.php`, the type's parts in `tests/Feature/Content/ContentTypePartsTest.php`; the installer's provider step, whose test checks that every class the stub imports exists and that the stub with its examples uncommented is valid PHP, is in `tests/Feature/Install/`. A module tests its own registrations the same way: a mistake in a registration throws in `testing`, and a list's cost is asserted with `AssertsListQueries` (below).
+`tests/Feature/Admin/` holds the base and the targeted base (`Registry/`), the menu, the top bar, `Lists/` (columns, filters, row actions, bulk actions, `AssertsListQueries` itself) and `Forms/` (entry and user form cards, `FormExtensions`); the profile and registration cards are in `tests/Feature/Settings/ProfileCardsTest.php` and `tests/Feature/Auth/RegistrationCardsTest.php`, the type's parts in `tests/Feature/Content/ContentTypePartsTest.php`, the dashboard and Hata's widgets in `tests/Feature/Widgets/`, the information cards in `tests/Feature/Admin/Forms/InfoCardsTest.php`, a resource's extensions in `tests/Feature/Resources/`; the installer's provider step, whose test checks that every class the stub imports exists and that the stub with its examples uncommented is valid PHP, is in `tests/Feature/Install/`. A module tests its own registrations the same way: a mistake in a registration throws in `testing`, and a list's cost is asserted with `AssertsListQueries` (below).
 
 ## Targets (release 2)
 
-A **targeted** registry (`Hata\Support\Admin\Registry\TargetedRegistry`) holds entries aimed at a list or a form instead of one admin-wide list. `Admin::columns('content.posts')` returns a `TargetScope` whose `add()`, `remove()` and `modify()` are recorded for that target (the scope returns itself, so calls chain); an array of targets records each call for every one of them.
+A **targeted** registry (`Hata\Support\Admin\Registry\TargetedRegistry`) holds entries aimed at a list or a form instead of one admin-wide list. `Hata::columns('content.posts')` returns a `TargetScope` whose `add()`, `remove()` and `modify()` are recorded for that target (the scope returns itself, so calls chain); an array of targets records each call for every one of them.
 
 | Target | Aims at |
 |---|---|
@@ -175,10 +178,12 @@ A **targeted** registry (`Hata\Support\Admin\Registry\TargetedRegistry`) holds e
 | `content.@taxonomies` | the lists and forms of taxonomies |
 | `content.@blocks` | the Blocks list (All blocks: every block type in one list) and the forms of block types (since v0.7.0; [blocks](blocks.md)). The list resolves `content.*` and `content.@blocks` only, so **an entry aimed at one block type (`content.<key>`) reaches that type's form, never the list**. A block has no address, so an entry built on `Entry::url()` belongs on `content.@records`, which blocks never read |
 | `content.<type key>` | one type (`content.posts`), key `[a-z0-9_-]+` |
+| `resources.*` | every resource's list and form ([resources](resources.md)) |
+| `resources.<key>` | one resource's list and form (`resources.equipment`), key `[a-z0-9-]+` |
 
 Any other target is a registration mistake (`LogicException` in `local` and `testing`, one logged warning per process elsewhere, and the call is skipped). `Registry` and `TargetedRegistry` report mistakes through one trait (`ReportsMistakes`).
 
-**Resolving.** Nothing is decided when a call is made: the calls are recorded in order, and a list or form asks `resolve($target)`, which replays the chain of the target (`content.posts` is `content.*`, then `content.@records`, `content.@taxonomies` or `content.@blocks`, then `content.posts`) into a fresh registry: all `add()` calls first, then the `modify()` calls, then the `remove()` calls, each from the widest target to the narrowest, within a target in call order. So a narrower target overrides a wider one's entry of the same key, and removes or changes it for itself only, whatever order the providers booted in; `Admin::columns('content.posts')->remove('author')` hides the column on the posts list and leaves the pages list alone. A removal applies from any target of the chain, so **a `remove()` on a wide target also hides the key that a narrower target adds again** (`content.*` removing `views` hides a `views` that `content.posts` adds); to show an entry on one type only, add it to that type instead of removing it widely. The result is memoized until the next call, and `chain()` reads the content types, so it must run when a list opens, never at boot. `modify()` and `remove()` of a key that is not there are skipped and shown by `hata:admin`, as in release 1.
+**Resolving.** Nothing is decided when a call is made: the calls are recorded in order, and a list or form asks `resolve($target)`, which replays the chain of the target (`content.posts` is `content.*`, then `content.@records`, `content.@taxonomies` or `content.@blocks`, then `content.posts`; `resources.equipment` is `resources.*`, then `resources.equipment`) into a fresh registry: all `add()` calls first, then the `modify()` calls, then the `remove()` calls, each from the widest target to the narrowest, within a target in call order. So a narrower target overrides a wider one's entry of the same key, and removes or changes it for itself only, whatever order the providers booted in; `Hata::columns('content.posts')->remove('author')` hides the column on the posts list and leaves the pages list alone. A removal applies from any target of the chain, so **a `remove()` on a wide target also hides the key that a narrower target adds again** (`content.*` removing `views` hides a `views` that `content.posts` adds); to show an entry on one type only, add it to that type instead of removing it widely. The result is memoized until the next call, and `chain()` reads the content types, so it must run when a list opens, never at boot. `modify()` and `remove()` of a key that is not there are skipped and shown by `hata:admin`, as in release 1.
 
 **Keys.** Each registry has its own alphabet (`…Registry::keyPattern()`), because the keys are used differently:
 
@@ -193,15 +198,15 @@ Any other target is a registration mistake (`LogicException` in `local` and `tes
 
 ## Lists (release 2)
 
-The users list, every content list and the Blocks list (`hata::admin.users.index`, `hata::admin.content.index`, `hata::admin.blocks.index`) take the four list registries through the trait `Hata\Livewire\Admin\Concerns\HasListExtensions` (the two lists of records through `ListsEntries`, which uses it). A page names its target in `listContext()` (a `ListContext`: `target`; `type`, the one content type, null for users and for the Blocks list, which holds several; `types`, the content types the list holds in its current view: `[type]` on a content list, the listed block types on the Blocks list (the one narrowed to with `?type=`, else every active block type the user may list), none for users; the open `tab`; `isTrash()`, `isTaxonomy()`, and `supports($part)`, whether one of `types` has a form part, which Hata's status and author columns read) and supplies `recordQuery()` and `forgetList()`. A column or filter written for one type (`$context->type->…`) should allow `type` to be null on `content.@blocks`. The first column of each list (the name or title with its link, the tree indent, the language chips and badges) and the "⋮" column are fixed and cannot be registered or removed.
+The users list, every content list, the Blocks list and every resource's list (`hata::admin.users.index`, `hata::admin.content.index`, `hata::admin.blocks.index`, `hata::admin.resources.index`) take the four list registries through the trait `Hata\Livewire\Admin\Concerns\HasListExtensions` (the two lists of records through `ListsEntries`, which uses it). A page names its target in `listContext()` (a `ListContext`: `target`; `type`, the one content type, null for users and for the Blocks list, which holds several; `types`, the content types the list holds in its current view: `[type]` on a content list, the listed block types on the Blocks list (the one narrowed to with `?type=`, else every active block type the user may list), none for users; the open `tab`; `resource`, the `Resource` on a resource's list, else null; `isTrash()`, `isTaxonomy()`, and `supports($part)`, whether one of `types` has a form part, which Hata's status and author columns read) and supplies `recordQuery()` and `forgetList()`. A column or filter written for one type (`$context->type->…`) should allow `type` to be null on `content.@blocks`. The first column of each list (the name or title with its link, the tree indent, the language chips and badges) and the "⋮" column are fixed and cannot be registered or removed.
 
-**Building entries.** The four list entries take their required arguments first and then the same tail in the same order: `visibleIn`, `permission`, `order`, then each entry's own options. Give the tail as **named arguments** (`permission: 'posts.edit', order: 45`), as every example here does. A `permission` closure receives the user and, as its last argument, the list's `ListContext` (a row action's closure the record in between): `fn (AdminUser $user, ListContext $context): bool`; a closure that takes fewer arguments ignores the rest.
+**Building entries.** The four list entries take their required arguments first and then the same tail in the same order: `visibleIn`, `permission`, `order`, then each entry's own options. Give the tail as **named arguments** (`permission: 'posts.edit', order: 45`), as every example here does. A `permission` closure receives the user and, as its last argument, the list's `ListContext` (a row action's closure the record in between): `fn (HataUser $user, ListContext $context): bool`; a closure that takes fewer arguments ignores the rest.
 
 **The list's own access.** Before a registered row or bulk action runs (or opens its dialog), the list checks again what its `mount()` checks (`authorizeList()`: on the users list `viewAny` on the user model; on a content list that the type is on and `viewAny` for it), so a user who lost the list's permission while the page was open gets a 403 and the handler never runs.
 
 ### Columns
 
-`Admin::columns('users')`, `content.*`, `content.posts`, … (`TableColumns`). A `TableColumn(key, label, value, with = [], sort = null, visibleIn = null, permission = null, order = 100, hideBelow = null, align = 'start')`:
+`Hata::columns('users')`, `content.*`, `content.posts`, … (`TableColumns`). A `TableColumn(key, label, value, with = [], sort = null, visibleIn = null, permission = null, order = 100, hideBelow = null, align = 'start')`:
 
 | Argument | Meaning |
 |---|---|
@@ -209,7 +214,7 @@ The users list, every content list and the Blocks list (`hata::admin.users.index
 | `with` | an array for `->with()` or a `Closure(Builder)` (`withCount`, `addSelect`), applied once to the page's query, never per row |
 | `sort` | a `Closure(Builder, 'asc'\|'desc')`; makes the column sortable by its key |
 | `visibleIn` | a `Closure(ListContext): bool`; null is every tab |
-| `permission`, `order` | a string ability or a `Closure(AdminUser, ListContext): bool`, and the order; a column the user may not see is neither drawn nor loaded nor sortable |
+| `permission`, `order` | a string ability or a `Closure(HataUser, ListContext): bool`, and the order; a column the user may not see is neither drawn nor loaded nor sortable |
 | `hideBelow`, `align` | `md` or `lg`; `start`, `center` or `end` |
 
 **What a row carries.** A users row is the whole `users` row, with `roles` loaded (by Hata's `roles` column). A content row is a narrow select (`EntryListQuery::COLUMNS`): `id`, `entry_group_id`, `type`, `locale`, `parent_id`, `author_id`, `image_id`, `title`, `slug`, `path`, `status`, `published_at`, `created_at` and `deleted_at`; **not** `fields`, `body`, `excerpt`, `updated_at` or the SEO texts. It loads `image`, `author` and `groupEntries` (each with a constrained select), and `terms` for a type with taxonomies (a taxonomy's row has `term_records_count` instead). Anything else comes through the column's `with`: `with: fn ($query) => $query->addSelect('fields')` for a value in `fields`, `with: fn ($query) => $query->withCount('comments')` for a count. A site column's `with` for a relation the list already loads (`terms`, `author`, `image`, `groupEntries`; `roles` on users) replaces the list's own constrained load, so name another relation or add a `Closure`. An unknown or hidden `?sortBy=` falls back to the list's default. A registered sort on the content list is flat: the tree order and its indent come back with "Tree order" (or the third click on the header). Registered sorts are never on JSON `fields` keys (decision 57). Hata's own `date` column sorts with the content list's built-in date sort (`EntryListQuery`), so a `modify()` that changes its `sort` has no effect; hide the column and add one of your own to sort dates differently.
@@ -230,17 +235,17 @@ Hata's own columns are registered the same way (`HataServiceProvider::registerLi
 
 ### Filters
 
-`Admin::filters(…)` (`TableFilters`). A `TableFilter(key, label, options, apply, visibleIn = null, permission = null, order = 100)`: `options` is a `Closure(ListContext): array<string, string>` (value => label), called once per render; `apply` is a `Closure(Builder, string)`. A filter is drawn as a native `flux:select` whose empty option names it ("Stock: all", as the taxonomy filters do), after the list's own filters; a change resets the page and the selection. `permission` is a string ability or a `Closure(AdminUser, ListContext): bool`. One rule decides what a registered filter does: **a visible filter holding a value that is one of its options** (`activeListFilters()`). Only such a value reaches `apply`, and only such a value makes the list filtered (the "Clear filters" button of the empty state and, on a content list, the tree indent, which goes flat as with the search, because a filter can hide a row's parent); a forged `?filter[key]=` value, a key no visible filter has, an array or a scalar `?filter=` is ignored, and a filter the user may not see is neither drawn nor applied. Tab counts ignore registered filters, as they ignore the search. The page's `filters` property, `listFilters`, `listFilterOptions` and `applyFilters()` come from the trait.
+`Hata::filters(…)` (`TableFilters`). A `TableFilter(key, label, options, apply, visibleIn = null, permission = null, order = 100)`: `options` is a `Closure(ListContext): array<string, string>` (value => label), called once per render; `apply` is a `Closure(Builder, string)`. A filter is drawn as a native `flux:select` whose empty option names it ("Stock: all", as the taxonomy filters do), after the list's own filters; a change resets the page and the selection. `permission` is a string ability or a `Closure(HataUser, ListContext): bool`. One rule decides what a registered filter does: **a visible filter holding a value that is one of its options** (`activeListFilters()`). Only such a value reaches `apply`, and only such a value makes the list filtered (the "Clear filters" button of the empty state and, on a content list, the tree indent, which goes flat as with the search, because a filter can hide a row's parent); a forged `?filter[key]=` value, a key no visible filter has, an array or a scalar `?filter=` is ignored, and a filter the user may not see is neither drawn nor applied. Tab counts ignore registered filters, as they ignore the search. The page's `filters` property, `listFilters`, `listFilterOptions` and `applyFilters()` come from the trait.
 
 ### Row actions
 
-`Admin::rowActions(…)` (`RowActions`) adds items to the "⋮" menu after Hata's own and behind a separator (Hata's own items stay; a site adds, never replaces them). Made with `RowAction::link($key, $label, $icon, Closure $url, visibleIn, permission, order, newTab)` or `RowAction::handler($key, $label, $icon, HandlerClass::class, visibleIn, permission, order, danger, confirm)`, the tail as named arguments. A link's URL closure runs once per row and must not query: eager-load what it needs through a column's `with`. A handler is resolved from the container and called as `__invoke(Model $record, AdminUser $user): ?string`; a returned string is shown as a success toast (escaped), null shows none. **To refuse, a handler throws `Hata\Exceptions\ProtectedActionException`; its message is shown as a danger toast** (as Hata's own list actions show one), and so is the first message of a `ValidationException`. The class must have an `__invoke` method, else it is a registration mistake. `confirm` opens the list's one shared dialog first; `danger` draws the item red.
+`Hata::rowActions(…)` (`RowActions`) adds items to the "⋮" menu after Hata's own and behind a separator (Hata's own items stay; a site adds, never replaces them). Made with `RowAction::link($key, $label, $icon, Closure $url, visibleIn, permission, order, newTab)` or `RowAction::handler($key, $label, $icon, HandlerClass::class, visibleIn, permission, order, danger, confirm)`, the tail as named arguments. A link's URL closure runs once per row and must not query: eager-load what it needs through a column's `with`. A handler is resolved from the container and called as `__invoke(Model $record, HataUser $user): ?string`; a returned string is shown as a success toast (escaped), null shows none. **To refuse, a handler throws `Hata\Exceptions\ProtectedActionException`; its message is shown as a danger toast** (as Hata's own list actions show one), and so is the first message of a `ValidationException`. The class must have an `__invoke` method, else it is a registration mistake. `confirm` opens the list's one shared dialog first; `danger` draws the item red.
 
-`permission` is checked **per record**: a string ability goes through `Gate::forUser($user)->allows($ability, $record)`, a `Closure(AdminUser, Model, ListContext): bool` is called once per row and must not query (use what the columns eager-load). `runRowAction($key, $id)` is the security boundary: the list re-checks its own access (above), the action must be visible in the list's context for the user (else 404), the record is loaded through `recordQuery()->whereKey($id)->firstOrFail()` (the list's scope: type, language filter and tab, the trash being `onlyTrashed()`; on the users list every user), so an id outside the list's view is a 404, and a record the action refuses is a 403, all before the handler is resolved. A link action cannot be run. **Default `visibleIn`: not in the trash**; give `visibleIn` to show an action there, and its handler then loads from the list's trash query.
+`permission` is checked **per record**: a string ability goes through `Gate::forUser($user)->allows($ability, $record)`, a `Closure(HataUser, Model, ListContext): bool` is called once per row and must not query (use what the columns eager-load). `runRowAction($key, $id)` is the security boundary: the list re-checks its own access (above), the action must be visible in the list's context for the user (else 404), the record is loaded through `recordQuery()->whereKey($id)->firstOrFail()` (the list's scope: type, language filter and tab, the trash being `onlyTrashed()`; on the users list every user), so an id outside the list's view is a 404, and a record the action refuses is a 403, all before the handler is resolved. A link action cannot be run. **Default `visibleIn`: not in the trash**; give `visibleIn` to show an action there, and its handler then loads from the list's trash query.
 
 ### Bulk actions
 
-`Admin::bulkActions(…)` (`BulkActions`) adds buttons to the bulk bar after Hata's own: `new BulkAction($key, $label, $icon, HandlerClass::class, visibleIn, permission, order, danger, confirm)`, the tail as named arguments. The handler is called once as `__invoke(Collection $records, AdminUser $actor): ?string`; it refuses the way a row handler does (`ProtectedActionException`, shown as a danger toast), and a class without `__invoke` is a registration mistake. Differences from row actions: `permission` (a string ability or `Closure(AdminUser, ListContext): bool`) is checked **once for the actor** (there is no single record); the records come only through `recordQuery()->whereKey(selected ids)`, so an id outside the view is dropped and an empty result calls no handler; the selection (`$selected`) is page-bound and cleared on page, search, filter, sort and tab changes and after a run; an action with `confirm` or `danger` always asks first (a danger action without text gets a generic question). The confirm step is a UI step, not authorization. Same default `visibleIn` (not in the trash).
+`Hata::bulkActions(…)` (`BulkActions`) adds buttons to the bulk bar after Hata's own: `new BulkAction($key, $label, $icon, HandlerClass::class, visibleIn, permission, order, danger, confirm)`, the tail as named arguments. The handler is called once as `__invoke(Collection $records, HataUser $actor): ?string`; it refuses the way a row handler does (`ProtectedActionException`, shown as a danger toast), and a class without `__invoke` is a registration mistake. Differences from row actions: `permission` (a string ability or `Closure(HataUser, ListContext): bool`) is checked **once for the actor** (there is no single record); the records come only through `recordQuery()->whereKey(selected ids)`, so an id outside the view is dropped and an empty result calls no handler; the selection (`$selected`) is page-bound and cleared on page, search, filter, sort and tab changes and after a run; an action with `confirm` or `danger` always asks first (a danger action without text gets a generic question). The confirm step is a UI step, not authorization. Same default `visibleIn` (not in the trash).
 
 **On the users list a handler receives whoever was selected, including super admins and the actor.** The handler must apply the protection rules itself with `Hata\Support\Permissions\AccessRules` (decision 21); the registry checks only the action's permission.
 
@@ -254,7 +259,7 @@ A column, filter, row action or bulk action costs **at most one query per page, 
 uses(AssertsListQueries::class);
 
 test('the orders column on the users list costs no query per row', function () {
-    Admin::columns('users')->add(new TableColumn(
+    Hata::columns('users')->add(new TableColumn(
         key: 'orders',
         label: 'Orders',
         value: fn ($user) => (string) $user->orders_count,
@@ -271,7 +276,7 @@ test('the orders column on the users list costs no query per row', function () {
 
 ## Form cards (release 2)
 
-`Admin::formCards(…)` (`FormCards`) adds a card to a form after Hata's own blocks (they stay as they are). A `FormCard($key, ExtensionClass::class, permission = null, order = 100, area = 'main')`: on the entry form `main` is drawn below the SEO card and `side` at the end of the sidebar. The user form, the profile page and registration have one column: they draw every `main` card, then every `side` card (on the user form after the roles, on `profile` and `register` after the email field). The entry form and the user form draw a card in Hata's card frame (`partials/admin/forms/cards`); **on `profile` and `register` the cards are drawn bare**, because the fields of those forms are bare, so one card view serves `users`, `profile` and `register`. The extension must be a class extending `FormExtension` and the area `main` or `side`, else it is a registration mistake. `permission` is null for anyone (a guest on registration), an ability checked through the Gate for the actor (never for a guest), or a `Closure(?AdminUser, FormContext): bool` (the actor, null for a guest, and the form's context, so a card can differ by create and edit or by type).
+`Hata::formCards(…)` (`FormCards`) adds a card to a form after Hata's own blocks (they stay as they are). A `FormCard($key, ExtensionClass::class, permission = null, order = 100, area = 'main')`: on the entry form `main` is drawn below the SEO card and `side` at the end of the sidebar; on a resource's form `main` after the fields and the related lists, `side` at the end of the side column. The area `top` (every form) is drawn above the form's fields: on the entry form above the first card of the main column, on a resource's form at the top of the main column, on the user form, the profile page and registration before their fields. The user form, the profile page and registration have one column: they draw every `top` card, then their fields, every `main` card, then every `side` card (on the user form after the roles, on `profile` and `register` after the email field). The entry form and the user form draw a card in Hata's card frame (`partials/admin/forms/cards`); **on `profile` and `register` the cards are drawn bare**, because the fields of those forms are bare, so one card view serves `users`, `profile` and `register`. The extension must be a class extending `FormExtension`, else it is a registration mistake; the constructor itself refuses an area other than `top`, `main` and `side`, and a card with both or neither of an extension and a view (`InvalidArgumentException`). `permission` is null for anyone (a guest on registration), an ability checked through the Gate for the actor (never for a guest), or a `Closure(?HataUser, FormContext): bool` (the actor, null for a guest, and the form's context, so a card can differ by create and edit or by type).
 
 ### `FormExtension`
 
@@ -284,7 +289,7 @@ The class (`Hata\Support\Admin\Forms\FormExtension`) is resolved from the contai
 | `view(): string` | the Blade view drawn inside the frame |
 | `save(Model $record, array $values, FormContext $context): void` | stores the validated values inside the form's transaction |
 
-`FormContext` has `target`, `type` (the `ContentType`, null outside the entry form), `actor` (null for a guest on registration) and `isCreate()`.
+`FormContext` has `target`, `type` (the `ContentType`, null outside the entry form), `actor` (null for a guest on registration), `resource` (the `Resource` on a resource's form, else null), `locale` (the record's language on the entry form, else null) and `isCreate()`.
 
 **The view** receives `$key`, `$values` (the card's own), `$field` (a `Closure(string): ComponentAttributeBag`) and `$errorName` (a `Closure(string): string`). Bind an input with `<flux:input :attributes="$field('birthday')" />`; `{{ $field('birthday') }}` does not work, because Blade spreads only `{{ $attributes }}` inside a component tag. The error element reads `<flux:error :name="$errorName('birthday')" />`. `$field` gives `wire:model="extensions.<key>.<field>"` in a Livewire form and `name="extensions[<key>][<field>]"` plus the old input as `value` on registration. A `value` marks an input only: **mark a select's option, a radio or a checkbox from `$values`** (`:selected="($values['gender'] ?? '') === 'female'"`), which on registration hold the old input after a failed post, and in a Livewire form the card's current values. A message is named after the field (`tags.*` is "tags"). Interactivity is Alpine only; a read-only form disables the card's inputs.
 
@@ -299,6 +304,37 @@ The class (`Hata\Support\Admin\Forms\FormExtension`) is resolved from the contai
 `FormExtensions` (stateless) does the work for any form (`fill()`, `rules()` keyed `extensions.<key>.<field>`, `attributes()`, `save()`, `field()`); Livewire pages use the trait `Hata\Livewire\Admin\Concerns\HasFormExtensions` (`$extensions`, the computed `formCards`, `formContext()`, `mountExtensions()`, `validateWithCards()`, `showCardFailure()`, `saveExtensions()`). The unsaved-changes guard of the entry form includes `$wire.extensions`.
 
 **Where each form saves.** The entry form: `CreateEntry`/`UpdateEntry::handle(..., alsoSave:)`, after the record is written. The user form: `CreateUser`/`UpdateUser::handle(..., alsoSave:)`, after the roles are synced, so a `ProtectedActionException` (a role the actor may not assign) rolls everything back too. The profile page (`/settings/profile`, the signed-in user editing themselves): the user and the cards in one `DB::transaction`; after a card's failure rolled it back, the signed-in user is refreshed, so the page does not show the unsaved name. Registration (Fortify's plain Blade form): `CreateNewUser` validates Hata's rules and the cards' in one `Validator`, creates the user, the default role and the cards in one transaction, and a card's `ValidationException` comes back under its fields with the old input; the context is `FormContext('register', null, null, true)`, a string ability is never satisfied by a guest and a `Closure` receives null. A form with no card has the same markup and behaviour as before.
+
+### Information cards
+
+`FormCard::info(string $key, string $view, string $area = 'main', int $order = 100, string|Closure|null $permission = null)`
+adds a card that only shows something: a notice, figures about the record, a link. Its Blade view is drawn in the
+same frame as the other cards (bare on `profile` and `register`) and gets `$record` (the model; null on a create form
+and on registration; the signed-in user on `profile`) and `$context` (the form's `FormContext`). It has no values, no
+rules and no save: `FormExtensions` leaves it out of `fill()`, `rules()` and `save()`, so it is never validated or
+stored whatever is posted. It works on every card target (`content.*`, `content.<type>`, `resources.*`,
+`resources.<key>`, `users`, `profile`, `register`), with the same order, permission, `modify()` and `remove()` as any
+card, and is drawn on a read-only form as usual. It has no title of its own: its view draws one.
+
+```php
+// HataProvider::boot()
+Hata::formCards('resources.equipment')->add(FormCard::info('stock', 'admin.cards.stock', area: 'side', order: 10));
+Hata::formCards('content.posts')->add(FormCard::info('style-guide', 'admin.cards.style-guide', area: 'top'));
+```
+
+```blade
+{{-- resources/views/admin/cards/stock.blade.php --}}
+<flux:heading>{{ __('Stock') }}</flux:heading>
+@if ($record === null)
+    <flux:text>{{ __('Stock is counted once the item is saved.') }}</flux:text>
+@else
+    <flux:text>{{ trans_choice(':count in stock', $record->stock_count) }}</flux:text>
+@endif
+```
+
+`hata:admin` lists such a card as `info card [<view>] in [<area>]`. Cost: one view per card; no query unless the view
+makes one. Information inside a form's own fields, rather than in a card, is the `Info` field
+([content](content.md), "Fields").
 
 ### Example: a birthday and gender on the user, profile and registration forms
 
@@ -368,8 +404,8 @@ class PersonalCard extends FormExtension
 ```
 
 ```php
-// HataAdminServiceProvider::boot()
-Admin::formCards(['users', 'profile', 'register'])->add(new FormCard('personal', PersonalCard::class, order: 50));
+// HataProvider::boot()
+Hata::formCards(['users', 'profile', 'register'])->add(new FormCard('personal', PersonalCard::class, order: 50));
 ```
 
 ## Content type parts: `without()`
@@ -378,4 +414,14 @@ A `ContentType` subclass overrides the protected `without()` to switch parts of 
 
 ## Hata's own entries in the targeted registries
 
-Hata registers columns only (the tables above); the row action, bulk action, filter and form card registries start empty, so a site's first entry is the only one, and Hata's own list actions and form blocks are not entries and cannot be replaced or removed through them.
+On the users and content lists Hata registers columns only (the tables above): there the row action, bulk action, filter and form card registries start empty, so a site's first entry is the only one, and Hata's own list actions and form blocks are not entries and cannot be replaced or removed through them.
+
+On the resources' lists Hata's own actions are entries, registered on `resources.*` (`ResourcesServiceProvider`), so a site removes or changes them by key for every resource or for one:
+
+| Registry | Target | Key | Order | What |
+|---|---|---|---|---|
+| row actions | `resources.*` | `edit` | 10 | a link to the edit page, for a user who may `view` and `edit` the record (on a read-only resource it reads "View" and needs `view`) |
+| row actions | `resources.*` | `delete` | 20 | `DeleteRecord`, danger, confirmed in the list's dialog naming the record |
+| bulk actions | `resources.*` | `delete` | 10 | `DeleteRecord` for each selected record, danger |
+
+A resource's own `table()` and `filters()` are compiled into entries under `resources.<key>`, keyed by the column's or filter's name, with the orders 10, 20, … in the order the resource declares them, so a module's entry slots between them and a site's `remove()` or `modify()` reaches them. A handler on a resource's list receives the `ListContext` as a third argument (`__invoke($records, HataUser $actor, ListContext $context)`), and a link action's URL closure is called with `($record, $context)`.

@@ -3,7 +3,8 @@
 Hata (`sliusardev/hata`) is a content management framework (CMF) for Laravel, installed as a Composer package. It
 gives a fresh Laravel app an admin panel, sign-in (with 2FA and passkeys), users, roles and permissions, site
 settings, a media library, a maintenance page, content types (pages, posts, categories, tags, and your own) with their
-public pages, themes, blocks and menus, and an English and Ukrainian interface. Hata's fixes reach a site with
+public pages, themes, blocks and menus, an admin over your own models (resources) and your own admin pages, and an
+English and Ukrainian interface. Hata's fixes reach a site with
 `composer update`.
 
 **Documentation: https://sliusardev.github.io/hata/** (getting started, the theme guide and the reference).
@@ -30,28 +31,31 @@ Hata is open source (MIT) in the public GitHub repository `sliusardev/hata`. On 
 (`laravel new site`, no starter kit), with the database configured in `.env`:
 
 ```bash
-composer require sliusardev/hata:^0.7
+composer require sliusardev/hata:^0.9
 php artisan hata:install
 ```
 
 Hata is listed on [Packagist](https://packagist.org/packages/sliusardev/hata), so no `repositories` entry, token or
 SSH key is needed.
 
-Hata follows semantic versioning; while it is `0.x`, a breaking change raises the minor version, so `^0.7` takes the
-fixes of `0.7.*` and never a breaking release.
+Hata follows semantic versioning; while it is `0.x`, a breaking change raises the minor version, so `^0.9` takes the
+fixes of `0.9.*` and never a breaking release.
 
-To create the first super admin without prompts, set `ADMIN_NAME`, `ADMIN_EMAIL` and `ADMIN_PASSWORD` in `.env`
+To create the first super admin without prompts, set `HATA_NAME`, `HATA_EMAIL` and `HATA_PASSWORD` in `.env`
 (remove the password after the install), or pass `--name`, `--email` and `--password`. `--no-migrate` skips the
 migrations. The installer refuses to run while the config is cached (`php artisan config:clear` first).
 
 What it does, each step safe to repeat:
 
-- Adds `implements AdminUser` and `use IsAdminUser` to `app/Models/User.php`.
+- Adds `implements HataUser` and `use IsHataUser` to `app/Models/User.php`.
 - Removes Laravel's `welcome` route and view (Hata's home page takes `/`) and Laravel's stock `public/robots.txt`
   (Hata serves `/robots.txt` and `/sitemap.xml`).
 - Adds `configureDefaults()` to `app/Providers/AppServiceProvider.php`: immutable dates, strict password rules in
   production and `DB::prohibitDestructiveCommands()` in production. These are your site's defaults; Hata does not
   depend on them.
+- Writes `app/Providers/HataProvider.php`, your own provider for extending the admin (`Hata::menu()`,
+  `Hata::columns()`, `Hata::formCards()`, …; every example in it commented out), and lists it in
+  `bootstrap/providers.php`.
 - Makes `database/seeders/DatabaseSeeder.php` call `Hata\Database\Seeders\HataSeeder` (and drops the skeleton's Test
   User and `WithoutModelEvents`).
 - Ensures `composer.json` → `post-autoload-dump` runs `vendor:publish --tag=hata-assets --force` right after
@@ -99,7 +103,7 @@ location ^~ /themes/ {
 ```
 
 The media fallback sends a request for a missing file to Laravel, so an address handed out before the link broke still
-answers; the themes block does the same, so a theme's files are served by Hata's route until `php artisan themes:link`
+answers; the themes block does the same, so a theme's files are served by Hata's route until `php artisan hata:themes-link`
 links them (re-run it after every deploy and asset build: it checks the folder only when it links it, and refuses one
 holding dot files or files a server could run). The `^~` prefix keeps nginx's PHP location away from `/themes/`.
 Without these rules browsers still cache the files, because the file names change with every edit.
@@ -128,9 +132,9 @@ restarted with `php artisan queue:restart`.
 ### Shared hosting without SSH
 
 Install locally (or in CI) with `composer install --no-dev`, upload the code with `vendor/` and `public/vendor/hata`,
-set `ADMIN_*` in `.env`, run `php artisan migrate --force && php artisan db:seed --force` from the hosting panel, then
-remove `ADMIN_PASSWORD`. Later migrations can run from Admin → Maintenance. With `QUEUE_CONNECTION=sync`, long media
-tasks run in the open admin page, or with `php artisan media:optimize` / `media:move-disk`. With a real queue, run a
+set `HATA_*` in `.env`, run `php artisan migrate --force && php artisan db:seed --force` from the hosting panel, then
+remove `HATA_PASSWORD`. Later migrations can run from Admin → Maintenance. With `QUEUE_CONNECTION=sync`, long media
+tasks run in the open admin page, or with `php artisan hata:media-optimize` / `hata:media-move-disk`. With a real queue, run a
 worker and use one shared cache store (database, redis or file, not `array`): media jobs use cache locks.
 
 ## Updating
@@ -138,7 +142,7 @@ worker and use one shared cache store (database, redis or file, not `array`): me
 ```bash
 composer update sliusardev/hata   # post-update-cmd republishes public/vendor/hata and clears compiled views
 php artisan migrate               # or Admin → Maintenance → Run migrations
-php artisan db:seed --force       # only when an update adds permissions; safe to repeat (or permissions:sync)
+php artisan db:seed --force       # only when an update adds permissions; safe to repeat (or hata:permissions-sync)
 ```
 
 Keep the `post-autoload-dump` publish and both `post-update-cmd` lines: without the publish the admin runs old CSS/JS
@@ -148,15 +152,18 @@ caches its config and routes, run `php artisan optimize` (or Admin → Maintenan
 
 ## Configuration
 
-`config/hata.php` (published by the installer, or `php artisan vendor:publish --tag=hata-config`) has three sections:
+`config/hata.php` (published by the installer, or `php artisan vendor:publish --tag=hata-config`) has these sections:
 
 - `admin`: the admin path, interface languages, registration, the default role of registered users, the display
-  timezone, colors, logos, the initial admin (`ADMIN_*`).
+  timezone, colors, logos, the initial admin (`HATA_*`).
 - `content`: the content types, the trash period, reserved slugs.
-- `media`: the disk, optimization, upload limits, thumbnails.
+- `media`: the disk (`HATA_MEDIA_DISK`), optimization, upload limits, thumbnails.
+- `seo`: the sitemap and robots switches (`HATA_SITEMAP`, `HATA_ROBOTS`).
+- `resources` and `pages`: your resources and Hata pages (below).
+- `themes`: the themes folder.
 
 Keys missing from your file keep Hata's defaults, so a file published by an older Hata keeps working. Lists
-(`content.types`, `content.reserved_slugs`) and `admin.interface_locales` replace Hata's value as a whole. Values saved
+(`content.types`, `content.reserved_slugs`, `resources`, `pages`) and `admin.interface_locales` replace Hata's value as a whole. Values saved
 in Admin → Site settings override the file and `.env`.
 
 ### Admin path
@@ -184,7 +191,7 @@ built-in catalogue. The installer stores the interface default as the first one.
 - **Roles and permissions:** the system roles `super-admin`, `admin`, `editor` and `author` are created by the seeder.
   Code checks permissions (`can('users.edit')`), never role names; a super admin passes every check. Protection rules
   stop removing the last super admin, changing your own roles, deleting yourself and granting what you don't have.
-- **Registration** is off by default. Turn it on in Admin → Site settings (or `ADMIN_REGISTRATION_ENABLED=true`);
+- **Registration** is off by default. Turn it on in Admin → Site settings (or `HATA_REGISTRATION_ENABLED=true`);
   registered users get the role chosen there, none by default.
 - **Site settings** hold the site name, languages, content types (on and off), timezone, email (SMTP), the light and
   dark logo (picked from the media library), the color scheme and media storage.
@@ -192,7 +199,7 @@ built-in catalogue. The installer stores the interface default as the first one.
   private and go through the app. Upload limits default to 30 MB per image and 20 MB per document; set PHP's
   `upload_max_filesize` and `post_max_size` to at least `32M`. AVIF and HEIC need an Imagick that decodes them.
   Optional S3-compatible storage (S3, R2, B2, Spaces, MinIO) is set up under Site settings → Media, and existing
-  files move between disks with Admin → Media → Move or `php artisan media:move-disk s3|public`. Details:
+  files move between disks with Admin → Media → Move or `php artisan hata:media-move-disk s3|public`. Details:
   `docs/specs/media.md`.
 - **Themes:** Admin → Themes lists the themes in the site's `themes/` folder, activates one (or Hata's built-in
   look), previews an inactive one for you only, and edits each theme's settings (permission `themes.manage`). See
@@ -202,12 +209,18 @@ built-in catalogue. The installer stores the interface default as the first one.
   places it in a position of the theme in use (a header, a footer) and says where it shows: every page, only some,
   all but some, or the pages of chosen content types. The Positions page shows what is placed where and reorders it.
   See "Blocks" below.
+- **Data:** your own models (resources) and your own admin pages (Hata pages), in the Data group of the menu. See
+  "Your own data: resources and Hata pages" below.
 - **Maintenance** (super admin only; the permission `maintenance.run` is reserved): run pending migrations, one of
   the site's seeders, clear or rebuild the caches, read and delete log files; every run is journaled. If "Rebuild
   caches" ever leaves the site unable to open, delete the files in `bootstrap/cache/` (keep `.gitignore`).
 
-Commands: `hata:install`, `admin:create`, `permissions:sync [--prune]`, `make:content-type`, `content:check`, `content:reindex-search`,
-`content:prune-trash`, `media:optimize`, `media:move-disk`, `media:prune-deleted`, `make:theme`, `themes:link`.
+Commands, all named `hata:<thing>`: `hata:install`, `hata:admin-create`, `hata:admin`, `hata:permissions-sync [--prune]`,
+`hata:content-type`, `hata:resource`, `hata:page`, `hata:dashboard-widget`, `hata:theme`, `hata:themes-link`,
+`hata:content-check`, `hata:content-reindex-search`, `hata:resources-reindex-search`, `hata:content-prune-trash`,
+`hata:media-optimize`, `hata:media-move-disk`, `hata:media-prune-deleted` (the list with what each does:
+`docs/specs/package.md`, "Commands"). Upgrading from 0.8? Many names changed in 0.9.0: see "Renamed in 0.9.0" in
+`docs/specs/package.md`.
 
 ## Extending Hata
 
@@ -219,20 +232,20 @@ Hata's fixes. A module package (such as a shop) uses the same API from its servi
 Pages, posts and their taxonomies (categories, tags) are content types. Add your own:
 
 ```bash
-php artisan make:content-type Recipes          # flat, at /recipes
-php artisan make:content-type Docs --tree      # a tree, like pages
-php artisan permissions:sync
-php artisan content:check                      # no existing page is hidden by the new base
+php artisan hata:content-type Recipes          # flat, at /recipes
+php artisan hata:content-type Docs --tree      # a tree, like pages
+php artisan hata:permissions-sync
+php artisan hata:content-check                      # no existing page is hidden by the new base
 ```
 
-The command writes `app/ContentTypes/RecipesType.php`, adds it to your `config/hata.php` → `content.types` (publishing
-the file first if needed) and adds English lines to `lang/<locale>/content.php` and `lang/<locale>/permissions.php`
-for every interface language, for you to translate. Then give the new permissions to roles on the Roles page.
+The command writes `app/Hata/ContentTypes/RecipesType.php`, adds it to your `config/hata.php` → `content.types` (publishing
+the file first if needed) and adds English lines to `lang/<locale>/hata_content.php` and
+`lang/<locale>/hata_permissions.php` for every interface language, for you to translate. Then give the new permissions to roles on the Roles page.
 
 A type's extra fields are its `fields()` method; no migration is needed (values are stored as JSON on the record):
 
 ```php
-use Hata\Support\Content\Fields\{Date, Gallery, MediaFile, Number, RichText, Select, Text, Textarea, Toggle};
+use Hata\Fields\{Date, Gallery, MediaFile, Number, RichText, Select, Text, Textarea, Toggle};
 
 public function fields(): array
 {
@@ -245,11 +258,104 @@ public function fields(): array
 }
 ```
 
-Add each field's label to `lang/<locale>/content.php` → `fields`. A taxonomy is a type whose `taxonomyOf()` returns
+Add each field's label to `lang/<locale>/hata_content.php` → `fields`. A taxonomy is a type whose `taxonomyOf()` returns
 the types it files (`['posts']`); that one method adds a card to their form, a column and filter to their list, a
-menu item and a public page per term. A type's labels are read from your `lang/` files; a module's type returns its
+menu item and a public page per term. A type's labels are read from your `lang/<locale>/hata_content.php`; a module's type returns its
 own namespace from `translationPrefix()` (`'shop::'`). Types are switched off without being removed in Site settings
 → Content types. Details: `docs/specs/content.md`.
+
+### Your own data: resources and Hata pages
+
+A **resource** puts one of your own Eloquent models into the admin: a list with search, sorting and filters, a create
+and edit form, a menu item and four permissions. The table, the migration and the relations are yours; Hata draws what
+the class describes and needs no column of its own (only an auto-incrementing integer key). It is the place for data
+with real columns and relations, such as a catalogue, the requests a form sends, or orders.
+
+```bash
+php artisan hata:resource Equipment     # reads the model's table and fills the form and the list from it
+php artisan hata:permissions-sync
+```
+
+```php
+namespace App\Hata\Resources;
+
+use App\Models\Equipment;
+use Hata\Fields\{Text, Toggle};
+use Hata\Resources\Fields\BelongsTo;
+use Hata\Resources\Resource;
+use Hata\Resources\Tables\{Column, Filter};
+
+class EquipmentResource extends Resource
+{
+    public static string $model = Equipment::class;
+
+    public function form(): array
+    {
+        return [
+            Text::make('name')->required()->searchable(),
+            BelongsTo::make('category')->display('name'),   // a select of the categories, a search dialog above 200
+            Toggle::make('featured')->aside(),
+        ];
+    }
+
+    public function table(): array
+    {
+        return [
+            Column::make('name')->sortable()->searchable(),
+            Column::make('category.name'),                  // eager-loaded once, no query per row
+            Column::make('featured')->boolean(),
+        ];
+    }
+
+    public function filters(): array
+    {
+        return [Filter::relation('category'), Filter::toggle('featured')];
+    }
+}
+```
+
+The class is listed in `config/hata.php` → `resources`, and its labels live in `lang/<locale>/hata_resources.php`. The
+list lives at `/admin/resources/equipment`. Rows of a `hasMany` relation are edited inside the form
+(`HasMany::make('specs')->fields([...])`) or listed on the edit page (`->asList()`), and a resource may be read-only,
+for data that is not in your database at all.
+
+A **Hata page** is an admin page that is not a model's form: a report, a tool, a screen of numbers. It is declared like
+a resource, gets a route, a menu item and a permission, and shares the resource list's header and table:
+
+```bash
+php artisan hata:page QuotesReport      # app/Hata/Pages/QuotesReportPage.php, at /admin/quotes-report
+```
+
+```php
+namespace App\Hata\Pages;
+
+use App\Models\QuoteRequest;
+use Hata\Pages\Page;
+use Hata\Resources\Tables\{Column, Filter};
+
+class QuotesReportPage extends Page
+{
+    public static string $model = QuoteRequest::class;
+
+    public function table(): array
+    {
+        return [
+            Column::make('name')->sortable(),
+            Column::make('status')->badge(['new' => 'sky', 'done' => 'green']),
+            Column::make('created_at')->date()->sortable(),
+        ];
+    }
+
+    public function filters(): array
+    {
+        return [Filter::date('created_at')];
+    }
+}
+```
+
+A page with more than a table overrides `render()` and uses `<x-hata::admin.page-header>` and `<x-hata::admin.table>`.
+Both are extended like the rest of the admin (columns, actions, form cards on `resources.<key>`). Details:
+[docs/specs/resources.md](docs/specs/resources.md) and [docs/specs/hata-pages.md](docs/specs/hata-pages.md).
 
 ### Permissions
 
@@ -257,14 +363,16 @@ own namespace from `translationPrefix()` (`'shop::'`). Types are switched off wi
 use Hata\Support\Permissions\PermissionRegistry;
 
 // in a service provider's register() or boot()
-$this->app->make(PermissionRegistry::class)->register('reports', ['view', 'export']);                  // site: lang/*/permissions.php
+$this->app->make(PermissionRegistry::class)->register('reports', ['view', 'export']);                  // site: lang/*/hata_permissions.php
 $this->app->make(PermissionRegistry::class)->register('shop', ['view', 'edit'], 'shop::permissions');  // module
 ```
 
-Labels are `groups.<group>` and `items.<group>.<action>` in that translation file (the site's `permissions.php` by
-default). Run `php artisan permissions:sync` (`--prune` removes permissions no longer registered).
+Labels are `groups.<group>` and `items.<group>.<action>` in that translation file (the site's `hata_permissions.php`
+by default). Run `php artisan hata:permissions-sync` (`--prune` removes permissions no longer registered).
 
-### Admin pages, menu and assets
+### Your own admin routes, menu and assets
+
+A report or a tool is a Hata page (above), with its route, menu item and permission made for you. For anything else:
 
 ```php
 // routes: the admin middleware, path and names
@@ -277,10 +385,11 @@ Route::middleware(['web', 'auth', 'verified', 'can:admin.access'])
 ```
 
 ```php
-use Hata\Support\Admin\{AdminAssets, AdminMenu, AdminMenuItem};
+use Hata\Hata;
+use Hata\Support\Admin\AdminMenuItem;
 
-// in a service provider's boot()
-$this->app->make(AdminMenu::class)->add(new AdminMenuItem(
+// in app/Providers/HataProvider.php → boot() (or a module's provider)
+Hata::menu()->add(new AdminMenuItem(
     key: 'reports',
     label: 'reports.menu',                 // a translation key or plain text
     icon: 'chart-bar',                     // a Flux icon
@@ -291,12 +400,12 @@ $this->app->make(AdminMenu::class)->add(new AdminMenuItem(
 ));
 
 // a module's own prebuilt CSS/JS (published under public/vendor/shop), printed after Hata's in the admin <head>
-$this->app->make(AdminAssets::class)->add('vendor/shop', ['resources/css/admin.css']);
+Hata::assets()->add('vendor/shop', ['resources/css/admin.css']);
 ```
 
 A full-page Livewire component uses `#[Layout('hata::layouts.app')]`; a Blade page wraps itself in
 `<x-hata::layouts.app :title="__('reports.title')">`. Hata's components are yours to use:
-`<x-hata::confirm-modal>`, `<x-hata::admin.row-actions>`, `<x-hata::admin.empty-state>`, `<x-hata::admin.rich-text>`,
+`<x-hata::admin.page-header>`, `<x-hata::admin.table>`, `<x-hata::confirm-modal>`, `<x-hata::admin.row-actions>`, `<x-hata::admin.empty-state>`, `<x-hata::admin.rich-text>`,
 `<x-hata::flash-toast>`, `<x-hata::site-logo>`, the layouts `<x-hata::layouts.app>`, `<x-hata::layouts.auth>` and
 `<x-hata::layouts.focus>`, and the Livewire media picker `hata::media-picker`. Menu details:
 `docs/specs/admin-menu.md`.
@@ -311,8 +420,8 @@ fields. Every kind of page a theme does not draw keeps Hata's built-in view, and
 one or the site.
 
 ```bash
-php artisan make:theme studio --name="Studio"   # a working starter theme in themes/studio
-php artisan themes:link                         # optional: let the web server serve the themes' assets/
+php artisan hata:theme studio --name="Studio"   # a working starter theme in themes/studio
+php artisan hata:themes-link                         # optional: let the web server serve the themes' assets/
 ```
 
 Then Admin → Themes: preview it, edit its settings, activate it. The guide with a worked example is in
@@ -321,13 +430,13 @@ Then Admin → Themes: preview it, edit its settings, activate it. The guide wit
 ### Blocks
 
 A theme declares its positions in `theme.php` (`'positions' => ['header' => 'Header', 'footer' => 'Footer']`) and
-prints each in its layout with `@hataBlocks('footer')`; the theme made by `make:theme` already does. Hata draws the
+prints each in its layout with `@hataBlocks('footer')`; the theme made by `hata:theme` already does. Hata draws the
 blocks placed there with its own plain views (`hata::blocks.<type>`), unless the theme has `blocks/<type>.blade.php`.
 Add your own kind of block:
 
 ```bash
-php artisan make:content-type Notices --block   # app/ContentTypes/NoticesType.php
-php artisan permissions:sync
+php artisan hata:content-type Notices --block   # app/Hata/ContentTypes/NoticesType.php
+php artisan hata:permissions-sync
 ```
 
 Its fields are `fields()`, as for a content type (`Repeater` and `MenuItems` hold lists), and its public view is
@@ -373,7 +482,7 @@ Hata's). The full list: [docs/specs/package.md](docs/specs/package.md#what-a-sit
 ## Developing Hata
 
 This repository is the package; `/Users/vitalii/Herd/hata-demo` is the app to look at it in a browser, served by Herd
-at https://hata.test. The demo installs Hata exactly like a client site, `sliusardev/hata: ^0.7` from Packagist, so a
+at https://hata.test. The demo installs Hata exactly like a client site, `sliusardev/hata: ^0.9` from Packagist, so a
 change reaches it only after a release: push `main`, tag it (`git tag -a v0.7.2 -m "…" && git push origin v0.7.2`;
 while `0.x`, a fix raises the last number, a breaking change the middle one), then `composer update sliusardev/hata`
 in the demo. To look at unreleased work there, add a path repository for a while and drop it again before committing
@@ -384,7 +493,7 @@ the demo:
 "require": {"sliusardev/hata": "*@dev"}
 ```
 
-`php artisan migrate:fresh --seed` in the demo rebuilds it with the `ADMIN_*` super admin from its `.env`.
+`php artisan migrate:fresh --seed` in the demo rebuilds it with the `HATA_*` super admin from its `.env`.
 
 ### Rules for the files Hata ships
 

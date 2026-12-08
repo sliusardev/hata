@@ -9,25 +9,25 @@ type, fields, a taxonomy) is in the README, section "Content types". Design: `do
 
 ## Content types
 
-`Hata\Support\Content\ContentType` is the base of one kind of content. A type is a small class:
+`Hata\Content\ContentType` is the base of one kind of content. A type is a small class:
 
 | Method | Meaning |
 |---|---|
 | `key()` | the stored type name, the admin address segment and the permission group (`pages`) |
-| `translationPrefix()` | where the type's lines live: `''` for a site's or module's type (`content.types.<key>.*` in the site's own `lang/`), `'hata::'` for the kit's types (the four content types and the four block types); every label below and the type's permission labels (`<prefix>permissions`) are read through it |
-| `label()`, `pluralLabel()` | translated names, from `<prefix>content.types.<key>.label` / `.plural` by default |
+| `translationPrefix()` | where the type's lines live: `''` for a site's type (`hata_content.types.<key>.*` in the site's own `lang/<locale>/hata_content.php`), `'hata::'` for the kit's types (the four content types and the four block types), a module's namespace (`'shop::'`) for a module's; every label below and the type's permission labels are read through `translationGroup($file)`: `hata_content`/`hata_permissions` for the empty prefix, `<prefix>content`/`<prefix>permissions` otherwise |
+| `label()`, `pluralLabel()` | translated names, from `{translationGroup('content')}.types.<key>.label` / `.plural` by default (`hata_content.types.<key>.label` for a site's type) |
 | `icon()` | icon name for navigation |
 | `hierarchical()` | records form a tree with a parent and a path |
 | `base($locale)` | first address segment of the type in a language, or null for the root; must be one slug in the slug format (`assertValidBase()`) |
 | `routable()` | whether the type's records have public addresses: true by default, false (final) for a block type (`BlockType`, [blocks](blocks.md)), which the router, the sitemap, the public lists, the content dashboard widget and the Content group of the admin menu leave out |
-| `fields()` | the extra fields (none by default); `field($name)`, `sharedFields()`, `localFields()` |
-| `description()` | the line under the admin list's heading, from `<prefix>content.types.<key>.description` |
-| `createLabel()` | the list's "Create" button ("Create page"), from `<prefix>content.types.<key>.create` |
-| `newLabel()` | the heading of a new record's form ("New page"), from `<prefix>content.types.<key>.new`, else `createLabel()` |
+| `fields()` | the extra fields (none by default); `field($name)`; `valueFields()` (the fields that hold a value, every `Info` left out), and on it `sharedFields()`, `localFields()` and `searchableFields()`; `localFormFields()` (what the form draws per translation, `Info` included) |
+| `description()` | the line under the admin list's heading, from `{translationGroup('content')}.types.<key>.description` |
+| `createLabel()` | the list's "Create" button ("Create page"), from `{translationGroup('content')}.types.<key>.create` |
+| `newLabel()` | the heading of a new record's form ("New page"), from `{translationGroup('content')}.types.<key>.new`, else `createLabel()` |
 | `required()` | true for a type the site cannot do without (pages): it has no switch in Site settings → Content types |
 | `taxonomyOf()` | the keys of the types this type is a taxonomy of (`['posts']`); empty for an ordinary type. `isTaxonomy()` tells whether it names any |
 | `hasListFilter()` | for a taxonomy: whether the list of its types has a filter by its terms (true by default) |
-| `without()` (protected, default `[]`) | the parts of the common form the type does not use: `body`, `image`, `publication`, `author`, `excerpt`, `seo` (a site's type returns e.g. `['author', 'excerpt']`; `make:content-type` writes an empty one with the list) |
+| `without()` (protected, default `[]`) | the parts of the common form the type does not use: `body`, `image`, `publication`, `author`, `excerpt`, `seo` (a site's type returns e.g. `['author', 'excerpt']`; `hata:content-type` writes an empty one with the list) |
 | `supports($feature)` | whether a record has a part: not in `without()`; for a taxonomy only `excerpt` and `seo` (a term is a name, an address and a description) and only when not in `without()`. A subclass that overrode `supports()` should return its list from `without()` instead |
 | `perPage()` | admin list page size, 20 by default |
 | `permission($action)` | `"{key}.{action}"` |
@@ -36,14 +36,17 @@ type, fields, a taxonomy) is in the README, section "Content types". Design: `do
 `Hata\Support\Content\ContentTypes` (singleton) holds the registered types: `register()`, `all()`, `find()`,
 `get()` (throws on an unknown key), `active()`, `routable()` (the active types with public addresses, a list),
 `blocks()` (the active block types, a list) and `pattern()`, an alternation of the keys for route constraints (it
-matches nothing while no type is registered). Keys follow the permission segment format. `register()` refuses a key
-that is already registered (`InvalidArgumentException`). The bases are not checked there: `assertValidBases()` checks
+matches nothing while no type is registered). Keys follow the permission segment format. `register()` refuses
+(`InvalidArgumentException`) a key that is already registered, a key that is already a permission group of another
+part of the admin (a resource's, a Hata page's, `users`), whose permissions it would share, a translatable field, a
+shared field that cannot be shared and an `Info` field that shows nothing. A module that registers a permission group
+of its type's key before the type would be refused: register the type first. The bases are not checked there: `assertValidBases()` checks
 every registered type's base in every language of the catalogue (about 130 `base()` calls per type), which would be
 paid on every request, since the registry is built on each one; a wrong base is a developer's mistake that
-`make:content-type` (its own checks), `content:check` and a test over the site's `config/hata.php` catch.
+`hata:content-type` (its own checks), `hata:content-check` and a test over the site's `config/hata.php` catch.
 `register()` also
 registers the type's `view`, `create`, `edit` and `delete` (`ContentTypes::ACTIONS`) with `PermissionRegistry`, so
-a type registered at any time (a module's, or a test's) is seen by `permissions:sync` and the role matrix.
+a type registered at any time (a module's, or a test's) is seen by `hata:permissions-sync` and the role matrix.
 
 A module registers its type from its provider's `register()` (for example
 `$this->app->afterResolving(ContentTypes::class, fn (ContentTypes $types) => $types->register(new PostsType))`), not
@@ -64,8 +67,8 @@ permissions by default; `admin` gets them through `*`.
 ### Taxonomies
 
 A taxonomy (categories, tags) is a content type whose `taxonomyOf()` names the types it belongs to (decision 70).
-To add one: generate a type with `make:content-type` (or write the class by the shape of `CategoriesType`), add
-`taxonomyOf()` returning the keys of its types, translate its lines and run `permissions:sync`; nothing else is
+To add one: generate a type with `hata:content-type` (or write the class by the shape of `CategoriesType`), add
+`taxonomyOf()` returning the keys of its types, translate its lines and run `hata:permissions-sync`; nothing else is
 registered anywhere, the form cards, the list column and filter, the menu item and the public term pages follow
 from that method. Its records are **terms**: ordinary rows of `entries`, one per language with translations in a group, a slug, a
 path, redirects and the trash like any record, so it has the same list and form pages, the same four permissions
@@ -110,23 +113,23 @@ While a type is off: the sidebar leaves it out (`active()`), its admin pages ans
 edit page check `isActive()` in `mount()`), and `ContentRouter` looks only among the active routable types (`routable()`), so its public
 addresses answer 404 like any miss. Everything else stays: the records, their translations, redirects and media
 usages, the permissions (the role matrix keeps the group), the trash prune, and the type's base, which stays
-reserved (`isReserved()` and `content:check` use `all()`), so no page can take its address meanwhile. The media
+reserved (`isReserved()` and `hata:content-check` use `all()`), so no page can take its address meanwhile. The media
 library still names a record of such a type as a file's usage, without a link (`Entry::mediaUsageUrl()` is null).
 Switching the type on brings everything back as it was. No extra query: the list is part of the settings every
 request already loads.
 
 ### Adding a type
 
-`php artisan make:content-type Posts` (`Hata\Console\Commands\MakeContentType` over
-`Hata\Support\Content\ContentTypeGenerator`) writes into the site: the class `app/ContentTypes/PostsType.php`
-(namespace `App\ContentTypes`, no `translationPrefix()` override), the class name in the site's published
+`php artisan hata:content-type Posts` (`Hata\Console\Commands\MakeContentType` over
+`Hata\Support\Content\ContentTypeGenerator`) writes into the site: the class `app/Hata/ContentTypes/PostsType.php`
+(namespace `App\Hata\ContentTypes`, no `translationPrefix()` override), the class name in the site's published
 `config/hata.php` → `content.types` (with its `use` line; when the site has no published config it is published
 first, with Hata's kit types in the list, because a published list replaces the default one as a whole), and the
-type's lines in the site's `lang/<locale>/content.php` (`types.<key>`: `label`, `plural`, `description`, `new`,
-`create`) and `permissions.php` (`groups.<key>`, `items.<key>.*`) for every locale of `hata.admin.interface_locales`
+type's lines in the site's `lang/<locale>/hata_content.php` (`types.<key>`: `label`, `plural`, `description`, `new`,
+`create`) and `hata_permissions.php` (`groups.<key>`, `items.<key>.*`) for every locale of `hata.admin.interface_locales`
 (a missing file is created). The lines are English in every language, built from the name, to be translated by the developer.
 
-A field's label is `content.fields.<name>` in the site's translations when it exists, else Hata's `hata::content.fields.<name>` (`Field::labelText()` tries the site's key first), so a site line relabels a field of any type, kit types included; `->label('key')` names a key explicitly.
+A field's label is `hata_content.fields.<name>` in the site's translations (`lang/<locale>/hata_content.php`) when it exists, else Hata's `hata::content.fields.<name>` (`Field::labelText()` tries the site's key first), so a site line relabels a field of any type, kit types included; `->label('key')` names a key explicitly.
 
 | Input | Meaning |
 |---|---|
@@ -151,15 +154,15 @@ the `use` line placed in sorted order); a file of another shape, one whose impor
 name, or one that would no longer load with the new lines, is left as it was and its lines are printed to add by
 hand. A file that already holds the type's lines (left from an earlier run or added by hand) is not touched. Any
 other failure midway (a file that cannot be written) puts every changed file back and removes the class file. Afterwards: translate the
-lines, run `permissions:sync`, give the permissions to roles, and rebuild the config and route caches if they are
+lines, run `hata:permissions-sync`, give the permissions to roles, and rebuild the config and route caches if they are
 cached. The command only writes files; it runs no migration and writes nothing to the database.
 
 `config/hata.php` → `hata.content.trash_days` (30): how long a trashed record is kept (`PruneEntryTrash`).
 
 ## Fields
 
-`Hata\Support\Content\Fields\Field` (`Text`, `Textarea`, `RichText`, `Number`, `Date`, `Toggle`, `Select`,
-`MediaFile`, `Gallery`, `Color`, `Repeater`, `Link`, `MenuItems`) is built with `Field::make($name)` and chained `label($key)`, `shared()` (the value is
+`Hata\Fields\Field` (`Text`, `Textarea`, `RichText`, `Number`, `Date`, `Toggle`, `Select`,
+`MediaFile`, `Gallery`, `Color`, `Repeater`, `Link`, `MenuItems`, `Info`) is built with `Field::make($name)` and chained `label($key)`, `shared()` (the value is
 the same in every language of a record group), `required()` and `help($key)` (a translation key for a hint under
 the label, `helpText()`; drawn by the text and textarea partials). `Select` adds `options()`. `Text` adds `email()`
 (Laravel's `email` rule; the input is `type="email"`) and `url()` (a web address: `http://` or `https://` with a host
@@ -181,13 +184,13 @@ field (`Entry::SEARCH_TEXT_LIMIT`). A type also searches the excerpt by returnin
 saving it in one refreshes the others (`Entry::refreshSearchIndex()`, which writes only the column and leaves
 `updated_at` alone), and so does linking a record into another group. The index is written on save, so records
 stored before a field became searchable are found by it only after their next save or after
-`php artisan content:reindex-search` (`ReindexContentSearch`: every record, trashed ones too, in chunks of 500,
+`php artisan hata:content-reindex-search` (`ReindexContentSearch`: every record, trashed ones too, in chunks of 500,
 writing only those whose index changed; safe to run again). Not built: search rules that add conditions to the
 query (for a module's data in its own table). The maintenance page runs the reindex too ("Rebuild the search index", `MaintenanceAction::ReindexSearch`), for a hosting without a console.
 
 | Method | Meaning |
 |---|---|
-| `rules()` | validation rules for the value (`required` or `nullable`, then the kind's own) |
+| `rules()` | validation rules for the value (`required` or `nullable`, then the kind's own, then those added with `withRules()`) |
 | `rulesAt($attribute)` | the rules keyed by attribute, as `EntryInput` adds them: `[$attribute => rules()]`, plus the rows' rules for a repeater |
 | `canBeShared()` | false for a field whose value belongs to each translation (`Repeater`, `MenuItems`): `ContentTypes::register()` refuses it `shared()` |
 | `canBeNested()` | false for a field that may not be a repeater's sub-field (`Repeater`, `MenuItems`, `RichText`) |
@@ -195,7 +198,8 @@ query (for a module's data in its own table). The maintenance page runs the rein
 | `holdsLinks()` / `linkGroups($value)` | true for `Link`, `MenuItems` and a repeater with a link sub-field; the groups of the records a value links to, so the form loads their titles in one query |
 | `toStorage($formValue)` | text trimmed, empty becomes null; number numeric; date `Y-m-d`; toggle bool; media id int; gallery list of ints; rich text cleaned by `BodySanitizer::clean()` (null for an empty document) |
 | `toForm($stored)` | the value as the form binds it (null becomes `''` for text, number, date and select) |
-| `view()` | Blade partial name under `partials.admin.content.fields`; the partials come with the editor |
+| `view()` | Blade partial name under `partials.admin.content.fields`, or a view of the site or a namespace (`admin.fields.rating`, `shop::fields.price`) for a field kind of one's own (`viewName()` resolves it); the partials come with the editor. A field's view gets `$field`, `$model`, `$readOnly`, `$record` (null on a create form) and `$context` (the form's `FormContext`), and on a resource's form also `$fieldLabel` |
+| `holdsValue()` | true, except for `Info`: a field that holds no value has no place in the form's state and is never validated, stored, searched, shared or copied to a translation |
 | `mediaIds($stored)` | media ids a value refers to; empty except for `MediaFile`, `Gallery` and `RichText` (its images, `BodySanitizer::mediaIds()`) |
 | `holdsMedia()` | true for `MediaFile`, `Gallery` and `RichText`: their usages are recorded |
 | `withoutMedia($stored, $id)` | the value without a file being deleted: a file field emptied, the id taken out of a gallery, the images removed from rich text (`BodySanitizer::withoutMedia()`) |
@@ -206,6 +210,26 @@ that exist, as for the body). A toggle has no required state: it is always true 
 it). `MediaFile` takes a file of any kind unless narrowed with `accept('image')` or `accept('document')`; `Gallery`
 takes images only. Both validate with `Hata\Rules\MediaSelection`, so every id, each gallery item included, must be
 an existing file of the right kind.
+
+**Since v0.9.0, for resources too.** The same field kinds edit a resource's columns ([resources](resources.md)), so
+`Field` gained what a model's form needs; on a content type's form these are accepted and mostly have no effect:
+
+| Method | Meaning |
+|---|---|
+| `withRules([...])` | rules checked after the field's own (`['max:5']`, `['integer']`, a rule object); a content type's field validates them too |
+| `aside()` | the field goes to the side column of a resource's form; a content type's form ignores it |
+| `unique()` (`Text`, `Number`) | in a resource's form, no other record of the model may hold the value (the record itself excepted) |
+| a view of one's own | `view()` naming a view with a namespace or a dot draws a site's or module's own field kind |
+
+**Info.** `Info::make('notice')->text('lang.key')` shows a translated text (or a plain string) in a callout among the
+fields; `->blade('view.name')` draws a Blade view instead, given `$record` (null on a create form) and `$context`. A
+`label()` is drawn as its heading (on a resource's form the site's `hata_resources.<key>.fields.<name>` line too, when
+it exists). It holds no value (`holdsValue()` false): it has no rules and no place in `form.fields`, and it is never
+stored, searched, shared or copied to a translation, whatever is posted. `required()`, `withRules()`, `shared()`,
+`searchable()` and `translatable()` throw; a repeater and a `HasMany` refuse it in their rows; a theme's settings may
+not declare it (the manifest is marked broken); and a content type or resource holding an `Info` with neither `text()`
+nor `blade()` is refused when it registers. Information in a card of its own, beside the form's fields, is an
+information card ([admin-extensions](admin-extensions.md), "Form cards").
 
 **Repeater.** `Repeater::make('slides')->fields([MediaFile::make('image')->accept('image'), Text::make('title'),
 …])->max(20)` holds a list of rows, each with the values of the same sub-fields (the slides of a slider). It is stored
@@ -590,8 +614,8 @@ redirects (on MySQL the lock makes such a restore wait; SQLite has no row locks,
 until the transaction's first write, after which SQLite lets no other writer in). Six queries whatever the number of
 records. A group that still has a record in another language stays.
 
-`content:prune-trash` prints "Removed N trashed record(s)." and runs `daily()` from `HataServiceProvider` (the schedule) next to
-`media:prune-deleted`. The admin list prunes too, so no cron is required.
+`hata:content-prune-trash` prints "Removed N trashed record(s)." and runs `daily()` from `HataServiceProvider` (the schedule) next to
+`hata:media-prune-deleted`. The admin list prunes too, so no cron is required.
 
 A content language that has records, trashed ones included, cannot be removed (`RemoveContentLocale`, see the
 languages spec).
@@ -645,7 +669,7 @@ the Blocks list, the tabs, search, language, sort, row and bulk actions and tras
   indented by `depth()` only on the All tab with no search (a status tab or a search can
   hide a row's parent, and a child would be indented under nothing).
 - **Extending the list.** The columns after the title, the filters after the list's own, the "⋮" items and the bulk bar are registry entries
-  aimed at `content.*`, `content.@records`, `content.@taxonomies`, `content.@blocks` or `content.<type key>` (`Admin::columns()`, `filters()`,
+  aimed at `content.*`, `content.@records`, `content.@taxonomies`, `content.@blocks` or `content.<type key>` (`Hata::columns()`, `filters()`,
   `rowActions()`, `bulkActions()`; `docs/specs/admin-extensions.md`). Hata's own columns (terms, records, status, author, date, removal,
   and a block type's position, which is on `content.@blocks`)
   are registered on `content.*` and can be hidden or reordered per type. A registered sort is flat (the tree order returns with "Tree order"),
@@ -793,7 +817,7 @@ error instead of creating a record outside the group. Save calls
   fields) and the excerpt; a "Details" card with `localFields()` when the type has any; the "Search engines" card with a
   live preview (address; title: the SEO title alone, else the title, " - " and the site name, the rule of
   `Entry::documentTitle()`; description falling back to the excerpt) and the SEO title and description.
-- **Form cards.** A site or module adds cards to the form with `Admin::formCards('content.posts')->add(new FormCard(...))` (`area: 'main'` below
+- **Form cards.** A site or module adds cards to the form with `Hata::formCards('content.posts')->add(new FormCard(...))` (`area: 'main'` below
   the SEO card, `'side'` at the end of this column; `docs/specs/admin-extensions.md`). Their values are the page's `$extensions`, validated with
   the form and saved by `CreateEntry`/`UpdateEntry` inside their transaction after the record; an exception in a card's `save()` rolls the record
   back, and when `CreateEntry` finds the group already has a record in that language, the cards are not saved. The type's `without()` removes
@@ -982,9 +1006,9 @@ Only the term's own records are listed, not those of the terms under it. A recor
 under, by taxonomy, each linking to its page (one query, only for a type with taxonomies).
 
 **Hidden addresses.** A type's base takes that first segment for itself, so a page stored at it (or under it) before
-the base existed cannot be reached. The form refuses such new slugs (`isReserved()`); `php artisan content:check`
+the base existed cannot be reached. The form refuses such new slugs (`isReserved()`); `php artisan hata:content-check`
 lists the stored ones (in every language, trashed ones included) and fails when there are any, and
-`make:content-type` says to run it.
+`hata:content-type` says to run it.
 
 **Templates.** Every public page is rendered through `Hata\Themes\ThemeViews` (`EntryPage::response()`,
 `ContentController::listOf()`, `HomeController`): with a theme in use, the theme's view of the page wins (a chain from
@@ -1229,7 +1253,7 @@ left alone, and the ids kept on update.
 media query for an empty one, with the fixture type. The site's own types need no tests: `Tests\TestCase` runs every
 test with the pages type alone, whatever `config/hata.php` lists (and drops those types' permissions from the role
 defaults), so adding a type never changes a test's result; a test that needs another type registers a fixture.
-`tests/Feature/Console/CheckContentAddressesTest.php`: `content:check` passing, and listing the pages at and under
+`tests/Feature/Console/CheckContentAddressesTest.php`: `hata:content-check` passing, and listing the pages at and under
 another type's base.
 `tests/Feature/Console/MakeContentTypeTest.php`: the generator on copies of the project's own config and language
 files (the class, the config entry, the lines in both languages), the options, every refusal changing nothing, and a

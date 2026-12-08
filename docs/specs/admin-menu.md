@@ -1,6 +1,6 @@
 # Admin menu
 
-The admin sidebar is built from a registry, `Hata\Support\Admin\AdminMenu` (a singleton, on the shared base of `docs/specs/admin-extensions.md`; reached as `Admin::menu()`). Hata's own sections
+The admin sidebar is built from a registry, `Hata\Support\Admin\AdminMenu` (a singleton, on the shared base of `docs/specs/admin-extensions.md`; reached as `Hata::menu()`). Hata's own sections
 (dashboard, content types with their taxonomies, blocks, media, users, roles, site settings, themes,
 maintenance, the account link)
 register through it in `HataServiceProvider::registerAdminMenu()` and `ContentServiceProvider`; a module registers
@@ -10,9 +10,11 @@ its own in a provider's `boot()`. The sidebar (`layouts/app/sidebar.blade.php`) 
 
 - `group(string $key, string $label, int $order, bool $collapsible = false)`: declares a group (a heading). A collapsible group
   can be folded in the sidebar; its state is kept per browser (see "Collapsible groups"). Hata's groups: `platform` 10,
-  `content` 100 (collapsible), `administration` 200 (collapsible), `account` 300; a module picks a number between them.
+  `content` 100 (collapsible), `administration` 200 (collapsible), `account` 300, and `data` 700 (collapsible,
+  "Data", the resources and Hata pages, drawn only when it has items: [resources](resources.md),
+  [hata-pages](hata-pages.md)); a module picks a number between them.
 - `modifyGroup(string $key, Closure $change)`: changes a declared group (`label`, `order`, `collapsible`) when the menu is built,
-  whenever the call is made: `Admin::menu()->modifyGroup('content', fn (array $group) => [...$group, 'collapsible' => false])`.
+  whenever the call is made: `Hata::menu()->modifyGroup('content', fn (array $group) => [...$group, 'collapsible' => false])`.
   A group that is never declared is skipped.
 - `add(AdminMenuItem $item)`: adds an item; the same key replaces the earlier one.
 - `remove(string $key)`: hides an item by key for good (also a Hata or lazy one, such as a content type's `content.posts`),
@@ -23,7 +25,7 @@ its own in a provider's `boot()`. The sidebar (`layouts/app/sidebar.blade.php`) 
 - `lazy(Closure(): iterable<AdminMenuItem>)`: items worked out on every render, for items that follow data which
   changes after boot (the content types and their on/off switch). The closure runs on every sidebar render: keep it
   cheap and make no queries. A lazy item with the same key as a fixed one overrides it.
-- `for(AdminUser $user)`: the groups in order, each with the items the user may see; empty groups are dropped.
+- `for(HataUser $user)`: the groups in order, each with the items the user may see; empty groups are dropped.
 
 `AdminMenuItem(key, label, icon, route, permission, group, order = 100, activePattern = null, parent = null,
 routeParameters = [], current = null)`:
@@ -33,7 +35,7 @@ routeParameters = [], current = null)`:
 - `label`: a translation key or a plain string (passed through `__()`).
 - `icon`: a Flux icon name (outline; the solid variant is used while the item is current).
 - `route`: a route name; the URL is built with `route()`, never by hand (the admin path is configurable).
-- `permission`: a gate ability (`can`), a `Closure(AdminUser): bool`, or `null` for any signed-in user. Hata's admin
+- `permission`: a gate ability (`can`), a `Closure(HataUser): bool`, or `null` for any signed-in user. Hata's admin
   items also require `admin.access`; a module's item should too (`fn ($u) => $u->can('admin.access') && ...`).
 - `activePattern`: a `routeIs()` pattern, by default the route itself; several are joined with `|`
   (`profile.edit|language.edit`).

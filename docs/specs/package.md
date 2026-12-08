@@ -10,9 +10,9 @@ same as a guide with examples.
 
 - Public GitHub repository `sliusardev/hata`, `license: MIT` (decision 73). Listed on Packagist
   (`https://packagist.org/packages/sliusardev/hata`, updated by the GitHub hook on every push and tag); a site
-  requires `sliusardev/hata:^0.7` with no `repositories` entry, token or SSH key.
+  requires `sliusardev/hata:^0.9` with no `repositories` entry, token or SSH key.
 - Versions: semantic versioning from `v0.1.0` (2026-11-24). While Hata is `0.x`, a breaking change raises the minor
-  version, so a site's `^0.7` takes only the fixes of `0.7.*`.
+  version, so a site's `^0.9` takes only the fixes of `0.9.*`.
 - Requirements: PHP `^8.4` with `intl`, Laravel `^13.17`, GD or Imagick. `livewire/flux` is pinned to `~2.21.0`
   because Flux's CSS is compiled into Hata's assets; a site gets a newer Flux minor only with a Hata release built on
   it. No Flux Pro.
@@ -22,14 +22,14 @@ same as a guide with examples.
 
 `Hata\Console\Commands\InstallCommand`, options `--name`, `--email`, `--password`, `--no-migrate`. Every step is
 idempotent; the command may run again at any time. It refuses to run with a cached config (`config:clear` first),
-because a published `config/hata.php` and the `ADMIN_*` values would not be read.
+because a published `config/hata.php` and the `HATA_*` values would not be read.
 
 Steps, in order:
 
 1. Host-file edits (`Hata\Support\Install\HostFiles`, paths from `HostPaths`). Each edits the file by the shape
    Laravel's skeleton and Pint give it, never writes a file that no longer parses, and otherwise leaves it untouched
    and prints the lines to add by hand:
-   - `app/Models/User.php` (found through Composer's class loader): `implements AdminUser` and `use IsAdminUser`
+   - `app/Models/User.php` (found through Composer's class loader): `implements HataUser` and `use IsHataUser`
      with their imports.
    - `routes/web.php`: the skeleton's `/` → `welcome` route removed (Hata's `home` takes `/`), then
      `resources/views/welcome.blade.php` deleted when this run removed the route.
@@ -40,11 +40,11 @@ Steps, in order:
    - `app/Providers/AppServiceProvider.php`: `configureDefaults()` (`Date::use(CarbonImmutable::class)`,
      `DB::prohibitDestructiveCommands()` in production, `Password::defaults()`) from
      `stubs/app-service-provider-defaults.stub`, called first in `boot()`. These are the site's defaults, not Hata's.
-   - `app/Providers/HataAdminServiceProvider.php`: the site's own provider for admin extensions, written from
-     `stubs/hata-admin-service-provider.stub` (every example commented out) and listed in `bootstrap/providers.php`
+   - `app/Providers/HataProvider.php`: the site's own provider for admin extensions, written from
+     `stubs/hata-provider.stub` (every example commented out) and listed in `bootstrap/providers.php`
      (sorted, as `ServiceProvider::addProviderToBootstrapFile()` does). Both skeleton shapes are recognized: the
      fully qualified entries, and the real Laravel 13 one with `use` imports (the installer adds the sorted `use` line
-     and the short `HataAdminServiceProvider::class,` entry; the by-hand text then gives both lines). An existing file is never overwritten; a
+     and the short `HataProvider::class,` entry; the by-hand text then gives both lines). An existing file is never overwritten; a
      providers file that is not in the skeleton shape is left for a by-hand line.
    - `database/seeders/DatabaseSeeder.php`: `$this->call(HataSeeder::class)`; the skeleton's Test User and
      `WithoutModelEvents` are removed (Faker is dev-only; `WithoutModelEvents` would leave the admin without a
@@ -58,8 +58,8 @@ Steps, in order:
    `vendor:publish --tag=hata-config`). Spatie's migration is never published (Hata ships those tables).
 3. `vendor:publish --tag=laravel-assets --force` (Hata's `dist/` → `public/vendor/hata`).
 4. `migrate --force` (unless `--no-migrate`).
-5. Seeding: the super admin from `ADMIN_NAME`/`ADMIN_EMAIL`/`ADMIN_PASSWORD` (`hata.admin.initial_admin`), else the
-   options, else prompts on an interactive console, else a by-hand `php artisan admin:create`; never a made-up
+5. Seeding: the super admin from `HATA_NAME`/`HATA_EMAIL`/`HATA_PASSWORD` (`hata.admin.initial_admin`), else the
+   options, else prompts on an interactive console, else a by-hand `php artisan hata:admin-create`; never a made-up
    password. Then `HataSeeder` (permissions sync, system roles, the super admin, the content languages: decision 56
    and `docs/specs/languages.md`). When this process still holds the user model from before step 1, the seeder runs
    in a new process with the admin passed in the environment.
@@ -77,9 +77,9 @@ by-hand lines. The report is always printed.
   The site's `post-update-cmd` republishes `public/vendor/hata` and clears compiled views (Blade recompiles a template
   only when its own file changes, not when a component it uses moved). Both lines are ensured by `hata:install`.
 - Then `php artisan migrate` (Admin → Maintenance can run it) and `php artisan db:seed --force` or
-  `php artisan permissions:sync` when the update adds permissions (both are safe to rerun).
+  `php artisan hata:permissions-sync` when the update adds permissions (both are safe to rerun).
 - After changing `.env` or `config/hata.php` on a site that caches: `php artisan optimize`.
-- An update never writes into `themes/`: a theme is the site's code, and only `make:theme` writes there.
+- An update never writes into `themes/`: a theme is the site's code, and only `hata:theme` writes there.
 
 `seo` holds `description` (`[code => text]`, the site description per content language), `image` (a media id, the share
 image), `sitemap` (`HATA_SITEMAP`, default true) and `robots` (`HATA_ROBOTS`, default true): the last two switch off
@@ -91,9 +91,65 @@ page's record id, also stored by Site settings.
 (`['uk' => ['ua']]`): a language listed there replaces the catalogue's shipped variants (`'uk' => []` leaves it none
 and frees the slug), one not listed keeps them. The variants are part of the route pattern and reserved slugs, so a
 change needs a route cache rebuild (`php artisan optimize`) on a site that caches; an invalid one is dropped and
-listed by `php artisan content:check`. `content.prefix_default` (default false) is written by Site settings
+listed by `php artisan hata:content-check`. `content.prefix_default` (default false) is written by Site settings
 (`content_prefix_default`): whether the default language's addresses carry its prefix. Which variant a language uses
 is chosen in Site settings → Languages and stored in `content.locales`. See `docs/specs/languages.md`.
+
+### What changed for v0.9.0 (resources, Hata pages, names under hata)
+
+Two new features and one rename of everything a site sees. Hata had no real site yet, so the rename comes **without
+aliases**: a site on 0.8 updates its own files by the table below (decision 91).
+
+**New.**
+
+- **Resources** ([resources](resources.md)): a site's own Eloquent models in the admin, with a list, a form, a menu
+  item and four permissions, written with `php artisan hata:resource` into `app/Hata/Resources` and listed in
+  `config/hata.php` → `resources`. A module registers its own with `Hata::resources()->register()` in `boot()`.
+- **Hata pages** ([hata-pages](hata-pages.md)): admin pages that are not a model's form (a report, a tool), written
+  with `php artisan hata:page` into `app/Hata/Pages` and listed in `config/hata.php` → `pages`; a module adds its own
+  with `Hata::pages()->add()`.
+- **Information cards and the `Info` field**: `FormCard::info()` (a card that only shows a view), the form area `top`,
+  and `Hata\Fields\Info` (information among a form's fields) ([admin-extensions](admin-extensions.md), "Form cards";
+  [content](content.md), "Fields").
+- **Field additions**: `withRules()`, `aside()`, `unique()`, a site's own field view, `Field::holdsValue()`.
+- **The admin menu** has a new group, **Data** (key `data`, order 700), shown only when a resource or a page is in it.
+- **New commands**: `hata:resource`, `hata:page`, `hata:resources-reindex-search`; the maintenance page has the action
+  "Rebuild the data search index".
+- No new migration. Run `php artisan hata:permissions-sync` after adding a resource or a page.
+
+#### Renamed in 0.9.0
+
+Every old name stops working; update the site's files.
+
+| Old | New |
+|---|---|
+| `make:content-type`, `make:theme`, `make:dashboard-widget` | `hata:content-type`, `hata:theme`, `hata:dashboard-widget` |
+| `admin:create` | `hata:admin-create` |
+| `content:check`, `content:prune-trash`, `content:reindex-search` | `hata:content-check`, `hata:content-prune-trash`, `hata:content-reindex-search` |
+| `media:optimize`, `media:move-disk`, `media:prune-deleted` | `hata:media-optimize`, `hata:media-move-disk`, `hata:media-prune-deleted` |
+| `permissions:sync`, `themes:link` | `hata:permissions-sync`, `hata:themes-link` |
+| `make:resource`, `make:hata-resource`, `make:admin-page`, `hata:admin-page` (named in plans, never shipped) | `hata:resource`, `hata:page` |
+| `Hata\Admin::menu()` and the other static methods (`Admin::…`) | `Hata\Hata::menu()` (`Hata::…`); `Hata\Admin` is removed |
+| `app/Providers/HataAdminServiceProvider.php` (`App\Providers\HataAdminServiceProvider`) | `app/Providers/HataProvider.php` (`App\Providers\HataProvider`); rename the file, the class and its line in `bootstrap/providers.php` |
+| `Hata\Contracts\AdminUser`, `Hata\Models\Concerns\IsAdminUser` | `Hata\Contracts\HataUser`, `Hata\Models\Concerns\IsHataUser` (on the site's `User`) |
+| `ADMIN_EMAIL`, `ADMIN_NAME`, `ADMIN_PASSWORD` | `HATA_EMAIL`, `HATA_NAME`, `HATA_PASSWORD` |
+| `ADMIN_DEFAULT_ROLE`, `ADMIN_TIMEZONE`, `ADMIN_COLOR_SCHEME`, `ADMIN_REGISTRATION_ENABLED` | `HATA_DEFAULT_ROLE`, `HATA_TIMEZONE`, `HATA_COLOR_SCHEME`, `HATA_REGISTRATION_ENABLED` |
+| `MEDIA_DISK` | `HATA_MEDIA_DISK` |
+| `app/ContentTypes` (`App\ContentTypes`) | `app/Hata/ContentTypes` (`App\Hata\ContentTypes`) |
+| `app/Livewire/Widgets` (`App\Livewire\Widgets`), `resources/views/livewire/widgets` | `app/Hata/Widgets` (`App\Hata\Widgets`), `resources/views/hata/widgets` |
+| the site's `lang/<locale>/content.php`, `permissions.php` | `lang/<locale>/hata_content.php`, `hata_permissions.php` |
+| `Hata\Support\Content\ContentType`, `BlockType`, `Types\*` | `Hata\Content\ContentType`, `Hata\Content\BlockType`, `Hata\Content\Types\*` |
+| `Hata\Support\Content\Fields\*` | `Hata\Fields\*` |
+| `Hata\Livewire\Admin\Widget`, `Hata\Support\Admin\DashboardWidget` | `Hata\Widgets\Widget`, `Hata\Widgets\DashboardWidget` |
+
+Kept as they were: the route names `admin.*`, the permission `admin.access`, the components `<x-hata::admin.*>`, the
+theme helpers (`theme()`, `theme_asset()`, `records()`, …), the `@hata*` directives, `hata:install` and `hata:admin`.
+
+**After `composer update`:** rename the files above (the `User` model's interface and trait, the provider, the content
+type and widget folders and namespaces, the two lang files, the `.env` keys), update `config/hata.php` → `content.types`
+(the kit types are `Hata\Content\Types\…`), replace `Admin::` with `Hata::`, the old commands in scripts, cron lines
+and deploy steps, then `composer dump-autoload` and `php artisan optimize:clear`. A site that overrode an admin view of
+the lists or forms compares it with the new markup (the shared page header and table, the cards' `top` area).
 
 ### What changed for v0.8.0 (language address prefixes)
 
@@ -101,7 +157,7 @@ A language's addresses may carry a prefix other than its code (Ukrainian `uk` at
 may carry its prefix too (`/` → `/ua`), both chosen in Site settings → Languages (decision 88). A site that changes
 neither setting keeps its addresses. No migration. **Check after updating:** the shipped variants (`by`, `cn`, `cz`,
 `dk`, `ee`, `ge`, `gr`, `il`, `jp`, `kr`, `kz`, `rs`, `tw`, `ua`, `vn`) are now reserved slugs and route prefixes, so a
-record whose first segment is one of them can no longer be reached; `php artisan content:check` lists such records.
+record whose first segment is one of them can no longer be reached; `php artisan hata:content-check` lists such records.
 *Do:* change the record's slug, or drop the variant with `content.prefixes` (`'uk' => []`). Rebuild the route cache
 (`php artisan optimize`) on a site that caches.
 
@@ -159,20 +215,20 @@ After `composer update`:
   ```php
   'types' => [
       // the site's content types as they are, then:
-      \Hata\Support\Content\Types\Blocks\TextBlock::class,
-      \Hata\Support\Content\Types\Blocks\ContactsBlock::class,
-      \Hata\Support\Content\Types\Blocks\SliderBlock::class,
-      \Hata\Support\Content\Types\Blocks\MenuBlock::class,
+      \Hata\Content\Types\Blocks\TextBlock::class,
+      \Hata\Content\Types\Blocks\ContactsBlock::class,
+      \Hata\Content\Types\Blocks\SliderBlock::class,
+      \Hata\Content\Types\Blocks\MenuBlock::class,
   ],
   ```
 
   Their keys are `text`, `contacts`, `slider` and `menu` (clashes: "Check before updating" above). Nothing requires the
   four; Site settings → Content types switches each on and off.
-- **New permissions** `text|contacts|slider|menu.view|create|edit|delete`: run `php artisan permissions:sync`. The roles
+- **New permissions** `text|contacts|slider|menu.view|create|edit|delete`: run `php artisan hata:permissions-sync`. The roles
   gain them only through the seeder, which adds permissions and never revokes (decision 14): `php artisan db:seed
   --force` (or Admin → Maintenance → the seeder) gives the `editor` role the four types' permissions and `admin` all of
   them (`*`). Without it, or for any other role, an administrator grants them on the Roles page; until then only a
-  super admin sees the Blocks entry. Permissions of a site's own block type: `permissions:sync` as for any type.
+  super admin sees the Blocks entry. Permissions of a site's own block type: `hata:permissions-sync` as for any type.
 - **A new extension target, `content.@blocks`** (`docs/specs/admin-extensions.md`, "Targets"). Block types resolve
   `content.*`, then `content.@blocks`, then `content.<key>`; they never read `content.@records`. So a column, filter,
   row or bulk action or form card a site or module registered for `content.@records` (an "Open on site" action built
@@ -193,7 +249,7 @@ After `composer update`:
   **Placement** card.
 - **Themes.** An existing theme shows no blocks until its manifest declares `positions` (`key => label`) and its
   layout prints them with `@hataBlocks('<key>')`; nothing changes on its pages before that, and without a theme the
-  built-in pages print no blocks. A theme made with `make:theme` now declares `header` and `footer` and prints them;
+  built-in pages print no blocks. A theme made with `hata:theme` now declares `header` and `footer` and prints them;
   an older starter theme can copy the lines from `vendor/sliusardev/hata/stubs/theme/` (`theme.php.stub`'s
   `positions`, `partials/header.blade.php.stub`, `partials/footer.blade.php.stub` and the "Blocks" part of
   `assets/css/theme.css.stub`). A theme's `settings` may not use the new fields `Repeater`, `MenuItems` or `Link` (the
@@ -234,7 +290,7 @@ All backward compatible: nothing to run and nothing to change on a site.
 - **Theme settings in tabs** (`docs/specs/themes.md`, "Settings in tabs"): a theme's `settings` may be a map of tabs
   (`key => ['label' => …, 'icon' => …, 'fields' => [...]]`) instead of a list of fields; the theme's settings page
   then has the Site settings layout, and Save stores only the open tab's fields, keeping the other tabs' values. A
-  list of fields keeps working as one form. A theme made with `make:theme` now starts with the tabs Look and Footer;
+  list of fields keeps working as one form. A theme made with `hata:theme` now starts with the tabs Look and Footer;
   the settings page also asks before leaving with unsaved changes.
 
 ### What changed for v0.6.0 (themes)
@@ -242,8 +298,8 @@ All backward compatible: nothing to run and nothing to change on a site.
 - **Themes** (`docs/specs/themes.md`): a folder per theme in the site's `themes/` (`config('hata.themes.path')`),
   listed, activated, previewed and configured in Admin → Themes. With no theme chosen the public site renders as
   before (a site's overrides in `resources/views/vendor/hata/site/…` keep working), apart from the colour change
-  below. New commands: `php artisan make:theme <key> [--name=]` (a working starter theme) and
-  `php artisan themes:link [--remove]` (optional: lets the web server serve a theme's `assets/`; re-run after every
+  below. New commands: `php artisan hata:theme <key> [--name=]` (a working starter theme) and
+  `php artisan hata:themes-link [--remove]` (optional: lets the web server serve a theme's `assets/`; re-run after every
   deploy and asset build). See "Making a theme" below.
 - **The public pages no longer take the admin's colour scheme.** The colour scheme of Site settings → Appearance now
   applies to the admin and sign-in pages only: the built-in public pages keep one neutral palette whatever the scheme,
@@ -251,7 +307,7 @@ All backward compatible: nothing to run and nothing to change on a site.
   palette.
 - **A new migration**, `add_template_to_entries_table` (`entries.template`, a record's per-record template): run
   `php artisan migrate` (or Admin → Maintenance → Run migrations).
-- **A new permission**, `themes.manage` (group `themes`): run `php artisan permissions:sync`; the `admin` role gets it
+- **A new permission**, `themes.manage` (group `themes`): run `php artisan hata:permissions-sync`; the `admin` role gets it
   on the next `php artisan db:seed --force` (it is an ordinary permission, so the role's `*` includes it). A super
   admin has it at once.
 - **`themes` is a reserved first segment** of a page's address (the asset route `/themes/<key>/…` and the web
@@ -266,7 +322,7 @@ All backward compatible: nothing to run and nothing to change on a site.
   settings only; a content type with a translatable field is refused on registration).
 - The record form's "Attributes" card shows a "Template" select when the theme in use offers templates for the type.
 - Web server: `stubs/htaccess` and the README's nginx section have a block for `/themes/` (a week of caching and
-  `nosniff`); a site that keeps its own `.htaccess` copies it if it uses `themes:link`.
+  `nosniff`); a site that keeps its own `.htaccess` copies it if it uses `hata:themes-link`.
 - **Two new global helpers**, `theme()` and `theme_asset()` (`src/Themes/helpers.php`, autoloaded by Composer, each
   declared only when no function of that name exists). A site that declares its own `theme()` or `theme_asset()`
   without a `function_exists()` guard fails with a fatal "cannot redeclare" on upgrade: rename it or guard it. A
@@ -277,7 +333,7 @@ All backward compatible: nothing to run and nothing to change on a site.
 
 ### What changed for v0.5.0 (admin extension points, release 2)
 
-- New targeted registries (`docs/specs/admin-extensions.md`): `Admin::columns()`, `filters()`, `rowActions()`, `bulkActions()` and `formCards()`, aimed at `users`, `profile`, `register`, `content.*`, `content.@records`, `content.@taxonomies` or `content.<type key>`. The `HataAdminServiceProvider` stub has a commented example of each (the file is the site's and is not rewritten: copy the examples from `vendor/sliusardev/hata/stubs/hata-admin-service-provider.stub`).
+- New targeted registries (`docs/specs/admin-extensions.md`): `Hata::columns()`, `filters()`, `rowActions()`, `bulkActions()` and `formCards()`, aimed at `users`, `profile`, `register`, `content.*`, `content.@records`, `content.@taxonomies` or `content.<type key>`. The `HataProvider` stub has a commented example of each (the file is the site's and is not rewritten: copy the examples from `vendor/sliusardev/hata/stubs/hata-provider.stub`).
 - The lists' columns are registry entries now (`users`: email, roles, locale, created_at; `content.*`: taxonomies, records, status, author, date, removal). A site that overrode nothing is unaffected; a site that overrode a list's Blade view in `resources/views/vendor/hata/` stops receiving its fixes (as before) and must look at the new `partials/admin/lists/` markup. The users list gained a "Clear filters" button in its no-results state.
 - `ContentType::supports()` now also answers `excerpt` and `seo`, and `without()` is the way to switch parts of the form off (`body`, `image`, `publication`, `author`, `excerpt`, `seo`); a switched-off part keeps its stored value and is not printed on the public pages (a type without `image` or `body` shows neither, nor a share image of its own). A type subclass that overrides `supports()` should move to `without()`.
 - `Registry::allows()` and `entriesFor()` take an optional context (the list's or form's), passed to a permission closure as its last argument; a class of a site or module that extends `Registry` and overrides `allows()` adds the parameter `?object $context = null`.
@@ -286,16 +342,16 @@ All backward compatible: nothing to run and nothing to change on a site.
 
 ### What changed for v0.4.0 (admin extension points)
 
-- The admin extension points share one base (`docs/specs/admin-extensions.md`): `Hata\Admin::menu()`, `topbar()`,
+- The admin extension points share one base (`docs/specs/admin-extensions.md`): `Hata::menu()`, `topbar()`,
   `dashboard()`, `settings()` and `assets()`, each with `add`, `remove`, `modify`, `has` and `find`. The old
   `app(AdminMenu::class)` and `app(SettingsSections::class)` calls keep working.
-- The dashboard is a grid of lazy widgets (`Hata\Livewire\Admin\Widget`). Hata ships "Content" and "Recent changes"; a
-  site adds its own (`php artisan make:dashboard-widget`) or hides Hata's with `Admin::dashboard()->remove('recent-changes')`.
-- "View site" moved from the bottom of the sidebar to a desktop top bar (`Admin::topbar()`); on a phone it stays in the
+- The dashboard is a grid of lazy widgets (`Hata\Widgets\Widget`). Hata ships "Content" and "Recent changes"; a
+  site adds its own (`php artisan hata:dashboard-widget`) or hides Hata's with `Hata::dashboard()->remove('recent-changes')`.
+- "View site" moved from the bottom of the sidebar to a desktop top bar (`Hata::topbar()`); on a phone it stays in the
   sidebar. The content and administration menu groups can be folded (the state is kept per browser).
-- A new file in the site, `app/Providers/HataAdminServiceProvider.php`. A site installed before v0.4.0 runs
+- A new file in the site, `app/Providers/HataProvider.php`. A site installed before v0.4.0 runs
   `php artisan hata:install` again (it skips what is done, never overwrites the file) or copies
-  `vendor/sliusardev/hata/stubs/hata-admin-service-provider.stub` and lists the provider in `bootstrap/providers.php`.
+  `vendor/sliusardev/hata/stubs/hata-provider.stub` and lists the provider in `bootstrap/providers.php`.
 - Settings section, menu item and top bar keys are checked on registration: a bad key throws in `local` and `testing`.
 - **`remove()` hides a key for good**, even if the same key is added later. To replace an entry, `add()` one with the
   same key (before v0.4.0, `remove()` followed by `add()` replaced it).
@@ -346,7 +402,7 @@ Breaking for code that reached into the old settings page; a site that only inst
 - Web server: `stubs/htaccess` caches `/storage/media/` images for a week, `/vendor/hata/assets/` (hashed names) for
   a year with `immutable`, and a theme's files under `/themes/` for a week; the README has the same three nginx
   `location` blocks.
-- Themes: a deploy that ships the site's `themes/` folder and uses links runs `php artisan themes:link` after the code
+- Themes: a deploy that ships the site's `themes/` folder and uses links runs `php artisan hata:themes-link` after the code
   and any asset build are in place (a link is absolute and is checked only when it is made); a theme built with the
   site's Vite needs the site's `npm run build` (or an uploaded `public/build`).
 
@@ -362,16 +418,57 @@ A bad value throws an `InvalidArgumentException` naming the reason. Route names 
 
 ## Config
 
-One published file, `config/hata.php` (tag `hata-config`), sections `admin`, `content`, `media`, `seo`, `themes`
-(`themes.path`, the themes folder, default `base_path('themes')`).
+One published file, `config/hata.php` (tag `hata-config`), sections `admin`, `content`, `media`, `seo`, `resources`
+(the site's resource classes, [resources](resources.md)), `pages` (the site's Hata page classes,
+[hata-pages](hata-pages.md)) and `themes` (`themes.path`, the themes folder, default `base_path('themes')`).
 `Hata\Support\Config\HataConfig::merge()` puts the site's file over the package's defaults: nested maps merge key by
-key (a site's file from an older Hata still gets newer keys), lists (`content.types`, `content.reserved_slugs`)
+key (a site's file from an older Hata still gets newer keys), lists (`content.types`, `content.reserved_slugs`, `resources`, `pages`)
 replace the default list whole, and `admin.interface_locales` replaces whole (a site can drop `uk`). Data that is not
 configuration stays internal under `config/internal/` (`hata.languages`, the catalogue; `hata.permissions`, groups,
 role defaults and reserved permissions) and is never published. Site settings still write over these keys at
 runtime (`docs/specs/site-settings.md`). Laravel's own configs (`auth`, `filesystems`, `queue`, `cache`, `mail`) stay
 the site's; Hata supplies spatie's `permission` defaults and sets Fortify's options at runtime, so the site needs
 neither `config/permission.php` nor `config/fortify.php`.
+
+### Environment variables
+
+Every variable Hata reads is named `HATA_*` (decision 91); each is the default of a `config/hata.php` key, and Site
+settings write over most of them at runtime ([site-settings](site-settings.md)).
+
+| Variable | Key | Default |
+|---|---|---|
+| `HATA_ADMIN_PATH` | `hata.admin.path` | `admin` |
+| `HATA_REGISTRATION_ENABLED` | `hata.admin.registration_enabled` | false |
+| `HATA_DEFAULT_ROLE` | `hata.admin.default_role` | none |
+| `HATA_TIMEZONE` | `hata.admin.timezone` | `UTC` |
+| `HATA_COLOR_SCHEME` | `hata.admin.colors.scheme` | `neutral` |
+| `HATA_NAME`, `HATA_EMAIL`, `HATA_PASSWORD` | `hata.admin.initial_admin.*` (the first super admin, read by the installer and the seeder) | `Administrator`, none, none |
+| `HATA_SITEMAP`, `HATA_ROBOTS` | `hata.seo.sitemap`, `hata.seo.robots` | true |
+| `HATA_MEDIA_DISK` | `hata.media.disk` (`public`, `s3`, or `local` for the private mode) | `public` |
+
+## Commands
+
+Every command Hata ships is `hata:<thing>` (decision 91; no aliases).
+
+| Command | What it does |
+|---|---|
+| `hata:install` | installs Hata into a site (above); safe to run again |
+| `hata:admin-create [--name=] [--email=] [--password=]` | creates a super admin |
+| `hata:admin` | lists what the admin registries hold ([admin-extensions](admin-extensions.md)) |
+| `hata:permissions-sync [--prune]` | stores the registered permissions; `--prune` deletes those no longer registered |
+| `hata:content-type {name} [--key=] [--base=] [--tree] [--block] [--icon=]` | writes a content or block type ([content](content.md)) |
+| `hata:resource {name} [--model=] [--migration]` | writes a resource ([resources](resources.md)) |
+| `hata:page {name}` | writes a Hata page ([hata-pages](hata-pages.md)) |
+| `hata:dashboard-widget {name} [--width=]` | writes a dashboard widget ([admin-extensions](admin-extensions.md)) |
+| `hata:theme {key} [--name=]` | writes a starter theme ([themes](themes.md)) |
+| `hata:themes-link [--remove]` | links the themes' `assets/` into `public/themes` |
+| `hata:content-check` | lists records whose address a type's base, a reserved slug or a language prefix hides |
+| `hata:content-reindex-search` | rebuilds the content records' search index |
+| `hata:resources-reindex-search {resource?}` | rebuilds the resources' search index |
+| `hata:content-prune-trash` | deletes records in the trash for longer than `content.trash_days` (scheduled daily) |
+| `hata:media-optimize [--restart]` | optimizes the existing images ([media](media.md)) |
+| `hata:media-move-disk {public\|s3} [--restart]` | moves the media files to another disk |
+| `hata:media-prune-deleted` | deletes the replaced and deleted media objects when due (scheduled daily) |
 
 ## Languages
 
@@ -417,7 +514,7 @@ These are Hata features, not defaults a site can opt out of:
   it (`App\Policies\UserPolicy`) and the model's `#[UsePolicy]`. A site that needs its own user policy extends
   `Hata\Policies\UserPolicy` (Hata's admin calls its abilities) and registers it with `Gate::policy()` in its own
   `AppServiceProvider::boot()`, which runs after Hata's.
-- The schedule entries `media:prune-deleted` and `content:prune-trash` (daily).
+- The schedule entries `hata:media-prune-deleted` and `hata:content-prune-trash` (daily).
 - A renderer on the exception handler (`Hata\Themes\ThemeErrorPages`): on a public address, while the theme in use
   has an `errors/<status>` view, that view draws the error page, ahead of a site's own `resources/views/errors/…`; on
   every other address, and without such a view, Laravel's page is drawn as before.
@@ -437,19 +534,29 @@ A module (such as a future `hata-shop` package) uses exactly the same API as cod
 register through it.
 
 - **User model:** the site's `App\Models\User` (or whatever `auth.providers.users.model` names) implements
-  `Hata\Contracts\AdminUser` and uses `Hata\Models\Concerns\IsAdminUser`; Hata resolves it with `Hata::userModel()`.
+  `Hata\Contracts\HataUser` and uses `Hata\Models\Concerns\IsHataUser`; Hata resolves it with `Hata::userModel()`.
   The trait only adds to the host's fillable, hidden and casts; an unguarded model (`$guarded = []`) stays unguarded
   (`docs/specs/users.md`).
 - **Content types:** `ContentType` classes listed in `config/hata.php` → `content.types`.
-  `php artisan make:content-type Recipes [--tree] [--key=] [--base=] [--icon=]` writes the class to
-  `app/ContentTypes` (`App\ContentTypes`), adds it to the site's `config/hata.php` (publishing it first if missing)
-  and adds lines to the site's `lang/<locale>/{content,permissions}.php` for every interface language. A type's labels
-  come from `translationPrefix()`: `''` (the site's `lang/`) by default, `hata::` for the kit types, `shop::` for a
-  module's. Details: `docs/specs/content.md`.
+  `php artisan hata:content-type Recipes [--tree] [--key=] [--base=] [--icon=]` writes the class to
+  `app/Hata/ContentTypes` (`App\Hata\ContentTypes`), adds it to the site's `config/hata.php` (publishing it first if missing)
+  and adds lines to the site's `lang/<locale>/hata_content.php` and `hata_permissions.php` for every interface
+  language. A type's labels come from `translationPrefix()`: `''` (the site's `hata_content.php`) by default, `hata::`
+  for the kit types, `shop::` for a module's. The classes a type is made of are `Hata\Content\ContentType`,
+  `Hata\Content\BlockType` and the fields `Hata\Fields\*`. Details: `docs/specs/content.md`.
+- **Resources:** a site's own models in the admin, `Hata\Resources\Resource` classes listed in `config/hata.php` →
+  `resources`; `php artisan hata:resource Equipment [--model=] [--migration]` writes one to `app/Hata/Resources`
+  (`App\Hata\Resources`) with its lines in `hata_resources.php` and `hata_permissions.php`. A module registers its own
+  with `Hata::resources()->register(new GearResource)` in its provider's `boot()`. Details: `docs/specs/resources.md`.
+- **Hata pages:** admin pages that are not a model's form, `Hata\Pages\Page` classes listed in `config/hata.php` →
+  `pages`; `php artisan hata:page Reports` writes one to `app/Hata/Pages` (`App\Hata\Pages`) with its lines in
+  `hata_pages.php` and `hata_permissions.php`. A module adds its own with `Hata::pages()->add(ReportsPage::class)` in
+  `boot()`. Details: `docs/specs/hata-pages.md`.
 - **Permissions:** `app(PermissionRegistry::class)->register('shop', ['view', 'edit'], 'shop::permissions')` in a
   provider's `register()` or `boot()`; labels `shop::permissions.groups.shop` and `shop::permissions.items.shop.view`,
-  falling back to the site's `permissions.*`. The prefix defaults to `permissions` (the site's own files). Then
-  `php artisan permissions:sync`. Never through config (`docs/specs/roles.md`).
+  falling back to the site's `hata_permissions.*`. The prefix defaults to `hata_permissions` (the site's own
+  `lang/<locale>/hata_permissions.php`). Then `php artisan hata:permissions-sync`. Never through config
+  (`docs/specs/roles.md`).
 - **Settings sections:** see "Adding a settings section" below.
 - **Public head (themes and modules):** write `@hataHead` once in the layout's `<head>` and fill
   `app(\Hata\Support\Seo\PageMeta::class)` from the controller (`setTitle()`, `setDescription()`, `setCanonical()`,
@@ -457,26 +564,35 @@ register through it.
   services (`PageMeta`, `HomePage`) are resolved per call**, as a method argument or `app()`, never held in a
   controller's constructor: the router caches controller instances, which would keep the first request's state
   (`docs/specs/content.md`).
-- **Admin extension points:** `Hata\Admin` is the one entry point, used in a provider's `boot()` (the installer writes the
-  site's `app/Providers/HataAdminServiceProvider.php` with a commented example of each): `Admin::menu()`
-  (`->group()`, `->add(new AdminMenuItem(...))`; `docs/specs/admin-menu.md`), `Admin::topbar()`, `Admin::dashboard()`
-  (widgets; `php artisan make:dashboard-widget`), `Admin::settings()` and `Admin::assets()`. Every registry has
-  `add`, `remove`, `modify`, `has` and `find`, and `php artisan hata:admin` lists what they hold
-  (`docs/specs/admin-extensions.md`). Aimed at a target (`users`, `content.*`, `content.posts`, `profile`, `register`):
-  `Admin::columns()`, `filters()`, `rowActions()`, `bulkActions()` and `formCards()`; a content type switches parts of
-  its form off with `without()`.
+- **Admin extension points:** `Hata\Hata` is the one entry point, used in a provider's `boot()` (the installer writes the
+  site's `app/Providers/HataProvider.php`, class `App\Providers\HataProvider`, with a commented example of each):
+  `Hata::menu()` (`->group()`, `->add(new AdminMenuItem(...))`; `docs/specs/admin-menu.md`), `Hata::topbar()`,
+  `Hata::dashboard()` (widgets extending `Hata\Widgets\Widget`; `php artisan hata:dashboard-widget` writes one to
+  `app/Hata/Widgets` with its view in `resources/views/hata/widgets`), `Hata::settings()`, `Hata::pages()`,
+  `Hata::resources()` and `Hata::assets()`. Every registry has `add`, `remove`, `modify`, `has` and `find`, and
+  `php artisan hata:admin` lists what they hold (`docs/specs/admin-extensions.md`). Aimed at a target (`users`,
+  `content.*`, `content.posts`, `profile`, `register`, `resources.*`, `resources.<key>`): `Hata::columns()`,
+  `filters()`, `rowActions()`, `bulkActions()` and `formCards()` (with `FormCard::info()` for a card that only shows a
+  view, in the area `top`, `main` or `side`); a content type switches parts of its form off with `without()`.
+- **The site's folders and files under "hata".** What Hata writes into a site, or a site writes for Hata, is named
+  under "hata" (decision 91): the classes in `app/Hata/{ContentTypes,Resources,Pages,Widgets}`, the provider
+  `app/Providers/HataProvider.php`, the views `resources/views/hata/…`, and the lang files
+  `lang/<locale>/hata_content.php`, `hata_resources.php`, `hata_pages.php` and `hata_permissions.php`. The lang files
+  carry the prefix because Laravel reads a key without a dot as a whole group file: a site file `pages.php` would make
+  a plain `__('Pages')` return an array. Hata prints its labels through `VendorTranslations::label()`, which falls back
+  to the text in that case.
 - **Admin routes:** middleware `web, auth, verified, can:admin.access`, prefix `config('hata.admin.path')`, names
   `admin.`; each page authorizes its own permission. Full Livewire pages use `#[Layout('hata::layouts.app')]`, Blade
   pages `<x-hata::layouts.app :title="…">`.
-- **Admin assets:** `Admin::assets()->add('vendor/shop', ['resources/css/admin.css'])` (build directory
+- **Admin assets:** `Hata::assets()->add('vendor/shop', ['resources/css/admin.css'])` (build directory
   under `public`, Vite entries; the manifest is looked for at `.vite/manifest.json`, then `manifest.json`; optional
   hot file and manifest name). The admin `<head>` prints them after Hata's own tags.
-- **Blade components and layouts:** `<x-hata::confirm-modal>`, `<x-hata::admin.row-actions>`,
+- **Blade components and layouts:** `<x-hata::admin.page-header>`, `<x-hata::admin.table>`, `<x-hata::confirm-modal>`, `<x-hata::admin.row-actions>`,
   `<x-hata::admin.empty-state>`, `<x-hata::admin.rich-text>`, `<x-hata::flash-toast>`, `<x-hata::site-logo>`,
   `<x-hata::app-logo>`, `<x-hata::settings.layout>`, …; layouts `<x-hata::layouts.app>`, `…app.sidebar`,
   `…app.header`, `…auth` (`.simple`, `.card`, `.split`), `…focus`; views `hata::layouts.app`, `hata::layouts.focus`,
   `hata::layouts.site`.
-- **Livewire:** pages `hata::admin.{users,roles,content,media,settings,themes,maintenance}.*`, `hata::settings.*`;
+- **Livewire:** pages `hata::admin.{users,roles,content,blocks,media,settings,themes,maintenance,resources}.*`, `hata::settings.*`;
   components `hata::media-picker`, `hata::translation-picker`.
 - **Themes:** the look of the public pages is a theme in `themes/<key>/` (see "Making a theme" below and
   `docs/specs/themes.md`); a theme never edits or overrides a Hata file.
@@ -502,7 +618,7 @@ small studio site with pages, posts, categories and tags.
 **1. Write the starter.**
 
 ```bash
-php artisan make:theme studio --name="Studio"
+php artisan hata:theme studio --name="Studio"
 ```
 
 It writes `themes/studio/` (the key is the folder name: lowercase letters, digits and hyphens, starting with a letter):
@@ -515,8 +631,8 @@ only, and "Activate" makes it the site's. Everything below is an edit of these f
 and `footer`; a plain list of fields instead of tabs gives one form):
 
 ```php
-use Hata\Support\Content\Fields\MediaFile;
-use Hata\Support\Content\Fields\Text;
+use Hata\Fields\MediaFile;
+use Hata\Fields\Text;
 
 'settings' => [
     'contacts' => [
@@ -624,7 +740,7 @@ bundled JavaScript uses the site's own Vite, with its inputs guarded so that rem
 build (`docs/specs/themes.md`, "Building with Vite").
 
 **7. Ship it.** The theme is site code: commit `themes/studio/` with the site. On a server that allows symlinks,
-`php artisan themes:link` lets the web server serve `assets/` (run it after every deploy and asset build); without it
+`php artisan hata:themes-link` lets the web server serve `assets/` (run it after every deploy and asset build); without it
 Hata's route serves them, cached for a week.
 
 **Rules a theme keeps.** It refers only to its own files (`theme::`, `theme_asset()`, `Themes\Studio\…`) and to
@@ -642,18 +758,18 @@ A block type is a content type that is drawn inside the pages and never at an ad
 (`docs/specs/blocks.md`). A site or module makes its own the way it makes a content type:
 
 ```bash
-php artisan make:content-type Notices --block   # app/ContentTypes/NoticesType.php, key notices
-php artisan permissions:sync
+php artisan hata:content-type Notices --block   # app/Hata/ContentTypes/NoticesType.php, key notices
+php artisan hata:permissions-sync
 ```
 
-The command writes the class extending `Hata\Support\Content\BlockType`, adds it to the site's `config/hata.php` →
-`content.types` (publishing the file first if needed) and English lines to `lang/<locale>/content.php` and
-`permissions.php`; `--key=` and `--icon=` apply, `--base` and `--tree` are refused (a block has neither). A module
+The command writes the class extending `Hata\Content\BlockType`, adds it to the site's `config/hata.php` →
+`content.types` (publishing the file first if needed) and English lines to `lang/<locale>/hata_content.php` and
+`hata_permissions.php`; `--key=` and `--icon=` apply, `--base` and `--tree` are refused (a block has neither). A module
 registers its class with `app(ContentTypes::class)->register(new NoticesType)` from its provider instead. Then fill
 `fields()` and, if the block needs no body, drop it with `without()`:
 
 ```php
-use Hata\Support\Content\Fields\{Link, Text};
+use Hata\Fields\{Link, Text};
 
 protected function without(): array
 {
@@ -671,7 +787,7 @@ public function fields(): array
 
 Any field kind works, `Repeater` (rows of sub-fields) and `MenuItems` included; `shared()` keeps one value for every
 language (never on a repeater or menu items, which belong to each translation). Labels go into
-`lang/<locale>/content.php` → `fields`, or a field's own `label('…')`.
+`lang/<locale>/hata_content.php` → `fields`, or a field's own `label('…')`.
 
 **Its public view.** A block is drawn by the first view that exists of `theme::blocks.<key>` and `hata::blocks.<key>`,
 so a site's own type needs one of:
@@ -723,7 +839,7 @@ A site or a module adds a section to Site settings the way Hata's own seven are 
 **3. Register it** in a provider's `boot()` (never before the container is ready: nothing is checked until the page asks, so a component Livewire cannot resolve yet breaks nothing at boot):
 
 ```php
-app(PermissionRegistry::class)->register('shop', ['settings']);   // labels in the site's lang/ (or 'shop::permissions')
+app(PermissionRegistry::class)->register('shop', ['settings']);   // labels in the site's hata_permissions.php (or 'shop::permissions')
 Livewire::component('shop-settings', ShopSettings::class);
 app(SiteSettings::class)
     ->define('shop_currency', 'shop.currency')
@@ -733,7 +849,7 @@ app(SettingsSections::class)->add(
 );
 ```
 
-`SettingsSection(key, label, icon, component, permission = 'settings.edit', order = 100)`: the key is lowercase words joined by hyphens; the label is a translation key or a plain string (passed through `__()`), the icon a Flux icon, the component a Livewire name or class, the permission a gate ability, a `Closure(AdminUser): bool` or null for any admin. Hata's sections use orders 10 to 70; pick another number to place yours. The module's translations live in its own files (`shop::…`) or the site's `lang/`. Run `php artisan permissions:sync` after registering a permission.
+`SettingsSection(key, label, icon, component, permission = 'settings.edit', order = 100)`: the key is lowercase words joined by hyphens; the label is a translation key or a plain string (passed through `__()`), the icon a Flux icon, the component a Livewire name or class, the permission a gate ability, a `Closure(HataUser): bool` or null for any admin. Hata's sections use orders 10 to 70; pick another number to place yours. The module's translations live in its own files (`shop::…`) or the site's `lang/`. Run `php artisan hata:permissions-sync` after registering a permission.
 
 ```php
 class ShopSettings extends SettingsSectionPage
@@ -771,7 +887,7 @@ A complete worked example, with its tests, is `tests/fixtures/ShopSettingsSectio
 ## Developing Hata
 
 - The package is at `/Users/vitalii/Herd/hata`; the demo `/Users/vitalii/Herd/hata-demo` requires `sliusardev/hata:
-  ^0.7` from Packagist like a client site (since 2026-11-24) and is served by Herd at https://hata.test. A change
+  ^0.9` from Packagist like a client site (since 2026-11-24) and is served by Herd at https://hata.test. A change
   reaches it after a release: push `main`, an annotated tag `vX.Y.Z` pushed to GitHub (Packagist updates through the
   GitHub hook), then `composer update sliusardev/hata` in the demo. For unreleased work a `path` repository with
   `symlink: true` (`*@dev`) may be added there for a while. `npm run build` rewrites `dist/`; commit it with the
@@ -780,9 +896,9 @@ A complete worked example, with its tests, is `tests/fixtures/ShopSettingsSectio
   release zip and Composer's fallback needs `php-zip`; create components with `make:livewire --emoji=false`),
   guarded by `tests/Feature/Package/PackageFilesTest.php`; nothing runtime code reads may sit in an export-ignored
   path (`.gitattributes`).
-- `php artisan migrate:fresh --seed` in the demo rebuilds it with the `ADMIN_*` super admin (the user runs database
+- `php artisan migrate:fresh --seed` in the demo rebuilds it with the `HATA_*` super admin (the user runs database
   writes there).
-- Tests: `composer test` (Pint, PHPStan level 7, Pest on Testbench). Suites `Unit`, `Feature`, `AdminPath`, `Install`.
+- Tests: `composer test` (Pint, PHPStan level 7, Pest on Testbench). Suites `Unit`, `Feature`, `AdminPath`, `SeoRoutesOff`, `Install`.
   MySQL: `DB_CONNECTION=mysql DB_HOST=127.0.0.1 DB_DATABASE=hata_testing DB_USERNAME=root vendor/bin/pest`;
   PostgreSQL: `DB_CONNECTION=pgsql DB_HOST=127.0.0.1 DB_PORT=5432 DB_DATABASE=hata_testing DB_USERNAME=root vendor/bin/pest`.
   Run one database's suite at a time; `pest --parallel` is broken in this setup.
@@ -794,7 +910,8 @@ A complete worked example, with its tests, is `tests/fixtures/ShopSettingsSectio
   `docs/` or `README.md`. `website/scripts/sync.mjs` runs before every build and copies `README.md` (Installing and
   updating), `docs/theme-guide.md`, `docs/decisions.md` and every `docs/specs/*.md` (Reference) into pages, rewriting
   their relative links; those copies are git-ignored, so the documents are edited in `docs/` only. The hand-written
-  pages are `website/src/content/docs/index.mdx`, `start/introduction.md` and `themes/overview.md`. Locally:
+  pages are `website/src/content/docs/index.mdx`, `start/introduction.md`, `themes/overview.md` and
+  `data/resources-and-pages.md`. Locally:
   `npm install && npm run dev` in `website/`.
 - AI agents on client sites: `resources/boost/guidelines/core.blade.php`, which Laravel Boost adds to a site's
   guidelines when Boost is installed there.

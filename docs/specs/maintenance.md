@@ -52,9 +52,10 @@ see what the command printed and who ran what.
 | `seed` | `db:seed --class={full class} --force` |
 | `clear_caches` | `optimize:clear` |
 | `rebuild_caches` | `optimize` |
-| `reindex_search` | `content:reindex-search` (rewrites the search index of every content record after a field of a type was made searchable; see "Searchable fields" in `content.md`) |
+| `reindex_search` | `hata:content-reindex-search` (rewrites the search index of every content record after a field of a type was made searchable; see "Searchable fields" in `content.md`) |
+| `reindex_resource_search` | `hata:resources-reindex-search` (rewrites the search index of every resource's records after a field or column was made searchable; its card, "Rebuild the data search index", shows only while a resource's model is `Searchable`; see "The search index" in `resources.md`) |
 
-`Hata\Actions\Maintenance\RunMaintenanceAction::handle(AdminUser $actor, MaintenanceAction $action, ?string $seeder)`:
+`Hata\Actions\Maintenance\RunMaintenanceAction::handle(HataUser $actor, MaintenanceAction $action, ?string $seeder)`:
 
 1. Authorizes `maintenance.run`.
 2. For `seed`, resolves the name through `SeederCatalog::resolve()`; a name that is not on the list (a full
@@ -148,7 +149,7 @@ as they are, in a viewer with highlighting, every file of the folder, view and d
   (`[date] env.LEVEL:`) gets `log-date` and `log-level log-level-{level}`; stack frames (`#12 …`),
   `[stacktrace]` and `[previous exception]` get `log-trace`. The colors are in `resources/css/app.css`
   (`.log-text`). Nothing is parsed into entries, so files that are not Laravel logs show as plain text.
-- **Deleting** (`Hata\Actions\Maintenance\DeleteLogFile::handle(AdminUser $actor, string $name)`): authorizes
+- **Deleting** (`Hata\Actions\Maintenance\DeleteLogFile::handle(HataUser $actor, string $name)`): authorizes
   `maintenance.run`, resolves the name, deletes the file; an unlisted name or a failed delete throws
   `MaintenanceException`. Called from a Livewire action behind `<x-hata::confirm-modal>` (deleting a file touches
   nothing Livewire depends on). A channel that was writing to the file creates it again on its next write; a
@@ -205,7 +206,7 @@ confirmation, a file gone meanwhile, the folder is not read on other tabs, the c
 - A `migrate` started over SSH at the same moment is not detected.
 - With sessions kept in the cache store (`SESSION_DRIVER=cache`, or redis shared with the cache), "Clear
   caches" logs everyone out and the result toast is lost; the kit's default is database sessions.
-- `HataSeeder` (called by the site's `DatabaseSeeder`) creates the super admin from `ADMIN_EMAIL`/`ADMIN_PASSWORD` when that user does not exist,
+- `HataSeeder` (called by the site's `DatabaseSeeder`) creates the super admin from `HATA_EMAIL`/`HATA_PASSWORD` when that user does not exist,
   so a role given `maintenance.run` can bring that account back if those values are still in `.env`.
 - A single crop or replace in progress is not checked before "Clear caches"; on the `file` and `redis` cache
   stores its lock could be lost (media batches are checked).

@@ -1,0 +1,203 @@
+---
+title: "Your own data: resources and pages"
+description: Put your own Eloquent models into Hata's admin, and add admin pages of your own.
+---
+
+Pages, posts and blocks cover a site's content. Many sites also have data of their own: a catalogue with real columns
+and relations, the requests a form sends, orders. Hata shows such data in its admin in two ways:
+
+- a **resource**: one of your Eloquent models with a list, a form, a menu item and permissions;
+- a **Hata page**: an admin page that is not a model's form, such as a report or a tool.
+
+Both appear in the **Data** group of the admin menu. This guide builds a small equipment catalogue. The full
+reference is [Resources](/hata/reference/resources/) and [Hata pages](/hata/reference/hata-pages/).
+
+## 1. The tables and the models
+
+The tables are yours: write a normal migration and a normal model. Hata needs only an auto-incrementing integer key,
+and no `SoftDeletes` for now.
+
+```php
+Schema::create('equipment_categories', function (Blueprint $table) {
+    $table->id();
+    $table->string('name');
+    $table->timestamps();
+});
+
+Schema::create('equipment', function (Blueprint $table) {
+    $table->id();
+    $table->string('name');
+    $table->foreignId('equipment_category_id')->nullable()->constrained()->nullOnDelete();
+    $table->text('summary')->nullable();
+    $table->unsignedBigInteger('photo_id')->nullable();
+    $table->boolean('featured')->default(false);
+    $table->searchable();               // the search_index column the admin's search reads
+    $table->timestamps();
+});
+
+Schema::create('equipment_specs', function (Blueprint $table) {
+    $table->id();
+    $table->foreignId('equipment_id')->constrained()->cascadeOnDelete();
+    $table->string('name');
+    $table->string('value');
+    $table->unsignedInteger('position')->default(0);
+});
+```
+
+```php
+use Hata\Contracts\UsesMedia;
+use Hata\Resources\Concerns\{Searchable, UsesMediaAsResource};
+
+class Equipment extends Model implements UsesMedia
+{
+    use Searchable, UsesMediaAsResource;   // search, and the media library's links back
+
+    public function category(): BelongsTo
+    {
+        return $this->belongsTo(EquipmentCategory::class, 'equipment_category_id');
+    }
+
+    public function specs(): HasMany
+    {
+        return $this->hasMany(EquipmentSpec::class);
+    }
+}
+```
+
+## 2. Generate the resources
+
+```bash
+php artisan hata:resource EquipmentCategory
+php artisan hata:resource Equipment
+php artisan hata:permissions-sync
+```
+
+Each command reads the model's table and writes `app/Hata/Resources/<Name>Resource.php` with a field and a column per
+column, lists it in `config/hata.php` → `resources`, and adds English labels to `lang/<locale>/hata_resources.php` and
+`lang/<locale>/hata_permissions.php`. It prints the columns it left out (a date-time column, a `*_id` without a
+relation, a JSON column without a cast) so you can add them by hand.
+
+Give the new permissions (`equipment.view`, `equipment.create`, …) to roles on the Roles page. The lists are now at
+`/admin/resources/equipment` and `/admin/resources/equipment-categories`.
+
+## 3. Shape the form and the list
+
+The generated class is a starting point. Edit it:
+
+```php
+class EquipmentResource extends Resource
+{
+    public static string $model = Equipment::class;
+
+    public function icon(): string
+    {
+        return 'wrench-screwdriver';
+    }
+
+    public function form(): array
+    {
+        return [
+            Text::make('name')->required()->searchable(),
+            BelongsTo::make('category')->display('name'),
+            Textarea::make('summary'),
+            MediaFile::make('photo_id')->accept('image')->aside(),
+            Toggle::make('featured')->aside(),
+            HasMany::make('specs')->fields([
+                Text::make('name')->required(),
+                Text::make('value')->required(),
+            ])->orderedBy('position'),
+        ];
+    }
+
+    public function table(): array
+    {
+        return [
+            Column::make('photo_id')->image(),
+            Column::make('name')->sortable()->searchable(),
+            Column::make('category.name'),
+            Column::make('featured')->boolean(),
+            Column::make('updated_at')->date()->sortable(),
+        ];
+    }
+
+    public function filters(): array
+    {
+        return [Filter::relation('category'), Filter::toggle('featured')];
+    }
+}
+```
+
+- `BelongsTo` is a select of the categories (a search dialog when there are more than 200).
+- `HasMany` edits the specifications as rows inside the form, saved with the item; drag them to reorder.
+- `aside()` puts a field in the side column; `Section::make(...)->fields([...])` groups fields in a card.
+- The list's query count does not grow with its rows: `category.name` is loaded once for the page.
+
+On the category's form, list its equipment with an Add button: `HasMany::make('equipment')->asList()`, and count
+it in the list with `Column::count('equipment')`.
+
+Labels live in `lang/<locale>/hata_resources.php` → `equipment.fields.<name>`, one file per interface language.
+
+## 4. A report page
+
+A report is a Hata page: declared like a resource, with a route, a menu item and a permission of its own.
+
+```bash
+php artisan hata:page EquipmentReport
+php artisan hata:permissions-sync
+```
+
+```php
+class EquipmentReportPage extends Page
+{
+    public static string $model = Equipment::class;
+
+    public function table(): array
+    {
+        return [
+            Column::make('name')->sortable(),
+            Column::make('category.name'),
+            Column::count('specs'),
+        ];
+    }
+
+    public function filters(): array
+    {
+        return [Filter::relation('category')];
+    }
+
+    public function query(Builder $query): Builder
+    {
+        return $query->where('featured', true);
+    }
+}
+```
+
+It opens at `/admin/equipment-report` with the same header and table as a resource's list. A page that needs more
+than a table overrides `render()` and uses `<x-hata::admin.page-header>` and `<x-hata::admin.table>` in its own view.
+
+## 5. Extend without editing
+
+A resource's list and form take the same extensions as the rest of the admin, aimed at `resources.<key>`. In
+`app/Providers/HataProvider.php`:
+
+```php
+Hata::rowActions('resources.equipment')->add(RowAction::link(
+    'open', 'Open on site', 'arrow-top-right-on-square',
+    fn ($record) => url('/equipment/'.$record->id),
+    newTab: true,
+));
+
+Hata::formCards('resources.equipment')->add(FormCard::info('stock', 'admin.cards.stock', area: 'side'));
+```
+
+An information card draws a view of your own beside the form's fields, given the record (`$record`, null on a new
+one). Inside the form itself, `Info::make('hint')->text('...')` shows a note among the fields.
+
+## Good to know
+
+- The search finds a record by the text the form saved. Records written elsewhere (an import, a public form) are found
+  after `php artisan hata:resources-reindex-search`, or Admin → Maintenance → "Rebuild the data search index".
+- A resource can be read-only (`readOnly()` returns true), for data you only show. Data that is not in your database
+  at all (a JSON file, an API) is shown through a model on an in-memory SQLite table: see "Data that is not in the
+  database" in the reference.
+- There is no date-time field yet: the generator leaves such columns out and says so.
