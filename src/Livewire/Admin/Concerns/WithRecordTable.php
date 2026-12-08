@@ -118,7 +118,9 @@ trait WithRecordTable
 
     /**
      * Orders by the model's key last, unless the query orders by it already, so rows that tie on the sort keep one
-     * order and a page neither repeats nor skips a row of the one before.
+     * order and a page neither repeats nor skips a row of the one before. A query the key cannot be added to keeps
+     * its own order: one that is grouped, distinct or a union, or that selects columns without the key (PostgreSQL,
+     * and MySQL with ONLY_FULL_GROUP_BY, refuse to order such a query by a column it does not select or group by).
      *
      * @template TModel of Model
      *
@@ -128,14 +130,40 @@ trait WithRecordTable
     {
         $model = $query->getModel();
         $keys = [$model->getKeyName(), $model->getQualifiedKeyName()];
+        $base = $query->getQuery();
 
-        foreach ($query->getQuery()->orders ?? [] as $order) {
+        if (! empty($base->groups) || $base->distinct !== false || ! empty($base->unions) || ! $this->selectsKey($base->columns, $keys, $model->getTable())) {
+            return;
+        }
+
+        foreach ($base->orders ?? [] as $order) {
             if (in_array($order['column'] ?? null, $keys, true)) {
                 return;
             }
         }
 
         $query->orderBy($model->getQualifiedKeyName(), $direction === 'desc' ? 'desc' : 'asc');
+    }
+
+    /**
+     * Whether a select list holds the key: no list (every column), `*`, the table's `*` or the key itself.
+     *
+     * @param  array<mixed>|null  $columns
+     * @param  list<string>  $keys
+     */
+    private function selectsKey(?array $columns, array $keys, string $table): bool
+    {
+        if ($columns === null) {
+            return true;
+        }
+
+        foreach ($columns as $column) {
+            if (is_string($column) && in_array($column, ['*', "{$table}.*", ...$keys], true)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

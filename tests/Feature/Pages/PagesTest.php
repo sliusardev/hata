@@ -2,6 +2,7 @@
 
 use App\Models\User;
 use Hata\Hata;
+use Hata\Livewire\Admin\Concerns\WithRecordTable;
 use Hata\Pages\Page;
 use Hata\Pages\Pages;
 use Hata\Resources\Tables\Column;
@@ -10,6 +11,7 @@ use Hata\Support\Content\ContentTypes;
 use Hata\Support\Permissions\PermissionRegistry;
 use Hata\Testing\AssertsListQueries;
 use Illuminate\Contracts\View\View;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
@@ -410,6 +412,93 @@ test('the table breaks ties on its sort by the key, in the sort\'s direction', f
     expect($orders(fn () => Livewire::test(ReportsPage::class)))->toStartWith('fixture_machines.name asc, fixture_machines.id asc')
         ->and($orders(fn () => Livewire::withQueryParams(['sort' => 'power', 'dir' => 'desc'])->test(ReportsPage::class)))
         ->toStartWith('fixture_machines.power desc, fixture_machines.id desc');
+});
+
+/**
+ * The SQL of the page query `tableRecords()` runs for `$query`, sorted by name or in its own order, without the
+ * grammar's quotes.
+ *
+ * @param  Builder<Machine>  $query
+ */
+function pagesTestTableSql(Builder $query, bool $sorted = true): string
+{
+    $table = new class
+    {
+        use WithRecordTable;
+    };
+
+    DB::flushQueryLog();
+    DB::enableQueryLog();
+    $table->tableRecords($query, [], 25, $sorted ? ['name', 'asc'] : null);
+
+    return (string) collect(DB::getQueryLog())->pluck('query')
+        ->map(fn (string $sql): string => str_replace(['"', '`'], '', $sql))
+        ->first(fn (string $sql): bool => str_contains($sql, 'limit'));
+}
+
+test('the table leaves the key out of the order of a query it could not be added to', function (Closure $query) {
+    reportedMachine('Beta', ['power' => 20]);
+
+    // a union's order names its result's columns, unqualified, so it is drawn in its own order
+    expect(pagesTestTableSql($query(), sorted: $query()->getQuery()->unions === null))->not->toContain('fixture_machines.id');
+})->with([
+    'grouped' => fn () => Machine::query()->select('name')->selectRaw('count(*) as machines')->groupBy('name'),
+    'distinct' => fn () => Machine::query()->select('name')->distinct(),
+    'a union' => fn () => Machine::query()->select('name')->union(Machine::query()->select('name')),
+    'a select list without the key' => fn () => Machine::query()->select(['name', 'power']),
+]);
+
+test('the table keeps the key in the order of a query whose select list holds it', function (Closure $query) {
+    reportedMachine('Beta', ['power' => 20]);
+
+    expect(pagesTestTableSql($query()))->toContain('order by fixture_machines.name asc, fixture_machines.id asc');
+})->with([
+    'every column' => fn () => Machine::query(),
+    'the key' => fn () => Machine::query()->select(['id', 'name']),
+    'the qualified key' => fn () => Machine::query()->select(['fixture_machines.id', 'name']),
+    'the table\'s columns and a count' => fn () => Machine::query()->withCount('specs'),
+]);
+
+class PagesTestPowerByMakerPage extends Page
+{
+    public static string $model = Machine::class;
+
+    public function permission(): ?string
+    {
+        return null;
+    }
+
+    public function table(): array
+    {
+        return [Column::make('maker_id')->sortable(), Column::make('total')];
+    }
+
+    public function query(Builder $query): Builder
+    {
+        return $query->select('maker_id')->selectRaw('sum(power) as total')->whereNotNull('maker_id')->groupBy('maker_id');
+    }
+
+    public function defaultSort(): array
+    {
+        return ['maker_id', 'asc'];
+    }
+}
+
+test('a page whose query is grouped draws its table, in both directions of its sort', function () {
+    actingAsPageUser([]);
+    $acme = reportedMaker('Acme');
+    $bolt = reportedMaker('Bolt');
+    reportedMachine('Lathe', ['maker_id' => $acme->id, 'power' => 7]);
+    reportedMachine('Drill', ['maker_id' => $acme->id, 'power' => 5]);
+    reportedMachine('Press', ['maker_id' => $bolt->id, 'power' => 40]);
+
+    Livewire::test(PagesTestPowerByMakerPage::class)
+        ->assertOk()
+        ->assertSee('2 records')
+        ->assertSeeInOrder(['12', '40'])
+        ->call('sortBy', 'maker_id')
+        ->assertOk()
+        ->assertSeeInOrder(['40', '12']);
 });
 
 test('the table ignores a sort that is not a sortable column', function (string $sort) {

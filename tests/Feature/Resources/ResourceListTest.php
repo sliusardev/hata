@@ -83,6 +83,19 @@ it('links a record to its edit page only for a user that page opens for', functi
     $this->get($edit)->assertForbidden();
 });
 
+it('offers the Edit row action only to a user who may both view and edit, as its page asks', function () {
+    $machine = listedMachine('Extruder');
+    $edit = route('admin.resources.edit', ['resource' => 'machines', 'record' => $machine->id]);
+
+    actingAsResourceUser(['machines.edit']);
+    machineList()->assertSee('Extruder')->assertDontSeeHtml('data-test="row-action-edit-'.$machine->id.'"');
+    $this->get($edit)->assertForbidden();
+
+    actingAsResourceUser(['machines.view', 'machines.edit']);
+    machineList()->assertSeeHtml('data-test="row-action-edit-'.$machine->id.'"');
+    $this->get($edit)->assertOk();
+});
+
 it('answers 404 for a key that is not a resource', function () {
     actingAsResourceUser(['machines.view']);
 

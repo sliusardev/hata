@@ -114,7 +114,8 @@ class ResourcesServiceProvider extends ServiceProvider
 
     /**
      * Hata's own actions of every resource's list: Edit (once the edit page exists) and Delete in the "⋮" menu, and
-     * Delete in the bulk bar, each for a user the resource allows (`Resource::allows()`). On a read-only resource
+     * Delete in the bulk bar, each for a user the resource allows (`Resource::allows()`); Edit asks for `view` and
+     * `edit`, as its page does. On a read-only resource
      * Edit is View (relabelled by `Resources::register()`) for a user who may view, and Delete stays registered but
      * allows nothing, so a forged row delete is a 403 rather than a 404 (a forged bulk delete is a 404: the bulk bar
      * names only the actions it shows). A site removes or changes them by key under
@@ -132,7 +133,9 @@ class ResourcesServiceProvider extends ServiceProvider
                 'pencil-square',
                 fn (Model $record, ListContext $context): string => route('admin.resources.edit', ['resource' => $context->resource?->key(), 'record' => $record->getKey()]),
                 visibleIn: fn (): bool => Route::has('admin.resources.edit'),
-                permission: fn (HataUser $user, Model $record, ListContext $context): bool => $context->resource?->allows($context->resource->readOnly() ? 'view' : 'edit', $user, $record) ?? false,
+                permission: fn (HataUser $user, Model $record, ListContext $context): bool => $context->resource !== null
+                    && $context->resource->allows('view', $user, $record)
+                    && ($context->resource->readOnly() || $context->resource->allows('edit', $user, $record)),
                 order: 10,
             ))
             ->add(new RowAction(
