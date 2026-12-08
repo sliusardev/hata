@@ -5,9 +5,11 @@ namespace Hata\Resources\Tables;
 use Carbon\CarbonInterface;
 use Closure;
 use Exception;
+use Hata\Fields\Select;
 use Hata\Models\Media;
 use Hata\Pages\Page;
 use Hata\Resources\Resource;
+use Hata\Resources\ResourceForm;
 use Hata\Support\Admin\Lists\SortColumn;
 use Hata\Support\Admin\Lists\TableColumn;
 use Hata\Support\Translation\VendorTranslations;
@@ -30,6 +32,10 @@ use InvalidArgumentException;
  * A text column can shorten a long value with Filament's names: `limit()` and `words()` cut it (the whole value becomes
  * the tooltip), `lineClamp()` hides the lines after the first few, `wrap()` lets it wrap, `tooltip()` names the text
  * shown on hover. Only the drawn text is shortened: search and sort read the whole value.
+ *
+ * A text or badge column draws its value through `formatStateUsing(fn ($state, $record) => …)`, else through
+ * `labels([value => label])`, else, on a resource's list, through the option labels of the form's `Select` of the same
+ * name; then it is shortened. Search and sort read the stored value.
  */
 class Column
 {
@@ -74,6 +80,16 @@ class Column
      * @var string|Closure(Model): mixed|null
      */
     private string|Closure|null $tooltip = null;
+
+    /**
+     * @var Closure(mixed, Model): mixed|null
+     */
+    private ?Closure $formatState = null;
+
+    /**
+     * @var array<array-key, string>
+     */
+    private array $labels = [];
 
     final protected function __construct(public readonly string $name) {}
 
@@ -244,6 +260,34 @@ class Column
         return $this;
     }
 
+    /**
+     * The text drawn for the value: the closure receives the stored value and the row's record and returns the text
+     * (no query of its own: read what the page already loaded). A badge keeps its colour by the stored value; search
+     * and sort read the stored value; `limit()` and `words()` shorten the returned text.
+     *
+     * @param  Closure(mixed, Model): mixed  $format
+     */
+    public function formatStateUsing(Closure $format): static
+    {
+        $this->formatState = $format;
+
+        return $this;
+    }
+
+    /**
+     * The text drawn for each stored value (`['in_work' => 'hata_resources.orders.statuses.in_work']`): a translation
+     * key or a plain string; a value without a label is drawn as stored. On a resource's list a column named like a
+     * `Select` of the form has that Select's option labels without it.
+     *
+     * @param  array<array-key, string>  $labels
+     */
+    public function labels(array $labels): static
+    {
+        $this->labels = $labels;
+
+        return $this;
+    }
+
     public function isSortable(): bool
     {
         return $this->sortable;
@@ -270,7 +314,28 @@ class Column
     {
         $prefix = $owner instanceof Page ? 'hata_pages' : 'hata_resources';
 
-        return $this->compile($this->label ?? "{$prefix}.{$owner->key()}.fields.{$this->labelName()}", $order);
+        return $this->compile($this->label ?? "{$prefix}.{$owner->key()}.fields.{$this->labelName()}", $order, $owner instanceof Page ? [] : $this->selectLabels($owner));
+    }
+
+    /**
+     * The option labels of the resource form's `Select` of the column's name, if it has one (the form as declared,
+     * built once per resource: no query).
+     *
+     * @return array<array-key, string>
+     */
+    private function selectLabels(Resource $resource): array
+    {
+        if ($this->countOf !== null || $this->isRelated()) {
+            return [];
+        }
+
+        foreach (ResourceForm::for($resource)->declared() as $field) {
+            if ($field instanceof Select && $field->name === $this->name) {
+                return $field->options;
+            }
+        }
+
+        return [];
     }
 
     /**
@@ -293,19 +358,23 @@ class Column
         return $compiled;
     }
 
-    private function compile(string $label, int $order): TableColumn
+    /**
+     * @param  array<array-key, string>  $formLabels
+     */
+    private function compile(string $label, int $order, array $formLabels = []): TableColumn
     {
         $this->ensureTextOptionsFit();
+        $labels = $this->labels !== [] ? $this->labels : $formLabels;
 
         return new TableColumn(
             key: $this->name,
             label: $label,
-            value: $this->view ?? $this->valueReader(),
+            value: $this->view ?? $this->valueReader($labels),
             with: $this->with(),
             sort: $this->sort(),
             order: $order,
             hideBelow: $this->hideBelow,
-            tooltip: $this->tooltipReader(),
+            tooltip: $this->tooltipReader($labels),
             wrap: $this->wrap || $this->lineClamp !== null,
             lineClamp: $this->lineClamp,
         );
@@ -348,14 +417,24 @@ class Column
         if ($drawnBy !== 'text' && $options !== []) {
             throw new InvalidArgumentException("The column [{$this->name}] is drawn by {$drawnBy}(), so it cannot take {$options[0]}(): limit, words, lineClamp, wrap and tooltip are for text columns (a date takes lineClamp, wrap and tooltip).");
         }
+
+        $formats = array_keys(array_filter([
+            'formatStateUsing' => $this->formatState !== null,
+            'labels' => $this->labels !== [],
+        ]));
+
+        if (! in_array($drawnBy, ['text', 'badge', 'count'], true) && $formats !== []) {
+            throw new InvalidArgumentException("The column [{$this->name}] is drawn by {$drawnBy}(), so it cannot take {$formats[0]}(): formatStateUsing and labels are for text and badge columns.");
+        }
     }
 
     /**
-     * The tooltip of a row: the given one, or else the whole value when `limit` or `words` cut it.
+     * The tooltip of a row: the given one, or else the whole drawn text when `limit` or `words` cut it.
      *
+     * @param  array<array-key, string>  $labels
      * @return Closure(Model): ?string|null
      */
-    private function tooltipReader(): ?Closure
+    private function tooltipReader(array $labels): ?Closure
     {
         $tooltip = $this->tooltip;
 
@@ -371,8 +450,8 @@ class Column
             return null;
         }
 
-        return function (Model $record): ?string {
-            $whole = $this->text(data_get($record, $this->name));
+        return function (Model $record) use ($labels): ?string {
+            $whole = $this->display($record, $labels);
 
             return $whole !== null && $this->shorten($whole) !== $whole ? $whole : null;
         };
@@ -465,21 +544,40 @@ class Column
     }
 
     /**
+     * @param  array<array-key, string>  $labels
      * @return Closure(Model): (string|Htmlable|null)
      */
-    private function valueReader(): Closure
+    private function valueReader(array $labels): Closure
     {
         $view = 'hata::partials.admin.resources.columns.';
 
         return match ($this->format) {
             'boolean' => fn (Model $record): Htmlable => view($view.'boolean', ['value' => (bool) data_get($record, $this->name)]),
-            'badge' => fn (Model $record): ?Htmlable => ($value = $this->text(data_get($record, $this->name))) === null
+            'badge' => fn (Model $record): ?Htmlable => ($value = $this->display($record, $labels)) === null
                 ? null
-                : view($view.'badge', ['value' => $value, 'color' => $this->colors[$value] ?? 'zinc']),
+                : view($view.'badge', ['value' => $value, 'color' => $this->colors[(string) $this->text(data_get($record, $this->name))] ?? 'zinc']),
             'image' => fn (Model $record): Htmlable => view($view.'image', ['media' => $record->getRelationValue($this->mediaRelation())]),
             'date' => fn (Model $record): ?string => $this->dateText($record),
-            default => fn (Model $record): ?string => $this->shorten($this->text(data_get($record, $this->name))),
+            default => fn (Model $record): ?string => $this->shorten($this->display($record, $labels)),
         };
+    }
+
+    /**
+     * The whole text of the row's value: `formatStateUsing()`'s, else the value's label, else the value as stored.
+     *
+     * @param  array<array-key, string>  $labels
+     */
+    private function display(Model $record, array $labels): ?string
+    {
+        $state = data_get($record, $this->name);
+
+        if ($this->formatState !== null) {
+            return $this->text(($this->formatState)($state, $record));
+        }
+
+        $text = $this->text($state);
+
+        return $text !== null && isset($labels[$text]) ? VendorTranslations::label($labels[$text]) : $text;
     }
 
     private function dateText(Model $record): ?string

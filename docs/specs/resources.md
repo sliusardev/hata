@@ -243,6 +243,8 @@ removed by key.
 | `->boolean()` | a yes or no mark |
 | `->date()` | the date in the admin's timezone; a date without a time as it is; a value that is not a date as it is stored |
 | `->badge(['new' => 'sky', 'done' => 'green'])` | the value in a badge, coloured by value (zinc for the others) |
+| `->formatStateUsing(fn ($state, Order $order) => …)` | the text drawn for the value (Filament's name): the closure receives the stored value and the record; text and badge columns |
+| `->labels(['in_work' => 'hata_resources.orders.statuses.in_work'])` | the text drawn per stored value, a translation key or a plain string; a value without one is drawn as stored |
 | `->image()` | a media id column, drawn as the file's thumbnail; the page's files are read in one query |
 | `->view('admin.cells.stock')` | a Blade view draws the cell, with `record` and `context` |
 | `->hideBelow('md'\|'lg')` | hidden on narrow screens |
@@ -269,6 +271,23 @@ Column::make('summary')->words(12),
 Column::make('notes')->lineClamp(2)->tooltip('hata_resources.equipment.hints.notes'),
 Column::make('address')->wrap(),
 Column::make('code')->tooltip(fn (Equipment $item): ?string => $item->model), // an attribute of the row, no query
+```
+
+**Formatted values and labels.** A text or badge column draws its value through `formatStateUsing()`, else through
+`labels()`, else, on a resource's list (and its related-list card), through the option labels of the form's `Select`
+of the same name: with `Select::make('status')->options(['in_work' => 'hata_resources.orders.statuses.in_work', …])`
+in the form, `Column::make('status')->badge(['in_work' => 'amber'])` reads "У роботі" with no further setup. A page's
+table has no form, so only `formatStateUsing()` and `labels()` apply there. A badge keeps its colour by the stored
+value. The drawn text is then shortened by `limit()` and `words()`, and the whole formatted text is the tooltip. Search
+and sort read the stored value (a sort by `status` orders by `in_work`, not by its label). The closure runs over the
+records the page already loaded and adds no query; the labels are read from the form as declared, once per resource.
+Hata refuses both (an `InvalidArgumentException` when the column is compiled) on `boolean()`, `date()`, `image()` and
+`view()`.
+
+```php
+Column::make('status')->badge(['new' => 'sky', 'in_work' => 'amber', 'done' => 'green']), // the form's Select labels
+Column::make('total')->formatStateUsing(fn ($state): string => number_format((float) $state, 2).' ₴'),
+Column::make('priority')->labels(['1' => 'hata_resources.orders.priorities.high', '2' => 'hata_resources.orders.priorities.low']),
 ```
 
 The first column links to the record's edit page, for a user that page opens for (`view`).

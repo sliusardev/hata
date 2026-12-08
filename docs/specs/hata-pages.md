@@ -41,7 +41,8 @@ class QuotesReportPage extends Page
         return [
             Column::make('name')->sortable(),
             Column::make('equipment.name'),
-            Column::make('status')->badge(['new' => 'sky', 'done' => 'green']),
+            Column::make('status')->badge(['new' => 'sky', 'done' => 'green'])
+                ->labels(['new' => 'hata_pages.quotes.statuses.new', 'done' => 'hata_pages.quotes.statuses.done']),
             Column::make('created_at')->date()->sortable(),
         ];
     }
@@ -90,7 +91,8 @@ home.
 
 A column's and a filter's label is `hata_pages.<key>.fields.<name>` unless it sets one. The columns and filters are
 the resource's (`Hata\Resources\Tables\Column` and `Filter`) with the same modifiers ([resources](resources.md), "The
-list"). Unlike a resource's, a page's columns and filters are not registry entries: a module cannot add a column to a
+list"). A page has no form, so a column never takes a `Select`'s option labels by itself: give `labels()` or
+`formatStateUsing()`, or the stored value is drawn. Unlike a resource's, a page's columns and filters are not registry entries: a module cannot add a column to a
 site's page.
 
 `allows(HataUser $user)` answers whether the user may open the page: `admin.access` and the page's permission as
