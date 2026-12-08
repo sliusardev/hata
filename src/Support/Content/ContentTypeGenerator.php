@@ -18,7 +18,7 @@ use InvalidArgumentException;
 use Throwable;
 
 /**
- * Writes a new content type into the site: its class (`app/ContentTypes`), its entry in the site's
+ * Writes a new content type into the site: its class (`app/Hata/ContentTypes`), its entry in the site's
  * `config/hata.php` → `content.types` (the file is published first when the site has none, and keeps Hata's own
  * types in its list), and its lines in the site's `lang/<locale>/content.php` and `permissions.php` for every
  * interface language (English text in each, to be translated; a missing file is created).
@@ -29,7 +29,7 @@ use Throwable;
  */
 class ContentTypeGenerator
 {
-    private const string TYPES_NAMESPACE = 'App\\ContentTypes';
+    private const string TYPES_NAMESPACE = 'App\\Hata\\ContentTypes';
 
     private readonly string $typesPath;
 
@@ -48,7 +48,7 @@ class ContentTypeGenerator
         ?string $langPath = null,
         ?string $configFile = null,
     ) {
-        $this->typesPath = $typesPath ?? app_path('ContentTypes');
+        $this->typesPath = $typesPath ?? app_path('Hata/ContentTypes');
         $this->langPath = $langPath ?? lang_path();
         $this->configFile = $configFile ?? config_path('hata.php');
         $this->files = new ConfigFileEdits;

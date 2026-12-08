@@ -37,8 +37,8 @@ class MakeDashboardWidget extends Command
 
         $kebab = Str::kebab($name);
         $class = $name.'Widget';
-        $classFile = app_path("Livewire/Widgets/{$class}.php");
-        $viewFile = resource_path("views/livewire/widgets/{$kebab}.blade.php");
+        $classFile = app_path("Hata/Widgets/{$class}.php");
+        $viewFile = resource_path("views/hata/widgets/{$kebab}.blade.php");
 
         foreach ([$classFile, $viewFile] as $file) {
             if (file_exists($file)) {
@@ -62,7 +62,7 @@ class MakeDashboardWidget extends Command
         $this->components->twoColumnDetail($this->relative($viewFile), 'created');
 
         $this->components->warn('Hata did not edit your provider. Add this to HataProvider::boot():');
-        $this->line("    Hata::dashboard()->add(new DashboardWidget('{$kebab}', \\App\\Livewire\\Widgets\\{$class}::class, width: '{$width}'));");
+        $this->line("    Hata::dashboard()->add(new DashboardWidget('{$kebab}', \\App\\Hata\\Widgets\\{$class}::class, width: '{$width}'));");
         $this->line('    use Hata\Hata;  use Hata\Widgets\DashboardWidget;');
 
         return self::SUCCESS;

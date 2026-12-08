@@ -1,8 +1,8 @@
 <?php
 
-use App\ContentTypes\CaseStudiesType;
-use App\ContentTypes\NoticesType;
-use App\ContentTypes\RecipesType;
+use App\Hata\ContentTypes\CaseStudiesType;
+use App\Hata\ContentTypes\NoticesType;
+use App\Hata\ContentTypes\RecipesType;
 use App\Models\User;
 use Hata\Content\BlockType;
 use Hata\Content\ContentType;
@@ -45,7 +45,7 @@ beforeEach(function () {
         $app->make(ReservedSlugs::class),
         $app->make(LanguageCatalog::class),
         $app->make(PermissionRegistry::class),
-        $this->root.'/app/ContentTypes',
+        $this->root.'/app/Hata/ContentTypes',
         $this->root.'/lang',
         $this->root.'/config/hata.php',
     ));
@@ -58,8 +58,8 @@ afterEach(function () {
 /** Classes of the same name come from a new temp folder in every test, and a class loads once. */
 function loadGenerated(string $root, string $class): void
 {
-    if (! class_exists("App\\ContentTypes\\{$class}", false)) {
-        require "{$root}/app/ContentTypes/{$class}.php";
+    if (! class_exists("App\\Hata\\ContentTypes\\{$class}", false)) {
+        require "{$root}/app/Hata/ContentTypes/{$class}.php";
     }
 }
 
@@ -94,7 +94,7 @@ test('it writes a flat type with its config entry and its lines in every languag
         ->and((new ContentTypes)->register($type)->find('recipes'))->toBe($type);
 
     expect((require $this->root.'/config/hata.php')['content']['types'])
-        ->toBe([...(require Hata::path('config/hata.php'))['content']['types'], 'App\ContentTypes\RecipesType']);
+        ->toBe([...(require Hata::path('config/hata.php'))['content']['types'], 'App\Hata\ContentTypes\RecipesType']);
 
     foreach (['en', 'uk'] as $locale) {
         $content = require "{$this->root}/lang/{$locale}/content.php";
@@ -154,7 +154,7 @@ test('it writes a block type with --block and registers it', function () {
         ->and($type->routable())->toBeFalse()
         ->and($type->base('en'))->toBeNull()
         ->and((new ContentTypes)->register($type)->find('notices'))->toBe($type)
-        ->and((require $this->root.'/config/hata.php')['content']['types'])->toContain('App\ContentTypes\NoticesType')
+        ->and((require $this->root.'/config/hata.php')['content']['types'])->toContain('App\Hata\ContentTypes\NoticesType')
         ->and((require $this->root.'/lang/uk/content.php')['types']['notices']['plural'])->toBe('Notices')
         ->and((require $this->root.'/lang/en/permissions.php')['items']['notices']['edit'])->toBe('Edit and publish notices');
 });
@@ -182,7 +182,7 @@ test('it refuses a block type with a base or a tree and changes nothing', functi
 test('it takes the key from the option', function () {
     $this->artisan('hata:content-type', ['name' => 'News', '--key' => 'articles'])->assertSuccessful();
 
-    expect(File::get($this->root.'/app/ContentTypes/NewsType.php'))->toContain("return 'articles';")
+    expect(File::get($this->root.'/app/Hata/ContentTypes/NewsType.php'))->toContain("return 'articles';")
         ->and((require $this->root.'/lang/uk/permissions.php')['groups'])->toHaveKey('articles');
 });
 
@@ -212,9 +212,9 @@ test('it keeps an acronym one word and makes the default base of an underscored 
     $this->artisan('hata:content-type', ['name' => 'FAQs'])->assertSuccessful();
     $this->artisan('hata:content-type', ['name' => 'Notes', '--key' => 'blog_notes'])->assertSuccessful();
 
-    expect(File::get($this->root.'/app/ContentTypes/FAQsType.php'))->toContain("return 'faqs';")
+    expect(File::get($this->root.'/app/Hata/ContentTypes/FAQsType.php'))->toContain("return 'faqs';")
         ->and((require $this->root.'/lang/en/content.php')['types']['faqs']['plural'])->toBe('Faqs')
-        ->and(File::get($this->root.'/app/ContentTypes/NotesType.php'))->toContain("return 'blog_notes';")->toContain("return 'blog-notes';");
+        ->and(File::get($this->root.'/app/Hata/ContentTypes/NotesType.php'))->toContain("return 'blog_notes';")->toContain("return 'blog-notes';");
 });
 
 test('it keeps the imports of the config in sorted order', function () {
@@ -226,8 +226,8 @@ test('it keeps the imports of the config in sorted order', function () {
     $sorted = $imports[0];
     sort($sorted);
 
-    expect($imports[0])->toBe($sorted)->toContain('use App\\ContentTypes\\ArticlesType;')
-        ->and((require $this->root.'/config/hata.php')['content']['types'])->toBe([...(require Hata::path('config/hata.php'))['content']['types'], 'App\ContentTypes\ArticlesType']);
+    expect($imports[0])->toBe($sorted)->toContain('use App\\Hata\\ContentTypes\\ArticlesType;')
+        ->and((require $this->root.'/config/hata.php')['content']['types'])->toBe([...(require Hata::path('config/hata.php'))['content']['types'], 'App\Hata\ContentTypes\ArticlesType']);
 });
 
 test('it refuses a base that is the address of an existing page, trashed or not', function (bool $trashed) {
@@ -272,14 +272,14 @@ test('it puts every file back when one cannot be written', function () {
 })->skip(fn (): bool => function_exists('posix_geteuid') && posix_geteuid() === 0, 'root may write a read-only file');
 
 test('it refuses to overwrite an existing class file', function () {
-    File::ensureDirectoryExists($this->root.'/app/ContentTypes');
-    File::put($this->root.'/app/ContentTypes/ReviewsType.php', '<?php // mine');
+    File::ensureDirectoryExists($this->root.'/app/Hata/ContentTypes');
+    File::put($this->root.'/app/Hata/ContentTypes/ReviewsType.php', '<?php // mine');
 
     $this->artisan('hata:content-type', ['name' => 'Reviews'])
         ->expectsOutputToContain('already exists')
         ->assertFailed();
 
-    expect(File::get($this->root.'/app/ContentTypes/ReviewsType.php'))->toBe('<?php // mine');
+    expect(File::get($this->root.'/app/Hata/ContentTypes/ReviewsType.php'))->toBe('<?php // mine');
 });
 
 test('it leaves a file of another shape alone and prints its lines to add by hand', function () {
@@ -295,12 +295,12 @@ test('it leaves a file of another shape alone and prints its lines to add by han
         ->and((require $this->root.'/lang/uk/permissions.php')['items'])->toHaveKey('reviews');
 });
 
-test('it writes the class into the site\'s app/ContentTypes', function () {
+test('it writes the class into the site\'s app/Hata/ContentTypes', function () {
     $this->artisan('hata:content-type', ['name' => 'Recipes'])->assertSuccessful();
 
-    $source = File::get($this->root.'/app/ContentTypes/RecipesType.php');
+    $source = File::get($this->root.'/app/Hata/ContentTypes/RecipesType.php');
 
-    expect($source)->toContain('namespace App\\ContentTypes;')
+    expect($source)->toContain('namespace App\\Hata\\ContentTypes;')
         ->toContain('class RecipesType extends ContentType')
         ->toContain('protected function without(): array')
         ->toContain("'body', 'image', 'publication', 'author',")
@@ -313,7 +313,7 @@ test('it adds the class to the site\'s published hata config and keeps the kit t
     $types = (require $this->root.'/config/hata.php')['content']['types'];
 
     expect($types)->toContain(PagesType::class, PostsType::class, CategoriesType::class, TagsType::class)
-        ->and(end($types))->toBe('App\ContentTypes\RecipesType');
+        ->and(end($types))->toBe('App\Hata\ContentTypes\RecipesType');
 
     $merged = HataConfig::merge(HataConfig::defaults(), require $this->root.'/config/hata.php');
 
@@ -328,7 +328,7 @@ test('it publishes the hata config first when the site has none', function () {
         ->assertSuccessful();
 
     expect(File::get($this->root.'/config/hata.php'))->toContain('Hata\\Content\\Types\\PagesType')
-        ->and((require $this->root.'/config/hata.php')['content']['types'])->toContain('App\ContentTypes\RecipesType', PagesType::class);
+        ->and((require $this->root.'/config/hata.php')['content']['types'])->toContain('App\Hata\ContentTypes\RecipesType', PagesType::class);
 });
 
 test('it writes labels into the site\'s lang files, creating them', function () {
@@ -351,7 +351,7 @@ test('it removes the files it made when a later one fails', function () {
     $this->artisan('hata:content-type', ['name' => 'Recipes'])->assertFailed();
 
     expect(File::exists($this->root.'/config/hata.php'))->toBeFalse()
-        ->and(File::exists($this->root.'/app/ContentTypes/RecipesType.php'))->toBeFalse();
+        ->and(File::exists($this->root.'/app/Hata/ContentTypes/RecipesType.php'))->toBeFalse();
 });
 
 test('it labels a generated type from the site\'s translations at runtime', function () {
