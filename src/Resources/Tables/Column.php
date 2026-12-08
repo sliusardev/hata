@@ -69,7 +69,7 @@ class Column
     }
 
     /**
-     * A translation key or a plain string; by default the site's `resources.<key>.fields.<name>` (for a related
+     * A translation key or a plain string; by default the site's `hata_resources.<key>.fields.<name>` (for a related
      * attribute or a count: the relation's name).
      */
     public function label(string $key): static
@@ -188,7 +188,7 @@ class Column
     {
         return new TableColumn(
             key: $this->name,
-            label: $this->label ?? "resources.{$resource->key()}.fields.{$this->labelName()}",
+            label: $this->label ?? "hata_resources.{$resource->key()}.fields.{$this->labelName()}",
             value: $this->view ?? $this->valueReader(),
             with: $this->with(),
             sort: $this->sort(),

@@ -69,7 +69,7 @@ class MakeResource extends Command
         }
 
         $this->components->bulletList(array_filter([
-            'Translate the new lines in lang/*/resources.php and lang/*/permissions.php (they are in English).',
+            'Translate the new lines in lang/*/hata_resources.php and lang/*/permissions.php (they are in English).',
             $withMigration ? 'Add the columns the model needs to its migration and to the resource, then run `php artisan migrate`.' : null,
             'Where the config is cached (a production server), rebuild the cache when you deploy (`php artisan optimize`).',
             "Run `php artisan permissions:sync`, then give the {$resource->key}.* permissions to roles (Admin → Roles).",

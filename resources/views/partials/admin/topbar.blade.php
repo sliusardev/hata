@@ -14,7 +14,7 @@
             <flux:button variant="ghost" size="sm" :icon="$item->icon" :href="$item->href()"
                 :target="$item->newTab ? '_blank' : null" :rel="$item->newTab ? 'noopener' : null"
                 wire:key="topbar-{{ $item->key }}">
-                {{ __($item->label) }}
+                {{ \Hata\Support\Translation\VendorTranslations::label($item->label) }}
             </flux:button>
         @endif
     @endforeach

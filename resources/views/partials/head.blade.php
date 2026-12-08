@@ -2,7 +2,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 
 <title>
-    {{ filled($title ?? null) ? __($title).' - '.config('app.name', 'Laravel') : config('app.name', 'Laravel') }}
+    {{ filled($title ?? null) ? \Hata\Support\Translation\VendorTranslations::label($title).' - '.config('app.name', 'Laravel') : config('app.name', 'Laravel') }}
 </title>
 
 @include('hata::partials.favicons')

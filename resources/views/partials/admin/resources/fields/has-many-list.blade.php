@@ -37,7 +37,7 @@
             <flux:table :paginate="$records" pagination:class="pb-3">
                 <flux:table.columns>
                     @foreach ($list['columns'] as $column)
-                        <flux:table.column :align="$column->align" :class="$hideBelow($column)">{{ __($column->label) }}</flux:table.column>
+                        <flux:table.column :align="$column->align" :class="$hideBelow($column)">{{ \Hata\Support\Translation\VendorTranslations::label($column->label) }}</flux:table.column>
                     @endforeach
                 </flux:table.columns>
 

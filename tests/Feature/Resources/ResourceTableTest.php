@@ -113,9 +113,9 @@ test('a resource\'s columns are compiled under its target in order, and a module
 });
 
 test('a column is labelled by the site\'s field line, a related one by its relation', function () {
-    expect(tableColumnOf('machines', 'name')->label)->toBe('resources.machines.fields.name')
-        ->and(tableColumnOf('machines', 'maker.name')->label)->toBe('resources.machines.fields.maker')
-        ->and(tableColumnOf('makers', 'machines_count')->label)->toBe('resources.makers.fields.machines')
+    expect(tableColumnOf('machines', 'name')->label)->toBe('hata_resources.machines.fields.name')
+        ->and(tableColumnOf('machines', 'maker.name')->label)->toBe('hata_resources.machines.fields.maker')
+        ->and(tableColumnOf('makers', 'machines_count')->label)->toBe('hata_resources.makers.fields.machines')
         ->and(Column::make('name')->label('Title')->toTableColumn(app(Resources::class)->get('machines'), 10)->label)->toBe('Title')
         ->and(tableColumnOf('machines', 'updated_at')->hideBelow)->toBe('md');
 });
@@ -286,7 +286,7 @@ test('a date filter on a datetime attribute converts the admin\'s day to UTC', f
 test('the fixture\'s filters are compiled under its target, labelled by the site\'s field lines', function () {
     expect(array_map(fn (TableFilter $filter): string => $filter->key, app(TableFilters::class)->resolve('resources.machines')->all()))
         ->toBe(['maker', 'featured'])
-        ->and(tableFilterOf('machines', 'maker')->label)->toBe('resources.machines.fields.maker');
+        ->and(tableFilterOf('machines', 'maker')->label)->toBe('hata_resources.machines.fields.maker');
 
     Maker::query()->forceCreate(['name' => 'Bolt']);
     Maker::query()->forceCreate(['name' => 'Acme']);

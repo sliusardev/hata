@@ -10,6 +10,7 @@ use Hata\Support\Content\Types\PostsType;
 use Hata\Support\Content\Types\TagsType;
 use Hata\Support\Settings\SiteSettings;
 use Illuminate\Support\Facades\Blade;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Testing\TestResponse;
@@ -461,4 +462,25 @@ it('renders a collapsible group without the current page open and left to the br
 
     $html = $this->get(route('admin.dashboard'))->getContent();
     expect(substr_count($html, "const key = 'hata.menu.collapsed'"))->toBe(1);
+});
+
+it('still draws the admin when the site has a language group file named like a label', function () {
+    // `__('Pages')` returns the whole group when the site has `lang/en/Pages.php` (and, on a case-insensitive disk,
+    // `pages.php`): every plain label is drawn through VendorTranslations::label(), which keeps the label then.
+    $lang = sys_get_temp_dir().'/hata-label-groups-'.getmypid();
+    File::ensureDirectoryExists($lang.'/en');
+    File::put($lang.'/en/Pages.php', "<?php\n\nreturn ['reports' => ['label' => 'Reports']];\n");
+    app('translator')->getLoader()->addPath($lang);
+    app('translator')->setLoaded([]);
+
+    try {
+        expect(__('Pages'))->toBeArray();
+
+        $this->actingAs(User::factory()->withRole('super-admin')->create());
+
+        $this->get(route('admin.dashboard'))->assertOk()->assertSeeHtml('data-menu-group="content"')->assertSee('Pages');
+        $this->get(route('admin.content.index', 'pages'))->assertOk()->assertSee('Pages');
+    } finally {
+        File::deleteDirectory($lang);
+    }
 });

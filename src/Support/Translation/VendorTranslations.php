@@ -7,6 +7,8 @@ namespace Hata\Support\Translation;
  *
  * The project keeps translations in PHP files only (no lang/*.json), so these literals
  * would otherwise never be translated. Registered via Lang::handleMissingKeysUsing().
+ *
+ * `label()` translates a label Hata prints but did not write (a key or a plain string) without ever returning an array.
  */
 class VendorTranslations
 {
@@ -56,5 +58,20 @@ class VendorTranslations
         $translated = __(self::KEYS[$key], $replace, $locale);
 
         return is_string($translated) ? $translated : null;
+    }
+
+    /**
+     * A label that is a translation key or a plain string, translated. A plain word such as "Pages" is read by
+     * Laravel as a whole group file when the site has one of that name (`lang/en/pages.php`, and on a
+     * case-insensitive filesystem `Pages` finds it too), which `__()` returns as an array; the label is then shown
+     * as given. Used wherever Hata prints a label it did not write itself (menu, top bar, titles, lists, forms).
+     *
+     * @param  array<string, mixed>  $replace
+     */
+    public static function label(string $label, array $replace = []): string
+    {
+        $translated = __($label, $replace);
+
+        return is_string($translated) ? $translated : $label;
     }
 }

@@ -80,7 +80,7 @@ new #[Layout('hata::layouts.app')] #[Title('hata::site_settings.title')] class e
     <flux:navbar scrollable class="-mx-3 border-b border-zinc-200 px-0 md:hidden dark:border-zinc-700" data-test="site-settings-tabs-row">
         @foreach ($this->sections as $section)
             <flux:navbar.item :icon="$section->icon" :href="route('admin.settings.edit', ['tab' => $section->key])" :current="$tab === $section->key" wire:navigate wire:key="tab-row-{{ $section->key }}">
-                {{ __($section->label) }}
+                {{ \Hata\Support\Translation\VendorTranslations::label($section->label) }}
             </flux:navbar.item>
         @endforeach
     </flux:navbar>
@@ -90,7 +90,7 @@ new #[Layout('hata::layouts.app')] #[Title('hata::site_settings.title')] class e
             <flux:navlist aria-label="{{ __('hata::site_settings.title') }}" data-test="site-settings-tabs">
                 @foreach ($this->sections as $section)
                     <flux:navlist.item :icon="$section->icon" :href="route('admin.settings.edit', ['tab' => $section->key])" :current="$tab === $section->key" wire:navigate wire:key="tab-{{ $section->key }}" data-test="site-settings-tab-{{ $section->key }}">
-                        {{ __($section->label) }}
+                        {{ \Hata\Support\Translation\VendorTranslations::label($section->label) }}
                     </flux:navlist.item>
                 @endforeach
             </flux:navlist>

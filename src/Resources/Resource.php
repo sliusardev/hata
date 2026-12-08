@@ -15,7 +15,7 @@ use Illuminate\Support\Str;
 
 /**
  * One of the site's models in the admin: its list, its form, its menu item and its permissions. A site writes one
- * class per model (`app/Resources`) and lists it in `config/hata.php` → `resources`; the model needs an
+ * class per model (`app/Hata/Resources`) and lists it in `config/hata.php` → `resources`; the model needs an
  * auto-incrementing integer key and, for now, no `SoftDeletes`.
  */
 abstract class Resource
@@ -37,19 +37,19 @@ abstract class Resource
     }
 
     /**
-     * The site's `resources.<key>.label`.
+     * The site's `hata_resources.<key>.label`.
      */
     public function label(): string
     {
-        return (string) __("resources.{$this->key()}.label");
+        return (string) __("hata_resources.{$this->key()}.label");
     }
 
     /**
-     * The site's `resources.<key>.plural`.
+     * The site's `hata_resources.<key>.plural`.
      */
     public function pluralLabel(): string
     {
-        return (string) __("resources.{$this->key()}.plural");
+        return (string) __("hata_resources.{$this->key()}.plural");
     }
 
     /**

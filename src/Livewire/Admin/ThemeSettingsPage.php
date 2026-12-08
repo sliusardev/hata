@@ -9,6 +9,7 @@ use Hata\Support\Content\Fields\Field;
 use Hata\Support\Content\Fields\RichText;
 use Hata\Support\Localization\ContentLocales;
 use Hata\Support\Localization\Language;
+use Hata\Support\Translation\VendorTranslations;
 use Hata\Themes\ThemeManifest;
 use Hata\Themes\ThemeRepository;
 use Hata\Themes\Themes;
@@ -192,7 +193,7 @@ abstract class ThemeSettingsPage extends Component
      */
     protected function optionLabel(string $label): string
     {
-        return str_starts_with($label, 'theme::') ? (string) $this->text($label) : __($label);
+        return str_starts_with($label, 'theme::') ? (string) $this->text($label) : VendorTranslations::label($label);
     }
 
     /**

@@ -322,22 +322,22 @@ class ResourceForm
 
     /**
      * A sub-field's label in the rows of a `HasMany`: its own key when it set one, else the site's
-     * `resources.<key>.rows.<relation>.<name>`.
+     * `hata_resources.<key>.rows.<relation>.<name>`.
      */
     public function rowLabelFor(HasMany $field, Field $subField): string
     {
-        return (string) __($subField->labelKey ?? "resources.{$this->resource->key()}.rows.{$field->relation}.{$subField->name}");
+        return (string) __($subField->labelKey ?? "hata_resources.{$this->resource->key()}.rows.{$field->relation}.{$subField->name}");
     }
 
     /**
-     * The field's label: its own key when it set one, else the site's `resources.<key>.fields.<name>` (a
+     * The field's label: its own key when it set one, else the site's `hata_resources.<key>.fields.<name>` (a
      * `BelongsTo`'s or a `HasMany`'s relation name).
      */
     public function labelFor(Field $field): string
     {
         $name = $field instanceof BelongsTo || $field instanceof HasMany ? $field->relation : $field->name;
 
-        return (string) __($field->labelKey ?? "resources.{$this->resource->key()}.fields.{$name}");
+        return (string) __($field->labelKey ?? "hata_resources.{$this->resource->key()}.fields.{$name}");
     }
 
     /**

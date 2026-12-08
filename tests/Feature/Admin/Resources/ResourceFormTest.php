@@ -77,7 +77,7 @@ function registerRatedMachines(): Resource
             return [
                 Section::make('Characteristics')->fields([
                     Text::make('name')->required(),
-                    Rating::make('power')->label('resources.machines.fields.power'),
+                    Rating::make('power')->label('hata_resources.machines.fields.power'),
                 ]),
                 Section::make('Visibility')->fields([Toggle::make('featured')])->aside(),
                 Text::make('model')->aside(),

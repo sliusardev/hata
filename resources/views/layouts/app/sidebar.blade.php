@@ -27,7 +27,7 @@
                                 aria-controls="menu-group-{{ $groupKey }}"
                                 class="group/toggle flex w-full cursor-pointer items-center justify-between px-3 pt-1 pb-2 text-[11px] leading-none font-semibold tracking-wider text-zinc-400 uppercase hover:text-zinc-600 dark:text-zinc-500 dark:hover:text-zinc-300"
                             >
-                                <span>{{ __($group['label']) }}</span>
+                                <span>{{ \Hata\Support\Translation\VendorTranslations::label($group['label']) }}</span>
                                 <flux:icon.chevron-down class="size-3.5 transition-transform group-aria-[expanded=false]/toggle:-rotate-90" />
                             </button>
 
@@ -36,7 +36,7 @@
                             </div>
                         </div>
                     @else
-                        <flux:sidebar.group :heading="__($group['label'])" :class="$groupClasses" data-menu-group="{{ $groupKey }}">
+                        <flux:sidebar.group :heading="\Hata\Support\Translation\VendorTranslations::label($group['label'])" :class="$groupClasses" data-menu-group="{{ $groupKey }}">
                             @include('hata::partials.admin.menu-items', ['rows' => $menu->tree($group['items'])])
                         </flux:sidebar.group>
                     @endif

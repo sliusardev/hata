@@ -19,9 +19,9 @@ use ReflectionNamedType;
 use Throwable;
 
 /**
- * Writes a new resource into the site (`hata:resource`): its class (`app/Resources/<Name>Resource.php`), its entry in
+ * Writes a new resource into the site (`hata:resource`): its class (`app/Hata/Resources/<Name>Resource.php`), its entry in
  * the site's `config/hata.php` → `resources` (the file is published first when the site has none), and its lines in
- * the site's `lang/<locale>/resources.php` (label, plural, a label per field) and `permissions.php` (the group and
+ * the site's `lang/<locale>/hata_resources.php` (label, plural, a label per field) and `permissions.php` (the group and
  * its four actions) for every interface language, English text in each, to be translated; a missing file is created.
  *
  * With an existing table the form and the list are filled from its columns, read through the `Schema` facade and the
@@ -35,7 +35,7 @@ use Throwable;
  */
 class ResourceGenerator
 {
-    private const string RESOURCES_NAMESPACE = 'App\\Resources';
+    private const string RESOURCES_NAMESPACE = 'App\\Hata\\Resources';
 
     private const string MODELS_NAMESPACE = 'App\\Models';
 
@@ -113,7 +113,7 @@ class ResourceGenerator
         }
 
         $class = $studly.'Resource';
-        $classFile = $this->appPath.'/Resources/'.$class.'.php';
+        $classFile = $this->appPath.'/Hata/Resources/'.$class.'.php';
         $key = Str::kebab(Str::pluralStudly($studly));
 
         $this->assertUsable($key, $classFile);
@@ -422,7 +422,7 @@ class ResourceGenerator
             $directory = $this->langPath.'/'.$locale;
 
             $edits[] = [
-                'file' => $directory.'/resources.php',
+                'file' => $directory.'/hata_resources.php',
                 'lines' => $resource,
                 'inserts' => [['section' => null, 'lines' => $resource]],
                 'import' => null,
@@ -562,7 +562,7 @@ class ResourceGenerator
 
                 /**
                  * The form's fields, each named by the model's attribute it edits (a `BelongsTo` by its relation). A
-                 * field's label is `resources.<key>.fields.<name>` in the language files.
+                 * field's label is `hata_resources.<key>.fields.<name>` in the language files.
                  */
                 public function form(): array
                 {

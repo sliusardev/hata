@@ -2,6 +2,7 @@
 
 namespace Hata\Support\Content\Fields;
 
+use Hata\Support\Translation\VendorTranslations;
 use Illuminate\Support\Facades\Lang;
 
 /**
@@ -53,7 +54,7 @@ abstract class Field
     public function labelText(): string
     {
         if ($this->labelKey !== null) {
-            return __($this->labelKey);
+            return VendorTranslations::label($this->labelKey);
         }
 
         $siteKey = "content.fields.{$this->name}";

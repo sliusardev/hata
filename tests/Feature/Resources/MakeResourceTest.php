@@ -1,8 +1,8 @@
 <?php
 
+use App\Hata\Resources\EquipmentResource;
+use App\Hata\Resources\GadgetResource;
 use App\Models\Equipment;
-use App\Resources\EquipmentResource;
-use App\Resources\GadgetResource;
 use Hata\Console\Commands\MakeResource;
 use Hata\Hata;
 use Hata\Resources\Fields\BelongsTo;
@@ -91,12 +91,12 @@ test('with --migration it writes the model, its migration, the resource, its con
         ->toContain('$table->searchable();')
         ->toContain('$table->timestamps();')
         ->and(File::get($this->root.'/app/Models/Equipment.php'))->toContain('namespace App\Models;')->toContain('use Searchable;')
-        ->and(File::get($this->root.'/app/Resources/EquipmentResource.php'))->toContain("Text::make('name')->required(),")
+        ->and(File::get($this->root.'/app/Hata/Resources/EquipmentResource.php'))->toContain("Text::make('name')->required(),")
         ->toContain("Column::make('name')->searchable()->sortable(),");
 
     (require $migration)->up();
     loadGeneratedResourceFile($this->root.'/app/Models/Equipment.php', Equipment::class);
-    loadGeneratedResourceFile($this->root.'/app/Resources/EquipmentResource.php', EquipmentResource::class);
+    loadGeneratedResourceFile($this->root.'/app/Hata/Resources/EquipmentResource.php', EquipmentResource::class);
 
     $resource = new EquipmentResource;
     app(Resources::class)->register($resource);
@@ -104,15 +104,15 @@ test('with --migration it writes the model, its migration, the resource, its con
     expect(app(Resources::class)->find('equipment'))->toBe($resource)
         ->and($resource->form())->toEqual([Text::make('name')->required()])
         ->and((require $this->root.'/config/hata.php')['resources'])->toBe([EquipmentResource::class])
-        ->and(File::get($this->root.'/config/hata.php'))->toContain("use App\Resources\EquipmentResource;\n")
+        ->and(File::get($this->root.'/config/hata.php'))->toContain("use App\Hata\Resources\EquipmentResource;\n")
         ->and(Schema::getColumnListing('equipment'))->toContain('id', 'name', 'search_index', 'created_at', 'updated_at');
 
     foreach (['en', 'uk'] as $locale) {
-        $resources = require "{$this->root}/lang/{$locale}/resources.php";
+        $resources = require "{$this->root}/lang/{$locale}/hata_resources.php";
         $permissions = require "{$this->root}/lang/{$locale}/permissions.php";
 
         expect($resources['equipment'])->toBe(['label' => 'Equipment', 'plural' => 'Equipment', 'fields' => ['name' => 'Name']])
-            ->and($resources['makers'])->toBe((require dirname(__DIR__, 3)."/workbench/lang/{$locale}/resources.php")['makers'])
+            ->and($resources['makers'])->toBe((require dirname(__DIR__, 3)."/workbench/lang/{$locale}/hata_resources.php")['makers'])
             ->and($permissions['groups']['equipment'])->toBe('Equipment')
             ->and($permissions['items']['equipment'])->toBe([
                 'view' => 'View equipment',
@@ -143,7 +143,7 @@ test('from an existing table it writes a field and a column per plain column and
         ->toContain('gallery (cast to array)')
         ->not->toContain('search_index');
 
-    $source = File::get($this->root.'/app/Resources/GadgetResource.php');
+    $source = File::get($this->root.'/app/Hata/Resources/GadgetResource.php');
 
     expect($source)->toContain('use Tests\Fixtures\Resources\Machine;')
         ->toContain('public static string $model = Machine::class;')
@@ -151,7 +151,7 @@ test('from an existing table it writes a field and a column per plain column and
         ->not->toContain("'id'")
         ->not->toContain('created_at');
 
-    loadGeneratedResourceFile($this->root.'/app/Resources/GadgetResource.php', GadgetResource::class);
+    loadGeneratedResourceFile($this->root.'/app/Hata/Resources/GadgetResource.php', GadgetResource::class);
 
     $resource = new GadgetResource;
     app(Resources::class)->register($resource);
@@ -171,7 +171,7 @@ test('from an existing table it writes a field and a column per plain column and
         ->and($resource->table()[0]->isSortable())->toBeTrue()
         ->and($resource->table()[2]->isSortable())->toBeFalse();
 
-    expect((require $this->root.'/lang/en/resources.php')['gadgets'])->toBe([
+    expect((require $this->root.'/lang/en/hata_resources.php')['gadgets'])->toBe([
         'label' => 'Gadget',
         'plural' => 'Gadgets',
         'fields' => [
@@ -204,7 +204,7 @@ test('a *_id column named like a method of Model itself is never called, and is 
         ->and(Artisan::output())->toContain('touch_id (no belongsTo relation touch() on the model)')
         ->toContain('push_id (no belongsTo relation push() on the model)')
         ->and(MakeResourceProbeModel::query()->count())->toBe(0)
-        ->and(File::get($this->root.'/app/Resources/ProbeResource.php'))->not->toContain('touch')->not->toContain('push')
+        ->and(File::get($this->root.'/app/Hata/Resources/ProbeResource.php'))->not->toContain('touch')->not->toContain('push')
         ->toContain("Text::make('code'),")
         ->toContain("Text::make('reference'),")
         ->toContain("Text::make('status'),");
@@ -213,9 +213,9 @@ test('a *_id column named like a method of Model itself is never called, and is 
 test('a model of the default namespace is named without it, and a name of several words gives a kebab key', function () {
     $this->artisan('hata:resource', ['name' => 'QuoteRequest', '--migration' => true])->assertSuccessful();
 
-    expect(File::exists($this->root.'/app/Resources/QuoteRequestResource.php'))->toBeTrue()
+    expect(File::exists($this->root.'/app/Hata/Resources/QuoteRequestResource.php'))->toBeTrue()
         ->and(File::glob($this->root.'/database/migrations/*_create_quote_requests_table.php'))->toHaveCount(1)
-        ->and((require $this->root.'/lang/uk/resources.php')['quote-requests'])->toMatchArray(['label' => 'Quote request', 'plural' => 'Quote requests'])
+        ->and((require $this->root.'/lang/uk/hata_resources.php')['quote-requests'])->toMatchArray(['label' => 'Quote request', 'plural' => 'Quote requests'])
         ->and((require $this->root.'/lang/uk/permissions.php')['items']['quote-requests']['view'])->toBe('View quote requests');
 });
 
@@ -233,8 +233,8 @@ test('it refuses an unusable resource and changes nothing', function (array $arg
     'a key another resource has' => [['name' => 'Maker', '--migration' => true], 'The resource [makers] is already registered.'],
     'a key that is a permission group' => [['name' => 'User', '--migration' => true], 'The key [users] is already a permission group'],
     'an existing class file' => [['name' => 'Equipment', '--migration' => true], 'already exists', function () {
-        File::ensureDirectoryExists($this->root.'/app/Resources');
-        File::put($this->root.'/app/Resources/EquipmentResource.php', '<?php // mine');
+        File::ensureDirectoryExists($this->root.'/app/Hata/Resources');
+        File::put($this->root.'/app/Hata/Resources/EquipmentResource.php', '<?php // mine');
     }],
     'a model that does not exist' => [['name' => 'Widget'], 'The model [App\Models\Widget] does not exist.'],
     'a model whose table does not exist' => [['name' => 'Gadget', '--model' => '\MakeResourceTablelessModel'], 'The table [nowhere] of the model [MakeResourceTablelessModel] does not exist.'],
@@ -282,7 +282,7 @@ test('a failure at the language files puts the config back and removes what it w
     chmod($this->root.'/lang/uk/permissions.php', 0644);
 
     expect(makeResourceFiles($this->root))->toBe($before)
-        ->and(File::exists($this->root.'/app/Resources/EquipmentResource.php'))->toBeFalse()
+        ->and(File::exists($this->root.'/app/Hata/Resources/EquipmentResource.php'))->toBeFalse()
         ->and(File::exists($this->root.'/app/Models/Equipment.php'))->toBeFalse()
         ->and(File::glob($this->root.'/database/migrations/*'))->toBe([]);
 })->skip(fn (): bool => function_exists('posix_geteuid') && posix_geteuid() === 0, 'root may write a read-only file');
@@ -306,8 +306,8 @@ test('it publishes the hata config first when the site has none, keeping its def
 
     $published = require $this->root.'/config/hata.php';
 
-    expect($published['resources'])->toBe(['App\Resources\EquipmentResource'])
-        ->and(HataConfig::merge(HataConfig::defaults(), $published)['resources'])->toBe(['App\Resources\EquipmentResource'])
+    expect($published['resources'])->toBe(['App\Hata\Resources\EquipmentResource'])
+        ->and(HataConfig::merge(HataConfig::defaults(), $published)['resources'])->toBe(['App\Hata\Resources\EquipmentResource'])
         ->and($published['content']['types'])->toBe((require Hata::path('config/hata.php'))['content']['types']);
 });
 
@@ -320,7 +320,7 @@ test('it adds to a list of resources the site already has', function () {
 
     $this->artisan('hata:resource', ['name' => 'Equipment', '--migration' => true])->assertSuccessful();
 
-    expect((require $this->root.'/config/hata.php')['resources'])->toBe([MakerResource::class, 'App\Resources\EquipmentResource']);
+    expect((require $this->root.'/config/hata.php')['resources'])->toBe([MakerResource::class, 'App\Hata\Resources\EquipmentResource']);
 });
 
 test('it writes the language files when the site has none', function () {
@@ -329,22 +329,22 @@ test('it writes the language files when the site has none', function () {
     $this->artisan('hata:resource', ['name' => 'Equipment', '--migration' => true])->assertSuccessful();
 
     foreach (array_keys(config('hata.admin.interface_locales')) as $locale) {
-        expect((require "{$this->root}/lang/{$locale}/resources.php")['equipment']['plural'])->toBe('Equipment')
+        expect((require "{$this->root}/lang/{$locale}/hata_resources.php")['equipment']['plural'])->toBe('Equipment')
             ->and((require "{$this->root}/lang/{$locale}/permissions.php")['groups']['equipment'])->toBe('Equipment')
             ->and((require "{$this->root}/lang/{$locale}/permissions.php")['items']['equipment']['edit'])->toBe('Edit equipment');
     }
 });
 
 test('it leaves a file of another shape alone and prints its lines to add by hand', function () {
-    File::put($this->root.'/lang/uk/resources.php', "<?php\n\nreturn ['makers' => ['label' => 'Виробник']];\n");
+    File::put($this->root.'/lang/uk/hata_resources.php', "<?php\n\nreturn ['makers' => ['label' => 'Виробник']];\n");
 
     $this->artisan('hata:resource', ['name' => 'Equipment', '--migration' => true])
         ->expectsOutputToContain('Add these lines by hand')
         ->expectsOutputToContain("'plural' => 'Equipment',")
         ->assertSuccessful();
 
-    expect(File::get($this->root.'/lang/uk/resources.php'))->toBe("<?php\n\nreturn ['makers' => ['label' => 'Виробник']];\n")
-        ->and((require $this->root.'/lang/en/resources.php'))->toHaveKey('equipment');
+    expect(File::get($this->root.'/lang/uk/hata_resources.php'))->toBe("<?php\n\nreturn ['makers' => ['label' => 'Виробник']];\n")
+        ->and((require $this->root.'/lang/en/hata_resources.php'))->toHaveKey('equipment');
 });
 
 test('Laravel\'s own make:resource stays Laravel\'s', function () {

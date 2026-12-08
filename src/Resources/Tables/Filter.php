@@ -76,7 +76,7 @@ class Filter
     }
 
     /**
-     * A translation key or a plain string; by default the site's `resources.<key>.fields.<name>`.
+     * A translation key or a plain string; by default the site's `hata_resources.<key>.fields.<name>`.
      */
     public function label(string $key): static
     {
@@ -92,7 +92,7 @@ class Filter
     {
         return new TableFilter(
             key: $this->name,
-            label: $this->label ?? "resources.{$resource->key()}.fields.{$this->name}",
+            label: $this->label ?? "hata_resources.{$resource->key()}.fields.{$this->name}",
             options: $this->optionsReader($resource),
             apply: $this->applier($resource),
             order: $order,

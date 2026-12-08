@@ -13,7 +13,7 @@
 
     @if ($row['children'] === [])
         <flux:sidebar.item :icon="$item->icon" :icon:variant="$isCurrent ? 'solid' : 'outline'" :href="$item->url()" :current="$isCurrent" wire:navigate wire:key="nav-{{ $item->key }}">
-            {{ __($item->label) }}
+            {{ \Hata\Support\Translation\VendorTranslations::label($item->label) }}
         </flux:sidebar.item>
     @else
         @php
@@ -24,7 +24,7 @@
         <div data-menu-parent="{{ $item->key }}" @if ($holdsCurrent) data-menu-current @endif class="grid">
             <div class="relative">
                 <flux:sidebar.item :icon="$item->icon" :icon:variant="$holdsCurrent ? 'solid' : 'outline'" :href="$item->url()" :current="$isCurrent" wire:navigate wire:key="nav-{{ $item->key }}" class="pe-9">
-                    {{ __($item->label) }}
+                    {{ \Hata\Support\Translation\VendorTranslations::label($item->label) }}
                 </flux:sidebar.item>
 
                 <button
@@ -32,7 +32,7 @@
                     data-menu-submenu-toggle
                     aria-expanded="{{ $holdsCurrent ? 'true' : 'false' }}"
                     aria-controls="{{ $submenuId }}"
-                    aria-label="{{ __('hata::common.menu.toggle_submenu', ['label' => __($item->label)]) }}"
+                    aria-label="{{ __('hata::common.menu.toggle_submenu', ['label' => \Hata\Support\Translation\VendorTranslations::label($item->label)]) }}"
                     class="group/sub absolute end-1 top-1/2 flex size-7 -translate-y-1/2 cursor-pointer items-center justify-center rounded-md text-zinc-400 hover:bg-zinc-800/5 hover:text-zinc-700 focus-visible:outline-2 focus-visible:outline-accent dark:text-zinc-500 dark:hover:bg-white/10 dark:hover:text-zinc-200"
                 >
                     <flux:icon.chevron-down class="size-3.5 transition-transform group-aria-[expanded=false]/sub:-rotate-90" />
@@ -43,7 +43,7 @@
                 @foreach ($row['children'] as $child)
                     @php $childCurrent = $child->isCurrent(); @endphp
                     <flux:sidebar.item :icon="$child->icon" :icon:variant="$childCurrent ? 'solid' : 'outline'" :href="$child->url()" :current="$childCurrent" wire:navigate wire:key="nav-{{ $child->key }}">
-                        {{ __($child->label) }}
+                        {{ \Hata\Support\Translation\VendorTranslations::label($child->label) }}
                     </flux:sidebar.item>
                 @endforeach
             </div>

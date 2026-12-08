@@ -364,8 +364,8 @@ test('a section is flattened into the fields, and aside() sends a field or a sec
     $power = Number::make('power');
     $model = Text::make('model')->aside();
     $featured = Toggle::make('featured');
-    $main = Section::make('resources.machines.sections.characteristics')->fields([$power]);
-    $side = Section::make('resources.machines.sections.flags')->fields([$featured])->aside();
+    $main = Section::make('hata_resources.machines.sections.characteristics')->fields([$power]);
+    $side = Section::make('hata_resources.machines.sections.flags')->fields([$featured])->aside();
 
     $form = ResourceForm::for(machinesResourceWith([$name, $main, $model, $side]));
 
@@ -373,7 +373,7 @@ test('a section is flattened into the fields, and aside() sends a field or a sec
         ->and($form->plain())->toBe([$name, $power, $model, $featured])
         ->and($form->layout())->toBe(['main' => [$name, $main], 'side' => [$model, $side]])
         ->and(array_keys($form->rules(null)))->toBe(['data.name', 'data.power', 'data.model', 'data.featured'])
-        ->and($main->labelText())->toBe('resources.machines.sections.characteristics')
+        ->and($main->labelText())->toBe('hata_resources.machines.sections.characteristics')
         ->and($form->labelFor($name))->toBe('Name')
         ->and($form->labelFor(Text::make('nick')->label('Nickname')))->toBe('Nickname');
 });
