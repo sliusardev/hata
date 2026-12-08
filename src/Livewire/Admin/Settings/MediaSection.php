@@ -161,7 +161,7 @@ abstract class MediaSection extends SettingsSectionPage
     }
 
     /**
-     * Saving ends the private `MEDIA_DISK=local` mode (decision 52): the form loads it as "This server", so that
+     * Saving ends the private `HATA_MEDIA_DISK=local` mode (decision 52): the form loads it as "This server", so that
      * choice would look untouched; it is stored as `public` instead, which never runs the connection test.
      */
     protected function changed(): array

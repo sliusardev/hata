@@ -56,7 +56,7 @@ class HataSeeder extends Seeder
     }
 
     /**
-     * Create the super admin configured in ADMIN_EMAIL / ADMIN_PASSWORD, for hosting without SSH.
+     * Create the super admin configured in HATA_EMAIL / HATA_PASSWORD, for hosting without SSH.
      */
     private function createInitialAdmin(CreateSuperAdmin $createSuperAdmin): void
     {

@@ -62,7 +62,7 @@ return [
         |
         */
 
-        'registration_enabled' => (bool) env('ADMIN_REGISTRATION_ENABLED', false),
+        'registration_enabled' => (bool) env('HATA_REGISTRATION_ENABLED', false),
 
         /*
         |--------------------------------------------------------------------------
@@ -74,7 +74,7 @@ return [
         |
         */
 
-        'default_role' => env('ADMIN_DEFAULT_ROLE'),
+        'default_role' => env('HATA_DEFAULT_ROLE'),
 
         /*
         |--------------------------------------------------------------------------
@@ -85,7 +85,7 @@ return [
         |
         */
 
-        'timezone' => env('ADMIN_TIMEZONE', 'UTC'),
+        'timezone' => env('HATA_TIMEZONE', 'UTC'),
 
         /*
         |--------------------------------------------------------------------------
@@ -99,7 +99,7 @@ return [
 
         'colors' => [
             // A ColorScheme::PRESETS key or "custom" (uses accent and gray below).
-            'scheme' => env('ADMIN_COLOR_SCHEME', 'neutral'),
+            'scheme' => env('HATA_COLOR_SCHEME', 'neutral'),
             'accent' => null,
             'gray' => 'neutral',
             'tint_sidebar' => true,
@@ -126,15 +126,15 @@ return [
         |--------------------------------------------------------------------------
         |
         | Used by HataSeeder (and hata:install) to create the first super admin
-        | on hosting without SSH access. Leave ADMIN_EMAIL empty to skip it, and remove the
+        | on hosting without SSH access. Leave HATA_EMAIL empty to skip it, and remove the
         | password from the environment after the first deploy.
         |
         */
 
         'initial_admin' => [
-            'name' => env('ADMIN_NAME', 'Administrator'),
-            'email' => env('ADMIN_EMAIL'),
-            'password' => env('ADMIN_PASSWORD'),
+            'name' => env('HATA_NAME', 'Administrator'),
+            'email' => env('HATA_EMAIL'),
+            'password' => env('HATA_PASSWORD'),
         ],
 
     ],
@@ -305,7 +305,7 @@ return [
         |
         */
 
-        'disk' => env('MEDIA_DISK', 'public'),
+        'disk' => env('HATA_MEDIA_DISK', 'public'),
 
         /*
         |--------------------------------------------------------------------------

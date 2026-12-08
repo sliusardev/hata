@@ -184,7 +184,7 @@ it('seeds in a new process when this process holds the user model from before th
         PHP_BINARY, 'artisan', 'db:seed', '--class='.HataSeeder::class, '--force', '--no-interaction',
     ]
         && $process->path === base_path()
-        && $process->environment === ['ADMIN_NAME' => 'Owner', 'ADMIN_EMAIL' => 'owner@example.test', 'ADMIN_PASSWORD' => 'secret-password'], 1);
+        && $process->environment === ['HATA_NAME' => 'Owner', 'HATA_EMAIL' => 'owner@example.test', 'HATA_PASSWORD' => 'secret-password'], 1);
 });
 
 it('fails when the seeding process fails, and still reports every step', function () {

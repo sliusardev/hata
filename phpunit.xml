@@ -39,7 +39,7 @@
         <env name="DB_URL" value=""/>
         <env name="DB_FOREIGN_KEYS" value="true"/>
         <env name="AWS_DEFAULT_REGION" value="us-east-1"/>
-        <env name="MEDIA_DISK" value="local"/>
+        <env name="HATA_MEDIA_DISK" value="local"/>
         <env name="MAIL_MAILER" value="array"/>
         <env name="QUEUE_CONNECTION" value="sync"/>
         <env name="SESSION_DRIVER" value="array"/>

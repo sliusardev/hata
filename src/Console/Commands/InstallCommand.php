@@ -271,7 +271,7 @@ class InstallCommand extends Command
     private function seedInNewProcess(?array $admin): array
     {
         $result = Process::path($this->laravel->basePath())
-            ->env($admin === null ? [] : ['ADMIN_NAME' => $admin['name'], 'ADMIN_EMAIL' => $admin['email'], 'ADMIN_PASSWORD' => $admin['password']])
+            ->env($admin === null ? [] : ['HATA_NAME' => $admin['name'], 'HATA_EMAIL' => $admin['email'], 'HATA_PASSWORD' => $admin['password']])
             ->timeout(600)
             ->run([PHP_BINARY, 'artisan', 'db:seed', '--class='.HataSeeder::class, '--force', '--no-interaction']);
 
