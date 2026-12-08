@@ -39,7 +39,7 @@ variants of each language it lists (`'uk' => []` leaves Ukrainian none, which fr
 does not list keeps the catalogue's. A variant is valid when it is 2 to 10 of `a-z`, `0-9` and `-`, is not a catalogue
 code, and is not already another language's. A repeated variant is kept by the first language that claims it: the
 languages of `content.prefixes` in that list's order, then the catalogue in its order. An invalid variant is left out
-while the config is read (never an exception on a request) and listed by `php artisan content:check`.
+while the config is read (never an exception on a request) and listed by `php artisan hata:content-check`.
 
 - `Hata\Support\Localization\LanguageCatalog` (singleton): `all()`, `find()`, `has()`, `codes()`, `pattern()` (the
   route pattern: an alternation of every code and every valid variant), `variants()` (code → its valid variants, only
@@ -221,9 +221,11 @@ its actions are in the section's view and class.
   stressed). It is a plain `role="switch"` button, not `flux:switch`: it shows the stored state and changes only once
   the confirmation is accepted. Either way it asks first ("Show the code of :language in addresses?" / "Remove the
   code of …"), naming an address before and after and that the old addresses redirect; the direction is fixed when
-  the dialog opens (a locked property), so the dialog's text and the stored result agree.
+  the dialog opens (a locked property), so the dialog's text and the stored result agree. When the default
+  language's prefix is a variant, an amber note under the switch says so ("This language's own code is «uk»; its
+  addresses use «ua» instead", `prefix_replaced`), so the patterns are not read as a mistake.
 - **List**: native name, English name, the address pattern (`/` for the default language while the switch is off,
-  else `/<prefix>/…`), badges "Default" and "Interface" (the admin is translated into it), a switch, and the "⋮"
+  else `/<prefix>/…`, with "instead of <code>" under it when the prefix is a variant), badges "Default" and "Interface" (the admin is translated into it), a switch, and the "⋮"
   menu with **In addresses** (languages that have variants only), **Make default** (active languages only) and
   **Remove**. The default language has no switch, and its menu holds only **In addresses**, so a default language
   without variants has no menu.
@@ -245,7 +247,7 @@ its actions are in the section's view and class.
 - **Language of the admin and sign-in pages**: the field `default_locale` (moved here from the former General tab),
   one of the interface languages, saved with the section's Save button, which stores the field only when it changed.
 
-Actions (`Hata\Actions\Settings`, each `handle(AdminUser $actor, …)`, authorizing `settings.edit`; refusals throw
+Actions (`Hata\Actions\Settings`, each `handle(HataUser $actor, …)`, authorizing `settings.edit`; refusals throw
 `Hata\Exceptions\ContentLocaleException`): `AddContentLocale` (unknown, already added),
 `SetContentLocaleActive` (not added, the default), `SetDefaultContentLocale` (not added, off;
 `$alsoInterface`), `RemoveContentLocale` (not added, the default, has records: `Entry::withTrashed()` counted by `locale`,
@@ -268,7 +270,7 @@ answers itself: `storage`, `build`, `themes`, `robots.txt`, …). Nothing calls 
 
 A record stored before a variant existed (a page `ua` saved before `content.prefixes` or an update gave Ukrainian
 that variant) is hidden behind the prefix route: `/ua` is then Ukrainian's address, or a 404. `php artisan
-content:check` lists such records (only those of a type without a base in the record's language, whose path is the
+hata:content-check` lists such records (only those of a type without a base in the record's language, whose path is the
 top of the address: a tag at `/tags/ua` is reached and not listed; trashed ones included; one query over the variants)
 with the
 language whose variant they sit at, and lists every variant `LanguageCatalog` dropped as invalid with the reason; it
@@ -306,7 +308,7 @@ Address prefixes, in `tests/Feature/Localization`:
 - `LanguagePrefixVariantsTest.php`: the shipped `ua`, only valid shipped variants, a site's list replacing the
   catalogue's, invalid variants dropped and named (a trailing line break too), a repeated variant given to the
   language the site lists first, recomputing on a config change, the variants in the route pattern and the reserved
-  slugs, and `content:check` listing invalid variants and records at a variant (only of a type without a base: a
+  slugs, and `hata:content-check` listing invalid variants and records at a variant (only of a type without a base: a
   record of a based type at a variant is not listed).
 - `LanguagePrefixesTest.php`: `entries()` keeping only a valid stored prefix and built again after each config value
   it reads changes, `codeForPrefix()` by prefix, code or unchosen variant, `prefixesDefault()`, `canonicalPrefix()` for
@@ -345,7 +347,7 @@ without variants or not on the site, and `settings.edit` on every action.
   line from the site's developer, then a route cache rebuild on a site that caches. The admin cannot type one.
 - Every variant in the pattern is a reserved slug whether or not a language uses it. An unchosen variant of a site
   language redirects to its chosen prefix; a variant of a language not on the site is a 404.
-- A record saved before a variant existed can be hidden behind it; `content:check` reports it, and its slug must be
+- A record saved before a variant existed can be hidden behind it; `hata:content-check` reports it, and its slug must be
   changed by hand (or the variant dropped with `content.prefixes`).
 - Signing out starts a new session, so the remembered site language is forgotten until the visitor opens a
   public page again.
