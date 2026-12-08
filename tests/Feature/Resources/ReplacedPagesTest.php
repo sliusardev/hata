@@ -82,6 +82,36 @@ test('a replaced page that extends no Hata page still holds the resource\'s perm
     expect(routeAnswering($address)->getName())->toBe('admin.resources.pages.makers.edit');
 });
 
+test('a replaced page that extends no Hata page checks the permissions again on its update requests', function () {
+    $maker = Maker::query()->forceCreate(['name' => 'Bosch']);
+    $user = actingAsMakersUser(['makers.view']);
+
+    $page = $this->get(route('admin.resources.edit', ['resource' => 'makers', 'record' => $maker->id]))->assertOk();
+
+    preg_match_all('/wire:snapshot="([^"]+)"/', (string) $page->getContent(), $matches);
+    $snapshot = collect($matches[1])
+        ->map(fn (string $encoded): string => html_entity_decode($encoded, ENT_QUOTES))
+        ->first(fn (string $decoded): bool => str_contains((string) data_get(json_decode($decoded, true), 'memo.name'), 'maker-edit'));
+
+    expect($snapshot)->toBeString();
+
+    $update = fn () => $this->withHeaders(['X-Livewire' => 'true'])->postJson(app('livewire')->getUpdateUri(), [
+        'components' => [[
+            'snapshot' => $snapshot,
+            'updates' => [],
+            'calls' => [['path' => '', 'method' => '$refresh', 'params' => []]],
+        ]],
+    ]);
+
+    app('livewire')->flushState();
+    $update()->assertOk();
+
+    $user->revokePermissionTo('makers.view');
+    app('livewire')->flushState();
+
+    $update()->assertForbidden();
+});
+
 test('the pages a resource does not replace stay Hata\'s, and other resources keep theirs', function () {
     actingAsMakersUser(['makers.view', 'makers.create', 'makers.edit', 'machines.view']);
 

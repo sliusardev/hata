@@ -129,6 +129,9 @@ it('refuses a forged save, save-and-go and delete with 403, even for a super-adm
     officeList()->call('confirmRowAction', 'delete', 1)->assertForbidden();
     officeList()->call('runRowAction', 'delete', 1)->assertForbidden();
     officeList()->set('selected', ['1'])->call('deleteSelected')->assertForbidden();
+    // The bulk Delete is not shown, so a forged bulk call names no action of the list.
+    officeList()->set('selected', ['1'])->call('confirmBulkAction', 'delete')->assertNotFound();
+    officeList()->set('selected', ['1'])->call('runBulkAction', 'delete')->assertNotFound();
 
     expect(Office::query()->count())->toBe(4)
         ->and(Office::query()->find(1)?->city)->toBe('Lviv');

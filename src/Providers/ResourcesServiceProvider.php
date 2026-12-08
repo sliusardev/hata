@@ -116,7 +116,8 @@ class ResourcesServiceProvider extends ServiceProvider
      * Hata's own actions of every resource's list: Edit (once the edit page exists) and Delete in the "⋮" menu, and
      * Delete in the bulk bar, each for a user the resource allows (`Resource::allows()`). On a read-only resource
      * Edit is View (relabelled by `Resources::register()`) for a user who may view, and Delete stays registered but
-     * allows nothing, so a forged call is a 403 rather than a 404. A site removes or changes them by key under
+     * allows nothing, so a forged row delete is a 403 rather than a 404 (a forged bulk delete is a 404: the bulk bar
+     * names only the actions it shows). A site removes or changes them by key under
      * `resources.*` or `resources.<key>`; the list runs a Delete whose handler is still `DeleteRecord` itself, so its
      * dialog can name the record.
      */
