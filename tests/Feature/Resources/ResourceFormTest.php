@@ -61,7 +61,7 @@ function machineEditForm(Machine $machine): Testable
  */
 function registerRatedMachines(): Resource
 {
-    View::addNamespace('fixtures', dirname(__DIR__, 3).'/fixtures/views');
+    View::addNamespace('fixtures', dirname(__DIR__, 2).'/fixtures/views');
 
     $resource = new class extends Resource
     {
