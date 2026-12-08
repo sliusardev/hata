@@ -36,6 +36,7 @@ use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Locked;
+use Livewire\Attributes\Renderless;
 use Livewire\Component;
 use Livewire\WithPagination;
 
@@ -333,6 +334,7 @@ abstract class ResourceFormPage extends Component
      *
      * @return list<array{id: int, label: string}>
      */
+    #[Renderless]
     public function searchRelated(string $field, string $term): array
     {
         $relation = $this->form->belongsTo($field);

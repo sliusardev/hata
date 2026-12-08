@@ -192,13 +192,17 @@ it('searches in a dialog when there are more makers than a select holds', functi
         ->assertSeeHtml('data-test="belongs-to-dialog"')
         ->assertDontSeeHtml('data-test="belongs-to-select"');
 
-    $found = $component->instance()->searchRelated('maker', 'сім');
+    $component->call('searchRelated', 'maker', 'сім');
+    $found = $component->effects['returns'][0];
 
-    expect($found)->toHaveCount(BelongsTo::SEARCH_LIMIT)
+    // Renderless: a keystroke in the dialog answers with the results only, never the whole form.
+    expect($component->effects)->not->toHaveKey('html')
+        ->and($found)->toHaveCount(BelongsTo::SEARCH_LIMIT)
         ->and(array_column($found, 'label'))->toBe(array_slice(array_filter($names, fn (string $name): bool => str_starts_with($name, 'Сімка')), 0, 20))
-        ->and(array_intersect(array_column($found, 'id'), [...array_values($french), $hidden->id]))->toBe([])
-        ->and($component->instance()->searchRelated('maker', 'франція'))->toBe([])
-        ->and($component->instance()->searchRelated('unknown', 'сім'))->toBe([]);
+        ->and(array_intersect(array_column($found, 'id'), [...array_values($french), $hidden->id]))->toBe([]);
+
+    expect($component->call('searchRelated', 'maker', 'франція')->effects['returns'][0])->toBe([])
+        ->and($component->call('searchRelated', 'unknown', 'сім')->effects['returns'][0])->toBe([]);
 
     $chosen = $german['Сімка 07'];
     $machine = new Machine;
@@ -299,6 +303,37 @@ it('reads the choices in one query of at most 201 rows, the key and the display 
         ->and($queries)->toHaveCount(1)
         ->and($queries[0]['query'])->toContain('limit 201')
         ->and($queries[0]['query'])->not->toContain('*');
+});
+
+it('reads its own columns when a scope selects others, in the options, the search and the chosen label', function () {
+    $bosch = belongsToMaker('Bosch', ['country' => 'DE']);
+    belongsToMaker('Renault', ['country' => 'FR']);
+
+    $resource = new class extends Resource
+    {
+        public static string $model = Machine::class;
+
+        public function key(): string
+        {
+            return 'selecting-machines';
+        }
+
+        public function form(): array
+        {
+            return [BelongsTo::make('maker')->scope(fn (Builder $query) => $query->select(['fixture_makers.id', 'fixture_makers.country'])->where('country', 'DE'))];
+        }
+
+        public function table(): array
+        {
+            return [];
+        }
+    };
+
+    $field = ResourceForm::for($resource)->belongsTo('maker');
+
+    expect($field?->options($resource, null))->toBe([$bosch->id => 'Bosch'])
+        ->and($field?->search($resource, null, 'bos'))->toBe([$bosch->id => 'Bosch'])
+        ->and($field?->chosenLabel($resource, null, $bosch->id))->toBe('Bosch');
 });
 
 it('matches a model without a search index by its display column, its wildcards taken as text', function () {

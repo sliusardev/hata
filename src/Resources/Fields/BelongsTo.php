@@ -155,7 +155,9 @@ class BelongsTo extends Field
         }
 
         [$query, $ownerKey] = $this->choosable($resource, $record);
-        $value = $query->where($ownerKey, $key)->value($query->qualifyColumn($this->displayColumn));
+        $value = $query->where($ownerKey, $key)->toBase()
+            ->select([$query->qualifyColumn($this->displayColumn).' as choice_label'])
+            ->value('choice_label');
 
         return is_scalar($value) ? (string) $value : null;
     }
@@ -254,12 +256,14 @@ class BelongsTo extends Field
     {
         $display = $query->qualifyColumn($this->displayColumn);
 
+        // `select()`, not `get($columns)`: a scope that selects its own columns would keep them, without these.
         return $query->toBase()
+            ->select([$key.' as choice_key', $display.' as choice_label'])
             ->reorder()
             ->orderBy($display)
             ->orderBy($key)
             ->limit($limit)
-            ->get([$key.' as choice_key', $display.' as choice_label'])
+            ->get()
             ->mapWithKeys(fn (object $row): array => [(int) $row->choice_key => (string) $row->choice_label])
             ->all();
     }
