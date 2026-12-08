@@ -85,7 +85,7 @@ it('saves alt text per language and the title', function () {
 it('shows the primary alt text and folds the other languages into translations', function () {
     config([
         'hata.content.interface_default' => 'uk',
-        'hata.admin.interface_locales' => ['en' => 'English', 'uk' => 'Українська', 'pl' => 'Polski', 'de' => 'Deutsch'],
+        'hata.panel.interface_locales' => ['en' => 'English', 'uk' => 'Українська', 'pl' => 'Polski', 'de' => 'Deutsch'],
     ]);
     $this->actingAs(mediaEditor());
     $media = Media::factory()->create(['alt' => ['uk' => 'Каша в мисці', 'pl' => 'Kaszka w misce']]);
@@ -113,7 +113,7 @@ it('opens the full file in a new tab from the preview and the open button', func
 });
 
 it('shows no translations block with a single language', function () {
-    config(['hata.content.interface_default' => 'en', 'hata.admin.interface_locales' => ['en' => 'English']]);
+    config(['hata.content.interface_default' => 'en', 'hata.panel.interface_locales' => ['en' => 'English']]);
     $this->actingAs(mediaEditor());
     $media = Media::factory()->create(['alt' => ['en' => 'Bowl']]);
 

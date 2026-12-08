@@ -80,18 +80,22 @@ new #[Layout('hata::layouts.app')] #[Title('hata::roles.edit.title')] class exte
     }
 }; ?>
 
-<section class="w-full max-w-3xl space-y-6">
-    <div>
-        <flux:button variant="ghost" size="sm" icon="arrow-left" :href="route('admin.roles.index')" wire:navigate class="-ms-2 mb-2">
-            {{ __('hata::roles.index.title') }}
-        </flux:button>
-        <div class="flex flex-wrap items-center gap-2">
-            <flux:heading size="xl" level="1">{{ $this->readOnly ? __('hata::roles.edit.view_title') : __('hata::roles.edit.title') }}</flux:heading>
-            @if ($role->is_system)
-                <flux:badge size="sm" color="zinc">{{ __('hata::roles.system') }}</flux:badge>
-            @endif
+<x-hata::admin.content section="roles" natural="3xl" class="space-y-6">
+    <div class="flex flex-wrap items-end justify-between gap-4">
+        <div class="min-w-0">
+            <flux:button variant="ghost" size="sm" icon="arrow-left" :href="route('admin.roles.index')" wire:navigate class="-ms-2 mb-2">
+                {{ __('hata::roles.index.title') }}
+            </flux:button>
+            <div class="flex flex-wrap items-center gap-2">
+                <flux:heading size="xl" level="1">{{ $this->readOnly ? __('hata::roles.edit.view_title') : __('hata::roles.edit.title') }}</flux:heading>
+                @if ($role->is_system)
+                    <flux:badge size="sm" color="zinc">{{ __('hata::roles.system') }}</flux:badge>
+                @endif
+            </div>
+            <flux:subheading>{{ $role->displayName() }} · <code>{{ $role->name }}</code></flux:subheading>
         </div>
-        <flux:subheading>{{ $role->displayName() }} · <code>{{ $role->name }}</code></flux:subheading>
+
+        <x-hata::admin.content-width-toggle />
     </div>
 
     @if ($role->isSuperAdmin())
@@ -158,4 +162,4 @@ new #[Layout('hata::layouts.app')] #[Title('hata::roles.edit.title')] class exte
             @endif
         </x-hata::confirm-modal>
     @endif
-</section>
+</x-hata::admin.content>

@@ -86,13 +86,15 @@ new #[Layout('hata::layouts.app')] #[Title('hata::media.move.title')] class exte
     $outcomeColors = ['moved' => 'green', 'missing' => 'red', 'failed' => 'amber', 'changed' => 'zinc'];
 @endphp
 
-<div class="w-full max-w-3xl space-y-6" data-test="media-move" @if ($polling) wire:poll.2s.keep-alive="tick" @endif>
+<x-hata::admin.content section="media" natural="3xl" class="space-y-6" data-test="media-move" :wire:poll.2s.keep-alive="$polling ? 'tick' : null">
     <div class="flex items-center gap-3">
         <flux:button variant="ghost" icon="arrow-left" :href="route('admin.media.index')" wire:navigate :aria-label="__('hata::media.batch.back')" :tooltip="__('hata::media.batch.back')" />
         <div class="min-w-0">
             <flux:heading size="xl" level="1">{{ __('hata::media.move.title') }}</flux:heading>
             <flux:text>{{ __('hata::media.move.description') }}</flux:text>
         </div>
+
+        <x-hata::admin.content-width-toggle class="ms-auto" />
     </div>
 
     @if ($run === null)
@@ -218,4 +220,4 @@ new #[Layout('hata::layouts.app')] #[Title('hata::media.move.title')] class exte
     <x-hata::confirm-modal wire:model.self="showStopModal" :heading="__('hata::media.move.stop_heading')" :confirm-label="__('hata::media.batch.stop')" confirm-action="stop">
         {{ __('hata::media.move.stop_body') }}
     </x-hata::confirm-modal>
-</div>
+</x-hata::admin.content>

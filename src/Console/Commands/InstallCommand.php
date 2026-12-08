@@ -190,7 +190,7 @@ class InstallCommand extends Command
     }
 
     /**
-     * Hata's seeding (`HataSeeder`: permissions, roles and the super admin of `hata.admin.initial_admin`), with
+     * Hata's seeding (`HataSeeder`: permissions, roles and the super admin of `hata.panel.initial_admin`), with
      * the super admin taken from the `HATA_*` settings first, then the options, then the prompts. A password is
      * never made up: without one, the admin is left to `hata:admin-create`.
      *
@@ -246,16 +246,16 @@ class InstallCommand extends Command
      */
     private function seedHere(?array $admin): array
     {
-        $configured = config('hata.admin.initial_admin');
+        $configured = config('hata.panel.initial_admin');
 
-        config(['hata.admin.initial_admin' => $admin ?? ['name' => null, 'email' => null, 'password' => null]]);
+        config(['hata.panel.initial_admin' => $admin ?? ['name' => null, 'email' => null, 'password' => null]]);
 
         try {
             $this->laravel->make(HataSeeder::class)->setContainer($this->laravel)->__invoke();
         } catch (Throwable $exception) {
             return [false, $exception->getMessage()];
         } finally {
-            config(['hata.admin.initial_admin' => $configured]);
+            config(['hata.panel.initial_admin' => $configured]);
         }
 
         return [true, ''];
@@ -287,7 +287,7 @@ class InstallCommand extends Command
     private function admin(): ?array
     {
         /** @var array{name: string|null, email: string|null, password: string|null} $configured */
-        $configured = config('hata.admin.initial_admin');
+        $configured = config('hata.panel.initial_admin');
 
         if (filled($configured['email']) && filled($configured['password'])) {
             return [

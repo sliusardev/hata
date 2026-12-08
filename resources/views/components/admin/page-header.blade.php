@@ -1,15 +1,17 @@
 {{--
     The header of an admin page: the title (h1), an optional description under it, an optional link back (to the
     list a form belongs to) above it, and the page's actions on the right (`<x-slot:actions>`). Shared by the resource
-    list, create and edit pages and the pages (`Hata\Pages\Page`), so they read as one admin.
+    list, create and edit pages and the pages (`Hata\Pages\Page`), so they read as one admin. Before the actions, the
+    content width toggle of the page's <x-hata::admin.content> (`:width-toggle="false"` leaves it out).
 
-    `heading`, `description`, `back-url` with `back-label`.
+    `heading`, `description`, `back-url` with `back-label`, `width-toggle`.
 --}}
 @props([
     'heading',
     'description' => null,
     'backUrl' => null,
     'backLabel' => null,
+    'widthToggle' => true,
 ])
 
 <div {{ $attributes->class(['flex flex-wrap justify-between gap-4', 'items-end' => $backUrl !== null, 'items-start' => $backUrl === null]) }} data-test="page-header">
@@ -26,7 +28,12 @@
         @endif
     </div>
 
-    @if (isset($actions) && $actions->isNotEmpty())
-        {{ $actions }}
+    @if ($widthToggle || (isset($actions) && $actions->isNotEmpty()))
+        <div class="flex flex-wrap items-center gap-2">
+            @if ($widthToggle)
+                <x-hata::admin.content-width-toggle />
+            @endif
+            {{ $actions ?? '' }}
+        </div>
     @endif
 </div>

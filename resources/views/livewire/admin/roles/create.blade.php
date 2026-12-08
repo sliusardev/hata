@@ -45,13 +45,17 @@ new #[Layout('hata::layouts.app')] #[Title('hata::roles.create.title')] class ex
     }
 }; ?>
 
-<section class="w-full max-w-3xl space-y-6">
-    <div>
-        <flux:button variant="ghost" size="sm" icon="arrow-left" :href="route('admin.roles.index')" wire:navigate class="-ms-2 mb-2">
-            {{ __('hata::roles.index.title') }}
-        </flux:button>
-        <flux:heading size="xl" level="1">{{ __('hata::roles.create.title') }}</flux:heading>
-        <flux:subheading>{{ __('hata::roles.create.description') }}</flux:subheading>
+<x-hata::admin.content section="roles" natural="3xl" class="space-y-6">
+    <div class="flex flex-wrap items-end justify-between gap-4">
+        <div class="min-w-0">
+            <flux:button variant="ghost" size="sm" icon="arrow-left" :href="route('admin.roles.index')" wire:navigate class="-ms-2 mb-2">
+                {{ __('hata::roles.index.title') }}
+            </flux:button>
+            <flux:heading size="xl" level="1">{{ __('hata::roles.create.title') }}</flux:heading>
+            <flux:subheading>{{ __('hata::roles.create.description') }}</flux:subheading>
+        </div>
+
+        <x-hata::admin.content-width-toggle />
     </div>
 
     <form wire:submit="save" class="space-y-6">
@@ -78,4 +82,4 @@ new #[Layout('hata::layouts.app')] #[Title('hata::roles.create.title')] class ex
             <flux:button variant="primary" type="submit" data-test="save-role-button">{{ __('hata::roles.create.submit') }}</flux:button>
         </div>
     </form>
-</section>
+</x-hata::admin.content>

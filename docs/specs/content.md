@@ -1,6 +1,6 @@
 # Content
 
-> The admin address is `config('hata.admin.path')` (env `HATA_ADMIN_PATH`, default `admin`); `/admin` in this spec stands for it. Route names stay `admin.*`.
+> The admin address is `config('hata.panel.path')` (env `HATA_PANEL_PATH`, default `admin`); `/admin` in this spec stands for it. Route names stay `admin.*`.
 
 Content types (pages, posts) with their extra fields, and taxonomies (categories, tags), which are content types too.
 This spec covers the registry, the record tables and models, the slug and path rules, the body sanitizer, the save
@@ -30,6 +30,7 @@ type, fields, a taxonomy) is in the README, section "Content types". Design: `do
 | `without()` (protected, default `[]`) | the parts of the common form the type does not use: `body`, `image`, `publication`, `author`, `excerpt`, `seo` (a site's type returns e.g. `['author', 'excerpt']`; `hata:content-type` writes an empty one with the list) |
 | `supports($feature)` | whether a record has a part: not in `without()`; for a taxonomy only `excerpt` and `seo` (a term is a name, an address and a description) and only when not in `without()`. A subclass that overrode `supports()` should return its list from `without()` instead |
 | `perPage()` | admin list page size, 20 by default |
+| `maxContentWidth()`, `contentAlignment()` | the width (`'full'`, `'3xl'` … `'7xl'`, `'screen-2xl'`) and the alignment (`'left'`, `'center'`) of the type's admin list and form; null (the default) takes the panel's `hata.panel.max_content_width`/`content_alignment`, else the list full and the form `6xl`, aligned left; `contentWidth()` (final) resolves them ([admin-extensions](admin-extensions.md), "Content width and alignment") |
 | `permission($action)` | `"{key}.{action}"` |
 | `assertValidBase($locale)` | throws `InvalidArgumentException` when `base($locale)` is neither null nor one segment matching `EntrySlug::FORMAT` (`blog/news`, `/blog`, `Blog` and `''` are refused): `Entry::url()` would build an address the content route never matches |
 
@@ -126,7 +127,7 @@ request already loads.
 `config/hata.php` → `content.types` (with its `use` line; when the site has no published config it is published
 first, with Hata's kit types in the list, because a published list replaces the default one as a whole), and the
 type's lines in the site's `lang/<locale>/hata_content.php` (`types.<key>`: `label`, `plural`, `description`, `new`,
-`create`) and `hata_permissions.php` (`groups.<key>`, `items.<key>.*`) for every locale of `hata.admin.interface_locales`
+`create`) and `hata_permissions.php` (`groups.<key>`, `items.<key>.*`) for every locale of `hata.panel.interface_locales`
 (a missing file is created). The lines are English in every language, built from the name, to be translated by the developer.
 
 A field's label is `hata_content.fields.<name>` in the site's translations (`lang/<locale>/hata_content.php`) when it exists, else Hata's `hata::content.fields.<name>` (`Field::labelText()` tries the site's key first), so a site line relabels a field of any type, kit types included; `->label('key')` names a key explicitly.
@@ -503,7 +504,7 @@ box shows a skeleton; if it fails, a message asks to reload.
 | `author_id` | nullable, one of `EntryAuthors`, or the record's current author (who may have lost the permission since) |
 | `image_id` | nullable, `MediaSelection('image')` |
 | `status` | required, `draft` or `published` (the stored status; a future date with `published` schedules) |
-| `published_at` | nullable date, read in the site's display timezone (`hata.admin.timezone`) and returned in UTC (decision 38) |
+| `published_at` | nullable date, read in the site's display timezone (`hata.panel.timezone`) and returned in UTC (decision 38) |
 | `excerpt` / `seo_title` / `seo_description` | at most 1000 / 255 / 500; trimmed, empty becomes null |
 
 A part a type switches off (`without()`) is absent from the form, has no validation rule and is never written: `EntryWriter` leaves the stored value of `author_id`, `image_id`, `excerpt`, the SEO texts or the body as it is. The one exception is a new record: it always gets its creator as `author_id`, whatever the type shows (a term, a type without `author`), as before the parts could be switched off. A type without `publication` always saves as published. **A part that is off is off everywhere**, the public site included, while its stored value is kept: the head's description is the SEO description when the type has `seo`, else the excerpt when it has `excerpt`, else the body when it has `body` (else none); the SEO title (`Entry::documentTitle()`, the share title) counts only with `seo`; cards and the term page print an excerpt only for a type that has `excerpt`; a type without `image` shows no image on its page, on its cards (a list or a term's page) or as its share image (`Entry::loadPublicImage()` does not load it, so it costs no query, and the head falls back to the site's share image); a type without `body` prints no body. The kit types have every part, so their pages are unchanged. The sitemap lists no images. A site hides a kit part by subclassing the kit type, overriding `without()` and listing the subclass in `config/hata.php` in its place (same key, so records, permissions and addresses stay). A switched-off part keeps its stored value, so switching it on again brings it back.
@@ -823,7 +824,7 @@ error instead of creating a record outside the group. Save calls
   back, and when `CreateEntry` finds the group already has a record in that language, the cards are not saved. The type's `without()` removes
   Hata's own parts (body, image, publication, author, excerpt, SEO) from the form.
 - **Right column**: on a block's form, the "Placement" card right after "Publication" ([blocks](blocks.md), "Admin").
-  "Publication" (status Draft/Published, date and time as `datetime-local` in `hata.admin.timezone` with
+  "Publication" (status Draft/Published, date and time as `datetime-local` in `hata.panel.timezone` with
   the timezone named under it; a hint when Published with a future date, and when Published without a date); a user
   without the type's `edit` sees the status fixed to Draft with a line that an editor publishes it. "Language and
   translations" (hidden on a site with one language): the record's language (the select, or the fixed row), `n of
@@ -1031,7 +1032,7 @@ theme the built-in views draw every page, as before. Hata's built-in views:
 - `partials/site/language-switcher.blade.php`: a `<details>` with plain links, no JavaScript; each active language links
   to the translation when it is among the alternates, else to that language's home (`ContentLocales::route('home', [],
   $code)`); the current language links to the current page and carries `aria-current`. Absent with one language.
-- `site/entry.blade.php`: the preview strip ("Draft", or "Scheduled for <date and time in `hata.admin.timezone`>", a note that
+- `site/entry.blade.php`: the preview strip ("Draft", or "Scheduled for <date and time in `hata.panel.timezone`>", a note that
   visitors do not see the page yet, and an "Edit" link), the title as `<h1>`, a small "Edit" link for an editor on a
   published page (guests see neither), the image (current URL, `width`/`height`, the file's alt in the page's
   language), and the body in `.rich-text-content` (the editor's typography: headings, lists, quotes, code, rules, images
@@ -1162,7 +1163,7 @@ builds it on request, streamed (`response()->stream`) from cursors with no bodie
 
 `GET /robots.txt` (route `robots`, `hata.seo.robots`, env `HATA_ROBOTS`, default true), also without the `web` group,
 answers `User-agent: *` / `Disallow:` and, when the sitemap is on, `Sitemap: <url>/sitemap.xml`;
-`Cache-Control: public, max-age=86400`, no query. It never names the admin path (`HATA_ADMIN_PATH` may hide it).
+`Cache-Control: public, max-age=86400`, no query. It never names the admin path (`HATA_PANEL_PATH` may hide it).
 `hata:install` deletes Laravel's stock `public/robots.txt` when unchanged, because the web server would serve it first
 ([package](package.md)). `sitemap.xml` and `robots.txt` are reserved slugs.
 

@@ -399,7 +399,7 @@ test('it writes the language files when the site has none', function () {
 
     $this->artisan('hata:resource', ['name' => 'Equipment', '--migration' => true])->assertSuccessful();
 
-    foreach (array_keys(config('hata.admin.interface_locales')) as $locale) {
+    foreach (array_keys(config('hata.panel.interface_locales')) as $locale) {
         expect((require "{$this->root}/lang/{$locale}/hata_resources.php")['equipment']['plural'])->toBe('Equipment')
             ->and((require "{$this->root}/lang/{$locale}/hata_permissions.php")['groups']['equipment'])->toBe('Equipment')
             ->and((require "{$this->root}/lang/{$locale}/hata_permissions.php")['items']['equipment']['edit'])->toBe('Edit equipment');

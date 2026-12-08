@@ -90,7 +90,7 @@ test('an info card renders on every form, with the record on edit and none on cr
 })->with(array_keys(infoCardForms()));
 
 test('an info card renders on registration, with no record', function () {
-    config(['hata.admin.registration_enabled' => true]);
+    config(['hata.panel.registration_enabled' => true]);
     Hata::formCards('register')->add(infoCard());
 
     $this->get(route('register'))->assertOk()
@@ -136,7 +136,7 @@ test('the top area draws before the form\'s own fields', function (string $targe
     'user' => ['users', fn () => Livewire::test('hata::admin.users.create')->html(), 'wire:model="form.name"'],
     'profile' => ['profile', fn () => Livewire::test('hata::settings.profile')->html(), 'wire:model="name"'],
     'register' => ['register', function () {
-        config(['hata.admin.registration_enabled' => true]);
+        config(['hata.panel.registration_enabled' => true]);
         auth()->logout();
 
         return (string) test()->get(route('register'))->getContent();

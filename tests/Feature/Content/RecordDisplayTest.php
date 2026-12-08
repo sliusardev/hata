@@ -49,7 +49,7 @@ function postsWithEveryField(): PostsType
 
 it('says when a post was published and gives a page or a term no date', function () {
     app(ContentTypes::class)->register(new PostsType)->register(new CategoriesType);
-    config(['hata.admin.timezone' => 'Europe/Kyiv']);
+    config(['hata.panel.timezone' => 'Europe/Kyiv']);
 
     $post = Entry::factory()->published()->create(['type' => 'posts', 'published_at' => '2026-03-04 23:30:00']);
     $page = Entry::factory()->published()->create();

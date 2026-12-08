@@ -228,24 +228,28 @@ new #[Layout('hata::layouts.app')] #[Title('hata::users.index.title')] class ext
 @php
     $selectable = $this->listBulkActions !== [];
     $checkbox = 'size-4 cursor-pointer rounded accent-zinc-800 dark:accent-white';
-@endphp
-
-<section class="w-full space-y-6"@if ($selectable) x-data="{
-        pageIds() { return [...$el.querySelectorAll('[data-row-check]')].map((box) => box.value) },
+    $picker = $selectable ? '{
+        pageIds() { return [...$el.querySelectorAll(\'[data-row-check]\')].map((box) => box.value) },
         allPicked() { const ids = this.pageIds(); return ids.length > 0 && ids.every((id) => $wire.selected.includes(id)) },
         pickAll(on) { $wire.selected = on ? this.pageIds() : [] },
-    }"@endif>
+    }' : null;
+@endphp
+
+<x-hata::admin.content section="users" class="space-y-6" :x-data="$picker">
     <div class="flex flex-wrap items-start justify-between gap-4">
         <div>
             <flux:heading size="xl" level="1">{{ __('hata::users.index.title') }}</flux:heading>
             <flux:subheading>{{ __('hata::users.index.description') }}</flux:subheading>
         </div>
 
-        @can('create', \Hata\Hata::userModel())
-            <flux:button variant="primary" icon="plus" :href="route('admin.users.create')" wire:navigate>
-                {{ __('hata::users.index.create') }}
-            </flux:button>
-        @endcan
+        <div class="flex flex-wrap items-center gap-2">
+            <x-hata::admin.content-width-toggle />
+            @can('create', \Hata\Hata::userModel())
+                <flux:button variant="primary" icon="plus" :href="route('admin.users.create')" wire:navigate>
+                    {{ __('hata::users.index.create') }}
+                </flux:button>
+            @endcan
+        </div>
     </div>
 
     <div class="flex flex-col gap-3 sm:flex-row">
@@ -364,4 +368,4 @@ new #[Layout('hata::layouts.app')] #[Title('hata::users.index.title')] class ext
     </x-hata::confirm-modal>
 
     @include('hata::partials.admin.lists.action-confirm')
-</section>
+</x-hata::admin.content>

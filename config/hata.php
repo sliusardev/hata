@@ -17,23 +17,28 @@ use Hata\Content\Types\TagsType;
 
 return [
 
-    'admin' => [
+    /*
+    | The admin panel: its address, its languages, who may register, how it
+    | looks and its first super admin.
+    */
+
+    'panel' => [
 
         /*
         |--------------------------------------------------------------------------
-        | Admin Path
+        | Panel Path
         |--------------------------------------------------------------------------
         |
         | The address of the admin panel, one segment of lowercase letters, digits
         | and hyphens (`cp-7f3k`), so the usual `/admin` is not probed by bots. It
         | cannot be a content language code, a language prefix variant (`ua`) or
         | the first segment of another route.
-        | Set it in .env as HATA_ADMIN_PATH and rebuild the route cache
+        | Set it in .env as HATA_PANEL_PATH and rebuild the route cache
         | (`php artisan optimize`). Route names stay `admin.*`.
         |
         */
 
-        'path' => env('HATA_ADMIN_PATH', 'admin'),
+        'path' => env('HATA_PANEL_PATH', 'admin'),
 
         /*
         |--------------------------------------------------------------------------
@@ -119,6 +124,25 @@ return [
             'light' => null,
             'dark' => null,
         ],
+
+        /*
+        |--------------------------------------------------------------------------
+        | Content Width And Alignment
+        |--------------------------------------------------------------------------
+        |
+        | The central area of every admin page (its header, table or form; not
+        | the sidebar). `max_content_width`: 'full' or one of '3xl', '4xl',
+        | '5xl', '6xl', '7xl', 'screen-2xl'; null keeps each page's own width (a
+        | list full, a two-column form 6xl, a one-column form 3xl).
+        | `content_alignment`: 'left' or 'center'. A resource, a content type or
+        | a page may set its own with maxContentWidth() and contentAlignment().
+        | The header's toggle switches left, center and full in the browser.
+        |
+        */
+
+        'max_content_width' => null,
+
+        'content_alignment' => 'left',
 
         /*
         |--------------------------------------------------------------------------

@@ -56,7 +56,7 @@ it('shows the content group in the sidebar only with media.view', function () {
 
 it('filters by folder, no folder, type, month, unused and search', function (string $filter) {
     $this->actingAs(mediaViewer());
-    config(['hata.admin.timezone' => 'Europe/Kyiv']);
+    config(['hata.panel.timezone' => 'Europe/Kyiv']);
 
     [$params, $visible, $hidden] = match ($filter) {
         'folder' => (function () {

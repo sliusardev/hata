@@ -18,7 +18,7 @@ use Illuminate\Support\Facades\Route;
 | Admin Routes
 |--------------------------------------------------------------------------
 |
-| Prefixed with the admin path (hata.admin.path, `admin` by default), named admin.*, and closed to users without the
+| Prefixed with the admin path (hata.panel.path, `admin` by default), named admin.*, and closed to users without the
 | admin.access permission. Each page also authorizes its own permission.
 |
 */

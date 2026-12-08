@@ -68,7 +68,7 @@ new class extends SettingsSectionPage {
     protected function rules(): array
     {
         return [
-            'values.default_locale' => ['required', Rule::in(array_keys(config('hata.admin.interface_locales')))],
+            'values.default_locale' => ['required', Rule::in(array_keys(config('hata.panel.interface_locales')))],
         ];
     }
 
@@ -411,7 +411,7 @@ new class extends SettingsSectionPage {
 
             <div class="max-w-sm">
                 <flux:select wire:model="values.default_locale" :label="__('hata::site_settings.languages.default_locale')">
-                    @foreach (config('hata.admin.interface_locales') as $code => $languageName)
+                    @foreach (config('hata.panel.interface_locales') as $code => $languageName)
                         <flux:select.option :value="$code" wire:key="locale-{{ $code }}">{{ $languageName }}</flux:select.option>
                     @endforeach
                 </flux:select>

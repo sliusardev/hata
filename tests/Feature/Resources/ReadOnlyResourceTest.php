@@ -111,7 +111,8 @@ it('opens the form with every input disabled and no Save, even for a super-admin
 
     preg_match('/<form\b.*<\/form>/s', officeForm(1)->html(), $form);
     preg_match_all('/<(input|textarea|select|button)\b[^>]*>/', $form[0] ?? '', $controls);
-    $controls = array_values(array_filter($controls[0], fn (string $tag): bool => ! str_contains($tag, 'type="hidden"')));
+    // The header's page width toggle changes no data, so it stays enabled.
+    $controls = array_values(array_filter($controls[0], fn (string $tag): bool => ! str_contains($tag, 'type="hidden"') && ! str_contains($tag, 'data-content-width-toggle')));
 
     expect($controls)->toHaveCount(3)
         ->each(fn ($control) => $control->toMatch('/\sdisabled(=|\s|>)/'));

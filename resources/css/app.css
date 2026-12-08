@@ -73,3 +73,28 @@ select:focus[data-flux-control] {
 .log-text .log-trace {
     color: var(--color-zinc-400);
 }
+
+/*
+ * The width of an admin page's central area (<x-hata::admin.content>, Hata\Support\Admin\ContentWidth): its own
+ * classes bound it and align it left; the state on <html>, set before paint by the area's inline script and by the
+ * header's toggle, centres it or lifts the bound (and that of a column inside marked data-content-grow). The toggle
+ * shows the current state's icon and tooltip line.
+ */
+html[data-hata-content='center'] [data-content-width] {
+    margin-inline: auto;
+}
+
+html[data-hata-content='full'] [data-content-width],
+html[data-hata-content='full'] [data-content-width] [data-content-grow] {
+    max-width: none;
+}
+
+[data-content-width-state] {
+    display: none;
+}
+
+html:not([data-hata-content='center'], [data-hata-content='full']) [data-content-width-state='left'],
+html[data-hata-content='center'] [data-content-width-state='center'],
+html[data-hata-content='full'] [data-content-width-state='full'] {
+    display: revert;
+}

@@ -61,7 +61,7 @@ class HataSeeder extends Seeder
     private function createInitialAdmin(CreateSuperAdmin $createSuperAdmin): void
     {
         /** @var array{name: string|null, email: string|null, password: string|null} $admin */
-        $admin = config('hata.admin.initial_admin');
+        $admin = config('hata.panel.initial_admin');
 
         if (blank($admin['email']) || blank($admin['password'])) {
             return;

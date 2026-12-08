@@ -8,7 +8,7 @@ use Tests\Fixtures\Forms\PersonalExtension;
 
 beforeEach(function () {
     seedRolesAndPermissions();
-    config(['hata.admin.registration_enabled' => true, 'hata.admin.default_role' => 'editor']);
+    config(['hata.panel.registration_enabled' => true, 'hata.panel.default_role' => 'editor']);
     PersonalExtension::register();
     PersonalExtension::$saves = [];
     PersonalExtension::$fail = false;

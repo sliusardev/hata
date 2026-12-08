@@ -34,9 +34,9 @@
     ];
 @endphp
 
-<section
-    @class(['w-full', 'max-w-6xl' => $hasSide, 'max-w-3xl' => ! $hasSide])
-    x-data="resourceForm(@js($config))"
+<x-hata::admin.content
+    :width="$resource->contentWidth($hasSide ? '6xl' : '3xl')"
+    x-data="resourceForm({{ Illuminate\Support\Js::from($config) }})"
     x-on:keydown.window="onKeydown($event)"
     x-on:rich-text:changed="editorChanged = true"
     x-on:record-form-invalid.window="scrollToError()"
@@ -168,4 +168,4 @@
             </div>
         </flux:modal>
     @endunless
-</section>
+</x-hata::admin.content>

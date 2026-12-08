@@ -16,7 +16,7 @@ it('has no sitemap line when the sitemap route is off', function () {
 });
 
 it('never names the admin path', function () {
-    expect($this->get('/robots.txt')->getContent())->not->toContain(config('hata.admin.path'));
+    expect($this->get('/robots.txt')->getContent())->not->toContain(config('hata.panel.path'));
 });
 
 it('sets no cookie and starts no session', function () {

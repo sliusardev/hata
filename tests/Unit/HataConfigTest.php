@@ -23,10 +23,10 @@ it('replaces a list instead of merging it by index', function () {
 });
 
 it('replaces the interface locales as a whole so a site can remove one', function () {
-    $defaults = ['admin' => ['interface_locales' => ['en' => 'English', 'uk' => 'Українська'], 'timezone' => 'UTC']];
+    $defaults = ['panel' => ['interface_locales' => ['en' => 'English', 'uk' => 'Українська'], 'timezone' => 'UTC']];
 
-    expect(HataConfig::merge($defaults, ['admin' => ['interface_locales' => ['en' => 'English']]]))
-        ->toBe(['admin' => ['interface_locales' => ['en' => 'English'], 'timezone' => 'UTC']]);
+    expect(HataConfig::merge($defaults, ['panel' => ['interface_locales' => ['en' => 'English']]]))
+        ->toBe(['panel' => ['interface_locales' => ['en' => 'English'], 'timezone' => 'UTC']]);
 });
 
 it('skips a cached config that has hata and builds one that lacks it', function () {
@@ -46,5 +46,5 @@ it('skips a cached config that has hata and builds one that lacks it', function 
 
     expect($has->get('hata'))->toBe(['marker' => true])
         ->and($lacks->get('hata.content.trash_days'))->toBe(30)
-        ->and($lacks->get('hata.admin.interface_locales'))->toHaveKey('uk');
+        ->and($lacks->get('hata.panel.interface_locales'))->toHaveKey('uk');
 });

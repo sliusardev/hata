@@ -58,7 +58,7 @@ Steps, in order:
    `vendor:publish --tag=hata-config`). Spatie's migration is never published (Hata ships those tables).
 3. `vendor:publish --tag=laravel-assets --force` (Hata's `dist/` → `public/vendor/hata`).
 4. `migrate --force` (unless `--no-migrate`).
-5. Seeding: the super admin from `HATA_NAME`/`HATA_EMAIL`/`HATA_PASSWORD` (`hata.admin.initial_admin`), else the
+5. Seeding: the super admin from `HATA_NAME`/`HATA_EMAIL`/`HATA_PASSWORD` (`hata.panel.initial_admin`), else the
    options, else prompts on an interactive console, else a by-hand `php artisan hata:admin-create`; never a made-up
    password. Then `HataSeeder` (permissions sync, system roles, the super admin, the content languages: decision 56
    and `docs/specs/languages.md`). When this process still holds the user model from before step 1, the seeder runs
@@ -113,6 +113,10 @@ aliases**: a site on 0.8 updates its own files by the table below (decision 91).
   [content](content.md), "Fields").
 - **Field additions**: `withRules()`, `aside()`, `unique()`, a site's own field view, `Field::holdsValue()`.
 - **The admin menu** has a new group, **Data** (key `data`, order 700), shown only when a resource or a page is in it.
+- **Content width and alignment** of every admin page's central area (header, table or form): the panel's
+  `hata.panel.max_content_width` and `hata.panel.content_alignment`, a resource's, a content type's or a page's
+  `maxContentWidth()` and `contentAlignment()`, and a toggle in each page header that switches left, center and full
+  in the browser ([admin-extensions](admin-extensions.md), "Content width and alignment"; decision 93).
 - **New commands**: `hata:resource`, `hata:page`, `hata:resources-reindex-search`; the maintenance page has the action
   "Rebuild the data search index".
 - No new migration. Run `php artisan hata:permissions-sync` after adding a resource or a page.
@@ -138,6 +142,8 @@ Every old name stops working; update the site's files.
 | `ADMIN_EMAIL`, `ADMIN_NAME`, `ADMIN_PASSWORD` | `HATA_EMAIL`, `HATA_NAME`, `HATA_PASSWORD` |
 | `ADMIN_DEFAULT_ROLE`, `ADMIN_TIMEZONE`, `ADMIN_COLOR_SCHEME`, `ADMIN_REGISTRATION_ENABLED` | `HATA_DEFAULT_ROLE`, `HATA_TIMEZONE`, `HATA_COLOR_SCHEME`, `HATA_REGISTRATION_ENABLED` |
 | `MEDIA_DISK` | `HATA_MEDIA_DISK` |
+| the `admin` section of `config/hata.php`, `config('hata.admin.…')` (`path`, `interface_locales`, `registration_enabled`, `default_role`, `timezone`, `colors`, `logo`, `initial_admin`) | the `panel` section, `config('hata.panel.…')`; rename the key `'admin' =>` to `'panel' =>` in a published `config/hata.php` |
+| `HATA_ADMIN_PATH` | `HATA_PANEL_PATH` |
 | `app/ContentTypes` (`App\ContentTypes`) | `app/Hata/ContentTypes` (`App\Hata\ContentTypes`) |
 | `app/Livewire/Widgets` (`App\Livewire\Widgets`), `resources/views/livewire/widgets` | `app/Hata/Widgets` (`App\Hata\Widgets`), `resources/views/hata/widgets` |
 | the site's `lang/<locale>/content.php`, `permissions.php` | `lang/<locale>/hata_content.php`, `hata_permissions.php` |
@@ -146,11 +152,13 @@ Every old name stops working; update the site's files.
 | `Hata\Livewire\Admin\Widget`, `Hata\Support\Admin\DashboardWidget` | `Hata\Widgets\Widget`, `Hata\Widgets\DashboardWidget` |
 
 Kept as they were: the route names `admin.*`, the permission `admin.access`, the components `<x-hata::admin.*>`, the
-theme helpers (`theme()`, `theme_asset()`, `records()`, …), the `@hata*` directives, `hata:install` and `hata:admin`.
+theme helpers (`theme()`, `theme_asset()`, `records()`, …), the `@hata*` directives, `hata:install` and `hata:admin`,
+the `Admin` class names and folders (`AdminPath`, `AdminMenu`, …), and the stored site settings (their keys, such as
+`timezone` or `color_scheme`, never named the config section, so the move to `panel` needs no migration).
 
 **After `composer update`:** rename the files above (the `User` model's interface and trait, the provider, the content
-type and widget folders and namespaces, the two lang files, the `.env` keys), update `config/hata.php` → `content.types`
-(the kit types are `Hata\Content\Types\…`), replace `Admin::` with `Hata::`, the old commands in scripts, cron lines
+type and widget folders and namespaces, the two lang files, the `.env` keys, `HATA_ADMIN_PATH` among them), update `config/hata.php` → `content.types`
+(the kit types are `Hata\Content\Types\…`) and its section `admin` (now `panel`), replace `Admin::` with `Hata::`, the old commands in scripts, cron lines
 and deploy steps, then `composer dump-autoload` and `php artisan optimize:clear`. A site that overrode an admin view of
 the lists or forms compares it with the new markup (the shared page header and table, the cards' `top` area).
 
@@ -411,7 +419,7 @@ Breaking for code that reached into the old settings page; a site that only inst
 
 ## Admin path
 
-`hata.admin.path` (env `HATA_ADMIN_PATH`, default `admin`). `Hata\Support\Admin\AdminPath::resolve()` validates it
+`hata.panel.path` (env `HATA_PANEL_PATH`, default `admin`). `Hata\Support\Admin\AdminPath::resolve()` validates it
 while the routes register: one segment of `[a-z0-9]` and inner hyphens, not a catalogue language code, not a language
 prefix variant (`LanguageCatalog::variants()`: the shipped ones such as `ua`, and the site's own from
 `hata.content.prefixes`), not a segment
@@ -421,12 +429,14 @@ A bad value throws an `InvalidArgumentException` naming the reason. Route names 
 
 ## Config
 
-One published file, `config/hata.php` (tag `hata-config`), sections `admin`, `content`, `media`, `seo`, `resources`
+One published file, `config/hata.php` (tag `hata-config`), sections `panel` (the admin panel: its path, interface
+languages, registration, default role, timezone, colors, logo, first super admin, and the content width
+`max_content_width` and alignment `content_alignment`; named `admin` before 0.9), `content`, `media`, `seo`, `resources`
 (the site's resource classes, [resources](resources.md)), `pages` (the site's Hata page classes,
 [hata-pages](hata-pages.md)) and `themes` (`themes.path`, the themes folder, default `base_path('themes')`).
 `Hata\Support\Config\HataConfig::merge()` puts the site's file over the package's defaults: nested maps merge key by
 key (a site's file from an older Hata still gets newer keys), lists (`content.types`, `content.reserved_slugs`, `resources`, `pages`)
-replace the default list whole, and `admin.interface_locales` replaces whole (a site can drop `uk`). Data that is not
+replace the default list whole, and `panel.interface_locales` replaces whole (a site can drop `uk`). Data that is not
 configuration stays internal under `config/internal/` (`hata.languages`, the catalogue; `hata.permissions`, groups,
 role defaults and reserved permissions) and is never published. Site settings still write over these keys at
 runtime (`docs/specs/site-settings.md`). Laravel's own configs (`auth`, `filesystems`, `queue`, `cache`, `mail`) stay
@@ -440,12 +450,12 @@ settings write over most of them at runtime ([site-settings](site-settings.md)).
 
 | Variable | Key | Default |
 |---|---|---|
-| `HATA_ADMIN_PATH` | `hata.admin.path` | `admin` |
-| `HATA_REGISTRATION_ENABLED` | `hata.admin.registration_enabled` | false |
-| `HATA_DEFAULT_ROLE` | `hata.admin.default_role` | none |
-| `HATA_TIMEZONE` | `hata.admin.timezone` | `UTC` |
-| `HATA_COLOR_SCHEME` | `hata.admin.colors.scheme` | `neutral` |
-| `HATA_NAME`, `HATA_EMAIL`, `HATA_PASSWORD` | `hata.admin.initial_admin.*` (the first super admin, read by the installer and the seeder) | `Administrator`, none, none |
+| `HATA_PANEL_PATH` | `hata.panel.path` | `admin` |
+| `HATA_REGISTRATION_ENABLED` | `hata.panel.registration_enabled` | false |
+| `HATA_DEFAULT_ROLE` | `hata.panel.default_role` | none |
+| `HATA_TIMEZONE` | `hata.panel.timezone` | `UTC` |
+| `HATA_COLOR_SCHEME` | `hata.panel.colors.scheme` | `neutral` |
+| `HATA_NAME`, `HATA_EMAIL`, `HATA_PASSWORD` | `hata.panel.initial_admin.*` (the first super admin, read by the installer and the seeder) | `Administrator`, none, none |
 | `HATA_SITEMAP`, `HATA_ROBOTS` | `hata.seo.sitemap`, `hata.seo.robots` | true |
 | `HATA_MEDIA_DISK` | `hata.media.disk` (`public`, `s3`, or `local` for the private mode) | `public` |
 
@@ -475,7 +485,7 @@ Every command Hata ships is `hata:<thing>` (decision 91; no aliases).
 
 ## Languages
 
-- Interface languages (admin, account, sign-in): `hata.admin.interface_locales`; Hata ships `en` and `uk`. A site adds
+- Interface languages (admin, account, sign-in): `hata.panel.interface_locales`; Hata ships `en` and `uk`. A site adds
   one in its config plus `lang/vendor/hata/<code>/*.php` (every file of `resources/lang/en`), and overrides a single
   line in `lang/vendor/hata/<locale>/<group>.php`.
 - Content languages (the public site) are chosen in Site settings → Languages; `HataSeeder` stores the interface
@@ -584,7 +594,7 @@ register through it.
   carry the prefix because Laravel reads a key without a dot as a whole group file: a site file `pages.php` would make
   a plain `__('Pages')` return an array. Hata prints its labels through `VendorTranslations::label()`, which falls back
   to the text in that case.
-- **Admin routes:** middleware `web, auth, verified, can:admin.access`, prefix `config('hata.admin.path')`, names
+- **Admin routes:** middleware `web, auth, verified, can:admin.access`, prefix `config('hata.panel.path')`, names
   `admin.`; each page authorizes its own permission. Full Livewire pages use `#[Layout('hata::layouts.app')]`, Blade
   pages `<x-hata::layouts.app :title="…">`.
 - **Admin assets:** `Hata::assets()->add('vendor/shop', ['resources/css/admin.css'])` (build directory

@@ -24,10 +24,14 @@ new #[Layout('hata::layouts.app')] class extends ThemesPage {
     }
 @endphp
 
-<section class="w-full max-w-7xl space-y-8">
-    <div>
-        <flux:heading size="xl" level="1">{{ __('hata::themes.title') }}</flux:heading>
-        <flux:subheading>{{ __('hata::themes.description') }}</flux:subheading>
+<x-hata::admin.content section="themes" natural="7xl" class="space-y-8">
+    <div class="flex flex-wrap items-start justify-between gap-4">
+        <div class="min-w-0">
+            <flux:heading size="xl" level="1">{{ __('hata::themes.title') }}</flux:heading>
+            <flux:subheading>{{ __('hata::themes.description') }}</flux:subheading>
+        </div>
+
+        <x-hata::admin.content-width-toggle />
     </div>
 
     @if ($previewing !== null)
@@ -245,4 +249,4 @@ new #[Layout('hata::layouts.app')] class extends ThemesPage {
     >
         {{ $confirming === '' ? __('hata::themes.confirm.builtin_text') : __('hata::themes.confirm.text', ['name' => (string) $confirmingName]) }}
     </x-hata::confirm-modal>
-</section>
+</x-hata::admin.content>

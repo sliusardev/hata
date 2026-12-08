@@ -80,18 +80,21 @@ new #[Layout('hata::layouts.app')] #[Title('hata::roles.index.title')] class ext
     }
 }; ?>
 
-<section class="w-full space-y-6">
+<x-hata::admin.content section="roles" class="space-y-6">
     <div class="flex flex-wrap items-start justify-between gap-4">
         <div>
             <flux:heading size="xl" level="1">{{ __('hata::roles.index.title') }}</flux:heading>
             <flux:subheading>{{ __('hata::roles.index.description') }}</flux:subheading>
         </div>
 
-        @can('create', Hata\Models\Role::class)
-            <flux:button variant="primary" icon="plus" :href="route('admin.roles.create')" wire:navigate>
-                {{ __('hata::roles.index.create') }}
-            </flux:button>
-        @endcan
+        <div class="flex flex-wrap items-center gap-2">
+            <x-hata::admin.content-width-toggle />
+            @can('create', Hata\Models\Role::class)
+                <flux:button variant="primary" icon="plus" :href="route('admin.roles.create')" wire:navigate>
+                    {{ __('hata::roles.index.create') }}
+                </flux:button>
+            @endcan
+        </div>
     </div>
 
     @if ($this->roles->isEmpty())
@@ -160,4 +163,4 @@ new #[Layout('hata::layouts.app')] #[Title('hata::roles.index.title')] class ext
             {{ __('hata::roles.delete.confirm', ['name' => $deletingRole?->displayName()]) }}
         @endif
     </x-hata::confirm-modal>
-</section>
+</x-hata::admin.content>

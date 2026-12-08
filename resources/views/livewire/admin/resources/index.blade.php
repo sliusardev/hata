@@ -20,7 +20,7 @@ new #[Layout('hata::layouts.app')] class extends ResourceListPage {
     $nothingYet = $records->isEmpty() && ! $filtered && ! $this->hasAnyRecords;
 @endphp
 
-<section class="w-full space-y-6">
+<x-hata::admin.content :width="$resource->contentWidth()" class="space-y-6">
     <x-hata::admin.page-header
         :heading="$resource->pluralLabel()"
         :description="$records->total() > 0 ? trans_choice('hata::resources.list.count', $records->total()) : null"
@@ -59,4 +59,4 @@ new #[Layout('hata::layouts.app')] class extends ResourceListPage {
     >
         {{ __('hata::resources.actions.delete_confirm', ['title' => $this->deletingRecord !== null ? $resource->recordTitle($this->deletingRecord) : '']) }}
     </x-hata::confirm-modal>
-</section>
+</x-hata::admin.content>

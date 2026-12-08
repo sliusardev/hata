@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\Route;
 use InvalidArgumentException;
 
 /**
- * The address prefix of the admin panel (`hata.admin.path`). Validated while the routes are registered, so a site
+ * The address prefix of the admin panel (`hata.panel.path`). Validated while the routes are registered, so a site
  * with cached routes pays nothing per request; reads only config and the routes registered so far, no queries.
  */
 final class AdminPath
@@ -31,7 +31,7 @@ final class AdminPath
      */
     public static function resolve(): string
     {
-        $path = config('hata.admin.path');
+        $path = config('hata.panel.path');
 
         if (! is_string($path) || preg_match(self::PATTERN, $path) !== 1) {
             throw self::refuse($path, 'it must be one segment of lowercase letters, digits and hyphens (such as "cp-7f3k")');
@@ -76,7 +76,7 @@ final class AdminPath
     private static function refuse(mixed $path, string $reason): InvalidArgumentException
     {
         return new InvalidArgumentException(sprintf(
-            'HATA_ADMIN_PATH (hata.admin.path) is invalid: "%s" is refused because %s.',
+            'HATA_PANEL_PATH (hata.panel.path) is invalid: "%s" is refused because %s.',
             is_scalar($path) ? (string) $path : gettype($path),
             $reason,
         ));

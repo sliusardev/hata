@@ -1,6 +1,6 @@
 # Admin extension points
 
-> The admin address is `config('hata.admin.path')`; `/admin` stands for it. Design: `docs/superpowers/specs/2026-11-25-admin-extension-points-design.md`; the reasons are decision 81 in `docs/decisions.md`.
+> The admin address is `config('hata.panel.path')`; `/admin` stands for it. Design: `docs/superpowers/specs/2026-11-25-admin-extension-points-design.md`; the reasons are decision 81 in `docs/decisions.md`.
 
 A site or a module adds, reorders, changes and hides parts of the admin **without editing or overriding a Hata file**, so `composer update` keeps bringing fixes. Hata's own parts are registered through the same API, so a site can reorder or hide any of them by key.
 
@@ -86,6 +86,49 @@ Desktop only (`lg` and up): a bar across the top of the content area, the height
 | Key | Order | Side | What |
 |---|---|---|---|
 | `view-site` | 100 | end | the public site (route `home`), opens in a new tab |
+
+## Content width and alignment
+
+The central area of every admin page (its header, table or form and their cards; never the sidebar or the top bar)
+has a width and an alignment (decision 93). Two settings, the more specific one winning:
+
+| Level | Width | Alignment | Applies to |
+|---|---|---|---|
+| a resource, a content type, a page | `maxContentWidth()` | `contentAlignment()` | its list, create and edit pages (a resource's replaced pages too); a page's own view |
+| the panel | `hata.panel.max_content_width` | `hata.panel.content_alignment` | every admin page, Hata's own (dashboard, users, roles, site settings, media, themes, maintenance, blocks) included |
+| the page itself | its own width | `left` | when neither sets one |
+
+- **Width:** `'full'` or one of `'3xl'`, `'4xl'`, `'5xl'`, `'6xl'`, `'7xl'`, `'screen-2xl'` (Tailwind's max-widths,
+  written out as classes in `Hata\Support\Admin\ContentWidth::SIZES`, so the build keeps them). Null (the methods'
+  and the config's default) means "the next level's". A page's own width is today's: a list full, a two-column form
+  (a content form; a resource's form with a side column) `6xl`, a one-column resource form `3xl`, a Hata page as it
+  was (a user form `2xl`, a role form `3xl`, Site settings `5xl`, Themes `7xl`, …).
+- **Alignment:** `'left'` (as before) or `'center'`.
+- **Mistakes:** any other value throws an `InvalidArgumentException` when the page renders, naming its source: "The
+  config value hata.panel.max_content_width is [8xl]: use 'full' or one of '3xl', …", "The resource [equipment]
+  contentAlignment() is [right]: use 'left' or 'center'."
+- **The toggle:** a small icon button in the page header, before the header actions (`<x-hata::admin.page-header>`
+  draws it; `:width-toggle="false"` leaves it out), cycles **left → center → full** with a tooltip naming the state
+  and the next one and the aria-label "Page width". The choice is kept in the browser's `localStorage` under
+  `hata.content-width.<section>`, one per section: `resources.<key>`, `content.<type>`, `pages.<key>`, and Hata's own
+  `dashboard`, `users`, `roles`, `settings`, `media`, `themes`, `maintenance`, `blocks` (a section's list and forms
+  share it). With nothing stored the page starts in the state its settings give: `full` when the width is full, else
+  the alignment. Left and center use the page's width; when that is full, `left` and `center` use its own width, or
+  `7xl` for a list.
+- **Full on a two-column form:** the main column grows; the side column keeps its `20rem`. A column inside the area
+  marked `data-content-grow` (the Site settings and theme settings forms) loses its own bound too.
+- **No flicker, no request:** `<x-hata::admin.content>` draws the area with its bound class and the data attributes
+  `data-content-width` (the storage key) and `data-content-width-default` (the starting state), and an inline script
+  inside it sets `data-hata-content` on `<html>` from `localStorage` before the page is painted (on `<html>`, so a
+  Livewire update of the page never resets it); `resources/css/app.css` centres the area or lifts its bound from
+  that attribute and shows the toggle's icon and tooltip line for the state. The click is `resources/js/content-width.js`.
+  No query, no Livewire round trip.
+- **A page with its own markup** (a page's `render()`, a resource's replaced page) wraps it in
+  `<x-hata::admin.content :width="$this->contentWidth()">` (a `Page`) or `:width="$resource->contentWidth()"` (with
+  the page's own width as the argument: `$resource->contentWidth('6xl')`), and puts `<x-hata::admin.content-width-toggle />`
+  in its header when it does not use `<x-hata::admin.page-header>`. `<x-hata::admin.content section="reports"
+  natural="5xl">` follows the panel's settings alone.
+- **Cost:** reading two config values and the declaring object's two methods per page render; no query.
 
 ## Dashboard widgets
 

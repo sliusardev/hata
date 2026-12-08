@@ -85,13 +85,15 @@ new #[Layout('hata::layouts.app')] #[Title('hata::media.optimize.title')] class 
     $outcomeColors = ['optimized' => 'green', 'already_optimal' => 'zinc', 'too_large' => 'amber', 'unreadable' => 'amber', 'missing' => 'red', 'changed' => 'zinc'];
 @endphp
 
-<div class="w-full max-w-3xl space-y-6" data-test="media-optimize" @if ($polling) wire:poll.2s.keep-alive="tick" @endif>
+<x-hata::admin.content section="media" natural="3xl" class="space-y-6" data-test="media-optimize" :wire:poll.2s.keep-alive="$polling ? 'tick' : null">
     <div class="flex items-center gap-3">
         <flux:button variant="ghost" icon="arrow-left" :href="route('admin.media.index')" wire:navigate :aria-label="__('hata::media.batch.back')" :tooltip="__('hata::media.batch.back')" />
         <div class="min-w-0">
             <flux:heading size="xl" level="1">{{ __('hata::media.optimize.title') }}</flux:heading>
             <flux:text>{{ __('hata::media.optimize.description') }}</flux:text>
         </div>
+
+        <x-hata::admin.content-width-toggle class="ms-auto" />
     </div>
 
     @unless ($enabled)
@@ -237,4 +239,4 @@ new #[Layout('hata::layouts.app')] #[Title('hata::media.optimize.title')] class 
     <x-hata::confirm-modal wire:model.self="showStopModal" :heading="__('hata::media.optimize.stop_heading')" :confirm-label="__('hata::media.batch.stop')" confirm-action="stop">
         {{ __('hata::media.optimize.stop_body') }}
     </x-hata::confirm-modal>
-</div>
+</x-hata::admin.content>

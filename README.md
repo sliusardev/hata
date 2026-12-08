@@ -154,8 +154,9 @@ caches its config and routes, run `php artisan optimize` (or Admin → Maintenan
 
 `config/hata.php` (published by the installer, or `php artisan vendor:publish --tag=hata-config`) has these sections:
 
-- `admin`: the admin path, interface languages, registration, the default role of registered users, the display
-  timezone, colors, logos, the initial admin (`HATA_*`).
+- `panel`: the admin panel's path, interface languages, registration, the default role of registered users, the
+  display timezone, colors, logos, the initial admin (`HATA_*`), and the width and alignment of its pages (below).
+  Before 0.9 this section was `admin` and the path's variable `HATA_ADMIN_PATH`: rename both in a site's files.
 - `content`: the content types, the trash period, reserved slugs.
 - `media`: the disk (`HATA_MEDIA_DISK`), optimization, upload limits, thumbnails.
 - `seo`: the sitemap and robots switches (`HATA_SITEMAP`, `HATA_ROBOTS`).
@@ -163,21 +164,30 @@ caches its config and routes, run `php artisan optimize` (or Admin → Maintenan
 - `themes`: the themes folder.
 
 Keys missing from your file keep Hata's defaults, so a file published by an older Hata keeps working. Lists
-(`content.types`, `content.reserved_slugs`, `resources`, `pages`) and `admin.interface_locales` replace Hata's value as a whole. Values saved
+(`content.types`, `content.reserved_slugs`, `resources`, `pages`) and `panel.interface_locales` replace Hata's value as a whole. Values saved
 in Admin → Site settings override the file and `.env`.
 
 ### Admin path
 
 The admin answers at `/admin` unless the site picks another path, so bots probing `/admin` find nothing. Set
-`HATA_ADMIN_PATH=cp-7f3k` in `.env` (one segment of lowercase letters, digits and hyphens; not a language code, a language
+`HATA_PANEL_PATH=cp-7f3k` in `.env` (one segment of lowercase letters, digits and hyphens; not a language code, a language
 prefix such as `ua`, or an address another route uses, otherwise Hata refuses to register its routes and names the reason), then rebuild the
 route cache with `php artisan optimize`. The `/admin` slug is then free for content. It is config only, never a site
 setting, so a wrong value can't lock you out.
 
+### Page width
+
+Every admin page's central area (its header, table or form) keeps its own width, aligned left, until you choose
+otherwise: `panel.max_content_width` (`'full'` or `'3xl'`, `'4xl'`, `'5xl'`, `'6xl'`, `'7xl'`, `'screen-2xl'`) and
+`panel.content_alignment` (`'left'` or `'center'`) for the whole admin, or `maxContentWidth()` and
+`contentAlignment()` on a resource, a content type or a Hata page for its own pages. A button in each page header
+switches between left, centered and full width; the browser remembers the choice per section. Details:
+`docs/specs/admin-extensions.md` → "Content width and alignment".
+
 ### Languages
 
 The **interface** (admin, account settings, sign-in) is in English and Ukrainian; each user picks one under Settings →
-Language. To add one, list it in `config/hata.php` → `admin.interface_locales` (for example `'pl' => 'Polski'`) and
+Language. To add one, list it in `config/hata.php` → `panel.interface_locales` (for example `'pl' => 'Polski'`) and
 translate every file of `vendor/sliusardev/hata/resources/lang/en` into `lang/vendor/hata/pl/`. To change a single line,
 put just that key in `lang/vendor/hata/<locale>/<file>.php`. Laravel's validation, password and pagination lines are
 read Laravel first, then Hata, then your `lang/`, so your own line wins.
@@ -377,7 +387,7 @@ A report or a tool is a Hata page (above), with its route, menu item and permiss
 ```php
 // routes: the admin middleware, path and names
 Route::middleware(['web', 'auth', 'verified', 'can:admin.access'])
-    ->prefix(config('hata.admin.path'))
+    ->prefix(config('hata.panel.path'))
     ->name('admin.')
     ->group(function () {
         Route::livewire('reports', 'reports.index')->middleware('can:reports.view')->name('reports.index');

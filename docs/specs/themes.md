@@ -376,7 +376,7 @@ kept) only when all of these hold, checked in this order and each in constant ti
 collection), else it returns null and Laravel's own page is drawn as before:
 
 1. the request is a GET or HEAD that does not expect JSON;
-2. the first path segment (lowercased) is not the admin path (`hata.admin.path`, custom or not) and not one of
+2. the first path segment (lowercased) is not the admin path (`hata.panel.path`, custom or not) and not one of
    `ThemeErrorPages::RESERVED_SEGMENTS` (`settings`, `login`, `logout`, `register`, `forgot-password`,
    `reset-password`, `two-factor-challenge`, `user`, `confirm-password`, `email`, `dashboard`, `media`, `storage`,
    `themes`, `build`, `vendor`, `livewire`, `.well-known`) and does not start with `livewire-` (Livewire's prefix),

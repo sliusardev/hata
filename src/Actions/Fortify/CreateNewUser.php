@@ -74,7 +74,7 @@ class CreateNewUser implements CreatesNewUsers
      */
     private function assignDefaultRole(HataUser $user): void
     {
-        $roleName = config('hata.admin.default_role');
+        $roleName = config('hata.panel.default_role');
 
         if (blank($roleName)) {
             return;

@@ -1,10 +1,14 @@
 @php($widgets = \Hata\Hata::dashboard()->for(auth()->user()))
 
 <x-hata::layouts.app :title="__('hata::navigation.dashboard')">
-    <div class="flex h-full w-full flex-1 flex-col gap-6">
-        <div>
-            <flux:heading size="xl" level="1">{{ __('hata::navigation.dashboard') }}</flux:heading>
-            <flux:subheading>{{ __('hata::dashboard.greeting', ['name' => auth()->user()->name]) }}</flux:subheading>
+    <x-hata::admin.content section="dashboard" class="flex h-full flex-1 flex-col gap-6">
+        <div class="flex flex-wrap items-start justify-between gap-4">
+            <div class="min-w-0">
+                <flux:heading size="xl" level="1">{{ __('hata::navigation.dashboard') }}</flux:heading>
+                <flux:subheading>{{ __('hata::dashboard.greeting', ['name' => auth()->user()->name]) }}</flux:subheading>
+            </div>
+
+            <x-hata::admin.content-width-toggle />
         </div>
 
         @if ($widgets === [])
@@ -22,5 +26,5 @@
                 @endforeach
             </div>
         @endif
-    </div>
+    </x-hata::admin.content>
 </x-hata::layouts.app>

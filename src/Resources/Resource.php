@@ -8,6 +8,7 @@ use Hata\Fields\Text;
 use Hata\Resources\Fields\Section;
 use Hata\Resources\Tables\Column;
 use Hata\Resources\Tables\Filter;
+use Hata\Support\Admin\ContentWidth;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Gate;
@@ -133,6 +134,34 @@ abstract class Resource
     public function defaultSort(): array
     {
         return [$this->newModel()->getKeyName(), 'desc'];
+    }
+
+    /**
+     * The width of the resource's pages (its list, create and edit, replaced ones too): `'full'` or a size (`'3xl'`,
+     * `'4xl'`, `'5xl'`, `'6xl'`, `'7xl'`, `'screen-2xl'`). Null takes the panel's (`hata.panel.max_content_width`),
+     * else the page's own: a list full, a two-column form `6xl`, a one-column form `3xl`.
+     */
+    public function maxContentWidth(): ?string
+    {
+        return null;
+    }
+
+    /**
+     * The alignment of the resource's pages (its list, create and edit, replaced ones too): `'left'` or `'center'`.
+     * Null takes the panel's (`hata.panel.content_alignment`, left by default).
+     */
+    public function contentAlignment(): ?string
+    {
+        return null;
+    }
+
+    /**
+     * The resolved width and alignment of one of the resource's pages, for `<x-hata::admin.content>`; `$natural` is
+     * that page's own width (`full` for a list).
+     */
+    final public function contentWidth(string $natural = 'full'): ContentWidth
+    {
+        return ContentWidth::resolve('resources.'.$this->key(), $this->maxContentWidth(), $this->contentAlignment(), $natural, "The resource [{$this->key()}]");
     }
 
     public function perPage(): int

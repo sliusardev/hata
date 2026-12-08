@@ -34,7 +34,7 @@ class MakePage extends Command
             return self::FAILURE;
         }
 
-        $this->components->info("Page [{$page->key}] created at /".config('hata.admin.path')."/{$page->key}.");
+        $this->components->info("Page [{$page->key}] created at /".config('hata.panel.path')."/{$page->key}.");
         $this->components->twoColumnDetail($this->relative($page->classFile), 'created');
 
         foreach ($page->created as $file) {

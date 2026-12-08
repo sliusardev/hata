@@ -1,3 +1,4 @@
+import contentWidth from './content-width.js';
 import copyText from './copy-text.js';
 import entryForm from './entry-form.js';
 import mediaCropper from './media-cropper.js';
@@ -19,6 +20,7 @@ window.mediaDetailsClose = { emptyClick, escapeKey };
 window.checkMediaDirect = checkMediaDirect;
 
 probeOnLoad();
+contentWidth();
 
 document.addEventListener('alpine:init', () => {
     window.Alpine.data('entryForm', entryForm);

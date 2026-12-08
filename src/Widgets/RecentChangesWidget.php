@@ -39,7 +39,7 @@ class RecentChangesWidget extends Widget
             'entries' => $entries,
             'types' => $types,
             'showLocale' => count(app(ContentLocales::class)->active()) > 1,
-            'timezone' => config('hata.admin.timezone'),
+            'timezone' => config('hata.panel.timezone'),
         ]);
     }
 }

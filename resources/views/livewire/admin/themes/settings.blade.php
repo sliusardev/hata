@@ -23,8 +23,10 @@ new #[Layout('hata::layouts.app')] class extends ThemeSettingsPage {
 @endphp
 
 {{-- One guard for leaving the page and for switching tabs (navigation to `?tab=`), as on the Site settings page. --}}
-<section
-    @class(['w-full space-y-6', 'max-w-3xl' => $tabs === [], 'max-w-5xl' => $tabs !== []])
+<x-hata::admin.content
+    section="themes"
+    :natural="$tabs === [] ? '3xl' : '5xl'"
+    class="space-y-6"
     x-data="{
         pendingUrl: null,
         leaving: false,
@@ -47,14 +49,18 @@ new #[Layout('hata::layouts.app')] class extends ThemeSettingsPage {
             {{ __('hata::themes.title') }}
         </flux:button>
 
-        <div>
-            <div class="flex flex-wrap items-center gap-2">
-                <flux:heading size="xl" level="1" class="break-words">{{ __('hata::themes.settings_page.title', ['name' => $name]) }}</flux:heading>
-                @if ($this->isActive())
-                    <flux:badge size="sm" color="green" icon="check">{{ __('hata::themes.active') }}</flux:badge>
-                @endif
+        <div class="flex flex-wrap items-end justify-between gap-4">
+            <div class="min-w-0">
+                <div class="flex flex-wrap items-center gap-2">
+                    <flux:heading size="xl" level="1" class="break-words">{{ __('hata::themes.settings_page.title', ['name' => $name]) }}</flux:heading>
+                    @if ($this->isActive())
+                        <flux:badge size="sm" color="green" icon="check">{{ __('hata::themes.active') }}</flux:badge>
+                    @endif
+                </div>
+                <flux:subheading>{{ $tabs === [] ? __('hata::themes.settings_page.description') : __('hata::themes.settings_page.description_tabs') }}</flux:subheading>
             </div>
-            <flux:subheading>{{ $tabs === [] ? __('hata::themes.settings_page.description') : __('hata::themes.settings_page.description_tabs') }}</flux:subheading>
+
+            <x-hata::admin.content-width-toggle />
         </div>
     </div>
 
@@ -101,6 +107,7 @@ new #[Layout('hata::layouts.app')] class extends ThemeSettingsPage {
                 },
             }"
             @class(['space-y-6', 'min-w-0 max-w-3xl flex-1' => $tabs !== []])
+            data-content-grow
         >
             @if ($openTab !== null)
                 <flux:heading size="lg" level="2" data-test="theme-settings-tab-heading">{{ $openTab['label'] }}</flux:heading>
@@ -174,4 +181,4 @@ new #[Layout('hata::layouts.app')] class extends ThemeSettingsPage {
     @if ($this->hasRichText())
         <livewire:hata::media-picker detached accept="image" key="theme-settings-detached-picker" />
     @endif
-</section>
+</x-hata::admin.content>

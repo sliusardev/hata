@@ -337,7 +337,7 @@ test('it writes labels into the site\'s lang files, creating them', function () 
 
     $this->artisan('hata:content-type', ['name' => 'Recipes'])->assertSuccessful();
 
-    foreach (array_keys(config('hata.admin.interface_locales')) as $locale) {
+    foreach (array_keys(config('hata.panel.interface_locales')) as $locale) {
         expect((require "{$this->root}/lang/{$locale}/hata_content.php")['types']['recipes']['label'])->toBe('Recipe')
             ->and((require "{$this->root}/lang/{$locale}/hata_permissions.php")['groups']['recipes'])->toBe('Recipes')
             ->and((require "{$this->root}/lang/{$locale}/hata_permissions.php")['items']['recipes']['view'])->toBe('View recipes');

@@ -142,7 +142,7 @@ class Filter
                 $query->where($query->qualifyColumn($this->belongsTo($owner)->getForeignKeyName()), $value);
             },
             default => function (Builder $query, string $value): void {
-                $now = Date::now((string) config('hata.admin.timezone'))->toImmutable();
+                $now = Date::now((string) config('hata.panel.timezone'))->toImmutable();
                 $start = match ($value) {
                     '7d' => $now->subDays(7)->startOfDay(),
                     '30d' => $now->subDays(30)->startOfDay(),

@@ -20,7 +20,7 @@ it('saves only the access settings and redirects back to its tab with a message'
 
     expect(Setting::query()->pluck('value', 'key')->sortKeys()->all())->toBe(['default_role' => 'author', 'registration_enabled' => true])
         ->and(session(Toast::SESSION_KEY)['text'])->toBe(__('hata::site_settings.messages.saved'))
-        ->and(config('hata.admin.registration_enabled'))->toBeTrue();
+        ->and(config('hata.panel.registration_enabled'))->toBeTrue();
 });
 
 it('super-admin cannot be the role of new users', function () {

@@ -178,7 +178,7 @@ test('it publishes the hata config and writes the language files when the site h
     $config = require $this->root.'/config/hata.php';
 
     expect($config['pages'])->toBe(['App\Hata\Pages\SalesPage'])
-        ->and($config['admin']['path'])->toBe('admin')
+        ->and($config['panel']['path'])->toBe('admin')
         ->and((require $this->root.'/lang/en/hata_pages.php')['sales']['label'])->toBe('Sales')
         ->and((require $this->root.'/lang/uk/hata_permissions.php')['items']['sales'])->toBe(['view' => 'View sales']);
 });

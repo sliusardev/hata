@@ -259,7 +259,7 @@ class ContentTypeGenerator
         $group = '        '.$this->files->pair($key, Str::ucfirst($plural))."\n";
         $items = $this->permissionLines($key, $plural);
 
-        foreach (array_keys((array) config('hata.admin.interface_locales')) as $locale) {
+        foreach (array_keys((array) config('hata.panel.interface_locales')) as $locale) {
             $directory = $this->langPath.'/'.$locale;
 
             $edits[] = [

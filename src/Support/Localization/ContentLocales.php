@@ -376,7 +376,7 @@ class ContentLocales
      */
     public function language(string $code): Language
     {
-        $name = (string) (config('hata.admin.interface_locales')[$code] ?? $code);
+        $name = (string) (config('hata.panel.interface_locales')[$code] ?? $code);
 
         return $this->catalog->find($code) ?? new Language($code, $name, $name);
     }

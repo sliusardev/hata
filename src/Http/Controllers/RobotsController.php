@@ -8,7 +8,7 @@ class RobotsController extends Controller
 {
     /**
      * `/robots.txt`: everything is allowed, and the sitemap is named when Hata serves one. The admin path is never
-     * written here (`HATA_ADMIN_PATH` may be set to hide it). No query, no session.
+     * written here (`HATA_PANEL_PATH` may be set to hide it). No query, no session.
      */
     public function __invoke(): Response
     {

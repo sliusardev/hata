@@ -15,7 +15,7 @@ chosen; a **variant** is a prefix a language may use besides its code.
 | | Interface languages | Content languages |
 |---|---|---|
 | What | the admin, account settings, sign-in pages | the public site's content |
-| Where from | `config('hata.admin.interface_locales')`, each with Hata's `resources/lang/<code>/` or the site's `lang/vendor/hata/<code>/` | the catalogue `config/internal/languages.php`, chosen in Site settings → Languages |
+| Where from | `config('hata.panel.interface_locales')`, each with Hata's `resources/lang/<code>/` or the site's `lang/vendor/hata/<code>/` | the catalogue `config/internal/languages.php`, chosen in Site settings → Languages |
 | Who chooses | each user, in their account settings; the site has a default | an administrator with `settings.edit` |
 
 They are independent: a site may have twelve content languages and two interface languages. Adding a content

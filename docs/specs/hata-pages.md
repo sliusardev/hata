@@ -1,6 +1,6 @@
 # Hata pages
 
-> The admin address is `config('hata.admin.path')` (env `HATA_ADMIN_PATH`, default `admin`); `/admin` in this spec stands for it. Route names stay `admin.*`.
+> The admin address is `config('hata.panel.path')` (env `HATA_PANEL_PATH`, default `admin`); `/admin` in this spec stands for it. Route names stay `admin.*`.
 
 A **Hata page** is a page of the admin that is not a model's list and form: a report, a tool, a screen of numbers.
 It is a site's or a module's full-page Livewire component that extends `Hata\Pages\Page`. Hata gives it a route, a
@@ -86,6 +86,7 @@ home.
 | `query(Builder $query): Builder` | `query(Builder $query): Builder` |
 | `defaultSort()` = `[key, 'desc']` | `defaultSort()` = `[key, 'desc']` |
 | `perPage()` = 25 | `perPage()` = 25 |
+| `maxContentWidth()`, `contentAlignment()` = null (the panel's, else the list full, aligned left) | `maxContentWidth()`, `contentAlignment()` = null (the panel's, else full, aligned left) |
 | `newModel()` | `newModel()` |
 | `form()`, `pages()`, `readOnly()`, the hooks | none: a page has no form; `render()` for a view of its own |
 
@@ -141,6 +142,9 @@ A page that draws more than a table overrides `render()`. The shared pieces are 
 - `tableRecords(Builder $query, array $columns, int $perPage = 25, ?array $defaultSort = null)` (from the trait
   `WithRecordTable`): a page of any query, with the columns' eager loads and the chosen sort;
 - `$sort` and `$dir` (kept in the address), `sortBy($key)` and `tableSort($columns)`.
+- `<x-hata::admin.content :width="$this->contentWidth()">` around the view: the page's width and alignment
+  (`maxContentWidth()`, `contentAlignment()`, else the panel's) and the header toggle's state; the default view draws
+  it ([admin-extensions](admin-extensions.md), "Content width and alignment").
 
 ```php
 public function render(): View
@@ -170,7 +174,7 @@ public function export(): StreamedResponse // the page's own action, called by t
 
 ```blade
 {{-- resources/views/hata/pages/categories.blade.php --}}
-<section class="w-full space-y-6">
+<x-hata::admin.content :width="$this->contentWidth()" class="space-y-6">
     <x-hata::admin.page-header :heading="$this->label()" description="Top-level categories">
         <x-slot:actions>
             <flux:button variant="primary" icon="arrow-down-tray" wire:click="export">Export</flux:button>
@@ -178,7 +182,7 @@ public function export(): StreamedResponse // the page's own action, called by t
     </x-hata::admin.page-header>
 
     <x-hata::admin.table :columns="$columns" :records="$records" :sort-by="$sort" :direction="$dir" />
-</section>
+</x-hata::admin.content>
 ```
 
 A page whose `render()` reads another model's query through `tableRecords()` should answer `tableDefaultSort()`

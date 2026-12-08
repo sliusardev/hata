@@ -57,10 +57,10 @@ new class extends SettingsSectionPage {
 
         $values['logo_light'] = SiteLogo::own('light')?->id;
         $values['logo_dark'] = SiteLogo::own('dark')?->id;
-        $values['color_scheme'] = (string) config('hata.admin.colors.scheme');
-        $values['color_accent'] = ColorScheme::isHexColor(config('hata.admin.colors.accent')) ? (string) config('hata.admin.colors.accent') : '#2563eb';
-        $values['color_gray'] = (string) config('hata.admin.colors.gray');
-        $values['color_tint_sidebar'] = (bool) config('hata.admin.colors.tint_sidebar');
+        $values['color_scheme'] = (string) config('hata.panel.colors.scheme');
+        $values['color_accent'] = ColorScheme::isHexColor(config('hata.panel.colors.accent')) ? (string) config('hata.panel.colors.accent') : '#2563eb';
+        $values['color_gray'] = (string) config('hata.panel.colors.gray');
+        $values['color_tint_sidebar'] = (bool) config('hata.panel.colors.tint_sidebar');
 
         return $values;
     }
@@ -206,7 +206,7 @@ new class extends SettingsSectionPage {
      */
     public function logoIsMissing(string $variant): bool
     {
-        return is_int(config("hata.admin.logo.{$variant}")) && SiteLogo::own($variant) === null;
+        return is_int(config("hata.panel.logo.{$variant}")) && SiteLogo::own($variant) === null;
     }
 
     /**

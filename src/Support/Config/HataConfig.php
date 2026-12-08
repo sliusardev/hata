@@ -27,7 +27,7 @@ final class HataConfig
      *
      * @var list<string>
      */
-    public const array ATOMIC = ['admin.interface_locales'];
+    public const array ATOMIC = ['panel.interface_locales'];
 
     /**
      * Merges a published config over the defaults: nested maps are filled in key by key, so a published file

@@ -52,8 +52,10 @@ new #[Layout('hata::layouts.app')] #[Title('hata::site_settings.title')] class e
 
 @php($open = collect($this->sections)->firstWhere('key', $tab))
 
-<section
-    class="w-full max-w-5xl space-y-6"
+<x-hata::admin.content
+    section="settings"
+    natural="5xl"
+    class="space-y-6"
     x-data="{
         pendingUrl: null,
         leaving: false,
@@ -71,9 +73,13 @@ new #[Layout('hata::layouts.app')] #[Title('hata::site_settings.title')] class e
     x-on:livewire:navigate.document="if (! leaving && ! $event.detail.history && isDirty()) { $event.preventDefault(); pendingUrl = $event.detail.url.toString(); $flux.modal('leave-site-settings').show(); }"
     x-on:beforeunload.window="if (! leaving && isDirty()) { $event.preventDefault(); $event.returnValue = ''; }"
 >
-    <div>
-        <flux:heading size="xl" level="1">{{ __('hata::site_settings.title') }}</flux:heading>
-        <flux:subheading>{{ __('hata::site_settings.description') }}</flux:subheading>
+    <div class="flex flex-wrap items-start justify-between gap-4">
+        <div class="min-w-0">
+            <flux:heading size="xl" level="1">{{ __('hata::site_settings.title') }}</flux:heading>
+            <flux:subheading>{{ __('hata::site_settings.description') }}</flux:subheading>
+        </div>
+
+        <x-hata::admin.content-width-toggle />
     </div>
 
     {{-- The sections: a list at the side from a tablet up, a row that scrolls on a phone. --}}
@@ -96,7 +102,7 @@ new #[Layout('hata::layouts.app')] #[Title('hata::site_settings.title')] class e
             </flux:navlist>
         </div>
 
-        <div class="min-w-0 max-w-3xl flex-1">
+        <div class="min-w-0 max-w-3xl flex-1" data-content-grow>
             @if ($open !== null)
                 <livewire:dynamic-component :is="$open->component" :key="'settings-section-'.$open->key" />
             @endif
@@ -121,4 +127,4 @@ new #[Layout('hata::layouts.app')] #[Title('hata::site_settings.title')] class e
             </div>
         </div>
     </flux:modal>
-</section>
+</x-hata::admin.content>

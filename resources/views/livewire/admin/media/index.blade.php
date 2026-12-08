@@ -1559,9 +1559,10 @@ new #[Layout('hata::layouts.app')] #[Title('hata::media.index.title')] class ext
     $uploaderConfig = $this->uploaderConfig;
 @endphp
 
-<section
-    class="w-full space-y-6"
-    x-data="mediaUploader(@js($uploaderConfig))"
+<x-hata::admin.content
+    section="media"
+    class="space-y-6"
+    x-data="mediaUploader({{ Illuminate\Support\Js::from($uploaderConfig) }})"
     x-on:dragenter.window="dragEnter($event)"
     x-on:dragover.window="dragOver($event)"
     x-on:dragleave.window="dragLeave($event)"
@@ -1585,19 +1586,22 @@ new #[Layout('hata::layouts.app')] #[Title('hata::media.index.title')] class ext
             <flux:subheading>{{ __('hata::media.index.description') }}</flux:subheading>
         </div>
 
-        @if ($canUpload)
-            <flux:button variant="primary" icon="arrow-up-tray" x-on:click="$refs.uploadInput.click()" data-test="media-upload">
-                {{ __('hata::media.upload.button') }}
-            </flux:button>
-            <input
-                type="file"
-                multiple
-                x-ref="uploadInput"
-                accept="{{ collect($uploaderConfig['accept'])->map(fn (string $extension): string => '.'.$extension)->implode(',') }}"
-                class="hidden"
-                x-on:change="pick($event.target)"
-            />
-        @endif
+        <div class="flex flex-wrap items-center gap-2">
+            <x-hata::admin.content-width-toggle />
+            @if ($canUpload)
+                <flux:button variant="primary" icon="arrow-up-tray" x-on:click="$refs.uploadInput.click()" data-test="media-upload">
+                    {{ __('hata::media.upload.button') }}
+                </flux:button>
+                <input
+                    type="file"
+                    multiple
+                    x-ref="uploadInput"
+                    accept="{{ collect($uploaderConfig['accept'])->map(fn (string $extension): string => '.'.$extension)->implode(',') }}"
+                    class="hidden"
+                    x-on:change="pick($event.target)"
+                />
+            @endif
+        </div>
     </div>
 
     @if (auth()->user()->can('settings.edit') && \Hata\Support\Media\MediaDisks::publishes((string) config('hata.media.disk')) && in_array(app(\Hata\Support\Media\DirectServing::class)->state(), ['link_missing', 'unreachable'], true))
@@ -1775,4 +1779,4 @@ new #[Layout('hata::layouts.app')] #[Title('hata::media.index.title')] class ext
             'documentMb' => (int) config('hata.media.limits.document_mb'),
         ])
     @endif
-</section>
+</x-hata::admin.content>

@@ -158,7 +158,7 @@ final class ThemeErrorPages
         $segment = mb_strtolower($segments[0]);
         $extension = mb_strtolower(pathinfo(end($segments), PATHINFO_EXTENSION));
 
-        return $segment === mb_strtolower((string) config('hata.admin.path'))
+        return $segment === mb_strtolower((string) config('hata.panel.path'))
             || in_array($segment, self::RESERVED_SEGMENTS, true)
             || str_starts_with($segment, 'livewire-')
             || in_array($extension, self::STATIC_EXTENSIONS, true);

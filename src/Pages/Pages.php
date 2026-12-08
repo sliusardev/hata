@@ -106,7 +106,7 @@ final class Pages extends Registry
     public static function takenSegments(): array
     {
         $segments = self::RESERVED;
-        $prefix = trim((string) config('hata.admin.path'), '/').'/';
+        $prefix = trim((string) config('hata.panel.path'), '/').'/';
 
         foreach (Route::getRoutes()->getRoutes() as $route) {
             $name = (string) $route->getName();

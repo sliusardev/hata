@@ -39,10 +39,10 @@ final readonly class Language
 
     /**
      * Whether the admin and the sign-in pages are translated into this language (a lang/<code>/ folder listed
-     * in `hata.admin.interface_locales`).
+     * in `hata.panel.interface_locales`).
      */
     public function hasInterface(): bool
     {
-        return array_key_exists($this->code, (array) config('hata.admin.interface_locales'));
+        return array_key_exists($this->code, (array) config('hata.panel.interface_locales'));
     }
 }

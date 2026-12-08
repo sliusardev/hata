@@ -7,6 +7,7 @@ use Hata\Livewire\Admin\Concerns\WithRecordTable;
 use Hata\Pages\Concerns\GuardsPage;
 use Hata\Resources\Tables\Column;
 use Hata\Resources\Tables\Filter;
+use Hata\Support\Admin\ContentWidth;
 use Hata\Support\Admin\Lists\ListContext;
 use Hata\Support\Admin\Lists\TableColumn;
 use Hata\Support\Admin\Lists\TableFilter;
@@ -166,6 +167,33 @@ abstract class Page extends Component
     public function tableDefaultSort(): ?array
     {
         return $this->table() === [] ? null : $this->defaultSort();
+    }
+
+    /**
+     * The width of the page's central area: `'full'` or a size (`'3xl'`, `'4xl'`, `'5xl'`, `'6xl'`, `'7xl'`,
+     * `'screen-2xl'`). Null takes the panel's (`hata.panel.max_content_width`), else full.
+     */
+    public function maxContentWidth(): ?string
+    {
+        return null;
+    }
+
+    /**
+     * The alignment of the page's central area: `'left'` or `'center'`. Null takes the panel's
+     * (`hata.panel.content_alignment`, left by default).
+     */
+    public function contentAlignment(): ?string
+    {
+        return null;
+    }
+
+    /**
+     * The page's resolved width and alignment, for `<x-hata::admin.content>` (the default view draws it; a page with a
+     * view of its own wraps its markup in `<x-hata::admin.content :width="$this->contentWidth()">`).
+     */
+    final public function contentWidth(string $natural = 'full'): ContentWidth
+    {
+        return ContentWidth::resolve('pages.'.$this->key(), $this->maxContentWidth(), $this->contentAlignment(), $natural, "The page [{$this->key()}]");
     }
 
     public function perPage(): int

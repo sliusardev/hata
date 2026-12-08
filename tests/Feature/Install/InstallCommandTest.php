@@ -133,7 +133,7 @@ it('reports what it could not do', function () {
 });
 
 it('creates the super admin from the HATA_* settings first', function () {
-    config(['hata.admin.initial_admin' => ['name' => 'From Env', 'email' => 'env@example.test', 'password' => 'secret-password']]);
+    config(['hata.panel.initial_admin' => ['name' => 'From Env', 'email' => 'env@example.test', 'password' => 'secret-password']]);
 
     $this->artisan('hata:install', ['--name' => 'Owner', '--email' => 'owner@example.test', '--password' => 'secret-password'])
         ->assertSuccessful();

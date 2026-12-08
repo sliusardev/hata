@@ -27,7 +27,7 @@ new #[Layout('hata::layouts.app')] class extends BlockListPage {
     $hasImage = false;
     $showTranslations = $this->multilingual && ! $inTrash;
     $activeCodes = app(Hata\Support\Localization\ContentLocales::class)->activeCodes();
-    $timezone = config('hata.admin.timezone');
+    $timezone = config('hata.panel.timezone');
     $trashDays = (int) config('hata.content.trash_days');
     $selectable = $abilities['edit'] || $abilities['delete'] || $this->listBulkActions !== [];
     $listContext = $this->listContext();
@@ -36,8 +36,9 @@ new #[Layout('hata::layouts.app')] class extends BlockListPage {
     $narrowedType = $type !== '' ? ($blockTypes[$type] ?? null) : null;
 @endphp
 
-<section
-    class="w-full space-y-6"
+<x-hata::admin.content
+    section="blocks"
+    class="space-y-6"
     x-data="{
         pageIds() { return [...$el.querySelectorAll('[data-row-check]')].map((box) => box.value) },
         allPicked() { const ids = this.pageIds(); return ids.length > 0 && ids.every((id) => $wire.selected.includes(id)) },
@@ -50,7 +51,10 @@ new #[Layout('hata::layouts.app')] class extends BlockListPage {
             <flux:subheading>{{ __('hata::blocks.list.description') }}</flux:subheading>
         </div>
 
-        @include('hata::partials.admin.blocks.create', ['types' => $creatable, 'narrowed' => $type])
+        <div class="flex flex-wrap items-center gap-2">
+            <x-hata::admin.content-width-toggle />
+            @include('hata::partials.admin.blocks.create', ['types' => $creatable, 'narrowed' => $type])
+        </div>
     </div>
 
     @include('hata::partials.admin.blocks.tabs', ['current' => 'all'])
@@ -127,4 +131,4 @@ new #[Layout('hata::layouts.app')] class extends BlockListPage {
     @endif
 
     @include('hata::partials.admin.content.list-dialogs')
-</section>
+</x-hata::admin.content>

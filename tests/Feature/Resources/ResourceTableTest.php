@@ -175,7 +175,7 @@ test('a boolean, a date and a badge column draw their values', function () {
     $resource = app(Resources::class)->get('machines');
     $machine = Machine::query()->forceCreate(['name' => 'Press', 'featured' => true, 'released_on' => '2026-03-05']);
     $machine->forceFill(['updated_at' => '2026-12-07 23:30:00'])->save();
-    config(['hata.admin.timezone' => 'Europe/Kyiv']);
+    config(['hata.panel.timezone' => 'Europe/Kyiv']);
 
     $draw = fn (Column $column): string => (string) (($column->toTableColumn($resource, 10)->value)($machine, machinesListContext()) ?? '');
 
@@ -260,7 +260,7 @@ function machinesInDateRange(string $attribute, string $value): array
 }
 
 test('a date filter on a date-only attribute counts calendar days of the admin\'s timezone', function (string $timezone, string $value, array $expected) {
-    config(['hata.admin.timezone' => $timezone]);
+    config(['hata.panel.timezone' => $timezone]);
     Carbon::setTestNow('2026-12-07 03:00:00');
 
     foreach (['2026-11-29', '2026-11-30', '2026-12-05', '2026-12-06', '2026-12-07'] as $day) {
@@ -276,7 +276,7 @@ test('a date filter on a date-only attribute counts calendar days of the admin\'
 ]);
 
 test('a date filter on a datetime attribute converts the admin\'s day to UTC', function (string $timezone, array $expected) {
-    config(['hata.admin.timezone' => $timezone]);
+    config(['hata.panel.timezone' => $timezone]);
     Carbon::setTestNow('2026-12-07 03:00:00');
 
     foreach (['2026-12-06 04:59:59', '2026-12-06 05:00:00', '2026-12-06 14:59:59', '2026-12-06 15:00:00', '2026-12-07 02:59:00'] as $at) {

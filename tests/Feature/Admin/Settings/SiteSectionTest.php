@@ -25,7 +25,7 @@ it('saves only the site name and the timezone and redirects back to its tab with
     expect(Setting::query()->pluck('value', 'key')->sortKeys()->all())->toBe(['site_name' => 'Hata', 'timezone' => 'Europe/Kyiv'])
         ->and(session(Toast::SESSION_KEY)['text'])->toBe(__('hata::site_settings.messages.saved'))
         ->and(config('app.name'))->toBe('Hata')
-        ->and(config('hata.admin.timezone'))->toBe('Europe/Kyiv');
+        ->and(config('hata.panel.timezone'))->toBe('Europe/Kyiv');
 });
 
 it('keeps an untouched site name following config', function () {

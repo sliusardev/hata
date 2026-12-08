@@ -164,7 +164,7 @@ class PageGenerator
         $group = '        '.$this->files->pair($key, $label)."\n";
         $items = "        '{$key}' => [\n            ".$this->files->pair('view', 'View '.Str::lower($label))."\n        ],\n";
 
-        foreach (array_keys((array) config('hata.admin.interface_locales')) as $locale) {
+        foreach (array_keys((array) config('hata.panel.interface_locales')) as $locale) {
             $directory = $this->langPath.'/'.$locale;
 
             $edits[] = [

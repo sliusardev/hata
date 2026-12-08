@@ -1,6 +1,6 @@
 # Resources
 
-> The admin address is `config('hata.admin.path')` (env `HATA_ADMIN_PATH`, default `admin`); `/admin` in this spec stands for it. Route names stay `admin.*`.
+> The admin address is `config('hata.panel.path')` (env `HATA_PANEL_PATH`, default `admin`); `/admin` in this spec stands for it. Route names stay `admin.*`.
 
 A **resource** puts one of the site's own Eloquent models into Hata's admin: a list, a create and an edit form, a menu
 item and four permissions. The table, the migration and the relations are the site's. Hata draws what the resource
@@ -96,6 +96,8 @@ on the model (below).
 | `can(string $action, HataUser $user, ?Model $record = null)` | whether the user may `view`, `create`, `edit` or `delete`: the permission `<key>.<action>` by default; a site narrows it here |
 | `allows(...)` (final) | what Hata asks before it shows or takes an action: `can()`, and only `view` on a read-only resource, even for a super admin |
 | `pages()` | Livewire components that replace Hata's `index`, `create` or `edit` page (below) |
+| `maxContentWidth()`, `contentAlignment()` | the width (`'full'`, `'3xl'` … `'7xl'`, `'screen-2xl'`) and the alignment (`'left'`, `'center'`) of the resource's list and forms, replaced ones too; null (the default) takes the panel's `hata.panel.max_content_width`/`content_alignment`, else the page's own: the list full, a form with a side column `6xl`, one without `3xl` ([admin-extensions](admin-extensions.md), "Content width and alignment") |
+| `contentWidth(string $natural = 'full')` (final) | the resolved width for `<x-hata::admin.content :width>`; a replaced page passes its own width (`'6xl'`) |
 | `permission(string $action)` | `"<key>.<action>"` |
 | `target()` | `resources.<key>`, the resource's target in the list and form registries |
 
@@ -560,7 +562,10 @@ with `pages()`, while the permissions, the routes and the menu stay the resource
 Every resource listed in the config is instantiated, and its columns and filters are compiled, on every request that
 builds the registry (every admin request, and any that reads permissions). It is code only: no query, no file read.
 A list costs the queries above; a form the record, one query per `BelongsTo`'s choices, one per `HasMany` relation and
-one for the media files.
+one for the media files. A `Filter::select()`'s options are built on every list request (the
+array the resource returns, or the `Closure` called); options read from the database cost their query each time, so a
+long or computed list is better cached by the site. The content width reads two config values and two methods, no
+query.
 
 ## Known limits
 

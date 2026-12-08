@@ -23,7 +23,7 @@ new #[Layout('hata::layouts.app')] class extends EntryListPage {
     $taxonomies = $this->taxonomies;
     $showTranslations = $this->multilingual && ! $inTrash;
     $activeCodes = app(Hata\Support\Localization\ContentLocales::class)->activeCodes();
-    $timezone = config('hata.admin.timezone');
+    $timezone = config('hata.panel.timezone');
     $trashDays = (int) config('hata.content.trash_days');
     $homeGroupId = $this->homeGroupId;
     $selectable = $abilities['edit'] || $abilities['delete'] || $this->listBulkActions !== [];
@@ -34,8 +34,9 @@ new #[Layout('hata::layouts.app')] class extends EntryListPage {
     $hasImage = $contentType->supports('image');
 @endphp
 
-<section
-    class="w-full space-y-6"
+<x-hata::admin.content
+    :width="$contentType->contentWidth()"
+    class="space-y-6"
     x-data="{
         pageIds() { return [...$el.querySelectorAll('[data-row-check]')].map((box) => box.value) },
         allPicked() { const ids = this.pageIds(); return ids.length > 0 && ids.every((id) => $wire.selected.includes(id)) },
@@ -48,11 +49,14 @@ new #[Layout('hata::layouts.app')] class extends EntryListPage {
             <flux:subheading>{{ $contentType->description() }}</flux:subheading>
         </div>
 
-        @if ($abilities['create'])
-            <flux:button variant="primary" icon="plus" :href="route('admin.content.create', ['type' => $type])" wire:navigate data-test="create-entry">
-                {{ $contentType->createLabel() }}
-            </flux:button>
-        @endif
+        <div class="flex flex-wrap items-center gap-2">
+            <x-hata::admin.content-width-toggle />
+            @if ($abilities['create'])
+                <flux:button variant="primary" icon="plus" :href="route('admin.content.create', ['type' => $type])" wire:navigate data-test="create-entry">
+                    {{ $contentType->createLabel() }}
+                </flux:button>
+            @endif
+        </div>
     </div>
 
     @include('hata::partials.admin.content.list-tabs', ['label' => $contentType->pluralLabel()])
@@ -127,4 +131,4 @@ new #[Layout('hata::layouts.app')] class extends EntryListPage {
     @endif
 
     @include('hata::partials.admin.content.list-dialogs')
-</section>
+</x-hata::admin.content>

@@ -4,6 +4,7 @@ namespace Hata\Content;
 
 use Hata\Fields\Field;
 use Hata\Rules\EntrySlug;
+use Hata\Support\Admin\ContentWidth;
 use Hata\Support\Content\ContentTypes;
 use Hata\Support\Localization\ContentLocales;
 use Illuminate\Support\Facades\Lang;
@@ -233,6 +234,34 @@ abstract class ContentType
         $key = "{$this->translationGroup('content')}.types.{$this->key()}.new";
 
         return Lang::has($key) ? __($key) : $this->createLabel();
+    }
+
+    /**
+     * The width of the type's admin pages (its list, create and edit): `'full'` or a size (`'3xl'`, `'4xl'`, `'5xl'`,
+     * `'6xl'`, `'7xl'`, `'screen-2xl'`). Null takes the panel's (`hata.panel.max_content_width`), else the page's own:
+     * its list full, its form `6xl`.
+     */
+    public function maxContentWidth(): ?string
+    {
+        return null;
+    }
+
+    /**
+     * The alignment of the type's admin pages (its list, create and edit): `'left'` or `'center'`. Null takes the
+     * panel's (`hata.panel.content_alignment`, left by default).
+     */
+    public function contentAlignment(): ?string
+    {
+        return null;
+    }
+
+    /**
+     * The resolved width and alignment of one of the type's admin pages, for `<x-hata::admin.content>`; `$natural` is
+     * that page's own width (`full` for a list).
+     */
+    final public function contentWidth(string $natural = 'full'): ContentWidth
+    {
+        return ContentWidth::resolve('content.'.$this->key(), $this->maxContentWidth(), $this->contentAlignment(), $natural, "The content type [{$this->key()}]");
     }
 
     public function perPage(): int

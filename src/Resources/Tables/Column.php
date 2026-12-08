@@ -602,7 +602,7 @@ class Column
         $date = $value;
         $dateOnly = ! $this->isRelated() && $record->hasCast($this->name, ['date', 'immutable_date']);
 
-        return ($dateOnly ? $date : $date->tz((string) config('hata.admin.timezone')))->isoFormat('LL');
+        return ($dateOnly ? $date : $date->tz((string) config('hata.panel.timezone')))->isoFormat('LL');
     }
 
     private function text(mixed $value): ?string

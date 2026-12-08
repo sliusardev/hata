@@ -1,6 +1,6 @@
 # Site settings page
 
-> The admin address is `config('hata.admin.path')` (env `HATA_ADMIN_PATH`, default `admin`); `/admin` in this spec stands for it. Route names stay `admin.*`.
+> The admin address is `config('hata.panel.path')` (env `HATA_PANEL_PATH`, default `admin`); `/admin` in this spec stands for it. Route names stay `admin.*`.
 
 Settings for the whole site that an administrator changes in the admin panel instead of editing `.env` (shared hosting often has no SSH). The page is a list of registered sections (decision 75); a site or module adds its own (see [package](package.md#adding-a-settings-section)).
 
@@ -43,23 +43,24 @@ Sections are listed by order (ties keep the order they were added in), at the si
 - **The keys are a registry**, not constants: `SiteSettings::define($key, ?$config, ?$cast, $encrypted)` declares a key with the config path it overrides (null for a stored-only value the app reads itself), its cast (`int`, `bool`, `array`, applied when the value reaches config) and whether it is stored encrypted with `APP_KEY` (a row that cannot be decrypted is ignored). Hata defines its own keys in `HataServiceProvider::defineSettings()`; a key defined after the settings were applied is applied at once. `definition($key)` and `isDefined($key)` read it back. An undefined key is never applied, and `put()` reports it (a `LogicException` in `local` and `testing`, a logged warning elsewhere) and does not store it. The rows `theme.<key>` hold a theme's own settings: they are not defined keys, are written by `Hata\Themes\ThemeSettings` (never `put()`), reach no config and are read from `stored()` like the rest (see `docs/specs/themes.md`); `forgetStored()` makes the next `stored()` read the rows again after such a write commits.
 - A setting that isn't stored leaves the config value (from `.env`) in place. `put()` with `null` deletes the row and restores that value. Once saved, stored values win over `.env`.
 - While the table doesn't exist yet (fresh install before `migrate`), no settings are applied.
+- A stored key never names its config path: the rows `timezone`, `registration_enabled`, `color_scheme`, … point at `hata.panel.*` through the registry alone, so the move of the `admin` config section to `panel` in 0.9 changed `defineSettings()` and needed no migration (decision 93).
 - `put()` forgets the cache, re-applies the settings and drops resolved mailers, so a change works in the same request.
 
 | Setting | Config | Section |
 |---|---|---|
 | `site_name` | `app.name` | Site |
-| `timezone` | `hata.admin.timezone` | Site |
+| `timezone` | `hata.panel.timezone` | Site |
 | `default_locale` | `app.locale`, and `hata.content.interface_default` (what `SetLocale` reads: `app.locale` holds the request's own language once the middleware ran) | Languages |
 | `content_locales`, `content_default_locale` | `hata.content.locales` (entries `['code', 'active']`, plus `'prefix'` when a language's address prefix differs from its code), `hata.content.default_locale` (see [languages](languages.md)) | Languages |
 | `content_prefix_default` (bool) | `hata.content.prefix_default`: the default language's addresses carry its prefix too (see [languages](languages.md), Addresses) | Languages |
 | `content_disabled_types` | `hata.content.disabled_types` | Content types |
-| `registration_enabled` | `hata.admin.registration_enabled` | Access |
-| `default_role` | `hata.admin.default_role` | Access |
+| `registration_enabled` | `hata.panel.registration_enabled` | Access |
+| `default_role` | `hata.panel.default_role` | Access |
 | `mail_mailer` | `mail.default` (only `smtp` is stored) | Email |
 | `mail_host`, `mail_port`, `mail_scheme`, `mail_username`, `mail_password` | `mail.mailers.smtp.*` | Email |
 | `mail_from_address`, `mail_from_name` | `mail.from.*` | Email |
-| `logo_light`, `logo_dark` | `hata.admin.logo.light`, `hata.admin.logo.dark` (media ids, cast to int) | Appearance |
-| `color_scheme`, `color_accent`, `color_gray`, `color_tint_sidebar` | `hata.admin.colors.*` | Appearance |
+| `logo_light`, `logo_dark` | `hata.panel.logo.light`, `hata.panel.logo.dark` (media ids, cast to int) | Appearance |
+| `color_scheme`, `color_accent`, `color_gray`, `color_tint_sidebar` | `hata.panel.colors.*` | Appearance |
 | `media_optimize`, `media_max_side`, `media_quality`, `media_format`, `media_strip_exif`, `media_client_resize`, `media_keep_originals` | `hata.media.optimize.*` | Media |
 | `media_max_image_mb`, `media_max_document_mb` | `hata.media.limits.image_mb`, `hata.media.limits.document_mb` | Media |
 | `media_storage` | `hata.media.disk` (`public` or `s3`; the form never offers the private `local` mode, see "Saving the section" under Media) | Media |
@@ -74,8 +75,8 @@ Sections are listed by order (ties keep the order they were added in), at the si
 - **Home page** (Site section, card): "Built-in home page" or "A page". A chosen page shows its title and path with "Change"; the search (`homeSearch`, a public property outside `values`, so typing never makes the form dirty) lists up to 20 live `pages` records of the default content language by path (`homeCandidates()`, columns `id, title, path, locale, type`). `home_page` (config `hata.content.home_page`) must be a non-trashed `pages` record, else `UpdateSiteSettings` throws `ProtectedActionException` (`home.unavailable`), shown on `values.home_page`; "Built-in" stores null (removes the row). A chosen record that is no longer live says so.
 - **Search and sharing** (Site section, card): one textarea per active content language (≤300, recommended 160, with an "N / 160" counter) stored as the array `site_description` (`hata.seo.description`): the form replaces the active languages' entries, blank ones are removed and off languages' texts are kept; and the share image (`og_image`, `hata.seo.image`): a library file picked with the media picker (`PageMeta::IMAGE_EXTENSIONS`: png, jpg, jpeg, webp), a preview, the hint "1200 × 630 px is shown best" and a warning under 600 × 315. The section saves all or nothing (one transaction): a refused image (`values.og_image`) rolls back the other fields.
 - **Content types section** (`content`): every registered content type with its icon, name, description, record count (one grouped query, the trash included) and a switch. The types are two lists: "Content types" (the types whose records are pages of the site, `data-test="content-types"`) and "Block types" (the block types, Hata's and the site's own, `data-test="block-types"`; left out when there is none), each row the same. Switching a type on applies at once; switching one off asks first (`<x-hata::confirm-modal>`: its pages leave the site, nothing is deleted). Each change is `Hata\Actions\Settings\SetContentTypeActive` (`settings.edit`), stored as the site setting `content_disabled_types` (config `hata.content.disabled_types`), followed by a reload of the section so the sidebar shows the change. A type whose `required()` is true (pages) has no switch and the mark "Always on". The section has no Save button (`<x-hata::admin.settings-section :save="false">`). See [content](content.md).
-- **Languages section:** the site's content languages (added from the catalogue, switched on and off, the default, each language's address prefix under "In addresses", and the switch "Show the default language's code in addresses"; each change is stored at once, see [languages](languages.md)) and, saved with the Save button, **Default interface language**: one of `hata.admin.interface_locales`, for guests and users without a language. The field shows the site's value, not the administrator's own language.
-- **Timezone:** any PHP timezone. Dates are stored in UTC (`app.timezone` doesn't change); admin views convert with `->tz(config('hata.admin.timezone'))`.
+- **Languages section:** the site's content languages (added from the catalogue, switched on and off, the default, each language's address prefix under "In addresses", and the switch "Show the default language's code in addresses"; each change is stored at once, see [languages](languages.md)) and, saved with the Save button, **Default interface language**: one of `hata.panel.interface_locales`, for guests and users without a language. The field shows the site's value, not the administrator's own language.
+- **Timezone:** any PHP timezone. Dates are stored in UTC (`app.timezone` doesn't change); admin views convert with `->tz(config('hata.panel.timezone'))`.
 - **Public registration:** switch. Fortify always registers the registration routes; `Hata\Http\Middleware\EnsureRegistrationIsEnabled` (in `fortify.middleware`) answers 404 while it's off, and the "Sign up" links check the setting.
 - **Role of new users:** "No role" or any role except super-admin. Roles the actor can't assign (rule 5, `RolePolicy::assign`) are disabled. A warning is shown when the role has `admin.access`. `CreateNewUser` gives the role and never gives super-admin.
 - **Email:** sender address (required, email) and name (required). Sending method "Server settings (.env)" or "SMTP server". With SMTP: host and port (1–65535) required, encryption STARTTLS (`smtp`) or SSL/TLS (`smtps`), username, password. The password is stored encrypted with `APP_KEY` (a row that can't be decrypted is ignored), is never sent to the browser, and an empty field keeps the stored one. Choosing the server method deletes every SMTP setting.

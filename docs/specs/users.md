@@ -1,6 +1,6 @@
 # Users page
 
-> The admin address is `config('hata.admin.path')` (env `HATA_ADMIN_PATH`, default `admin`); `/admin` in this spec stands for it. Route names stay `admin.*`.
+> The admin address is `config('hata.panel.path')` (env `HATA_PANEL_PATH`, default `admin`); `/admin` in this spec stands for it. Route names stay `admin.*`.
 
 Managing users in the admin panel: list, create, edit, delete.
 
@@ -38,7 +38,7 @@ Livewire Form object `Hata\Livewire\Forms\UserForm`, shared partial `partials/ad
 | Name | required, ≤255 | required |
 | Email | required, unique, stored lowercase | required, unique |
 | Password + confirmation | required, `Password::default()` | optional, only to change it |
-| Language | `hata.admin.interface_locales`, default the site's interface default | yes |
+| Language | `hata.panel.interface_locales`, default the site's interface default | yes |
 | Roles | checkboxes | checkboxes; locked on your own profile |
 | Email verified | checkbox (sets `email_verified_at`) | shows the state only |
 

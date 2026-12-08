@@ -21,7 +21,7 @@
     $abilities = $this->abilities;
     $readOnly = $this->readOnly();
     $trashed = $entry?->trashed() ?? false;
-    $timezone = (string) config('hata.admin.timezone');
+    $timezone = (string) config('hata.panel.timezone');
     $languages = $this->languages;
     $multilingual = count($languages) > 1;
     $parentOptions = $this->parentOptions;
@@ -61,9 +61,9 @@
     $activeCodes = app(Hata\Support\Localization\ContentLocales::class)->activeCodes();
 @endphp
 
-<section
-    class="w-full max-w-6xl"
-    x-data="entryForm(@js($config))"
+<x-hata::admin.content
+    :width="$contentType->contentWidth('6xl')"
+    x-data="entryForm({{ Illuminate\Support\Js::from($config) }})"
     x-on:keydown.window="onKeydown($event)"
     x-on:rich-text:changed="editorChanged = true"
     x-on:entry-form-invalid.window="leaveAfterSave = false; scrollToError()"
@@ -116,6 +116,7 @@
             </div>
 
             <div class="flex flex-wrap items-center gap-2">
+                <x-hata::admin.content-width-toggle />
                 {{-- A block has no address: nothing to view. --}}
                 @if ($entry !== null && ! $trashed && $contentType->routable())
                     {{-- A record that is hidden, or in a language that is switched off, opens only as a preview for
@@ -522,4 +523,4 @@
             </div>
         </flux:modal>
     @endunless
-</section>
+</x-hata::admin.content>

@@ -430,7 +430,7 @@ class Entry extends Model implements UsesMedia
             return null;
         }
 
-        return $this->published_at->tz((string) config('hata.admin.timezone'))->isoFormat('LL');
+        return $this->published_at->tz((string) config('hata.panel.timezone'))->isoFormat('LL');
     }
 
     /**

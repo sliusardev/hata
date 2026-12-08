@@ -218,9 +218,9 @@ class HataServiceProvider extends ServiceProvider
         // General
         $settings->define('site_name', 'app.name');
         $settings->define('default_locale', 'app.locale');
-        $settings->define('timezone', 'hata.admin.timezone');
-        $settings->define('registration_enabled', 'hata.admin.registration_enabled', 'bool');
-        $settings->define('default_role', 'hata.admin.default_role');
+        $settings->define('timezone', 'hata.panel.timezone');
+        $settings->define('registration_enabled', 'hata.panel.registration_enabled', 'bool');
+        $settings->define('default_role', 'hata.panel.default_role');
 
         // Mail
         $settings->define('mail_mailer', 'mail.default');
@@ -233,14 +233,14 @@ class HataServiceProvider extends ServiceProvider
         $settings->define('mail_from_name', 'mail.from.name');
 
         // Logo
-        $settings->define('logo_light', 'hata.admin.logo.light', 'int');
-        $settings->define('logo_dark', 'hata.admin.logo.dark', 'int');
+        $settings->define('logo_light', 'hata.panel.logo.light', 'int');
+        $settings->define('logo_dark', 'hata.panel.logo.dark', 'int');
 
         // Colors
-        $settings->define('color_scheme', 'hata.admin.colors.scheme');
-        $settings->define('color_accent', 'hata.admin.colors.accent');
-        $settings->define('color_gray', 'hata.admin.colors.gray');
-        $settings->define('color_tint_sidebar', 'hata.admin.colors.tint_sidebar', 'bool');
+        $settings->define('color_scheme', 'hata.panel.colors.scheme');
+        $settings->define('color_accent', 'hata.panel.colors.accent');
+        $settings->define('color_gray', 'hata.panel.colors.gray');
+        $settings->define('color_tint_sidebar', 'hata.panel.colors.tint_sidebar', 'bool');
 
         // Media: optimization and limits
         $settings->define('media_optimize', 'hata.media.optimize.enabled', 'bool');
@@ -506,7 +506,7 @@ class HataServiceProvider extends ServiceProvider
             'fortify.views' => true,
             'fortify.lowercase_usernames' => true,
             // EnsureRegistrationIsEnabled answers 404 on the registration routes while registration is turned off
-            // in the site settings (admin.registration_enabled).
+            // in the site settings (panel.registration_enabled).
             'fortify.middleware' => ['web', EnsureRegistrationIsEnabled::class],
             'fortify.limiters' => [
                 'login' => 'login',

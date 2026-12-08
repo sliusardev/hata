@@ -37,6 +37,13 @@ return [
         'password' => 'Password',
     ],
 
+    'content_width' => [
+        'toggle' => 'Page width',
+        'left' => 'Aligned left. Click to center',
+        'center' => 'Centered. Click for full width',
+        'full' => 'Full width. Click to align left',
+    ],
+
     /*
     | Literal strings used inside Flux UI components. Mapped by
     | Hata\Support\Translation\VendorTranslations.

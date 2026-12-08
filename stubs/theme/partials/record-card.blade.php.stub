@@ -18,7 +18,7 @@
             <span class="card__title">{{ $record->title }}</span>
 
             @if ($record->published_at !== null)
-                <time class="card__date" datetime="{{ $record->published_at->toDateString() }}">{{ $record->published_at->tz(config('hata.admin.timezone'))->isoFormat('LL') }}</time>
+                <time class="card__date" datetime="{{ $record->published_at->toDateString() }}">{{ $record->published_at->tz(config('hata.panel.timezone'))->isoFormat('LL') }}</time>
             @endif
 
             @if ($record->type()->supports('excerpt') && filled($record->excerpt))
