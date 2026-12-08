@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
 use Livewire\Component;
 use Livewire\Livewire;
+use Spatie\Permission\PermissionRegistrar;
 use Tests\Fixtures\Pages\ReportsPage;
 use Tests\Fixtures\Resources\Machine;
 use Tests\Fixtures\Resources\Maker;
@@ -128,8 +129,13 @@ class PagesTestMakersOverviewPage extends Page
 
         return view()->file(dirname(__DIR__, 2).'/fixtures/views/pages/makers-overview.blade.php', [
             'columns' => $columns,
-            'records' => $this->tableRecords(Maker::query()->where('name', 'like', 'A%'), $columns, 10, ['name', 'asc']),
+            'records' => $this->tableRecords(Maker::query()->where('name', 'like', 'A%'), $columns, 10),
         ]);
+    }
+
+    public function tableDefaultSort(): ?array
+    {
+        return ['name', 'asc'];
     }
 }
 
@@ -202,10 +208,35 @@ test('the page answers at its key for a user with its permission, and not withou
     $this->get('/admin/reports')->assertForbidden();
 });
 
-test('a Livewire update of the page is authorized too', function () {
+test('the page is refused to a user without its permission, on its first load and on every update', function () {
     actingAsPageUser([]);
 
     Livewire::test(ReportsPage::class)->assertForbidden();
+
+    $user = actingAsPageUser(['reports.view']);
+    $page = Livewire::test(ReportsPage::class)->assertOk();
+
+    $user->revokePermissionTo('reports.view');
+    app(PermissionRegistrar::class)->forgetCachedPermissions();
+    $user->unsetRelation('permissions');
+
+    $page->call('sortBy', 'power')->assertForbidden();
+});
+
+test('the first click on the column of the default sort flips its direction', function () {
+    actingAsPageUser(['reports.view']);
+    reportedMachine('Beta');
+    reportedMachine('Alpha');
+
+    Livewire::test(ReportsPage::class)
+        ->assertSeeInOrder(['Alpha', 'Beta'])
+        ->call('sortBy', 'name')
+        ->assertSet('sort', 'name')
+        ->assertSet('dir', 'desc')
+        ->assertSeeInOrder(['Beta', 'Alpha'])
+        ->call('sortBy', 'name')
+        ->assertSet('dir', 'asc')
+        ->assertSeeInOrder(['Alpha', 'Beta']);
 });
 
 test('the sidebar lists the page under Data only for a user with its permission', function () {
@@ -410,7 +441,7 @@ test('a page with a view of its own draws the shared header and table over any q
         ->assertDontSee('Bolt')
         ->assertSeeHtml('data-test="makers-export"')
         ->call('sortBy', 'name')
-        ->call('sortBy', 'name')
+        ->assertSet('dir', 'desc')
         ->assertSeeInOrder(['Atlas', 'Acme'])
         ->html();
 

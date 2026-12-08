@@ -12,6 +12,7 @@ use Hata\Resources\Tables\Column;
 use Hata\Support\Content\Fields\Field;
 use Hata\Support\Content\Fields\Number;
 use Hata\Support\Content\Fields\Text;
+use Hata\Support\Translation\VendorTranslations;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Validation\Rule;
@@ -326,7 +327,7 @@ class ResourceForm
      */
     public function rowLabelFor(HasMany $field, Field $subField): string
     {
-        return (string) __($subField->labelKey ?? "hata_resources.{$this->resource->key()}.rows.{$field->relation}.{$subField->name}");
+        return VendorTranslations::label($subField->labelKey ?? "hata_resources.{$this->resource->key()}.rows.{$field->relation}.{$subField->name}");
     }
 
     /**
@@ -337,7 +338,7 @@ class ResourceForm
     {
         $name = $field instanceof BelongsTo || $field instanceof HasMany ? $field->relation : $field->name;
 
-        return (string) __($field->labelKey ?? "hata_resources.{$this->resource->key()}.fields.{$name}");
+        return VendorTranslations::label($field->labelKey ?? "hata_resources.{$this->resource->key()}.fields.{$name}");
     }
 
     /**

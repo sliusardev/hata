@@ -271,6 +271,41 @@ it('draws a site field kind with its own view', function () {
         ->assertSee('Power');
 });
 
+it('draws a field labelled like a site language file, as the label itself', function () {
+    // `__('permissions')` is the site's whole permissions.php (an array): the label is shown as given
+    app(Resources::class)->register(new class extends Resource
+    {
+        public static string $model = Machine::class;
+
+        public function key(): string
+        {
+            return 'labelled-machines';
+        }
+
+        public function form(): array
+        {
+            return [
+                Section::make('permissions')->fields([
+                    Text::make('name')->label('permissions')->required(),
+                ]),
+            ];
+        }
+
+        public function table(): array
+        {
+            return [];
+        }
+    });
+    actingAsFormUser(['labelled-machines.create']);
+
+    expect(__('permissions'))->toBeArray();
+
+    Livewire::test('hata::admin.resources.create', ['resource' => 'labelled-machines'])
+        ->assertOk()
+        ->assertSeeHtml('wire:model="data.name"')
+        ->assertSee('permissions');
+});
+
 describe('a form card under resources.machines', function () {
     beforeEach(function () {
         SubtitleExtension::register();

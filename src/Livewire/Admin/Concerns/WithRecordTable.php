@@ -37,19 +37,36 @@ trait WithRecordTable
     public string $dir = '';
 
     /**
-     * Sorts by a column, ascending first; the same column again flips the direction. Whether the key is a sortable
-     * column is decided where the records are read, which ignores any other.
+     * Sorts by a column, ascending first; the same column again flips the direction, and so does the column the
+     * table is sorted by while no sort is chosen (`tableDefaultSort()`). Whether the key is a sortable column is
+     * decided where the records are read, which ignores any other.
      */
     public function sortBy(string $key): void
     {
+        $default = $this->tableDefaultSort();
+
         if ($this->sort === $key) {
             $this->dir = $this->dir === 'desc' ? 'asc' : 'desc';
+        } elseif ($this->sort === '' && $default !== null && $default[0] === $key) {
+            $this->sort = $key;
+            $this->dir = $default[1] === 'desc' ? 'asc' : 'desc';
         } else {
             $this->sort = $key;
             $this->dir = 'asc';
         }
 
         $this->resetPage();
+    }
+
+    /**
+     * The order the table is drawn in while no sort is chosen, [column, direction], or null for the query's own;
+     * `tableRecords()` and `tableSort()` use it when they are given none. `Page` answers its `defaultSort()`.
+     *
+     * @return array{0: string, 1: string}|null
+     */
+    public function tableDefaultSort(): ?array
+    {
+        return null;
     }
 
     /**
@@ -66,6 +83,7 @@ trait WithRecordTable
      */
     public function tableRecords(Builder $query, array $columns, int $perPage = 25, ?array $defaultSort = null): LengthAwarePaginator
     {
+        $defaultSort ??= $this->tableDefaultSort();
         $chosen = null;
 
         foreach (Column::forTable($columns) as $column) {
@@ -104,6 +122,7 @@ trait WithRecordTable
      */
     public function tableSort(array $columns, ?array $defaultSort = null): array
     {
+        $defaultSort ??= $this->tableDefaultSort();
         foreach (Column::forTable($columns) as $column) {
             if ($column->sort !== null && $column->key === $this->sort) {
                 return [$this->sort, $this->dir === 'desc' ? 'desc' : 'asc'];

@@ -11,7 +11,7 @@ use Throwable;
  * Adds lines to a site's config and language files as text, by the shape Pint gives them (a top-level
  * `'section' => [` closed by `],` at the same indent, or one inside a top-level parent section; an empty section
  * written on one line, `'section' => [],`, is opened first; a section of null means the end of the returned array),
- * for the generators `make:content-type`, `hata:resource` and `hata:admin-page`. A file that has another shape is left alone, and so
+ * for the generators `make:content-type`, `hata:resource` and `hata:page`. A file that has another shape is left alone, and so
  * is one that no longer loads with the new lines; the caller then hands the lines to the developer to add by hand.
  *
  * An edit: `file`, the `lines` to print when it cannot be applied, the `inserts`, a class to `import` (or null), and

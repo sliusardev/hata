@@ -25,7 +25,7 @@ use Livewire\Component;
  * A page of the admin that is not a model's list and form (a report, a tool, a screen of numbers): a site's or a
  * module's full-page Livewire component. A site writes one class per page (`app/Hata/Pages`, `hata:page`) and lists
  * it in `config/hata.php` → `pages`; a module adds its own with `Admin::pages()->add()`. Hata gives it the route
- * `<admin>/<key>` (named `admin.hata_pages.<key>`), a menu item and, by default, the permission `<key>.view`.
+ * `<admin>/<key>` (named `admin.pages.<key>`), a menu item and, by default, the permission `<key>.view`.
  *
  * It is declared as a resource is (`Hata\Resources\Resource`), with the same methods and meanings: `key()`,
  * `label()`, `icon()`, `menuGroup()`, `menuOrder()`, `menuParent()`, `permission()`, and for a table of a model's
@@ -156,6 +156,16 @@ abstract class Page extends Component
     public function defaultSort(): array
     {
         return [$this->newModel()->getKeyName(), 'desc'];
+    }
+
+    /**
+     * The table's sort while none is chosen: `defaultSort()` when the page has a table.
+     *
+     * @return array{0: string, 1: string}|null
+     */
+    public function tableDefaultSort(): ?array
+    {
+        return $this->table() === [] ? null : $this->defaultSort();
     }
 
     public function perPage(): int

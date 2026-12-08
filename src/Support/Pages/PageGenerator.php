@@ -205,7 +205,7 @@ class PageGenerator
             use Hata\\Resources\\Tables\\Column;
 
             /**
-             * The page at /admin/{$key}, shown to users with the permission {$key}.view, declared as a resource is. Its
+             * The page at <admin path>/{$key}, shown to users with the permission {$key}.view, declared as a resource is. Its
              * labels are `hata_pages.{$key}.*` in the language files. It starts as a table of the site's users: replace the
              * model, the columns and the query (`query()`, `filters()`, `defaultSort()`) with the page's own data, or
              * override `render()` with a view of the page's own.
