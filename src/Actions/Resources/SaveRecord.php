@@ -13,6 +13,7 @@ use Hata\Resources\Resource;
 use Hata\Resources\ResourceForm;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
@@ -111,7 +112,8 @@ class SaveRecord
      * updates that child (written only when a value changed), a row without one inserts a new child, and the children
      * no row names are deleted in one query. Only the declared sub-fields reach a child; the foreign key comes from
      * the relation and the order column (`orderedBy()`) from the row's place. A saved record's children are read once,
-     * locked, and an id that is not among them (taken away since the form was validated) is a validation error.
+     * locked, and an id that is not among them (taken away since the form was validated) is a validation error, as
+     * is a removed row that other records still point at (a foreign key refuses the delete), keyed by the relation.
      *
      * @param  list<mixed>  $rows
      *
@@ -162,8 +164,21 @@ class SaveRecord
 
         $removed = array_values(array_diff(array_keys($existing), $kept));
 
-        if ($removed !== []) {
+        if ($removed === []) {
+            return;
+        }
+
+        try {
             $relation->getQuery()->whereKey($removed)->delete();
+        } catch (QueryException $exception) {
+            // SQLSTATE class 23 is an integrity constraint; on a delete, a foreign key that still points at a row.
+            if (! str_starts_with((string) $exception->getCode(), '23')) {
+                throw $exception;
+            }
+
+            throw ValidationException::withMessages([
+                "children.{$field->relation}" => __('hata::resources.messages.rows_in_use', ['label' => $form->labelFor($field)]),
+            ]);
         }
     }
 

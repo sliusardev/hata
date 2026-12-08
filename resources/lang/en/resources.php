@@ -57,6 +57,7 @@ return [
         'deleted_many' => ':count record deleted.|:count records deleted.',
         'in_use' => '“:title” is in use by other records, so it was not deleted.',
         'refused_many' => ':count picked record was not deleted: it is in use, or your role may not delete it.|:count picked records were not deleted: they are in use, or your role may not delete them.',
+        'rows_in_use' => 'A removed row of “:label” is in use by other records, so it cannot be removed. Put it back, or remove what uses it first.',
     ],
 
     'belongs_to' => [

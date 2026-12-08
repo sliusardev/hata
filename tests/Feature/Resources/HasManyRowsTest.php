@@ -225,6 +225,18 @@ it('removes every row when the save carries an empty list', function () {
     expect(storedSpecs($machine))->toBe([]);
 });
 
+it('refuses to remove a row other records point at, with an error at the rows, and saves nothing', function () {
+    $machine = machineWithSpecs('Press', ['Power' => '1500', 'Weight' => '40']);
+    [$power, $weight] = array_column(storedSpecs($machine), 0);
+    $before = storedSpecs($machine);
+    DB::table('fixture_machine_spec_notes')->insert(['machine_spec_id' => $weight, 'note' => 'Checked']);
+
+    $errors = specsSaveErrors([['id' => $power, 'name' => 'Power', 'value' => '1600', 'unit' => null]], $machine);
+
+    expect($errors)->toBe(['children.specs' => [__('hata::resources.messages.rows_in_use', ['label' => 'Specifications'])]])
+        ->and(storedSpecs($machine))->toBe($before);
+});
+
 it('rewrites the positions after a drag in the form', function () {
     $machine = machineWithSpecs('Press', ['Power' => '1500', 'Weight' => '40', 'Noise' => '70']);
     [$power, $weight, $noise] = array_column(storedSpecs($machine), 0);
