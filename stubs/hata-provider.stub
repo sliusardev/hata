@@ -4,13 +4,13 @@ namespace App\Providers;
 
 use Hata\Hata;
 use Hata\Support\Admin\AdminMenuItem;
-use Hata\Widgets\DashboardWidget;
 use Hata\Support\Admin\Forms\FormCard;
 use Hata\Support\Admin\Lists\BulkAction;
 use Hata\Support\Admin\Lists\RowAction;
 use Hata\Support\Admin\Lists\TableColumn;
 use Hata\Support\Admin\Lists\TableFilter;
 use Hata\Support\Admin\TopbarItem;
+use Hata\Widgets\DashboardWidget;
 use Illuminate\Support\ServiceProvider;
 
 /**
@@ -67,7 +67,7 @@ class HataProvider extends ServiceProvider
 
         // Dashboard: add a widget (a Livewire component; `php artisan hata:dashboard-widget` writes one), or remove one of Hata's.
         //
-        // Hata::dashboard()->add(new DashboardWidget(key: 'orders', component: 'widgets.orders', permission: 'orders.view', width: 'half', order: 30));
+        // Hata::dashboard()->add(new DashboardWidget(key: 'orders', component: \App\Hata\Widgets\OrdersWidget::class, permission: 'orders.view', width: 'half', order: 30));
         // Hata::dashboard()->remove('recent-changes');
 
         // Lists: the targets are `users`, `content.*` (every content list), `content.@records`, `content.@taxonomies`,

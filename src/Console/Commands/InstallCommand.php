@@ -73,7 +73,7 @@ class InstallCommand extends Command
     public function handle(HostFiles $files): int
     {
         if ($this->laravel->configurationIsCached()) {
-            $this->components->error('The config is cached, so a published config/hata.php and the ADMIN_* settings would not be read. Run `php artisan config:clear` first.');
+            $this->components->error('The config is cached, so a published config/hata.php and the HATA_* settings would not be read. Run `php artisan config:clear` first.');
 
             return self::FAILURE;
         }
@@ -191,7 +191,7 @@ class InstallCommand extends Command
 
     /**
      * Hata's seeding (`HataSeeder`: permissions, roles and the super admin of `hata.admin.initial_admin`), with
-     * the super admin taken from the `ADMIN_*` settings first, then the options, then the prompts. A password is
+     * the super admin taken from the `HATA_*` settings first, then the options, then the prompts. A password is
      * never made up: without one, the admin is left to `hata:admin-create`.
      *
      * Hata's provider checks the user model while the application boots, so on a first install this process holds
@@ -262,7 +262,7 @@ class InstallCommand extends Command
     }
 
     /**
-     * The admin reaches the new process as the `ADMIN_*` variables, which win over the site's `.env` (the config is
+     * The admin reaches the new process as the `HATA_*` variables, which win over the site's `.env` (the config is
      * never cached here: `handle()` refuses to run then).
      *
      * @param  array{name: string, email: string, password: string}|null  $admin

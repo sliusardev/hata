@@ -132,7 +132,7 @@ it('reports what it could not do', function () {
     expect(File::get($this->host.'/app/Models/User.php'))->toBe($before);
 });
 
-it('creates the super admin from the ADMIN_* settings first', function () {
+it('creates the super admin from the HATA_* settings first', function () {
     config(['hata.admin.initial_admin' => ['name' => 'From Env', 'email' => 'env@example.test', 'password' => 'secret-password']]);
 
     $this->artisan('hata:install', ['--name' => 'Owner', '--email' => 'owner@example.test', '--password' => 'secret-password'])
