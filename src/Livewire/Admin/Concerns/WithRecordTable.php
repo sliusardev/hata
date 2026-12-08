@@ -120,7 +120,9 @@ trait WithRecordTable
      * Orders by the model's key last, unless the query orders by it already, so rows that tie on the sort keep one
      * order and a page neither repeats nor skips a row of the one before.
      *
-     * @param  Builder<Model>  $query
+     * @template TModel of Model
+     *
+     * @param  Builder<TModel>  $query
      */
     private function breakTiesByKey(Builder $query, string $direction): void
     {
