@@ -4,6 +4,7 @@ namespace Hata\Resources\Tables;
 
 use Carbon\CarbonInterface;
 use Closure;
+use Exception;
 use Hata\Models\Media;
 use Hata\Pages\Page;
 use Hata\Resources\Resource;
@@ -323,7 +324,18 @@ class Column
             return null;
         }
 
-        $date = $value instanceof CarbonInterface ? $value : Date::parse((string) $this->text($value));
+        if (! $value instanceof CarbonInterface) {
+            $text = (string) $this->text($value);
+
+            try {
+                $value = Date::parse($text);
+            } catch (Exception) {
+                // not a date (Carbon's `InvalidFormatException`): shown as it is stored rather than breaking the list
+                return $text;
+            }
+        }
+
+        $date = $value;
         $dateOnly = ! $this->isRelated() && $record->hasCast($this->name, ['date', 'immutable_date']);
 
         return ($dateOnly ? $date : $date->tz((string) config('hata.admin.timezone')))->isoFormat('LL');

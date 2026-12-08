@@ -186,6 +186,13 @@ test('a boolean, a date and a badge column draw their values', function () {
         ->and($draw(Column::make('model')->badge()))->toBe('');
 });
 
+test('a date column shows a value that is not a date as it is stored', function () {
+    $resource = app(Resources::class)->get('machines');
+    $machine = Machine::query()->forceCreate(['name' => 'Press', 'model' => 'not a date']);
+
+    expect((Column::make('model')->date()->toTableColumn($resource, 10)->value)($machine, machinesListContext()))->toBe('not a date');
+});
+
 test('an image column reads the page\'s files in one query', function () {
     $resource = app(Resources::class)->get('machines');
     $media = Media::factory()->count(2)->create();
