@@ -10,6 +10,7 @@ use Hata\Support\Content\ContentTypes;
 use Hata\Support\Permissions\PermissionRegistry;
 use Hata\Testing\AssertsListQueries;
 use Illuminate\Contracts\View\View;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
 use Livewire\Component;
@@ -387,6 +388,28 @@ test('the table is sorted by its default sort, then by a sortable column in both
 
     Livewire::withQueryParams(['sort' => 'name', 'dir' => 'desc'])->test(ReportsPage::class)
         ->assertSeeInOrder(['Gamma', 'Beta', 'Alpha']);
+});
+
+test('the table breaks ties on its sort by the key, in the sort\'s direction', function () {
+    actingAsPageUser(['reports.view']);
+    reportedMachine('Beta', ['power' => 20]);
+
+    $orders = function (Closure $render): string {
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $render();
+
+        // without the grammar's quotes, the same on SQLite, MySQL and PostgreSQL
+        $select = collect(DB::getQueryLog())->pluck('query')
+            ->map(fn (string $sql): string => str_replace(['"', '`'], '', $sql))
+            ->first(fn (string $sql): bool => str_contains($sql, 'from fixture_machines') && str_contains($sql, 'limit'));
+
+        return Str::after((string) $select, 'order by ');
+    };
+
+    expect($orders(fn () => Livewire::test(ReportsPage::class)))->toStartWith('fixture_machines.name asc, fixture_machines.id asc')
+        ->and($orders(fn () => Livewire::withQueryParams(['sort' => 'power', 'dir' => 'desc'])->test(ReportsPage::class)))
+        ->toStartWith('fixture_machines.power desc, fixture_machines.id desc');
 });
 
 test('the table ignores a sort that is not a sortable column', function (string $sort) {

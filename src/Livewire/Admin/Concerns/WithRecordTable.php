@@ -7,6 +7,7 @@ use Hata\Resources\Tables\Column;
 use Hata\Support\Admin\Lists\TableColumn;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Livewire\Attributes\Url;
 use Livewire\WithPagination;
 
@@ -72,7 +73,8 @@ trait WithRecordTable
     /**
      * A page of the query's records with the columns' eager loads (`maker.name` loads `maker`, a count its
      * `withCount`, an image its media in one query), sorted by the chosen sortable column, else by `$defaultSort`
-     * (a column of the query's model and a direction), else in the query's own order, which then only breaks ties.
+     * (a column of the query's model and a direction), else in the query's own order, which then only breaks ties;
+     * the model's key breaks the ties that are left.
      *
      * @template TModel of \Illuminate\Database\Eloquent\Model
      *
@@ -109,8 +111,29 @@ trait WithRecordTable
         }
 
         $base->orders = [...($base->orders ?? []), ...$own];
+        $this->breakTiesByKey($query, $chosen !== null ? $this->dir : ($defaultSort[1] ?? 'asc'));
 
         return $query->paginate($perPage);
+    }
+
+    /**
+     * Orders by the model's key last, unless the query orders by it already, so rows that tie on the sort keep one
+     * order and a page neither repeats nor skips a row of the one before.
+     *
+     * @param  Builder<Model>  $query
+     */
+    private function breakTiesByKey(Builder $query, string $direction): void
+    {
+        $model = $query->getModel();
+        $keys = [$model->getKeyName(), $model->getQualifiedKeyName()];
+
+        foreach ($query->getQuery()->orders ?? [] as $order) {
+            if (in_array($order['column'] ?? null, $keys, true)) {
+                return;
+            }
+        }
+
+        $query->orderBy($model->getQualifiedKeyName(), $direction === 'desc' ? 'desc' : 'asc');
     }
 
     /**
