@@ -61,3 +61,12 @@ it('serves the resources\' pages, replaced ones too, under the configured path',
 
     expect(route('admin.resources.index', 'makers'))->toEndWith('/cp-7f3k/resources/makers');
 });
+
+it('serves a page under the configured path', function () {
+    $this->actingAs(User::factory()->withPermissions(['admin.access', 'reports.view'])->create());
+
+    $this->get('/cp-7f3k/reports')->assertOk()->assertSeeHtml('data-test="page-reports"');
+    $this->get('/admin/reports')->assertNotFound();
+
+    expect(route('admin.pages.reports'))->toEndWith('/cp-7f3k/reports');
+});

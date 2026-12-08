@@ -1,0 +1,115 @@
+<?php
+
+namespace Hata\Livewire\Admin\Concerns;
+
+use Closure;
+use Hata\Resources\Tables\Column;
+use Hata\Support\Admin\Lists\TableColumn;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Builder;
+use Livewire\Attributes\Url;
+use Livewire\WithPagination;
+
+/**
+ * A table of records on a Livewire page, drawn with `<x-hata::admin.table>`: the sort kept in the address, a page of
+ * records with the columns' eager loads, and the chosen sort applied only when it names a sortable column of the
+ * table (anything else in the address or a forged `sortBy()` falls back to the default order). `Hata\Pages\Page`
+ * uses it for its `table()`; a page with a query of its own calls `tableRecords()`:
+ *
+ *     $records = $this->tableRecords(Order::query()->where('status', 'new'), $columns);
+ *
+ * The cost is the query's page, its count and one query per eager-loaded relation, whatever the number of rows.
+ */
+trait WithRecordTable
+{
+    use WithPagination;
+
+    /**
+     * The key of the column the table is sorted by; empty for the default order.
+     */
+    #[Url(except: '')]
+    public string $sort = '';
+
+    /**
+     * `asc` or `desc`; anything else is ascending.
+     */
+    #[Url(except: '')]
+    public string $dir = '';
+
+    /**
+     * Sorts by a column, ascending first; the same column again flips the direction. Whether the key is a sortable
+     * column is decided where the records are read, which ignores any other.
+     */
+    public function sortBy(string $key): void
+    {
+        if ($this->sort === $key) {
+            $this->dir = $this->dir === 'desc' ? 'asc' : 'desc';
+        } else {
+            $this->sort = $key;
+            $this->dir = 'asc';
+        }
+
+        $this->resetPage();
+    }
+
+    /**
+     * A page of the query's records with the columns' eager loads (`maker.name` loads `maker`, a count its
+     * `withCount`, an image its media in one query), sorted by the chosen sortable column, else by `$defaultSort`
+     * (a column of the query's model and a direction), else in the query's own order, which then only breaks ties.
+     *
+     * @template TModel of \Illuminate\Database\Eloquent\Model
+     *
+     * @param  Builder<TModel>  $query
+     * @param  list<Column|TableColumn>  $columns
+     * @param  array{0: string, 1: string}|null  $defaultSort
+     * @return LengthAwarePaginator<int, TModel>
+     */
+    public function tableRecords(Builder $query, array $columns, int $perPage = 25, ?array $defaultSort = null): LengthAwarePaginator
+    {
+        $chosen = null;
+
+        foreach (Column::forTable($columns) as $column) {
+            if ($column->with instanceof Closure) {
+                ($column->with)($query);
+            } elseif ($column->with !== []) {
+                $query->with($column->with);
+            }
+
+            if ($column->sort !== null && $column->key === $this->sort) {
+                $chosen = $column->sort;
+            }
+        }
+
+        $base = $query->getQuery();
+        $own = $base->orders ?? [];
+        $base->orders = [];
+
+        if ($chosen !== null) {
+            $chosen($query, $this->dir === 'desc' ? 'desc' : 'asc');
+        } elseif ($defaultSort !== null) {
+            $query->orderBy($query->getModel()->qualifyColumn($defaultSort[0]), $defaultSort[1] === 'desc' ? 'desc' : 'asc');
+        }
+
+        $base->orders = [...($base->orders ?? []), ...$own];
+
+        return $query->paginate($perPage);
+    }
+
+    /**
+     * The sort the table is drawn with, for its header: the chosen sortable column, else `$defaultSort`, else none.
+     *
+     * @param  list<Column|TableColumn>  $columns
+     * @param  array{0: string, 1: string}|null  $defaultSort
+     * @return array{0: string, 1: 'asc'|'desc'}
+     */
+    public function tableSort(array $columns, ?array $defaultSort = null): array
+    {
+        foreach (Column::forTable($columns) as $column) {
+            if ($column->sort !== null && $column->key === $this->sort) {
+                return [$this->sort, $this->dir === 'desc' ? 'desc' : 'asc'];
+            }
+        }
+
+        return $defaultSort === null ? ['', 'asc'] : [$defaultSort[0], $defaultSort[1] === 'desc' ? 'desc' : 'asc'];
+    }
+}

@@ -2,6 +2,7 @@
 
 namespace Hata\Support\Install;
 
+use Hata\Hata;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\File;
 use Throwable;
@@ -10,7 +11,7 @@ use Throwable;
  * Adds lines to a site's config and language files as text, by the shape Pint gives them (a top-level
  * `'section' => [` closed by `],` at the same indent, or one inside a top-level parent section; an empty section
  * written on one line, `'section' => [],`, is opened first; a section of null means the end of the returned array),
- * for the generators `make:content-type` and `hata:resource`. A file that has another shape is left alone, and so
+ * for the generators `make:content-type`, `hata:resource` and `hata:admin-page`. A file that has another shape is left alone, and so
  * is one that no longer loads with the new lines; the caller then hands the lines to the developer to add by hand.
  *
  * An edit: `file`, the `lines` to print when it cannot be applied, the `inserts`, a class to `import` (or null), and
@@ -70,6 +71,36 @@ final class ConfigFileEdits
         }
 
         return true;
+    }
+
+    /**
+     * Publishes the site's config when it has none (the file the `hata-config` tag copies) and creates the language
+     * files the edits need, each with the sections `$sections` names for its file name. Every file made is listed in
+     * `$created`, so a failed run can delete it.
+     *
+     * @param  list<Edit>  $edits
+     * @param  array<string, list<string>>  $sections  the empty sections of a new file, by its name (`permissions.php`)
+     * @param  list<string>  $created
+     */
+    public function ensureFiles(array $edits, string $configFile, array $sections, array &$created): void
+    {
+        if (! File::exists($configFile)) {
+            File::ensureDirectoryExists(dirname($configFile));
+            File::copy(Hata::path('config/hata.php'), $configFile);
+            $created[] = $configFile;
+        }
+
+        foreach ($edits as $edit) {
+            if (File::exists($edit['file']) || $edit['file'] === $configFile) {
+                continue;
+            }
+
+            $empty = array_map(fn (string $section): string => "    '{$section}' => [\n    ],\n", $sections[basename($edit['file'])] ?? []);
+
+            File::ensureDirectoryExists(dirname($edit['file']));
+            File::put($edit['file'], "<?php\n\nreturn [\n".implode('', $empty)."];\n");
+            $created[] = $edit['file'];
+        }
     }
 
     /**

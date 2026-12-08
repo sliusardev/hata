@@ -5,6 +5,7 @@ return [
         'makers' => 'Makers',
         'machines' => 'Machines',
         'offices' => 'Offices',
+        'reports' => 'Reports',
     ],
 
     'items' => [
@@ -22,6 +23,9 @@ return [
         ],
         'offices' => [
             'view' => 'View offices',
+        ],
+        'reports' => [
+            'view' => 'View reports',
         ],
     ],
 ];

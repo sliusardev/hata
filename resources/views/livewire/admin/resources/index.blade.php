@@ -21,20 +21,18 @@ new #[Layout('hata::layouts.app')] class extends ResourceListPage {
 @endphp
 
 <section class="w-full space-y-6">
-    <div class="flex flex-wrap items-start justify-between gap-4">
-        <div>
-            <flux:heading size="xl" level="1">{{ $resource->pluralLabel() }}</flux:heading>
-            @if ($records->total() > 0)
-                <flux:subheading>{{ trans_choice('hata::resources.list.count', $records->total()) }}</flux:subheading>
-            @endif
-        </div>
-
+    <x-hata::admin.page-header
+        :heading="$resource->pluralLabel()"
+        :description="$records->total() > 0 ? trans_choice('hata::resources.list.count', $records->total()) : null"
+    >
         @if ($canCreate)
-            <flux:button variant="primary" icon="plus" :href="route('admin.resources.create', ['resource' => $resource->key()])" wire:navigate data-test="create-record">
-                {{ __('hata::resources.list.create') }}
-            </flux:button>
+            <x-slot:actions>
+                <flux:button variant="primary" icon="plus" :href="route('admin.resources.create', ['resource' => $resource->key()])" wire:navigate data-test="create-record">
+                    {{ __('hata::resources.list.create') }}
+                </flux:button>
+            </x-slot:actions>
         @endif
-    </div>
+    </x-hata::admin.page-header>
 
     @include('hata::partials.admin.lists.table', [
         'columns' => $this->listColumns,

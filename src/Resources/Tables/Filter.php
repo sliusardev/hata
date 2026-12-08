@@ -3,6 +3,7 @@
 namespace Hata\Resources\Tables;
 
 use Closure;
+use Hata\Pages\Page;
 use Hata\Resources\Resource;
 use Hata\Support\Admin\Lists\TableFilter;
 use Illuminate\Database\Eloquent\Builder;
@@ -14,7 +15,7 @@ use InvalidArgumentException;
 /**
  * One filter of a resource's list, described in `Resource::filters()` and compiled to a `TableFilter` (a select)
  * under the resource's target: a fixed list of values, a yes/no toggle, a `BelongsTo` relation's records, or a
- * preset range of dates.
+ * preset range of dates. The same definitions filter a page's table (`Hata\Pages\Page::filters()`).
  */
 class Filter
 {
@@ -76,7 +77,7 @@ class Filter
     }
 
     /**
-     * A translation key or a plain string; by default the site's `hata_resources.<key>.fields.<name>`.
+     * A translation key or a plain string; by default the site's `hata_resources.<key>.fields.<name>` (on a page: `hata_pages.<key>.fields.<name>`).
      */
     public function label(string $key): static
     {
@@ -88,13 +89,15 @@ class Filter
     /**
      * The filter as the list registries hold it.
      */
-    public function toTableFilter(Resource $resource, int $order): TableFilter
+    public function toTableFilter(Resource|Page $owner, int $order): TableFilter
     {
+        $prefix = $owner instanceof Page ? 'hata_pages' : 'hata_resources';
+
         return new TableFilter(
             key: $this->name,
-            label: $this->label ?? "hata_resources.{$resource->key()}.fields.{$this->name}",
-            options: $this->optionsReader($resource),
-            apply: $this->applier($resource),
+            label: $this->label ?? "{$prefix}.{$owner->key()}.fields.{$this->name}",
+            options: $this->optionsReader($owner),
+            apply: $this->applier($owner),
             order: $order,
         );
     }
@@ -102,14 +105,14 @@ class Filter
     /**
      * @return Closure(mixed): array<array-key, string>
      */
-    private function optionsReader(Resource $resource): Closure
+    private function optionsReader(Resource|Page $owner): Closure
     {
         return match ($this->kind) {
             'select' => fn (): array => $this->options,
             'toggle' => fn (): array => ['1' => 'hata::resources.filters.toggle.yes', '0' => 'hata::resources.filters.toggle.no'],
             'date' => fn (): array => array_combine(self::DATE_RANGES, array_map(fn (string $range): string => "hata::resources.filters.date.{$range}", self::DATE_RANGES)),
-            default => function () use ($resource): array {
-                $relation = $this->belongsTo($resource);
+            default => function () use ($owner): array {
+                $relation = $this->belongsTo($owner);
                 $related = $relation->getRelated();
 
                 /** @var array<array-key, string> */
@@ -126,7 +129,7 @@ class Filter
     /**
      * @return Closure(Builder<*>, string): mixed
      */
-    private function applier(Resource $resource): Closure
+    private function applier(Resource|Page $owner): Closure
     {
         return match ($this->kind) {
             'select' => function (Builder $query, string $value): void {
@@ -135,8 +138,8 @@ class Filter
             'toggle' => function (Builder $query, string $value): void {
                 $query->where($query->qualifyColumn($this->name), $value === '1');
             },
-            'relation' => function (Builder $query, string $value) use ($resource): void {
-                $query->where($query->qualifyColumn($this->belongsTo($resource)->getForeignKeyName()), $value);
+            'relation' => function (Builder $query, string $value) use ($owner): void {
+                $query->where($query->qualifyColumn($this->belongsTo($owner)->getForeignKeyName()), $value);
             },
             default => function (Builder $query, string $value): void {
                 $now = Date::now((string) config('hata.admin.timezone'))->toImmutable();
@@ -165,13 +168,13 @@ class Filter
     /**
      * @return BelongsTo<Model, Model>
      */
-    private function belongsTo(Resource $resource): BelongsTo
+    private function belongsTo(Resource|Page $owner): BelongsTo
     {
-        $model = $resource->newModel();
+        $model = $owner->newModel();
         $relation = method_exists($model, $this->name) ? $model->{$this->name}() : null;
 
         if (! $relation instanceof BelongsTo) {
-            throw new InvalidArgumentException("The relation filter [{$this->name}] of the resource [{$resource->key()}] needs a BelongsTo relation of that name.");
+            throw new InvalidArgumentException("The relation filter [{$this->name}] of [{$owner->key()}] needs a BelongsTo relation of that name.");
         }
 
         return $relation;

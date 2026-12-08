@@ -21,6 +21,13 @@ return [
         ],
     ],
 
+    'table' => [
+        'empty' => [
+            'title' => 'Nothing to show',
+            'description' => 'There are no rows here yet.',
+        ],
+    ],
+
     'form' => [
         'new' => 'New :label',
         'save' => 'Save',

@@ -22,7 +22,7 @@ class AdminRegistriesCommand extends Command
 {
     protected $signature = 'hata:admin';
 
-    protected $description = 'List the admin menu, top bar, dashboard widgets, settings sections, list columns, filters and actions, form cards, and what each resource gets';
+    protected $description = 'List the admin menu, top bar, dashboard widgets, settings sections, pages, list columns, filters and actions, form cards, and what each resource gets';
 
     public function handle(): int
     {
@@ -30,6 +30,7 @@ class AdminRegistriesCommand extends Command
         $this->show('Top bar', Admin::topbar());
         $this->show('Dashboard widgets', Admin::dashboard());
         $this->show('Settings sections', Admin::settings());
+        $this->show('Pages', Admin::pages());
 
         foreach ($this->targetedRegistries() as $title => $registry) {
             $this->showTargets($title, $registry);

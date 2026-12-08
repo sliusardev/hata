@@ -26,6 +26,7 @@ test('it creates every registered permission', function () {
         'pages.delete',
         'pages.edit',
         'pages.view',
+        'reports.view',
         'roles.create',
         'roles.delete',
         'roles.edit',
@@ -44,7 +45,7 @@ test('running it again does not duplicate permissions', function () {
 
     $this->artisan('permissions:sync')->assertSuccessful();
 
-    expect(Permission::count())->toBe(29);
+    expect(Permission::count())->toBe(30);
 });
 
 test('it creates permissions registered by modules', function () {

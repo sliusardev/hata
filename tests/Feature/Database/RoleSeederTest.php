@@ -31,6 +31,7 @@ test('it creates the system roles with their default permissions', function () {
             'pages.delete',
             'pages.edit',
             'pages.view',
+            'reports.view',
             'roles.create',
             'roles.delete',
             'roles.edit',

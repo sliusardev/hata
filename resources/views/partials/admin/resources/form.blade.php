@@ -45,21 +45,17 @@
     data-test="record-form"
 >
     <form wire:submit="save" x-ref="form" class="space-y-6" novalidate>
-        <div class="flex flex-wrap items-end justify-between gap-4">
-            <div class="min-w-0">
-                <a href="{{ route('admin.resources.index', ['resource' => $resource->key()]) }}" wire:navigate class="inline-flex items-center gap-1 text-sm text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-white" data-test="back-to-list">
-                    <flux:icon.arrow-left variant="micro" class="rtl:-scale-x-100" />
-                    {{ $resource->pluralLabel() }}
-                </a>
-                <flux:heading size="xl" level="1" class="mt-1 min-w-0 break-words">
-                    {{ $record !== null ? $resource->recordTitle($record) : __('hata::resources.form.new', ['label' => $resource->label()]) }}
-                </flux:heading>
-            </div>
-
+        <x-hata::admin.page-header
+            :heading="$record !== null ? $resource->recordTitle($record) : __('hata::resources.form.new', ['label' => $resource->label()])"
+            :back-url="route('admin.resources.index', ['resource' => $resource->key()])"
+            :back-label="$resource->pluralLabel()"
+        >
             @unless ($readOnly)
-                <flux:button type="submit" variant="primary" data-test="save-record">{{ __('hata::resources.form.save') }}</flux:button>
+                <x-slot:actions>
+                    <flux:button type="submit" variant="primary" data-test="save-record">{{ __('hata::resources.form.save') }}</flux:button>
+                </x-slot:actions>
             @endunless
-        </div>
+        </x-hata::admin.page-header>
 
         @if ($readOnly)
             <flux:callout icon="eye" data-test="read-only-callout">

@@ -1,0 +1,32 @@
+{{--
+    The header of an admin page: the title (h1), an optional description under it, an optional link back (to the
+    list a form belongs to) above it, and the page's actions on the right (`<x-slot:actions>`). Shared by the resource
+    list, create and edit pages and the pages (`Hata\Pages\Page`), so they read as one admin.
+
+    `heading`, `description`, `back-url` with `back-label`.
+--}}
+@props([
+    'heading',
+    'description' => null,
+    'backUrl' => null,
+    'backLabel' => null,
+])
+
+<div {{ $attributes->class(['flex flex-wrap justify-between gap-4', 'items-end' => $backUrl !== null, 'items-start' => $backUrl === null]) }} data-test="page-header">
+    <div class="min-w-0">
+        @if ($backUrl !== null)
+            <a href="{{ $backUrl }}" wire:navigate class="inline-flex items-center gap-1 text-sm text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-white" data-test="back-to-list">
+                <flux:icon.arrow-left variant="micro" class="rtl:-scale-x-100" />
+                {{ $backLabel }}
+            </a>
+        @endif
+        <flux:heading size="xl" level="1" :class="$backUrl !== null ? 'mt-1 min-w-0 break-words' : 'min-w-0 break-words'">{{ $heading }}</flux:heading>
+        @if (filled($description))
+            <flux:subheading>{{ $description }}</flux:subheading>
+        @endif
+    </div>
+
+    @if (isset($actions) && $actions->isNotEmpty())
+        {{ $actions }}
+    @endif
+</div>

@@ -1,0 +1,127 @@
+<?php
+
+namespace Hata\Pages;
+
+use Hata\Support\Admin\Registry\Entry;
+use Hata\Support\Admin\Registry\Registry;
+use Hata\Support\Permissions\PermissionRegistry;
+use Illuminate\Support\Facades\Route;
+use InvalidArgumentException;
+
+/**
+ * The site's and its modules' pages (`Hata\Pages\Page` subclasses), by key: those listed in `config/hata.php` →
+ * `pages` are added when the singleton is built, before any provider boots, and a module adds its own with
+ * `Admin::pages()->add(ReportsPage::class)` in its provider's `boot()`. Each page gets the route `<admin>/<key>`
+ * (registered by routes/admin.php once every provider has booted), a menu item and, with the default
+ * `permission()`, the permission group `<key>` with the action `view`, labelled by the site's `permissions` lines.
+ *
+ * The declaration is read from an instance made once per page, as `Resources` keeps its resources. Unlike the other
+ * registries, a page that cannot be registered is refused at once, since its route and permission would otherwise be
+ * half made: a class that is not a `Page`, a key that is not lowercase letters, digits and hyphens, a key another page
+ * has, a key that is the first segment of one of the admin's own pages, and a default permission whose group (a
+ * resource's, a content type's) exists already. `remove()` and `modify()` work as in `Registry` (a removed page has no
+ * route and no menu item; its permission stays registered).
+ *
+ * @extends Registry<PageEntry>
+ */
+final class Pages extends Registry
+{
+    /**
+     * The first segments of Hata's own admin pages (routes/admin.php); a test checks the list against the routes.
+     *
+     * @var list<string>
+     */
+    public const array RESERVED = ['content', 'blocks', 'media', 'users', 'roles', 'settings', 'themes', 'maintenance', 'resources'];
+
+    public function __construct(private readonly PermissionRegistry $permissions) {}
+
+    public function name(): string
+    {
+        return 'page';
+    }
+
+    public function describe(Entry $entry): string
+    {
+        return "[{$entry->class}] at route [{$entry->route()}] in group [{$entry->page->menuGroup()}]";
+    }
+
+    /**
+     * Adds a page by its class (or an entry built for one), and registers its default permission.
+     *
+     * @param  PageEntry|class-string<Page>  $page
+     *
+     * @throws InvalidArgumentException when the page cannot be registered
+     */
+    public function add(Entry|string $page): static
+    {
+        $class = is_string($page) ? $page : $page->class;
+
+        if (! is_subclass_of($class, Page::class)) {
+            throw new InvalidArgumentException("The page [{$class}] is not a subclass of ".Page::class.'.');
+        }
+
+        $instance = $page instanceof PageEntry ? $page->page : app()->make($class);
+        $key = $instance->key();
+
+        if (preg_match('/\A[a-z0-9]+(-[a-z0-9]+)*\z/', $key) !== 1) {
+            throw new InvalidArgumentException("The page [{$class}] cannot be registered: its key [{$key}] is not lowercase letters, digits and hyphens.");
+        }
+
+        if ($page instanceof PageEntry && $page->key !== $key) {
+            throw new InvalidArgumentException("The page [{$class}] cannot be registered: its entry's key [{$page->key}] is not the page's key [{$key}].");
+        }
+
+        $taken = $this->find($key);
+
+        if ($taken !== null) {
+            throw new InvalidArgumentException("The page [{$class}] cannot be registered: its key [{$key}] is already the page {$taken->class}.");
+        }
+
+        if (in_array($key, self::takenSegments(), true)) {
+            throw new InvalidArgumentException("The page [{$class}] cannot be registered: its key [{$key}] is the first segment of the admin's own pages.");
+        }
+
+        $permission = $instance->permission();
+        $ownsPermission = $permission === "{$key}.view";
+
+        if ($ownsPermission && array_key_exists($key, $this->permissions->groups())) {
+            throw new InvalidArgumentException("The page [{$class}] cannot be registered: its permission [{$permission}] belongs to the permission group [{$key}] of another part of the admin. Give the page another key.");
+        }
+
+        parent::add($page instanceof PageEntry ? $page : new PageEntry($key, $class, $instance, $permission, $instance->menuOrder()));
+
+        if ($ownsPermission) {
+            $this->permissions->register($key, ['view'], 'permissions');
+        }
+
+        return $this;
+    }
+
+    /**
+     * The first segments a page may not take: Hata's own sections and those of every other admin route registered
+     * so far (a module's), the pages' own routes left out.
+     *
+     * @return list<string>
+     */
+    public static function takenSegments(): array
+    {
+        $segments = self::RESERVED;
+        $prefix = trim((string) config('hata.admin.path'), '/').'/';
+
+        foreach (Route::getRoutes()->getRoutes() as $route) {
+            $name = (string) $route->getName();
+
+            if (! str_starts_with($name, 'admin.') || str_starts_with($name, 'admin.pages.')) {
+                continue;
+            }
+
+            $uri = trim($route->uri(), '/').'/';
+
+            if (str_starts_with($uri, $prefix) && $uri !== $prefix) {
+                $segments[] = explode('/', substr($uri, strlen($prefix)))[0];
+            }
+        }
+
+        return array_values(array_unique($segments));
+    }
+}

@@ -5,6 +5,7 @@ namespace Tests;
 use App\Models\User;
 use App\Providers\WorkbenchServiceProvider;
 use Hata\HataServiceProvider;
+use Hata\Pages\Pages;
 use Hata\Resources\Resources;
 use Hata\Support\Content\ContentTypes;
 use Hata\Support\Content\Types\PagesType;
@@ -16,6 +17,7 @@ use Livewire\Livewire;
 use Orchestra\Testbench\Concerns\WithWorkbench;
 use Orchestra\Testbench\TestCase as BaseTestCase;
 use Symfony\Component\HttpFoundation\Response;
+use Tests\Fixtures\Pages\ReportsPage;
 use Tests\Fixtures\Resources\MachineResource;
 use Tests\Fixtures\Resources\MakerResource;
 use Tests\Fixtures\Resources\OfficeResource;
@@ -83,6 +85,7 @@ abstract class TestCase extends BaseTestCase
         $app['config']->set('hata.themes.path', __DIR__.'/fixtures/themes');
 
         $app['config']->set('hata.resources', [MakerResource::class, MachineResource::class, OfficeResource::class]);
+        $app['config']->set('hata.pages', [ReportsPage::class]);
     }
 
     /**
@@ -111,7 +114,9 @@ abstract class TestCase extends BaseTestCase
         $this->app->forgetInstance(PermissionRegistry::class);
         $this->app->forgetInstance(ContentTypes::class);
         $this->app->forgetInstance(Resources::class);
+        $this->app->forgetInstance(Pages::class);
         $this->app->make(ContentTypes::class);
+        $this->app->make(Pages::class);
         $this->app->make(Resources::class);
     }
 

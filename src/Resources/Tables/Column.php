@@ -5,6 +5,7 @@ namespace Hata\Resources\Tables;
 use Carbon\CarbonInterface;
 use Closure;
 use Hata\Models\Media;
+use Hata\Pages\Page;
 use Hata\Resources\Resource;
 use Hata\Support\Admin\Lists\TableColumn;
 use Illuminate\Contracts\Support\Htmlable;
@@ -17,7 +18,8 @@ use InvalidArgumentException;
 
 /**
  * One column of a resource's list, described in `Resource::table()` and compiled to a `TableColumn` under the
- * resource's target, so a module's columns sit beside it and can reorder, change or remove it by its key.
+ * resource's target, so a module's columns sit beside it and can reorder, change or remove it by its key. The same
+ * definitions draw the table of a page (`Hata\Pages\Page::table()`, or `Column::forTable()` for any query).
  *
  * The key is the name: an attribute of the model (`name`), a related attribute read through `data_get` and eager
  * loaded (`maker.name`), or a relation's count (`Column::count('machines')`, key `machines_count`).
@@ -182,13 +184,41 @@ class Column
     }
 
     /**
-     * The column as the list registries hold it.
+     * The column as the list registries hold it, labelled by default by the site's `hata_resources.<key>.fields.<name>`
+     * (on a page's table: `hata_pages.<key>.fields.<name>`).
      */
-    public function toTableColumn(Resource $resource, int $order): TableColumn
+    public function toTableColumn(Resource|Page $owner, int $order): TableColumn
+    {
+        $prefix = $owner instanceof Page ? 'hata_pages' : 'hata_resources';
+
+        return $this->compile($this->label ?? "{$prefix}.{$owner->key()}.fields.{$this->labelName()}", $order);
+    }
+
+    /**
+     * The columns of a table outside a resource or a page's `table()` (`<x-hata::admin.table>` over a query of the
+     * page's own), in the given order. A column without `label()` is headed by its name (`maker.name` → "Maker").
+     *
+     * @param  list<Column|TableColumn>  $columns
+     * @return list<TableColumn>
+     */
+    public static function forTable(array $columns): array
+    {
+        $compiled = [];
+
+        foreach ($columns as $index => $column) {
+            $compiled[] = $column instanceof TableColumn
+                ? $column
+                : $column->compile($column->label ?? Str::headline($column->labelName()), ($index + 1) * 10);
+        }
+
+        return $compiled;
+    }
+
+    private function compile(string $label, int $order): TableColumn
     {
         return new TableColumn(
             key: $this->name,
-            label: $this->label ?? "hata_resources.{$resource->key()}.fields.{$this->labelName()}",
+            label: $label,
             value: $this->view ?? $this->valueReader(),
             with: $this->with(),
             sort: $this->sort(),

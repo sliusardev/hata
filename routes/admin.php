@@ -7,6 +7,7 @@ use Hata\Http\Controllers\Admin\ThemePreviewController;
 use Hata\Http\Controllers\MediaSourcePreviewController;
 use Hata\Http\Controllers\MediaZipController;
 use Hata\Http\Middleware\AuthorizeResourcePage;
+use Hata\Pages\Pages;
 use Hata\Resources\Resources;
 use Hata\Support\Admin\AdminPath;
 use Hata\Support\Content\ContentTypes;
@@ -67,6 +68,11 @@ Route::middleware(['auth', 'verified', 'can:admin.access'])
     });
 
 /*
+| The pages (config/hata.php → pages, or a module's Admin::pages()->add()), each at `<admin>/<key>`, named
+| `admin.pages.<key>`; the page authorizes itself (`Hata\Pages\Page`). Registered once every provider has booted, so a page
+| a module adds in its boot() gets its route, and checked once more against the admin routes registered by then (a
+| module's own). A cached route list holds them and runs none of this.
+|
 | The site's own models (config/hata.php → resources, or a module's register()): registered once every provider has
 | booted, so a resource registered in any provider's boot() gets its pages whatever the provider order. A page a
 | resource replaces (`Resource::pages()`) is a route at its key's own address (the same address the generic route
@@ -77,6 +83,26 @@ Route::middleware(['auth', 'verified', 'can:admin.access'])
 | none of this. No query: `all()` and `pages()` are code.
 */
 app()->booted(function () use ($adminPath): void {
+    $pages = app(Pages::class)->all();
+
+    if ($pages !== []) {
+        $taken = Pages::takenSegments();
+
+        Route::middleware(['web', 'auth', 'verified', 'can:admin.access'])
+            ->prefix($adminPath)
+            ->group(function () use ($pages, $taken) {
+                foreach ($pages as $page) {
+                    if (in_array($page->key, $taken, true)) {
+                        throw new InvalidArgumentException("The page [{$page->class}] cannot have its route: its key [{$page->key}] is the first segment of another admin route.");
+                    }
+
+                    Route::livewire($page->key, $page->class)->name($page->route());
+                }
+            });
+
+        Route::getRoutes()->refreshNameLookups();
+    }
+
     $resources = app(Resources::class);
 
     if ($resources->all() === []) {

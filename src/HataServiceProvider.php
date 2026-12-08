@@ -14,6 +14,7 @@ use Hata\Console\Commands\InstallCommand;
 use Hata\Console\Commands\LinkThemes;
 use Hata\Console\Commands\MakeContentType;
 use Hata\Console\Commands\MakeDashboardWidget;
+use Hata\Console\Commands\MakePage;
 use Hata\Console\Commands\MakeResource;
 use Hata\Console\Commands\MakeTheme;
 use Hata\Console\Commands\MoveMediaDisk;
@@ -38,6 +39,8 @@ use Hata\Models\Entry;
 use Hata\Models\EntryGroup;
 use Hata\Models\Role;
 use Hata\Models\Setting;
+use Hata\Pages\Page;
+use Hata\Pages\Pages;
 use Hata\Policies\UserPolicy;
 use Hata\Providers\ContentServiceProvider;
 use Hata\Providers\FortifyServiceProvider;
@@ -149,6 +152,8 @@ class HataServiceProvider extends ServiceProvider
             $this->registerSettingsSections();
             $this->registerDashboardWidgets();
             $this->registerListColumns();
+            // the site's pages, with their permissions, before any provider boots
+            $this->app->make(Pages::class);
         });
         $this->app->singleton(DirectServing::class);
         $this->app->singleton(ContentLocales::class);
@@ -158,6 +163,18 @@ class HataServiceProvider extends ServiceProvider
         $this->app->singleton(AdminTopbar::class);
         $this->app->singleton(SettingsSections::class);
         $this->app->singleton(DashboardWidgets::class);
+        $this->app->singleton(Pages::class, function (): Pages {
+            $pages = new Pages($this->app->make(PermissionRegistry::class));
+
+            /** @var list<class-string<Page>> $classes a config cache built before the key existed has none */
+            $classes = config('hata.pages') ?? [];
+
+            foreach ($classes as $class) {
+                $pages->add($class);
+            }
+
+            return $pages;
+        });
         $this->app->singleton(TableColumns::class);
         $this->app->singleton(TableFilters::class);
         $this->app->singleton(RowActions::class);
@@ -295,6 +312,7 @@ class HataServiceProvider extends ServiceProvider
             LinkThemes::class,
             MakeContentType::class,
             MakeDashboardWidget::class,
+            MakePage::class,
             MakeResource::class,
             MakeTheme::class,
             MoveMediaDisk::class,

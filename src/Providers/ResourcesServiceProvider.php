@@ -5,6 +5,8 @@ namespace Hata\Providers;
 use Hata\Actions\Resources\DeleteRecord;
 use Hata\Admin;
 use Hata\Contracts\AdminUser;
+use Hata\Pages\PageEntry;
+use Hata\Pages\Pages;
 use Hata\Resources\Resource;
 use Hata\Resources\Resources;
 use Hata\Support\Admin\AdminMenu;
@@ -64,8 +66,10 @@ class ResourcesServiceProvider extends ServiceProvider
     }
 
     /**
-     * The group `data` (shown only when it has items) and an item per resource, worked out each time the menu is
-     * built: shown to a user who may open the admin and the list (any of `view`, `edit`, `create`).
+     * The group `data` (shown only when it has items), an item per resource and an item per page, worked out
+     * each time the menu is built: a resource's shown to a user who may open the admin and the list (any of `view`,
+     * `edit`, `create`), a page's to one the page allows (its registered permission). No query: the labels and
+     * permissions come from code.
      */
     private function registerAdminMenu(): void
     {
@@ -91,7 +95,21 @@ class ResourcesServiceProvider extends ServiceProvider
                 }
 
                 return $items;
-            });
+            })
+            ->lazy(fn (): array => array_map(
+                fn (PageEntry $page): AdminMenuItem => new AdminMenuItem(
+                    key: 'pages.'.$page->key,
+                    label: $page->page->label(),
+                    icon: $page->page->icon(),
+                    route: $page->route(),
+                    permission: fn (AdminUser $user): bool => Gate::forUser($user)->allows('admin.access')
+                        && $this->app->make(Pages::class)->allows($user, $page),
+                    group: $page->page->menuGroup(),
+                    order: $page->order,
+                    parent: $page->page->menuParent(),
+                ),
+                $this->app->make(Pages::class)->all(),
+            ));
     }
 
     /**

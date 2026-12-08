@@ -2,6 +2,7 @@
 
 namespace Hata;
 
+use Hata\Pages\Pages;
 use Hata\Support\Admin\AdminAssets;
 use Hata\Support\Admin\AdminMenu;
 use Hata\Support\Admin\AdminTopbar;
@@ -37,6 +38,15 @@ final class Admin
     public static function dashboard(): DashboardWidgets
     {
         return app(DashboardWidgets::class);
+    }
+
+    /**
+     * The pages (a report, a tool): `Admin::pages()->add(ReportsPage::class)`, each a subclass of `Hata\Pages\Page`
+     * with its own route, menu item and permission.
+     */
+    public static function pages(): Pages
+    {
+        return app(Pages::class);
     }
 
     /**
