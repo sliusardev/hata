@@ -4,6 +4,7 @@ namespace Hata\Livewire\Admin\Concerns;
 
 use Closure;
 use Hata\Resources\Tables\Column;
+use Hata\Support\Admin\Lists\SortColumn;
 use Hata\Support\Admin\Lists\TableColumn;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
@@ -100,17 +101,23 @@ trait WithRecordTable
             }
         }
 
+        // a union's order is its result's (`unionOrders`): the chosen or default sort goes before the query's own
         $base = $query->getQuery();
-        $own = $base->orders ?? [];
-        $base->orders = [];
+        $union = ! empty($base->unions);
+        $own = ($union ? $base->unionOrders : $base->orders) ?? [];
+        $union ? $base->unionOrders = [] : $base->orders = [];
 
         if ($chosen !== null) {
             $chosen($query, $this->dir === 'desc' ? 'desc' : 'asc');
-        } elseif ($defaultSort !== null) {
-            $query->orderBy($query->getModel()->qualifyColumn($defaultSort[0]), $defaultSort[1] === 'desc' ? 'desc' : 'asc');
+        } elseif ($defaultSort !== null && SortColumn::fitsDefault($query, $defaultSort[0])) {
+            $query->orderBy(SortColumn::for($query, $defaultSort[0]), $defaultSort[1] === 'desc' ? 'desc' : 'asc');
         }
 
-        $base->orders = [...($base->orders ?? []), ...$own];
+        if ($union) {
+            $base->unionOrders = [...$base->unionOrders, ...$own];
+        } else {
+            $base->orders = [...($base->orders ?? []), ...$own];
+        }
         $this->breakTiesByKey($query, $chosen !== null ? $this->dir : ($defaultSort[1] ?? 'asc'));
 
         return $query->paginate($perPage);

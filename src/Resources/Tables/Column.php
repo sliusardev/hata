@@ -8,6 +8,7 @@ use Exception;
 use Hata\Models\Media;
 use Hata\Pages\Page;
 use Hata\Resources\Resource;
+use Hata\Support\Admin\Lists\SortColumn;
 use Hata\Support\Admin\Lists\TableColumn;
 use Hata\Support\Translation\VendorTranslations;
 use Illuminate\Contracts\Support\Htmlable;
@@ -459,7 +460,7 @@ class Column
         $own = $this->countOf === null;
 
         return function (Builder $query, string $direction) use ($name, $own): void {
-            $query->orderBy($own ? $query->getModel()->qualifyColumn($name) : $name, $direction === 'desc' ? 'desc' : 'asc');
+            $query->orderBy($own ? SortColumn::for($query, $name) : $name, $direction === 'desc' ? 'desc' : 'asc');
         };
     }
 

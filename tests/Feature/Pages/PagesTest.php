@@ -501,6 +501,148 @@ test('a page whose query is grouped draws its table, in both directions of its s
         ->assertSeeInOrder(['40', '12']);
 });
 
+/**
+ * The month of `created_at` as `YYYY-MM`, on SQLite, MySQL and PostgreSQL.
+ */
+function pagesTestMonthSql(): string
+{
+    return match (DB::connection()->getDriverName()) {
+        'mysql', 'mariadb' => "date_format(created_at, '%Y-%m')",
+        'pgsql' => "to_char(created_at, 'YYYY-MM')",
+        default => "strftime('%Y-%m', created_at)",
+    };
+}
+
+/**
+ * Machines counted by month and by their model (as `status`), each column an alias of the grouped query.
+ */
+class PagesTestMonthlyPage extends Page
+{
+    public static string $model = Machine::class;
+
+    /** @var array{0: string, 1: 'asc'|'desc'}|null */
+    public static ?array $defaultOrder = null;
+
+    public function permission(): ?string
+    {
+        return null;
+    }
+
+    public function table(): array
+    {
+        return [Column::make('month')->sortable(), Column::make('status'), Column::make('total')->sortable()];
+    }
+
+    public function query(Builder $query): Builder
+    {
+        $month = pagesTestMonthSql();
+
+        return $query->selectRaw("{$month} as month")->selectRaw('model as status')->selectRaw('count(*) as total')->groupByRaw("{$month}, model");
+    }
+
+    public function defaultSort(): array
+    {
+        return static::$defaultOrder ?? parent::defaultSort();
+    }
+}
+
+/**
+ * One machine of the model per count, made in the month.
+ */
+function pagesTestMonthly(string $month, string $status, int $count): void
+{
+    foreach (range(1, $count) as $index) {
+        reportedMachine("{$status} {$month} {$index}", ['model' => $status, 'created_at' => "{$month}-15 10:00:00"]);
+    }
+}
+
+test('a page over a grouped query sorts by its aliases, by default and on a click', function () {
+    actingAsPageUser([]);
+    PagesTestMonthlyPage::$defaultOrder = ['month', 'desc'];
+    pagesTestMonthly('2026-09', 'new', 1);
+    pagesTestMonthly('2026-10', 'new', 3);
+    pagesTestMonthly('2026-11', 'done', 2);
+
+    Livewire::test(PagesTestMonthlyPage::class)
+        ->assertOk()
+        ->assertSee('3 records')
+        ->assertSeeInOrder(['2026-11', '2026-10', '2026-09'])
+        ->call('sortBy', 'month')
+        ->assertSet('dir', 'asc')
+        ->assertSeeInOrder(['2026-09', '2026-10', '2026-11'])
+        ->call('sortBy', 'total')
+        ->assertSeeInOrder(['2026-09', '2026-11', '2026-10'])
+        ->call('sortBy', 'total')
+        ->assertSeeInOrder(['2026-10', '2026-11', '2026-09']);
+});
+
+test('a page over a grouped query leaves out a default sort it does not select', function () {
+    actingAsPageUser([]);
+    PagesTestMonthlyPage::$defaultOrder = null;
+    pagesTestMonthly('2026-09', 'new', 1);
+    pagesTestMonthly('2026-10', 'done', 2);
+
+    DB::flushQueryLog();
+    DB::enableQueryLog();
+
+    Livewire::test(PagesTestMonthlyPage::class)
+        ->assertOk()
+        ->assertSee('2026-09')
+        ->assertSee('2026-10');
+
+    $page = collect(DB::getQueryLog())->pluck('query')
+        ->map(fn (string $sql): string => str_replace(['"', '`'], '', $sql))
+        ->first(fn (string $sql): bool => str_contains($sql, 'as month') && str_contains($sql, 'limit'));
+
+    expect($page)->not->toContain('order by');
+});
+
+test('a sort names a column of the table qualified, and an alias or a bare raw select bare', function () {
+    reportedMachine('Beta');
+    $sql = function (Builder $query, string $name): string {
+        $table = new class
+        {
+            use WithRecordTable;
+        };
+        $table->sort = $name;
+
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $table->tableRecords($query, [Column::make($name)->sortable()]);
+
+        return Str::after((string) collect(DB::getQueryLog())->pluck('query')
+            ->map(fn (string $sql): string => str_replace(['"', '`'], '', $sql))
+            ->first(fn (string $sql): bool => str_contains($sql, 'limit')), 'order by ');
+    };
+
+    expect($sql(Machine::query(), 'name'))->toStartWith('fixture_machines.name asc')
+        ->and($sql(Machine::query()->select(['id', 'name']), 'name'))->toStartWith('fixture_machines.name asc')
+        ->and($sql(Machine::query()->select(['id', 'name as title']), 'title'))->toStartWith('title asc')
+        ->and($sql(Machine::query()->select('id')->selectRaw('upper(name) as name'), 'name'))->toStartWith('name asc')
+        ->and($sql(Machine::query()->select('id')->selectRaw('name'), 'name'))->toStartWith('name asc');
+});
+
+test('a union is sorted by the bare names of its result', function () {
+    reportedMachine('Beta');
+    reportedMachine('Alpha');
+    $maker = reportedMaker('Gamma');
+
+    $table = new class
+    {
+        use WithRecordTable;
+    };
+    $table->sort = 'name';
+    $table->dir = 'desc';
+    $query = fn () => Machine::query()->select('name')->union(Maker::query()->select('name')->whereKey($maker->id));
+
+    expect($table->tableRecords($query(), [Column::make('name')->sortable()])->pluck('name')->all())->toBe(['Gamma', 'Beta', 'Alpha']);
+
+    $table->sort = '';
+
+    expect($table->tableRecords($query(), [Column::make('name')->sortable()], 25, ['name', 'asc'])->pluck('name')->all())->toBe(['Alpha', 'Beta', 'Gamma'])
+        ->and($table->tableRecords($query(), [Column::make('name')->sortable()], 25, ['id', 'asc'])->total())->toBe(3);
+});
+
 test('the table ignores a sort that is not a sortable column', function (string $sort) {
     actingAsPageUser(['reports.view']);
     reportedMachine('Beta', ['power' => 20]);

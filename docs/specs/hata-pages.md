@@ -155,6 +155,15 @@ public function tableDefaultSort(): ?array
 {
     return ['name', 'asc'];
 }
+
+public function export(): StreamedResponse // the page's own action, called by the button below
+{
+    return response()->streamDownload(function (): void {
+        foreach (Category::query()->whereNull('parent_id')->orderBy('name')->lazy() as $category) {
+            echo $category->name, "\n";
+        }
+    }, 'categories.txt');
+}
 ```
 
 ```blade
@@ -181,12 +190,43 @@ key) is used for the other query too. A page without a table is a plain view und
   or a forged `sortBy()` falls back to the default order.
 - **Filters.** The same selects as a resource's list; only a value that is one of a filter's options counts. A change
   resets the page.
+- **Sort names.** A column of the model's table is sorted by its qualified name (`quote_requests.status`), so a join
+  cannot make it ambiguous. A name the query's select list gives a value of its own is sorted by its bare name: an
+  alias (`selectRaw('count(*) as total')`, `select('maker_id as maker')`, a `selectSub`) or a raw select that is the
+  bare name. So a grouped report sorts by its aliases, on SQLite, MySQL and PostgreSQL alike:
+
+  ```php
+  public function table(): array
+  {
+      return [Column::make('month')->sortable(), Column::make('status'), Column::make('total')->sortable()];
+  }
+
+  public function query(Builder $query): Builder
+  {
+      return $query->selectRaw("strftime('%Y-%m', created_at) as month")->selectRaw('status')
+          ->selectRaw('count(*) as total')->groupByRaw("strftime('%Y-%m', created_at), status");
+  }
+
+  public function defaultSort(): array
+  {
+      return ['month', 'desc'];
+  }
+  ```
+
+  Hata reads only the select list (no schema query), so an alias must be written with `as`. The month expression
+  differs per database (`date_format(created_at, '%Y-%m')` on MySQL, `to_char(created_at, 'YYYY-MM')` on PostgreSQL).
+- **The default sort on a grouped query.** A query that has groups, is `distinct` or has unions can be ordered only
+  by what it selects or groups by. There the default sort is applied only when the select list names it (a column, an
+  alias or a bare raw select) or the query groups by it; otherwise it is left out and the query keeps its own order. So
+  a grouped page that keeps the inherited `defaultSort()` (the key) draws in its own order instead of failing.
+- **Unions.** A union's order can name only the result's columns, so every sort of a union uses the bare name, and
+  the chosen or default sort comes before the union's own order. A union's columns cannot be qualified: a name both
+  parts select under another table's name still sorts by the result's column of that name.
 - **Tie-breaker.** The table orders by the qualified key last, in the sort's direction, so its pages neither repeat
   nor skip a row when values tie. It is skipped on a query that has groups, is `distinct`, has unions, or selects
   columns without the key (a raw select included), since PostgreSQL and MySQL's `ONLY_FULL_GROUP_BY` refuse it
-  there. Such a query should order by something unique itself.
-- **A union with a default sort fails.** A union's `ORDER BY` can name only the result's unqualified columns, and the
-  default sort is qualified. Give such a page no default sort, and sort the union inside the query.
+  there. Such a query should order by something unique itself (a grouped report's aliases are usually unique
+  together: sort by one, and let the query's own `orderBy` follow).
 - **Cost.** The page query, the count, one query per eager-loaded relation, whatever the number of rows; a relation
   filter's options add one query. `tableDefaultSort()` calls `table()` up to three times a request (code only).
 
