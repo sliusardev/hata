@@ -31,7 +31,7 @@ New sidebar group "Content" with the item "Media" (shown with `media.view`). Pag
 
 ## Permissions
 
-`config/internal/permissions.php` → `media: view, upload, edit, delete`. Labels in `hata::permissions` (`resources/lang/*/permissions.php`). The `admin` role gets them through `*`; `editor` gets all four (RoleSeeder only adds).
+`config/internal/permissions.php` → `media: view, upload, edit, delete`. Labels in `hata::permissions` (Hata's own `resources/lang/*/permissions.php` in the package, not a site's file). The `admin` role gets them through `*`; `editor` gets all four (RoleSeeder only adds).
 
 - `media.upload`: upload files, "Save as copy" in crop.
 - `media.edit`: alt/title, move between folders, create/rename/delete folders, crop, replace file, restore original, run optimization of existing files, move files between disks.
