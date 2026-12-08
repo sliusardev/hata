@@ -91,7 +91,7 @@
                                             'readOnly' => $readOnly,
                                             'images' => $images,
                                             'locale' => $locale,
-                                            'fieldLabel' => $resourceForm->labelFor($field),
+                                            'fieldLabel' => $field instanceof Hata\Fields\Info ? $resourceForm->headingFor($field) : $resourceForm->labelFor($field),
                                             'record' => $record,
                                             'context' => $formContext,
                                         ])

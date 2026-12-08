@@ -3,6 +3,7 @@
 namespace Hata\Resources;
 
 use Hata\Exceptions\ResourceRegistrationException;
+use Hata\Fields\Info;
 use Hata\Hata;
 use Hata\Resources\Concerns\Searchable;
 use Hata\Resources\Fields\HasMany;
@@ -43,7 +44,7 @@ class Resources
     public function __construct(private readonly PermissionRegistry $permissions) {}
 
     /**
-     * Adds the resource, registers its permissions under its key, labelled by the site's `permissions` lines, and
+     * Adds the resource, registers its permissions under its key, labelled by the site's `hata_permissions` lines, and
      * its columns and filters into the list registries under its target (`resources.<key>`, orders 10, 20, …), so a
      * module's entries sit beside them whichever provider registers the resource. Refuses a key that is not
      * lowercase letters, digits and hyphens, a model that is not an Eloquent model, a model without an
@@ -103,6 +104,10 @@ class Resources
         }
 
         foreach (ResourceForm::for($resource)->declared() as $field) {
+            if ($field instanceof Info) {
+                $field->ensureShowsSomething();
+            }
+
             if ($field->holdsLinks()) {
                 throw ResourceRegistrationException::fieldNotSupported($resource, $field->name);
             }

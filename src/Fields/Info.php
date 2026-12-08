@@ -13,7 +13,8 @@ use InvalidArgumentException;
  *
  * It holds no value (`holdsValue()`): it has no rules and no place in the form's state, and it is never stored,
  * searched, shared, translated or copied to a translation. It cannot be in a row (a repeater, a `HasMany`) nor be a
- * theme setting, and `required()`, `withRules()`, `shared()`, `searchable()` and `translatable()` refuse it.
+ * theme setting, and `required()`, `withRules()`, `shared()`, `searchable()` and `translatable()` refuse it. One with
+ * neither a text nor a view is refused when its content type or resource registers (`ensureShowsSomething()`).
  */
 class Info extends Field
 {
@@ -39,6 +40,21 @@ class Info extends Field
     {
         $this->bladeView = $view;
         $this->textKey = null;
+
+        return $this;
+    }
+
+    /**
+     * Refuses an Info given neither `text()` nor `blade()`: it would draw an empty box. Called when the content type
+     * or the resource that holds it registers.
+     *
+     * @throws InvalidArgumentException
+     */
+    public function ensureShowsSomething(): static
+    {
+        if ($this->textKey === null && $this->bladeView === null) {
+            throw new InvalidArgumentException("The Info field [{$this->name}] shows nothing: give it a text with text() or a view with blade().");
+        }
 
         return $this;
     }

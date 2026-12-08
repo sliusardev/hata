@@ -107,7 +107,7 @@ abstract class Page extends Component
 
     /**
      * The ability a user needs besides `admin.access`: by default `<key>.view`, which Hata registers as the page's
-     * own permission group, labelled by the site's `permissions` lines. Another ability must be registered by its
+     * own permission group, labelled by the site's `hata_permissions` lines. Another ability must be registered by its
      * owner; null opens the page to every user of the admin.
      */
     public function permission(): ?string

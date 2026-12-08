@@ -6,6 +6,7 @@ use BackedEnum;
 use Closure;
 use DateTimeInterface;
 use Hata\Fields\Field;
+use Hata\Fields\Info;
 use Hata\Fields\Number;
 use Hata\Fields\Text;
 use Hata\Resources\Fields\BelongsTo;
@@ -15,6 +16,7 @@ use Hata\Resources\Tables\Column;
 use Hata\Support\Translation\VendorTranslations;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Facades\Lang;
 use Illuminate\Validation\Rule;
 use WeakMap;
 
@@ -340,6 +342,21 @@ class ResourceForm
         $name = $field instanceof BelongsTo || $field instanceof HasMany ? $field->relation : $field->name;
 
         return VendorTranslations::label($field->labelKey ?? "hata_resources.{$this->resource->key()}.fields.{$name}");
+    }
+
+    /**
+     * An `Info`'s heading, by the same convention as the other fields' labels: its own key when it set one, else
+     * the site's `hata_resources.<key>.fields.<name>` when that line exists, else none.
+     */
+    public function headingFor(Info $field): ?string
+    {
+        if ($field->labelKey !== null) {
+            return $field->heading();
+        }
+
+        $key = "hata_resources.{$this->resource->key()}.fields.{$field->name}";
+
+        return Lang::has($key) ? VendorTranslations::label($key) : null;
     }
 
     /**

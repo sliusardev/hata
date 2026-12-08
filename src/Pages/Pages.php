@@ -13,7 +13,7 @@ use InvalidArgumentException;
  * `pages` are added when the singleton is built, before any provider boots, and a module adds its own with
  * `Hata::pages()->add(ReportsPage::class)` in its provider's `boot()`. Each page gets the route `<admin>/<key>`
  * (registered by routes/admin.php once every provider has booted), a menu item and, with the default
- * `permission()`, the permission group `<key>` with the action `view`, labelled by the site's `permissions` lines.
+ * `permission()`, the permission group `<key>` with the action `view`, labelled by the site's `hata_permissions` lines.
  *
  * The declaration is read from an instance made once per page, as `Resources` keeps its resources. Unlike the other
  * registries, a page that cannot be registered is refused at once, since its route and permission would otherwise be

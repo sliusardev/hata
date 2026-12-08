@@ -226,3 +226,85 @@ it('draws an Info of each kind in a resource\'s form, inside a section too, and 
         ->and(Livewire::test('hata::admin.resources.edit', ['resource' => 'info-machines', 'record' => $machine->id])->html())
         ->toContain("Field view for resources.info-machines; record {$machine->id}.");
 });
+
+it('refuses an Info with neither a text nor a view when its content type or its resource registers', function () {
+    $type = new class extends ContentType
+    {
+        public function key(): string
+        {
+            return 'empty-notes';
+        }
+
+        public function label(): string
+        {
+            return 'Empty note';
+        }
+
+        public function icon(): string
+        {
+            return 'document';
+        }
+
+        public function hierarchical(): bool
+        {
+            return false;
+        }
+
+        public function base(string $locale): ?string
+        {
+            return 'empty-notes';
+        }
+
+        public function fields(): array
+        {
+            return [Info::make('blank')];
+        }
+    };
+
+    $resource = new class extends Resource
+    {
+        public static string $model = Machine::class;
+
+        public function key(): string
+        {
+            return 'empty-info-machines';
+        }
+
+        public function form(): array
+        {
+            return [Section::make('Main')->fields([Text::make('name'), Info::make('blank')->label('Heading only')])];
+        }
+
+        public function table(): array
+        {
+            return [];
+        }
+    };
+
+    $message = 'The Info field [blank] shows nothing: give it a text with text() or a view with blade().';
+
+    expect(fn () => app(ContentTypes::class)->register($type))->toThrow(InvalidArgumentException::class, $message)
+        ->and(fn () => app(Resources::class)->register($resource))->toThrow(InvalidArgumentException::class, $message)
+        ->and(app(ContentTypes::class)->find('empty-notes'))->toBeNull()
+        ->and(app(Resources::class)->find('empty-info-machines'))->toBeNull();
+});
+
+it('heads an Info on a resource\'s form by the site\'s hata_resources line for it, else by its own label, else not at all', function () {
+    infoFieldMachines();
+    app('translator')->addLines(['hata_resources.info-machines.fields.figures' => 'Machine figures'], 'en');
+    $this->actingAs(User::factory()->withPermissions(['admin.access', 'info-machines.create'])->create());
+
+    $html = Livewire::test('hata::admin.resources.create', ['resource' => 'info-machines'])->html();
+    $figures = substr($html, (int) strpos($html, 'data-test="info-figures"'), 400);
+    $notice = substr($html, (int) strpos($html, 'data-test="info-notice"'), 2500);
+
+    expect($figures)->toContain('Machine figures')
+        ->and($notice)->toContain('Check the power before saving.')
+        ->not->toContain('hata_resources.info-machines.fields.notice');
+
+    $form = ResourceForm::for(app(Resources::class)->get('info-machines'));
+
+    expect($form->headingFor(Info::make('figures')->text('Hint')->label('About power')))->toBe('About power')
+        ->and($form->headingFor(Info::make('figures')->text('Hint')))->toBe('Machine figures')
+        ->and($form->headingFor(Info::make('notice')->text('Hint')))->toBeNull();
+});

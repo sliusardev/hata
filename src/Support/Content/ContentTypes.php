@@ -4,6 +4,7 @@ namespace Hata\Support\Content;
 
 use Hata\Content\BlockType;
 use Hata\Content\ContentType;
+use Hata\Fields\Info;
 use Hata\Support\Localization\LanguageCatalog;
 use Hata\Support\Permissions\PermissionRegistry;
 use InvalidArgumentException;
@@ -53,6 +54,10 @@ class ContentTypes
         }
 
         foreach ($type->fields() as $field) {
+            if ($field instanceof Info) {
+                $field->ensureShowsSomething();
+            }
+
             if ($field->isTranslatable) {
                 throw new InvalidArgumentException("The field [{$field->name}] of the content type [{$type->key()}] is translatable: only theme settings may be (a record is already one per language).");
             }

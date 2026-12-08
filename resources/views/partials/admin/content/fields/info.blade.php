@@ -1,9 +1,10 @@
 {{--
     An Info field (Hata\Fields\Info): information among the form's fields, with no input. Receives $field, and $record
-    (null on a create form) and $context (the form's FormContext), which a Blade view of its own gets.
+    (null on a create form) and $context (the form's FormContext), which a Blade view of its own gets. On a resource's
+    form $fieldLabel is its heading (ResourceForm::headingFor(), null when there is none); elsewhere its label() is.
 --}}
 @php
-    $infoHeading = $field->heading();
+    $infoHeading = isset($fieldLabel) ? $fieldLabel : $field->heading();
 @endphp
 @if ($field->bladeView !== null)
     <div class="space-y-2" data-test="info-{{ $field->name }}">
