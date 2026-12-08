@@ -41,7 +41,7 @@
         'prefix' => $this->addressPrefix,
         'siteName' => (string) config('app.name'),
         'nowLocal' => now()->tz($timezone)->format('Y-m-d\TH:i'),
-        'editorModels' => collect($contentType->fields())->filter(fn ($field) => $field instanceof Hata\Support\Content\Fields\RichText)->map(fn ($field) => $field->name)->values()->all(),
+        'editorModels' => collect($contentType->fields())->filter(fn ($field) => $field instanceof Hata\Fields\RichText)->map(fn ($field) => $field->name)->values()->all(),
         'leaveModal' => 'leave-entry-form',
         'savedLocale' => $entry?->locale,
         // A term is always published: its Save is plain "Save" from the start.

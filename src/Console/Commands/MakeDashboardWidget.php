@@ -63,7 +63,7 @@ class MakeDashboardWidget extends Command
 
         $this->components->warn('Hata did not edit your provider. Add this to HataProvider::boot():');
         $this->line("    Hata::dashboard()->add(new DashboardWidget('{$kebab}', \\App\\Livewire\\Widgets\\{$class}::class, width: '{$width}'));");
-        $this->line('    use Hata\Hata;  use Hata\Support\Admin\DashboardWidget;');
+        $this->line('    use Hata\Hata;  use Hata\Widgets\DashboardWidget;');
 
         return self::SUCCESS;
     }

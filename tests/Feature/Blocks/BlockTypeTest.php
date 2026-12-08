@@ -1,13 +1,13 @@
 <?php
 
 use App\Models\User;
+use Hata\Content\BlockType;
+use Hata\Content\Types\PagesType;
 use Hata\Models\Entry;
 use Hata\Support\Admin\AdminMenu;
 use Hata\Support\Admin\DashboardWidgets;
-use Hata\Support\Content\BlockType;
 use Hata\Support\Content\ContentTypes;
 use Hata\Support\Content\EntryPaths;
-use Hata\Support\Content\Types\PagesType;
 use Hata\Support\Permissions\PermissionRegistry;
 use Hata\Support\Settings\SiteSettings;
 use Livewire\Livewire;

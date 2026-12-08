@@ -1,8 +1,8 @@
 <?php
 
 use Hata\Blocks\Blocks;
+use Hata\Content\ContentType;
 use Hata\Models\Entry;
-use Hata\Support\Content\ContentType;
 use Hata\Support\Content\ContentTypes;
 use Hata\Support\Content\PublicRecords;
 use Hata\Support\Localization\ContentLocales;

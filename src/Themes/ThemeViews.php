@@ -2,8 +2,8 @@
 
 namespace Hata\Themes;
 
+use Hata\Content\ContentType;
 use Hata\Models\Entry;
-use Hata\Support\Content\ContentType;
 use Hata\Support\Seo\PageMeta;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\Response;

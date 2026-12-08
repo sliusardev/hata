@@ -2,7 +2,7 @@
 
 namespace Tests\Fixtures\Widgets;
 
-use Hata\Livewire\Admin\Widget;
+use Hata\Widgets\Widget;
 use Illuminate\Contracts\View\View;
 use Livewire\Livewire;
 

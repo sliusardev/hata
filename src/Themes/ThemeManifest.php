@@ -2,7 +2,7 @@
 
 namespace Hata\Themes;
 
-use Hata\Support\Content\Fields\Field;
+use Hata\Fields\Field;
 
 /**
  * What a theme's `theme.php` declares, read by `ThemeRepository`. A broken theme (its manifest threw or has the wrong

@@ -2,10 +2,10 @@
 
 namespace Tests\Fixtures\Resources;
 
+use Hata\Fields\Text;
 use Hata\Resources\Resource;
 use Hata\Resources\Tables\Column;
 use Hata\Resources\Tables\Filter;
-use Hata\Support\Content\Fields\Text;
 
 /**
  * A read-only resource over data that is not in the site's database (`Office`).

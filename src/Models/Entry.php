@@ -2,6 +2,7 @@
 
 namespace Hata\Models;
 
+use Hata\Content\ContentType;
 use Hata\Contracts\HataUser;
 use Hata\Contracts\UsesMedia;
 use Hata\Database\Factories\EntryFactory;
@@ -10,7 +11,6 @@ use Hata\Enums\EntryStatus;
 use Hata\Hata;
 use Hata\Models\Concerns\HasSearchIndex;
 use Hata\Support\Content\BodySanitizer;
-use Hata\Support\Content\ContentType;
 use Hata\Support\Content\ContentTypes;
 use Hata\Support\Content\DisplayFields;
 use Hata\Support\Content\PublicRecords;

@@ -1,11 +1,11 @@
 <?php
 
 use App\Models\User;
+use Hata\Fields\Text;
 use Hata\Resources\Fields\BelongsTo;
 use Hata\Resources\Resource;
 use Hata\Resources\ResourceForm;
 use Hata\Resources\Resources;
-use Hata\Support\Content\Fields\Text;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo as BelongsToRelation;

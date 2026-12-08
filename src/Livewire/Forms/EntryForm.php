@@ -3,9 +3,9 @@
 namespace Hata\Livewire\Forms;
 
 use DateTimeInterface;
+use Hata\Content\ContentType;
 use Hata\Enums\EntryStatus;
 use Hata\Models\Entry;
-use Hata\Support\Content\ContentType;
 use Hata\Support\Content\ContentTypes;
 use Illuminate\Support\Facades\Date;
 use Livewire\Form;

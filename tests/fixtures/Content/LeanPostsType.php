@@ -2,8 +2,8 @@
 
 namespace Tests\Fixtures\Content;
 
-use Hata\Support\Content\Fields\Text;
-use Hata\Support\Content\Types\PostsType;
+use Hata\Content\Types\PostsType;
+use Hata\Fields\Text;
 
 /**
  * Test-only subclass of the kit's posts: the same key, one more field, and parts of the common form switched off

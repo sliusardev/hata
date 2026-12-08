@@ -2,8 +2,8 @@
 
 namespace Hata\Support\Content;
 
+use Hata\Content\Types\PagesType;
 use Hata\Models\Entry;
-use Hata\Support\Content\Types\PagesType;
 use Illuminate\Support\Facades\DB;
 
 /**

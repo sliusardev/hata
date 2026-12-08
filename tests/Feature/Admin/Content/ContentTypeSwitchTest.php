@@ -2,12 +2,12 @@
 
 use App\Models\User;
 use Hata\Actions\Settings\SetContentTypeActive;
+use Hata\Content\Types\Blocks\TextBlock;
 use Hata\Exceptions\ProtectedActionException;
 use Hata\Models\Entry;
 use Hata\Models\Media;
 use Hata\Models\MediaUsage;
 use Hata\Support\Content\ContentTypes;
-use Hata\Support\Content\Types\Blocks\TextBlock;
 use Hata\Support\Settings\SiteSettings;
 use Hata\Support\Toast;
 use Illuminate\Auth\Access\AuthorizationException;

@@ -3,8 +3,8 @@
 namespace Hata\Rules;
 
 use Closure;
+use Hata\Content\ContentType;
 use Hata\Models\Entry;
-use Hata\Support\Content\ContentType;
 use Hata\Support\Content\EntryPaths;
 use Illuminate\Contracts\Validation\ValidationRule;
 

@@ -2,11 +2,11 @@
 
 namespace Hata\Actions\Content;
 
+use Hata\Content\ContentType;
 use Hata\Contracts\HataUser;
 use Hata\Enums\EntryStatus;
 use Hata\Exceptions\ProtectedActionException;
 use Hata\Models\Entry;
-use Hata\Support\Content\ContentType;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 

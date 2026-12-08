@@ -1,7 +1,7 @@
 <?php
 
-use Hata\Support\Content\ContentType;
-use Hata\Support\Content\Types\PagesType;
+use Hata\Content\ContentType;
+use Hata\Content\Types\PagesType;
 
 it('reads a site type\'s labels from the site\'s translations', function () {
     $type = new class extends ContentType

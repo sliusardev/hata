@@ -2,7 +2,7 @@
 
 namespace Tests\Fixtures;
 
-use Hata\Support\Content\ContentType;
+use Hata\Content\ContentType;
 
 /**
  * Test-only taxonomy of the products fixture type, for the tests that need a taxonomy of a type of their own.

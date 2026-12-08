@@ -13,9 +13,9 @@ use Livewire\Livewire;
 const SETTINGS_PAGE_MANIFEST = <<<'PHP'
 <?php
 
-use Hata\Support\Content\Fields\Color;
-use Hata\Support\Content\Fields\Text;
-use Hata\Support\Content\Fields\Textarea;
+use Hata\Fields\Color;
+use Hata\Fields\Text;
+use Hata\Fields\Textarea;
 
 return [
     'name' => 'theme::meta.name',
@@ -30,9 +30,9 @@ PHP;
 const TABBED_SETTINGS_MANIFEST = <<<'PHP'
 <?php
 
-use Hata\Support\Content\Fields\Color;
-use Hata\Support\Content\Fields\Text;
-use Hata\Support\Content\Fields\Textarea;
+use Hata\Fields\Color;
+use Hata\Fields\Text;
+use Hata\Fields\Textarea;
 
 return [
     'name' => 'Tabbed',

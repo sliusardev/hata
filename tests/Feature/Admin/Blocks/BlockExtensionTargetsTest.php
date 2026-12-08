@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\User;
+use Hata\Content\Types\Blocks\TextBlock;
 use Hata\Enums\SystemRole;
 use Hata\Hata;
 use Hata\Models\Entry;
@@ -9,7 +10,6 @@ use Hata\Support\Admin\Lists\RowAction;
 use Hata\Support\Admin\Lists\TableColumn;
 use Hata\Support\Admin\Lists\TableColumns;
 use Hata\Support\Content\ContentTypes;
-use Hata\Support\Content\Types\Blocks\TextBlock;
 use Hata\Support\Settings\SiteSettings;
 use Livewire\Livewire;
 use Tests\Fixtures\Forms\SubtitleExtension;

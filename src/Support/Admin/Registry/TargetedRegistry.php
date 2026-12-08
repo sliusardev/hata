@@ -2,7 +2,7 @@
 
 namespace Hata\Support\Admin\Registry;
 
-use Hata\Support\Content\BlockType;
+use Hata\Content\BlockType;
 use Hata\Support\Content\ContentTypes;
 
 /**

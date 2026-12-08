@@ -1,17 +1,17 @@
 <?php
 
+use Hata\Content\Types\CategoriesType;
+use Hata\Content\Types\PostsType;
+use Hata\Fields\Color;
+use Hata\Fields\Date;
+use Hata\Fields\Gallery;
+use Hata\Fields\RichText;
+use Hata\Fields\Select;
+use Hata\Fields\Text;
+use Hata\Fields\Textarea;
+use Hata\Fields\Toggle;
 use Hata\Models\Entry;
 use Hata\Support\Content\ContentTypes;
-use Hata\Support\Content\Fields\Color;
-use Hata\Support\Content\Fields\Date;
-use Hata\Support\Content\Fields\Gallery;
-use Hata\Support\Content\Fields\RichText;
-use Hata\Support\Content\Fields\Select;
-use Hata\Support\Content\Fields\Text;
-use Hata\Support\Content\Fields\Textarea;
-use Hata\Support\Content\Fields\Toggle;
-use Hata\Support\Content\Types\CategoriesType;
-use Hata\Support\Content\Types\PostsType;
 use Hata\Support\Localization\ContentLocales;
 use Hata\Support\Settings\SiteSettings;
 use Illuminate\Support\HtmlString;

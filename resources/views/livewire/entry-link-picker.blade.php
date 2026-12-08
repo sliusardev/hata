@@ -1,7 +1,7 @@
 <?php
 
 use Hata\Models\Entry;
-use Hata\Support\Content\ContentType;
+use Hata\Content\ContentType;
 use Hata\Support\Content\ContentTypes;
 use Hata\Support\Localization\ContentLocales;
 use Illuminate\Support\Collection;

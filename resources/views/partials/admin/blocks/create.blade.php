@@ -2,7 +2,7 @@
     The Create control of the Blocks page: a button for the one type the user may create, a menu of the types when
     there are several, and the type the list is narrowed to as the button with the others in a menu beside it.
 
-    @var list<\Hata\Support\Content\ContentType> $types  The types the user may create, the narrowed one first.
+    @var list<\Hata\Content\ContentType> $types  The types the user may create, the narrowed one first.
     @var string $narrowed  The type the list is narrowed to ('' for none).
     @var string|null $size
 --}}

@@ -2,8 +2,8 @@
 
 namespace Hata\Support\Admin\Lists;
 
+use Hata\Content\ContentType;
 use Hata\Resources\Resource;
-use Hata\Support\Content\ContentType;
 
 /**
  * What a list extension is told about the list it is drawn for: its target (`users`, `content.posts`,

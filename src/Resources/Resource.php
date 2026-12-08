@@ -3,11 +3,11 @@
 namespace Hata\Resources;
 
 use Hata\Contracts\HataUser;
+use Hata\Fields\Field;
+use Hata\Fields\Text;
 use Hata\Resources\Fields\Section;
 use Hata\Resources\Tables\Column;
 use Hata\Resources\Tables\Filter;
-use Hata\Support\Content\Fields\Field;
-use Hata\Support\Content\Fields\Text;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Gate;

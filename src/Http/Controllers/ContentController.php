@@ -3,10 +3,10 @@
 namespace Hata\Http\Controllers;
 
 use Hata\Blocks\BlockContext;
+use Hata\Content\ContentType;
 use Hata\Models\Entry;
 use Hata\Support\Content\ContentLookup;
 use Hata\Support\Content\ContentRouter;
-use Hata\Support\Content\ContentType;
 use Hata\Support\Content\EntryPage;
 use Hata\Support\Content\HomePage;
 use Hata\Support\Localization\ContentLocales;

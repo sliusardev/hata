@@ -1,14 +1,14 @@
 <?php
 
 use App\Models\User;
+use Hata\Fields\Text;
+use Hata\Fields\Toggle;
 use Hata\Hata;
 use Hata\Resources\Fields\Section;
 use Hata\Resources\Resource;
 use Hata\Resources\Resources;
 use Hata\Support\Admin\Forms\FormCard;
 use Hata\Support\Admin\Lists\RowAction;
-use Hata\Support\Content\Fields\Text;
-use Hata\Support\Content\Fields\Toggle;
 use Hata\Support\Toast;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\View;

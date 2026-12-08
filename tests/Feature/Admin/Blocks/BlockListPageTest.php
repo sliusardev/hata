@@ -1,6 +1,10 @@
 <?php
 
 use App\Models\User;
+use Hata\Content\Types\Blocks\ContactsBlock;
+use Hata\Content\Types\Blocks\MenuBlock;
+use Hata\Content\Types\Blocks\SliderBlock;
+use Hata\Content\Types\Blocks\TextBlock;
 use Hata\Enums\EntryStatus;
 use Hata\Enums\SystemRole;
 use Hata\Hata;
@@ -12,10 +16,6 @@ use Hata\Support\Admin\Lists\ListContext;
 use Hata\Support\Admin\Lists\RowAction;
 use Hata\Support\Admin\Lists\TableColumn;
 use Hata\Support\Content\ContentTypes;
-use Hata\Support\Content\Types\Blocks\ContactsBlock;
-use Hata\Support\Content\Types\Blocks\MenuBlock;
-use Hata\Support\Content\Types\Blocks\SliderBlock;
-use Hata\Support\Content\Types\Blocks\TextBlock;
 use Hata\Support\Settings\SiteSettings;
 use Hata\Testing\AssertsListQueries;
 use Illuminate\Support\Facades\DB;

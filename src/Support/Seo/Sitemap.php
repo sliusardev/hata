@@ -4,11 +4,11 @@ namespace Hata\Support\Seo;
 
 use Carbon\CarbonImmutable;
 use Generator;
+use Hata\Content\ContentType;
+use Hata\Content\Types\PagesType;
 use Hata\Models\Entry;
-use Hata\Support\Content\ContentType;
 use Hata\Support\Content\ContentTypes;
 use Hata\Support\Content\HomePage;
-use Hata\Support\Content\Types\PagesType;
 use Hata\Support\Localization\ContentLocales;
 use Hata\Themes\Themes;
 use Hata\Themes\ThemeViews;

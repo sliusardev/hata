@@ -5,6 +5,7 @@ namespace Hata\Support\Admin;
 use Hata\Contracts\HataUser;
 use Hata\Support\Admin\Registry\Entry;
 use Hata\Support\Admin\Registry\Registry;
+use Hata\Widgets\DashboardWidget;
 use Livewire\Livewire;
 
 /**

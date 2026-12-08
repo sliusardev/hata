@@ -2,8 +2,8 @@
 
 use App\Models\User;
 use Hata\Hata;
-use Hata\Support\Admin\DashboardWidget;
 use Hata\Support\Admin\DashboardWidgets;
+use Hata\Widgets\DashboardWidget;
 use Illuminate\Support\Facades\Log;
 use Livewire\Livewire;
 use Tests\Fixtures\Widgets\BrokenTitleWidget;

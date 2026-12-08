@@ -4,11 +4,11 @@ namespace Tests;
 
 use App\Models\User;
 use App\Providers\WorkbenchServiceProvider;
+use Hata\Content\Types\PagesType;
 use Hata\HataServiceProvider;
 use Hata\Pages\Pages;
 use Hata\Resources\Resources;
 use Hata\Support\Content\ContentTypes;
-use Hata\Support\Content\Types\PagesType;
 use Hata\Support\Permissions\PermissionRegistry;
 use Illuminate\Foundation\Application;
 use Illuminate\Testing\TestResponse;

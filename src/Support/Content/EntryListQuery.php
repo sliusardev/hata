@@ -3,6 +3,7 @@
 namespace Hata\Support\Content;
 
 use Closure;
+use Hata\Content\ContentType;
 use Hata\Enums\EntryState;
 use Hata\Models\Entry;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;

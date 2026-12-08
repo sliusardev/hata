@@ -2,8 +2,8 @@
 
 namespace Tests\Fixtures\Content;
 
-use Hata\Support\Content\BlockType;
-use Hata\Support\Content\Fields\MenuItems;
+use Hata\Content\BlockType;
+use Hata\Fields\MenuItems;
 
 /**
  * Test-only block type holding a menu: a tree of at most eight items.

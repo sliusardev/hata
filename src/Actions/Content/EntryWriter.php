@@ -2,18 +2,18 @@
 
 namespace Hata\Actions\Content;
 
+use Hata\Content\ContentType;
 use Hata\Enums\EntryStatus;
+use Hata\Fields\Field;
+use Hata\Fields\RichText;
 use Hata\Models\Entry;
 use Hata\Models\EntryGroup;
 use Hata\Models\EntryRedirect;
 use Hata\Models\MediaUsage;
 use Hata\Support\Content\BodySanitizer;
-use Hata\Support\Content\ContentType;
 use Hata\Support\Content\ContentTypes;
 use Hata\Support\Content\EntryInput;
 use Hata\Support\Content\EntryPaths;
-use Hata\Support\Content\Fields\Field;
-use Hata\Support\Content\Fields\RichText;
 use Hata\Support\Media\MediaIds;
 
 /**

@@ -3,10 +3,10 @@
 namespace Hata\Livewire\Admin;
 
 use Hata\Blocks\BlockPositions;
+use Hata\Content\ContentType;
 use Hata\Livewire\Admin\Concerns\ListsEntries;
 use Hata\Models\Entry;
 use Hata\Support\Admin\Lists\ListContext;
-use Hata\Support\Content\ContentType;
 use Hata\Support\Content\ContentTypes;
 use Hata\Support\Content\EntryListQuery;
 use Hata\Support\Localization\ContentLocales;

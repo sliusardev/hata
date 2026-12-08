@@ -377,7 +377,7 @@ describe('addHataProvider', function () {
         exec('php -l '.escapeshellarg($provider).' 2>&1', $output, $code);
         expect($code)->toBe(0, implode("\n", $output));
 
-        foreach (['Hata\\Hata', 'Hata\\Support\\Admin\\AdminMenuItem', 'Hata\\Support\\Admin\\TopbarItem', 'Hata\\Support\\Admin\\DashboardWidget', 'Hata\\Support\\Admin\\Forms\\FormCard', 'Hata\\Support\\Admin\\Lists\\BulkAction', 'Hata\\Support\\Admin\\Lists\\RowAction', 'Hata\\Support\\Admin\\Lists\\TableColumn', 'Hata\\Support\\Admin\\Lists\\TableFilter'] as $imported) {
+        foreach (['Hata\\Hata', 'Hata\\Support\\Admin\\AdminMenuItem', 'Hata\\Support\\Admin\\TopbarItem', 'Hata\\Widgets\\DashboardWidget', 'Hata\\Support\\Admin\\Forms\\FormCard', 'Hata\\Support\\Admin\\Lists\\BulkAction', 'Hata\\Support\\Admin\\Lists\\RowAction', 'Hata\\Support\\Admin\\Lists\\TableColumn', 'Hata\\Support\\Admin\\Lists\\TableFilter'] as $imported) {
             expect(File::get($provider))->toContain("use {$imported};")
                 ->and(class_exists($imported))->toBeTrue();
         }

@@ -2,8 +2,8 @@
 
 namespace Tests\Fixtures\Content;
 
-use Hata\Support\Content\BlockType;
-use Hata\Support\Content\Fields\Text;
+use Hata\Content\BlockType;
+use Hata\Fields\Text;
 
 /**
  * Test-only block type: one field of its own, labels given in code.

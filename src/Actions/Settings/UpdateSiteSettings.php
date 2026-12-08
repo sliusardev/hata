@@ -2,13 +2,13 @@
 
 namespace Hata\Actions\Settings;
 
+use Hata\Content\Types\PagesType;
 use Hata\Contracts\HataUser;
 use Hata\Exceptions\ProtectedActionException;
 use Hata\Exceptions\StorageSettingsException;
 use Hata\Models\Entry;
 use Hata\Models\Media;
 use Hata\Models\Role;
-use Hata\Support\Content\Types\PagesType;
 use Hata\Support\Media\MediaDisks;
 use Hata\Support\Settings\SiteSettings;
 use Illuminate\Support\Facades\Gate;

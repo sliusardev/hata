@@ -2,11 +2,11 @@
 
 namespace Tests\Fixtures\Resources;
 
+use Hata\Fields\Text;
 use Hata\Resources\Fields\BelongsTo;
 use Hata\Resources\Fields\HasMany;
 use Hata\Resources\Resource;
 use Hata\Resources\Tables\Column;
-use Hata\Support\Content\Fields\Text;
 
 class MakerResource extends Resource
 {

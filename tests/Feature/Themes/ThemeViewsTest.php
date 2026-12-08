@@ -1,13 +1,13 @@
 <?php
 
+use Hata\Content\Types\Blocks\TextBlock;
+use Hata\Content\Types\CategoriesType;
+use Hata\Content\Types\PostsType;
+use Hata\Content\Types\TagsType;
 use Hata\Models\BlockPlacement;
 use Hata\Models\Entry;
 use Hata\Support\Content\ContentTypes;
 use Hata\Support\Content\EntryPage;
-use Hata\Support\Content\Types\Blocks\TextBlock;
-use Hata\Support\Content\Types\CategoriesType;
-use Hata\Support\Content\Types\PostsType;
-use Hata\Support\Content\Types\TagsType;
 use Hata\Support\Settings\SiteSettings;
 use Hata\Themes\ThemeRepository;
 use Hata\Themes\ThemeViews;

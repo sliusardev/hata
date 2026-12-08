@@ -1,9 +1,9 @@
 <?php
 
 use App\Models\User;
+use Hata\Content\Types\PostsType;
 use Hata\Models\Entry;
 use Hata\Support\Content\ContentTypes;
-use Hata\Support\Content\Types\PostsType;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 

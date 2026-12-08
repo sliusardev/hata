@@ -2,9 +2,9 @@
 
 use Hata\Hata;
 use Hata\Support\Admin\AdminMenuItem;
-use Hata\Support\Admin\DashboardWidget;
 use Hata\Support\Admin\Lists\RowAction;
 use Hata\Support\Admin\Lists\TableColumn;
+use Hata\Widgets\DashboardWidget;
 
 test('it lists Hata\'s own entries', function () {
     $this->artisan('hata:admin')

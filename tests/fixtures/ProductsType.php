@@ -2,16 +2,16 @@
 
 namespace Tests\Fixtures;
 
-use Hata\Support\Content\ContentType;
-use Hata\Support\Content\Fields\Date;
-use Hata\Support\Content\Fields\Gallery;
-use Hata\Support\Content\Fields\MediaFile;
-use Hata\Support\Content\Fields\Number;
-use Hata\Support\Content\Fields\RichText;
-use Hata\Support\Content\Fields\Select;
-use Hata\Support\Content\Fields\Text;
-use Hata\Support\Content\Fields\Textarea;
-use Hata\Support\Content\Fields\Toggle;
+use Hata\Content\ContentType;
+use Hata\Fields\Date;
+use Hata\Fields\Gallery;
+use Hata\Fields\MediaFile;
+use Hata\Fields\Number;
+use Hata\Fields\RichText;
+use Hata\Fields\Select;
+use Hata\Fields\Text;
+use Hata\Fields\Textarea;
+use Hata\Fields\Toggle;
 
 /**
  * Test-only type with one field of every kind; `price` is shared between languages.

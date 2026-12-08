@@ -17,7 +17,7 @@
     </div>
 
     @forelse ($rows as $index => $row)
-        @php($rowKey = (string) ($row[Hata\Support\Content\Fields\Repeater::ROW_KEY] ?? $index))
+        @php($rowKey = (string) ($row[Hata\Fields\Repeater::ROW_KEY] ?? $index))
         <div wire:key="{{ $model }}-row-{{ $rowKey }}" class="overflow-hidden rounded-lg border border-zinc-200 dark:border-zinc-700" data-test="repeater-{{ $field->name }}-row-{{ $index }}">
             <div class="flex items-center justify-between gap-2 border-b border-zinc-200 bg-zinc-50 py-1.5 ps-4 pe-1.5 dark:border-zinc-700 dark:bg-white/5">
                 <flux:heading size="sm" class="tabular-nums">{{ __('hata::content.form.repeater.row', ['number' => $index + 1]) }}</flux:heading>

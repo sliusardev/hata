@@ -2,18 +2,18 @@
 
 namespace Tests\Fixtures\Resources;
 
+use Hata\Fields\Date;
+use Hata\Fields\Gallery;
+use Hata\Fields\MediaFile;
+use Hata\Fields\Number;
+use Hata\Fields\RichText;
+use Hata\Fields\Text;
+use Hata\Fields\Toggle;
 use Hata\Resources\Fields\BelongsTo;
 use Hata\Resources\Fields\HasMany;
 use Hata\Resources\Resource;
 use Hata\Resources\Tables\Column;
 use Hata\Resources\Tables\Filter;
-use Hata\Support\Content\Fields\Date;
-use Hata\Support\Content\Fields\Gallery;
-use Hata\Support\Content\Fields\MediaFile;
-use Hata\Support\Content\Fields\Number;
-use Hata\Support\Content\Fields\RichText;
-use Hata\Support\Content\Fields\Text;
-use Hata\Support\Content\Fields\Toggle;
 
 class MachineResource extends Resource
 {

@@ -3,12 +3,12 @@
 namespace Hata\Actions\Content;
 
 use Closure;
+use Hata\Content\ContentType;
 use Hata\Contracts\HataUser;
 use Hata\Enums\EntryStatus;
 use Hata\Exceptions\FormCardFailed;
 use Hata\Models\Entry;
 use Hata\Models\EntryGroup;
-use Hata\Support\Content\ContentType;
 use Hata\Support\Content\EntryInput;
 use Hata\Support\Content\EntryPaths;
 use Hata\Support\Localization\ContentLocales;

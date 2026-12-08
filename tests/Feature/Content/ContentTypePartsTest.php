@@ -1,13 +1,13 @@
 <?php
 
 use App\Models\User;
+use Hata\Content\Types\CategoriesType;
+use Hata\Content\Types\PagesType;
+use Hata\Content\Types\PostsType;
 use Hata\Enums\EntryStatus;
 use Hata\Models\Entry;
 use Hata\Models\Media;
 use Hata\Support\Content\ContentTypes;
-use Hata\Support\Content\Types\CategoriesType;
-use Hata\Support\Content\Types\PagesType;
-use Hata\Support\Content\Types\PostsType;
 use Hata\Support\Settings\SiteSettings;
 use Livewire\Livewire;
 use Tests\Fixtures\Content\LeanPostsType;

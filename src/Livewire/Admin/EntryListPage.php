@@ -2,15 +2,15 @@
 
 namespace Hata\Livewire\Admin;
 
+use Hata\Content\BlockType;
+use Hata\Content\ContentType;
+use Hata\Content\Types\PagesType;
 use Hata\Livewire\Admin\Concerns\ListsEntries;
 use Hata\Models\Entry;
 use Hata\Support\Admin\Lists\ListContext;
-use Hata\Support\Content\BlockType;
-use Hata\Support\Content\ContentType;
 use Hata\Support\Content\ContentTypes;
 use Hata\Support\Content\EntryListQuery;
 use Hata\Support\Content\HomePage;
-use Hata\Support\Content\Types\PagesType;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Locked;

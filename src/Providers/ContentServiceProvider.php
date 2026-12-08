@@ -2,14 +2,14 @@
 
 namespace Hata\Providers;
 
+use Hata\Content\BlockType;
+use Hata\Content\ContentType;
+use Hata\Content\Types\PagesType;
 use Hata\Contracts\HataUser;
 use Hata\Models\Entry;
 use Hata\Support\Admin\AdminMenu;
 use Hata\Support\Admin\AdminMenuItem;
-use Hata\Support\Content\BlockType;
-use Hata\Support\Content\ContentType;
 use Hata\Support\Content\ContentTypes;
-use Hata\Support\Content\Types\PagesType;
 use Hata\Support\Permissions\PermissionRegistry;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;

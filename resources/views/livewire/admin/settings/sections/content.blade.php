@@ -39,7 +39,7 @@ new class extends SettingsSectionPage {
      * Every registered content type, whether it is on and how many records it holds (the trash included). One
      * grouped query, only for the Content types tab.
      *
-     * @return list<array{type: Hata\Support\Content\ContentType, active: bool, count: int, taxonomies: list<string>}>
+     * @return list<array{type: Hata\Content\ContentType, active: bool, count: int, taxonomies: list<string>}>
      */
     #[Computed]
     public function contentTypeRows(): array

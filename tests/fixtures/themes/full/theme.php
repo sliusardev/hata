@@ -1,8 +1,8 @@
 <?php
 
-use Hata\Support\Content\Fields\Text;
-use Hata\Support\Content\Fields\Textarea;
-use Hata\Support\Content\Fields\Toggle;
+use Hata\Fields\Text;
+use Hata\Fields\Textarea;
+use Hata\Fields\Toggle;
 
 return [
     'name' => 'Full',

@@ -2,16 +2,16 @@
 
 use App\Models\User;
 use Hata\Actions\Blocks\ReorderBlockPlacements;
+use Hata\Content\Types\Blocks\ContactsBlock;
+use Hata\Content\Types\Blocks\MenuBlock;
+use Hata\Content\Types\Blocks\SliderBlock;
+use Hata\Content\Types\Blocks\TextBlock;
 use Hata\Enums\EntryStatus;
 use Hata\Enums\SystemRole;
 use Hata\Exceptions\ProtectedActionException;
 use Hata\Models\BlockPlacement;
 use Hata\Models\Entry;
 use Hata\Support\Content\ContentTypes;
-use Hata\Support\Content\Types\Blocks\ContactsBlock;
-use Hata\Support\Content\Types\Blocks\MenuBlock;
-use Hata\Support\Content\Types\Blocks\SliderBlock;
-use Hata\Support\Content\Types\Blocks\TextBlock;
 use Hata\Support\Settings\SiteSettings;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;

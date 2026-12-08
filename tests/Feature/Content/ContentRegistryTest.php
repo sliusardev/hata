@@ -1,9 +1,9 @@
 <?php
 
+use Hata\Content\Types\PagesType;
+use Hata\Fields\Gallery;
 use Hata\Hata;
 use Hata\Support\Content\ContentTypes;
-use Hata\Support\Content\Fields\Gallery;
-use Hata\Support\Content\Types\PagesType;
 use Hata\Support\Permissions\PermissionRegistry;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;

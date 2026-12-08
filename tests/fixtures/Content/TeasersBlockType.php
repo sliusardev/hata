@@ -2,10 +2,10 @@
 
 namespace Tests\Fixtures\Content;
 
-use Hata\Support\Content\BlockType;
-use Hata\Support\Content\Fields\Link;
-use Hata\Support\Content\Fields\Repeater;
-use Hata\Support\Content\Fields\Text;
+use Hata\Content\BlockType;
+use Hata\Fields\Link;
+use Hata\Fields\Repeater;
+use Hata\Fields\Text;
 
 /**
  * Test-only block type with links: cards of a title and a link (a repeater's sub-field), and one optional link.

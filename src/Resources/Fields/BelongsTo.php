@@ -3,9 +3,9 @@
 namespace Hata\Resources\Fields;
 
 use Closure;
+use Hata\Fields\Field;
 use Hata\Resources\Concerns\Searchable;
 use Hata\Resources\Resource;
-use Hata\Support\Content\Fields\Field;
 use Illuminate\Contracts\Database\Query\Expression as ExpressionContract;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;

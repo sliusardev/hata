@@ -2,12 +2,12 @@
 
 namespace Hata\Actions\Blocks;
 
+use Hata\Content\BlockType;
+use Hata\Content\ContentType;
 use Hata\Contracts\HataUser;
 use Hata\Exceptions\ProtectedActionException;
 use Hata\Models\BlockPlacement;
 use Hata\Models\EntryGroup;
-use Hata\Support\Content\BlockType;
-use Hata\Support\Content\ContentType;
 use Hata\Support\Content\ContentTypes;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;

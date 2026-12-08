@@ -3,10 +3,11 @@
 namespace Hata\Support\Content;
 
 use Hata\Blocks\BlockContext;
+use Hata\Content\ContentType;
 use Hata\Contracts\HataUser;
+use Hata\Fields\Gallery;
 use Hata\Models\Entry;
 use Hata\Models\Media;
-use Hata\Support\Content\Fields\Gallery;
 use Hata\Support\Seo\PageMeta;
 use Hata\Themes\ThemeViews;
 use Illuminate\Contracts\Pagination\Paginator;

@@ -2,7 +2,7 @@
 
 namespace Hata\Livewire\Admin\Concerns;
 
-use Hata\Support\Content\Fields\Repeater;
+use Hata\Fields\Repeater;
 
 /**
  * The row actions of the repeater fields of a Livewire form page: add a row, move one up or down, remove one. They

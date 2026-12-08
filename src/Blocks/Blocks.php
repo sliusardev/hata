@@ -2,12 +2,12 @@
 
 namespace Hata\Blocks;
 
+use Hata\Content\ContentType;
 use Hata\Models\BlockPlacement;
 use Hata\Models\Entry;
 use Hata\Models\EntryGroup;
 use Hata\Models\Media;
 use Hata\Support\Content\BodyRenderer;
-use Hata\Support\Content\ContentType;
 use Hata\Support\Content\ContentTypes;
 use Hata\Support\Localization\ContentLocales;
 use Hata\Themes\Themes;

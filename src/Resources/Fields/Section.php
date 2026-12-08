@@ -2,7 +2,7 @@
 
 namespace Hata\Resources\Fields;
 
-use Hata\Support\Content\Fields\Field;
+use Hata\Fields\Field;
 use Hata\Support\Translation\VendorTranslations;
 use InvalidArgumentException;
 

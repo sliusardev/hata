@@ -15,7 +15,7 @@ This site runs Hata, a content management framework (CMF) for Laravel installed 
 
 ## Extension points
 
-- Content types: `php artisan hata:content-type Recipes [--tree]` writes `app/ContentTypes/RecipesType.php`, lists it in `config/hata.php` → `content.types` and adds lines to `lang/<locale>/{content,permissions}.php`; then `php artisan hata:permissions-sync`. Extra fields go in the type's `fields()` (`Hata\Support\Content\Fields\Text`, `Number`, `Select`, `Gallery`, …), stored as JSON, no migration.
+- Content types: `php artisan hata:content-type Recipes [--tree]` writes `app/ContentTypes/RecipesType.php`, lists it in `config/hata.php` → `content.types` and adds lines to `lang/<locale>/{content,permissions}.php`; then `php artisan hata:permissions-sync`. Extra fields go in the type's `fields()` (`Hata\Fields\Text`, `Number`, `Select`, `Gallery`, …), stored as JSON, no migration.
 - Permissions: `app(Hata\Support\Permissions\PermissionRegistry::class)->register('reports', ['view', 'export'])` (labels in `lang/<locale>/permissions.php` → `groups.reports`, `items.reports.view`; a module passes its own prefix, `'shop::permissions'`), then `php artisan hata:permissions-sync`.
 - Admin menu: `app(Hata\Support\Admin\AdminMenu::class)->add(new AdminMenuItem(key:, label:, icon:, route:, permission:, group:, order:))` in a provider's `boot()`; groups `platform`, `content`, `administration`, `account`.
 - Admin routes: middleware `web, auth, verified, can:admin.access`, prefix `config('hata.admin.path')`, names `admin.`. Full Livewire pages use `#[Layout('hata::layouts.app')]`; Blade pages `<x-hata::layouts.app :title="...">`.

@@ -1,17 +1,17 @@
 <?php
 
 use App\Models\User;
+use Hata\Content\BlockType;
+use Hata\Content\Types\Blocks\ContactsBlock;
+use Hata\Content\Types\Blocks\MenuBlock;
+use Hata\Content\Types\Blocks\SliderBlock;
+use Hata\Content\Types\Blocks\TextBlock;
 use Hata\Enums\SystemRole;
+use Hata\Fields\Field;
 use Hata\Models\Entry;
 use Hata\Models\Media;
 use Hata\Models\Role;
-use Hata\Support\Content\BlockType;
 use Hata\Support\Content\ContentTypes;
-use Hata\Support\Content\Fields\Field;
-use Hata\Support\Content\Types\Blocks\ContactsBlock;
-use Hata\Support\Content\Types\Blocks\MenuBlock;
-use Hata\Support\Content\Types\Blocks\SliderBlock;
-use Hata\Support\Content\Types\Blocks\TextBlock;
 use Hata\Support\Permissions\PermissionRegistry;
 use Hata\Support\Settings\SiteSettings;
 use Illuminate\Support\Facades\DB;

@@ -2,11 +2,11 @@
 
 namespace Tests\Fixtures\Content;
 
-use Hata\Support\Content\BlockType;
-use Hata\Support\Content\Fields\MediaFile;
-use Hata\Support\Content\Fields\Repeater;
-use Hata\Support\Content\Fields\Text;
-use Hata\Support\Content\Fields\Textarea;
+use Hata\Content\BlockType;
+use Hata\Fields\MediaFile;
+use Hata\Fields\Repeater;
+use Hata\Fields\Text;
+use Hata\Fields\Textarea;
 
 /**
  * Test-only block type with a repeater: at most three slides of an image, a required title and a text.

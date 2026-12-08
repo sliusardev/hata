@@ -2,8 +2,8 @@
 
 namespace Hata\Blocks;
 
+use Hata\Content\ContentType;
 use Hata\Models\Entry;
-use Hata\Support\Content\ContentType;
 use Illuminate\Support\Facades\DB;
 
 /**

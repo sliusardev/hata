@@ -3,13 +3,13 @@
 use App\Models\User;
 use Hata\Actions\Resources\SaveRecord;
 use Hata\Exceptions\ResourceRegistrationException;
+use Hata\Fields\MediaFile;
+use Hata\Fields\RichText;
+use Hata\Fields\Text;
 use Hata\Resources\Fields\HasMany;
 use Hata\Resources\Resource;
 use Hata\Resources\ResourceForm;
 use Hata\Resources\Resources;
-use Hata\Support\Content\Fields\MediaFile;
-use Hata\Support\Content\Fields\RichText;
-use Hata\Support\Content\Fields\Text;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;

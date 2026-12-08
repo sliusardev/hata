@@ -1,13 +1,13 @@
 <?php
 
-use Hata\Support\Content\Types\Blocks\ContactsBlock;
-use Hata\Support\Content\Types\Blocks\MenuBlock;
-use Hata\Support\Content\Types\Blocks\SliderBlock;
-use Hata\Support\Content\Types\Blocks\TextBlock;
-use Hata\Support\Content\Types\CategoriesType;
-use Hata\Support\Content\Types\PagesType;
-use Hata\Support\Content\Types\PostsType;
-use Hata\Support\Content\Types\TagsType;
+use Hata\Content\Types\Blocks\ContactsBlock;
+use Hata\Content\Types\Blocks\MenuBlock;
+use Hata\Content\Types\Blocks\SliderBlock;
+use Hata\Content\Types\Blocks\TextBlock;
+use Hata\Content\Types\CategoriesType;
+use Hata\Content\Types\PagesType;
+use Hata\Content\Types\PostsType;
+use Hata\Content\Types\TagsType;
 
 /*
 | Hata's settings. Publish with `php artisan vendor:publish --tag=hata-config`;

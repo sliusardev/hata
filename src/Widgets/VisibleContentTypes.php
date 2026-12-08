@@ -1,0 +1,31 @@
+<?php
+
+namespace Hata\Widgets;
+
+use Hata\Content\ContentType;
+use Hata\Contracts\HataUser;
+use Hata\Models\Entry;
+use Hata\Support\Content\ContentTypes;
+use Illuminate\Support\Facades\Gate;
+
+/**
+ * The active content types the signed-in user may list: what both of Hata's dashboard widgets show.
+ */
+trait VisibleContentTypes
+{
+    /**
+     * @return array<string, ContentType> keyed by type key, in registry order
+     */
+    public static function visibleTypesFor(HataUser $user): array
+    {
+        return array_filter(
+            app(ContentTypes::class)->active(),
+            fn (ContentType $type): bool => Gate::forUser($user)->allows('viewAny', [Entry::class, $type->key()]),
+        );
+    }
+
+    public static function mayViewAnyType(HataUser $user): bool
+    {
+        return self::visibleTypesFor($user) !== [];
+    }
+}

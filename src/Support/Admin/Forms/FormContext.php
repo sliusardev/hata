@@ -2,9 +2,9 @@
 
 namespace Hata\Support\Admin\Forms;
 
+use Hata\Content\ContentType;
 use Hata\Contracts\HataUser;
 use Hata\Resources\Resource;
-use Hata\Support\Content\ContentType;
 
 /**
  * What a form card is told about the form it is drawn in: its target (`content.posts`, `users`, `profile`,

@@ -2,8 +2,8 @@
 
 namespace Hata\Themes;
 
+use Hata\Fields\Field;
 use Hata\Models\BlockPlacement;
-use Hata\Support\Content\Fields\Field;
 use InvalidArgumentException;
 use Throwable;
 

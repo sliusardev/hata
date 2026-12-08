@@ -3,16 +3,16 @@
 namespace Hata\Resources\Fields;
 
 use Closure;
+use Hata\Fields\Color;
+use Hata\Fields\Date;
+use Hata\Fields\Field;
+use Hata\Fields\Number;
+use Hata\Fields\Select;
+use Hata\Fields\Text;
+use Hata\Fields\Textarea;
+use Hata\Fields\Toggle;
 use Hata\Resources\Resource;
 use Hata\Support\Admin\Lists\TableColumn;
-use Hata\Support\Content\Fields\Color;
-use Hata\Support\Content\Fields\Date;
-use Hata\Support\Content\Fields\Field;
-use Hata\Support\Content\Fields\Number;
-use Hata\Support\Content\Fields\Select;
-use Hata\Support\Content\Fields\Text;
-use Hata\Support\Content\Fields\Textarea;
-use Hata\Support\Content\Fields\Toggle;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany as HasManyRelation;
 use Illuminate\Pagination\LengthAwarePaginator;

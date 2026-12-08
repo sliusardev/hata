@@ -3,12 +3,12 @@
 namespace Hata\Livewire\Admin\Concerns;
 
 use Hata\Actions\Blocks\SaveBlockPlacement;
+use Hata\Content\BlockType;
+use Hata\Content\ContentType;
 use Hata\Exceptions\FormCardFailed;
 use Hata\Models\BlockPlacement;
 use Hata\Models\Entry;
 use Hata\Models\EntryGroup;
-use Hata\Support\Content\BlockType;
-use Hata\Support\Content\ContentType;
 use Hata\Support\Content\ContentTypes;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;

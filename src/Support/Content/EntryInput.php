@@ -4,6 +4,7 @@ namespace Hata\Support\Content;
 
 use Carbon\CarbonImmutable;
 use Closure;
+use Hata\Content\ContentType;
 use Hata\Enums\EntryStatus;
 use Hata\Models\Entry;
 use Hata\Rules\EntrySlug;

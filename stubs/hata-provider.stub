@@ -4,7 +4,7 @@ namespace App\Providers;
 
 use Hata\Hata;
 use Hata\Support\Admin\AdminMenuItem;
-use Hata\Support\Admin\DashboardWidget;
+use Hata\Widgets\DashboardWidget;
 use Hata\Support\Admin\Forms\FormCard;
 use Hata\Support\Admin\Lists\BulkAction;
 use Hata\Support\Admin\Lists\RowAction;

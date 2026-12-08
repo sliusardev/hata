@@ -2,6 +2,7 @@
 
 namespace Hata\Support\Content;
 
+use Hata\Content\ContentType;
 use Hata\Contracts\HataUser;
 use Hata\Enums\SystemRole;
 use Hata\Hata;

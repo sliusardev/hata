@@ -12,17 +12,17 @@
 @php
     $items = array_values(array_filter((array) data_get($this, $model), is_array(...)));
     $label = $fieldLabel ?? $field->labelText();
-    $count = Hata\Support\Content\Fields\MenuItems::countItems($items);
-    $maxDepth = Hata\Support\Content\Fields\MenuItems::MAX_DEPTH;
+    $count = Hata\Fields\MenuItems::countItems($items);
+    $maxDepth = Hata\Fields\MenuItems::MAX_DEPTH;
     $canAdd = ! $readOnly && $count < $field->maxItems;
     $locale ??= app(Hata\Support\Localization\ContentLocales::class)->defaultCode();
-    $listTypes = Hata\Support\Content\Fields\Link::listTypes($locale);
+    $listTypes = Hata\Fields\Link::listTypes($locale);
     $name = $field->name;
     $rows = [];
 
     // What each bar says: the item's name (its label, else what it leads to), where it leads, and whether its link
     // still lacks something.
-    foreach (Hata\Support\Content\Fields\MenuItems::rows($items, $model) as $row) {
+    foreach (Hata\Fields\MenuItems::rows($items, $model) as $row) {
         $link = (array) ($row['item']['link'] ?? []);
         $kind = is_string($link['kind'] ?? null) ? $link['kind'] : '';
         $group = is_numeric($link['group'] ?? null) ? (int) $link['group'] : null;
@@ -108,7 +108,7 @@
                     $itemModel = $row['model'];
                     $hasChildren = array_filter((array) ($item['children'] ?? []), is_array(...)) !== [];
                     $hasError = $errors->has($itemModel.'.label') || $errors->has($itemModel.'.link.*') || $errors->has($itemModel.'.children');
-                    $canIndent = ! $row['first'] && $level + Hata\Support\Content\Fields\MenuItems::height($item) <= $maxDepth;
+                    $canIndent = ! $row['first'] && $level + Hata\Fields\MenuItems::height($item) <= $maxDepth;
                 @endphp
 
                 <div

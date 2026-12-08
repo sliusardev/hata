@@ -1,11 +1,11 @@
 <?php
 
 use App\Models\User;
+use Hata\Content\Types\CategoriesType;
+use Hata\Content\Types\PostsType;
 use Hata\Models\Entry;
 use Hata\Models\Media;
 use Hata\Support\Content\ContentTypes;
-use Hata\Support\Content\Types\CategoriesType;
-use Hata\Support\Content\Types\PostsType;
 use Hata\Support\Seo\PageMeta;
 use Hata\Support\Settings\SiteSettings;
 use Illuminate\Support\Facades\Blade;

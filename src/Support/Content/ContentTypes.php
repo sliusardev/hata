@@ -2,6 +2,8 @@
 
 namespace Hata\Support\Content;
 
+use Hata\Content\BlockType;
+use Hata\Content\ContentType;
 use Hata\Support\Localization\LanguageCatalog;
 use Hata\Support\Permissions\PermissionRegistry;
 use InvalidArgumentException;

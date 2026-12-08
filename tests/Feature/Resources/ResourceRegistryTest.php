@@ -2,9 +2,9 @@
 
 use App\Models\User;
 use Hata\Exceptions\ResourceRegistrationException;
+use Hata\Fields\Number;
 use Hata\Resources\Resource;
 use Hata\Resources\Resources;
-use Hata\Support\Content\Fields\Number;
 use Hata\Support\Permissions\PermissionRegistry;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;

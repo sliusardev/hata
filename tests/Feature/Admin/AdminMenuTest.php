@@ -1,13 +1,13 @@
 <?php
 
 use App\Models\User;
+use Hata\Content\Types\CategoriesType;
+use Hata\Content\Types\PostsType;
+use Hata\Content\Types\TagsType;
 use Hata\Models\Entry;
 use Hata\Support\Admin\AdminMenu;
 use Hata\Support\Admin\AdminMenuItem;
 use Hata\Support\Content\ContentTypes;
-use Hata\Support\Content\Types\CategoriesType;
-use Hata\Support\Content\Types\PostsType;
-use Hata\Support\Content\Types\TagsType;
 use Hata\Support\Settings\SiteSettings;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\File;

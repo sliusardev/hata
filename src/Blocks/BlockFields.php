@@ -2,18 +2,18 @@
 
 namespace Hata\Blocks;
 
+use Hata\Content\BlockType;
+use Hata\Fields\Field;
+use Hata\Fields\Gallery;
+use Hata\Fields\Link;
+use Hata\Fields\MediaFile;
+use Hata\Fields\MenuItems;
+use Hata\Fields\Repeater;
+use Hata\Fields\RichText;
 use Hata\Models\Entry;
 use Hata\Models\Media;
-use Hata\Support\Content\BlockType;
 use Hata\Support\Content\BodyRenderer;
 use Hata\Support\Content\BodySanitizer;
-use Hata\Support\Content\Fields\Field;
-use Hata\Support\Content\Fields\Gallery;
-use Hata\Support\Content\Fields\Link;
-use Hata\Support\Content\Fields\MediaFile;
-use Hata\Support\Content\Fields\MenuItems;
-use Hata\Support\Content\Fields\Repeater;
-use Hata\Support\Content\Fields\RichText;
 use Illuminate\Support\Collection;
 use Illuminate\Support\HtmlString;
 

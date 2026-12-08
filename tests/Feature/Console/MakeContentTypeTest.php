@@ -4,18 +4,18 @@ use App\ContentTypes\CaseStudiesType;
 use App\ContentTypes\NoticesType;
 use App\ContentTypes\RecipesType;
 use App\Models\User;
+use Hata\Content\BlockType;
+use Hata\Content\ContentType;
+use Hata\Content\Types\CategoriesType;
+use Hata\Content\Types\PagesType;
+use Hata\Content\Types\PostsType;
+use Hata\Content\Types\TagsType;
 use Hata\Hata;
 use Hata\Models\Entry;
 use Hata\Support\Admin\AdminMenu;
 use Hata\Support\Config\HataConfig;
-use Hata\Support\Content\BlockType;
-use Hata\Support\Content\ContentType;
 use Hata\Support\Content\ContentTypeGenerator;
 use Hata\Support\Content\ContentTypes;
-use Hata\Support\Content\Types\CategoriesType;
-use Hata\Support\Content\Types\PagesType;
-use Hata\Support\Content\Types\PostsType;
-use Hata\Support\Content\Types\TagsType;
 use Hata\Support\Localization\LanguageCatalog;
 use Hata\Support\Localization\ReservedSlugs;
 use Hata\Support\Permissions\PermissionRegistry;
@@ -327,7 +327,7 @@ test('it publishes the hata config first when the site has none', function () {
         ->expectsOutputToContain('published')
         ->assertSuccessful();
 
-    expect(File::get($this->root.'/config/hata.php'))->toContain('Hata\\Support\\Content\\Types\\PagesType')
+    expect(File::get($this->root.'/config/hata.php'))->toContain('Hata\\Content\\Types\\PagesType')
         ->and((require $this->root.'/config/hata.php')['content']['types'])->toContain('App\ContentTypes\RecipesType', PagesType::class);
 });
 

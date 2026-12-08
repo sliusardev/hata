@@ -1,8 +1,8 @@
 <?php
 
+use Hata\Content\Types\CategoriesType;
+use Hata\Content\Types\PostsType;
 use Hata\Support\Content\ContentTypes;
-use Hata\Support\Content\Types\CategoriesType;
-use Hata\Support\Content\Types\PostsType;
 use Illuminate\Support\Facades\Log;
 use Tests\Fixtures\Registry\FakeEntry;
 use Tests\Fixtures\Registry\FakeTargetedRegistry;

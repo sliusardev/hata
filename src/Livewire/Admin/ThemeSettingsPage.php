@@ -3,10 +3,10 @@
 namespace Hata\Livewire\Admin;
 
 use Flux\Flux;
+use Hata\Fields\Field;
+use Hata\Fields\RichText;
 use Hata\Models\Media;
 use Hata\Support\Content\BodySanitizer;
-use Hata\Support\Content\Fields\Field;
-use Hata\Support\Content\Fields\RichText;
 use Hata\Support\Localization\ContentLocales;
 use Hata\Support\Localization\Language;
 use Hata\Support\Translation\VendorTranslations;

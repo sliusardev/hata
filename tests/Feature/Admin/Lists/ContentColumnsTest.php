@@ -2,13 +2,13 @@
 
 use App\Models\User;
 use Hata\Actions\Content\TrashEntry;
+use Hata\Content\Types\CategoriesType;
+use Hata\Content\Types\PostsType;
+use Hata\Content\Types\TagsType;
 use Hata\Hata;
 use Hata\Models\Entry;
 use Hata\Support\Admin\Lists\TableColumn;
 use Hata\Support\Content\ContentTypes;
-use Hata\Support\Content\Types\CategoriesType;
-use Hata\Support\Content\Types\PostsType;
-use Hata\Support\Content\Types\TagsType;
 use Hata\Testing\AssertsListQueries;
 use Livewire\Livewire;
 

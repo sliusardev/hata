@@ -43,11 +43,11 @@ class ResourceGenerator
      * The field classes the generator writes, by kind.
      */
     private const array FIELD_CLASSES = [
-        'text' => 'Hata\\Support\\Content\\Fields\\Text',
-        'textarea' => 'Hata\\Support\\Content\\Fields\\Textarea',
-        'number' => 'Hata\\Support\\Content\\Fields\\Number',
-        'toggle' => 'Hata\\Support\\Content\\Fields\\Toggle',
-        'date' => 'Hata\\Support\\Content\\Fields\\Date',
+        'text' => 'Hata\\Fields\\Text',
+        'textarea' => 'Hata\\Fields\\Textarea',
+        'number' => 'Hata\\Fields\\Number',
+        'toggle' => 'Hata\\Fields\\Toggle',
+        'date' => 'Hata\\Fields\\Date',
         'belongs-to' => 'Hata\\Resources\\Fields\\BelongsTo',
     ];
 

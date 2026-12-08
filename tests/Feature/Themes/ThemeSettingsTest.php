@@ -2,14 +2,14 @@
 
 use App\Models\User;
 use Hata\Actions\Media\DeleteMedia;
+use Hata\Content\ContentType;
+use Hata\Fields\Color;
+use Hata\Fields\Text;
 use Hata\Models\Entry;
 use Hata\Models\Media;
 use Hata\Models\MediaUsage;
 use Hata\Models\Setting;
-use Hata\Support\Content\ContentType;
 use Hata\Support\Content\ContentTypes;
-use Hata\Support\Content\Fields\Color;
-use Hata\Support\Content\Fields\Text;
 use Hata\Support\Seo\Sitemap;
 use Hata\Support\Settings\SiteSettings;
 use Hata\Themes\ThemeManifest;
@@ -26,10 +26,10 @@ use Livewire\Livewire;
 const NYAM_MANIFEST = <<<'PHP'
 <?php
 
-use Hata\Support\Content\Fields\Color;
-use Hata\Support\Content\Fields\MediaFile;
-use Hata\Support\Content\Fields\Text;
-use Hata\Support\Content\Fields\Textarea;
+use Hata\Fields\Color;
+use Hata\Fields\MediaFile;
+use Hata\Fields\Text;
+use Hata\Fields\Textarea;
 
 return [
     'name' => 'Nyam',
@@ -45,7 +45,7 @@ PHP;
 const OTHER_MANIFEST = <<<'PHP'
 <?php
 
-use Hata\Support\Content\Fields\Text;
+use Hata\Fields\Text;
 
 return ['name' => 'Other', 'settings' => [Text::make('phone')]];
 PHP;
@@ -309,7 +309,7 @@ it('never hands out text stored under another kind raw as rich text, nor a colou
     app(SiteSettings::class)->forgetStored();
 
     // a theme update turned `phone` from a Text into a RichText
-    File::put(config('hata.themes.path').'/nyam/theme.php', str_replace("Text::make('phone')", "Hata\\Support\\Content\\Fields\\RichText::make('phone')", NYAM_MANIFEST));
+    File::put(config('hata.themes.path').'/nyam/theme.php', str_replace("Text::make('phone')", "Hata\\Fields\\RichText::make('phone')", NYAM_MANIFEST));
     app()->forgetInstance(ThemeRepository::class);
 
     expect(themeSettings()->get(nyam(), 'phone'))->toBe('<p>Call us</p>')

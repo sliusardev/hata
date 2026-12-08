@@ -3,12 +3,12 @@
 namespace Hata\Actions\Blocks;
 
 use Hata\Blocks\BlockPositions;
+use Hata\Content\BlockType;
 use Hata\Contracts\HataUser;
 use Hata\Exceptions\ProtectedActionException;
 use Hata\Models\BlockPlacement;
 use Hata\Models\Entry;
 use Hata\Models\EntryGroup;
-use Hata\Support\Content\BlockType;
 use Hata\Support\Content\ContentTypes;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
