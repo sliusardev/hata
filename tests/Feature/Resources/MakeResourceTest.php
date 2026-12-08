@@ -52,6 +52,7 @@ afterEach(function () {
     File::deleteDirectory($this->root);
     Schema::dropIfExists('equipment');
     Schema::dropIfExists('make_resource_probes');
+    Schema::dropIfExists('make_resource_date_probes');
 });
 
 /** Classes of the same name come from a new temp folder in every test, and a class loads once. */
@@ -161,7 +162,7 @@ test('from an existing table it writes a field and a column per plain column and
             Text::make('name')->required(),
             BelongsTo::make('maker'),
             Text::make('model'),
-            Number::make('power'),
+            Number::make('power')->withRules(['integer']),
             Toggle::make('featured'),
             Textarea::make('body'),
             Date::make('released_on'),
@@ -208,6 +209,48 @@ test('a *_id column named like a method of Model itself is never called, and is 
         ->toContain("Text::make('code'),")
         ->toContain("Text::make('reference'),")
         ->toContain("Text::make('status'),");
+});
+
+test('a date-time column or cast is left out and named, a date stays a Date, a whole number accepts only integers', function () {
+    Schema::create('make_resource_date_probes', function (Blueprint $table) {
+        $table->id();
+        $table->string('name')->nullable();
+        $table->dateTime('happened_at')->nullable();
+        $table->timestamp('logged_at')->nullable();
+        $table->timestampTz('noted_at')->nullable();
+        $table->string('checked')->nullable();
+        $table->string('seen')->nullable();
+        $table->string('stamped')->nullable();
+        $table->string('due')->nullable();
+        $table->date('due_on')->nullable();
+        $table->integer('count')->nullable();
+        $table->bigInteger('views')->nullable();
+        $table->decimal('price', 8, 2)->nullable();
+        $table->string('rank')->nullable();
+        $table->integer('ratio')->nullable();
+        $table->timestamps();
+    });
+
+    $this->withoutMockingConsoleOutput();
+
+    expect(Artisan::call('hata:resource', ['name' => 'DateProbe', '--model' => '\\MakeResourceDateProbeModel']))->toBe(0);
+
+    $output = Artisan::output();
+
+    foreach (['happened_at', 'logged_at', 'noted_at', 'checked', 'seen', 'stamped'] as $column) {
+        expect($output)->toContain("{$column} (no date-time field yet, left out of the form)");
+    }
+
+    expect(File::get($this->root.'/app/Hata/Resources/DateProbeResource.php'))
+        ->not->toContain("'happened_at'")->not->toContain("'logged_at'")->not->toContain("'noted_at'")
+        ->not->toContain("'checked'")->not->toContain("'seen'")->not->toContain("'stamped'")
+        ->toContain("Date::make('due'),")
+        ->toContain("Date::make('due_on'),")
+        ->toContain("Number::make('count')->withRules(['integer']),")
+        ->toContain("Number::make('views')->withRules(['integer']),")
+        ->toContain("Number::make('price'),")
+        ->toContain("Number::make('rank')->withRules(['integer']),")
+        ->toContain("Number::make('ratio'),");
 });
 
 test('a model of the default namespace is named without it, and a name of several words gives a kebab key', function () {
@@ -360,6 +403,29 @@ test('Laravel\'s own make:resource stays Laravel\'s', function () {
 class MakeResourceTablelessModel extends Model
 {
     protected $table = 'nowhere';
+}
+
+/**
+ * A model whose text columns are cast to dates, dates with a time and numbers.
+ */
+class MakeResourceDateProbeModel extends Model
+{
+    protected $table = 'make_resource_date_probes';
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'checked' => 'datetime',
+            'seen' => 'immutable_datetime',
+            'stamped' => 'timestamp',
+            'due' => 'immutable_date',
+            'rank' => 'integer',
+            'ratio' => 'decimal:2',
+        ];
+    }
 }
 
 /**

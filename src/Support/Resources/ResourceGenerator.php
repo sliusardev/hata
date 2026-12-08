@@ -46,6 +46,7 @@ class ResourceGenerator
         'text' => 'Hata\\Fields\\Text',
         'textarea' => 'Hata\\Fields\\Textarea',
         'number' => 'Hata\\Fields\\Number',
+        'integer' => 'Hata\\Fields\\Number',
         'toggle' => 'Hata\\Fields\\Toggle',
         'date' => 'Hata\\Fields\\Date',
         'belongs-to' => 'Hata\\Resources\\Fields\\BelongsTo',
@@ -55,15 +56,23 @@ class ResourceGenerator
      * The database types of each kind, as `Schema::getColumns()` names them (`type_name`) on SQLite, MySQL and
      * PostgreSQL. A boolean is `tinyint(1)` on SQLite and MySQL (read from the full `type`), `bool` on PostgreSQL. An
      * enum, a UUID and a ULID are text, as SQLite stores them; a JSON column without a cast is text on SQLite (which
-     * has no JSON type) and is left out on MySQL and PostgreSQL.
+     * has no JSON type) and is left out on MySQL and PostgreSQL. A whole number is a `Number` that accepts only
+     * integers; a date with a time has no field yet and is left out (a date-only field would drop its time).
      */
     private const array COLUMN_TYPES = [
         'text' => ['varchar', 'char', 'bpchar', 'character', 'character varying', 'nvarchar', 'nchar', 'enum', 'uuid', 'ulid'],
         'textarea' => ['text', 'tinytext', 'mediumtext', 'longtext'],
-        'number' => ['integer', 'int', 'int2', 'int4', 'int8', 'smallint', 'mediumint', 'bigint', 'tinyint', 'decimal', 'numeric', 'float', 'float4', 'float8', 'double', 'double precision', 'real'],
+        'integer' => ['integer', 'int', 'int2', 'int4', 'int8', 'smallint', 'mediumint', 'bigint', 'tinyint'],
+        'number' => ['decimal', 'numeric', 'float', 'float4', 'float8', 'double', 'double precision', 'real'],
         'toggle' => ['bool', 'boolean'],
-        'date' => ['date', 'datetime', 'timestamp', 'timestamptz'],
+        'date' => ['date'],
+        'datetime' => ['datetime', 'timestamp', 'timestamptz'],
     ];
+
+    /**
+     * Why a date-time column is left out, as the command prints it.
+     */
+    private const string NO_DATETIME_FIELD = 'no date-time field yet, left out of the form';
 
     /**
      * Casts that keep the column's own type; any other cast (an array, JSON, an enum, a class) leaves the column out.
@@ -300,9 +309,18 @@ class ResourceGenerator
 
             $kind = match (true) {
                 in_array($cast, ['bool', 'boolean'], true) => 'toggle',
-                in_array($cast, ['date', 'datetime', 'immutable_date', 'immutable_datetime', 'timestamp'], true) => 'date',
+                in_array($cast, ['date', 'immutable_date'], true) => 'date',
+                in_array($cast, ['datetime', 'immutable_datetime', 'timestamp'], true) => 'datetime',
+                in_array($cast, ['int', 'integer'], true) => 'integer',
+                in_array($cast, ['real', 'float', 'double', 'decimal'], true) => 'number',
                 default => $this->kindOf($column['type_name'], $column['type']),
             };
+
+            if ($kind === 'datetime') {
+                $skipped[$name] = self::NO_DATETIME_FIELD;
+
+                continue;
+            }
 
             if ($kind === null) {
                 $skipped[$name] = "type {$column['type']}";
@@ -502,7 +520,8 @@ class ResourceGenerator
             $fieldClass = class_basename(self::FIELD_CLASSES[$field['kind']]);
             $form[] = "{$fieldClass}::make('{$field['name']}')"
                 .($field['kind'] === 'belongs-to' && $field['display'] !== 'name' ? "->display('{$field['display']}')" : '')
-                .($field['required'] ? '->required()' : '');
+                .($field['required'] ? '->required()' : '')
+                .($field['kind'] === 'integer' ? "->withRules(['integer'])" : '');
 
             $table[] = match ($field['kind']) {
                 'textarea' => null,

@@ -5,6 +5,7 @@ namespace Hata\Actions\Resources;
 use Closure;
 use Hata\Contracts\HataUser;
 use Hata\Exceptions\FormCardFailed;
+use Hata\Fields\Date;
 use Hata\Models\MediaUsage;
 use Hata\Resources\Concerns\Searchable;
 use Hata\Resources\Fields\HasMany;
@@ -27,10 +28,11 @@ class SaveRecord
     /**
      * Authorizes `create` (no record) or `edit`, validates the data and the rows against the form's rules (errors
      * keyed `data.<name>` and `children.<relation>.<index>.<sub>`), then in one transaction: the resource's
-     * `saving()`, the declared fields that the data holds written in their stored form, the search index (a
-     * `Searchable` model), `save()`, the rows of each `HasMany` that `$children` holds (`writeRows()`), the media
-     * usages of the fields holding media, `$alsoSave` (the form cards, a failure comes out as `FormCardFailed`) and
-     * `saved()`. Anything thrown rolls the whole save back.
+     * `saving()`, the declared fields that the data holds written in their stored form (a `Date` on the day the
+     * record already holds is left as it is, keeping a time), the search index (a `Searchable` model), `save()`,
+     * the rows of each `HasMany` that `$children` holds (`writeRows()`), the media usages of the fields holding
+     * media, `$alsoSave` (the form cards, a failure comes out as `FormCardFailed`) and `saved()`. Anything thrown
+     * rolls the whole save back.
      *
      * @param  array<string, mixed>  $data  field name → form value
      * @param  (Closure(Model): void)|null  $alsoSave
@@ -64,9 +66,18 @@ class SaveRecord
             $stored = [];
 
             foreach ($form->plain() as $field) {
-                if (array_key_exists($field->name, $values)) {
-                    $stored[$field->name] = $field->toStorage($values[$field->name]);
+                if (! array_key_exists($field->name, $values)) {
+                    continue;
                 }
+
+                $value = $field->toStorage($values[$field->name]);
+
+                // A date on the record's day keeps the attribute as it is, so a time it holds is not cut to midnight.
+                if (! $isNew && $field instanceof Date && $value !== null && Date::dayOf($record->getAttribute($field->name)) === $value) {
+                    continue;
+                }
+
+                $stored[$field->name] = $value;
             }
 
             $record->forceFill($stored);

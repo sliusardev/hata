@@ -5,6 +5,7 @@ use Hata\Actions\Media\DeleteMedia;
 use Hata\Actions\Resources\SaveRecord;
 use Hata\Exceptions\FormCardFailed;
 use Hata\Exceptions\ResourceRegistrationException;
+use Hata\Fields\Date;
 use Hata\Fields\Link;
 use Hata\Fields\MenuItems;
 use Hata\Fields\Number;
@@ -181,6 +182,24 @@ test('creating and updating a machine round-trips every plain field through its 
         ->and($updated->gallery)->toBe([])
         ->and($updated->body)->toBeNull()
         ->and($updated->released_on)->toBeNull();
+});
+
+test('a Date on a date-time attribute keeps its time when the day is unchanged, and a new day is written', function () {
+    $resource = machinesResourceWith([Text::make('name')->required(), Date::make('created_at')]);
+    $machine = Machine::query()->forceCreate(['name' => 'Press']);
+    $machine->forceFill(['created_at' => '2026-03-04 15:20:00'])->saveQuietly();
+    $machine->refresh();
+
+    expect(ResourceForm::for($resource)->fill($machine)['created_at'])->toBe('2026-03-04');
+
+    saveMachine(['name' => 'Press 2', 'created_at' => '2026-03-04'], $machine, $resource);
+
+    expect(Machine::query()->findOrFail($machine->id)->getRawOriginal('created_at'))->toBe('2026-03-04 15:20:00')
+        ->and(Machine::query()->findOrFail($machine->id)->name)->toBe('Press 2');
+
+    saveMachine(['name' => 'Press 3', 'created_at' => '2026-03-05'], $machine->refresh(), $resource);
+
+    expect(Machine::query()->findOrFail($machine->id)->created_at?->format('Y-m-d'))->toBe('2026-03-05');
 });
 
 test('a new record fills the form with each field\'s empty value', function () {
