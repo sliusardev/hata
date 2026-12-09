@@ -149,6 +149,13 @@ it('is stable for a pre that starts with a newline', function () {
         ->and($sanitizer->clean('<pre>x</pre>'))->toBe('<pre>x</pre>');
 });
 
+it('leaves no newline mark in the text of a pre the field cannot keep', function () {
+    $clean = (string) (new BodySanitizer)->clean("<pre>\n\nx</pre>", ['bold']);
+
+    expect($clean)->not->toContain("\u{E000}")
+        ->and(trim($clean))->toBe('x');
+});
+
 it('cuts the input to the limit before parsing', function () {
     $cleaned = (new BodySanitizer)->clean('<p>'.str_repeat('я', BodySanitizer::MAX_LENGTH).'</p>');
 

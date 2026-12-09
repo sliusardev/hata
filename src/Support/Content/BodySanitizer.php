@@ -203,11 +203,14 @@ class BodySanitizer
             }
         }
 
-        foreach ($document->body->querySelectorAll('pre') as $pre) {
-            $first = $pre->firstChild;
+        // Only a <pre> the field keeps gets the mark: elsewhere the sanitizer keeps its text, and the mark with it.
+        if (isset($tags['pre'])) {
+            foreach ($document->body->querySelectorAll('pre') as $pre) {
+                $first = $pre->firstChild;
 
-            if ($first instanceof Text && str_starts_with($first->data, "\n")) {
-                $first->data = self::PRE_NEWLINE_MARK.$first->data;
+                if ($first instanceof Text && str_starts_with($first->data, "\n")) {
+                    $first->data = self::PRE_NEWLINE_MARK.$first->data;
+                }
             }
         }
 
