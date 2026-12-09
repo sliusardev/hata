@@ -255,13 +255,13 @@ the file first if needed) and adds English lines to `lang/<locale>/hata_content.
 A type's extra fields are its `fields()` method; no migration is needed (values are stored as JSON on the record):
 
 ```php
-use Hata\Fields\{Date, Gallery, MediaFile, Number, RichText, Select, Text, Textarea, Toggle};
+use Hata\Forms\Components\{Date, Gallery, MediaFile, Number, RichText, Select, Text, Textarea, Toggle};
 
 public function fields(): array
 {
     return [
-        Text::make('subtitle'),
-        Number::make('price')->required()->shared(),   // shared: one value for every translation
+        TextInput::make('subtitle'),
+        TextInput::make('price')->numeric()->required()->shared(),   // shared: one value for every translation
         Select::make('size')->options(['s' => 'Small', 'l' => 'Large']),
         Gallery::make('gallery'),
     ];
@@ -290,10 +290,10 @@ php artisan hata:permissions-sync
 namespace App\Hata\Resources;
 
 use App\Models\Equipment;
-use Hata\Fields\{Text, Toggle};
-use Hata\Resources\Fields\BelongsTo;
+use Hata\Forms\Components\{Select, TextInput, Toggle};
 use Hata\Resources\Resource;
-use Hata\Resources\Tables\{Column, Filter};
+use Hata\Tables\Columns\{IconColumn, TextColumn};
+use Hata\Tables\Filters\{SelectFilter, TernaryFilter};
 
 class EquipmentResource extends Resource
 {
@@ -302,8 +302,8 @@ class EquipmentResource extends Resource
     public function form(): array
     {
         return [
-            Text::make('name')->required()->searchable(),
-            BelongsTo::make('category')->display('name'),   // a select of the categories, a search dialog above 200
+            TextInput::make('name')->required()->searchable(),
+            Select::make('category_id')->relationship('category', 'name'),   // a select of the categories, a search dialog above 200
             Toggle::make('featured')->aside(),
         ];
     }
@@ -311,22 +311,22 @@ class EquipmentResource extends Resource
     public function table(): array
     {
         return [
-            Column::make('name')->sortable()->searchable(),
-            Column::make('category.name'),                  // eager-loaded once, no query per row
-            Column::make('featured')->boolean(),
+            TextColumn::make('name')->sortable()->searchable(),
+            TextColumn::make('category.name'),                  // eager-loaded once, no query per row
+            IconColumn::make('featured')->boolean(),
         ];
     }
 
     public function filters(): array
     {
-        return [Filter::relation('category'), Filter::toggle('featured')];
+        return [SelectFilter::make('category')->relationship('category', 'name'), TernaryFilter::make('featured')];
     }
 }
 ```
 
 The class is listed in `config/hata.php` → `resources`, and its labels live in `lang/<locale>/hata_resources.php`. The
 list lives at `/admin/resources/equipment`. Rows of a `hasMany` relation are edited inside the form
-(`HasMany::make('specs')->fields([...])`) or listed on the edit page (`->asList()`), and a resource may be read-only,
+(`Repeater::make('specs')->relationship()->schema([...])`) or listed on the edit page (`->asList()`), and a resource may be read-only,
 for data that is not in your database at all.
 
 A **Hata page** is an admin page that is not a model's form: a report, a tool, a screen of numbers. It is declared like
@@ -341,7 +341,8 @@ namespace App\Hata\Pages;
 
 use App\Models\QuoteRequest;
 use Hata\Pages\Page;
-use Hata\Resources\Tables\{Column, Filter};
+use Hata\Tables\Columns\TextColumn;
+use Hata\Tables\Filters\DateFilter;
 
 class QuotesReportPage extends Page
 {
@@ -350,15 +351,15 @@ class QuotesReportPage extends Page
     public function table(): array
     {
         return [
-            Column::make('name')->sortable(),
-            Column::make('status')->badge(['new' => 'sky', 'done' => 'green']),
-            Column::make('created_at')->date()->sortable(),
+            TextColumn::make('name')->sortable(),
+            TextColumn::make('status')->badge(['new' => 'sky', 'done' => 'green']),
+            TextColumn::make('created_at')->date()->sortable(),
         ];
     }
 
     public function filters(): array
     {
-        return [Filter::date('created_at')];
+        return [DateFilter::make('created_at')];
     }
 }
 ```

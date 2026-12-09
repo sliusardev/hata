@@ -98,7 +98,9 @@ is chosen in Site settings → Languages and stored in `content.locales`. See `d
 ### What changed for v0.9.0 (resources, Hata pages, names under hata)
 
 Two new features and one rename of everything a site sees. Hata had no real site yet, so the rename comes **without
-aliases**: a site on 0.8 updates its own files by the table below (decision 91).
+aliases**: a site on 0.8 updates its own files by the table below (decisions 91 and 94). The fields, columns, filters
+and the resource and page methods take Filament's names where they mean the same, so a developer who knows Filament
+finds them where expected (decision 94).
 
 **New.**
 
@@ -108,10 +110,11 @@ aliases**: a site on 0.8 updates its own files by the table below (decision 91).
 - **Hata pages** ([hata-pages](hata-pages.md)): admin pages that are not a model's form (a report, a tool), written
   with `php artisan hata:page` into `app/Hata/Pages` and listed in `config/hata.php` → `pages`; a module adds its own
   with `Hata::pages()->add()`.
-- **Information cards and the `Info` field**: `FormCard::info()` (a card that only shows a view), the form area `top`,
-  and `Hata\Fields\Info` (information among a form's fields) ([admin-extensions](admin-extensions.md), "Form cards";
+- **Information cards and the `Placeholder` field**: `FormCard::info()` (a card that only shows a view), the form area
+  `top`, and `Hata\Forms\Components\Placeholder` (information among a form's fields) ([admin-extensions](admin-extensions.md), "Form cards";
   [content](content.md), "Fields").
-- **Field additions**: `withRules()`, `aside()`, `unique()`, a site's own field view, `Field::holdsValue()`.
+- **Field additions**: `rules()`, `aside()`, `unique()`, `TextInput::numeric()` and `integer()`, a site's own field
+  view, `Field::holdsValue()`; for resources a relationship `Select` and a relationship `Repeater`, and `Section`.
 - **The admin menu** has a new group, **Data** (key `data`, order 700), shown only when a resource or a page is in it.
 - **Content width and alignment** of every admin page's central area (header, table or form): the panel's
   `hata.panel.max_content_width` and `hata.panel.content_alignment`, a resource's, a content type's or a page's
@@ -148,7 +151,39 @@ Every old name stops working; update the site's files.
 | `app/Livewire/Widgets` (`App\Livewire\Widgets`), `resources/views/livewire/widgets` | `app/Hata/Widgets` (`App\Hata\Widgets`), `resources/views/hata/widgets` |
 | the site's `lang/<locale>/content.php`, `permissions.php` | `lang/<locale>/hata_content.php`, `hata_permissions.php` |
 | `Hata\Support\Content\ContentType`, `BlockType`, `Types\*` | `Hata\Content\ContentType`, `Hata\Content\BlockType`, `Hata\Content\Types\*` |
-| `Hata\Support\Content\Fields\*` | `Hata\Fields\*` |
+| `Hata\Support\Content\Fields\*` | `Hata\Forms\Components\*`, with the renames below |
+| `Text::make('x')` | `TextInput::make('x')` |
+| `Number::make('x')` | `TextInput::make('x')->numeric()` (`->integer()` for a whole number) |
+| `Date`, `Color`, `RichText` | `DatePicker`, `ColorPicker`, `RichEditor` |
+| `Repeater::make('x')->fields([...])->max(n)`, `MenuItems::make('x')->max(n)` | `Repeater::make('x')->schema([...])->maxItems(n)`, `MenuItems::make('x')->maxItems(n)` |
+| `->help('key')` | `->helperText('key')` (read back with `getHelperText()`) |
+| a field's `rules()` getter (a custom field overriding it) | `validationRules()`; `rules([...])` now adds rules |
+| `new TableColumn(..., hideBelow: 'md')` in a module | `new TableColumn(..., visibleFrom: 'md')` (`TableColumn::VISIBLE_FROM`) |
+| `RowAction::handler(..., confirm: 'text')`, `new BulkAction(..., confirm: 'text')`; `BulkAction::asksFirst()` | `->requiresConfirmation('text')` on the entry; `isConfirmationRequired()` |
+
+The resource and page API was written during 0.9's development and renamed before the release, so only a site built
+on that branch (the demo) meets these:
+
+| Before the release | 0.9.0 |
+|---|---|
+| `Hata\Fields\*`, `Hata\Resources\Fields\Section` | `Hata\Forms\Components\*` |
+| `Hata\Resources\Tables\Column`, `Filter` | `Hata\Tables\Columns\*`, `Hata\Tables\Filters\*` |
+| `Info::make('x')->text('key')` | `Placeholder::make('x')->content('key')` (`blade()` kept) |
+| `BelongsTo::make('maker')->display('title')->scope(fn …)` | `Select::make('maker_id')->relationship('maker', 'title')->modifyQueryUsing(fn …)` |
+| `HasMany::make('specs')->fields([...])->orderedBy('position')->max(n)` | `Repeater::make('specs')->relationship()->schema([...])->orderColumn('position')->maxItems(n)`; `->asList()` kept |
+| `Section::make('key')->fields([...])` | `Section::make('key')->schema([...])` |
+| `->withRules([...])` | `->rules([...])` |
+| `Column::make('x')` | `TextColumn::make('x')` |
+| `Column::make('x')->boolean()`, `->image()`, `->view('v')` | `IconColumn::make('x')->boolean()`, `ImageColumn::make('x')`, `ViewColumn::make('x')->view('v')` |
+| `Column::count('machines')` (sortable) | `TextColumn::make('machines_count')->counts('machines')->sortable()` |
+| `->hideBelow('md')` | `->visibleFrom('md')` |
+| `Filter::select('x', [...])`, `Filter::toggle('x')` | `SelectFilter::make('x')->options([...])`, `TernaryFilter::make('x')` |
+| `Filter::relation('maker', 'title')`, `Filter::date('x')` | `SelectFilter::make('maker')->relationship('maker', 'title')`, `DateFilter::make('x')` |
+| Resource `label()`, `pluralLabel()` | `modelLabel()`, `pluralModelLabel()` |
+| Page `label()` | `title()` |
+| `icon()`, `menuGroup()`, `menuOrder()`, `menuParent()` (Resource, Page) | `navigationIcon()`, `navigationGroup()`, `navigationSort()`, `navigationParentItem()` |
+| `query(Builder $query): Builder` (Resource, Page) | `getEloquentQuery(): Builder`, starting from `parent::getEloquentQuery()` |
+| `recordTitle()`, `pages()` (Resource) | `getRecordTitle()`, `getPages()` |
 | `Hata\Livewire\Admin\Widget`, `Hata\Support\Admin\DashboardWidget` | `Hata\Widgets\Widget`, `Hata\Widgets\DashboardWidget` |
 
 Kept as they were: the route names `admin.*`, the permission `admin.access`, the components `<x-hata::admin.*>`, the
@@ -556,7 +591,7 @@ register through it.
   and adds lines to the site's `lang/<locale>/hata_content.php` and `hata_permissions.php` for every interface
   language. A type's labels come from `translationPrefix()`: `''` (the site's `hata_content.php`) by default, `hata::`
   for the kit types, `shop::` for a module's. The classes a type is made of are `Hata\Content\ContentType`,
-  `Hata\Content\BlockType` and the fields `Hata\Fields\*`. Details: `docs/specs/content.md`.
+  `Hata\Content\BlockType` and the fields `Hata\Forms\Components\*`. Details: `docs/specs/content.md`.
 - **Resources:** a site's own models in the admin, `Hata\Resources\Resource` classes listed in `config/hata.php` →
   `resources`; `php artisan hata:resource Equipment [--model=] [--migration]` writes one to `app/Hata/Resources`
   (`App\Hata\Resources`) with its lines in `hata_resources.php` and `hata_permissions.php`. A module registers its own
@@ -644,21 +679,21 @@ only, and "Activate" makes it the site's. Everything below is an edit of these f
 and `footer`; a plain list of fields instead of tabs gives one form):
 
 ```php
-use Hata\Fields\MediaFile;
-use Hata\Fields\Text;
+use Hata\Forms\Components\MediaFile;
+use Hata\Forms\Components\TextInput;
 
 'settings' => [
     'contacts' => [
         'label' => 'theme::trans.tabs.contacts',
         'icon' => 'phone',  // optional, a Flux icon name
         'fields' => [
-            Text::make('phone')->label('theme::trans.settings.phone'),
+            TextInput::make('phone')->label('theme::trans.settings.phone'),
         ],
     ],
     'home' => [
         'label' => 'theme::trans.tabs.home',
         'fields' => [
-            Text::make('tagline')->label('theme::trans.settings.tagline')->translatable(),
+            TextInput::make('tagline')->label('theme::trans.settings.tagline')->translatable(),
             MediaFile::make('hero_image')->label('theme::trans.settings.hero_image'),
         ],
     ],
@@ -782,7 +817,7 @@ registers its class with `app(ContentTypes::class)->register(new NoticesType)` f
 `fields()` and, if the block needs no body, drop it with `without()`:
 
 ```php
-use Hata\Fields\{Link, Text};
+use Hata\Forms\Components\{Link, TextInput};
 
 protected function without(): array
 {
@@ -792,7 +827,7 @@ protected function without(): array
 public function fields(): array
 {
     return [
-        Text::make('message')->required(),
+        TextInput::make('message')->required(),
         Link::make('link'),                    // a record, the home page, a type's list or a URL
     ];
 }

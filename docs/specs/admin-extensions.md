@@ -67,8 +67,8 @@ Details, `AdminMenuItem` and the group API: `docs/specs/admin-menu.md`. Hata's o
 | Item | `media` | 900 | group `content` |
 | Item | `users` / `roles` / `settings` / `themes` / `maintenance` | 10 / 20 / 30 / 35 / 40 | group `administration` |
 | Item | `profile` | 10 | group `account` |
-| Item | `resources.<key>` | the resource's `menuOrder()` (100) | group `data` by default, lazy; one per resource ([resources](resources.md)) |
-| Item | `pages.<key>` | the page's `menuOrder()` (100) | group `data` by default, lazy; one per Hata page ([hata-pages](hata-pages.md)) |
+| Item | `resources.<key>` | the resource's `navigationSort()` (100) | group `data` by default, lazy; one per resource ([resources](resources.md)) |
+| Item | `pages.<key>` | the page's `navigationSort()` (100) | group `data` by default, lazy; one per Hata page ([hata-pages](hata-pages.md)) |
 
 **Collapsible groups.** A group registered with `collapsible: true` folds in the sidebar. The open and closed state is kept per browser in `localStorage` under `hata.menu.collapsed` (a list of group keys) and is applied by an inline script before the first paint, so there is no flash. The group that holds the current page is always open. Cost: none on the server.
 
@@ -248,7 +248,7 @@ Any other target is a registration mistake (`LogicException` in `local` and `tes
 | row actions, bulk actions | joined by hyphens or underscores, no dots | keys travel in `wire:click` calls |
 | form cards | joined by hyphens or underscores, no dots | the key is a segment of `extensions.<key>.<field>` |
 
-**Labels.** A `label` (and a filter's option labels, a `confirm` text) is a translation key or plain text and passes through `__()`, which returns an unknown key unchanged: a site writes `'Views'`, a module `'shop::lists.views'`.
+**Labels.** A `label` (and a filter's option labels, an action's `modalDescription`) is a translation key or plain text and passes through `__()`, which returns an unknown key unchanged: a site writes `'Views'`, a module `'shop::lists.views'`.
 
 ## Lists (release 2)
 
@@ -260,7 +260,7 @@ The users list, every content list, the Blocks list and every resource's list (`
 
 ### Columns
 
-`Hata::columns('users')`, `content.*`, `content.posts`, … (`TableColumns`). A `TableColumn(key, label, value, with = [], sort = null, visibleIn = null, permission = null, order = 100, hideBelow = null, align = 'start', tooltip = null, wrap = false, lineClamp = null)`:
+`Hata::columns('users')`, `content.*`, `content.posts`, … (`TableColumns`). A `TableColumn(key, label, value, with = [], sort = null, visibleIn = null, permission = null, order = 100, visibleFrom = null, align = 'start', tooltip = null, wrap = false, lineClamp = null)`:
 
 | Argument | Meaning |
 |---|---|
@@ -269,8 +269,8 @@ The users list, every content list, the Blocks list and every resource's list (`
 | `sort` | a `Closure(Builder, 'asc'\|'desc')`; makes the column sortable by its key |
 | `visibleIn` | a `Closure(ListContext): bool`; null is every tab |
 | `permission`, `order` | a string ability or a `Closure(HataUser, ListContext): bool`, and the order; a column the user may not see is neither drawn nor loaded nor sortable |
-| `hideBelow`, `align` | `md` or `lg`; `start`, `center` or `end` |
-| `tooltip`, `wrap`, `lineClamp` | a `Closure(Model, ListContext): ?string`, the native `title` of a `Closure` value (escaped; an empty one is none); the cell's text wraps (cells stay on one line otherwise); at most that many lines of a `Closure` value, the rest hidden (give `wrap: true` with it). A resource's `Column` fills them from `limit()`, `words()`, `lineClamp()`, `wrap()` and `tooltip()` ([resources](resources.md)) |
+| `visibleFrom`, `align` | `md` or `lg`; `start`, `center` or `end` |
+| `tooltip`, `wrap`, `lineClamp` | a `Closure(Model, ListContext): ?string`, the native `title` of a `Closure` value (escaped; an empty one is none); the cell's text wraps (cells stay on one line otherwise); at most that many lines of a `Closure` value, the rest hidden (give `wrap: true` with it). A resource's `TextColumn` fills them from `limit()`, `words()`, `lineClamp()`, `wrap()` and `tooltip()` ([resources](resources.md)) |
 
 **What a row carries.** A users row is the whole `users` row, with `roles` loaded (by Hata's `roles` column). A content row is a narrow select (`EntryListQuery::COLUMNS`): `id`, `entry_group_id`, `type`, `locale`, `parent_id`, `author_id`, `image_id`, `title`, `slug`, `path`, `status`, `published_at`, `created_at` and `deleted_at`; **not** `fields`, `body`, `excerpt`, `updated_at` or the SEO texts. It loads `image`, `author` and `groupEntries` (each with a constrained select), and `terms` for a type with taxonomies (a taxonomy's row has `term_records_count` instead). Anything else comes through the column's `with`: `with: fn ($query) => $query->addSelect('fields')` for a value in `fields`, `with: fn ($query) => $query->withCount('comments')` for a count. A site column's `with` for a relation the list already loads (`terms`, `author`, `image`, `groupEntries`; `roles` on users) replaces the list's own constrained load, so name another relation or add a `Closure`. An unknown or hidden `?sortBy=` falls back to the list's default. A registered sort on the content list is flat: the tree order and its indent come back with "Tree order" (or the third click on the header). Registered sorts are never on JSON `fields` keys (decision 57). Hata's own `date` column sorts with the content list's built-in date sort (`EntryListQuery`), so a `modify()` that changes its `sort` has no effect; hide the column and add one of your own to sort dates differently.
 
@@ -294,13 +294,13 @@ Hata's own columns are registered the same way (`HataServiceProvider::registerLi
 
 ### Row actions
 
-`Hata::rowActions(…)` (`RowActions`) adds items to the "⋮" menu after Hata's own and behind a separator (Hata's own items stay; a site adds, never replaces them). Made with `RowAction::link($key, $label, $icon, Closure $url, visibleIn, permission, order, newTab)` or `RowAction::handler($key, $label, $icon, HandlerClass::class, visibleIn, permission, order, danger, confirm)`, the tail as named arguments. A link's URL closure runs once per row and must not query: eager-load what it needs through a column's `with`. A handler is resolved from the container and called as `__invoke(Model $record, HataUser $user): ?string`; a returned string is shown as a success toast (escaped), null shows none. **To refuse, a handler throws `Hata\Exceptions\ProtectedActionException`; its message is shown as a danger toast** (as Hata's own list actions show one), and so is the first message of a `ValidationException`. The class must have an `__invoke` method, else it is a registration mistake. `confirm` opens the list's one shared dialog first; `danger` draws the item red.
+`Hata::rowActions(…)` (`RowActions`) adds items to the "⋮" menu after Hata's own and behind a separator (Hata's own items stay; a site adds, never replaces them). Made with `RowAction::link($key, $label, $icon, Closure $url, visibleIn, permission, order, newTab)` or `RowAction::handler($key, $label, $icon, HandlerClass::class, visibleIn, permission, order, danger)`, the tail as named arguments, and `->requiresConfirmation(?string $modalDescription)` on the result (Filament's name; it returns a copy) to ask first. A link's URL closure runs once per row and must not query: eager-load what it needs through a column's `with`. A handler is resolved from the container and called as `__invoke(Model $record, HataUser $user): ?string`; a returned string is shown as a success toast (escaped), null shows none. **To refuse, a handler throws `Hata\Exceptions\ProtectedActionException`; its message is shown as a danger toast** (as Hata's own list actions show one), and so is the first message of a `ValidationException`. The class must have an `__invoke` method, else it is a registration mistake. `requiresConfirmation()` opens the list's one shared dialog first, with its description or else a general "Run this action?" (`hata::common.actions.confirm_run`); `isConfirmationRequired()` tells whether it asks; `danger` draws the item red.
 
 `permission` is checked **per record**: a string ability goes through `Gate::forUser($user)->allows($ability, $record)`, a `Closure(HataUser, Model, ListContext): bool` is called once per row and must not query (use what the columns eager-load). `runRowAction($key, $id)` is the security boundary: the list re-checks its own access (above), the action must be visible in the list's context for the user (else 404), the record is loaded through `recordQuery()->whereKey($id)->firstOrFail()` (the list's scope: type, language filter and tab, the trash being `onlyTrashed()`; on the users list every user), so an id outside the list's view is a 404, and a record the action refuses is a 403, all before the handler is resolved. A link action cannot be run. **Default `visibleIn`: not in the trash**; give `visibleIn` to show an action there, and its handler then loads from the list's trash query.
 
 ### Bulk actions
 
-`Hata::bulkActions(…)` (`BulkActions`) adds buttons to the bulk bar after Hata's own: `new BulkAction($key, $label, $icon, HandlerClass::class, visibleIn, permission, order, danger, confirm)`, the tail as named arguments. The handler is called once as `__invoke(Collection $records, HataUser $actor): ?string`; it refuses the way a row handler does (`ProtectedActionException`, shown as a danger toast), and a class without `__invoke` is a registration mistake. Differences from row actions: `permission` (a string ability or `Closure(HataUser, ListContext): bool`) is checked **once for the actor** (there is no single record); the records come only through `recordQuery()->whereKey(selected ids)`, so an id outside the view is dropped and an empty result calls no handler; the selection (`$selected`) is page-bound and cleared on page, search, filter, sort and tab changes and after a run; an action with `confirm` or `danger` always asks first (a danger action without text gets a generic question). The confirm step is a UI step, not authorization. Same default `visibleIn` (not in the trash).
+`Hata::bulkActions(…)` (`BulkActions`) adds buttons to the bulk bar after Hata's own: `new BulkAction($key, $label, $icon, HandlerClass::class, visibleIn, permission, order, danger)`, the tail as named arguments, and `->requiresConfirmation(?string $modalDescription)` on it to ask first. The handler is called once as `__invoke(Collection $records, HataUser $actor): ?string`; it refuses the way a row handler does (`ProtectedActionException`, shown as a danger toast), and a class without `__invoke` is a registration mistake. Differences from row actions: `permission` (a string ability or `Closure(HataUser, ListContext): bool`) is checked **once for the actor** (there is no single record); the records come only through `recordQuery()->whereKey(selected ids)`, so an id outside the view is dropped and an empty result calls no handler; the selection (`$selected`) is page-bound and cleared on page, search, filter, sort and tab changes and after a run; an action with `requiresConfirmation()` or `danger` always asks first (`isConfirmationRequired()`; one without a description gets a question that counts the selected records). The confirm step is a UI step, not authorization. Same default `visibleIn` (not in the trash).
 
 **On the users list a handler receives whoever was selected, including super admins and the actor.** The handler must apply the protection rules itself with `Hata\Support\Permissions\AccessRules` (decision 21); the registry checks only the action's permission.
 
@@ -388,7 +388,7 @@ Hata::formCards('content.posts')->add(FormCard::info('style-guide', 'admin.cards
 ```
 
 `hata:admin` lists such a card as `info card [<view>] in [<area>]`. Cost: one view per card; no query unless the view
-makes one. Information inside a form's own fields, rather than in a card, is the `Info` field
+makes one. Information inside a form's own fields, rather than in a card, is the `Placeholder` field
 ([content](content.md), "Fields").
 
 ### Example: a birthday and gender on the user, profile and registration forms

@@ -20,7 +20,7 @@ type, fields, a taxonomy) is in the README, section "Content types". Design: `do
 | `hierarchical()` | records form a tree with a parent and a path |
 | `base($locale)` | first address segment of the type in a language, or null for the root; must be one slug in the slug format (`assertValidBase()`) |
 | `routable()` | whether the type's records have public addresses: true by default, false (final) for a block type (`BlockType`, [blocks](blocks.md)), which the router, the sitemap, the public lists, the content dashboard widget and the Content group of the admin menu leave out |
-| `fields()` | the extra fields (none by default); `field($name)`; `valueFields()` (the fields that hold a value, every `Info` left out), and on it `sharedFields()`, `localFields()` and `searchableFields()`; `localFormFields()` (what the form draws per translation, `Info` included) |
+| `fields()` | the extra fields (none by default); `field($name)`; `valueFields()` (the fields that hold a value, every `Placeholder` left out), and on it `sharedFields()`, `localFields()` and `searchableFields()`; `localFormFields()` (what the form draws per translation, `Info` included) |
 | `description()` | the line under the admin list's heading, from `{translationGroup('content')}.types.<key>.description` |
 | `createLabel()` | the list's "Create" button ("Create page"), from `{translationGroup('content')}.types.<key>.create` |
 | `newLabel()` | the heading of a new record's form ("New page"), from `{translationGroup('content')}.types.<key>.new`, else `createLabel()` |
@@ -40,7 +40,7 @@ type, fields, a taxonomy) is in the README, section "Content types". Design: `do
 matches nothing while no type is registered). Keys follow the permission segment format. `register()` refuses
 (`InvalidArgumentException`) a key that is already registered, a key that is already a permission group of another
 part of the admin (a resource's, a Hata page's, `users`), whose permissions it would share, a translatable field, a
-shared field that cannot be shared and an `Info` field that shows nothing. A module that registers a permission group
+shared field that cannot be shared and a `Placeholder` that shows nothing. A module that registers a permission group
 of its type's key before the type would be refused: register the type first. The bases are not checked there: `assertValidBases()` checks
 every registered type's base in every language of the catalogue (about 130 `base()` calls per type), which would be
 paid on every request, since the registry is built on each one; a wrong base is a developer's mistake that
@@ -162,23 +162,26 @@ cached. The command only writes files; it runs no migration and writes nothing t
 
 ## Fields
 
-`Hata\Fields\Field` (`Text`, `Textarea`, `RichText`, `Number`, `Date`, `Toggle`, `Select`,
-`MediaFile`, `Gallery`, `Color`, `Repeater`, `Link`, `MenuItems`, `Info`) is built with `Field::make($name)` and chained `label($key)`, `shared()` (the value is
-the same in every language of a record group), `required()` and `help($key)` (a translation key for a hint under
-the label, `helpText()`; drawn by the text and textarea partials). `Select` adds `options()`. `Text` adds `email()`
+`Hata\Forms\Components\Field` (`TextInput`, `Textarea`, `RichEditor`, `DatePicker`, `Toggle`, `Select`,
+`MediaFile`, `Gallery`, `ColorPicker`, `Repeater`, `Link`, `MenuItems`, `Placeholder`; named as Filament's form
+components where they mean the same, decision 94) is built with `Field::make($name)` and chained `label($key)`,
+`shared()` (the value is the same in every language of a record group), `required()` and `helperText($key)` (a
+translation key for a hint under the label, `getHelperText()`; drawn by the text and textarea partials). `Select` adds
+`options()`. `TextInput` adds `numeric()` (the `numeric` rule, stored as an int or a float, a number input) and
+`integer()` (`numeric()` with the `integer` rule), `email()`
 (Laravel's `email` rule; the input is `type="email"`) and `url()` (a web address: `http://` or `https://` with a host
 that also passes the links' allowlist, `MenuLink::isAllowedUrl()`, so a view may print it in an `href`; message
-`content.form.web_url_invalid`; the input is `type="url"`). `Color` is a `#rrggbb`
+`content.form.web_url_invalid`; the input is `type="url"`). `ColorPicker` is a `#rrggbb`
 value (the browser's colour picker beside the hex text, both bound to the field; validated against
 `/^#[0-9a-fA-F]{6}$/` with the message `content.form.color_invalid`; stored lowercase). `translatable()` (a value per
 content language) is for theme settings only: registering a content type with a translatable field throws an
 `InvalidArgumentException` naming the field (see `docs/specs/themes.md`).
 
 **Searchable fields.** `searchable()` on a field makes the admin list's search find a record by that field's value:
-`Text::make('sku')->searchable()`. The value is kept in the record's `search_index` next to the title and the slug
+`TextInput::make('sku')->searchable()`. The value is kept in the record's `search_index` next to the title and the slug
 (`Entry::searchIndexSource()`), so the search stays one `LIKE` on one column whatever a type adds, works the same on
 SQLite, MySQL and PostgreSQL, and never queries the JSON `fields` column (decision 57). What a field adds is
-`Field::searchText()`: text and numbers as they are, a `RichText` by its text without the markup, nothing for the
+`Field::searchText()`: text and numbers as they are, a `RichEditor` by its text without the markup, nothing for the
 other kinds (toggle, file, gallery; a `Select` by its stored value, not its label); at most 1000 characters per
 field (`Entry::SEARCH_TEXT_LIMIT`). A type also searches the excerpt by returning `['excerpt']` from its protected
 `searchable()` (the body is never indexed: it is too large). A shared field is in the index of every translation:
@@ -191,18 +194,18 @@ query (for a module's data in its own table). The maintenance page runs the rein
 
 | Method | Meaning |
 |---|---|
-| `rules()` | validation rules for the value (`required` or `nullable`, then the kind's own, then those added with `withRules()`) |
-| `rulesAt($attribute)` | the rules keyed by attribute, as `EntryInput` adds them: `[$attribute => rules()]`, plus the rows' rules for a repeater |
+| `validationRules()` | validation rules for the value (`required` or `nullable`, then the kind's own, then those added with `rules([...])`) |
+| `rulesAt($attribute)` | the rules keyed by attribute, as `EntryInput` adds them: `[$attribute => validationRules()]`, plus the rows' rules for a repeater |
 | `canBeShared()` | false for a field whose value belongs to each translation (`Repeater`, `MenuItems`): `ContentTypes::register()` refuses it `shared()` |
-| `canBeNested()` | false for a field that may not be a repeater's sub-field (`Repeater`, `MenuItems`, `RichText`) |
+| `canBeNested()` | false for a field that may not be a repeater's sub-field (`Repeater`, `MenuItems`, `RichEditor`) |
 | `usableInThemeSettings()` | false for a field the theme settings page cannot edit (`Repeater`, `MenuItems`, `Link`): `ThemeRepository` marks a manifest declaring one broken |
 | `holdsLinks()` / `linkGroups($value)` | true for `Link`, `MenuItems` and a repeater with a link sub-field; the groups of the records a value links to, so the form loads their titles in one query |
 | `toStorage($formValue)` | text trimmed, empty becomes null; number numeric; date `Y-m-d`; toggle bool; media id int; gallery list of ints; rich text cleaned by `BodySanitizer::clean()` (null for an empty document) |
 | `toForm($stored)` | the value as the form binds it (null becomes `''` for text, number, date and select) |
 | `view()` | Blade partial name under `partials.admin.content.fields`, or a view of the site or a namespace (`admin.fields.rating`, `shop::fields.price`) for a field kind of one's own (`viewName()` resolves it); the partials come with the editor. A field's view gets `$field`, `$model`, `$readOnly`, `$record` (null on a create form) and `$context` (the form's `FormContext`), and on a resource's form also `$fieldLabel` |
-| `holdsValue()` | true, except for `Info`: a field that holds no value has no place in the form's state and is never validated, stored, searched, shared or copied to a translation |
-| `mediaIds($stored)` | media ids a value refers to; empty except for `MediaFile`, `Gallery` and `RichText` (its images, `BodySanitizer::mediaIds()`) |
-| `holdsMedia()` | true for `MediaFile`, `Gallery` and `RichText`: their usages are recorded |
+| `holdsValue()` | true, except for `Placeholder`: a field that holds no value has no place in the form's state and is never validated, stored, searched, shared or copied to a translation |
+| `mediaIds($stored)` | media ids a value refers to; empty except for `MediaFile`, `Gallery` and `RichEditor` (its images, `BodySanitizer::mediaIds()`) |
+| `holdsMedia()` | true for `MediaFile`, `Gallery` and `RichEditor`: their usages are recorded |
 | `withoutMedia($stored, $id)` | the value without a file being deleted: a file field emptied, the id taken out of a gallery, the images removed from rich text (`BodySanitizer::withoutMedia()`) |
 
 A rich text field follows the body's rules: the same allowlist on save (so it may be printed unescaped), at most
@@ -217,32 +220,33 @@ an existing file of the right kind.
 
 | Method | Meaning |
 |---|---|
-| `withRules([...])` | rules checked after the field's own (`['max:5']`, `['integer']`, a rule object); a content type's field validates them too |
+| `rules([...])` | rules checked after the field's own (`['max:5']`, `['integer']`, a rule object); a content type's field validates them too |
 | `aside()` | the field goes to the side column of a resource's form; a content type's form ignores it |
-| `unique()` (`Text`, `Number`) | in a resource's form, no other record of the model may hold the value (the record itself excepted) |
+| `unique()` (`TextInput`) | in a resource's form, no other record of the model may hold the value (the record itself excepted) |
 | a view of one's own | `view()` naming a view with a namespace or a dot draws a site's or module's own field kind |
 
-**Info.** `Info::make('notice')->text('lang.key')` shows a translated text (or a plain string) in a callout among the
-fields; `->blade('view.name')` draws a Blade view instead, given `$record` (null on a create form) and `$context`. A
+**Placeholder.** `Placeholder::make('notice')->content('lang.key')` shows a translated text (or a plain string, an
+`HtmlString` printed as it is, or a `Closure(?Model $record, ?FormContext $context)` returning either) in a callout
+among the fields; `->blade('view.name')` (not Filament's `view()`: every field's `view()` names its input) draws a Blade view instead, given `$record` (null on a create form) and `$context`. A
 `label()` is drawn as its heading (on a resource's form the site's `hata_resources.<key>.fields.<name>` line too, when
 it exists). It holds no value (`holdsValue()` false): it has no rules and no place in `form.fields`, and it is never
-stored, searched, shared or copied to a translation, whatever is posted. `required()`, `withRules()`, `shared()`,
-`searchable()` and `translatable()` throw; a repeater and a `HasMany` refuse it in their rows; a theme's settings may
-not declare it (the manifest is marked broken); and a content type or resource holding an `Info` with neither `text()`
-nor `blade()` is refused when it registers. Information in a card of its own, beside the form's fields, is an
+stored, searched, shared or copied to a translation, whatever is posted. `required()`, `rules()`, `shared()`,
+`searchable()` and `translatable()` throw; a repeater (a relationship one too) refuses it in its rows; a theme's
+settings may not declare it (the manifest is marked broken); and a content type or resource holding a `Placeholder`
+with neither `content()` nor `blade()` is refused when it registers. Information in a card of its own, beside the form's fields, is an
 information card ([admin-extensions](admin-extensions.md), "Form cards").
 
-**Repeater.** `Repeater::make('slides')->fields([MediaFile::make('image')->accept('image'), Text::make('title'),
-…])->max(20)` holds a list of rows, each with the values of the same sub-fields (the slides of a slider). It is stored
+**Repeater.** `Repeater::make('slides')->schema([MediaFile::make('image')->accept('image'), TextInput::make('title'),
+…])->maxItems(20)` holds a list of rows, each with the values of the same sub-fields (the slides of a slider). It is stored
 as `list<array<string, mixed>>` in the record's `fields`, each row's values through its sub-fields' `toStorage()`; the
-JSON is never queried (decision 57). Rules (`rulesAt()`): the list is `array`, `list` and at most `max` rows (50 by
+JSON is never queried (decision 57). Rules (`rulesAt()`): the list is `array`, `list` and at most `maxItems` rows (50 by
 default; `required()` asks for at least one), every row is an `array`, and each sub-field's rules apply in every row
 (`fields.slides.*.title`), so an error is keyed by the row (`fields.slides.1.title`) and shows under that row's input.
 `mediaIds()` collects the sub-fields' files of every row (usages recorded as `fields.<name>`); `withoutMedia()` lets
 each media sub-field drop a deleted file in every row (a file emptied, a gallery item taken out), the other values
 kept. A repeater is never shared: its rows belong to each translation, and `copyFor()` gives a new translation a copy
 of them that it then edits on its own; `ContentTypes::register()` throws for a shared one (generally: for any field
-whose `canBeShared()` is false). `fields()` throws for a sub-field that is shared, translatable, named `_key`, declared
+whose `canBeShared()` is false). `schema()` throws for a sub-field that is shared, translatable, named `_key`, declared
 twice or not nestable (`canBeNested()`: another repeater, one level only; rich text, whose editor reads its property once
 inside `wire:ignore` and would keep writing to a row's old place after a move). `searchable()` adds nothing to the
 index (a list has no search text). A repeater is not a theme setting (`usableInThemeSettings()`: their page has no row
@@ -285,8 +289,8 @@ taxonomy, with a base in a language of the site, `ContentType::hasList($locale)`
 in front of it, and a URL with a control character anywhere. Stored trimmed. A link may be a repeater's sub-field (a
 slide's link) and may be shared; it is not a theme setting.
 
-**Menu items.** `MenuItems::make('items')->max(200)` holds a tree of at most three levels (`MenuItems::MAX_DEPTH`) and
-at most `max` items on all levels together (200 by default; `MenuItems::countItems()`), stored as
+**Menu items.** `MenuItems::make('items')->maxItems(200)` holds a tree of at most three levels (`MenuItems::MAX_DEPTH`) and
+at most `maxItems` items on all levels together (200 by default; `MenuItems::countItems()`), stored as
 `list<array{id: string, label: ?string, link: array{kind, group?, type?, url?}, children: list<…>}>`. `id` is a short
 random string made on the server when an item is added (`MenuItems::newId()`, 8 lowercase letters and digits), kept on
 save; a missing, malformed or repeated id gets a new one. `label` is optional (trimmed, empty is null: the public side

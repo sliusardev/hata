@@ -24,14 +24,15 @@ namespace App\Hata\Pages;
 
 use App\Models\QuoteRequest;
 use Hata\Pages\Page;
-use Hata\Resources\Tables\{Column, Filter};
+use Hata\Tables\Columns\TextColumn;
+use Hata\Tables\Filters\{DateFilter, SelectFilter};
 use Illuminate\Database\Eloquent\Builder;
 
 class QuotesReportPage extends Page
 {
     public static string $model = QuoteRequest::class;
 
-    public function icon(): string
+    public function navigationIcon(): string
     {
         return 'chart-bar';
     }
@@ -39,59 +40,60 @@ class QuotesReportPage extends Page
     public function table(): array
     {
         return [
-            Column::make('name')->sortable(),
-            Column::make('equipment.name'),
-            Column::make('status')->badge(['new' => 'sky', 'done' => 'green'])
+            TextColumn::make('name')->sortable(),
+            TextColumn::make('equipment.name'),
+            TextColumn::make('status')->badge(['new' => 'sky', 'done' => 'green'])
                 ->labels(['new' => 'hata_pages.quotes.statuses.new', 'done' => 'hata_pages.quotes.statuses.done']),
-            Column::make('created_at')->date()->sortable(),
+            TextColumn::make('created_at')->date()->sortable(),
         ];
     }
 
     public function filters(): array
     {
         return [
-            Filter::select('status', ['new' => 'New', 'done' => 'Done']),
-            Filter::date('created_at'),
+            SelectFilter::make('status')->options(['new' => 'New', 'done' => 'Done']),
+            DateFilter::make('created_at'),
         ];
     }
 
-    public function query(Builder $query): Builder
+    public function getEloquentQuery(): Builder
     {
-        return $query->where('created_at', '>=', now()->subYear());
+        return parent::getEloquentQuery()->where('created_at', '>=', now()->subYear());
     }
 }
 ```
 
 Without a `render()` of its own the page draws its default view, `hata::partials.admin.page`: the shared page header
-(the label, and the number of records under it) and, when `table()` has columns, the shared table with its filters,
+(the title, and the number of records under it) and, when `table()` has columns, the shared table with its filters,
 sorting, pagination and empty state.
 
 ## `Hata\Pages\Page`
 
 The page mirrors `Hata\Resources\Resource`: the same method names with the same meanings, so a resource's author is at
-home.
+home; both use Filament's names (decision 94). Where a resource names one record (`modelLabel()`), a page has its
+`title()`, Filament's page `$title`.
 
 | Resource (`Hata\Resources\Resource`) | Page (`Hata\Pages\Page`) |
 |---|---|
 | `key()`: the kebab plural of `<Name>Resource` | `key()`: the kebab of `<Name>Page` (`ReportsPage` → `reports`, `SalesSummaryPage` → `sales-summary`) |
-| `label()`: `hata_resources.<key>.label` | `label()`: `hata_pages.<key>.label`, the menu item, the header and the title |
-| `icon()` = `table-cells` | `icon()` = `document-chart-bar` |
-| `menuGroup()` = `data` | `menuGroup()` = `data` |
-| `menuOrder()` = 100 | `menuOrder()` = 100 |
-| `menuParent()` = null | `menuParent()` = null |
+| `modelLabel()`: `hata_resources.<key>.label`; `pluralModelLabel()`: `.plural` | `title()`: `hata_pages.<key>.label`, the menu item, the header and the title |
+| `navigationIcon()` = `table-cells` | `navigationIcon()` = `document-chart-bar` |
+| `navigationGroup()` = `data` | `navigationGroup()` = `data` |
+| `navigationSort()` = 100 | `navigationSort()` = 100 |
+| `navigationParentItem()` = null | `navigationParentItem()` = null |
 | `permission(string $action)`: `<key>.<action>` | `permission()`: `<key>.view` by default, or null for every user of the admin |
 | `static string $model` | `static string $model` (only for a table) |
-| `table(): list<Column>` | `table(): list<Column>` (none: no table) |
-| `filters(): list<Filter>` | `filters(): list<Filter>` |
-| `query(Builder $query): Builder` | `query(Builder $query): Builder` |
+| `table(): list<Column>` (`TextColumn`, `IconColumn`, …) | `table(): list<Column>` (none: no table) |
+| `filters(): list<Filter>` (`SelectFilter`, …) | `filters(): list<Filter>` |
+| `getEloquentQuery(): Builder` (the model's query by default) | `getEloquentQuery(): Builder` (the model's query by default) |
 | `defaultSort()` = `[key, 'desc']` | `defaultSort()` = `[key, 'desc']` |
 | `perPage()` = 25 | `perPage()` = 25 |
 | `maxContentWidth()`, `contentAlignment()` = null (the panel's, else the list full, aligned left) | `maxContentWidth()`, `contentAlignment()` = null (the panel's, else full, aligned left) |
 | `newModel()` | `newModel()` |
-| `form()`, `pages()`, `readOnly()`, the hooks | none: a page has no form; `render()` for a view of its own |
+| `form()`, `getPages()`, `readOnly()`, the hooks | none: a page has no form; `render()` for a view of its own |
 
 A column's and a filter's label is `hata_pages.<key>.fields.<name>` unless it sets one. The columns and filters are
-the resource's (`Hata\Resources\Tables\Column` and `Filter`) with the same modifiers ([resources](resources.md), "The
+the resource's (`Hata\Tables\Columns\*` and `Hata\Tables\Filters\*`) with the same modifiers ([resources](resources.md), "The
 list"). A page has no form, so a column never takes a `Select`'s option labels by itself: give `labels()` or
 `formatStateUsing()`, or the stored value is drawn. Unlike a resource's, a page's columns and filters are not registry entries: a module cannot add a column to a
 site's page.
@@ -123,10 +125,10 @@ registered (a `modify()` of its entry applies).
 - **Route:** `<admin path>/<key>`, named `admin.pages.<key>`, with the admin middleware (`web`, `auth`, `verified`,
   `can:admin.access`). Registered once every provider has booted, so a page a module adds in its `boot()` gets its
   route. A cached route list holds them.
-- **Menu:** one lazy item per page, key `pages.<key>`, with the page's label, icon, group, order and parent. It shows
+- **Menu:** one lazy item per page, key `pages.<key>`, with the page's `title()`, `navigationIcon()`, `navigationGroup()`, `navigationSort()` and `navigationParentItem()`. It shows
   to a user the page allows.
 - **Authorization:** the trait `Hata\Pages\Concerns\GuardsPage` checks `allows()` on every request of the page, its
-  first load and each Livewire update (a 403 otherwise), and sets the title from `label()`. Both are Livewire trait
+  first load and each Livewire update (a 403 otherwise), and sets the title from `title()`. Both are Livewire trait
   hooks, so a page's own `boot()` or `rendering()` neither skips nor replaces them. The base declares
   `#[Layout('hata::layouts.app')]`, which a subclass inherits.
 
@@ -138,7 +140,7 @@ A page that draws more than a table overrides `render()`. The shared pieces are 
   same header as a resource's list and form;
 - `<x-hata::admin.table :columns :records :sort-by :direction :filtered>` with a `toolbar` slot: the same card,
   header, rows, pagination and empty state as a resource's list, without the checkboxes and the "⋮" menu. It takes
-  `Column` definitions and a paginator, and optional `empty-heading`, `empty-text` and `empty-icon`;
+  column definitions (`TextColumn`, …) and a paginator, and optional `empty-heading`, `empty-text` and `empty-icon`;
 - `tableRecords(Builder $query, array $columns, int $perPage = 25, ?array $defaultSort = null)` (from the trait
   `WithRecordTable`): a page of any query, with the columns' eager loads and the chosen sort;
 - `$sort` and `$dir` (kept in the address), `sortBy($key)` and `tableSort($columns)`.
@@ -149,7 +151,7 @@ A page that draws more than a table overrides `render()`. The shared pieces are 
 ```php
 public function render(): View
 {
-    $columns = [Column::make('name')->sortable(), Column::count('equipment')];
+    $columns = [TextColumn::make('name')->sortable(), TextColumn::make('equipment_count')->counts('equipment')];
 
     return view('hata.pages.categories', [
         'columns' => $columns,
@@ -175,7 +177,7 @@ public function export(): StreamedResponse // the page's own action, called by t
 ```blade
 {{-- resources/views/hata/pages/categories.blade.php --}}
 <x-hata::admin.content :width="$this->contentWidth()" class="space-y-6">
-    <x-hata::admin.page-header :heading="$this->label()" description="Top-level categories">
+    <x-hata::admin.page-header :heading="$this->title()" description="Top-level categories">
         <x-slot:actions>
             <flux:button variant="primary" icon="arrow-down-tray" wire:click="export">Export</flux:button>
         </x-slot:actions>
@@ -204,12 +206,12 @@ key) is used for the other query too. A page without a table is a plain view und
   ```php
   public function table(): array
   {
-      return [Column::make('month')->sortable(), Column::make('status'), Column::make('total')->sortable()];
+      return [TextColumn::make('month')->sortable(), TextColumn::make('status'), TextColumn::make('total')->sortable()];
   }
 
-  public function query(Builder $query): Builder
+  public function getEloquentQuery(): Builder
   {
-      return $query->selectRaw("strftime('%Y-%m', created_at) as month")->selectRaw('status')
+      return parent::getEloquentQuery()->selectRaw("strftime('%Y-%m', created_at) as month")->selectRaw('status')
           ->selectRaw('count(*) as total')->groupByRaw("strftime('%Y-%m', created_at), status");
   }
 

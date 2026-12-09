@@ -79,8 +79,8 @@ each shows the title, the internal slug, the language card, the status card and 
 | Type | Class | Icon | Form shows | Fields |
 |---|---|---|---|---|
 | Text (`text`) | `TextBlock` | `bars-3-bottom-left` | the body (the rich text editor) | none of its own |
-| Contacts (`contacts`) | `ContactsBlock` | `phone` | the fields, in two cards | `phones` (`Textarea`, **shared**, one number per line, said by its hint), `email` (`Text->email()`, **shared**), `address` (`Textarea`), `hours` (`Textarea`), `map_url` (`Text->url()`, **shared**: `http(s)://` only, through the links' allowlist, since a view prints it in an `href`) |
-| Slider (`slider`) | `SliderBlock` | `photo` | the slides | `slides` (`Repeater`, at most `SliderBlock::MAX_SLIDES`, 20 rows of `image` `MediaFile->accept('image')`, `title` `Text`, `text` `Textarea`, `link` `Link`; no sub-field required) |
+| Contacts (`contacts`) | `ContactsBlock` | `phone` | the fields, in two cards | `phones` (`Textarea`, **shared**, one number per line, said by its hint), `email` (`TextInput->email()`, **shared**), `address` (`Textarea`), `hours` (`Textarea`), `map_url` (`TextInput->url()`, **shared**: `http(s)://` only, through the links' allowlist, since a view prints it in an `href`) |
+| Slider (`slider`) | `SliderBlock` | `photo` | the slides | `slides` (`Repeater`, at most `SliderBlock::MAX_SLIDES`, 20 rows of `image` `MediaFile->accept('image')`, `title` `TextInput`, `text` `Textarea`, `link` `Link`; no sub-field required) |
 | Menu (`menu`) | `MenuBlock` | `bars-3` | the menu items | `items` (`MenuItems`, the default 200 items, three levels) |
 
 The shared fields (`phones`, `email`, `map_url`) are kept once per group of translations (`entry_groups.shared`); the
@@ -219,7 +219,7 @@ an image in an image field); a `Gallery` the list of `Media` images that still e
 `array{url: string, label: string, current: bool}` or null when it leads nowhere; `MenuItems` the tree, each item
 `array{label: string, url: string, current: bool, active: bool, children: list<…>}` without the items that lead nowhere; a
 `Repeater` the list of rows, each an array of its sub-fields resolved the same way (a slide: `image` `Media|null`,
-`title`, `text`, `link`); a `RichText` an `HtmlString`; any other field its stored value. Labels, titles and texts are
+`title`, `text`, `link`); a `RichEditor` an `HtmlString`; any other field its stored value. Labels, titles and texts are
 plain strings: a view prints them escaped (`{{ }}`); `body` and rich text were cleaned on save and print as they are.
 
 The block's type then has the last word, `BlockType::present(array $fields): array` (no query), so a value is checked

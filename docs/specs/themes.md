@@ -58,7 +58,7 @@ classes, since it may be read more than once in one process (put them in `functi
 | `screenshot` | string, a file in `assets/` | null |
 | `class` | string, a class extending `Hata\Themes\Theme` | null (only stored here; not checked, since the theme's autoloader is registered only for the theme in use) |
 | `templates` | `key => ['label' => string, 'types' => list<string>?]`; keys match `KEY_PATTERN`; no `types` = every type | none |
-| `settings` | a list of `Hata\Fields\Field` with unique names, or a map of tabs (below) | none |
+| `settings` | a list of `Hata\Forms\Components\Field` with unique names, or a map of tabs (below) | none |
 | `positions` | `key => label`: the places where blocks may go (below) | none (`[]`) |
 
 **Settings in tabs.** `settings` may instead be a map `tabKey => ['label' => string, 'icon' => ?string, 'fields' =>
@@ -66,8 +66,8 @@ list<Field>]`, drawn as tabs on the settings page:
 
 ```php
 'settings' => [
-    'contacts' => ['label' => 'theme::settings.tabs.contacts', 'icon' => 'phone', 'fields' => [Text::make('phone')]],
-    'look' => ['label' => 'theme::settings.tabs.look', 'icon' => 'swatch', 'fields' => [Color::make('accent')]],
+    'contacts' => ['label' => 'theme::settings.tabs.contacts', 'icon' => 'phone', 'fields' => [TextInput::make('phone')]],
+    'look' => ['label' => 'theme::settings.tabs.look', 'icon' => 'swatch', 'fields' => [ColorPicker::make('accent')]],
 ],
 ```
 
@@ -217,21 +217,22 @@ addresses beside its own (see "Other records in a view").
 The colour scheme of Site settings → Appearance is the admin's only (the user's ruling): it is printed by
 `partials/color-scheme` from `partials/head` (the admin and sign-in layouts) and never on a public page. A theme
 brings its own colours and, when it wants schemes, offers them through its settings (a `Select` of its presets, or the
-`Color` field), printed by its layout as its own CSS variables. Hata's built-in public layout does not include the
+`ColorPicker` field), printed by its layout as its own CSS variables. Hata's built-in public layout does not include the
 scheme either and keeps the fixed neutral palette of `resources/css/theme.css`, so nothing on the public side changes
 with the admin setting (`tests/Feature/Themes/PublicColourSchemeTest.php`).
 
 ## Theme settings
 
-A theme declares its settings in the manifest's `settings` with the content field classes (`Text`, `Textarea`,
-`RichText`, `Number`, `Date`, `Toggle`, `Select`, `MediaFile`, `Gallery`, and `Color`: a `#rrggbb` value, drawn as
+A theme declares its settings in the manifest's `settings` with the content field classes (`TextInput`, also
+`numeric()`, `Textarea`, `RichEditor`, `DatePicker`, `Toggle`, `Select`, `MediaFile`, `Gallery`, and `ColorPicker`: a
+`#rrggbb` value, drawn as
 the browser's colour picker beside the hex value, both bound to the same property; validated against
 `/^#[0-9a-fA-F]{6}$/`, message `content.form.color_invalid`; stored lowercase; usable by content types too).
 `translatable()` keeps a field's value per content language; it is for theme settings only, and a content type with
 such a field is refused on registration (`ContentTypes::register()` throws `InvalidArgumentException` naming the
 field and the type), since a record is already one per language.
 A field the settings page cannot edit (`Field::usableInThemeSettings()` false: `Repeater`, `MenuItems` and `Link`, which
-need row or tree actions or a record picker, and `Info`, which holds no value) marks the manifest broken, naming it
+need row or tree actions or a record picker, and `Placeholder`, which holds no value) marks the manifest broken, naming it
 (`settings: the field "slides" cannot be a theme setting (Repeater holds rows, links or no value, which the settings
 page cannot edit).`); a theme puts such content in a block instead.
 
@@ -258,10 +259,11 @@ page cannot edit).`); a theme puts such content in a block instead.
 - **Stale shapes.** A stored value whose shape no longer fits its field (a theme update changed the field's kind, or
   made it translatable or plain) counts as not stored: `get()` answers null (so `theme('x', 'default')` the default),
   `all()` leaves it out, and the next `put()` drops it, so a template never receives an array where it prints text.
-  The shapes: `Gallery` a list of ints, `MediaFile` an int, `Number` an int or float, `Toggle` a bool, `Color` a
-  `#rrggbb` string (`Color::PATTERN`), `Text`, `Textarea`, `RichText`, `Date` and `Select` a string, any other field
-  class anything but an array. A `RichText` value goes through `BodySanitizer::clean()` again on every read, since it
-  is printed unescaped: text stored while the field was a `Text` never reaches a page raw (stored rich text is already
+  The shapes: `Gallery` a list of ints, `MediaFile` an int, a `numeric()` `TextInput` an int or float, `Toggle` a
+  bool, `ColorPicker` a `#rrggbb` string (`ColorPicker::PATTERN`), any other `TextInput`, `Textarea`, `RichEditor`,
+  `DatePicker` and `Select` a string, any other field class anything but an array. A `RichEditor` value goes through
+  `BodySanitizer::clean()` again on every read, since it is printed unescaped: text stored while the field was a
+  `TextInput` never reaches a page raw (stored rich text is already
   clean and comes back as it was; the cost is one sanitizer pass per rich text value read). A
   translatable field holds a map `code => value`, keeping only the languages whose value fits; a plain value stored
   for it before it became translatable counts as not stored (it is not taken as the default language's).
@@ -306,7 +308,7 @@ Each theme's row is read and written only for that theme: settings of one theme 
 of an inactive theme are kept when another is activated. The row of a deleted or broken theme is inert (never read on
 a public request for another theme).
 
-**Files.** A field that holds media (`MediaFile`, `Gallery`, `RichText`) records its usage against the row's `Setting`
+**Files.** A field that holds media (`MediaFile`, `Gallery`, `RichEditor`) records its usage against the row's `Setting`
 model with the field `theme.<key>.<name>` (as the logos do, decision 49); usages of fields that left the manifest are
 removed on `put()`. The library names it "Theme setting: <field label>" (`hata::themes.settings.usage`), the label
 being a `theme::` label read from the theme's lang files as data (`ThemeTexts`, without putting the theme in use),
@@ -726,7 +728,7 @@ The starter (plain Blade and CSS, no build step, no Livewire, Flux or admin Java
 `flux:` in what it writes):
 
 - **Settings**, in two tabs: `look` (`theme::trans.tabs.look`, icon `swatch`) with `scheme` (`Select`: `light`,
-  `dark`) and `accent` (`Color`; the layout uses `#0f766e` when not set or not `#rrggbb`), and `footer`
+  `dark`) and `accent` (`ColorPicker`; the layout uses `#0f766e` when not set or not `#rrggbb`), and `footer`
   (`theme::trans.tabs.footer`, icon `bars-3-bottom-left`) with `footer_text` (`Textarea`, `translatable()`); labels
   `theme::trans.settings.*`. The layout prints
   `data-scheme` on `<html>` and `--accent` / `--on-accent` (dark or white text by the accent's brightness) in a
@@ -747,8 +749,8 @@ The starter (plain Blade and CSS, no build step, no Livewire, Flux or admin Java
 - **Pages**: `entry`, `templates/wide` and `home` with a chosen page include `partials/article` (title, date for a
   flat type, excerpt, image, body, `partials/fields`, galleries, terms); `partials/fields` lists the type's fields
   (`$type->fields()` with `$entry->fieldValue()`, skipping `MediaFile` and `Gallery` and empty values) as a definition
-  list, by kind (Toggle yes/no, Select its option label, Date `LL` (a malformed stored date as it is), Color a swatch,
-  RichText through `BodyRenderer`, Textarea with line breaks), a field without a translated label shown by its name in
+  list, by kind (Toggle yes/no, Select its option label, DatePicker `LL` (a malformed stored date as it is), ColorPicker a
+  swatch, RichEditor through `BodyRenderer`, Textarea with line breaks), a field without a translated label shown by its name in
   words; `list` and `term` show `partials/record-card` cards and `partials/pagination` (newer / older); `errors/404`
   sets the head's title. `ThemeViews::coverage()` of the starter is all true.
 - **Cost**: the starter adds no query of its own beyond what its fields ask for (a shared field reads the record's
