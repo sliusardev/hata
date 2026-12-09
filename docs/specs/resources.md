@@ -362,11 +362,13 @@ with `AssertsListQueries`.
   and the rows again on the server (so a forged request is a field error), then in one transaction: `saving()`, the
   declared fields written with `forceFill` (nothing else from the request reaches the model), the search index,
   `save()`, the relationship `Repeater`'s rows, the media usages, the form cards (`$alsoSave`) and `saved()`. Anything thrown rolls
-  the whole save back.
+  the whole save back. The transaction is the model's own connection's, so a model on another database is written
+  atomically too; Hata's media usages (on the default connection) then run in a transaction of their own nested inside
+  it (`RecordTransaction`).
 - **A `DatePicker` on the record's day keeps the stored value.** When a `DatePicker` submits the day the record already
   holds, the attribute is left as it is, so a time it holds is not cut to midnight.
 - **`DeleteRecord::handle(HataUser $actor, Resource $resource, Model $record)`** authorizes `delete`, then in one
-  transaction: `deleting()`, the record's media usages, the row. A foreign key that refuses the delete keeps the record
+  transaction on the model's connection (as the save's): `deleting()`, the record's media usages, the row. A foreign key that refuses the delete keeps the record
   and the refusal says it is in use. Delete on the edit page goes through the list's `delete` row action.
 - **Read-only form.** A user with `view` but not `edit` sees the record read-only, as with content, and every write
   of a read-only form is a 403 (row actions of a relationship `Repeater` too).
@@ -594,8 +596,6 @@ query.
 - No date-time field: a date-time column is left out by the generator, and a `DatePicker` written by hand on a
   date-time attribute keeps the time while the day is unchanged. Such a `date()` column shows the day in the admin's
   timezone in the list, and the form shows the stored day.
-- Saves and deletes run in a transaction **on the default database connection only**. A model on another connection
-  is written outside it.
 - A relation filter lists at most 200 records; a relationship `Select` with more opens the search dialog.
 - A `modifyQueryUsing()` or `scopeFor()` that hides the record's current related value makes the save fail on that field, since
   the value is no longer one of the choices.

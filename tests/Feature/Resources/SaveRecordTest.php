@@ -2,6 +2,7 @@
 
 use App\Models\User;
 use Hata\Actions\Media\DeleteMedia;
+use Hata\Actions\Resources\DeleteRecord;
 use Hata\Actions\Resources\SaveRecord;
 use Hata\Exceptions\FormCardFailed;
 use Hata\Exceptions\ResourceRegistrationException;
@@ -25,6 +26,7 @@ use Illuminate\Validation\ValidationException;
 use Tests\Fixtures\Resources\Machine;
 use Tests\Fixtures\Resources\MachineSpec;
 use Tests\Fixtures\Resources\Maker;
+use Tests\Fixtures\Resources\Office;
 
 beforeEach(function () {
     seedRolesAndPermissions();
@@ -445,4 +447,63 @@ test('a field names its view with a namespace or a dot as it is, else under Hata
 
     expect(TextInput::make('name')->viewName())->toBe('hata::partials.admin.content.fields.text')
         ->and($own->viewName())->toBe('admin.fields.rating');
+});
+
+it('saves and deletes a record on another connection inside that connection\'s transaction', function () {
+    $resource = new class extends Resource
+    {
+        public static string $model = Office::class;
+
+        /** @var list<int> */
+        public array $levels = [];
+
+        public bool $failAfterSave = false;
+
+        public function key(): string
+        {
+            return 'writable-offices';
+        }
+
+        public function form(): array
+        {
+            return [TextInput::make('city')->required(), TextInput::make('address'), TextInput::make('phone')];
+        }
+
+        public function table(): array
+        {
+            return [];
+        }
+
+        public function saving(Model $record, array $data): void
+        {
+            $this->levels[] = $record->getConnection()->transactionLevel();
+        }
+
+        public function saved(Model $record): void
+        {
+            if ($this->failAfterSave) {
+                throw new RuntimeException('After the write.');
+            }
+        }
+
+        public function deleting(Model $record): void
+        {
+            $this->levels[] = $record->getConnection()->transactionLevel();
+        }
+    };
+    app(Resources::class)->register($resource);
+    $admin = User::factory()->withRole('super-admin')->create();
+    $count = Office::query()->count();
+
+    $resource->failAfterSave = true;
+    expect(fn () => app(SaveRecord::class)->handle($admin, $resource, null, ['city' => 'Dnipro', 'address' => 'Main 1', 'phone' => '1']))
+        ->toThrow(RuntimeException::class, 'After the write.')
+        ->and(Office::query()->count())->toBe($count);
+
+    $resource->failAfterSave = false;
+    $office = app(SaveRecord::class)->handle($admin, $resource, null, ['city' => 'Dnipro', 'address' => 'Main 1', 'phone' => '1']);
+    app(DeleteRecord::class)->handle($admin, $resource, $office);
+
+    expect($resource->levels)->toBe([1, 1, 1])
+        ->and(Office::query()->count())->toBe($count);
 });

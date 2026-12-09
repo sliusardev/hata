@@ -11,7 +11,6 @@ use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\QueryException;
-use Illuminate\Support\Facades\DB;
 
 /**
  * Deletes one record of a resource: the resource's `deleting()` hook, the record's media usages and the row, in one
@@ -74,7 +73,7 @@ class DeleteRecord
         }
 
         try {
-            DB::transaction(function () use ($resource, $record): void {
+            RecordTransaction::run($record, function () use ($resource, $record): void {
                 $resource->deleting($record);
 
                 MediaUsage::query()

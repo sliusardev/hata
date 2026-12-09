@@ -14,7 +14,6 @@ use Hata\Resources\ResourceForm;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\QueryException;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
@@ -59,9 +58,10 @@ class SaveRecord
         $values = is_array($validated['data'] ?? null) ? $validated['data'] : [];
         $rows = is_array($validated['children'] ?? null) ? $validated['children'] : [];
 
-        return DB::transaction(function () use ($resource, $form, $record, $values, $rows, $alsoSave): Model {
-            $isNew = $record === null;
-            $record ??= $resource->newModel();
+        $isNew = $record === null;
+        $record ??= $resource->newModel();
+
+        return RecordTransaction::run($record, function () use ($resource, $form, $record, $isNew, $values, $rows, $alsoSave): Model {
             $resource->saving($record, $values);
 
             $stored = [];
