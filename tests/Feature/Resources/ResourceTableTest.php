@@ -330,6 +330,24 @@ test('the search matches the index whatever the case, Cyrillic included', functi
         ->and(Machine::query()->search('  ')->count())->toBe(2);
 });
 
+test('the search takes %, _ and the escape character as text', function () {
+    $ids = [];
+
+    foreach (['50% off', 'a_b', 'wow!', 'plain'] as $name) {
+        $machine = Machine::query()->forceCreate(['name' => $name]);
+        $machine->fillSearchIndex([$name]);
+        $machine->save();
+        $ids[$name] = $machine->id;
+    }
+
+    expect(Machine::query()->search('_')->pluck('id')->all())->toBe([$ids['a_b']])
+        ->and(Machine::query()->search('%')->pluck('id')->all())->toBe([$ids['50% off']])
+        ->and(Machine::query()->search('0%')->pluck('id')->all())->toBe([$ids['50% off']])
+        ->and(Machine::query()->search('!')->pluck('id')->all())->toBe([$ids['wow!']])
+        ->and(Machine::query()->search('!%')->count())->toBe(0)
+        ->and(Machine::query()->search('PLAIN')->pluck('id')->all())->toBe([$ids['plain']]);
+});
+
 test('$table->searchable() adds a nullable search_index text column', function () {
     expect(Schema::hasColumn('fixture_machines', 'search_index'))->toBeTrue()
         ->and(Schema::hasColumn('fixture_makers', 'search_index'))->toBeTrue();

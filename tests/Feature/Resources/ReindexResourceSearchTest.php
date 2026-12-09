@@ -1,7 +1,10 @@
 <?php
 
+use Hata\Forms\Components\TextInput;
 use Hata\Resources\Resource;
+use Hata\Resources\ResourceForm;
 use Hata\Resources\Resources;
+use Hata\Tables\Columns\TextColumn;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Tests\Fixtures\Resources\Machine;
@@ -107,4 +110,61 @@ test('hata:resources-reindex-search skips a resource whose model is not searchab
     $this->artisan('hata:resources-reindex-search', ['resource' => 'nothing'])
         ->expectsOutputToContain('Unknown resource [nothing].')
         ->assertFailed();
+});
+
+enum SearchIndexMachineModel: string
+{
+    case Lathe = 'lathe-x2';
+}
+
+test('a searchable column with an enum or a date cast keeps its text in the index', function () {
+    $model = new class extends Machine
+    {
+        protected function casts(): array
+        {
+            return [...parent::casts(), 'model' => SearchIndexMachineModel::class];
+        }
+    };
+
+    $resource = new class extends Resource
+    {
+        public static string $model = '';
+
+        public function key(): string
+        {
+            return 'dated-machines';
+        }
+
+        public function form(): array
+        {
+            return [TextInput::make('name')->required()];
+        }
+
+        public function table(): array
+        {
+            return [
+                TextColumn::make('name')->searchable(),
+                TextColumn::make('model')->searchable(),
+                TextColumn::make('released_on')->date()->searchable(),
+            ];
+        }
+    };
+    $resource::$model = $model::class;
+    app(Resources::class)->register($resource);
+
+    $machine = $model->newInstance()->forceFill(['name' => 'Drill', 'model' => SearchIndexMachineModel::Lathe, 'released_on' => '2026-03-15']);
+    $machine->save();
+
+    expect(ResourceForm::for($resource)->searchTexts($machine))->toBe([
+        'name' => 'Drill',
+        'model' => 'lathe-x2',
+        'released_on' => $machine->getAttributes()['released_on'],
+    ])
+        ->and($machine->getAttributes()['released_on'])->toStartWith('2026-03-15');
+
+    $this->artisan('hata:resources-reindex-search')->assertSuccessful();
+
+    expect(DB::table('fixture_machines')->where('id', $machine->id)->value('search_index'))->toStartWith('drill lathe-x2 2026-03-15')
+        ->and($model->newQuery()->search('2026-03')->pluck('id')->all())->toBe([$machine->id])
+        ->and($model->newQuery()->search('LATHE')->pluck('id')->all())->toBe([$machine->id]);
 });

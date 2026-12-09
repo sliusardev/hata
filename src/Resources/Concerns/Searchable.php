@@ -41,7 +41,16 @@ trait Searchable
     }
 
     /**
-     * Limits the query to records whose index contains the term, ignoring case.
+     * The `LIKE` pattern of "contains the term", lowercased, its wildcards (`%`, `_`) and the escape character `!` taken
+     * as text: for a `like ? escape '!'` (SQLite has no default escape character, so it is always named).
+     */
+    public static function containsPattern(string $term): string
+    {
+        return '%'.str_replace(['!', '%', '_'], ['!!', '!%', '!_'], mb_strtolower($term)).'%';
+    }
+
+    /**
+     * Limits the query to records whose index contains the term, ignoring case; `%` and `_` in the term are text.
      *
      * @param  Builder<static>  $query
      */
@@ -53,6 +62,8 @@ trait Searchable
             return;
         }
 
-        $query->where($this->qualifyColumn('search_index'), 'like', '%'.mb_strtolower($term).'%');
+        $column = $query->getQuery()->getGrammar()->wrap($this->qualifyColumn('search_index'));
+
+        $query->whereRaw($column." like ? escape '!'", [static::containsPattern($term)]);
     }
 }

@@ -18,6 +18,7 @@ use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\Lang;
 use Illuminate\Validation\Rule;
 use InvalidArgumentException;
+use UnitEnum;
 use WeakMap;
 
 /**
@@ -298,7 +299,7 @@ class ResourceForm
 
         foreach ($this->searchableColumns as $name) {
             if (! isset($texts[$name]) && array_key_exists($name, $attributes)) {
-                $texts[$name] = $record->getAttribute($name);
+                $texts[$name] = self::columnText($record->getAttribute($name), $attributes[$name]);
             }
         }
 
@@ -422,6 +423,20 @@ class ResourceForm
     /**
      * An attribute as the fields store it: a cast date as `Y-m-d`, an enum as its value.
      */
+    /**
+     * A searchable column's text for the index: an enum cast's value (a pure enum's name) and a date cast's stored
+     * text, which the index would otherwise drop as not scalar.
+     */
+    private static function columnText(mixed $value, mixed $raw): mixed
+    {
+        return match (true) {
+            $value instanceof BackedEnum => $value->value,
+            $value instanceof UnitEnum => $value->name,
+            $value instanceof DateTimeInterface => is_string($raw) ? $raw : $value->format('Y-m-d H:i:s'),
+            default => $value,
+        };
+    }
+
     private static function storedValue(mixed $value): mixed
     {
         return match (true) {

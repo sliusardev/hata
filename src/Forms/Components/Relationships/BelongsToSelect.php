@@ -137,8 +137,7 @@ class BelongsToSelect extends Field
             if (in_array(Searchable::class, class_uses_recursive($query->getModel()), true)) {
                 $query = $query->scopes(['search' => [$term]]);
             } else {
-                $escaped = str_replace(['!', '%', '_'], ['!!', '!%', '!_'], mb_strtolower($term));
-                $query->whereRaw(self::lowerLike($query->qualifyColumn($this->titleAttribute)), ['%'.$escaped.'%']);
+                $query->whereRaw(self::lowerLike($query->qualifyColumn($this->titleAttribute)), [Searchable::containsPattern($term)]);
             }
         }
 
