@@ -470,8 +470,10 @@ image whose file is gone or is not an image is dropped, with its figure and capt
 Each table that is not inside another is wrapped in `<div class="hata-table">`, which scrolls sideways when the table
 is wider than the text (a phone); `.rich-text-content` gives tables borders, a tinted header row and cells at least
 7em wide. Each video embed becomes
-`<figure class="hata-embed" data-embed="youtube|vimeo"><div class="hata-embed-frame"><iframe src title loading="lazy" allowfullscreen referrerpolicy="strict-origin-when-cross-origin" allow="autoplay; encrypted-media; picture-in-picture; fullscreen"></iframe></div><figcaption>…</figcaption></figure>`
-(`data-id`/`data-hash` are not printed): YouTube plays from `https://www.youtube-nocookie.com/embed/ID`, Vimeo from
+`<figure class="hata-embed" data-embed="youtube|vimeo"><div class="hata-embed-frame" style="…"><iframe src title loading="lazy" allowfullscreen referrerpolicy="strict-origin-when-cross-origin" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" style="…"></iframe></div><figcaption>…</figcaption></figure>`
+(`data-id`/`data-hash` are not printed; the two inline styles, `BodyRenderer::FRAME_STYLE` and `PLAYER_STYLE`, are the
+video's minimum for any theme: the frame `position:relative;aspect-ratio:var(--hata-embed-ratio,16/9)`, the player
+absolute over it at full size without a border; render-time output, never stored or sanitized): YouTube plays from `https://www.youtube-nocookie.com/embed/ID`, Vimeo from
 `https://player.vimeo.com/video/ID?dnt=1` (`&h=HASH` for an unlisted video; `VideoLink::playerUrl()`); the title is
 the caption's text, else "Video" (`hata::content.public.video`). Embeds cost no query. A body with no `<img`, no
 `data-embed` and no `<table` is returned as it is, without parsing (three `str_contains` checks).
@@ -486,7 +488,9 @@ the following paragraphs flow beside it: at 25/50/75 % it takes that share of th
 (`max-width: 50%`), so a naturally small image wraps without being shrunk. A figure without `data-wrap` never floats.
 A heading, table, horizontal rule, collapsible section or a figure that does not wrap clears the floats, and the body
 (`.rich-text-content`, also the editing box) is `display: flow-root`, so a float never hangs out of it. Below `sm`
-nothing floats: a quarter-width figure takes half the text and a half or three-quarter one the whole.
+nothing floats: a quarter-width figure takes half the text and a half or three-quarter one the whole. The layout part of these
+rules (figures, the embed frame, tables, sections; no colours) is the marked block `hata:rich-text-markup`, which a
+theme copies (themes spec, "What a template receives"); Hata's colours and the editor's own wrappers follow it.
 
 Rich text is printed through `BodyRenderer` everywhere Hata hands it to a page: a record's body (`EntryPage`), a
 block's body and its `RichEditor` fields (`BlockFields`), a record's `RichEditor` fields in `displayFields()`

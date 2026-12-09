@@ -5,13 +5,16 @@ use Hata\Support\Content\BodyRenderer;
 use Hata\Support\Content\BodySanitizer;
 use Illuminate\Support\Facades\DB;
 
-const EMBED_IFRAME = 'loading="lazy" allowfullscreen="" referrerpolicy="strict-origin-when-cross-origin" allow="autoplay; encrypted-media; picture-in-picture; fullscreen"></iframe>';
+const EMBED_IFRAME = 'loading="lazy" allowfullscreen="" referrerpolicy="strict-origin-when-cross-origin" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" '
+    .'style="position:absolute;inset:0;width:100%;height:100%;border:0"></iframe>';
+
+const EMBED_FRAME = '<div class="hata-embed-frame" style="position:relative;aspect-ratio:var(--hata-embed-ratio,16/9)">';
 
 it('renders youtube embeds from youtube-nocookie', function () {
     $html = '<p>a</p><figure data-embed="youtube" data-id="dQw4w9WgXcQ"><figcaption>Our film</figcaption></figure>';
 
     expect((string) (new BodyRenderer)->render($html))->toBe(
-        '<p>a</p><figure class="hata-embed" data-embed="youtube"><div class="hata-embed-frame">'
+        '<p>a</p><figure class="hata-embed" data-embed="youtube">'.EMBED_FRAME
         .'<iframe src="https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ" title="Our film" '.EMBED_IFRAME
         .'</div><figcaption>Our film</figcaption></figure>'
     );
@@ -21,7 +24,7 @@ it('renders unlisted vimeo with its hash, titled "Video" without a caption', fun
     $html = '<figure data-embed="vimeo" data-id="76979871" data-hash="abc123def4"></figure>';
 
     expect((string) (new BodyRenderer)->render($html))->toBe(
-        '<figure class="hata-embed" data-embed="vimeo"><div class="hata-embed-frame">'
+        '<figure class="hata-embed" data-embed="vimeo">'.EMBED_FRAME
         .'<iframe src="https://player.vimeo.com/video/76979871?dnt=1&amp;h=abc123def4" title="Video" '.EMBED_IFRAME
         .'</div></figure>'
     );

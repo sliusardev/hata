@@ -432,18 +432,24 @@ The same variables the built-in views receive:
 |---|---|
 | A record or a term (also `theme::home` with the chosen page) | `entry` (the `Entry`), `type` (its `ContentType`), `body` (the rendered HTML, empty when the type has no body), `galleries` (field name => list of image `Media`), `pictures` (every picture of the record in one list: its own image first, then the galleries' images, each file once; no query), `terms` (taxonomy key => list of term `Entry`), `records` (a term's simple paginator of the records filed under it; null for a record), `preview` (bool), `languageOff` (bool), `editUrl` (string or null) |
 | A type's list | `type`, `records` (a simple paginator) |
+| The home page without a chosen public page | `hint` (`'choose'`, `'unpublished'` or null: the hint strip for `settings.edit`), `entry` (null) |
 
 **Rich text a theme prints** (`body`, a block's `body`, `RichEditor` fields in `displayFields()` and block fields,
-a `RichEditor` theme setting) is rendered by `BodyRenderer` (content spec, "Body"): a theme styles these stable
-hooks, or relies on Hata's `.rich-text-content` rules (`resources/css/rich-text-content.css`):
-`figure[data-align="start|end"][data-width="25|50|75"][data-wrap="true"] > img + figcaption` (no attribute = centred, full width; `data-wrap` = text flows beside a start or end figure; an
-older body has a bare `img`), `figure.hata-embed[data-embed="youtube|vimeo"] > div.hata-embed-frame > iframe` (+ an
-optional `figcaption`; give the frame `aspect-ratio: 16 / 9` and the iframe `width: 100%; height: 100%`), and
+a `RichEditor` theme setting) is rendered by `BodyRenderer` (content spec, "Body"). A theme styles these stable
+hooks itself: it does not get Hata's rules (Hata's `site.css` is loaded only by the built-in layout), so it copies
+the marked block `hata:rich-text-markup` of `resources/css/rich-text-content.css` (the layout only, no colours), which
+the starter's `assets/css/theme.css` and the theme guide already hold, scoped to `.prose` and `.hata-block-body`
+(`PackageFilesTest` keeps both copies equal to the source), and adds its own colours:
+`figure[data-align="start|end"][data-width="25|50|75"][data-wrap="true"] > img + figcaption` (no attribute = centred,
+full width; `data-wrap` = text flows beside a start or end figure; an older body has a bare `img`),
+`figure.hata-embed[data-embed="youtube|vimeo"] > div.hata-embed-frame > iframe` (+ an optional `figcaption`),
 `div.hata-table > table` (it scrolls sideways when wider than the text), and the collapsible section
-`details[open?] > summary + div[data-type="details-content"]` (nestable; `open` = shown open when the page loads).
-`Hata\Support\Content\VideoLink::parse($url)` reads a YouTube or Vimeo link the same way
-the editor does, and `VideoLink::playerUrl()` gives its privacy-friendly player address.
-| The home page without a chosen public page | `hint` (`'choose'`, `'unpublished'` or null: the hint strip for `settings.edit`), `entry` (null) |
+`details[open?] > summary + div[data-type="details-content"]` (nestable; `open` = shown open when the page loads). The
+one thing Hata draws for every theme is the video's minimum: the frame carries
+`style="position:relative;aspect-ratio:var(--hata-embed-ratio,16/9)"` and the player fills it inline, so a video is
+16:9 and responsive even before the block is copied (a stylesheet changes the ratio with `--hata-embed-ratio`, no
+`!important`). `Hata\Support\Content\VideoLink::parse($url)` reads a YouTube or Vimeo link the same way the editor
+does, and `VideoLink::playerUrl()` gives its privacy-friendly player address.
 
 Every `theme::` view also receives `$theme` (see above). The head is printed with `@hataHead`; a theme may include
 Hata's partials (`hata::partials.site.language-switcher`, `hata::partials.site.preview-strip`,

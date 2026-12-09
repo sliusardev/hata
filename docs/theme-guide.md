@@ -68,7 +68,8 @@ Tailwind's own colours, sizes and fonts (`stone-900`, `text-xl`, `font-serif`), 
 ```
 
    `--color-accent` is the design's one brand colour (`bg-accent`, `text-accent`). The `.prose` rules are the only CSS
-   a theme writes: they style the editor's text, whose tags carry no classes. Keep them `@apply` lines.
+   a theme writes (with the block copied below): they style the editor's text, whose tags carry no classes. Keep them
+   `@apply` lines.
 
 2. The site's Vite builds it. Once per site, `vite.config.js` lists every theme's entry among its inputs:
 
@@ -93,6 +94,213 @@ const themeInputs = existsSync('themes')
 ```
 
 5. A script of the theme, if the design needs one, is `resources/js/theme.js`, built the same way.
+
+### The editor's images, videos, tables and sections
+
+The editor also writes figures (an image placed at the start, centre or end, at a quarter, half or three quarters of
+the text, with text wrapped beside it), video embeds, tables and collapsible sections. Their layout is not a utility
+class anyone writes: copy this block, unchanged, at the end of `resources/css/theme.css` (after the `@layer`, outside
+it). It is the same block as Hata's own `resources/css/rich-text-content.css` and the starter's `assets/css/theme.css`,
+scoped to the record's text (`.prose`) and the Text block's (`.hata-block-body`). It sets no colours: add the borders',
+the table header's and the caption's colours after it, as the starter does (`:is(.prose, .hata-block-body) :is(th, td,
+details) { border-color: …; }`). Without the block a video still keeps 16:9 (Hata draws its frame with that minimum),
+but images ignore their placement and width, and a wide table overflows a phone.
+
+```css
+/* hata:rich-text-markup:begin
+ * The layout of the markup the editor writes (figures, video embeds, tables, collapsible sections). Colours are not
+ * here: Hata's look follows the block, and a theme copies the block (the starter's theme.css and the theme guide hold
+ * it with the theme's own scope; a test keeps them in step) and gives it its own colours.
+ *
+ * Figures: an image with its optional caption (figure[data-align][data-width] > img + figcaption) and a video
+ * (figure.hata-embed > div.hata-embed-frame > iframe, drawn by BodyRenderer). A figure without data-width is full
+ * width, without data-align centred. Alignment only places a figure (start or end: at that edge, the text continues
+ * below it). With "Wrap text" (data-wrap, only beside a start or end alignment) the figure floats to that edge from
+ * 40rem up and the text flows beside it: at its width (25/50/75 %), or without one at the image's own size (never
+ * enlarged) and at most half the text. Headings, tables, rules, sections and figures that do not wrap start below the
+ * floats. On a phone nothing floats, a quarter-width image takes half the text and the wider ones the whole.
+ */
+:is(.prose, .hata-block-body) {
+    display: flow-root;
+}
+
+:is(.prose, .hata-block-body) figure {
+    width: 100%;
+    margin-inline: auto;
+}
+
+:is(.prose, .hata-block-body) figure[data-width='25'] {
+    width: 25%;
+}
+
+:is(.prose, .hata-block-body) figure[data-width='50'] {
+    width: 50%;
+}
+
+:is(.prose, .hata-block-body) figure[data-width='75'] {
+    width: 75%;
+}
+
+:is(.prose, .hata-block-body) figure[data-align='start'] {
+    margin-inline: 0 auto;
+}
+
+:is(.prose, .hata-block-body) figure[data-align='end'] {
+    margin-inline: auto 0;
+}
+
+:is(.prose, .hata-block-body) figure > img {
+    display: block;
+    max-width: 100%;
+    height: auto;
+    margin-inline: auto;
+}
+
+:is(.prose, .hata-block-body) figure[data-align='start'] > img {
+    margin-inline-start: 0;
+}
+
+:is(.prose, .hata-block-body) figure[data-align='end'] > img {
+    margin-inline-end: 0;
+}
+
+:is(.prose, .hata-block-body) figure[data-width] > img {
+    width: 100%;
+}
+
+:is(.prose, .hata-block-body) figcaption {
+    margin-top: 0.6em;
+    font-size: 0.875em;
+    line-height: 1.5;
+    text-align: center;
+}
+
+:is(.prose, .hata-block-body) figure[data-align='start'] > figcaption {
+    text-align: start;
+}
+
+:is(.prose, .hata-block-body) figure[data-align='end'] > figcaption {
+    text-align: end;
+}
+
+@media (min-width: 40rem) {
+    :is(.prose, .hata-block-body) figure[data-wrap][data-align='start'] {
+        float: inline-start;
+        margin-inline: 0 1.5rem;
+        margin-block-end: 1rem;
+    }
+
+    :is(.prose, .hata-block-body) figure[data-wrap][data-align='end'] {
+        float: inline-end;
+        margin-inline: 1.5rem 0;
+        margin-block-end: 1rem;
+    }
+
+    :is(.prose, .hata-block-body) figure[data-wrap]:is([data-align='start'], [data-align='end']):not([data-width='25'], [data-width='50'], [data-width='75']) {
+        width: fit-content;
+        max-width: 50%;
+    }
+
+    /* An image whose file is gone has no size of its own: its block keeps a width. */
+    :is(.prose, .hata-block-body) figure[data-wrap]:is([data-align='start'], [data-align='end']):not([data-width='25'], [data-width='50'], [data-width='75']) > img:not([src]) {
+        width: 16rem;
+        max-width: 100%;
+    }
+
+    :is(.prose, .hata-block-body) > :is(h2, h3, h4, table, .hata-table, hr, details),
+    :is(.prose, .hata-block-body) > figure:not([data-wrap]:is([data-align='start'], [data-align='end'])) {
+        clear: both;
+    }
+}
+
+@media (width < 40rem) {
+    :is(.prose, .hata-block-body) figure[data-width='25'] {
+        width: 50%;
+    }
+
+    :is(.prose, .hata-block-body) figure:is([data-width='50'], [data-width='75']) {
+        width: 100%;
+    }
+}
+
+/* A video keeps its ratio (16:9 unless --hata-embed-ratio says otherwise) at any width; the player fills the frame. */
+:is(.prose, .hata-block-body) .hata-embed-frame {
+    position: relative;
+    aspect-ratio: var(--hata-embed-ratio, 16 / 9);
+    overflow: hidden;
+}
+
+:is(.prose, .hata-block-body) .hata-embed-frame > iframe {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    border: 0;
+}
+
+/* A table wider than the text (a phone) scrolls sideways; the cells keep a readable width. */
+:is(.prose, .hata-block-body) .hata-table {
+    overflow-x: auto;
+}
+
+:is(.prose, .hata-block-body) table {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+:is(.prose, .hata-block-body) :is(th, td) {
+    min-width: 7em;
+    border: 1px solid;
+    padding: 0.5em 0.75em;
+    vertical-align: top;
+    text-align: start;
+    overflow-wrap: break-word;
+}
+
+:is(.prose, .hata-block-body) th {
+    font-weight: 600;
+}
+
+/* A collapsible section (details > summary + div[data-type="details-content"]): its title line opens and closes it. */
+:is(.prose, .hata-block-body) details {
+    border: 1px solid;
+    border-radius: 0.5rem;
+    padding: 0.5em 0.875em;
+}
+
+:is(.prose, .hata-block-body) summary {
+    position: relative;
+    cursor: pointer;
+    list-style: none;
+    padding-inline-start: 1.25em;
+    font-weight: 600;
+}
+
+:is(.prose, .hata-block-body) summary::-webkit-details-marker {
+    display: none;
+}
+
+:is(.prose, .hata-block-body) summary::before {
+    content: '';
+    position: absolute;
+    inset-inline-start: 0.15em;
+    top: 0.55em;
+    border-block: 0.3em solid transparent;
+    border-inline-start: 0.45em solid;
+    transition: transform 0.15s;
+}
+
+:is(.prose, .hata-block-body) details[open] > summary::before {
+    transform: rotate(90deg);
+}
+
+:is(.prose, .hata-block-body) details > [data-type='details-content'] {
+    margin-top: 0.5em;
+    padding-inline-start: 1.25em;
+    padding-bottom: 0.25em;
+}
+/* hata:rich-text-markup:end */
+```
 
 ## Step 3. The layout: `layouts/main.blade.php`
 
@@ -424,7 +632,8 @@ Nothing is built and Node is not needed: the framework's ready files are the the
 ```
 
 4. Write the views with Bootstrap's classes (`container`, `row`, `col-md-4`, `card`, `btn btn-primary`). The text of
-   a record needs no `.prose` rules: Bootstrap styles plain tags itself, so `<div>{{ $body }}</div>` is enough.
+   a record needs no `.prose` rules: Bootstrap styles plain tags itself, so `<div class="prose">{{ $body }}</div>` is
+   enough, with the editor's block from Step 2 copied into `css/site.css` for its figures, videos, tables and sections.
 5. The menu is the theme's own view, as in Step 5, in Bootstrap's markup. `blocks/menu.blade.php`:
 
 ```blade

@@ -17,6 +17,12 @@ use Illuminate\Support\HtmlString;
  */
 class BodyRenderer
 {
+    /** The video frame's inline minimum: 16:9 unless a stylesheet sets --hata-embed-ratio. */
+    public const string FRAME_STYLE = 'position:relative;aspect-ratio:var(--hata-embed-ratio,16/9)';
+
+    /** The player fills the frame. */
+    public const string PLAYER_STYLE = 'position:absolute;inset:0;width:100%;height:100%;border:0';
+
     /**
      * `$files` are the files already loaded, by id (a page that draws several bodies loads them all in one query);
      * without them the body's files are read in one query of their own, none for a body without images.
@@ -93,6 +99,9 @@ class BodyRenderer
     /**
      * `<figure data-embed data-id data-hash?>` becomes `<figure class="hata-embed" data-embed>` holding
      * `div.hata-embed-frame > iframe` before its caption. The iframe's title is the caption's text, else "Video".
+     * The frame and the player carry a minimal inline layout (16:9, the player filling the frame), so a video keeps
+     * its shape in a theme that has not copied the rich text rules; the ratio is read from --hata-embed-ratio, so a
+     * stylesheet can change it without !important. Render-time output: the sanitizer never sees it.
      */
     private function drawEmbeds(HTMLDocument $document): void
     {
@@ -123,9 +132,11 @@ class BodyRenderer
             $iframe->setAttribute('allowfullscreen', '');
             $iframe->setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
             $iframe->setAttribute('allow', 'autoplay; encrypted-media; picture-in-picture; fullscreen');
+            $iframe->setAttribute('style', self::PLAYER_STYLE);
 
             $frame = $document->createElement('div');
             $frame->setAttribute('class', 'hata-embed-frame');
+            $frame->setAttribute('style', self::FRAME_STYLE);
             $frame->append($iframe);
             $figure->prepend($frame);
         }

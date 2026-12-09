@@ -266,7 +266,7 @@ script (decision 59) and no styles of their own: a theme styles their stable cla
 
 | Type | Markup and classes |
 |---|---|
-| Text | `div.hata-block-text` > `div.hata-block-body` (the body) |
+| Text | `div.hata-block-text` > `div.hata-block-body.rich-text-content` (the body; a theme styles `.hata-block-body` with the rich text block of the starter, `rich-text-content` is Hata's own class for `site.css`) |
 | Contacts | `ul.hata-block-phones` (one `li` per phone line, an `<a href="tel:…">` whose address keeps the digits and a leading `+`, plain text for a line without digits), `p.hata-block-email` (`mailto:`), `address.hata-block-address` and `p.hata-block-hours` (line breaks kept), `p.hata-block-map` (an `<a rel="noopener">` "Show on the map", printed only for an allowed `http(s)://` address) |
 | Slider | `div.hata-block-slider` > `ul.hata-block-slides` > `li.hata-block-slide` with `img.hata-block-slide-image`, `p.hata-block-slide-title`, `p.hata-block-slide-text`, `a.hata-block-slide-link`; a plain list, no script; slides with nothing to show never arrive (`SliderBlock::present()`); nothing without slides |
 | Menu | `nav.hata-block-menu` (`aria-label` = the block's title) > `ul.hata-menu` > `li.hata-menu-item` (`is-current` and `aria-current="page"` on the page's item) > `ul.hata-menu-children` …; nothing without items |
