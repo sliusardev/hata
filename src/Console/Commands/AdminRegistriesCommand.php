@@ -58,7 +58,7 @@ class AdminRegistriesCommand extends Command
     }
 
     /**
-     * Each registered resource with the pages it replaces (`Resource::pages()`, a line each) and what its list and
+     * Each registered resource with the pages it replaces (`Resource::getPages()`, a line each) and what its list and
      * form resolve (`resources.*` and its own target): a table per registry that holds something for it, or one line
      * when none does.
      */

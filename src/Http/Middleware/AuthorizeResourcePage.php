@@ -9,7 +9,7 @@ use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Guards a page a resource replaces (`Resource::pages()`) with the resource's permissions, as Hata's own page checks
+ * Guards a page a resource replaces (`Resource::getPages()`) with the resource's permissions, as Hata's own page checks
  * them, so a site's component holds them even when it extends neither `ResourceListPage` nor `ResourceFormPage`:
  * `index` opens with any of `view`, `edit` and `create`; `create` with `create`; `edit` with `view` on the record
  * (read within the resource's `getEloquentQuery()`, 404 when it is not there), as Hata's edit page opens read-only with `view`.
