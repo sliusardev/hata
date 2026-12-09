@@ -521,7 +521,9 @@ for the field; markup of a missing button that is pasted or loaded keeps only it
   a re-render never resets it or takes the focus, and a value the server writes into the property is not shown.
 - **Toolbar** (hidden when `readonly`, or when the field has no button that draws one), in the fixed layout of
   `EditorButtons::GROUPS`: the text style menu (paragraph and the enabled heading levels; hidden with none) | bold,
-  italic, underline, strike, subscript, superscript, inline code | bullet and numbered list, quote | the alignment
+  italic, underline, strike, then a small "More formatting" menu (`…▾`, `data-test="rich-text-more"`) holding the
+  rarely used subscript, superscript and inline code (only the enabled ones, each with its icon, label and a check
+  while active; the trigger looks active while any of them is; gone with none of them) | bullet and numbered list, quote | the alignment
   menu (one button showing the current alignment, a menu of the enabled ones; choosing the current one takes it off)
   | link, image | insert (table, horizontal line, code block; a menu with two or more items, a plain button with one,
   gone with none; the table item inserts 3×3 with a header row and is disabled inside a table) | clear formatting (removes the marks and turns headings, lists, quotes and code blocks into paragraphs,

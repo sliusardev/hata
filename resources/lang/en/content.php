@@ -409,6 +409,7 @@ return [
         'subscript' => 'Subscript',
         'superscript' => 'Superscript',
         'code' => 'Inline code',
+        'more_formatting' => 'More formatting',
         'bullet_list' => 'Bulleted list',
         'ordered_list' => 'Numbered list',
         'blockquote' => 'Quote',

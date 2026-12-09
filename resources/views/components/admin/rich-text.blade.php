@@ -72,6 +72,9 @@
         $toggle('superscript', __('hata::content.editor.superscript'), 'superscript'),
         $toggle('code', __('hata::content.editor.code'), 'code-bracket'),
     ], fn (array $button): bool => $has($button['command'])));
+    // Subscript, superscript and inline code are rarely used: they sit in a small "more formatting" menu after strike.
+    $moreMarks = array_values(array_filter($marks, fn (array $button): bool => in_array($button['command'], ['subscript', 'superscript', 'code'], true)));
+    $mainMarks = array_values(array_filter($marks, fn (array $button): bool => ! in_array($button, $moreMarks, true)));
     $lists = array_values(array_filter([
         $toggle('bulletList', __('hata::content.editor.bullet_list'), 'list-bullet'),
         $toggle('orderedList', __('hata::content.editor.ordered_list'), 'numbered-list'),
@@ -205,7 +208,7 @@
                         @case('lists')
                         @case('clear')
                             <div class="flex flex-wrap items-center gap-0.5">
-                                @foreach (match ($group) { 'marks' => $marks, 'lists' => $lists, 'clear' => $clear } as $button)
+                                @foreach (match ($group) { 'marks' => $mainMarks, 'lists' => $lists, 'clear' => $clear } as $button)
                                     <flux:tooltip :content="$button['label']">
                                         <button
                                             type="button"
@@ -228,6 +231,45 @@
                                         </button>
                                     </flux:tooltip>
                                 @endforeach
+                                @if ($group === 'marks' && $moreMarks !== [])
+                                    <div class="relative" x-on:click.outside="menu === 'more' && closeMenu()">
+                                        <flux:tooltip :content="__('hata::content.editor.more_formatting')">
+                                            <button
+                                                type="button"
+                                                x-ref="moreButton"
+                                                x-on:mousedown.prevent
+                                                x-on:click="openMenu('more', $event)"
+                                                x-bind:class="(menu === 'more' || {{ collect($moreMarks)->map(fn (array $button): string => 'active.'.$button['command'])->implode(' || ') }}) && '{{ $activeClass }}'"
+                                                x-bind:aria-expanded="menu === 'more' ? 'true' : 'false'"
+                                                x-bind:disabled="!ready"
+                                                aria-haspopup="menu"
+                                                aria-label="{{ __('hata::content.editor.more_formatting') }}"
+                                                class="{{ $buttonClass }} gap-0.5 pe-1"
+                                                data-test="rich-text-more"
+                                            >
+                                                <flux:icon name="ellipsis-horizontal" variant="micro" class="size-4" />
+                                                <flux:icon name="chevron-down" variant="micro" class="size-3 opacity-60" />
+                                            </button>
+                                        </flux:tooltip>
+                                        <div x-ref="moreMenu" x-show="menu === 'more'" x-cloak x-transition.opacity.duration.100ms role="menu" aria-label="{{ __('hata::content.editor.more_formatting') }}" x-on:keydown.arrow-down.prevent="$focus.within($el).wrap().next()" x-on:keydown.arrow-up.prevent="$focus.within($el).wrap().previous()" class="{{ $menuClass }}" data-test="rich-text-more-menu">
+                                            @foreach ($moreMarks as $button)
+                                                <button
+                                                    type="button"
+                                                    role="menuitemcheckbox"
+                                                    x-on:mousedown.prevent
+                                                    x-on:click="menuCommand('{{ $button['command'] }}')"
+                                                    x-bind:aria-checked="active.{{ $button['command'] }} ? 'true' : 'false'"
+                                                    class="{{ $itemClass }}"
+                                                    data-test="rich-text-{{ $button['command'] }}"
+                                                >
+                                                    <flux:icon :name="$button['icon']" variant="micro" class="size-4 text-zinc-500 dark:text-zinc-400" />
+                                                    <span class="flex-1">{{ $button['label'] }}</span>
+                                                    <flux:icon name="check" variant="micro" class="size-4 text-accent-content" x-show="active.{{ $button['command'] }}" />
+                                                </button>
+                                            @endforeach
+                                        </div>
+                                    </div>
+                                @endif
                             </div>
                             @break
 

@@ -409,6 +409,7 @@ return [
         'subscript' => 'Нижній індекс',
         'superscript' => 'Верхній індекс',
         'code' => 'Код у рядку',
+        'more_formatting' => 'Більше форматування',
         'bullet_list' => 'Маркований список',
         'ordered_list' => 'Нумерований список',
         'blockquote' => 'Цитата',
