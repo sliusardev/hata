@@ -29,6 +29,7 @@
     $sharedFields = $contentType->sharedFields();
     $sharedLocked = ! $readOnly && $this->sharedFieldsLocked();
     $images = $this->editorImages;
+    $bodyEditor = $contentType->supports('body') ? $contentType->bodyEditor(Hata\Forms\Components\RichEditor::make('body')) : null;
     $fullPrefix = $this->fullPrefix();
     $addressHost = $this->addressHost();
     $state = $entry?->state();
@@ -214,7 +215,7 @@
                     </flux:field>
 
                     @if ($contentType->supports('body'))
-                        <x-hata::admin.rich-text wire:model="form.body" :label="__('hata::content.form.body')" :images="$images" :locale="$locale" :readonly="$readOnly" />
+                        <x-hata::admin.rich-text wire:model="form.body" :label="__('hata::content.form.body')" :images="$images" :locale="$locale" :readonly="$readOnly" :buttons="$bodyEditor->allowedButtons()" :word-count="$bodyEditor->hasWordCount()" />
                     @endif
 
                     @if ($contentType->supports('excerpt'))

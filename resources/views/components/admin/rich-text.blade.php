@@ -1,27 +1,42 @@
 {{--
     Rich text editor (Tiptap) bound to a Livewire property:
-    <x-hata::admin.rich-text wire:model="form.body" :label="__('…')" :images="$bodyImages" :locale="$entry->locale" :readonly="false" />
+    <x-hata::admin.rich-text wire:model="form.body" :label="__('…')" :images="$bodyImages" :locale="$entry->locale" :readonly="false"
+        :buttons="$editor->allowedButtons()" :word-count="$editor->hasWordCount()" />
 
     - The editor writes the HTML into the property without a request (debounced, and again before any Livewire action
       of the component), '' for an empty document; it never reads the property back after loading.
     - `images`: id => current URL of every image in the body, so the editor can show them (the body stores only ids).
     - `locale`: the content language, whose alt text the media picker hands back with a chosen image.
+    - `buttons`: the field's buttons (Hata\Support\Content\EditorButtons, every one by default), drawn in the fixed
+      layout of EditorButtons::GROUPS; a group with none of them is left out with its separator. The editor registers
+      only their extensions, so it never makes markup the server strips for the field.
+    - `wordCount`: the word and character count under the editor.
     - The image button needs media.view and one detached media picker on the page:
       <livewire:hata::media-picker detached accept="image" />
-    - The editor lives in wire:ignore: a re-render of the component never resets it or takes the focus.
+    - The editor lives in wire:ignore: a re-render of the component never resets it or takes the focus. Its menus are
+      its own small popovers whose buttons keep the focus in the text (mousedown.prevent).
 --}}
 @props([
     'label' => null,
     'readonly' => false,
     'images' => [],
     'locale' => null,
+    'buttons' => Hata\Support\Content\EditorButtons::ALL,
+    'wordCount' => true,
 ])
 
 @php
     $model = (string) $attributes->wire('model')->value();
     $key = 'rich-text-'.Illuminate\Support\Str::slug(str_replace('.', '-', $model));
     $labelId = $label ? $key.'-label' : null;
-    $canPickImages = ! $readonly && (auth()->user()?->can('viewAny', Hata\Models\Media::class) ?? false);
+    $buttons = Hata\Support\Content\EditorButtons::validate($buttons);
+    $has = fn (string $button): bool => in_array($button, $buttons, true);
+    $canPickImages = ! $readonly && $has('attachFiles') && (auth()->user()?->can('viewAny', Hata\Models\Media::class) ?? false);
+    $showCount = $wordCount && ! $readonly;
+    // Each plural form with {count} for the number, keyed by the CLDR category JavaScript's Intl.PluralRules gives.
+    $countForms = fn (string $key): array => collect(['one' => 1, 'few' => 2, 'many' => 5, 'other' => 5])
+        ->map(fn (int $sample): string => trans_choice('hata::content.editor.count.'.$key, $sample, ['count' => '{count}']))
+        ->all();
     $config = [
         'model' => $model,
         'target' => 'rich-text:'.$model,
@@ -30,22 +45,68 @@
         'readonly' => (bool) $readonly,
         'locale' => (string) $locale,
         'labelledBy' => $labelId,
+        'buttons' => $buttons,
+        'wordCount' => $showCount,
+        'counts' => $showCount ? ['locale' => app()->getLocale(), 'words' => $countForms('words'), 'characters' => $countForms('characters')] : null,
     ];
     $buttonClass = 'inline-flex h-8 min-w-8 items-center justify-center rounded-md px-1.5 text-sm text-zinc-600 transition-colors hover:bg-zinc-200/70 hover:text-zinc-900 focus-visible:outline-2 focus-visible:outline-accent disabled:pointer-events-none disabled:opacity-40 dark:text-zinc-300 dark:hover:bg-white/10 dark:hover:text-white';
     $activeClass = 'bg-zinc-200 text-zinc-900 dark:bg-white/15 dark:text-white';
-    $groups = [
-        [
-            ['command' => 'bold', 'label' => __('hata::content.editor.bold'), 'icon' => 'bold'],
-            ['command' => 'italic', 'label' => __('hata::content.editor.italic'), 'icon' => 'italic'],
-            ['command' => 'underline', 'label' => __('hata::content.editor.underline'), 'icon' => 'underline'],
-            ['command' => 'strike', 'label' => __('hata::content.editor.strike'), 'icon' => 'strikethrough'],
-        ],
-        [
-            ['command' => 'bulletList', 'label' => __('hata::content.editor.bullet_list'), 'icon' => 'list-bullet'],
-            ['command' => 'orderedList', 'label' => __('hata::content.editor.ordered_list'), 'icon' => 'numbered-list'],
-            ['command' => 'blockquote', 'label' => __('hata::content.editor.blockquote'), 'text' => '❝'],
-        ],
+    $menuClass = 'absolute start-0 top-full z-20 mt-1 min-w-48 rounded-lg border border-zinc-200 bg-white p-1 shadow-lg dark:border-zinc-600 dark:bg-zinc-800';
+    $itemClass = 'flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-start text-sm text-zinc-700 hover:bg-zinc-100 focus-visible:bg-zinc-100 focus-visible:outline-none dark:text-zinc-200 dark:hover:bg-white/10 dark:focus-visible:bg-white/10';
+
+    $levels = array_values(array_filter(['h2', 'h3', 'h4'], $has));
+    $blockLabels = ['paragraph' => __('hata::content.editor.paragraph')] + array_intersect_key([
+        'h2' => __('hata::content.editor.heading_2'),
+        'h3' => __('hata::content.editor.heading_3'),
+        'h4' => __('hata::content.editor.heading_4'),
+    ], array_flip($levels));
+    $toggle = fn (string $command, string $label, string $icon): array => ['command' => $command, 'label' => $label, 'icon' => $icon, 'toggle' => true];
+    $marks = array_values(array_filter([
+        $toggle('bold', __('hata::content.editor.bold'), 'bold'),
+        $toggle('italic', __('hata::content.editor.italic'), 'italic'),
+        $toggle('underline', __('hata::content.editor.underline'), 'underline'),
+        $toggle('strike', __('hata::content.editor.strike'), 'strikethrough'),
+        $toggle('subscript', __('hata::content.editor.subscript'), 'subscript'),
+        $toggle('superscript', __('hata::content.editor.superscript'), 'superscript'),
+        $toggle('code', __('hata::content.editor.code'), 'code-bracket'),
+    ], fn (array $button): bool => $has($button['command'])));
+    $lists = array_values(array_filter([
+        $toggle('bulletList', __('hata::content.editor.bullet_list'), 'list-bullet'),
+        $toggle('orderedList', __('hata::content.editor.ordered_list'), 'numbered-list'),
+        ['command' => 'blockquote', 'label' => __('hata::content.editor.blockquote'), 'text' => '❝', 'toggle' => true],
+    ], fn (array $button): bool => $has($button['command'])));
+    $alignLabels = [
+        'start' => __('hata::content.editor.align.start'),
+        'center' => __('hata::content.editor.align.center'),
+        'end' => __('hata::content.editor.align.end'),
+        'justify' => __('hata::content.editor.align.justify'),
     ];
+    $alignIcons = ['start' => 'text-align-start', 'center' => 'text-align-center', 'end' => 'text-align-end', 'justify' => 'text-align-justify'];
+    $alignments = collect(Hata\Support\Content\EditorButtons::alignmentsFor($buttons))
+        ->mapWithKeys(fn (string $alignment): array => [$alignment => ['label' => $alignLabels[$alignment], 'icon' => $alignIcons[$alignment]]])
+        ->all();
+    // The insert menu; tables and collapsible sections join it in their own releases' tasks.
+    $inserts = array_values(array_filter([
+        ['command' => 'horizontalRule', 'label' => __('hata::content.editor.horizontal_rule'), 'icon' => 'minus', 'toggle' => false],
+        ['command' => 'codeBlock', 'label' => __('hata::content.editor.code_block'), 'icon' => 'code-bracket-square', 'toggle' => true],
+    ], fn (array $button): bool => $has($button['command'])));
+    $clear = $has('clearFormatting') ? [['command' => 'clearFormatting', 'label' => __('hata::content.editor.clear_formatting'), 'icon' => 'remove-formatting', 'toggle' => false]] : [];
+    $history = array_values(array_filter([
+        ['command' => 'undo', 'label' => __('hata::content.editor.undo'), 'icon' => 'arrow-uturn-left', 'toggle' => false, 'enabled' => 'canUndo'],
+        ['command' => 'redo', 'label' => __('hata::content.editor.redo'), 'icon' => 'arrow-uturn-right', 'toggle' => false, 'enabled' => 'canRedo'],
+    ], fn (array $button): bool => $has($button['command'])));
+
+    // The left side in the layout's order (EditorButtons::GROUPS); empty groups are left out, and so is their separator.
+    $groups = array_filter([
+        'block' => $levels !== [],
+        'marks' => $marks !== [],
+        'lists' => $lists !== [],
+        'align' => $alignments !== [],
+        'media' => $has('link') || $canPickImages,
+        'insert' => $inserts !== [],
+        'clear' => $clear !== [],
+    ]);
+    $hasTools = $has('fullscreen') || $history !== [];
 @endphp
 
 <div {{ $attributes->whereDoesntStartWith('wire:model')->class('space-y-2') }} data-test="rich-text">
@@ -56,108 +117,279 @@
     <div
         wire:ignore
         x-data="richText(@js($config))"
-        @unless ($readonly) x-on:media-picker:picked.window="onPicked($event.detail)" x-on:entry-locale:changed.window="setLocale($event.detail.locale)" @endunless
+        @unless ($readonly) x-on:media-picker:picked.window="onPicked($event.detail)" x-on:entry-locale:changed.window="setLocale($event.detail.locale)" x-on:keydown.escape="onEscape($event)" @endunless
+        x-bind:class="fullscreen && 'rich-text-fullscreen'"
         @class([
-            'overflow-hidden rounded-lg border border-zinc-200 bg-white shadow-xs dark:border-white/10 dark:bg-white/5',
+            'rich-text-box rounded-lg border border-zinc-200 bg-white shadow-xs dark:border-white/10 dark:bg-white/5',
             'border-b-zinc-300/80 has-[.ProseMirror-focused]:ring-2 has-[.ProseMirror-focused]:ring-accent has-[.ProseMirror-focused]:ring-offset-2 has-[.ProseMirror-focused]:ring-offset-accent-foreground' => ! $readonly,
         ])
+        @unless ($readonly) x-bind:role="fullscreen ? 'dialog' : null" x-bind:aria-modal="fullscreen ? 'true' : null" @if ($label) x-bind:aria-labelledby="fullscreen ? @js($labelId) : null" @endif @endunless
     >
-        @unless ($readonly)
-            <div role="toolbar" aria-label="{{ __('hata::content.editor.toolbar') }}" aria-controls="{{ $key }}" class="flex flex-wrap items-center gap-1 border-b border-zinc-200 bg-zinc-50 px-2 py-1.5 dark:border-white/10 dark:bg-white/5">
-                <select
-                    x-model="block"
-                    x-on:change="setBlock($event.target.value)"
-                    x-bind:disabled="!ready"
-                    aria-label="{{ __('hata::content.editor.block') }}"
-                    class="h-8 rounded-md border-0 bg-transparent ps-2 pe-7 text-sm text-zinc-700 hover:bg-zinc-200/70 focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-40 dark:text-zinc-200 dark:hover:bg-white/10 [&>option]:text-zinc-800"
-                    data-test="rich-text-block"
-                >
-                    <option value="paragraph">{{ __('hata::content.editor.paragraph') }}</option>
-                    <option value="h2">{{ __('hata::content.editor.heading_2') }}</option>
-                    <option value="h3">{{ __('hata::content.editor.heading_3') }}</option>
-                    <option value="h4">{{ __('hata::content.editor.heading_4') }}</option>
-                </select>
+        @if (! $readonly && ($groups !== [] || $hasTools))
+            <div role="toolbar" aria-label="{{ __('hata::content.editor.toolbar') }}" aria-controls="{{ $key }}" class="rich-text-toolbar flex flex-wrap items-center gap-1 rounded-t-[calc(var(--radius-lg)-1px)] border-b border-zinc-200 bg-zinc-50 px-2 py-1.5 dark:border-white/10 dark:bg-white/5">
+                @foreach (array_keys($groups) as $index => $group)
+                    @if ($index > 0)
+                        <span class="mx-1 h-5 w-px bg-zinc-200 dark:bg-white/10" aria-hidden="true"></span>
+                    @endif
 
-                @foreach ($groups as $group)
-                    <span class="mx-1 h-5 w-px bg-zinc-200 dark:bg-white/10" aria-hidden="true"></span>
-                    <div class="flex items-center gap-0.5">
-                        @foreach ($group as $button)
+                    @switch($group)
+                        @case('block')
+                            <div class="relative" x-on:click.outside="menu === 'block' && closeMenu()">
+                                <button
+                                    type="button"
+                                    x-ref="blockButton"
+                                    x-on:mousedown.prevent
+                                    x-on:click="openMenu('block', $event)"
+                                    x-bind:class="menu === 'block' && '{{ $activeClass }}'"
+                                    x-bind:aria-expanded="menu === 'block' ? 'true' : 'false'"
+                                    x-bind:disabled="!ready"
+                                    aria-haspopup="menu"
+                                    aria-label="{{ __('hata::content.editor.block') }}"
+                                    class="{{ $buttonClass }} min-w-30 justify-between gap-1.5 ps-2.5 pe-1.5 text-zinc-700 dark:text-zinc-200"
+                                    data-test="rich-text-block"
+                                >
+                                    @foreach ($blockLabels as $value => $blockLabel)
+                                        <span x-show="block === '{{ $value }}'" @unless ($value === 'paragraph') x-cloak @endunless>{{ $blockLabel }}</span>
+                                    @endforeach
+                                    <flux:icon name="chevron-down" variant="micro" class="size-3.5 opacity-60" />
+                                </button>
+                                <div x-ref="blockMenu" x-show="menu === 'block'" x-cloak x-transition.opacity.duration.100ms role="menu" aria-label="{{ __('hata::content.editor.block') }}" x-on:keydown.arrow-down.prevent="$focus.within($el).wrap().next()" x-on:keydown.arrow-up.prevent="$focus.within($el).wrap().previous()" class="{{ $menuClass }}" data-test="rich-text-block-menu">
+                                    @foreach ($blockLabels as $value => $blockLabel)
+                                        <button
+                                            type="button"
+                                            role="menuitemradio"
+                                            x-on:mousedown.prevent
+                                            x-on:click="setBlock('{{ $value }}')"
+                                            x-bind:aria-checked="block === '{{ $value }}' ? 'true' : 'false'"
+                                            class="{{ $itemClass }}"
+                                            data-test="rich-text-block-{{ $value }}"
+                                        >
+                                            <span @class([
+                                                'flex-1',
+                                                'text-lg font-semibold' => $value === 'h2',
+                                                'text-base font-semibold' => $value === 'h3',
+                                                'text-sm font-semibold' => $value === 'h4',
+                                            ])>{{ $blockLabel }}</span>
+                                            <flux:icon name="check" variant="micro" class="size-4 text-accent-content" x-show="block === '{{ $value }}'" />
+                                        </button>
+                                    @endforeach
+                                </div>
+                            </div>
+                            @break
+
+                        @case('marks')
+                        @case('lists')
+                        @case('clear')
+                            <div class="flex flex-wrap items-center gap-0.5">
+                                @foreach (match ($group) { 'marks' => $marks, 'lists' => $lists, 'clear' => $clear } as $button)
+                                    <flux:tooltip :content="$button['label']">
+                                        <button
+                                            type="button"
+                                            x-on:mousedown.prevent
+                                            x-on:click="command('{{ $button['command'] }}')"
+                                            @if ($button['toggle'])
+                                                x-bind:class="active.{{ $button['command'] }} && '{{ $activeClass }}'"
+                                                x-bind:aria-pressed="active.{{ $button['command'] }} ? 'true' : 'false'"
+                                            @endif
+                                            x-bind:disabled="!ready"
+                                            aria-label="{{ $button['label'] }}"
+                                            class="{{ $buttonClass }}"
+                                            data-test="rich-text-{{ $button['command'] }}"
+                                        >
+                                            @isset($button['icon'])
+                                                <flux:icon :name="$button['icon']" variant="micro" class="size-4" />
+                                            @else
+                                                <span class="text-base leading-none font-semibold" aria-hidden="true">{{ $button['text'] }}</span>
+                                            @endisset
+                                        </button>
+                                    </flux:tooltip>
+                                @endforeach
+                            </div>
+                            @break
+
+                        @case('align')
+                            <div class="relative" x-on:click.outside="menu === 'align' && closeMenu()">
+                                <flux:tooltip :content="__('hata::content.editor.align.menu')">
+                                    <button
+                                        type="button"
+                                        x-ref="alignButton"
+                                        x-on:mousedown.prevent
+                                        x-on:click="openMenu('align', $event)"
+                                        x-bind:class="(menu === 'align' || align) && '{{ $activeClass }}'"
+                                        x-bind:aria-expanded="menu === 'align' ? 'true' : 'false'"
+                                        x-bind:disabled="!ready"
+                                        aria-haspopup="menu"
+                                        aria-label="{{ __('hata::content.editor.align.menu') }}"
+                                        class="{{ $buttonClass }} gap-0.5 pe-1"
+                                        data-test="rich-text-align"
+                                    >
+                                        <flux:icon name="text-align-start" variant="micro" class="size-4" x-show="!align || align === 'start'" />
+                                        @foreach (['center', 'end', 'justify'] as $alignment)
+                                            <flux:icon :name="$alignIcons[$alignment]" variant="micro" class="size-4" x-show="align === '{{ $alignment }}'" x-cloak />
+                                        @endforeach
+                                        <flux:icon name="chevron-down" variant="micro" class="size-3 opacity-60" />
+                                    </button>
+                                </flux:tooltip>
+                                <div x-ref="alignMenu" x-show="menu === 'align'" x-cloak x-transition.opacity.duration.100ms role="menu" aria-label="{{ __('hata::content.editor.align.menu') }}" x-on:keydown.arrow-down.prevent="$focus.within($el).wrap().next()" x-on:keydown.arrow-up.prevent="$focus.within($el).wrap().previous()" class="{{ $menuClass }}" data-test="rich-text-align-menu">
+                                    @foreach ($alignments as $alignment => $item)
+                                        <button
+                                            type="button"
+                                            role="menuitemradio"
+                                            x-on:mousedown.prevent
+                                            x-on:click="setAlign('{{ $alignment }}')"
+                                            x-bind:aria-checked="align === '{{ $alignment }}' ? 'true' : 'false'"
+                                            class="{{ $itemClass }}"
+                                            data-test="rich-text-align-{{ $alignment }}"
+                                        >
+                                            <flux:icon :name="$item['icon']" variant="micro" class="size-4 text-zinc-500 dark:text-zinc-400" />
+                                            <span class="flex-1">{{ $item['label'] }}</span>
+                                            <flux:icon name="check" variant="micro" class="size-4 text-accent-content" x-show="align === '{{ $alignment }}'" />
+                                        </button>
+                                    @endforeach
+                                </div>
+                            </div>
+                            @break
+
+                        @case('media')
+                            <div class="flex items-center gap-0.5">
+                                @if ($has('link'))
+                                    <flux:tooltip :content="__('hata::content.editor.link')">
+                                        <button
+                                            type="button"
+                                            x-on:mousedown.prevent
+                                            x-on:click="openLink()"
+                                            x-bind:class="(active.link || linkOpen) && '{{ $activeClass }}'"
+                                            x-bind:aria-pressed="active.link ? 'true' : 'false'"
+                                            x-bind:aria-expanded="linkOpen ? 'true' : 'false'"
+                                            x-bind:disabled="!ready"
+                                            aria-label="{{ __('hata::content.editor.link') }}"
+                                            class="{{ $buttonClass }}"
+                                            data-test="rich-text-link"
+                                        >
+                                            <flux:icon name="link" variant="micro" class="size-4" />
+                                        </button>
+                                    </flux:tooltip>
+                                @endif
+                                @if ($canPickImages)
+                                    <flux:tooltip :content="__('hata::content.editor.image')">
+                                        <button
+                                            type="button"
+                                            x-on:click="openImagePicker()"
+                                            x-bind:disabled="!ready"
+                                            aria-label="{{ __('hata::content.editor.image') }}"
+                                            class="{{ $buttonClass }}"
+                                            data-test="rich-text-image"
+                                        >
+                                            <flux:icon name="photo" variant="micro" class="size-4" />
+                                        </button>
+                                    </flux:tooltip>
+                                @endif
+                            </div>
+                            @break
+
+                        @case('insert')
+                            @if (count($inserts) === 1)
+                                @php($button = $inserts[0])
+                                <flux:tooltip :content="$button['label']">
+                                    <button
+                                        type="button"
+                                        x-on:mousedown.prevent
+                                        x-on:click="command('{{ $button['command'] }}')"
+                                        @if ($button['toggle'])
+                                            x-bind:class="active.{{ $button['command'] }} && '{{ $activeClass }}'"
+                                            x-bind:aria-pressed="active.{{ $button['command'] }} ? 'true' : 'false'"
+                                        @endif
+                                        x-bind:disabled="!ready"
+                                        aria-label="{{ $button['label'] }}"
+                                        class="{{ $buttonClass }}"
+                                        data-test="rich-text-{{ $button['command'] }}"
+                                    >
+                                        <flux:icon :name="$button['icon']" variant="micro" class="size-4" />
+                                    </button>
+                                </flux:tooltip>
+                            @else
+                                <div class="relative" x-on:click.outside="menu === 'insert' && closeMenu()">
+                                    <flux:tooltip :content="__('hata::content.editor.insert')">
+                                        <button
+                                            type="button"
+                                            x-ref="insertButton"
+                                            x-on:mousedown.prevent
+                                            x-on:click="openMenu('insert', $event)"
+                                            x-bind:class="menu === 'insert' && '{{ $activeClass }}'"
+                                            x-bind:aria-expanded="menu === 'insert' ? 'true' : 'false'"
+                                            x-bind:disabled="!ready"
+                                            aria-haspopup="menu"
+                                            aria-label="{{ __('hata::content.editor.insert') }}"
+                                            class="{{ $buttonClass }} gap-0.5 pe-1"
+                                            data-test="rich-text-insert"
+                                        >
+                                            <flux:icon name="plus" variant="micro" class="size-4" />
+                                            <flux:icon name="chevron-down" variant="micro" class="size-3 opacity-60" />
+                                        </button>
+                                    </flux:tooltip>
+                                    <div x-ref="insertMenu" x-show="menu === 'insert'" x-cloak x-transition.opacity.duration.100ms role="menu" aria-label="{{ __('hata::content.editor.insert') }}" x-on:keydown.arrow-down.prevent="$focus.within($el).wrap().next()" x-on:keydown.arrow-up.prevent="$focus.within($el).wrap().previous()" class="{{ $menuClass }}" data-test="rich-text-insert-menu">
+                                        @foreach ($inserts as $button)
+                                            <button
+                                                type="button"
+                                                role="menuitem"
+                                                x-on:mousedown.prevent
+                                                x-on:click="menuCommand('{{ $button['command'] }}')"
+                                                class="{{ $itemClass }}"
+                                                data-test="rich-text-{{ $button['command'] }}"
+                                            >
+                                                <flux:icon :name="$button['icon']" variant="micro" class="size-4 text-zinc-500 dark:text-zinc-400" />
+                                                <span class="flex-1">{{ $button['label'] }}</span>
+                                            </button>
+                                        @endforeach
+                                    </div>
+                                </div>
+                            @endif
+                            @break
+                    @endswitch
+                @endforeach
+
+                @if ($hasTools)
+                    <div class="ms-auto flex items-center gap-0.5">
+                        @if ($has('fullscreen'))
+                            <button
+                                type="button"
+                                x-on:mousedown.prevent
+                                x-on:click="toggleFullscreen()"
+                                x-bind:class="fullscreen && '{{ $activeClass }}'"
+                                x-bind:aria-pressed="fullscreen ? 'true' : 'false'"
+                                x-bind:aria-label="fullscreen ? @js(__('hata::content.editor.fullscreen_exit')) : @js(__('hata::content.editor.fullscreen'))"
+                                x-bind:title="fullscreen ? @js(__('hata::content.editor.fullscreen_exit')) : @js(__('hata::content.editor.fullscreen'))"
+                                x-bind:disabled="!ready"
+                                aria-label="{{ __('hata::content.editor.fullscreen') }}"
+                                title="{{ __('hata::content.editor.fullscreen') }}"
+                                class="{{ $buttonClass }}"
+                                data-test="rich-text-fullscreen"
+                            >
+                                <flux:icon name="arrows-pointing-out" variant="micro" class="size-4" x-show="!fullscreen" />
+                                <flux:icon name="arrows-pointing-in" variant="micro" class="size-4" x-show="fullscreen" x-cloak />
+                            </button>
+                        @endif
+                        @foreach ($history as $button)
                             <flux:tooltip :content="$button['label']">
                                 <button
                                     type="button"
                                     x-on:mousedown.prevent
                                     x-on:click="command('{{ $button['command'] }}')"
-                                    x-bind:class="active.{{ $button['command'] }} && '{{ $activeClass }}'"
-                                    x-bind:aria-pressed="active.{{ $button['command'] }} ? 'true' : 'false'"
-                                    x-bind:disabled="!ready"
+                                    x-bind:disabled="!ready || !{{ $button['enabled'] }}"
                                     aria-label="{{ $button['label'] }}"
                                     class="{{ $buttonClass }}"
                                     data-test="rich-text-{{ $button['command'] }}"
                                 >
-                                    @isset($button['icon'])
-                                        <flux:icon :name="$button['icon']" variant="micro" class="size-4" />
-                                    @else
-                                        <span class="text-base leading-none font-semibold" aria-hidden="true">{{ $button['text'] }}</span>
-                                    @endisset
+                                    <flux:icon :name="$button['icon']" variant="micro" class="size-4" />
                                 </button>
                             </flux:tooltip>
                         @endforeach
                     </div>
-                @endforeach
-
-                <span class="mx-1 h-5 w-px bg-zinc-200 dark:bg-white/10" aria-hidden="true"></span>
-                <div class="flex items-center gap-0.5">
-                    <flux:tooltip :content="__('hata::content.editor.link')">
-                        <button
-                            type="button"
-                            x-on:mousedown.prevent
-                            x-on:click="openLink()"
-                            x-bind:class="(active.link || linkOpen) && '{{ $activeClass }}'"
-                            x-bind:aria-pressed="active.link ? 'true' : 'false'"
-                            x-bind:aria-expanded="linkOpen ? 'true' : 'false'"
-                            x-bind:disabled="!ready"
-                            aria-label="{{ __('hata::content.editor.link') }}"
-                            class="{{ $buttonClass }}"
-                            data-test="rich-text-link"
-                        >
-                            <flux:icon name="link" variant="micro" class="size-4" />
-                        </button>
-                    </flux:tooltip>
-                    @if ($canPickImages)
-                        <flux:tooltip :content="__('hata::content.editor.image')">
-                            <button
-                                type="button"
-                                x-on:click="openImagePicker()"
-                                x-bind:disabled="!ready"
-                                aria-label="{{ __('hata::content.editor.image') }}"
-                                class="{{ $buttonClass }}"
-                                data-test="rich-text-image"
-                            >
-                                <flux:icon name="photo" variant="micro" class="size-4" />
-                            </button>
-                        </flux:tooltip>
-                    @endif
-                </div>
-
-                <div class="ms-auto flex items-center gap-0.5">
-                    @foreach (['undo' => 'arrow-uturn-left', 'redo' => 'arrow-uturn-right'] as $command => $icon)
-                        <flux:tooltip :content="__('hata::content.editor.'.$command)">
-                            <button
-                                type="button"
-                                x-on:mousedown.prevent
-                                x-on:click="command('{{ $command }}')"
-                                x-bind:disabled="!ready || !{{ $command === 'undo' ? 'canUndo' : 'canRedo' }}"
-                                aria-label="{{ __('hata::content.editor.'.$command) }}"
-                                class="{{ $buttonClass }}"
-                                data-test="rich-text-{{ $command }}"
-                            >
-                                <flux:icon :name="$icon" variant="micro" class="size-4" />
-                            </button>
-                        </flux:tooltip>
-                    @endforeach
-                </div>
+                @endif
             </div>
+        @endif
 
+        @if (! $readonly && $has('link'))
             {{-- Not a <form>: the editor sits inside the page's form, and forms can't be nested. --}}
             <div
                 x-show="linkOpen"
@@ -192,7 +424,9 @@
                     <flux:button type="button" size="sm" variant="primary" x-on:click="applyLink()">{{ __('hata::content.editor.link_form.apply') }}</flux:button>
                 </div>
             </div>
+        @endif
 
+        @if (! $readonly && $has('attachFiles'))
             <div x-show="imageSelected" x-cloak class="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-zinc-200 bg-zinc-50/60 px-3 py-2 dark:border-white/10 dark:bg-white/[0.03]" data-test="rich-text-alt">
                 <flux:label for="{{ $key }}-alt" class="shrink-0">{{ __('hata::content.editor.image_alt.label') }}</flux:label>
                 <div class="min-w-0 flex-1 basis-56">
@@ -206,7 +440,7 @@
                     />
                 </div>
             </div>
-        @endunless
+        @endif
 
         <div x-show="!ready && !failed" class="min-h-64 px-4 py-3" aria-busy="true">
             <span class="sr-only">{{ __('hata::content.editor.loading') }}</span>
@@ -220,7 +454,13 @@
 
         <p x-show="failed" x-cloak class="min-h-64 px-4 py-3 text-sm text-red-600 dark:text-red-400" role="alert">{{ __('hata::content.editor.failed') }}</p>
 
-        <div x-ref="content" x-show="ready" x-cloak></div>
+        <div x-ref="content" x-show="ready" x-cloak class="rich-text-area"></div>
+
+        @if ($showCount)
+            <div x-show="ready" x-cloak class="rich-text-count flex min-h-7 items-center justify-end rounded-b-[calc(var(--radius-lg)-1px)] border-t border-zinc-100 px-3 py-1 text-xs text-zinc-500 tabular-nums dark:border-white/5 dark:text-zinc-400" data-test="rich-text-count">
+                <span x-text="countText"></span>
+            </div>
+        @endif
     </div>
 
     @if ($model !== '')

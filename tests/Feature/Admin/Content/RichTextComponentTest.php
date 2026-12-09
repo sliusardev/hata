@@ -38,6 +38,13 @@ it('binds to the wire:model property without putting wire:model on the page', fu
         'readonly' => false,
         'locale' => 'uk',
         'labelledBy' => 'rich-text-form-body-label',
+        'buttons' => Hata\Support\Content\EditorButtons::ALL,
+        'wordCount' => true,
+        'counts' => [
+            'locale' => 'en',
+            'words' => ['one' => '{count} word', 'few' => '{count} words', 'many' => '{count} words', 'other' => '{count} words'],
+            'characters' => ['one' => '{count} character', 'few' => '{count} characters', 'many' => '{count} characters', 'other' => '{count} characters'],
+        ],
     ]);
 });
 

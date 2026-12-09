@@ -180,3 +180,59 @@ html[data-hata-content='center'] [data-content-width-state='center'],
 html[data-hata-content='full'] [data-content-width-state='full'] {
     display: revert;
 }
+
+/*
+ * The rich text editor in fullscreen (<x-hata::admin.rich-text>, toggleFullscreen()): the box fills the window above
+ * everything, the toolbar stays on top while the text scrolls, the text keeps a readable width, and the count stays at
+ * the bottom. Unlayered, so it wins over the box's own utilities (border, radius, ring, translucent dark background).
+ */
+.rich-text-box.rich-text-fullscreen {
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    background: var(--color-white);
+}
+
+.dark .rich-text-box.rich-text-fullscreen {
+    background: var(--color-zinc-900);
+}
+
+.rich-text-fullscreen > .rich-text-toolbar {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    border-radius: 0;
+    background: var(--color-zinc-50);
+}
+
+.dark .rich-text-fullscreen > .rich-text-toolbar {
+    background: var(--color-zinc-800);
+}
+
+.rich-text-fullscreen > .rich-text-area {
+    display: flex;
+    flex: 1 0 auto;
+    flex-direction: column;
+    width: 100%;
+    max-width: 56rem;
+    margin-inline: auto;
+}
+
+.rich-text-fullscreen > .rich-text-area > .ProseMirror {
+    flex: 1 0 auto;
+    padding: 2rem 1.5rem;
+    font-size: 1.0625rem;
+}
+
+.rich-text-fullscreen > .rich-text-count {
+    position: sticky;
+    bottom: 0;
+    border-radius: 0;
+    background: inherit;
+}

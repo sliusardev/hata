@@ -2,18 +2,39 @@
  * The Tiptap editor behind <x-hata::admin.rich-text>. Loaded with import() by the richText Alpine component, so Vite
  * puts Tiptap in its own chunk that only pages with an editor download.
  *
- * The schema allows exactly what the server keeps (Hata\Support\Content\BodySanitizer): paragraphs, h2-h4, bold,
- * italic, underline, strike, inline code, links (href, and target only as _blank), bullet and numbered lists,
- * blockquote, line breaks, horizontal rules, code blocks and images of the media library. Anything else that is
- * pasted is reduced to that by the schema (an h1 becomes a paragraph, an image without data-media-id is dropped).
+ * Every editor registers only the extensions of its field's buttons (Hata\Support\Content\EditorButtons), so its
+ * schema allows exactly what the server keeps for that field (BodySanitizer::clean($html, $buttons)): paragraphs and
+ * line breaks always, everything else only with its button. Markup the schema does not know is reduced to its text
+ * when it is pasted or loaded (an h1 becomes a paragraph, a table of a field without tables leaves its text), and the
+ * keyboard shortcuts of a switched-off button do nothing.
  */
 
 import { Editor, Extension, Node } from '@tiptap/core';
+import { Plugin } from '@tiptap/pm/state';
 import StarterKit from '@tiptap/starter-kit';
+import Subscript from '@tiptap/extension-subscript';
+import Superscript from '@tiptap/extension-superscript';
+import TextAlign from '@tiptap/extension-text-align';
+import { CharacterCount } from '@tiptap/extensions';
 
 const ALLOWED_SCHEME = /^(https?|mailto|tel):/i;
 const ANY_SCHEME = /^[a-z][a-z0-9+.-]*:/i;
 const MEDIA_ID = /^[1-9][0-9]*$/;
+
+/**
+ * Every button, as EditorButtons::ALL: an editor without a list of buttons has them all.
+ */
+export const ALL_BUTTONS = [
+    'bold', 'italic', 'underline', 'strike', 'subscript', 'superscript', 'code', 'link', 'h2', 'h3', 'h4',
+    'alignStart', 'alignCenter', 'alignEnd', 'alignJustify', 'bulletList', 'orderedList', 'blockquote', 'codeBlock',
+    'horizontalRule', 'table', 'attachFiles', 'details', 'clearFormatting', 'undo', 'redo', 'video', 'source',
+    'fullscreen',
+];
+
+/**
+ * The `text-align` each alignment button stores (EditorButtons::ALIGNMENTS): logical values, never left/right.
+ */
+export const ALIGNMENTS = { alignStart: 'start', alignCenter: 'center', alignEnd: 'end', alignJustify: 'justify' };
 
 /**
  * The link addresses the server keeps: http, https, mailto, tel and relative addresses.
@@ -96,6 +117,58 @@ const LinkShortcut = Extension.create({
 });
 
 /**
+ * Text alignment on paragraphs and headings, stored as `style="text-align: start|center|end|justify"`. Tiptap's own
+ * shortcuts set left and right; here the same keys set start and end, and only for the field's alignments.
+ */
+const LogicalTextAlign = TextAlign.extend({
+    addKeyboardShortcuts() {
+        const keys = { 'Mod-Shift-l': 'start', 'Mod-Shift-e': 'center', 'Mod-Shift-r': 'end', 'Mod-Shift-j': 'justify' };
+
+        return Object.fromEntries(
+            Object.entries(keys)
+                .filter(([, alignment]) => this.options.alignments.includes(alignment))
+                .map(([key, alignment]) => [key, () => this.editor.commands.setTextAlign(alignment)]),
+        );
+    },
+});
+
+/**
+ * Ctrl/Cmd+Shift+V pastes the clipboard's plain text: the key only marks the paste that follows (the browser still
+ * fires it), and that paste then takes the text, without the formatting.
+ */
+const PlainTextPaste = Extension.create({
+    name: 'richTextPlainPaste',
+
+    addProseMirrorPlugins() {
+        let plainUntil = 0;
+
+        return [
+            new Plugin({
+                props: {
+                    handleKeyDown: (view, event) => {
+                        if ((event.ctrlKey || event.metaKey) && event.shiftKey && event.key.toLowerCase() === 'v') {
+                            plainUntil = Date.now() + 1000;
+                        }
+
+                        return false;
+                    },
+                    handlePaste: (view, event) => {
+                        if (Date.now() > plainUntil) {
+                            return false;
+                        }
+
+                        plainUntil = 0;
+                        const text = event.clipboardData?.getData('text/plain') ?? '';
+
+                        return text === '' ? false : view.pasteText(text, event);
+                    },
+                },
+            }),
+        ];
+    },
+});
+
+/**
  * Pasted HTML keeps only the attributes the server keeps, so a pasted link or list looks the way it will be stored:
  * a link keeps href and target="_blank", a numbered list loses start and type.
  */
@@ -117,27 +190,109 @@ function cleanPastedHtml(html) {
         list.removeAttribute('type');
     });
 
+    // Word and web pages align with left/right; the editor stores the logical start/end.
+    document.body.querySelectorAll('[style]').forEach((element) => {
+        const logical = { left: 'start', right: 'end' }[element.style.textAlign];
+
+        if (logical) {
+            element.style.textAlign = logical;
+        }
+    });
+
     return document.body.innerHTML;
 }
 
 /**
- * The extensions that make up the schema (exported on their own so the schema can be inspected without a page).
+ * The extensions of one editor: only those of its buttons (every button by default), so the schema and the keyboard
+ * shortcuts match what the server keeps for the field. Exported on its own so the schema can be inspected without a
+ * page.
+ *
+ * @param {{ images?: Record<string, string>, onLinkShortcut?: () => void, buttons?: string[]|null, wordCount?: boolean }} options
  */
-export function editorExtensions({ images = {}, onLinkShortcut = () => {} } = {}) {
-    return [
+export function editorExtensions({ images = {}, onLinkShortcut = () => {}, buttons = null, wordCount = false } = {}) {
+    const enabled = new Set(buttons ?? ALL_BUTTONS);
+    const off = (...names) => (names.some((name) => enabled.has(name)) ? undefined : false);
+    const levels = [2, 3, 4].filter((level) => enabled.has(`h${level}`));
+    const alignments = Object.entries(ALIGNMENTS)
+        .filter(([button]) => enabled.has(button))
+        .map(([, alignment]) => alignment);
+
+    const extensions = [
         StarterKit.configure({
-            heading: { levels: [2, 3, 4] },
-            link: {
-                openOnClick: false,
-                autolink: true,
-                defaultProtocol: 'https',
-                HTMLAttributes: { target: null, rel: null, class: null },
-                isAllowedUri: (url) => isAllowedHref(url),
-            },
+            bold: off('bold'),
+            italic: off('italic'),
+            underline: off('underline'),
+            strike: off('strike'),
+            code: off('code'),
+            heading: levels.length > 0 ? { levels } : false,
+            bulletList: off('bulletList'),
+            orderedList: off('orderedList'),
+            listItem: off('bulletList', 'orderedList'),
+            listKeymap: off('bulletList', 'orderedList'),
+            blockquote: off('blockquote'),
+            codeBlock: off('codeBlock'),
+            horizontalRule: off('horizontalRule'),
+            link: enabled.has('link')
+                ? {
+                      openOnClick: false,
+                      autolink: true,
+                      defaultProtocol: 'https',
+                      HTMLAttributes: { target: null, rel: null, class: null },
+                      isAllowedUri: (url) => isAllowedHref(url),
+                  }
+                : false,
         }),
-        MediaImage.configure({ images }),
-        LinkShortcut.configure({ onLinkShortcut }),
+        PlainTextPaste,
     ];
+
+    if (enabled.has('subscript')) {
+        extensions.push(Subscript);
+    }
+
+    if (enabled.has('superscript')) {
+        extensions.push(Superscript);
+    }
+
+    if (alignments.length > 0) {
+        extensions.push(LogicalTextAlign.configure({ types: levels.length > 0 ? ['heading', 'paragraph'] : ['paragraph'], alignments }));
+    }
+
+    if (enabled.has('attachFiles')) {
+        extensions.push(MediaImage.configure({ images }));
+    }
+
+    if (enabled.has('link')) {
+        extensions.push(LinkShortcut.configure({ onLinkShortcut }));
+    }
+
+    if (wordCount) {
+        extensions.push(CharacterCount);
+    }
+
+    return extensions;
+}
+
+/**
+ * The words and characters of the document (needs the CharacterCount extension, see editorExtensions()).
+ */
+export function countText(editor) {
+    const storage = editor.storage.characterCount;
+
+    return storage ? { words: storage.words(), characters: storage.characters() } : null;
+}
+
+/**
+ * Remove the marks of the selection and turn its blocks (headings, lists, quotes, code blocks) into plain paragraphs,
+ * aligned to the start.
+ */
+export function clearFormatting(editor, chain) {
+    chain.unsetAllMarks().clearNodes();
+
+    if (editor.extensionManager.extensions.some((extension) => extension.name === 'textAlign')) {
+        chain.unsetTextAlign();
+    }
+
+    return chain;
 }
 
 /**
@@ -145,6 +300,8 @@ export function editorExtensions({ images = {}, onLinkShortcut = () => {} } = {}
  *   element: HTMLElement,
  *   content: string,
  *   images: Record<string, string>,
+ *   buttons: string[]|null,
+ *   wordCount: boolean,
  *   editable: boolean,
  *   id: string,
  *   labelledBy: string|null,
@@ -153,7 +310,7 @@ export function editorExtensions({ images = {}, onLinkShortcut = () => {} } = {}
  *   onLinkShortcut: () => void,
  * }} options
  */
-export function createEditor({ element, content, images, editable, id, labelledBy, onUpdate, onStateChange, onLinkShortcut }) {
+export function createEditor({ element, content, images, buttons = null, wordCount = false, editable, id, labelledBy, onUpdate, onStateChange, onLinkShortcut }) {
     const attributes = { id, class: 'rich-text-content', 'aria-multiline': 'true', role: 'textbox' };
 
     if (labelledBy) {
@@ -168,7 +325,7 @@ export function createEditor({ element, content, images, editable, id, labelledB
         element,
         content,
         editable,
-        extensions: editorExtensions({ images, onLinkShortcut }),
+        extensions: editorExtensions({ images, onLinkShortcut, buttons, wordCount }),
         editorProps: {
             attributes,
             transformPastedHTML: cleanPastedHtml,

@@ -470,17 +470,29 @@ It does not sanitize again: it trusts that the body was cleaned on save.
 
 ## Editor
 
-`<x-hata::admin.rich-text wire:model="form.body" :label="…" :images="$images" :locale="$entry->locale" :readonly="false" />`
+`<x-hata::admin.rich-text wire:model="form.body" :label="…" :images="$images" :locale="$entry->locale" :readonly="false" :buttons="$editor->allowedButtons()" :word-count="$editor->hasWordCount()" />`
 (`resources/views/components/admin/rich-text.blade.php`) is a Tiptap 3 editor (npm `@tiptap/core`, `@tiptap/pm`,
-`@tiptap/starter-kit`, pinned to 3.34.0; approved by the user) driven by the Alpine component `richText`
-(`resources/js/rich-text-field.js`, registered in `app.js`). The Tiptap code (`resources/js/rich-text.js`) is loaded
-with `import()` when an editor initializes, so it is a chunk of its own (about 386 KB, 122 KB gzipped) that only pages
-with an editor download; the `app` entry grew by the Alpine component only (19.3 KB to 22.6 KB). Until it loads, the
-box shows a skeleton; if it fails, a message asks to reload.
+`@tiptap/starter-kit`, `@tiptap/extensions` (CharacterCount), `@tiptap/extension-text-align`,
+`@tiptap/extension-subscript`, `@tiptap/extension-superscript`, all pinned to 3.34.0; approved by the user) driven by
+the Alpine component `richText` (`resources/js/rich-text-field.js`, registered in `app.js`). The Tiptap code
+(`resources/js/rich-text.js`) is loaded with `import()` when an editor initializes, so it is a chunk of its own
+(about 392 KB, 122 KB gzipped; the text tools of the editor release added 1.2 KB gzipped) that only pages with an
+editor download. Until it loads, the box shows a skeleton; if it fails, a message asks to reload.
 
-- **What it produces** is exactly what `BodySanitizer::clean()` keeps: the starter kit (paragraph, headings limited to
-  levels 2-4, bold, italic, underline, strike, inline code, link, bullet and numbered lists, blockquote, hard break,
-  horizontal rule, code block, undo/redo) plus the node `mediaImage`, `<img data-media-id alt>`. The schema reduces
+`buttons` is the field's list of buttons (`EditorButtons`, every one by default): the entry form passes the type's
+`bodyEditor()`, a `RichEditor` field its own (`fields/rich-text.blade.php`). The toolbar draws only those, and the
+editor registers only their extensions (`editorExtensions({ images, onLinkShortcut, buttons, wordCount })`: the
+starter kit's marks and nodes of a missing button are switched off with their keyboard shortcuts, and sub/superscript,
+alignment and the image node are added only with their buttons), so the editor never makes markup the server strips
+for the field; markup of a missing button that is pasted or loaded keeps only its text.
+
+- **What it produces** is exactly what `BodySanitizer::clean($html, $buttons)` keeps for the field: paragraphs and
+  hard breaks always; with their buttons the starter kit's headings (the enabled levels of 2-4), bold, italic,
+  underline, strike, inline code, link, bullet and numbered lists, blockquote, horizontal rule and code block;
+  `sub`/`sup`; `style="text-align: start|center|end|justify"` on paragraphs and headings (Tiptap's TextAlign with
+  logical values only; its shortcuts Ctrl/Cmd+Shift+L/E/R/J set start/center/end/justify, and pasted `left`/`right`
+  become `start`/`end`); and the node `mediaImage`, `<img data-media-id alt>` (`attachFiles`). Undo/redo history is
+  always on. The schema reduces
   pasted content to that set (an `h1` or `h5` becomes a paragraph, an image without a valid `data-media-id` is
   dropped), and pasted links keep only `href` and `target="_blank"`, pasted numbered lists lose `start` and `type`.
   Links accept `http`, `https`, `mailto`, `tel` and relative addresses (the same rule as the server); the link form
@@ -501,9 +513,27 @@ box shows a skeleton; if it fails, a message asks to reload.
   back nor counted as an edit. The first edit after a write dispatches the bubbling browser event
   `rich-text:changed` (`{model}`), the change signal a form's leave-page warning uses. An empty document is `''`. The editor's markup is in `wire:ignore`:
   a re-render never resets it or takes the focus, and a value the server writes into the property is not shown.
-- **Toolbar** (hidden when `readonly`): text style (paragraph, heading 2-4), bold, italic, underline, strike, bullet
-  and numbered list, quote, link, image, undo, redo. Buttons have `aria-label`s and Flux tooltips, toggles carry
-  `aria-pressed` and an active look; the toolbar wraps on a phone. Ctrl/Cmd+K opens the link form.
+- **Toolbar** (hidden when `readonly`, or when the field has no button that draws one), in the fixed layout of
+  `EditorButtons::GROUPS`: the text style menu (paragraph and the enabled heading levels; hidden with none) | bold,
+  italic, underline, strike, subscript, superscript, inline code | bullet and numbered list, quote | the alignment
+  menu (one button showing the current alignment, a menu of the enabled ones; choosing the current one takes it off)
+  | link, image | insert (horizontal line, code block; a menu with two or more items, a plain button with one, gone
+  with none) | clear formatting (removes the marks and turns headings, lists, quotes and code blocks into paragraphs,
+  alignment off) | and on the right fullscreen, undo, redo. A group without buttons is left out with its separator.
+  Buttons have `aria-label`s and Flux tooltips, toggles carry `aria-pressed` and an active look; the toolbar wraps on
+  a phone. The menus are the editor's own popovers (not `flux:dropdown`): their buttons keep the focus in the text
+  (`mousedown.prevent`), opened from the keyboard the focus moves to the first item and the arrow keys move through
+  them, Escape or a click outside closes them. Ctrl/Cmd+K opens the link form; Ctrl/Cmd+Shift+V pastes the
+  clipboard's plain text (the key marks the paste that follows, which then takes `text/plain`).
+- **Word count**: under the text, right-aligned in small grey figures, "245 words · 1,532 characters" (Tiptap's
+  CharacterCount, counted 150 ms after the last change, never a request), in the interface language's plural forms:
+  `hata::content.editor.count.*` rendered per CLDR category (`trans_choice` for 1, 2 and 5) and chosen in the browser
+  with `Intl.PluralRules`. Off with `RichEditor::wordCount(false)` or a type's `bodyEditor()`; not shown read-only.
+- **Fullscreen** (`fullscreen` button): the box becomes a fixed layer over the whole window (`.rich-text-fullscreen` in
+  `app.css`, z-index 50, `role="dialog"`), the toolbar sticks to the top, the text keeps a readable width (56rem) and
+  the count stays at the bottom; the page behind does not scroll (the root's `overflow` is restored on leaving or when
+  the editor is destroyed). Escape (after closing an open menu) or the button leaves it. The content and the Livewire
+  property are untouched.
 - **Link form**: an inline strip (not a `<form>`, since the editor sits inside the page's form) with the address, "Open
   in a new tab", Apply, Remove link and Cancel; Enter applies, Escape closes. With nothing selected the address is
   inserted as the link's text and the next typed character is plain text.

@@ -1,6 +1,8 @@
 /**
- * Alpine component of <x-hata::admin.rich-text>: the toolbar state, the link form and the image alt field around a
- * Tiptap editor. Tiptap itself (./rich-text.js) is imported on init, so it is a separate chunk.
+ * Alpine component of <x-hata::admin.rich-text>: the toolbar state and its menus (text style, alignment, insert), the
+ * link form, the image alt field, the word count and fullscreen around a Tiptap editor. Tiptap itself
+ * (./rich-text.js) is imported on init, so it is a separate chunk. The editor registers only the extensions of the
+ * field's buttons; the toolbar (drawn by the Blade component) shows only those buttons.
  *
  * The editor writes its HTML into the bound Livewire property without a request ($wire.set(name, html, false)),
  * 300 ms after the last change, and again synchronously whenever the component starts any Livewire action while an
@@ -13,22 +15,46 @@
 
 const SYNC_DELAY = 300;
 
-const MARKS = ['bold', 'italic', 'underline', 'strike', 'bulletList', 'orderedList', 'blockquote', 'link'];
+const COUNT_DELAY = 150;
 
-export default function richText({ model, target, id, images = {}, readonly = false, locale = '', labelledBy = null }) {
+/**
+ * The marks and blocks whose button shows whether the selection has them.
+ */
+const MARKS = ['bold', 'italic', 'underline', 'strike', 'subscript', 'superscript', 'code', 'bulletList', 'orderedList', 'blockquote', 'link', 'codeBlock'];
+
+const ALIGNMENTS = ['start', 'center', 'end', 'justify'];
+
+/**
+ * @param {{
+ *   model: string, target: string, id: string, images?: Record<string, string>, readonly?: boolean, locale?: string,
+ *   labelledBy?: string|null, buttons?: string[]|null, wordCount?: boolean,
+ *   counts?: { locale: string, words: Record<string, string>, characters: Record<string, string> }|null,
+ * }} config
+ */
+export default function richText({ model, target, id, images = {}, readonly = false, locale = '', labelledBy = null, buttons = null, wordCount = false, counts = null }) {
     let editor = null;
     let module = null;
     let timer = null;
+    let countTimer = null;
     let pending = false;
     let stopIntercepting = null;
     let destroyed = false;
     let selectedImagePos = null;
+    let pageOverflow = null;
+    const marks = buttons === null ? MARKS : MARKS.filter((name) => buttons.includes(name));
+    const aligns = buttons === null || buttons.some((name) => name.startsWith('align'));
+    const plurals = counts ? new Intl.PluralRules(counts.locale) : null;
+    const numbers = counts ? new Intl.NumberFormat(counts.locale) : null;
 
     return {
         ready: false,
         failed: false,
         active: Object.fromEntries(MARKS.map((name) => [name, false])),
         block: 'paragraph',
+        align: null,
+        menu: null,
+        fullscreen: false,
+        countText: '',
         canUndo: false,
         canRedo: false,
         linkOpen: false,
@@ -57,6 +83,8 @@ export default function richText({ model, target, id, images = {}, readonly = fa
                 element: this.$refs.content,
                 content: typeof value === 'string' ? value : '',
                 images,
+                buttons,
+                wordCount,
                 editable: !readonly,
                 id,
                 labelledBy,
@@ -71,11 +99,18 @@ export default function richText({ model, target, id, images = {}, readonly = fa
 
             this.ready = true;
             this.refresh(null);
+            this.updateCount();
         },
 
         destroy() {
             destroyed = true;
             clearTimeout(timer);
+            clearTimeout(countTimer);
+
+            if (this.fullscreen) {
+                this.toggleFullscreen();
+            }
+
             stopIntercepting?.();
             editor?.destroy();
             editor = null;
@@ -121,7 +156,7 @@ export default function richText({ model, target, id, images = {}, readonly = fa
                 return;
             }
 
-            MARKS.forEach((name) => {
+            marks.forEach((name) => {
                 const isActive = editor.isActive(name);
 
                 if (this.active[name] !== isActive) {
@@ -134,6 +169,17 @@ export default function richText({ model, target, id, images = {}, readonly = fa
 
             if (this.block !== block) {
                 this.block = block;
+            }
+
+            const align = aligns ? (ALIGNMENTS.find((candidate) => editor.isActive({ textAlign: candidate })) ?? null) : null;
+
+            if (this.align !== align) {
+                this.align = align;
+            }
+
+            if (transaction?.docChanged && wordCount) {
+                clearTimeout(countTimer);
+                countTimer = setTimeout(() => this.updateCount(), COUNT_DELAY);
             }
 
             if (!transaction || transaction.docChanged) {
@@ -175,9 +221,15 @@ export default function richText({ model, target, id, images = {}, readonly = fa
                 italic: () => chain.toggleItalic(),
                 underline: () => chain.toggleUnderline(),
                 strike: () => chain.toggleStrike(),
+                subscript: () => chain.toggleSubscript(),
+                superscript: () => chain.toggleSuperscript(),
+                code: () => chain.toggleCode(),
                 bulletList: () => chain.toggleBulletList(),
                 orderedList: () => chain.toggleOrderedList(),
                 blockquote: () => chain.toggleBlockquote(),
+                codeBlock: () => chain.toggleCodeBlock(),
+                horizontalRule: () => chain.setHorizontalRule(),
+                clearFormatting: () => module.clearFormatting(editor, chain),
                 undo: () => chain.undo(),
                 redo: () => chain.redo(),
             };
@@ -194,6 +246,125 @@ export default function richText({ model, target, id, images = {}, readonly = fa
             const chain = editor.chain().focus();
 
             (level ? chain.setHeading({ level }) : chain.setParagraph()).run();
+            this.menu = null;
+        },
+
+        /**
+         * Align the selected paragraphs and headings; the alignment they already have is taken off again.
+         */
+        setAlign(value) {
+            if (!editor) {
+                return;
+            }
+
+            const chain = editor.chain().focus();
+
+            (this.align === value ? chain.unsetTextAlign() : chain.setTextAlign(value)).run();
+            this.menu = null;
+        },
+
+        /**
+         * Run an item of a menu (the insert menu) and close it.
+         */
+        menuCommand(name) {
+            this.command(name);
+            this.menu = null;
+        },
+
+        /**
+         * Open a toolbar menu, or close it when it is the one open. Opened from the keyboard, the focus moves to its
+         * first item; with the mouse it stays in the text (the buttons keep it with mousedown.prevent).
+         */
+        openMenu(name, event = null) {
+            if (this.menu === name) {
+                this.menu = null;
+
+                return;
+            }
+
+            this.menu = name;
+
+            if (event?.detail === 0) {
+                this.$nextTick(() => this.$refs[`${name}Menu`]?.querySelector('button:not([disabled])')?.focus());
+            }
+        },
+
+        /**
+         * Close the open menu; from the keyboard the focus goes back to its button.
+         */
+        closeMenu(refocus = false) {
+            const name = this.menu;
+            this.menu = null;
+
+            if (refocus && name) {
+                this.$refs[`${name}Button`]?.focus();
+            }
+        },
+
+        /**
+         * Fill the whole window with the editor, or go back. The page behind does not scroll meanwhile; the content
+         * and the Livewire property are not touched.
+         */
+        toggleFullscreen() {
+            this.fullscreen = !this.fullscreen;
+            this.menu = null;
+
+            const root = document.documentElement;
+
+            if (this.fullscreen) {
+                pageOverflow = root.style.overflow;
+                root.style.overflow = 'hidden';
+            } else {
+                root.style.overflow = pageOverflow ?? '';
+                pageOverflow = null;
+            }
+
+            if (!destroyed) {
+                editor?.commands.focus();
+            }
+        },
+
+        /**
+         * Escape closes the open menu first, then leaves fullscreen.
+         */
+        onEscape(event) {
+            if (this.menu) {
+                event.stopPropagation();
+                this.closeMenu(!this.$refs.content.contains(document.activeElement));
+            } else if (this.fullscreen) {
+                event.stopPropagation();
+                this.toggleFullscreen();
+            }
+        },
+
+        /**
+         * The line under the editor: "245 words · 1,532 characters", in the interface language's plural forms.
+         */
+        updateCount() {
+            countTimer = null;
+
+            if (!editor || !counts) {
+                return;
+            }
+
+            const count = module.countText(editor);
+
+            if (!count) {
+                return;
+            }
+
+            const text = ['words', 'characters']
+                .map((kind) => {
+                    const forms = counts[kind];
+                    const form = forms[plurals.select(count[kind])] ?? forms.other;
+
+                    return form.replace('{count}', numbers.format(count[kind]));
+                })
+                .join(' · ');
+
+            if (this.countText !== text) {
+                this.countText = text;
+            }
         },
 
         openLink() {
@@ -265,7 +436,7 @@ export default function richText({ model, target, id, images = {}, readonly = fa
         },
 
         onPicked(detail) {
-            if (!editor || readonly || detail?.target !== target || !detail.id || !detail.url) {
+            if (!editor || readonly || !editor.schema.nodes.mediaImage || detail?.target !== target || !detail.id || !detail.url) {
                 return;
             }
 

@@ -154,3 +154,8 @@
 .rich-text-content[contenteditable='true'] img {
     cursor: pointer;
 }
+
+/* Justified text (the editor's alignment, stored as style="text-align: justify") hyphenates to avoid wide gaps. */
+.rich-text-content [style*='text-align: justify'] {
+    hyphens: auto;
+}
