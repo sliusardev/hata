@@ -204,7 +204,9 @@ registered once per view factory when a theme is first put in use):
 - `key()`, `manifest()`;
 - `setting($name, $default = null)`: the stored value of a declared setting (see Theme settings), or the default; a
   `RichEditor` setting comes ready to print, through `BodyRenderer` (an `HtmlString` with its images' addresses, video
-  players and table wrappers; one media query only when it holds images, none otherwise);
+  players and table wrappers; one media query only when it holds images, none otherwise), cleaned and rendered once per
+  request and content language however many times the theme reads it (kept on the `ActiveTheme`, which lives as long
+  as the scoped `Themes`);
 - `asset($path)`: the file's absolute address, ending in `/themes/<key>/<path>?v=<mtime>` (see Assets).
 
 Global helpers (`src/Themes/helpers.php`, autoloaded through `composer.json` → `autoload.files`, each guarded by

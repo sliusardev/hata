@@ -9,9 +9,11 @@ use Hata\Models\Entry;
 use Hata\Models\Media;
 use Hata\Models\MediaUsage;
 use Hata\Models\Setting;
+use Hata\Support\Content\BodyRenderer;
 use Hata\Support\Content\ContentTypes;
 use Hata\Support\Seo\Sitemap;
 use Hata\Support\Settings\SiteSettings;
+use Hata\Themes\ActiveTheme;
 use Hata\Themes\ThemeManifest;
 use Hata\Themes\ThemeRepository;
 use Hata\Themes\ThemeSettings;
@@ -19,9 +21,11 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\HtmlString;
 use Illuminate\Support\ViewErrorBag;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
+use Mockery\MockInterface;
 
 const NYAM_MANIFEST = <<<'PHP'
 <?php
@@ -331,6 +335,18 @@ it('hands a rich text setting to the page rendered: images resolved and videos a
         ->assertDontSee('data-media-id', false);
 
     expect(themeSettings()->get(nyam(), 'phone'))->toContain('data-media-id="'.$media->id.'"');
+});
+
+it('renders a rich text setting once per request, however often a theme reads it', function () {
+    File::put(config('hata.themes.path').'/nyam/theme.php', str_replace("TextInput::make('phone')", "Hata\\Forms\\Components\\RichEditor::make('phone')", NYAM_MANIFEST));
+    app()->forgetInstance(ThemeRepository::class);
+    themeSettings()->put(nyam(), ['phone' => '<p>Call us</p>']);
+    $this->mock(BodyRenderer::class, fn (MockInterface $mock) => $mock->shouldReceive('render')->once()->andReturn(new HtmlString('<p>Call us</p>')));
+
+    $theme = new ActiveTheme(nyam());
+
+    expect($theme->setting('phone'))->toBe($theme->setting('phone'))
+        ->and((string) $theme->setting('phone'))->toBe('<p>Call us</p>');
 });
 
 it('refuses a row larger than the column holds, storing nothing', function () {

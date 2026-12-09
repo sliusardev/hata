@@ -5,15 +5,23 @@ namespace Hata\Themes;
 use BadMethodCallException;
 use Hata\Forms\Components\RichEditor;
 use Hata\Support\Content\BodyRenderer;
+use Hata\Support\Localization\ContentLocales;
 
 /**
  * The theme put in use for this request, as its templates see it (`$theme`) and the `theme()` helper returns it.
  * The public methods of the theme's own class (the manifest's `class`) are called through it, so a view asks the
  * theme for its data with `$theme->latestPosts()` and the theme registers nothing.
  */
-final readonly class ActiveTheme
+final class ActiveTheme
 {
-    public function __construct(private ThemeManifest $manifest, private ?Theme $code = null) {}
+    /**
+     * Rich text settings already rendered, by name and content language: a theme may read one in several partials.
+     *
+     * @var array<string, mixed>
+     */
+    private array $rendered = [];
+
+    public function __construct(private readonly ThemeManifest $manifest, private readonly ?Theme $code = null) {}
 
     /**
      * A method of the theme's own class.
@@ -43,17 +51,23 @@ final readonly class ActiveTheme
      * One of the theme's settings (a translatable one in the current content language, else the default language's);
      * the default when it is not stored or not declared. Read from the settings already loaded: no query. A rich text
      * setting comes ready to print, through BodyRenderer (an `HtmlString` with its images' addresses, video players and
-     * table wrappers; one query only when it holds images).
+     * table wrappers; one query only when it holds images), cleaned and rendered once per request and language: this
+     * object lives as long as the scoped Themes that put the theme in use.
      */
     public function setting(string $name, mixed $default = null): mixed
     {
-        $value = app(ThemeSettings::class)->get($this->manifest, $name);
-
-        if (is_string($value) && $this->manifest->setting($name) instanceof RichEditor) {
-            return app(BodyRenderer::class)->render($value);
+        if (! $this->manifest->setting($name) instanceof RichEditor) {
+            return app(ThemeSettings::class)->get($this->manifest, $name) ?? $default;
         }
 
-        return $value ?? $default;
+        $key = $name."\0".app(ContentLocales::class)->current()->code;
+
+        if (! array_key_exists($key, $this->rendered)) {
+            $value = app(ThemeSettings::class)->get($this->manifest, $name);
+            $this->rendered[$key] = is_string($value) ? app(BodyRenderer::class)->render($value) : $value;
+        }
+
+        return $this->rendered[$key] ?? $default;
     }
 
     /**
