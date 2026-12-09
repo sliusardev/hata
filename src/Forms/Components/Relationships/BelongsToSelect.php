@@ -1,9 +1,10 @@
 <?php
 
-namespace Hata\Resources\Fields;
+namespace Hata\Forms\Components\Relationships;
 
 use Closure;
-use Hata\Fields\Field;
+use Hata\Forms\Components\Field;
+use Hata\Forms\Components\Select;
 use Hata\Resources\Concerns\Searchable;
 use Hata\Resources\Resource;
 use Illuminate\Contracts\Database\Query\Expression as ExpressionContract;
@@ -14,16 +15,20 @@ use Illuminate\Database\Grammar;
 use InvalidArgumentException;
 
 /**
- * A resource's field choosing the record its model belongs to (`BelongsTo::make('maker')`, the name of the model's
- * `belongsTo` relation): a native select of the related records ordered by the display column, or, when there are
- * more than `SELECT_LIMIT` of them, a dialog that searches them. The value is the relation's foreign key, so the
- * resource's form names the field by that attribute (`ResourceForm` binds it with `bindTo()`); nullable unless
- * `required()`. The choices, the search and the `exists` check all run through `scope()` and the resource's
- * `scopeFor()`, and a record never belongs to itself.
+ * A resource's field choosing the record its model belongs to (`Select::make('maker_id')->relationship('maker', 'name')`:
+ * named by the foreign key it writes, given the model's `belongsTo` relation and the related attribute that names a
+ * record): a native select of the related records ordered by that attribute, or, when there are more than
+ * `SELECT_LIMIT` of them, a dialog that searches them. Nullable unless `required()`. The choices, the search and the
+ * `exists` check all run through `modifyQueryUsing()` and the resource's `scopeFor()`, and a record never belongs to
+ * itself. Made by `Select::relationship()`, never by a site directly: an internal class, so that a content type's
+ * `Select` (fixed options) and this one never share code paths.
  *
- * Nothing here touches the database or reads the relation until the form renders or saves.
+ * Nothing here touches the database or reads the relation until the form renders or saves; the form checks once
+ * that the field is named by the relation's foreign key (`ResourceForm`), reading the relation from a new model.
+ *
+ * @internal
  */
-class BelongsTo extends Field
+class BelongsToSelect extends Field
 {
     /**
      * The most records a select offers; with more the field searches them in a dialog.
@@ -40,30 +45,43 @@ class BelongsTo extends Field
      */
     public string $relation = '';
 
-    public string $displayColumn = 'name';
+    /**
+     * The related attribute that names a record in the choices (default `name`).
+     */
+    public string $titleAttribute = 'name';
 
     /**
      * @var (Closure(Builder<Model>, Model|null): mixed)|null
      */
-    public ?Closure $scope = null;
+    public ?Closure $modifyQuery = null;
 
     /**
-     * @param  string  $relation  the name of the model's `belongsTo` relation
+     * The select as the choice of the model's `belongsTo` relation, carrying what was set on it (label, helper text,
+     * rules, side column).
      */
-    public static function make(string $relation): static
+    public static function from(Select $select, string $relation, string $titleAttribute): static
     {
-        $field = new static($relation);
+        $field = new static($select->name);
+
+        foreach (get_object_vars($select) as $property => $value) {
+            if ($property !== 'name' && property_exists($field, $property)) {
+                $field->{$property} = $value;
+            }
+        }
+
         $field->relation = $relation;
+        $field->titleAttribute = $titleAttribute;
 
         return $field;
     }
 
     /**
-     * The related column that names a record in the choices (default `name`).
+     * The model's relation and the related attribute that names a record.
      */
-    public function display(string $column): static
+    public function relationship(string $name, string $titleAttribute = 'name'): static
     {
-        $this->displayColumn = $column;
+        $this->relation = $name;
+        $this->titleAttribute = $titleAttribute;
 
         return $this;
     }
@@ -72,29 +90,13 @@ class BelongsTo extends Field
      * Narrows the related records that may be chosen: `fn (Builder $query, ?Model $record) => $query->where(...)`,
      * with the record being edited (null on the create page).
      *
-     * @param  Closure(Builder<Model>, Model|null): mixed  $scope
+     * @param  Closure(Builder<Model>, Model|null): mixed  $callback
      */
-    public function scope(Closure $scope): static
+    public function modifyQueryUsing(Closure $callback): static
     {
-        $this->scope = $scope;
+        $this->modifyQuery = $callback;
 
         return $this;
-    }
-
-    /**
-     * The same field named by the model's attribute it writes (the relation's foreign key).
-     */
-    public function bindTo(string $attribute): static
-    {
-        $bound = new static($attribute);
-
-        foreach (get_object_vars($this) as $property => $value) {
-            if ($property !== 'name') {
-                $bound->{$property} = $value;
-            }
-        }
-
-        return $bound;
     }
 
     /**
@@ -108,7 +110,7 @@ class BelongsTo extends Field
     }
 
     /**
-     * The records that may be chosen, key => display value, ordered by the display column: one query of up to
+     * The records that may be chosen, key => display value, ordered by the title attribute: one query of up to
      * `SELECT_LIMIT + 1` rows, so a result longer than `SELECT_LIMIT` means "too many for a select".
      *
      * @return array<int, string>
@@ -122,7 +124,7 @@ class BelongsTo extends Field
 
     /**
      * Up to `SEARCH_LIMIT` records that may be chosen and match the term, ignoring case: through the related model's
-     * `search` scope when it is `Searchable`, else a `LIKE` on the display column. One query.
+     * `search` scope when it is `Searchable`, else a `LIKE` on the title attribute. One query.
      *
      * @return array<int, string>
      */
@@ -136,7 +138,7 @@ class BelongsTo extends Field
                 $query = $query->scopes(['search' => [$term]]);
             } else {
                 $escaped = str_replace(['!', '%', '_'], ['!!', '!%', '!_'], mb_strtolower($term));
-                $query->whereRaw(self::lowerLike($query->qualifyColumn($this->displayColumn)), ['%'.$escaped.'%']);
+                $query->whereRaw(self::lowerLike($query->qualifyColumn($this->titleAttribute)), ['%'.$escaped.'%']);
             }
         }
 
@@ -156,7 +158,7 @@ class BelongsTo extends Field
 
         [$query, $ownerKey] = $this->choosable($resource, $record);
         $value = $query->where($ownerKey, $key)->toBase()
-            ->select([$query->qualifyColumn($this->displayColumn).' as choice_label'])
+            ->select([$query->qualifyColumn($this->titleAttribute).' as choice_label'])
             ->value('choice_label');
 
         return is_scalar($value) ? (string) $value : null;
@@ -192,7 +194,7 @@ class BelongsTo extends Field
     }
 
     /**
-     * The related records that may be chosen for the record: through `scope()` and the resource's `scopeFor()`,
+     * The related records that may be chosen for the record: through `modifyQueryUsing()` and the resource's `scopeFor()`,
      * never the record itself.
      *
      * @return Builder<Model>
@@ -235,8 +237,8 @@ class BelongsTo extends Field
         $related = $relation->getRelated();
         $query = $related->newQuery();
 
-        if ($this->scope !== null) {
-            ($this->scope)($query, $record);
+        if ($this->modifyQuery !== null) {
+            ($this->modifyQuery)($query, $record);
         }
 
         $query = $resource->scopeFor($query, $record);
@@ -254,7 +256,7 @@ class BelongsTo extends Field
      */
     private function choices(Builder $query, string $key, int $limit): array
     {
-        $display = $query->qualifyColumn($this->displayColumn);
+        $display = $query->qualifyColumn($this->titleAttribute);
 
         // `select()`, not `get($columns)`: a scope that selects its own columns would keep them, without these.
         return $query->toBase()

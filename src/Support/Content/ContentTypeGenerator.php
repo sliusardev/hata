@@ -317,7 +317,7 @@ class ContentTypeGenerator
             namespace {$namespace};
 
             use Hata\Content\BlockType;
-            use Hata\Fields\Field;
+            use Hata\Forms\Components\Field;
 
             class {$class} extends BlockType
             {
@@ -332,7 +332,7 @@ class ContentTypeGenerator
                 }
 
                 /**
-                 * The block's fields, from `Hata\Fields` (`Text::make('subtitle')`); `->shared()`
+                 * The block's fields, from `Hata\Forms\Components` (`TextInput::make('subtitle')`); `->shared()`
                  * keeps one value for every language. Each label is `hata_content.fields.<name>` in the language files.
                  *
                  * @return list<Field>
@@ -368,7 +368,7 @@ class ContentTypeGenerator
             namespace {$namespace};
 
             use Hata\Content\ContentType;
-            use Hata\Fields\Field;
+            use Hata\Forms\Components\Field;
 
             class {$class} extends ContentType
             {
@@ -397,7 +397,7 @@ class ContentTypeGenerator
                 }
 
                 /**
-                 * The type's extra fields, from `Hata\Fields` (`Text::make('subtitle')`); `->shared()`
+                 * The type's extra fields, from `Hata\Forms\Components` (`TextInput::make('subtitle')`); `->shared()`
                  * keeps one value for every language. Each label is `hata_content.fields.<name>` in the language files.
                  *
                  * @return list<Field>

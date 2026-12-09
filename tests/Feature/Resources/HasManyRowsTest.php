@@ -3,10 +3,11 @@
 use App\Models\User;
 use Hata\Actions\Resources\SaveRecord;
 use Hata\Exceptions\ResourceRegistrationException;
-use Hata\Fields\MediaFile;
-use Hata\Fields\RichText;
-use Hata\Fields\Text;
-use Hata\Resources\Fields\HasMany;
+use Hata\Forms\Components\MediaFile;
+use Hata\Forms\Components\Relationships\HasManyRepeater;
+use Hata\Forms\Components\Repeater;
+use Hata\Forms\Components\RichEditor;
+use Hata\Forms\Components\TextInput;
 use Hata\Resources\Resource;
 use Hata\Resources\ResourceForm;
 use Hata\Resources\Resources;
@@ -92,10 +93,10 @@ function specsEditForm(Machine $machine): Testable
 }
 
 /**
- * A machines resource whose rows are the given `HasMany` field, under the key (registered unless the key is
+ * A machines resource whose rows are the given `HasManyRepeater` field, under the key (registered unless the key is
  * `machines`, whose permissions the editor holds).
  */
-function registerMachinesWithRows(string $key, HasMany $rows): Resource
+function registerMachinesWithRows(string $key, HasManyRepeater $rows): Resource
 {
     $resource = new class extends Resource
     {
@@ -103,7 +104,7 @@ function registerMachinesWithRows(string $key, HasMany $rows): Resource
 
         public string $resourceKey = '';
 
-        public ?HasMany $rows = null;
+        public ?HasManyRepeater $rows = null;
 
         public function key(): string
         {
@@ -112,7 +113,7 @@ function registerMachinesWithRows(string $key, HasMany $rows): Resource
 
         public function form(): array
         {
-            return [Text::make('name')->required(), $this->rows];
+            return [TextInput::make('name')->required(), $this->rows];
         }
 
         public function table(): array
@@ -344,9 +345,9 @@ it('refuses more rows than the field takes', function () {
 });
 
 it('rolls the whole save back when a row fails to be written', function () {
-    $resource = registerMachinesWithRows('machines', HasMany::make('specs')->fields([
-        Text::make('name')->required(), Text::make('value'),
-    ])->orderedBy('position'));
+    $resource = registerMachinesWithRows('machines', Repeater::make('specs')->relationship()->schema([
+        TextInput::make('name')->required(), TextInput::make('value'),
+    ])->orderColumn('position'));
     $machine = machineWithSpecs('Press', ['Power' => '1500']);
     $before = storedSpecs($machine);
 
@@ -392,21 +393,21 @@ it('draws the rows read-only and refuses row changes for a user who may only vie
 it('refuses a sub-field kind a row may not hold, a twice-declared name and the names Hata sets, without a query', function (array $fields, string $message) {
     DB::enableQueryLog();
 
-    expect(fn () => registerMachinesWithRows('bad-rows', HasMany::make('specs')->fields($fields)->orderedBy('position')))
+    expect(fn () => registerMachinesWithRows('bad-rows', Repeater::make('specs')->relationship()->schema($fields)->orderColumn('position')))
         ->toThrow(ResourceRegistrationException::class, $message)
         ->and(DB::getQueryLog())->toBe([]);
 })->with([
-    'a media file' => [[Text::make('name'), MediaFile::make('photo_id')], 'The sub-field [photo_id] is a MediaFile'],
-    'rich text' => [[RichText::make('body')], 'The sub-field [body] is a RichText'],
-    'a nested has-many' => [[HasMany::make('parts')], 'The sub-field [parts] is a HasMany'],
-    'twice' => [[Text::make('name'), Text::make('name')], 'The sub-field [name] is declared twice'],
-    'the id' => [[Text::make('id')], 'The sub-field [id] is named id'],
-    'the order column' => [[Text::make('position')], 'The sub-field [position] is named like the order column'],
+    'a media file' => [[TextInput::make('name'), MediaFile::make('photo_id')], 'The sub-field [photo_id] is a MediaFile'],
+    'rich text' => [[RichEditor::make('body')], 'The sub-field [body] is a RichEditor'],
+    'a nested has-many' => [[Repeater::make('parts')->relationship()], 'The sub-field [parts] is a HasMany'],
+    'twice' => [[TextInput::make('name'), TextInput::make('name')], 'The sub-field [name] is declared twice'],
+    'the id' => [[TextInput::make('id')], 'The sub-field [id] is named id'],
+    'the order column' => [[TextInput::make('position')], 'The sub-field [position] is named like the order column'],
 ]);
 
 it('reads no relation when the resource is registered, and names a missing one when the form is used', function () {
     DB::enableQueryLog();
-    $resource = registerMachinesWithRows('ghost-rows', HasMany::make('nothing')->fields([Text::make('name')]));
+    $resource = registerMachinesWithRows('ghost-rows', Repeater::make('nothing')->relationship()->schema([TextInput::make('name')]));
 
     expect(DB::getQueryLog())->toBe([])
         ->and(fn () => ResourceForm::for($resource)->fillChildren(Machine::query()->forceCreate(['name' => 'Press'])))

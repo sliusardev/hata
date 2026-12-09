@@ -13,15 +13,15 @@ use Livewire\Livewire;
 const SETTINGS_PAGE_MANIFEST = <<<'PHP'
 <?php
 
-use Hata\Fields\Color;
-use Hata\Fields\Text;
-use Hata\Fields\Textarea;
+use Hata\Forms\Components\ColorPicker;
+use Hata\Forms\Components\TextInput;
+use Hata\Forms\Components\Textarea;
 
 return [
     'name' => 'theme::meta.name',
     'settings' => [
-        Text::make('phone')->label('theme::settings.phone'),
-        Color::make('accent'),
+        TextInput::make('phone')->label('theme::settings.phone'),
+        ColorPicker::make('accent'),
         Textarea::make('footer_text')->translatable(),
     ],
 ];
@@ -30,15 +30,15 @@ PHP;
 const TABBED_SETTINGS_MANIFEST = <<<'PHP'
 <?php
 
-use Hata\Fields\Color;
-use Hata\Fields\Text;
-use Hata\Fields\Textarea;
+use Hata\Forms\Components\ColorPicker;
+use Hata\Forms\Components\TextInput;
+use Hata\Forms\Components\Textarea;
 
 return [
     'name' => 'Tabbed',
     'settings' => [
-        'contacts' => ['label' => 'theme::settings.tabs.contacts', 'icon' => 'phone', 'fields' => [Text::make('phone'), Text::make('email')]],
-        'look' => ['label' => 'Look', 'icon' => 'no-such-icon-anywhere', 'fields' => [Color::make('accent')]],
+        'contacts' => ['label' => 'theme::settings.tabs.contacts', 'icon' => 'phone', 'fields' => [TextInput::make('phone'), TextInput::make('email')]],
+        'look' => ['label' => 'Look', 'icon' => 'no-such-icon-anywhere', 'fields' => [ColorPicker::make('accent')]],
         'footer' => ['label' => 'Footer', 'fields' => [Textarea::make('footer_text')->translatable()]],
     ],
 ];
@@ -215,7 +215,7 @@ it('validates and saves only the open tab, keeping the other tabs\' stored value
 });
 
 it('does not validate the other tabs\' fields, and keeps the open tab fixed for the page', function () {
-    File::put(config('hata.themes.path').'/tabbed/theme.php', str_replace("Text::make('email')", "Text::make('email')->required()", TABBED_SETTINGS_MANIFEST));
+    File::put(config('hata.themes.path').'/tabbed/theme.php', str_replace("TextInput::make('email')", "TextInput::make('email')->required()", TABBED_SETTINGS_MANIFEST));
     $this->actingAs(themeSettingsManager());
 
     $component = Livewire::withQueryParams(['tab' => 'look'])

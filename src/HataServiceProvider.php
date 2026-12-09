@@ -395,10 +395,10 @@ class HataServiceProvider extends ServiceProvider
         $views = 'hata::partials.admin.lists.columns.users.';
 
         $this->app->make(TableColumns::class)->on('users')
-            ->add(new TableColumn('email', 'hata::users.index.columns.email', $views.'email', sort: fn ($query, string $direction) => $query->orderBy('email', $direction), order: 10, hideBelow: 'md'))
+            ->add(new TableColumn('email', 'hata::users.index.columns.email', $views.'email', sort: fn ($query, string $direction) => $query->orderBy('email', $direction), order: 10, visibleFrom: 'md'))
             ->add(new TableColumn('roles', 'hata::users.index.columns.roles', $views.'roles', with: ['roles'], order: 20))
-            ->add(new TableColumn('locale', 'hata::users.index.columns.locale', $views.'locale', order: 30, hideBelow: 'lg'))
-            ->add(new TableColumn('created_at', 'hata::users.index.columns.created_at', $views.'created_at', sort: fn ($query, string $direction) => $query->orderBy('created_at', $direction), order: 40, hideBelow: 'lg'));
+            ->add(new TableColumn('locale', 'hata::users.index.columns.locale', $views.'locale', order: 30, visibleFrom: 'lg'))
+            ->add(new TableColumn('created_at', 'hata::users.index.columns.created_at', $views.'created_at', sort: fn ($query, string $direction) => $query->orderBy('created_at', $direction), order: 40, visibleFrom: 'lg'));
 
         $views = 'hata::partials.admin.lists.columns.content.';
         $hasTaxonomies = function (ListContext $context): bool {
@@ -411,10 +411,10 @@ class HataServiceProvider extends ServiceProvider
         };
 
         $this->app->make(TableColumns::class)->on('content.*')
-            ->add(new TableColumn('taxonomies', 'hata::content.list.columns.taxonomies', $views.'taxonomies', visibleIn: $hasTaxonomies, order: 10, hideBelow: 'lg'))
-            ->add(new TableColumn('records', 'hata::content.list.columns.records', $views.'records', visibleIn: fn (ListContext $context): bool => $context->isTaxonomy(), order: 20, hideBelow: 'md'))
-            ->add(new TableColumn('status', 'hata::content.list.columns.status', $views.'status', visibleIn: fn (ListContext $context): bool => ! $context->isTrash() && $context->supports('publication'), order: 30, hideBelow: 'md'))
-            ->add(new TableColumn('author', 'hata::content.list.columns.author', $views.'author', visibleIn: fn (ListContext $context): bool => $context->supports('author'), order: 40, hideBelow: 'lg'))
+            ->add(new TableColumn('taxonomies', 'hata::content.list.columns.taxonomies', $views.'taxonomies', visibleIn: $hasTaxonomies, order: 10, visibleFrom: 'lg'))
+            ->add(new TableColumn('records', 'hata::content.list.columns.records', $views.'records', visibleIn: fn (ListContext $context): bool => $context->isTaxonomy(), order: 20, visibleFrom: 'md'))
+            ->add(new TableColumn('status', 'hata::content.list.columns.status', $views.'status', visibleIn: fn (ListContext $context): bool => ! $context->isTrash() && $context->supports('publication'), order: 30, visibleFrom: 'md'))
+            ->add(new TableColumn('author', 'hata::content.list.columns.author', $views.'author', visibleIn: fn (ListContext $context): bool => $context->supports('author'), order: 40, visibleFrom: 'lg'))
             ->add(new TableColumn(
                 'date',
                 'hata::content.list.columns.date',
@@ -422,14 +422,14 @@ class HataServiceProvider extends ServiceProvider
                 sort: fn ($query, string $direction) => $query->orderByRaw($direction === 'asc' ? 'coalesce(published_at, created_at) asc' : 'coalesce(published_at, created_at) desc'),
                 visibleIn: fn (ListContext $context): bool => ! $context->isTrash(),
                 order: 50,
-                hideBelow: 'lg',
+                visibleFrom: 'lg',
             ))
-            ->add(new TableColumn('removal', 'hata::content.list.columns.removal', $views.'removal', visibleIn: fn (ListContext $context): bool => $context->isTrash(), order: 60, hideBelow: 'lg'));
+            ->add(new TableColumn('removal', 'hata::content.list.columns.removal', $views.'removal', visibleIn: fn (ListContext $context): bool => $context->isTrash(), order: 60, visibleFrom: 'lg'));
 
         // The Blocks list: a block's type (its label from the registry, no query) while the list holds several types,
         // and its position, read with the rows (a subquery, no query of its own).
         $this->app->make(TableColumns::class)->on('content.@blocks')
-            ->add(new TableColumn('type', 'hata::blocks.list.columns.type', $views.'type', visibleIn: fn (ListContext $context): bool => $context->type === null, order: 3, hideBelow: 'md'))
+            ->add(new TableColumn('type', 'hata::blocks.list.columns.type', $views.'type', visibleIn: fn (ListContext $context): bool => $context->type === null, order: 3, visibleFrom: 'md'))
             ->add(new TableColumn(
                 'position',
                 'hata::blocks.placement.position',

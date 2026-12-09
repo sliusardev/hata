@@ -1,12 +1,12 @@
 <?php
 
-namespace Hata\Fields;
+namespace Hata\Forms\Components;
 
 use Carbon\Exceptions\InvalidFormatException;
 use DateTimeInterface;
 use Illuminate\Support\Carbon;
 
-class Date extends Field
+class DatePicker extends Field
 {
     protected function typeRules(): array
     {

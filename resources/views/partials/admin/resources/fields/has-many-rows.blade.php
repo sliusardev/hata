@@ -1,5 +1,5 @@
 {{--
-    The rows of a resource's HasMany field, edited inside the parent's form (Hata\Resources\Fields\HasMany). Receives
+    The rows of a resource's relationship Repeater, edited inside the parent's form (Hata\Forms\Components\Relationships\HasManyRepeater). Receives
     $field, $readOnly and $fieldLabel; the rows are the page's `children.<relation>`, not `$model`. Each row is a line
     of its sub-fields (drawn with their own partials at `children.<relation>.<index>.<sub>`, side by side on wide
     screens) with a drag handle and its actions; a drag is the Alpine sort bundled with Livewire, and every change is

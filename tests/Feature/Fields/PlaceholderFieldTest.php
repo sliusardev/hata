@@ -5,18 +5,18 @@ use Hata\Actions\Content\CreateEntry;
 use Hata\Actions\Content\UpdateEntry;
 use Hata\Content\ContentType;
 use Hata\Enums\SystemRole;
-use Hata\Fields\Info;
-use Hata\Fields\Repeater;
-use Hata\Fields\Text;
+use Hata\Forms\Components\Placeholder;
+use Hata\Forms\Components\Repeater;
+use Hata\Forms\Components\Section;
+use Hata\Forms\Components\TextInput;
 use Hata\Models\Entry;
-use Hata\Resources\Fields\HasMany;
-use Hata\Resources\Fields\Section;
 use Hata\Resources\Resource;
 use Hata\Resources\ResourceForm;
 use Hata\Resources\Resources;
 use Hata\Support\Content\ContentTypes;
 use Hata\Support\Content\EntryInput;
 use Hata\Support\Settings\SiteSettings;
+use Illuminate\Support\HtmlString;
 use Livewire\Livewire;
 use Tests\Fixtures\Forms\SubtitleExtension;
 use Tests\Fixtures\Resources\Machine;
@@ -35,7 +35,7 @@ beforeEach(function () {
 });
 
 /**
- * A site's type with a text Info, a view Info and two fields that hold values, one of them searchable and shared.
+ * A site's type with a content Placeholder, a view Placeholder and two fields that hold values, one of them searchable and shared.
  */
 function infoFieldNotesType(): ContentType
 {
@@ -69,17 +69,17 @@ function infoFieldNotesType(): ContentType
         public function fields(): array
         {
             return [
-                Info::make('notice')->text('Prices are set by the shop module.')->label('About prices'),
-                Text::make('subtitle')->searchable(),
-                Info::make('figures')->blade('form-fixtures::info-field'),
-                Text::make('code')->shared()->searchable(),
+                Placeholder::make('notice')->content('Prices are set by the shop module.')->label('About prices'),
+                TextInput::make('subtitle')->searchable(),
+                Placeholder::make('figures')->blade('form-fixtures::info-field'),
+                TextInput::make('code')->shared()->searchable(),
             ];
         }
     };
 }
 
 /**
- * Stores a note through the save action, with values posted for the Info fields too.
+ * Stores a note through the save action, with values posted for the Placeholder fields too.
  */
 function infoFieldNote(User $actor): Entry
 {
@@ -92,7 +92,7 @@ function infoFieldNote(User $actor): Entry
 }
 
 /**
- * Registers a resource over the machines whose form holds an Info of each kind, one inside a section.
+ * Registers a resource over the machines whose form holds a Placeholder of each kind, one inside a section.
  */
 function infoFieldMachines(): Resource
 {
@@ -108,11 +108,11 @@ function infoFieldMachines(): Resource
         public function form(): array
         {
             return [
-                Section::make('Main')->fields([
-                    Text::make('name')->required()->searchable(),
-                    Info::make('notice')->text('Check the power before saving.'),
+                Section::make('Main')->schema([
+                    TextInput::make('name')->required()->searchable(),
+                    Placeholder::make('notice')->content('Check the power before saving.'),
                 ]),
-                Info::make('figures')->blade('form-fixtures::info-field')->aside(),
+                Placeholder::make('figures')->blade('form-fixtures::info-field')->aside(),
             ];
         }
 
@@ -146,12 +146,12 @@ it('draws a text and a view in a content type\'s form, with the record and the c
         ->and($edit->html())->toContain("Field view for content.notes; record {$entry->id}.");
 });
 
-it('leaves an Info out of the entry save, its validation and the stored fields', function () {
+it('leaves a Placeholder out of the entry save, its validation and the stored fields', function () {
     $this->actingAs($this->admin);
     $type = app(ContentTypes::class)->get('notes');
     $entry = infoFieldNote($this->admin);
 
-    // the shared code is kept with the group, the subtitle with the record, the Info nowhere
+    // the shared code is kept with the group, the subtitle with the record, the Placeholder nowhere
     expect($entry->fields)->toBe(['subtitle' => 'Alpha'])
         ->and($entry->fieldValue('code'))->toBe('N-1')
         ->and($entry->fieldValue('notice'))->toBeNull()
@@ -173,7 +173,7 @@ it('leaves an Info out of the entry save, its validation and the stored fields',
         ->and($entry->fresh()?->fieldValue('notice'))->toBeNull();
 });
 
-it('keeps an Info out of the search index and a translation\'s copy', function () {
+it('keeps a Placeholder out of the search index and a translation\'s copy', function () {
     $type = app(ContentTypes::class)->get('notes');
     $entry = infoFieldNote($this->admin);
 
@@ -184,24 +184,24 @@ it('keeps an Info out of the search index and a translation\'s copy', function (
         ->and((string) $entry->search_index)->not->toContain('forged');
 });
 
-it('refuses required, rules, shared, searchable and translatable on an Info', function (Closure $declare, string $what) {
-    expect($declare)->toThrow(InvalidArgumentException::class, "The Info field [notice] only shows information and holds no value: it cannot be {$what}.");
+it('refuses required, rules, shared, searchable and translatable on a Placeholder', function (Closure $declare, string $what) {
+    expect($declare)->toThrow(InvalidArgumentException::class, "The Placeholder [notice] only shows information and holds no value: it cannot be {$what}.");
 })->with([
-    'required' => [fn () => Info::make('notice')->required(), 'required'],
-    'rules' => [fn () => Info::make('notice')->withRules(['max:5']), 'given rules'],
-    'shared' => [fn () => Info::make('notice')->shared(), 'shared'],
-    'searchable' => [fn () => Info::make('notice')->searchable(), 'searchable'],
-    'translatable' => [fn () => Info::make('notice')->translatable(), 'translatable'],
+    'required' => [fn () => Placeholder::make('notice')->required(), 'required'],
+    'rules' => [fn () => Placeholder::make('notice')->rules(['max:5']), 'given rules'],
+    'shared' => [fn () => Placeholder::make('notice')->shared(), 'shared'],
+    'searchable' => [fn () => Placeholder::make('notice')->searchable(), 'searchable'],
+    'translatable' => [fn () => Placeholder::make('notice')->translatable(), 'translatable'],
 ]);
 
-it('cannot be in a row: a repeater and a HasMany refuse it', function () {
-    expect(fn () => Repeater::make('slides')->fields([Info::make('notice')->text('Hint')]))
+it('cannot be in a row: a repeater and a relationship Repeater refuse it', function () {
+    expect(fn () => Repeater::make('slides')->schema([Placeholder::make('notice')->content('Hint')]))
         ->toThrow(InvalidArgumentException::class, 'The sub-field [notice] of the repeater [slides] cannot be in a row.')
-        ->and(HasMany::make('specs')->fields([Text::make('name'), Info::make('notice')])->problemWithSubFields())
+        ->and(Repeater::make('specs')->relationship()->schema([TextInput::make('name'), Placeholder::make('notice')])->problemWithSubFields())
         ->toContain('notice');
 });
 
-it('draws an Info of each kind in a resource\'s form, inside a section too, and never saves or validates it', function () {
+it('draws a Placeholder of each kind in a resource\'s form, inside a section too, and never saves or validates it', function () {
     infoFieldMachines();
     $this->actingAs(User::factory()->withPermissions(['admin.access', 'info-machines.create', 'info-machines.view', 'info-machines.edit'])->create());
 
@@ -213,7 +213,7 @@ it('draws an Info of each kind in a resource\'s form, inside a section too, and 
         ->and($html)->toContain('Field view for resources.info-machines; record none.')
         ->and(strpos($html, 'data-test="info-figures"'))->toBeGreaterThan(strpos($html, 'data-test="form-side"'));
 
-    // the Info's name is no column of the table: writing it would fail
+    // the Placeholder's name is no column of the table: writing it would fail
     $create->set('data.name', 'Extruder')->set('data.notice', 'forged')->call('save')->assertHasNoErrors();
 
     $machine = Machine::query()->where('name', 'Extruder')->firstOrFail();
@@ -227,7 +227,7 @@ it('draws an Info of each kind in a resource\'s form, inside a section too, and 
         ->toContain("Field view for resources.info-machines; record {$machine->id}.");
 });
 
-it('refuses an Info with neither a text nor a view when its content type or its resource registers', function () {
+it('refuses a Placeholder with neither a text nor a view when its content type or its resource registers', function () {
     $type = new class extends ContentType
     {
         public function key(): string
@@ -257,7 +257,7 @@ it('refuses an Info with neither a text nor a view when its content type or its 
 
         public function fields(): array
         {
-            return [Info::make('blank')];
+            return [Placeholder::make('blank')];
         }
     };
 
@@ -272,7 +272,7 @@ it('refuses an Info with neither a text nor a view when its content type or its 
 
         public function form(): array
         {
-            return [Section::make('Main')->fields([Text::make('name'), Info::make('blank')->label('Heading only')])];
+            return [Section::make('Main')->schema([TextInput::make('name'), Placeholder::make('blank')->label('Heading only')])];
         }
 
         public function table(): array
@@ -281,7 +281,7 @@ it('refuses an Info with neither a text nor a view when its content type or its 
         }
     };
 
-    $message = 'The Info field [blank] shows nothing: give it a text with text() or a view with blade().';
+    $message = 'The Placeholder [blank] shows nothing: give it a content with content() or a view with blade().';
 
     expect(fn () => app(ContentTypes::class)->register($type))->toThrow(InvalidArgumentException::class, $message)
         ->and(fn () => app(Resources::class)->register($resource))->toThrow(InvalidArgumentException::class, $message)
@@ -289,7 +289,7 @@ it('refuses an Info with neither a text nor a view when its content type or its 
         ->and(app(Resources::class)->find('empty-info-machines'))->toBeNull();
 });
 
-it('heads an Info on a resource\'s form by the site\'s hata_resources line for it, else by its own label, else not at all', function () {
+it('heads a Placeholder on a resource\'s form by the site\'s hata_resources line for it, else by its own label, else not at all', function () {
     infoFieldMachines();
     app('translator')->addLines(['hata_resources.info-machines.fields.figures' => 'Machine figures'], 'en');
     $this->actingAs(User::factory()->withPermissions(['admin.access', 'info-machines.create'])->create());
@@ -304,7 +304,17 @@ it('heads an Info on a resource\'s form by the site\'s hata_resources line for i
 
     $form = ResourceForm::for(app(Resources::class)->get('info-machines'));
 
-    expect($form->headingFor(Info::make('figures')->text('Hint')->label('About power')))->toBe('About power')
-        ->and($form->headingFor(Info::make('figures')->text('Hint')))->toBe('Machine figures')
-        ->and($form->headingFor(Info::make('notice')->text('Hint')))->toBeNull();
+    expect($form->headingFor(Placeholder::make('figures')->content('Hint')->label('About power')))->toBe('About power')
+        ->and($form->headingFor(Placeholder::make('figures')->content('Hint')))->toBe('Machine figures')
+        ->and($form->headingFor(Placeholder::make('notice')->content('Hint')))->toBeNull();
+});
+
+it('prints a string content escaped, an HtmlString as it is, and a Closure with the record and the context', function () {
+    $record = (new Machine)->forceFill(['name' => 'Lathe']);
+
+    expect((string) Placeholder::make('a')->content('<b>plain</b>')->contentFor())->toBe('<b>plain</b>')
+        ->and(e(Placeholder::make('a')->content('<b>plain</b>')->contentFor()))->toBe('&lt;b&gt;plain&lt;/b&gt;')
+        ->and(e(Placeholder::make('b')->content(new HtmlString('<b>bold</b>'))->contentFor()))->toBe('<b>bold</b>')
+        ->and(Placeholder::make('c')->content(fn (?Machine $machine): string => 'Name: '.$machine?->name)->contentFor($record))->toBe('Name: Lathe')
+        ->and(e(Placeholder::make('d')->content(fn (): HtmlString => new HtmlString('<i>x</i>'))->contentFor($record)))->toBe('<i>x</i>');
 });

@@ -2,18 +2,19 @@
 
 namespace Tests\Fixtures\Resources;
 
-use Hata\Fields\Date;
-use Hata\Fields\Gallery;
-use Hata\Fields\MediaFile;
-use Hata\Fields\Number;
-use Hata\Fields\RichText;
-use Hata\Fields\Text;
-use Hata\Fields\Toggle;
-use Hata\Resources\Fields\BelongsTo;
-use Hata\Resources\Fields\HasMany;
+use Hata\Forms\Components\DatePicker;
+use Hata\Forms\Components\Gallery;
+use Hata\Forms\Components\MediaFile;
+use Hata\Forms\Components\Repeater;
+use Hata\Forms\Components\RichEditor;
+use Hata\Forms\Components\Select;
+use Hata\Forms\Components\TextInput;
+use Hata\Forms\Components\Toggle;
 use Hata\Resources\Resource;
-use Hata\Resources\Tables\Column;
-use Hata\Resources\Tables\Filter;
+use Hata\Tables\Columns\IconColumn;
+use Hata\Tables\Columns\TextColumn;
+use Hata\Tables\Filters\SelectFilter;
+use Hata\Tables\Filters\TernaryFilter;
 
 class MachineResource extends Resource
 {
@@ -22,35 +23,35 @@ class MachineResource extends Resource
     public function form(): array
     {
         return [
-            Text::make('name')->required(),
-            BelongsTo::make('maker'),
-            Text::make('model'),
-            Number::make('power'),
+            TextInput::make('name')->required(),
+            Select::make('maker_id')->relationship('maker', 'name'),
+            TextInput::make('model'),
+            TextInput::make('power')->numeric(),
             Toggle::make('featured'),
             MediaFile::make('photo_id'),
             Gallery::make('gallery'),
-            RichText::make('body'),
-            Date::make('released_on'),
-            HasMany::make('specs')->fields([
-                Text::make('name')->required(),
-                Text::make('value')->required(),
-                Text::make('unit'),
-            ])->orderedBy('position'),
+            RichEditor::make('body'),
+            DatePicker::make('released_on'),
+            Repeater::make('specs')->relationship()->schema([
+                TextInput::make('name')->required(),
+                TextInput::make('value')->required(),
+                TextInput::make('unit'),
+            ])->orderColumn('position'),
         ];
     }
 
     public function table(): array
     {
         return [
-            Column::make('name')->searchable()->sortable(),
-            Column::make('maker.name'),
-            Column::make('featured')->boolean(),
-            Column::make('updated_at')->date()->sortable()->hideBelow('md'),
+            TextColumn::make('name')->searchable()->sortable(),
+            TextColumn::make('maker.name'),
+            IconColumn::make('featured')->boolean(),
+            TextColumn::make('updated_at')->date()->sortable()->visibleFrom('md'),
         ];
     }
 
     public function filters(): array
     {
-        return [Filter::relation('maker'), Filter::toggle('featured')];
+        return [SelectFilter::make('maker')->relationship('maker', 'name'), TernaryFilter::make('featured')];
     }
 }

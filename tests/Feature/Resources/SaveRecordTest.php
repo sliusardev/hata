@@ -5,15 +5,14 @@ use Hata\Actions\Media\DeleteMedia;
 use Hata\Actions\Resources\SaveRecord;
 use Hata\Exceptions\FormCardFailed;
 use Hata\Exceptions\ResourceRegistrationException;
-use Hata\Fields\Date;
-use Hata\Fields\Link;
-use Hata\Fields\MenuItems;
-use Hata\Fields\Number;
-use Hata\Fields\Text;
-use Hata\Fields\Toggle;
+use Hata\Forms\Components\DatePicker;
+use Hata\Forms\Components\Link;
+use Hata\Forms\Components\MenuItems;
+use Hata\Forms\Components\Section;
+use Hata\Forms\Components\TextInput;
+use Hata\Forms\Components\Toggle;
 use Hata\Models\Media;
 use Hata\Models\MediaUsage;
-use Hata\Resources\Fields\Section;
 use Hata\Resources\Resource;
 use Hata\Resources\ResourceForm;
 use Hata\Resources\Resources;
@@ -185,7 +184,7 @@ test('creating and updating a machine round-trips every plain field through its 
 });
 
 test('a Date on a date-time attribute keeps its time when the day is unchanged, and a new day is written', function () {
-    $resource = machinesResourceWith([Text::make('name')->required(), Date::make('created_at')]);
+    $resource = machinesResourceWith([TextInput::make('name')->required(), DatePicker::make('created_at')]);
     $machine = Machine::query()->forceCreate(['name' => 'Press']);
     $machine->forceFill(['created_at' => '2026-03-04 15:20:00'])->saveQuietly();
     $machine->refresh();
@@ -225,7 +224,7 @@ test('required and type rules give errors keyed by the field in the form data', 
 });
 
 test('unique() refuses a second record with the same value and accepts saving the first again', function () {
-    $resource = machinesResourceWith([Text::make('name')->required(), Text::make('model')->unique()]);
+    $resource = machinesResourceWith([TextInput::make('name')->required(), TextInput::make('model')->unique()]);
     $first = saveMachine(['name' => 'Press', 'model' => 'P-100'], resource: $resource);
 
     expect(machineSaveErrors(['name' => 'Other press', 'model' => 'P-100'], resource: $resource))->toHaveKey('data.model')
@@ -245,7 +244,7 @@ test('unique() runs through the resource\'s scope hook', function () {
 
         public function form(): array
         {
-            return [Text::make('name')->required(), Number::make('power')->unique()];
+            return [TextInput::make('name')->required(), TextInput::make('power')->numeric()->unique()];
         }
 
         public function table(): array
@@ -266,17 +265,17 @@ test('unique() runs through the resource\'s scope hook', function () {
         ->and(machineSaveErrors(['name' => 'New', 'power' => '200'], resource: $resource))->toHaveKey('data.power');
 });
 
-test('withRules() adds rules after the field\'s own', function () {
-    $resource = machinesResourceWith([Text::make('name')->required()->withRules(['max:5'])]);
+test('rules() adds rules after the field\'s own', function () {
+    $resource = machinesResourceWith([TextInput::make('name')->required()->rules(['max:5'])]);
 
     expect(machineSaveErrors(['name' => 'Too long'], resource: $resource))->toHaveKey('data.name')
         ->and(machineSaveErrors(['name' => 'Short'], resource: $resource))->toBe([])
-        ->and(Toggle::make('featured')->withRules(['accepted'])->rules())->toBe(['boolean', 'accepted']);
+        ->and(Toggle::make('featured')->rules(['accepted'])->validationRules())->toBe(['boolean', 'accepted']);
 });
 
 test('nothing but the declared fields reaches the model', function () {
     $maker = Maker::query()->forceCreate(['name' => 'Bosch']);
-    $resource = machinesResourceWith([Text::make('name')->required()]);
+    $resource = machinesResourceWith([TextInput::make('name')->required()]);
     $existing = Machine::query()->forceCreate(['name' => 'Kept']);
 
     $machine = saveMachine([
@@ -344,14 +343,14 @@ test('the search index holds the lowercased text of the searchable columns and f
 
     expect(Machine::query()->findOrFail($machine->id)->search_index)->toBe('гідравлічний press');
 
-    $resource = machinesResourceWith([Text::make('name')->required(), Text::make('model')->searchable()]);
+    $resource = machinesResourceWith([TextInput::make('name')->required(), TextInput::make('model')->searchable()]);
     $machine = saveMachine(['name' => 'Drill', 'model' => 'DR-7'], resource: $resource);
 
     expect(Machine::query()->findOrFail($machine->id)->search_index)->toBe('dr-7');
 });
 
 test('the hooks run inside the save\'s transaction', function () {
-    $resource = machinesResourceWith([Text::make('name')->required()]);
+    $resource = machinesResourceWith([TextInput::make('name')->required()]);
     $machine = saveMachine(['name' => 'Press', 'maker_id' => 1], resource: $resource);
 
     expect($resource->calls)->toBe(['saving:name', 'saved:exists']);
@@ -379,12 +378,12 @@ test('alsoSave receives the saved record, and its failure rolls the save back', 
 });
 
 test('a section is flattened into the fields, and aside() sends a field or a section to the side column', function () {
-    $name = Text::make('name')->required();
-    $power = Number::make('power');
-    $model = Text::make('model')->aside();
+    $name = TextInput::make('name')->required();
+    $power = TextInput::make('power')->numeric();
+    $model = TextInput::make('model')->aside();
     $featured = Toggle::make('featured');
-    $main = Section::make('hata_resources.machines.sections.characteristics')->fields([$power]);
-    $side = Section::make('hata_resources.machines.sections.flags')->fields([$featured])->aside();
+    $main = Section::make('hata_resources.machines.sections.characteristics')->schema([$power]);
+    $side = Section::make('hata_resources.machines.sections.flags')->schema([$featured])->aside();
 
     $form = ResourceForm::for(machinesResourceWith([$name, $main, $model, $side]));
 
@@ -394,19 +393,19 @@ test('a section is flattened into the fields, and aside() sends a field or a sec
         ->and(array_keys($form->rules(null)))->toBe(['data.name', 'data.power', 'data.model', 'data.featured'])
         ->and($main->labelText())->toBe('hata_resources.machines.sections.characteristics')
         ->and($form->labelFor($name))->toBe('Name')
-        ->and($form->labelFor(Text::make('nick')->label('Nickname')))->toBe('Nickname');
+        ->and($form->labelFor(TextInput::make('nick')->label('Nickname')))->toBe('Nickname');
 });
 
 test('a record is named by the first Text field, in a section too', function () {
-    $resource = machinesResourceWith([Number::make('power'), Section::make('Main')->fields([Text::make('model')])]);
+    $resource = machinesResourceWith([TextInput::make('power')->numeric(), Section::make('Main')->schema([TextInput::make('model')])]);
     $machine = Machine::query()->forceCreate(['name' => 'Press', 'model' => 'P-100']);
 
-    expect($resource->recordTitle($machine))->toBe('P-100');
+    expect($resource->getRecordTitle($machine))->toBe('P-100');
 });
 
 test('a resource with a field that links to content records is refused at registration', function (Closure $field) {
     (new Resources(new PermissionRegistry))->register(
-        machinesResourceWith([Text::make('name'), Section::make('Links')->fields([$field()])]),
+        machinesResourceWith([TextInput::make('name'), Section::make('Links')->schema([$field()])]),
     );
 })->with([
     'a link' => [fn () => Link::make('link')],
@@ -425,7 +424,7 @@ test('a searchable field on a model without the Searchable trait is refused at r
 
         public function form(): array
         {
-            return [Text::make('name')->searchable()];
+            return [TextInput::make('name')->searchable()];
         }
 
         public function table(): array
@@ -436,7 +435,7 @@ test('a searchable field on a model without the Searchable trait is refused at r
 })->throws(ResourceRegistrationException::class, 'Searchable trait');
 
 test('a field names its view with a namespace or a dot as it is, else under Hata\'s field partials', function () {
-    $own = new class('rating') extends Text
+    $own = new class('rating') extends TextInput
     {
         public function view(): string
         {
@@ -444,6 +443,6 @@ test('a field names its view with a namespace or a dot as it is, else under Hata
         }
     };
 
-    expect(Text::make('name')->viewName())->toBe('hata::partials.admin.content.fields.text')
+    expect(TextInput::make('name')->viewName())->toBe('hata::partials.admin.content.fields.text')
         ->and($own->viewName())->toBe('admin.fields.rating');
 });

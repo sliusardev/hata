@@ -11,7 +11,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Route;
 
 /**
- * `UsesMedia` for a resource's model with media fields (`MediaFile`, `Gallery`, `RichText`): the media library names
+ * `UsesMedia` for a resource's model with media fields (`MediaFile`, `Gallery`, `RichEditor`): the media library names
  * the record by its resource and title, links to its edit page, and a deleted file is taken out of the field. The
  * model declares `implements UsesMedia` and uses this trait; `SaveRecord` records the usages.
  *
@@ -32,7 +32,7 @@ trait UsesMediaAsResource
             return class_basename(static::class).' #'.$this->getKey();
         }
 
-        return (string) __('hata::resources.usage.record', ['type' => $resource->label(), 'title' => $resource->recordTitle($this)]);
+        return (string) __('hata::resources.usage.record', ['type' => $resource->modelLabel(), 'title' => $resource->getRecordTitle($this)]);
     }
 
     /**

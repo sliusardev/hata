@@ -5,11 +5,12 @@ use Hata\Hata;
 use Hata\Livewire\Admin\Concerns\WithRecordTable;
 use Hata\Pages\Page;
 use Hata\Pages\Pages;
-use Hata\Resources\Tables\Column;
 use Hata\Support\Admin\AdminMenu;
 use Hata\Support\Admin\Lists\SortColumn;
 use Hata\Support\Content\ContentTypes;
 use Hata\Support\Permissions\PermissionRegistry;
+use Hata\Tables\Columns\Column;
+use Hata\Tables\Columns\TextColumn;
 use Hata\Testing\AssertsListQueries;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
@@ -102,7 +103,7 @@ class PagesTestOpenPage extends Page
         return 'open-notes';
     }
 
-    public function label(): string
+    public function title(): string
     {
         return 'Open notes';
     }
@@ -130,7 +131,7 @@ class PagesTestMakersOverviewPage extends Page
 
     public function render(): View
     {
-        $columns = [Column::make('name')->sortable(), Column::count('machines')];
+        $columns = [TextColumn::make('name')->sortable(), TextColumn::make('machines_count')->counts('machines')->sortable()];
 
         return view()->file(dirname(__DIR__, 2).'/fixtures/views/pages/makers-overview.blade.php', [
             'columns' => $columns,
@@ -196,11 +197,11 @@ test('the page is declared with the methods and defaults of a resource', functio
     $page = new ReportsPage;
 
     expect($page->key())->toBe('reports')
-        ->and($page->label())->toBe('Reports')
-        ->and($page->icon())->toBe('document-chart-bar')
-        ->and($page->menuGroup())->toBe('data')
-        ->and($page->menuOrder())->toBe(100)
-        ->and($page->menuParent())->toBeNull()
+        ->and($page->title())->toBe('Reports')
+        ->and($page->navigationIcon())->toBe('document-chart-bar')
+        ->and($page->navigationGroup())->toBe('data')
+        ->and($page->navigationSort())->toBe(100)
+        ->and($page->navigationParentItem())->toBeNull()
         ->and($page->permission())->toBe('reports.view')
         ->and($page->perPage())->toBe(25)
         ->and((new PagesTestMakersOverviewPage)->key())->toBe('pages-test-makers-overview');
@@ -471,12 +472,12 @@ class PagesTestPowerByMakerPage extends Page
 
     public function table(): array
     {
-        return [Column::make('maker_id')->sortable(), Column::make('total')];
+        return [TextColumn::make('maker_id')->sortable(), TextColumn::make('total')];
     }
 
-    public function query(Builder $query): Builder
+    public function getEloquentQuery(): Builder
     {
-        return $query->select('maker_id')->selectRaw('sum(power) as total')->whereNotNull('maker_id')->groupBy('maker_id');
+        return parent::getEloquentQuery()->select('maker_id')->selectRaw('sum(power) as total')->whereNotNull('maker_id')->groupBy('maker_id');
     }
 
     public function defaultSort(): array
@@ -531,14 +532,14 @@ class PagesTestMonthlyPage extends Page
 
     public function table(): array
     {
-        return [Column::make('month')->sortable(), Column::make('status'), Column::make('total')->sortable()];
+        return [TextColumn::make('month')->sortable(), TextColumn::make('status'), TextColumn::make('total')->sortable()];
     }
 
-    public function query(Builder $query): Builder
+    public function getEloquentQuery(): Builder
     {
         $month = pagesTestMonthSql();
 
-        return $query->selectRaw("{$month} as month")->selectRaw('model as status')->selectRaw('count(*) as total')->groupByRaw("{$month}, model");
+        return parent::getEloquentQuery()->selectRaw("{$month} as month")->selectRaw('model as status')->selectRaw('count(*) as total')->groupByRaw("{$month}, model");
     }
 
     public function defaultSort(): array
@@ -609,7 +610,7 @@ test('a sort names a column of the table qualified, and an alias or a bare raw s
 
         DB::flushQueryLog();
         DB::enableQueryLog();
-        $table->tableRecords($query, [Column::make($name)->sortable()]);
+        $table->tableRecords($query, [TextColumn::make($name)->sortable()]);
 
         return Str::after((string) collect(DB::getQueryLog())->pluck('query')
             ->map(fn (string $sql): string => str_replace(['"', '`'], '', $sql))
@@ -682,12 +683,12 @@ test('a union is sorted by the bare names of its result', function () {
     $table->dir = 'desc';
     $query = fn () => Machine::query()->select('name')->union(Maker::query()->select('name')->whereKey($maker->id));
 
-    expect($table->tableRecords($query(), [Column::make('name')->sortable()])->pluck('name')->all())->toBe(['Gamma', 'Beta', 'Alpha']);
+    expect($table->tableRecords($query(), [TextColumn::make('name')->sortable()])->pluck('name')->all())->toBe(['Gamma', 'Beta', 'Alpha']);
 
     $table->sort = '';
 
-    expect($table->tableRecords($query(), [Column::make('name')->sortable()], 25, ['name', 'asc'])->pluck('name')->all())->toBe(['Alpha', 'Beta', 'Gamma'])
-        ->and($table->tableRecords($query(), [Column::make('name')->sortable()], 25, ['id', 'asc'])->total())->toBe(3);
+    expect($table->tableRecords($query(), [TextColumn::make('name')->sortable()], 25, ['name', 'asc'])->pluck('name')->all())->toBe(['Alpha', 'Beta', 'Gamma'])
+        ->and($table->tableRecords($query(), [TextColumn::make('name')->sortable()], 25, ['id', 'asc'])->total())->toBe(3);
 });
 
 test('the table ignores a sort that is not a sortable column', function (string $sort) {

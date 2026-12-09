@@ -1,7 +1,7 @@
 <?php
 
 use Hata\Content\Types\PagesType;
-use Hata\Fields\Gallery;
+use Hata\Forms\Components\Gallery;
 use Hata\Hata;
 use Hata\Support\Content\ContentTypes;
 use Hata\Support\Permissions\PermissionRegistry;
@@ -158,7 +158,7 @@ test('every field kind round-trips between the form and storage', function () {
 
         expect($field->toStorage($form))->toBe($stored, $name)
             ->and($field->toForm($stored))->toBe($back, $name)
-            ->and($field->rules())->not->toBeEmpty($name);
+            ->and($field->validationRules())->not->toBeEmpty($name);
     }
 });
 
@@ -182,10 +182,10 @@ test('a malformed date is stored as null, never an exception', function () {
 });
 
 test('rules reflect required and the select options', function () {
-    expect($this->products->field('price')->rules())->toContain('required')
-        ->and($this->products->field('subtitle')->rules())->toContain('nullable');
+    expect($this->products->field('price')->validationRules())->toContain('required')
+        ->and($this->products->field('subtitle')->validationRules())->toContain('nullable');
 
-    $validator = validator(['size' => 'xl'], ['size' => $this->products->field('size')->rules()]);
+    $validator = validator(['size' => 'xl'], ['size' => $this->products->field('size')->validationRules()]);
 
     expect($validator->fails())->toBeTrue();
 });

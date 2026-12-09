@@ -307,7 +307,7 @@ abstract class ResourceListPage extends Component
     {
         $resource = $this->resource;
 
-        return $resource->query($resource->newModel()->newQuery());
+        return $resource->getEloquentQuery();
     }
 
     protected function forgetList(): void

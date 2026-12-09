@@ -35,7 +35,7 @@ class DeleteRecord
         $resource = $context->resource ?? throw new AuthorizationException;
 
         if ($records instanceof Model) {
-            $title = $resource->recordTitle($records);
+            $title = $resource->getRecordTitle($records);
             $this->handle($actor, $resource, $records);
 
             return (string) __('hata::resources.messages.deleted', ['title' => $title]);
@@ -90,7 +90,7 @@ class DeleteRecord
                 throw $exception;
             }
 
-            throw ProtectedActionException::because('hata::resources.messages.in_use', ['title' => $resource->recordTitle($record)]);
+            throw ProtectedActionException::because('hata::resources.messages.in_use', ['title' => $resource->getRecordTitle($record)]);
         }
     }
 }

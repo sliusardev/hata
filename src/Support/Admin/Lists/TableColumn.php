@@ -15,7 +15,7 @@ use Hata\Support\Admin\Registry\HasChanges;
  * array for `->with()` or a `Closure(Builder): void` (`withCount`, `addSelect`), applied once per page, never per
  * row. `$sort` makes the column sortable by its key: `Closure(Builder, string $direction): void`. `$visibleIn` is a
  * `Closure(ListContext): bool` (null: every tab). `$permission` is a string ability or a
- * `Closure(HataUser, ListContext): bool`. `$hideBelow` is `md` or `lg`, `$align` is `start`, `center` or `end`.
+ * `Closure(HataUser, ListContext): bool`. `$visibleFrom` is `md` or `lg`, `$align` is `start`, `center` or `end`.
  * `$tooltip` is a `Closure(Model, ListContext): ?string`, the text shown on hovering a `Closure` value (the native
  * `title`, escaped). `$wrap` lets the cell's text wrap (a table's cells stay on one line otherwise), and `$lineClamp`
  * shows at most that many lines of a `Closure` value and hides the rest (it needs `$wrap`).
@@ -26,7 +26,7 @@ final readonly class TableColumn implements Entry
 {
     use HasChanges;
 
-    public const array HIDE_BELOW = ['md', 'lg'];
+    public const array VISIBLE_FROM = ['md', 'lg'];
 
     public const array ALIGNS = ['start', 'center', 'end'];
 
@@ -43,7 +43,7 @@ final readonly class TableColumn implements Entry
         public ?Closure $visibleIn = null,
         public string|Closure|null $permission = null,
         public int $order = 100,
-        public ?string $hideBelow = null,
+        public ?string $visibleFrom = null,
         public string $align = 'start',
         public ?Closure $tooltip = null,
         public bool $wrap = false,

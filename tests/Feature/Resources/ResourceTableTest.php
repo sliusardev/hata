@@ -5,14 +5,20 @@ use Hata\Hata;
 use Hata\Models\Media;
 use Hata\Resources\Resource;
 use Hata\Resources\Resources;
-use Hata\Resources\Tables\Column;
-use Hata\Resources\Tables\Filter;
 use Hata\Support\Admin\Lists\ListContext;
 use Hata\Support\Admin\Lists\TableColumn;
 use Hata\Support\Admin\Lists\TableColumns;
 use Hata\Support\Admin\Lists\TableFilter;
 use Hata\Support\Admin\Lists\TableFilters;
 use Hata\Support\Permissions\PermissionRegistry;
+use Hata\Tables\Columns\Column;
+use Hata\Tables\Columns\IconColumn;
+use Hata\Tables\Columns\ImageColumn;
+use Hata\Tables\Columns\TextColumn;
+use Hata\Tables\Filters\DateFilter;
+use Hata\Tables\Filters\Filter;
+use Hata\Tables\Filters\SelectFilter;
+use Hata\Tables\Filters\TernaryFilter;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -116,8 +122,8 @@ test('a column is labelled by the site\'s field line, a related one by its relat
     expect(tableColumnOf('machines', 'name')->label)->toBe('hata_resources.machines.fields.name')
         ->and(tableColumnOf('machines', 'maker.name')->label)->toBe('hata_resources.machines.fields.maker')
         ->and(tableColumnOf('makers', 'machines_count')->label)->toBe('hata_resources.makers.fields.machines')
-        ->and(Column::make('name')->label('Title')->toTableColumn(app(Resources::class)->get('machines'), 10)->label)->toBe('Title')
-        ->and(tableColumnOf('machines', 'updated_at')->hideBelow)->toBe('md');
+        ->and(TextColumn::make('name')->label('Title')->toTableColumn(app(Resources::class)->get('machines'), 10)->label)->toBe('Title')
+        ->and(tableColumnOf('machines', 'updated_at')->visibleFrom)->toBe('md');
 });
 
 test('a related column eager loads its relation and reads through it', function () {
@@ -164,11 +170,11 @@ test('a sortable own column sorts by its attribute, and an unsortable one has no
 });
 
 test('a related column marked sortable is refused at registration', function () {
-    (new Resources(new PermissionRegistry))->register(tableResourceOf(Machine::class, [Column::make('maker.name')->sortable()]));
+    (new Resources(new PermissionRegistry))->register(tableResourceOf(Machine::class, [TextColumn::make('maker.name')->sortable()]));
 })->throws(ResourceRegistrationException::class, 'cannot be sorted');
 
 test('a searchable column on a model without the Searchable trait is refused at registration', function () {
-    (new Resources(new PermissionRegistry))->register(tableResourceOf(MachineSpec::class, [Column::make('name')->searchable()]));
+    (new Resources(new PermissionRegistry))->register(tableResourceOf(MachineSpec::class, [TextColumn::make('name')->searchable()]));
 })->throws(ResourceRegistrationException::class, 'Add $table->searchable() to its migration and the Searchable trait to the model');
 
 test('a boolean, a date and a badge column draw their values', function () {
@@ -179,18 +185,18 @@ test('a boolean, a date and a badge column draw their values', function () {
 
     $draw = fn (Column $column): string => (string) (($column->toTableColumn($resource, 10)->value)($machine, machinesListContext()) ?? '');
 
-    expect($draw(Column::make('featured')->boolean()))->toContain(__('hata::resources.filters.toggle.yes'))
-        ->and($draw(Column::make('updated_at')->date()))->toBe('December 8, 2026')
-        ->and($draw(Column::make('released_on')->date()))->toBe('March 5, 2026')
-        ->and($draw(Column::make('name')->badge(['Press' => 'green'])))->toContain('Press')
-        ->and($draw(Column::make('model')->badge()))->toBe('');
+    expect($draw(IconColumn::make('featured')->boolean()))->toContain(__('hata::resources.filters.toggle.yes'))
+        ->and($draw(TextColumn::make('updated_at')->date()))->toBe('December 8, 2026')
+        ->and($draw(TextColumn::make('released_on')->date()))->toBe('March 5, 2026')
+        ->and($draw(TextColumn::make('name')->badge(['Press' => 'green'])))->toContain('Press')
+        ->and($draw(TextColumn::make('model')->badge()))->toBe('');
 });
 
 test('a date column shows a value that is not a date as it is stored', function () {
     $resource = app(Resources::class)->get('machines');
     $machine = Machine::query()->forceCreate(['name' => 'Press', 'model' => 'not a date']);
 
-    expect((Column::make('model')->date()->toTableColumn($resource, 10)->value)($machine, machinesListContext()))->toBe('not a date');
+    expect((TextColumn::make('model')->date()->toTableColumn($resource, 10)->value)($machine, machinesListContext()))->toBe('not a date');
 });
 
 test('an image column reads the page\'s files in one query', function () {
@@ -199,7 +205,7 @@ test('an image column reads the page\'s files in one query', function () {
     Machine::query()->forceCreate(['name' => 'Press', 'photo_id' => $media[0]->id]);
     Machine::query()->forceCreate(['name' => 'Drill', 'photo_id' => $media[1]->id]);
     Machine::query()->forceCreate(['name' => 'Lathe']);
-    $column = Column::make('photo_id')->image()->toTableColumn($resource, 10);
+    $column = ImageColumn::make('photo_id')->toTableColumn($resource, 10);
 
     $query = Machine::query();
     ($column->with)($query);
@@ -236,14 +242,14 @@ test('each filter kind narrows the list', function (Filter $filter, string $valu
 
     expect($query->orderBy('id')->pluck('id')->all())->toBe($ids($expected));
 })->with([
-    'select' => [fn () => Filter::select('model', ['P-1' => 'Press', 'D-1' => 'Drill']), 'P-1', ['Press', 'Saw']],
-    'toggle on' => [fn () => Filter::toggle('featured'), '1', ['Press', 'Saw']],
-    'toggle off' => [fn () => Filter::toggle('featured'), '0', ['Drill', 'Lathe', 'Old']],
-    'relation' => [fn () => Filter::relation('maker'), 'acme', ['Press', 'Lathe']],
-    'date today' => [fn () => Filter::date('released_on'), 'today', ['Press']],
-    'date 7 days' => [fn () => Filter::date('released_on'), '7d', ['Press', 'Drill']],
-    'date 30 days' => [fn () => Filter::date('released_on'), '30d', ['Press', 'Drill', 'Lathe']],
-    'date this year' => [fn () => Filter::date('released_on'), 'year', ['Press', 'Drill', 'Lathe', 'Saw']],
+    'select' => [fn () => SelectFilter::make('model')->options(['P-1' => 'Press', 'D-1' => 'Drill']), 'P-1', ['Press', 'Saw']],
+    'toggle on' => [fn () => TernaryFilter::make('featured'), '1', ['Press', 'Saw']],
+    'toggle off' => [fn () => TernaryFilter::make('featured'), '0', ['Drill', 'Lathe', 'Old']],
+    'relation' => [fn () => SelectFilter::make('maker')->relationship('maker', 'name'), 'acme', ['Press', 'Lathe']],
+    'date today' => [fn () => DateFilter::make('released_on'), 'today', ['Press']],
+    'date 7 days' => [fn () => DateFilter::make('released_on'), '7d', ['Press', 'Drill']],
+    'date 30 days' => [fn () => DateFilter::make('released_on'), '30d', ['Press', 'Drill', 'Lathe']],
+    'date this year' => [fn () => DateFilter::make('released_on'), 'year', ['Press', 'Drill', 'Lathe', 'Saw']],
 ]);
 
 /**
@@ -254,7 +260,7 @@ test('each filter kind narrows the list', function (Filter $filter, string $valu
 function machinesInDateRange(string $attribute, string $value): array
 {
     $query = Machine::query();
-    (Filter::date($attribute)->toTableFilter(app(Resources::class)->get('machines'), 10)->apply)($query, $value);
+    (DateFilter::make($attribute)->toTableFilter(app(Resources::class)->get('machines'), 10)->apply)($query, $value);
 
     return $query->orderBy('id')->pluck('name')->all();
 }

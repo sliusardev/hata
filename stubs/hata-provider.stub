@@ -83,7 +83,7 @@ class HataProvider extends ServiceProvider
         //     value: fn ($record) => number_format($record->fields['views'] ?? 0),
         //     with: fn ($query) => $query->addSelect('fields'),
         //     order: 45,
-        //     hideBelow: 'lg',
+        //     visibleFrom: 'lg',
         // ));
         // Hata::columns('content.posts')->remove('author');
 
@@ -100,7 +100,7 @@ class HataProvider extends ServiceProvider
         // the actor (to refuse, it throws Hata\Exceptions\ProtectedActionException; its message is shown).
         //
         // Hata::rowActions('content.posts')->add(RowAction::link('open-shop', 'Open in shop', 'arrow-top-right-on-square', fn ($record) => 'https://example.com/'.$record->path, newTab: true));
-        // Hata::rowActions('users')->add(RowAction::handler('send-welcome', 'Send welcome email', 'envelope', \App\Admin\SendWelcome::class, permission: 'users.edit', confirm: 'Send the welcome email?'));
+        // Hata::rowActions('users')->add(RowAction::handler('send-welcome', 'Send welcome email', 'envelope', \App\Admin\SendWelcome::class, permission: 'users.edit')->requiresConfirmation('Send the welcome email?'));
 
         // A button of the bulk bar: the handler gets the selected records and the actor (on `users`, it applies
         // Hata\Support\Permissions\AccessRules itself).

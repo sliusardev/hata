@@ -3,10 +3,10 @@
 namespace Hata\Resources;
 
 use Hata\Exceptions\ResourceRegistrationException;
-use Hata\Fields\Info;
+use Hata\Forms\Components\Placeholder;
+use Hata\Forms\Components\Relationships\HasManyRepeater;
 use Hata\Hata;
 use Hata\Resources\Concerns\Searchable;
-use Hata\Resources\Fields\HasMany;
 use Hata\Support\Admin\Lists\RowAction;
 use Hata\Support\Permissions\PermissionRegistry;
 use Illuminate\Database\Eloquent\Model;
@@ -25,7 +25,7 @@ class Resources
     public const array ACTIONS = ['view', 'create', 'edit', 'delete'];
 
     /**
-     * The pages of a resource that `Resource::pages()` may replace with a Livewire component.
+     * The pages of a resource that `Resource::getPages()` may replace with a Livewire component.
      */
     public const array PAGES = ['index', 'create', 'edit'];
 
@@ -52,11 +52,11 @@ class Resources
      * `SoftDeletes` (no trash for resources yet), a key another resource or a permission group (`users`, a content
      * type) already has, a `searchable()` column or field on a model without the `Searchable` trait, a related column
      * (`maker.name`) marked `sortable()`, and a field that links to content records (`Link`, `MenuItems`, a repeater
-     * with a link in its rows), whose editors need a content record's form, and a `HasMany` whose rows hold a kind
-     * other than the scalar ones (`HasMany::SUB_FIELDS`), a name twice, or a sub-field named `id` or like its order
-     * column (checked on the declared fields, without reading the relation), and a replaced page (`pages()`) other
+     * with a link in its rows), whose editors need a content record's form, and a `HasManyRepeater` whose rows hold a kind
+     * other than the scalar ones (`HasManyRepeater::SUB_FIELDS`), a name twice, or a sub-field named `id` or like its order
+     * column (checked on the declared fields, without reading the relation), and a replaced page (`getPages()`) other
      * than `index`, `create` and `edit` or without a component name (the component itself is found when its page
-     * opens). A related list (`HasMany::asList()`) is checked when the resource is first found (`find()`), once every
+     * opens). A related list (`HasManyRepeater::asList()`) is checked when the resource is first found (`find()`), once every
      * resource has had the chance to register. A read-only resource registers only its `view` permission, and Hata's
      * `edit` row action reads "View" on its list.
      *
@@ -104,7 +104,7 @@ class Resources
         }
 
         foreach (ResourceForm::for($resource)->declared() as $field) {
-            if ($field instanceof Info) {
+            if ($field instanceof Placeholder) {
                 $field->ensureShowsSomething();
             }
 
@@ -116,15 +116,15 @@ class Resources
                 throw ResourceRegistrationException::notSearchable($resource, 'Add $table->searchable() to its migration and the Searchable trait to the model');
             }
 
-            $problem = $field instanceof HasMany ? $field->problemWithSubFields() : null;
+            $problem = $field instanceof HasManyRepeater ? $field->problemWithSubFields() : null;
 
             if ($problem !== null) {
                 throw ResourceRegistrationException::rowsNotSupported($resource, $field->name, $problem);
             }
         }
 
-        /** @var array<mixed> $pages what a site's `pages()` may hold, whatever its declared type */
-        $pages = $resource->pages();
+        /** @var array<mixed> $pages what a site's `getPages()` may hold, whatever its declared type */
+        $pages = $resource->getPages();
 
         foreach ($pages as $page => $component) {
             if (! in_array($page, self::PAGES, true)) {
@@ -172,7 +172,7 @@ class Resources
 
     /**
      * The resource of the key, if one is registered. The first time a resource is found its related lists
-     * (`HasMany::asList()`) are checked: each must be a `hasMany` relation of the model whose related model has a
+     * (`HasManyRepeater::asList()`) are checked: each must be a `hasMany` relation of the model whose related model has a
      * resource. That check waits until a resource is first used, so it holds whatever the order in which resources
      * register (the related one may come later, from another provider), and it costs nothing on the requests that
      * do not use the resource: a new model and each listed relation built once, no query.

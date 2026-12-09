@@ -1,8 +1,9 @@
 <?php
 
 use App\Models\User;
-use Hata\Fields\Text;
-use Hata\Resources\Fields\BelongsTo;
+use Hata\Forms\Components\Relationships\BelongsToSelect;
+use Hata\Forms\Components\Select;
+use Hata\Forms\Components\TextInput;
 use Hata\Resources\Resource;
 use Hata\Resources\ResourceForm;
 use Hata\Resources\Resources;
@@ -76,9 +77,9 @@ function registerGermanMachines(bool $required = false): Resource
 
         public function form(): array
         {
-            $maker = BelongsTo::make('maker')->scope(fn (Builder $query) => $query->where('country', 'DE'));
+            $maker = Select::make('maker_id')->relationship('maker', 'name')->modifyQueryUsing(fn (Builder $query) => $query->where('country', 'DE'));
 
-            return [Text::make('name')->required(), $this->required ? $maker->required() : $maker];
+            return [TextInput::make('name')->required(), $this->required ? $maker->required() : $maker];
         }
 
         public function table(): array
@@ -179,7 +180,7 @@ it('searches in a dialog when there are more makers than a select holds', functi
         $names[] = sprintf('Сімка %02d', $i);
     }
 
-    for ($i = 1; $i <= BelongsTo::SELECT_LIMIT + 1 - 30; $i++) {
+    for ($i = 1; $i <= BelongsToSelect::SELECT_LIMIT + 1 - 30; $i++) {
         $names[] = sprintf('Maker %03d', $i);
     }
 
@@ -197,7 +198,7 @@ it('searches in a dialog when there are more makers than a select holds', functi
 
     // Renderless: a keystroke in the dialog answers with the results only, never the whole form.
     expect($component->effects)->not->toHaveKey('html')
-        ->and($found)->toHaveCount(BelongsTo::SEARCH_LIMIT)
+        ->and($found)->toHaveCount(BelongsToSelect::SEARCH_LIMIT)
         ->and(array_column($found, 'label'))->toBe(array_slice(array_filter($names, fn (string $name): bool => str_starts_with($name, 'Сімка')), 0, 20))
         ->and(array_intersect(array_column($found, 'id'), [...array_values($french), $hidden->id]))->toBe([]);
 
@@ -253,13 +254,13 @@ it('labels the field by its relation and keys its value by the foreign key', fun
     $form = ResourceForm::for(app(Resources::class)->get('machines'));
     $field = $form->belongsTo('maker');
 
-    expect($field)->toBeInstanceOf(BelongsTo::class)
+    expect($field)->toBeInstanceOf(BelongsToSelect::class)
         ->and($field?->name)->toBe('maker_id')
         ->and($form->field('maker_id'))->toBe($field)
         ->and($form->labelFor($field))->toBe('Maker')
         ->and($form->rules(null))->toHaveKey('data.maker_id')
         ->and($form->fill(null))->toMatchArray(['maker_id' => ''])
-        ->and(collect($form->declared())->pluck('name')->all())->toContain('maker');
+        ->and(collect($form->declared())->pluck('name')->all())->toContain('maker_id');
 });
 
 it('reads no relation and runs no query when the resource registers', function () {
@@ -274,7 +275,7 @@ it('reads no relation and runs no query when the resource registers', function (
 
         public function form(): array
         {
-            return [Text::make('name'), BelongsTo::make('nothing')];
+            return [TextInput::make('name'), Select::make('nothing_id')->relationship('nothing')];
         }
 
         public function table(): array
@@ -299,7 +300,7 @@ it('reads the choices in one query of at most 201 rows, the key and the display 
     $options = $field?->options($resource, null) ?? [];
     $queries = DB::getQueryLog();
 
-    expect($options)->toHaveCount(BelongsTo::SELECT_LIMIT + 1)
+    expect($options)->toHaveCount(BelongsToSelect::SELECT_LIMIT + 1)
         ->and($queries)->toHaveCount(1)
         ->and($queries[0]['query'])->toContain('limit 201')
         ->and($queries[0]['query'])->not->toContain('*');
@@ -320,7 +321,7 @@ it('reads its own columns when a scope selects others, in the options, the searc
 
         public function form(): array
         {
-            return [BelongsTo::make('maker')->scope(fn (Builder $query) => $query->select(['fixture_makers.id', 'fixture_makers.country'])->where('country', 'DE'))];
+            return [Select::make('maker_id')->relationship('maker', 'name')->modifyQueryUsing(fn (Builder $query) => $query->select(['fixture_makers.id', 'fixture_makers.country'])->where('country', 'DE'))];
         }
 
         public function table(): array
@@ -345,7 +346,7 @@ it('matches a model without a search index by its display column, its wildcards 
 
         public function form(): array
         {
-            return [BelongsTo::make('plainMaker')];
+            return [Select::make('maker_id')->relationship('plainMaker', 'name')];
         }
 
         public function table(): array

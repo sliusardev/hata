@@ -2,11 +2,11 @@
 
 namespace Tests\Fixtures\Resources;
 
-use Hata\Fields\Text;
-use Hata\Resources\Fields\BelongsTo;
-use Hata\Resources\Fields\HasMany;
+use Hata\Forms\Components\Repeater;
+use Hata\Forms\Components\Select;
+use Hata\Forms\Components\TextInput;
 use Hata\Resources\Resource;
-use Hata\Resources\Tables\Column;
+use Hata\Tables\Columns\TextColumn;
 
 class MakerResource extends Resource
 {
@@ -15,10 +15,10 @@ class MakerResource extends Resource
     public function form(): array
     {
         return [
-            Text::make('name')->required(),
-            Text::make('country'),
-            BelongsTo::make('parent'),
-            HasMany::make('machines')->asList(),
+            TextInput::make('name')->required(),
+            TextInput::make('country'),
+            Select::make('parent_id')->relationship('parent', 'name'),
+            Repeater::make('machines')->relationship()->asList(),
         ];
     }
 
@@ -26,7 +26,7 @@ class MakerResource extends Resource
      * The list and the edit page are the site's own (tests/fixtures/views/livewire): the list extends Hata's, the edit
      * page extends nothing of Hata's. Create stays Hata's.
      */
-    public function pages(): array
+    public function getPages(): array
     {
         return ['index' => 'fixtures.makers-index', 'edit' => 'fixtures.maker-edit'];
     }
@@ -34,9 +34,9 @@ class MakerResource extends Resource
     public function table(): array
     {
         return [
-            Column::make('name')->searchable()->sortable(),
-            Column::make('country'),
-            Column::count('machines'),
+            TextColumn::make('name')->searchable()->sortable(),
+            TextColumn::make('country'),
+            TextColumn::make('machines_count')->counts('machines')->sortable(),
         ];
     }
 }

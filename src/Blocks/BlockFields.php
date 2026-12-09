@@ -3,13 +3,13 @@
 namespace Hata\Blocks;
 
 use Hata\Content\BlockType;
-use Hata\Fields\Field;
-use Hata\Fields\Gallery;
-use Hata\Fields\Link;
-use Hata\Fields\MediaFile;
-use Hata\Fields\MenuItems;
-use Hata\Fields\Repeater;
-use Hata\Fields\RichText;
+use Hata\Forms\Components\Field;
+use Hata\Forms\Components\Gallery;
+use Hata\Forms\Components\Link;
+use Hata\Forms\Components\MediaFile;
+use Hata\Forms\Components\MenuItems;
+use Hata\Forms\Components\Repeater;
+use Hata\Forms\Components\RichEditor;
 use Hata\Models\Entry;
 use Hata\Models\Media;
 use Hata\Support\Content\BodyRenderer;
@@ -26,7 +26,7 @@ use Illuminate\Support\HtmlString;
  * - `Link`: `array{url: string, label: string, current: bool}`, or null when it leads nowhere (`MenuResolver`);
  * - `MenuItems`: the tree, each item `array{label, url, current, children}`, without items that lead nowhere;
  * - `Repeater`: the list of rows, each an array of its sub-fields resolved the same way;
- * - `RichText`: the cleaned HTML with its images' addresses, as an `HtmlString`;
+ * - `RichEditor`: the cleaned HTML with its images' addresses, as an `HtmlString`;
  * - any other field: the stored value as it is (shared fields from the group).
  *
  * The block's type then has the last word (`BlockType::present()`): Contacts hands over checked contacts, Slider drops
@@ -114,7 +114,7 @@ final class BlockFields
             $field instanceof Link => $this->links->link($stored),
             $field instanceof MediaFile => $this->file($field, $stored),
             $field instanceof Gallery => $this->images($field, $stored),
-            $field instanceof RichText => $this->renderer->render(is_string($stored) ? $stored : null, $this->media),
+            $field instanceof RichEditor => $this->renderer->render(is_string($stored) ? $stored : null, $this->media),
             default => $stored,
         };
     }

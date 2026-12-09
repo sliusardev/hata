@@ -76,7 +76,7 @@ class AdminRegistriesCommand extends Command
         foreach ($resources as $key => $resource) {
             $shown = false;
 
-            foreach ($resource->pages() as $page => $component) {
+            foreach ($resource->getPages() as $page => $component) {
                 $this->line("{$key}: the {$page} page is replaced by [{$component}]");
             }
 

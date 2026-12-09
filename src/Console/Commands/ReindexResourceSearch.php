@@ -14,7 +14,7 @@ use Illuminate\Database\Eloquent\Model;
 /**
  * A resource's record has its search index written when it is saved, so a field or column made searchable later is
  * found only in records saved since. This rebuilds the index of every stored row of one resource or of all of them,
- * through the model (neither the resource's `query()` nor the model's global scopes narrow it), and leaves their dates
+ * through the model (neither the resource's `getEloquentQuery()` nor the model's global scopes narrow it), and leaves their dates
  * and events alone. Safe to run again: only rows whose index changed are written. A resource whose model is not
  * `Searchable` has no index and is skipped.
  */

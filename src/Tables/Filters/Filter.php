@@ -1,6 +1,6 @@
 <?php
 
-namespace Hata\Resources\Tables;
+namespace Hata\Tables\Filters;
 
 use Closure;
 use Hata\Pages\Page;
@@ -14,10 +14,12 @@ use InvalidArgumentException;
 
 /**
  * One filter of a resource's list, described in `Resource::filters()` and compiled to a `TableFilter` (a select)
- * under the resource's target: a fixed list of values, a yes/no toggle, a `BelongsTo` relation's records, or a
- * preset range of dates. The same definitions filter a page's table (`Hata\Pages\Page::filters()`).
+ * under the resource's target. A filter is one of the kinds, named as in Filament: `SelectFilter` (a fixed list of
+ * values with `options()`, or a `belongsTo` relation's records with `relationship()`), `TernaryFilter` (a yes/no
+ * attribute) and Hata's own `DateFilter` (a preset range of dates). The same definitions filter a page's table
+ * (`Hata\Pages\Page::filters()`).
  */
-class Filter
+abstract class Filter
 {
     /**
      * The most related records a relation filter lists; a relation with more needs the site's own `TableFilter`.
@@ -29,51 +31,33 @@ class Filter
      */
     public const array DATE_RANGES = ['today', '7d', '30d', 'year'];
 
-    private ?string $label = null;
+    protected ?string $label = null;
 
     /**
-     * @param  'select'|'toggle'|'relation'|'date'  $kind
-     * @param  array<array-key, string>  $options
+     * How the filter narrows the list: `select`, `toggle`, `relation` or `date`.
      */
-    final protected function __construct(
-        public readonly string $kind,
-        public readonly string $name,
-        private readonly array $options = [],
-        private readonly string $display = 'name',
-    ) {}
+    protected string $kind = 'select';
 
     /**
-     * The attribute equal to one of the values (value => label: a translation key or a plain string).
-     *
-     * @param  array<array-key, string>  $options
+     * @var array<array-key, string>
      */
-    public static function select(string $attribute, array $options): static
+    protected array $options = [];
+
+    /**
+     * The `belongsTo` relation a relation filter reads (by default the filter's name).
+     */
+    protected ?string $relation = null;
+
+    protected string $titleAttribute = 'name';
+
+    /**
+     * @param  string  $name  the attribute filtered (a relation filter: its key)
+     */
+    final protected function __construct(public readonly string $name) {}
+
+    public static function make(string $name): static
     {
-        return new static('select', $attribute, $options);
-    }
-
-    /**
-     * A boolean attribute, yes or no.
-     */
-    public static function toggle(string $attribute): static
-    {
-        return new static('toggle', $attribute);
-    }
-
-    /**
-     * A `BelongsTo` relation's records by their display column, at most `RELATION_LIMIT` of them.
-     */
-    public static function relation(string $relation, string $display = 'name'): static
-    {
-        return new static('relation', $relation, display: $display);
-    }
-
-    /**
-     * A date attribute within today, the last 7 or 30 days, or this year (in the admin's timezone).
-     */
-    public static function date(string $attribute): static
-    {
-        return new static('date', $attribute);
+        return new static($name);
     }
 
     /**
@@ -91,6 +75,10 @@ class Filter
      */
     public function toTableFilter(Resource|Page $owner, int $order): TableFilter
     {
+        if ($this->kind === 'select' && $this->options === []) {
+            throw new InvalidArgumentException("The SelectFilter [{$this->name}] of [{$owner->key()}] offers nothing: give it options() or relationship().");
+        }
+
         $prefix = $owner instanceof Page ? 'hata_pages' : 'hata_resources';
 
         return new TableFilter(
@@ -117,9 +105,9 @@ class Filter
 
                 /** @var array<array-key, string> */
                 return $related->newQuery()
-                    ->orderBy($related->qualifyColumn($this->display))
+                    ->orderBy($related->qualifyColumn($this->titleAttribute))
                     ->limit(self::RELATION_LIMIT)
-                    ->pluck($this->display, $relation->getOwnerKeyName())
+                    ->pluck($this->titleAttribute, $relation->getOwnerKeyName())
                     ->map(fn (mixed $label): string => (string) $label)
                     ->all();
             },
@@ -171,10 +159,11 @@ class Filter
     private function belongsTo(Resource|Page $owner): BelongsTo
     {
         $model = $owner->newModel();
-        $relation = method_exists($model, $this->name) ? $model->{$this->name}() : null;
+        $name = $this->relation ?? $this->name;
+        $relation = method_exists($model, $name) ? $model->{$name}() : null;
 
         if (! $relation instanceof BelongsTo) {
-            throw new InvalidArgumentException("The relation filter [{$this->name}] of [{$owner->key()}] needs a BelongsTo relation of that name.");
+            throw new InvalidArgumentException("The relation filter [{$this->name}] of [{$owner->key()}] needs a BelongsTo relation [{$name}].");
         }
 
         return $relation;

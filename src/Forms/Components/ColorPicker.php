@@ -1,13 +1,13 @@
 <?php
 
-namespace Hata\Fields;
+namespace Hata\Forms\Components;
 
 use Closure;
 
 /**
  * A colour as `#rrggbb`, chosen with the browser's colour picker or typed beside it; stored lowercase.
  */
-class Color extends Field
+class ColorPicker extends Field
 {
     public const string PATTERN = '/^#[0-9a-fA-F]{6}$/D';
 

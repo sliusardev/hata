@@ -7,8 +7,8 @@ use Hata\Support\Admin\Registry\Entry;
 use Hata\Support\Admin\Registry\HasChanges;
 
 /**
- * One page in its registry: the page's key, its class, the instance its declaration is read from (`label()`,
- * `icon()`, …, as `Resources` keeps a resource), its permission (`permission()`, null for every user of the admin)
+ * One page in its registry: the page's key, its class, the instance its declaration is read from (`title()`,
+ * `navigationIcon()`, …, as `Resources` keeps a resource), its permission (`permission()`, null for every user of the admin)
  * and its menu order.
  */
 final readonly class PageEntry implements Entry

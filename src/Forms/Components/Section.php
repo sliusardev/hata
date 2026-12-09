@@ -1,14 +1,13 @@
 <?php
 
-namespace Hata\Resources\Fields;
+namespace Hata\Forms\Components;
 
-use Hata\Fields\Field;
 use Hata\Support\Translation\VendorTranslations;
 use InvalidArgumentException;
 
 /**
  * A group of a resource's fields, drawn as a card with a heading (`Section::make('hata_resources.machines.sections.main')
- * ->fields([...])`), in the main column or, with `aside()`, in the side one. It only arranges the form: its fields
+ * ->schema([...])`), in the main column or, with `aside()`, in the side one. It only arranges the form: its fields
  * are the resource's fields as if they were listed one by one.
  */
 class Section
@@ -35,7 +34,7 @@ class Section
      *
      * @throws InvalidArgumentException when an item is not a field (a section holds no section)
      */
-    public function fields(array $fields): static
+    public function schema(array $fields): static
     {
         $this->fields = [];
 

@@ -3,7 +3,7 @@
 namespace Tests\Fixtures\Content;
 
 use Hata\Content\Types\PostsType;
-use Hata\Fields\Text;
+use Hata\Forms\Components\TextInput;
 
 /**
  * Test-only subclass of the kit's posts: the same key, one more field, and parts of the common form switched off
@@ -18,7 +18,7 @@ class LeanPostsType extends PostsType
 
     public function fields(): array
     {
-        return [...parent::fields(), Text::make('subtitle')];
+        return [...parent::fields(), TextInput::make('subtitle')];
     }
 
     protected function without(): array

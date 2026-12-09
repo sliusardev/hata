@@ -1,16 +1,16 @@
 <?php
 
-namespace Hata\Resources\Fields;
+namespace Hata\Forms\Components\Relationships;
 
 use Closure;
-use Hata\Fields\Color;
-use Hata\Fields\Date;
-use Hata\Fields\Field;
-use Hata\Fields\Number;
-use Hata\Fields\Select;
-use Hata\Fields\Text;
-use Hata\Fields\Textarea;
-use Hata\Fields\Toggle;
+use Hata\Forms\Components\ColorPicker;
+use Hata\Forms\Components\DatePicker;
+use Hata\Forms\Components\Field;
+use Hata\Forms\Components\Repeater;
+use Hata\Forms\Components\Select;
+use Hata\Forms\Components\Textarea;
+use Hata\Forms\Components\TextInput;
+use Hata\Forms\Components\Toggle;
 use Hata\Resources\Resource;
 use Hata\Support\Admin\Lists\TableColumn;
 use Illuminate\Database\Eloquent\Model;
@@ -20,9 +20,12 @@ use InvalidArgumentException;
 
 /**
  * A resource's field holding the rows of a `hasMany` relation, edited inside the parent's form
- * (`HasMany::make('specs')->fields([...])`, the name of the model's relation): a card of rows, each the values of the
- * declared sub-fields, saved with the parent in one transaction (new rows inserted, changed ones updated, removed
- * ones deleted). The sub-fields are the scalar kinds (`SUB_FIELDS`); `orderedBy()` keeps the rows' order in a column.
+ * (`Repeater::make('specs')->relationship()->schema([...])`, named by the model's relation; `relationship('specs')`
+ * names it when the field is named otherwise): a card of rows, each the values of the declared sub-fields, saved with
+ * the parent in one transaction (new rows inserted, changed ones updated, removed ones deleted). The sub-fields are the
+ * scalar kinds (`SUB_FIELDS`); `orderColumn()` keeps the rows' order in a column. Made by `Repeater::relationship()`,
+ * never by a site directly: an internal class, so that a content type's `Repeater` (rows stored as JSON) and this one
+ * (rows of another table) never share code paths.
  * The form holds `children[<relation>]` as `list<array{id: ?int, …sub-field values}>`; a row's `id` only finds a
  * child of the record being saved, and the foreign key and the order column are set by Hata.
  *
@@ -30,16 +33,18 @@ use InvalidArgumentException;
  * create page): the first `LIST_COLUMNS` columns of the related model's resource, `LIST_PER_PAGE` rows a page under
  * the page name `<relation>_page`, each linked to its edit page, and an Add button to the related resource's create
  * page with the foreign key in the query string. Such a field is neither edited nor validated nor saved, needs no
- * `fields()`, and its related model must have a resource (checked by `Resources` when the resource is first found).
+ * `schema()`, and its related model must have a resource (checked by `Resources` when the resource is first found).
  *
  * Nothing here touches the database or reads the relation at registration.
+ *
+ * @internal
  */
-class HasMany extends Field
+class HasManyRepeater extends Field
 {
     /**
      * The field kinds a row may hold.
      */
-    public const array SUB_FIELDS = [Text::class, Textarea::class, Number::class, Date::class, Toggle::class, Select::class, Color::class];
+    public const array SUB_FIELDS = [TextInput::class, Textarea::class, DatePicker::class, Toggle::class, Select::class, ColorPicker::class];
 
     /**
      * How many of the related resource's columns a related list shows.
@@ -74,14 +79,38 @@ class HasMany extends Field
     public bool $isList = false;
 
     /**
+     * The repeater as the rows of the model's `hasMany` relation, carrying what was set on it (label, helper text,
+     * rules, side column, sub-fields, `maxItems()`).
+     *
      * @param  string  $relation  the name of the model's `hasMany` relation
      */
-    public static function make(string $relation): static
+    public static function from(Repeater $repeater, string $relation): static
     {
-        $field = new static($relation);
+        $field = new static($repeater->name);
+
+        foreach (get_object_vars($repeater) as $property => $value) {
+            if ($property !== 'name' && $property !== 'maxRows' && property_exists($field, $property)) {
+                $field->{$property} = $value;
+            }
+        }
+
+        if ($repeater->maxRowsGiven) {
+            $field->maxRows = $repeater->maxRows;
+        }
+
         $field->relation = $relation;
 
         return $field;
+    }
+
+    /**
+     * The model's relation the rows belong to (by default the one named like the field).
+     */
+    public function relationship(?string $name = null): static
+    {
+        $this->relation = $name ?? $this->name;
+
+        return $this;
     }
 
     /**
@@ -90,7 +119,7 @@ class HasMany extends Field
      *
      * @param  list<Field>  $fields
      */
-    public function fields(array $fields): static
+    public function schema(array $fields): static
     {
         $this->subFields = $fields;
 
@@ -98,9 +127,10 @@ class HasMany extends Field
     }
 
     /**
-     * The child's column that keeps the rows in the order the form shows them; a drag rewrites it.
+     * The child's column that keeps the rows in the order the form shows them (`sort` unless named); a drag rewrites
+     * it.
      */
-    public function orderedBy(string $column): static
+    public function orderColumn(string $column = 'sort'): static
     {
         $this->orderColumn = $column;
 
@@ -110,7 +140,7 @@ class HasMany extends Field
     /**
      * The most rows the form takes (100 unless set).
      */
-    public function max(int $rows): static
+    public function maxItems(int $rows): static
     {
         $this->maxRows = max(1, $rows);
 
@@ -154,7 +184,7 @@ class HasMany extends Field
 
     /**
      * One page of the record's related records for a related list: the relation within the related resource's
-     * `query()`, with the columns' eager loads, in the related resource's default order. The count and the page
+     * `getEloquentQuery()`, with the columns' eager loads, in the related resource's default order. The count and the page
      * query, and one query per eager load, whatever the number of records.
      *
      * @param  list<TableColumn>  $columns
@@ -162,7 +192,8 @@ class HasMany extends Field
      */
     public function relatedPage(Model $record, Resource $related, array $columns): LengthAwarePaginator
     {
-        $query = $related->query($this->relationOf($record)->getQuery());
+        $relation = $this->relationOf($record);
+        $query = $related->getEloquentQuery()->where($relation->getQualifiedForeignKeyName(), $relation->getParentKey());
 
         foreach ($columns as $column) {
             if ($column->with instanceof Closure) {
@@ -194,7 +225,7 @@ class HasMany extends Field
 
         foreach ($this->subFields as $field) {
             $problem = match (true) {
-                ! array_any(self::SUB_FIELDS, fn (string $kind): bool => $field instanceof $kind) => 'is a '.class_basename($field).', which a row may not hold (Text, Textarea, Number, Date, Toggle, Select, Color)',
+                ! array_any(self::SUB_FIELDS, fn (string $kind): bool => $field instanceof $kind) => 'is a '.class_basename($field).', which a row may not hold (TextInput, Textarea, DatePicker, Toggle, Select, ColorPicker)',
                 $field->name === 'id' => 'is named id, which Hata keeps',
                 $field->name === $this->orderColumn => 'is named like the order column, which Hata sets',
                 in_array($field->name, $names, true) => 'is declared twice',
@@ -264,7 +295,7 @@ class HasMany extends Field
     }
 
     /**
-     * The rules of the rows at an attribute (`children.specs`): at most `max()` rows, each an array, a row's `id`
+     * The rules of the rows at an attribute (`children.specs`): at most `maxItems()` rows, each an array, a row's `id`
      * an integer used once, and each sub-field's rules in every row (`children.specs.*.value`). Whether an id names
      * a child of the record is checked by the form (`ResourceForm::rules()`).
      *

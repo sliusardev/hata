@@ -30,6 +30,6 @@ trait GuardsPage
      */
     public function renderingGuardsPage(View $view): void
     {
-        $view->title($this->label());
+        $view->title($this->title());
     }
 }

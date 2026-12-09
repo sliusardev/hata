@@ -1,5 +1,5 @@
 {{--
-    An Info field (Hata\Fields\Info): information among the form's fields, with no input. Receives $field, and $record
+    A Placeholder (Hata\Forms\Components\Placeholder): information among the form's fields, with no input. Receives $field, and $record
     (null on a create form) and $context (the form's FormContext), which a Blade view of its own gets. On a resource's
     form $fieldLabel is its heading (ResourceForm::headingFor(), null when there is none); elsewhere its label() is.
 --}}
@@ -18,6 +18,6 @@
         @if ($infoHeading !== null)
             <flux:callout.heading>{{ $infoHeading }}</flux:callout.heading>
         @endif
-        <flux:callout.text>{{ $field->textContent() }}</flux:callout.text>
+        <flux:callout.text>{{ $field->contentFor($record ?? null, $context ?? null) }}</flux:callout.text>
     </flux:callout>
 @endif

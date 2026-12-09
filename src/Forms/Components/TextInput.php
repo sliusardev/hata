@@ -1,16 +1,29 @@
 <?php
 
-namespace Hata\Fields;
+namespace Hata\Forms\Components;
 
 use Closure;
 use Hata\Blocks\MenuLink;
 
-class Text extends Field
+/**
+ * A line of text (`TextInput::make('title')`), or with `numeric()` a number (`->integer()` for a whole one).
+ */
+class TextInput extends Field
 {
     /**
      * What the text must be besides a line of at most 255 characters: null (anything), `email` or `url`.
      */
     public ?string $format = null;
+
+    /**
+     * Whether the value is a number (`numeric()`): stored as an int or a float, drawn as a number input.
+     */
+    public bool $isNumeric = false;
+
+    /**
+     * Whether the number must be whole (`integer()`).
+     */
+    public bool $isInteger = false;
 
     /**
      * In a resource's form: no other record of the model may hold the same value (the record itself excepted).
@@ -45,8 +58,34 @@ class Text extends Field
         return $this;
     }
 
+    /**
+     * The value is a number: the `numeric` rule, stored as an int or a float (null when empty), drawn as a number
+     * input.
+     */
+    public function numeric(): static
+    {
+        $this->isNumeric = true;
+
+        return $this;
+    }
+
+    /**
+     * The value is a whole number: `numeric()` with the `integer` rule.
+     */
+    public function integer(): static
+    {
+        $this->isNumeric = true;
+        $this->isInteger = true;
+
+        return $this;
+    }
+
     protected function typeRules(): array
     {
+        if ($this->isNumeric) {
+            return $this->isInteger ? ['numeric', 'integer'] : ['numeric'];
+        }
+
         return ['string', 'max:255', ...match ($this->format) {
             'email' => ['email'],
             'url' => [self::webUrlRule()],
@@ -67,16 +106,24 @@ class Text extends Field
 
     public function toStorage(mixed $formValue): mixed
     {
+        if ($this->isNumeric) {
+            return is_numeric($formValue) ? $formValue + 0 : null;
+        }
+
         return is_string($formValue) && trim($formValue) !== '' ? trim($formValue) : null;
     }
 
     public function toForm(mixed $stored): mixed
     {
+        if ($this->isNumeric) {
+            return is_numeric($stored) ? $stored : '';
+        }
+
         return is_string($stored) ? $stored : '';
     }
 
     public function view(): string
     {
-        return 'text';
+        return $this->isNumeric ? 'number' : 'text';
     }
 }

@@ -163,7 +163,7 @@ test('a resource names only the pages it can replace', function (array $pages, s
             return 'brands';
         }
 
-        public function pages(): array
+        public function getPages(): array
         {
             /** @var array{index?: string, create?: string, edit?: string} */
             return $this->replaced;
@@ -174,6 +174,6 @@ test('a resource names only the pages it can replace', function (array $pages, s
     expect(fn () => app(Resources::class)->register($resource))
         ->toThrow(ResourceRegistrationException::class, $message);
 })->with([
-    'an unknown page' => [['show' => 'brands.show'], 'The resource [brands] replaces the page [show]: pages() names a Livewire component for index, create or edit only.'],
+    'an unknown page' => [['show' => 'brands.show'], 'The resource [brands] replaces the page [show]: getPages() names a Livewire component for index, create or edit only.'],
     'an empty name' => [['index' => ' '], 'The resource [brands] replaces its [index] page without a component'],
 ]);

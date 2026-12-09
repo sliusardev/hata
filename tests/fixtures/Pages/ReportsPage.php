@@ -3,8 +3,11 @@
 namespace Tests\Fixtures\Pages;
 
 use Hata\Pages\Page;
-use Hata\Resources\Tables\Column;
-use Hata\Resources\Tables\Filter;
+use Hata\Tables\Columns\IconColumn;
+use Hata\Tables\Columns\TextColumn;
+use Hata\Tables\Filters\Filter;
+use Hata\Tables\Filters\SelectFilter;
+use Hata\Tables\Filters\TernaryFilter;
 use Illuminate\Database\Eloquent\Builder;
 use Tests\Fixtures\Resources\Machine;
 
@@ -19,24 +22,24 @@ class ReportsPage extends Page
     public function table(): array
     {
         return [
-            Column::make('name')->sortable(),
-            Column::make('maker.name'),
-            Column::make('power')->sortable(),
-            Column::make('featured')->boolean(),
+            TextColumn::make('name')->sortable(),
+            TextColumn::make('maker.name'),
+            TextColumn::make('power')->sortable(),
+            IconColumn::make('featured')->boolean(),
         ];
     }
 
     public function filters(): array
     {
         return [
-            Filter::toggle('featured'),
-            Filter::relation('maker'),
+            TernaryFilter::make('featured'),
+            SelectFilter::make('maker')->relationship('maker', 'name'),
         ];
     }
 
-    public function query(Builder $query): Builder
+    public function getEloquentQuery(): Builder
     {
-        return $query->whereNotNull('power');
+        return parent::getEloquentQuery()->whereNotNull('power');
     }
 
     public function defaultSort(): array

@@ -3,12 +3,12 @@
 namespace Hata\Resources;
 
 use Hata\Contracts\HataUser;
-use Hata\Fields\Field;
-use Hata\Fields\Text;
-use Hata\Resources\Fields\Section;
-use Hata\Resources\Tables\Column;
-use Hata\Resources\Tables\Filter;
+use Hata\Forms\Components\Field;
+use Hata\Forms\Components\Section;
+use Hata\Forms\Components\TextInput;
 use Hata\Support\Admin\ContentWidth;
+use Hata\Tables\Columns\Column;
+use Hata\Tables\Filters\Filter;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Gate;
@@ -38,17 +38,17 @@ abstract class Resource
     }
 
     /**
-     * The site's `hata_resources.<key>.label`.
+     * The site's `hata_resources.<key>.label`: one record's name (Filament's `$modelLabel`).
      */
-    public function label(): string
+    public function modelLabel(): string
     {
         return (string) __("hata_resources.{$this->key()}.label");
     }
 
     /**
-     * The site's `hata_resources.<key>.plural`.
+     * The site's `hata_resources.<key>.plural`: the menu item, the list's heading and title.
      */
-    public function pluralLabel(): string
+    public function pluralModelLabel(): string
     {
         return (string) __("hata_resources.{$this->key()}.plural");
     }
@@ -56,17 +56,23 @@ abstract class Resource
     /**
      * A Heroicon name for the menu item.
      */
-    public function icon(): string
+    public function navigationIcon(): string
     {
         return 'table-cells';
     }
 
-    public function menuGroup(): string
+    /**
+     * The key of the menu group the item sits in (`data` unless set).
+     */
+    public function navigationGroup(): string
     {
         return 'data';
     }
 
-    public function menuOrder(): int
+    /**
+     * The item's order in its group (100 unless set).
+     */
+    public function navigationSort(): int
     {
         return 100;
     }
@@ -74,7 +80,7 @@ abstract class Resource
     /**
      * The key of the menu item the resource's item is nested under, if any.
      */
-    public function menuParent(): ?string
+    public function navigationParentItem(): ?string
     {
         return null;
     }
@@ -104,14 +110,15 @@ abstract class Resource
     }
 
     /**
-     * The list's base query: scopes, eager loads.
+     * The base query of every record the resource reaches (its list, its edit page, a related list): the model's query
+     * by default; a resource adds scopes, conditions and eager loads with
+     * `parent::getEloquentQuery()->where(...)`.
      *
-     * @param  Builder<Model>  $query
      * @return Builder<Model>
      */
-    public function query(Builder $query): Builder
+    public function getEloquentQuery(): Builder
     {
-        return $query;
+        return $this->newModel()->newQuery();
     }
 
     /**
@@ -170,13 +177,13 @@ abstract class Resource
     }
 
     /**
-     * What names a record in headers, confirmations and toasts: the value of the form's first `Text` field (in a
-     * section too), else `#<key>`.
+     * What names a record in headers, confirmations and toasts: the value of the form's first `TextInput` that is
+     * not `numeric()` (in a section too), else `#<key>`.
      */
-    public function recordTitle(Model $record): string
+    public function getRecordTitle(Model $record): string
     {
         foreach (ResourceForm::for($this)->fields() as $field) {
-            if ($field instanceof Text) {
+            if ($field instanceof TextInput && ! $field->isNumeric) {
                 $value = $record->getAttribute($field->name);
 
                 if (is_scalar($value) && trim((string) $value) !== '') {
@@ -245,7 +252,7 @@ abstract class Resource
      *
      * @return array{index?: string, create?: string, edit?: string}
      */
-    public function pages(): array
+    public function getPages(): array
     {
         return [];
     }

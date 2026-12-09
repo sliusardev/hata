@@ -8,7 +8,7 @@ use InvalidArgumentException;
 /**
  * A mistake in a resource, refused when it is registered (from `config/hata.php` → `resources` or a module's
  * provider), so it shows at once instead of on the first page that uses the resource. A related list
- * (`HasMany::asList()`) needs the related model's resource, which may register later, so it is refused when its
+ * (a relationship `Repeater`'s `asList()`) needs the related model's resource, which may register later, so it is refused when its
  * resource is first found (`Resources::find()`), before any of its pages draws.
  */
 class ResourceRegistrationException extends InvalidArgumentException
@@ -55,12 +55,12 @@ class ResourceRegistrationException extends InvalidArgumentException
 
     public static function pageNotReplaceable(Resource $resource, string $page): self
     {
-        return new self("The resource [{$resource->key()}] replaces the page [{$page}]: pages() names a Livewire component for index, create or edit only.");
+        return new self("The resource [{$resource->key()}] replaces the page [{$page}]: getPages() names a Livewire component for index, create or edit only.");
     }
 
     public static function pageWithoutComponent(Resource $resource, string $page): self
     {
-        return new self("The resource [{$resource->key()}] replaces its [{$page}] page without a component: pages() must name a Livewire component for it.");
+        return new self("The resource [{$resource->key()}] replaces its [{$page}] page without a component: getPages() must name a Livewire component for it.");
     }
 
     public static function rowsNotSupported(Resource $resource, string $relation, string $problem): self

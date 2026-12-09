@@ -6,7 +6,7 @@ use Livewire\Attributes\Layout;
 new #[Layout('hata::layouts.app')] class extends ResourceFormPage {
     public function render(): mixed
     {
-        return $this->view()->title($this->resource->recordTitle($this->record ?? abort(404)));
+        return $this->view()->title($this->resource->getRecordTitle($this->record ?? abort(404)));
     }
 }; ?>
 

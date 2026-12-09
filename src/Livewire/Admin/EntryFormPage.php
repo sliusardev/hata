@@ -5,9 +5,9 @@ namespace Hata\Livewire\Admin;
 use Hata\Content\ContentType;
 use Hata\Content\Types\PagesType;
 use Hata\Exceptions\FormCardFailed;
-use Hata\Fields\MenuItems;
-use Hata\Fields\Repeater;
-use Hata\Fields\RichText;
+use Hata\Forms\Components\MenuItems;
+use Hata\Forms\Components\Repeater;
+use Hata\Forms\Components\RichEditor;
 use Hata\Livewire\Admin\Concerns\HasBlockPlacement;
 use Hata\Livewire\Admin\Concerns\HasFormExtensions;
 use Hata\Livewire\Admin\Concerns\HasMenuItemsTree;
@@ -120,7 +120,7 @@ abstract class EntryFormPage extends Component
         $ids = $this->contentType->supports('image') && $this->form->image_id !== null ? [$this->form->image_id] : [];
 
         foreach ($this->contentType->fields() as $field) {
-            if ($field->holdsMedia() && ! $field instanceof RichText) {
+            if ($field->holdsMedia() && ! $field instanceof RichEditor) {
                 $ids = [...$ids, ...$field->mediaIds($this->form->fields[$field->name] ?? null)];
             }
         }
@@ -408,7 +408,7 @@ abstract class EntryFormPage extends Component
         $ids = $sanitizer->mediaIds($this->form->body);
 
         foreach ($this->contentType->fields() as $field) {
-            if ($field instanceof RichText && is_string($this->form->fields[$field->name] ?? null)) {
+            if ($field instanceof RichEditor && is_string($this->form->fields[$field->name] ?? null)) {
                 $ids = [...$ids, ...$sanitizer->mediaIds($this->form->fields[$field->name])];
             }
         }

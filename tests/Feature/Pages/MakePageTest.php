@@ -94,7 +94,7 @@ test('it writes the page class, its config entry and its lines in every language
     app('translator')->setLoaded([]);
 
     expect(Hata::pages()->find('sales-summary')?->class)->toBe(SalesSummaryPage::class)
-        ->and($page->label())->toBe('Sales summary')
+        ->and($page->title())->toBe('Sales summary')
         ->and(app(PermissionRegistry::class)->permissionLabel('sales-summary.view'))->toBe('View sales summary');
 
     $this->actingAs(User::factory()->withPermissions(['admin.access', 'sales-summary.view'])->create(['name' => 'Olena Writer']));

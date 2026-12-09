@@ -4,8 +4,8 @@ namespace Hata\Actions\Content;
 
 use Hata\Content\ContentType;
 use Hata\Enums\EntryStatus;
-use Hata\Fields\Field;
-use Hata\Fields\RichText;
+use Hata\Forms\Components\Field;
+use Hata\Forms\Components\RichEditor;
 use Hata\Models\Entry;
 use Hata\Models\EntryGroup;
 use Hata\Models\EntryRedirect;
@@ -258,6 +258,6 @@ class EntryWriter
     {
         $ids = $field->mediaIds($stored);
 
-        return $field instanceof RichText ? MediaIds::existing($ids) : $ids;
+        return $field instanceof RichEditor ? MediaIds::existing($ids) : $ids;
     }
 }

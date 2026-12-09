@@ -4,13 +4,12 @@ use App\Hata\Resources\EquipmentResource;
 use App\Hata\Resources\GadgetResource;
 use App\Models\Equipment;
 use Hata\Console\Commands\MakeResource;
-use Hata\Fields\Date;
-use Hata\Fields\Number;
-use Hata\Fields\Text;
-use Hata\Fields\Textarea;
-use Hata\Fields\Toggle;
+use Hata\Forms\Components\DatePicker;
+use Hata\Forms\Components\Select;
+use Hata\Forms\Components\Textarea;
+use Hata\Forms\Components\TextInput;
+use Hata\Forms\Components\Toggle;
 use Hata\Hata;
-use Hata\Resources\Fields\BelongsTo;
 use Hata\Resources\Resources;
 use Hata\Support\Config\HataConfig;
 use Hata\Support\Permissions\PermissionRegistry;
@@ -97,8 +96,8 @@ test('with --migration it writes the model, its migration, the resource, its con
         ->toContain('$table->searchable();')
         ->toContain('$table->timestamps();')
         ->and(File::get($this->root.'/app/Models/Equipment.php'))->toContain('namespace App\Models;')->toContain('use Searchable;')
-        ->and(File::get($this->root.'/app/Hata/Resources/EquipmentResource.php'))->toContain("Text::make('name')->required(),")
-        ->toContain("Column::make('name')->searchable()->sortable(),");
+        ->and(File::get($this->root.'/app/Hata/Resources/EquipmentResource.php'))->toContain("TextInput::make('name')->required(),")
+        ->toContain("TextColumn::make('name')->searchable()->sortable(),");
 
     (require $migration)->up();
     loadGeneratedResourceFile($this->root.'/app/Models/Equipment.php', Equipment::class);
@@ -108,7 +107,7 @@ test('with --migration it writes the model, its migration, the resource, its con
     app(Resources::class)->register($resource);
 
     expect(app(Resources::class)->find('equipment'))->toBe($resource)
-        ->and($resource->form())->toEqual([Text::make('name')->required()])
+        ->and($resource->form())->toEqual([TextInput::make('name')->required()])
         ->and((require $this->root.'/config/hata.php')['resources'])->toBe([EquipmentResource::class])
         ->and(File::get($this->root.'/config/hata.php'))->toContain("use App\Hata\Resources\EquipmentResource;\n")
         ->and(Schema::getColumnListing('equipment'))->toContain('id', 'name', 'search_index', 'created_at', 'updated_at');
@@ -132,7 +131,7 @@ test('with --migration it writes the model, its migration, the resource, its con
     app('translator')->getLoader()->addPath($this->root.'/lang');
     app('translator')->setLoaded([]);
 
-    expect($resource->label())->toBe('Equipment')
+    expect($resource->modelLabel())->toBe('Equipment')
         ->and(app(PermissionRegistry::class)->permissionLabel('equipment.delete'))->toBe('Delete equipment');
 
     $record = new Equipment;
@@ -164,13 +163,13 @@ test('from an existing table it writes a field and a column per plain column and
 
     expect(app(Resources::class)->find('gadgets'))->toBe($resource)
         ->and($resource->form())->toEqual([
-            Text::make('name')->required(),
-            BelongsTo::make('maker'),
-            Text::make('model'),
-            Number::make('power')->withRules(['integer']),
+            TextInput::make('name')->required(),
+            Select::make('maker_id')->relationship('maker', 'name'),
+            TextInput::make('model'),
+            TextInput::make('power')->integer(),
             Toggle::make('featured'),
             Textarea::make('body'),
-            Date::make('released_on'),
+            DatePicker::make('released_on'),
         ])
         ->and(array_map(fn ($column): string => $column->name, $resource->table()))->toBe(['name', 'maker.name', 'model', 'power', 'featured', 'released_on'])
         ->and($resource->table()[0]->isSearchable())->toBeTrue()
@@ -200,9 +199,9 @@ test('it reads a model on a connection the model sets up itself, and a related m
 
     $source = File::get($this->root.'/app/Hata/Resources/BranchResource.php');
 
-    expect($source)->toContain("Text::make('city')->required()")
-        ->toContain("Text::make('address')->required()")
-        ->toContain("Text::make('phone')->required()");
+    expect($source)->toContain("TextInput::make('city')->required()")
+        ->toContain("TextInput::make('address')->required()")
+        ->toContain("TextInput::make('phone')->required()");
 
     // the region's connection is built by its own getConnection() and is never named in the config, so only the
     // model's connection object finds the related table, not a connection looked up by the model's connection name
@@ -212,8 +211,8 @@ test('it reads a model on a connection the model sets up itself, and a related m
     });
 
     expect(Artisan::call('hata:resource', ['name' => 'Visit', '--model' => '\\'.MakeResourceVisitModel::class]))->toBe(0)
-        ->and(File::get($this->root.'/app/Hata/Resources/VisitResource.php'))->toContain("BelongsTo::make('region')->display('title')->required()")
-        ->toContain("Column::make('region.title')");
+        ->and(File::get($this->root.'/app/Hata/Resources/VisitResource.php'))->toContain("Select::make('region_id')->relationship('region', 'title')->required()")
+        ->toContain("TextColumn::make('region.title')");
 });
 
 test('a *_id column named like a method of Model itself is never called, and is left out and named; a uuid, ulid or enum is text', function () {
@@ -235,12 +234,12 @@ test('a *_id column named like a method of Model itself is never called, and is 
         ->toContain('push_id (no belongsTo relation push() on the model)')
         ->and(MakeResourceProbeModel::query()->count())->toBe(0)
         ->and(File::get($this->root.'/app/Hata/Resources/ProbeResource.php'))->not->toContain('touch')->not->toContain('push')
-        ->toContain("Text::make('code'),")
-        ->toContain("Text::make('reference'),")
-        ->toContain("Text::make('status'),");
+        ->toContain("TextInput::make('code'),")
+        ->toContain("TextInput::make('reference'),")
+        ->toContain("TextInput::make('status'),");
 });
 
-test('a date-time column or cast is left out and named, a date stays a Date, a whole number accepts only integers', function () {
+test('a date-time column or cast is left out and named, a date stays a DatePicker, a whole number accepts only integers', function () {
     Schema::create('make_resource_date_probes', function (Blueprint $table) {
         $table->id();
         $table->string('name')->nullable();
@@ -273,13 +272,13 @@ test('a date-time column or cast is left out and named, a date stays a Date, a w
     expect(File::get($this->root.'/app/Hata/Resources/DateProbeResource.php'))
         ->not->toContain("'happened_at'")->not->toContain("'logged_at'")->not->toContain("'noted_at'")
         ->not->toContain("'checked'")->not->toContain("'seen'")->not->toContain("'stamped'")
-        ->toContain("Date::make('due'),")
-        ->toContain("Date::make('due_on'),")
-        ->toContain("Number::make('count')->withRules(['integer']),")
-        ->toContain("Number::make('views')->withRules(['integer']),")
-        ->toContain("Number::make('price'),")
-        ->toContain("Number::make('rank')->withRules(['integer']),")
-        ->toContain("Number::make('ratio'),");
+        ->toContain("DatePicker::make('due'),")
+        ->toContain("DatePicker::make('due_on'),")
+        ->toContain("TextInput::make('count')->integer(),")
+        ->toContain("TextInput::make('views')->integer(),")
+        ->toContain("TextInput::make('price')->numeric(),")
+        ->toContain("TextInput::make('rank')->integer(),")
+        ->toContain("TextInput::make('ratio')->numeric(),");
 });
 
 test('a model of the default namespace is named without it, and a name of several words gives a kebab key', function () {

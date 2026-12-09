@@ -6,7 +6,7 @@ use Livewire\Attributes\Layout;
 new #[Layout('hata::layouts.app')] class extends ResourceListPage {
     public function render(): mixed
     {
-        return $this->view()->title($this->resource->pluralLabel());
+        return $this->view()->title($this->resource->pluralModelLabel());
     }
 }; ?>
 
@@ -22,7 +22,7 @@ new #[Layout('hata::layouts.app')] class extends ResourceListPage {
 
 <x-hata::admin.content :width="$resource->contentWidth()" class="space-y-6">
     <x-hata::admin.page-header
-        :heading="$resource->pluralLabel()"
+        :heading="$resource->pluralModelLabel()"
         :description="$records->total() > 0 ? trans_choice('hata::resources.list.count', $records->total()) : null"
     >
         @if ($canCreate)
@@ -43,9 +43,9 @@ new #[Layout('hata::layouts.app')] class extends ResourceListPage {
         'selectable' => $this->listBulkActions !== [],
         'searchable' => $this->searchable,
         'rowUrl' => $this->rowUrl(),
-        'rowLabel' => $resource->recordTitle(...),
+        'rowLabel' => $resource->getRecordTitle(...),
         'filtered' => $filtered,
-        'emptyIcon' => $nothingYet ? $resource->icon() : 'magnifying-glass',
+        'emptyIcon' => $nothingYet ? $resource->navigationIcon() : 'magnifying-glass',
         'emptyHeading' => $nothingYet ? __('hata::resources.list.empty.title') : __('hata::resources.list.no_results.title'),
         'emptyText' => $nothingYet ? __('hata::resources.list.empty.description') : __('hata::resources.list.no_results.description'),
     ])
@@ -57,6 +57,6 @@ new #[Layout('hata::layouts.app')] class extends ResourceListPage {
         confirm-action="deleteRecord({{ (int) $deletingId }})"
         data-test="delete-record-modal"
     >
-        {{ __('hata::resources.actions.delete_confirm', ['title' => $this->deletingRecord !== null ? $resource->recordTitle($this->deletingRecord) : '']) }}
+        {{ __('hata::resources.actions.delete_confirm', ['title' => $this->deletingRecord !== null ? $resource->getRecordTitle($this->deletingRecord) : '']) }}
     </x-hata::confirm-modal>
 </x-hata::admin.content>

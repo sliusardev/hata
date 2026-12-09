@@ -3,9 +3,9 @@
 namespace Hata\Livewire\Admin\Concerns;
 
 use Closure;
-use Hata\Resources\Tables\Column;
 use Hata\Support\Admin\Lists\SortColumn;
 use Hata\Support\Admin\Lists\TableColumn;
+use Hata\Tables\Columns\Column;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;

@@ -8,9 +8,9 @@ use Hata\Enums\EntryState;
 use Hata\Enums\EntryStatus;
 use Hata\Enums\SystemRole;
 use Hata\Exceptions\ProtectedActionException;
-use Hata\Fields\Gallery;
-use Hata\Fields\MediaFile;
-use Hata\Fields\RichText;
+use Hata\Forms\Components\Gallery;
+use Hata\Forms\Components\MediaFile;
+use Hata\Forms\Components\RichEditor;
 use Hata\Models\Entry;
 use Hata\Models\EntryGroup;
 use Hata\Models\EntryRedirect;
@@ -115,7 +115,7 @@ function registerEventsType(): ContentType
         {
             return [
                 MediaFile::make('file'), Gallery::make('photos'), Gallery::make('gallery')->shared(),
-                RichText::make('notes'), RichText::make('terms')->shared(),
+                RichEditor::make('notes'), RichEditor::make('terms')->shared(),
             ];
         }
     };

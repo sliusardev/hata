@@ -1,7 +1,8 @@
 <?php
 
-namespace Hata\Fields;
+namespace Hata\Forms\Components;
 
+use Hata\Forms\Components\Relationships\BelongsToSelect;
 use Illuminate\Validation\Rule;
 
 class Select extends Field
@@ -19,6 +20,17 @@ class Select extends Field
         $this->options = $options;
 
         return $this;
+    }
+
+    /**
+     * In a resource's form: the record the model belongs to, chosen among the related records
+     * (`Select::make('maker_id')->relationship('maker', 'name')`): the model's `belongsTo` relation and the related
+     * attribute that names a record. The field is named by the relation's foreign key and becomes a `BelongsToSelect`
+     * carrying what was set so far; see that class.
+     */
+    public function relationship(string $name, string $titleAttribute = 'name'): BelongsToSelect
+    {
+        return BelongsToSelect::from($this, $name, $titleAttribute);
     }
 
     protected function typeRules(): array

@@ -2,10 +2,10 @@
 
 namespace Tests\Fixtures\Resources;
 
-use Hata\Fields\Text;
+use Hata\Forms\Components\TextInput;
 use Hata\Resources\Resource;
-use Hata\Resources\Tables\Column;
-use Hata\Resources\Tables\Filter;
+use Hata\Tables\Columns\TextColumn;
+use Hata\Tables\Filters\SelectFilter;
 
 /**
  * A read-only resource over data that is not in the site's database (`Office`).
@@ -22,23 +22,23 @@ class OfficeResource extends Resource
     public function form(): array
     {
         return [
-            Text::make('city'),
-            Text::make('address'),
-            Text::make('phone'),
+            TextInput::make('city'),
+            TextInput::make('address'),
+            TextInput::make('phone'),
         ];
     }
 
     public function table(): array
     {
         return [
-            Column::make('city')->sortable(),
-            Column::make('address'),
-            Column::make('phone'),
+            TextColumn::make('city')->sortable(),
+            TextColumn::make('address'),
+            TextColumn::make('phone'),
         ];
     }
 
     public function filters(): array
     {
-        return [Filter::select('city', ['Kyiv' => 'Kyiv', 'Lviv' => 'Lviv', 'Odesa' => 'Odesa'])];
+        return [SelectFilter::make('city')->options(['Kyiv' => 'Kyiv', 'Lviv' => 'Lviv', 'Odesa' => 'Odesa'])];
     }
 }

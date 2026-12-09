@@ -3,7 +3,7 @@
 namespace Hata\Content\Types\Blocks;
 
 use Hata\Content\BlockType;
-use Hata\Fields\MenuItems;
+use Hata\Forms\Components\MenuItems;
 
 /**
  * A menu: a tree of items, each a label and a link, written per language.

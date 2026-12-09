@@ -3,10 +3,10 @@
 
     The resource's fields in their cards (a Section is a card with its heading, the fields between sections share
     one), in the main column or, sent there with aside(), in the side one; the cards a site or module registers
-    (Hata::formCards()) after them in their area, the `top` ones above the main column's first card; on the edit page the related lists (HasMany::asList()) come as
+    (Hata::formCards()) after them in their area, the `top` ones above the main column's first card; on the edit page the related lists (a relationship Repeater's asList()) come as
     cards of their own after the main column's fields, before the registered cards. A field's view gets $field,
     $model (`data.<name>`), $readOnly, $images, $locale, $fieldLabel, $record and $context (the FormContext, which an
-    Info field's view gets too).
+    Placeholder's view gets too).
 
     What the browser does without a request (the leave-page warning, Ctrl/Cmd+S, scrolling to the first error) is the
     Alpine component `resourceForm` (resources/js/record-form.js).
@@ -48,9 +48,9 @@
 >
     <form wire:submit="save" x-ref="form" class="space-y-6" novalidate>
         <x-hata::admin.page-header
-            :heading="$record !== null ? $resource->recordTitle($record) : __('hata::resources.form.new', ['label' => $resource->label()])"
+            :heading="$record !== null ? $resource->getRecordTitle($record) : __('hata::resources.form.new', ['label' => $resource->modelLabel()])"
             :back-url="route('admin.resources.index', ['resource' => $resource->key()])"
-            :back-label="$resource->pluralLabel()"
+            :back-label="$resource->pluralModelLabel()"
         >
             @unless ($readOnly)
                 <x-slot:actions>
@@ -91,7 +91,7 @@
                                             'readOnly' => $readOnly,
                                             'images' => $images,
                                             'locale' => $locale,
-                                            'fieldLabel' => $field instanceof Hata\Fields\Info ? $resourceForm->headingFor($field) : $resourceForm->labelFor($field),
+                                            'fieldLabel' => $field instanceof Hata\Forms\Components\Placeholder ? $resourceForm->headingFor($field) : $resourceForm->labelFor($field),
                                             'record' => $record,
                                             'context' => $formContext,
                                         ])
@@ -143,7 +143,7 @@
             confirm-action="delete"
             data-test="delete-record-modal"
         >
-            {{ __('hata::resources.actions.delete_confirm', ['title' => $resource->recordTitle($record)]) }}
+            {{ __('hata::resources.actions.delete_confirm', ['title' => $resource->getRecordTitle($record)]) }}
         </x-hata::confirm-modal>
     @endif
 

@@ -3,15 +3,14 @@
 namespace Tests\Fixtures;
 
 use Hata\Content\ContentType;
-use Hata\Fields\Date;
-use Hata\Fields\Gallery;
-use Hata\Fields\MediaFile;
-use Hata\Fields\Number;
-use Hata\Fields\RichText;
-use Hata\Fields\Select;
-use Hata\Fields\Text;
-use Hata\Fields\Textarea;
-use Hata\Fields\Toggle;
+use Hata\Forms\Components\DatePicker;
+use Hata\Forms\Components\Gallery;
+use Hata\Forms\Components\MediaFile;
+use Hata\Forms\Components\RichEditor;
+use Hata\Forms\Components\Select;
+use Hata\Forms\Components\Textarea;
+use Hata\Forms\Components\TextInput;
+use Hata\Forms\Components\Toggle;
 
 /**
  * Test-only type with one field of every kind; `price` is shared between languages.
@@ -51,11 +50,11 @@ class ProductsType extends ContentType
     public function fields(): array
     {
         return [
-            Text::make('subtitle'),
+            TextInput::make('subtitle'),
             Textarea::make('summary'),
-            RichText::make('details'),
-            Number::make('price')->shared()->required(),
-            Date::make('released'),
+            RichEditor::make('details'),
+            TextInput::make('price')->numeric()->shared()->required(),
+            DatePicker::make('released'),
             Toggle::make('featured'),
             Select::make('size')->options(['s' => 'Small', 'l' => 'Large']),
             MediaFile::make('cover'),

@@ -1,7 +1,8 @@
 <?php
 
-namespace Hata\Fields;
+namespace Hata\Forms\Components;
 
+use Hata\Forms\Components\Relationships\HasManyRepeater;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
 
@@ -26,6 +27,11 @@ class Repeater extends Field
     public int $maxRows = 50;
 
     /**
+     * Whether `maxItems()` was given, so `relationship()` keeps it rather than the relation's own default.
+     */
+    public bool $maxRowsGiven = false;
+
+    /**
      * The sub-fields of every row. A sub-field may not be shared, translatable, another repeater or rich text
      * (`canBeNested()`), may not be named like the row key, and names are unique.
      *
@@ -33,7 +39,7 @@ class Repeater extends Field
      *
      * @throws InvalidArgumentException
      */
-    public function fields(array $fields): static
+    public function schema(array $fields): static
     {
         $names = [];
 
@@ -62,11 +68,22 @@ class Repeater extends Field
     /**
      * The most rows the field takes (50 unless set).
      */
-    public function max(int $max): static
+    public function maxItems(int $max): static
     {
         $this->maxRows = max(1, $max);
+        $this->maxRowsGiven = true;
 
         return $this;
+    }
+
+    /**
+     * In a resource's form: the rows of the model's `hasMany` relation (by default the one named like the field),
+     * edited inside the parent's form and saved with it (`Repeater::make('specs')->relationship()->schema([...])`).
+     * The field becomes a `HasManyRepeater` carrying what was set so far; see that class.
+     */
+    public function relationship(?string $name = null): HasManyRepeater
+    {
+        return HasManyRepeater::from($this, $name ?? $this->name);
     }
 
     /**
@@ -75,7 +92,7 @@ class Repeater extends Field
      */
     public function rulesAt(string $attribute): array
     {
-        $rules = [$attribute => $this->rules(), "{$attribute}.*" => ['array']];
+        $rules = [$attribute => $this->validationRules(), "{$attribute}.*" => ['array']];
 
         foreach ($this->subFields as $field) {
             $rules = [...$rules, ...$field->rulesAt("{$attribute}.*.{$field->name}")];

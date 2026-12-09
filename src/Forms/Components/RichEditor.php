@@ -1,6 +1,6 @@
 <?php
 
-namespace Hata\Fields;
+namespace Hata\Forms\Components;
 
 use Closure;
 use Hata\Support\Content\BodySanitizer;
@@ -11,7 +11,7 @@ use Hata\Support\Content\EntryInput;
  * BodySanitizer (the security boundary, so it may be printed unescaped), at most EntryInput::BODY_MAX_BYTES as sent,
  * and its images recorded as media usages.
  */
-class RichText extends Field
+class RichEditor extends Field
 {
     protected function typeRules(): array
     {

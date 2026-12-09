@@ -4,8 +4,8 @@ namespace Hata\Content\Types\Blocks;
 
 use Hata\Blocks\MenuLink;
 use Hata\Content\BlockType;
-use Hata\Fields\Text;
-use Hata\Fields\Textarea;
+use Hata\Forms\Components\Textarea;
+use Hata\Forms\Components\TextInput;
 
 /**
  * The contacts of a business: phones, an e-mail and a map link the same in every language, an address and opening
@@ -36,11 +36,11 @@ class ContactsBlock extends BlockType
     public function fields(): array
     {
         return [
-            Textarea::make('phones')->shared()->label('hata::blocks.fields.phones')->help('hata::blocks.fields.phones_help'),
-            Text::make('email')->email()->shared()->label('hata::blocks.fields.email'),
+            Textarea::make('phones')->shared()->label('hata::blocks.fields.phones')->helperText('hata::blocks.fields.phones_help'),
+            TextInput::make('email')->email()->shared()->label('hata::blocks.fields.email'),
             Textarea::make('address')->label('hata::blocks.fields.address'),
             Textarea::make('hours')->label('hata::blocks.fields.hours'),
-            Text::make('map_url')->url()->shared()->label('hata::blocks.fields.map_url')->help('hata::blocks.fields.map_url_help'),
+            TextInput::make('map_url')->url()->shared()->label('hata::blocks.fields.map_url')->helperText('hata::blocks.fields.map_url_help'),
         ];
     }
 

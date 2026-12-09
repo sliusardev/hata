@@ -1,12 +1,16 @@
 <?php
 
 use App\Models\User;
-use Hata\Fields\Select;
-use Hata\Fields\Text;
+use Hata\Forms\Components\Select;
+use Hata\Forms\Components\TextInput;
 use Hata\Hata;
 use Hata\Pages\Page;
 use Hata\Resources\Resources;
-use Hata\Resources\Tables\Column;
+use Hata\Tables\Columns\Column;
+use Hata\Tables\Columns\IconColumn;
+use Hata\Tables\Columns\ImageColumn;
+use Hata\Tables\Columns\TextColumn;
+use Hata\Tables\Columns\ViewColumn;
 use Hata\Testing\AssertsListQueries;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
@@ -55,7 +59,7 @@ function columnFormatResource(array $columns): void
         public function form(): array
         {
             return [
-                Text::make('name')->required(),
+                TextInput::make('name')->required(),
                 Select::make('model')->options(['in_work' => 'In work', 'done' => 'Finished', 'aa_first' => 'Zed', 'bb_second' => 'Alpha']),
             ];
         }
@@ -107,7 +111,7 @@ test('a column named like a Select of the resource\'s form shows its option labe
     columnFormatMachine('Press', ['model' => 'in_work']);
     columnFormatMachine('Lathe', ['model' => 'done']);
     columnFormatMachine('Drill', ['model' => 'unknown']);
-    columnFormatResource([Column::make('model')->badge(['in_work' => 'amber'])]);
+    columnFormatResource([TextColumn::make('model')->badge(['in_work' => 'amber'])]);
 
     $html = columnFormatList();
 
@@ -120,7 +124,7 @@ test('a column named like a Select of the resource\'s form shows its option labe
 
 test('a text column named like a Select of the resource\'s form shows its option labels too', function () {
     columnFormatMachine('Press', ['model' => 'in_work']);
-    columnFormatResource([Column::make('model')]);
+    columnFormatResource([TextColumn::make('model')]);
 
     expect(columnFormatList())->toContain('In work')->not->toMatch('/>\s*in_work\s*</');
 });
@@ -128,8 +132,8 @@ test('a text column named like a Select of the resource\'s form shows its option
 test('formatStateUsing receives the value and the record, and comes before labels and the Select\'s labels', function () {
     columnFormatMachine('Press', ['model' => 'in_work', 'power' => 42]);
     columnFormatResource([
-        Column::make('model')->formatStateUsing(fn (?string $state, Machine $machine): string => "{$state} at {$machine->power} kW"),
-        Column::make('power')->labels(['42' => 'Forty-two']),
+        TextColumn::make('model')->formatStateUsing(fn (?string $state, Machine $machine): string => "{$state} at {$machine->power} kW"),
+        TextColumn::make('power')->labels(['42' => 'Forty-two']),
     ]);
 
     expect(columnFormatList())->toContain('in_work at 42 kW')->toContain('Forty-two');
@@ -138,17 +142,17 @@ test('formatStateUsing receives the value and the record, and comes before label
 test('a badge on a page table shows the stored value unless formatStateUsing or labels give another', function () {
     columnFormatMachine('Press', ['model' => 'in_work']);
 
-    expect(columnFormatPage([Column::make('model')->badge()]))->toMatch('/>\s*in_work\s*</');
-    expect(columnFormatPage([Column::make('model')->badge(['in_work' => 'amber'])->labels(['in_work' => 'In work'])]))
+    expect(columnFormatPage([TextColumn::make('model')->badge()]))->toMatch('/>\s*in_work\s*</');
+    expect(columnFormatPage([TextColumn::make('model')->badge(['in_work' => 'amber'])->labels(['in_work' => 'In work'])]))
         ->toContain('In work')->toContain('amber')->not->toMatch('/>\s*in_work\s*</');
-    expect(columnFormatPage([Column::make('model')->badge()->formatStateUsing(fn (string $state): string => Str::headline($state))]))
+    expect(columnFormatPage([TextColumn::make('model')->badge()->formatStateUsing(fn (string $state): string => Str::headline($state))]))
         ->toContain('In Work');
 });
 
 test('search and sort read the stored value, not the drawn one', function () {
     columnFormatMachine('Press', ['model' => 'aa_first']);
     columnFormatMachine('Lathe', ['model' => 'bb_second']);
-    columnFormatResource([Column::make('model')->sortable()]);
+    columnFormatResource([TextColumn::make('model')->sortable()]);
 
     expect(columnFormatList(['sort' => 'model', 'dir' => 'asc']))->toMatch('/Zed.*Alpha/s');
     expect(columnFormatList(['sort' => 'model', 'dir' => 'desc']))->toMatch('/Alpha.*Zed/s');
@@ -160,7 +164,7 @@ test('the formatted text is shortened after formatting, and the whole formatted 
     columnFormatMachine('Press', ['model' => 'in_work']);
     $format = fn (string $state): string => "Status: {$state} since the spring";
 
-    $html = columnFormatPage([Column::make('model')->formatStateUsing($format)->limit(14)]);
+    $html = columnFormatPage([TextColumn::make('model')->formatStateUsing($format)->limit(14)]);
 
     expect($html)->toContain('Status: in_wor…')
         ->toContain('title="Status: in_work since the spring"');
@@ -168,8 +172,8 @@ test('the formatted text is shortened after formatting, and the whole formatted 
 
 test('a formatted or labelled column costs no query per row', function () {
     columnFormatResource([
-        Column::make('model')->badge(),
-        Column::make('power')->formatStateUsing(fn (mixed $state, Machine $machine): string => $machine->name.' '.$state),
+        TextColumn::make('model')->badge(),
+        TextColumn::make('power')->formatStateUsing(fn (mixed $state, Machine $machine): string => $machine->name.' '.$state),
     ]);
     $seed = function (int $count) {
         foreach (range(1, $count) as $ignored) {
@@ -178,14 +182,13 @@ test('a formatted or labelled column costs no query per row', function () {
     };
 
     $this->assertListQueriesStable($seed, fn () => columnFormatList());
-    $this->assertListQueriesStable($seed, fn () => columnFormatPage([Column::make('model')->badge()->labels(['in_work' => 'In work'])]));
+    $this->assertListQueriesStable($seed, fn () => columnFormatPage([TextColumn::make('model')->badge()->labels(['in_work' => 'In work'])]));
 });
 
-test('formatStateUsing and labels are refused on a column that is not text or a badge', function (Column $column, string $message) {
-    expect(fn () => Column::forTable([$column]))->toThrow(InvalidArgumentException::class, $message);
-})->with([
-    'boolean' => [fn () => Column::make('featured')->boolean()->labels(['1' => 'Yes']), 'The column [featured] is drawn by boolean(), so it cannot take labels()'],
-    'date' => [fn () => Column::make('released_on')->date()->formatStateUsing(fn () => 'x'), 'The column [released_on] is drawn by date(), so it cannot take formatStateUsing()'],
-    'image' => [fn () => Column::make('photo_id')->image()->formatStateUsing(fn () => 'x'), 'The column [photo_id] is drawn by image(), so it cannot take formatStateUsing()'],
-    'view' => [fn () => Column::make('model')->view('cells.model')->labels(['a' => 'A']), 'The column [model] is drawn by view(), so it cannot take labels()'],
-]);
+test('formatStateUsing and labels are refused on a date column, and belong to TextColumn alone', function () {
+    expect(fn () => Column::forTable([TextColumn::make('released_on')->date()->formatStateUsing(fn () => 'x')]))
+        ->toThrow(InvalidArgumentException::class, 'The column [released_on] is drawn by date(), so it cannot take formatStateUsing()')
+        ->and(method_exists(IconColumn::class, 'labels'))->toBeFalse()
+        ->and(method_exists(ImageColumn::class, 'formatStateUsing'))->toBeFalse()
+        ->and(method_exists(ViewColumn::class, 'labels'))->toBeFalse();
+});

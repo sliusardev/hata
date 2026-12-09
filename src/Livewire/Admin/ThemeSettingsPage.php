@@ -3,8 +3,8 @@
 namespace Hata\Livewire\Admin;
 
 use Flux\Flux;
-use Hata\Fields\Field;
-use Hata\Fields\RichText;
+use Hata\Forms\Components\Field;
+use Hata\Forms\Components\RichEditor;
 use Hata\Models\Media;
 use Hata\Support\Content\BodySanitizer;
 use Hata\Support\Localization\ContentLocales;
@@ -219,7 +219,7 @@ abstract class ThemeSettingsPage extends Component
         $ids = [];
 
         foreach ($this->openFields() as $field) {
-            if (! $field instanceof RichText) {
+            if (! $field instanceof RichEditor) {
                 continue;
             }
 
@@ -245,7 +245,7 @@ abstract class ThemeSettingsPage extends Component
     protected function hasRichText(): bool
     {
         foreach ($this->openFields() as $field) {
-            if ($field instanceof RichText) {
+            if ($field instanceof RichEditor) {
                 return true;
             }
         }

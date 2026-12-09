@@ -2,7 +2,7 @@
 
 namespace Hata\Livewire\Admin\Concerns;
 
-use Hata\Fields\MenuItems;
+use Hata\Forms\Components\MenuItems;
 
 /**
  * The tree actions of the menu items fields of a Livewire form page: add an item (at the top or under an item), move

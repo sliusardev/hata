@@ -8,15 +8,15 @@ use Hata\Actions\Resources\SaveRecord;
 use Hata\Contracts\HataUser;
 use Hata\Exceptions\FormCardFailed;
 use Hata\Exceptions\ProtectedActionException;
-use Hata\Fields\Field;
-use Hata\Fields\Repeater;
-use Hata\Fields\RichText;
+use Hata\Forms\Components\Field;
+use Hata\Forms\Components\Relationships\BelongsToSelect;
+use Hata\Forms\Components\Relationships\HasManyRepeater;
+use Hata\Forms\Components\Repeater;
+use Hata\Forms\Components\RichEditor;
+use Hata\Forms\Components\Section;
 use Hata\Livewire\Admin\Concerns\HasFormExtensions;
 use Hata\Livewire\Admin\Concerns\HasRepeaterRows;
 use Hata\Models\Media;
-use Hata\Resources\Fields\BelongsTo;
-use Hata\Resources\Fields\HasMany;
-use Hata\Resources\Fields\Section;
 use Hata\Resources\Resource;
 use Hata\Resources\ResourceForm;
 use Hata\Resources\Resources;
@@ -46,11 +46,11 @@ use Livewire\WithPagination;
  * (a new record then opens on its edit page, a saved one stays), "Save and go" from the leave-page warning, and
  * Delete through the list's registered `delete` row action. A user with `view` but not `edit` sees the record
  * read-only, as every user does on a read-only resource (`Resource::readOnly()`, which has no create page), and
- * every write of a read-only form is a 403. A `BelongsTo` field offers its choices when the form renders (one query
+ * every write of a read-only form is a 403. A `BelongsToSelect` field offers its choices when the form renders (one query
  * each) and searches them with `searchRelated()`; the create page takes its first value from the query string
- * (`?maker_id=5`) when the record is one of its choices. The rows of a `HasMany` field are `children[<relation>]`,
+ * (`?maker_id=5`) when the record is one of its choices. The rows of a `HasManyRepeater` field are `children[<relation>]`,
  * read when the page opens (one query per relation) and changed only in the page's state by `addChildRow()`,
- * `removeChildRow()` and `moveChildRow()` until Save. A `HasMany` declared `asList()` is a card of the related records on the edit page (`relatedList()`),
+ * `removeChildRow()` and `moveChildRow()` until Save. A `HasManyRepeater` declared `asList()` is a card of the related records on the edit page (`relatedList()`),
  * paged under its own page name, so turning its pages leaves the form's unsaved values as they are. The pages
  * `hata::admin.resources.create|edit` extend it and hold the markup (decision 32).
  *
@@ -84,7 +84,7 @@ abstract class ResourceFormPage extends Component
     public array $data = [];
 
     /**
-     * The rows of the `HasMany` fields: relation → list of `{id: ?int, …sub-field values}`.
+     * The rows of the `HasManyRepeater` fields: relation → list of `{id: ?int, …sub-field values}`.
      *
      * @var array<string, list<array<string, mixed>>>
      */
@@ -98,7 +98,7 @@ abstract class ResourceFormPage extends Component
     public bool $showDeleteModal = false;
 
     /**
-     * The choices of the `BelongsTo` fields for this render, by field name.
+     * The choices of the `BelongsToSelect` fields for this render, by field name.
      *
      * @var array<string, array<int, string>>
      */
@@ -141,7 +141,7 @@ abstract class ResourceFormPage extends Component
 
         $resource = $this->resource;
 
-        return $resource->query($resource->newModel()->newQuery())->whereKey($this->recordId)->first() ?? abort(404);
+        return $resource->getEloquentQuery()->whereKey($this->recordId)->first() ?? abort(404);
     }
 
     #[Computed]
@@ -183,7 +183,7 @@ abstract class ResourceFormPage extends Component
         $ids = [];
 
         foreach ($this->form->fields() as $field) {
-            if ($field->holdsMedia() && ! $field instanceof RichText) {
+            if ($field->holdsMedia() && ! $field instanceof RichEditor) {
                 $ids = [...$ids, ...$field->mediaIds($this->data[$field->name] ?? null)];
             }
         }
@@ -205,7 +205,7 @@ abstract class ResourceFormPage extends Component
         if ($this->recordId === null) {
             $this->finished = true;
 
-            Toast::success(__('hata::resources.form.created', ['title' => $this->resource->recordTitle($saved)]));
+            Toast::success(__('hata::resources.form.created', ['title' => $this->resource->getRecordTitle($saved)]));
 
             $this->redirectRoute('admin.resources.edit', ['resource' => $this->resourceKey, 'record' => $saved->getKey()], navigate: true);
 
@@ -218,7 +218,7 @@ abstract class ResourceFormPage extends Component
 
         Flux::toast(variant: 'success', text: __('hata::resources.form.saved'));
 
-        $this->dispatch('record-saved', title: $this->resource->recordTitle($saved).' - '.config('app.name'));
+        $this->dispatch('record-saved', title: $this->resource->getRecordTitle($saved).' - '.config('app.name'));
     }
 
     /**
@@ -278,13 +278,13 @@ abstract class ResourceFormPage extends Component
 
         $this->finished = true;
 
-        Toast::success(is_string($message) && $message !== '' ? $message : __('hata::resources.messages.deleted', ['title' => $this->resource->recordTitle($record)]));
+        Toast::success(is_string($message) && $message !== '' ? $message : __('hata::resources.messages.deleted', ['title' => $this->resource->getRecordTitle($record)]));
 
         $this->redirectRoute('admin.resources.index', ['resource' => $this->resourceKey], navigate: true);
     }
 
     /**
-     * Adds an empty row under the rows of the `HasMany` field, up to its `max()`.
+     * Adds an empty row under the rows of the `HasManyRepeater` field, up to its `maxItems()`.
      */
     public function addChildRow(string $field): void
     {
@@ -329,7 +329,7 @@ abstract class ResourceFormPage extends Component
     }
 
     /**
-     * Up to `BelongsTo::SEARCH_LIMIT` records the relation's field may choose that match the term, in order, for its
+     * Up to `BelongsToSelect::SEARCH_LIMIT` records the relation's field may choose that match the term, in order, for its
      * search dialog. One query; nothing for a read-only form or a relation the form has no field for.
      *
      * @return list<array{id: int, label: string}>
@@ -353,35 +353,35 @@ abstract class ResourceFormPage extends Component
     }
 
     /**
-     * The choices of a `BelongsTo` field (key => display value), read once per render; more than
-     * `BelongsTo::SELECT_LIMIT` of them means the field searches in a dialog.
+     * The choices of a `BelongsToSelect` field (key => display value), read once per render; more than
+     * `BelongsToSelect::SELECT_LIMIT` of them means the field searches in a dialog.
      *
      * @return array<int, string>
      */
-    public function relatedOptions(BelongsTo $field): array
+    public function relatedOptions(BelongsToSelect $field): array
     {
         return $this->relatedOptions[$field->name] ??= $field->options($this->resource, $this->record);
     }
 
     /**
-     * The display value of the record a `BelongsTo` field holds, for its closed dialog field: one query, none while
+     * The display value of the record a `BelongsToSelect` field holds, for its closed dialog field: one query, none while
      * it holds nothing.
      */
-    public function relatedLabel(BelongsTo $field): ?string
+    public function relatedLabel(BelongsToSelect $field): ?string
     {
         return $field->chosenLabel($this->resource, $this->record, $this->data[$field->name] ?? null);
     }
 
     /**
-     * What the card of a related list (`HasMany::asList()`) draws, or null when there is none to draw: on the edit
+     * What the card of a related list (`HasManyRepeater::asList()`) draws, or null when there is none to draw: on the edit
      * page only, for a user the related resource allows to `view`. The related resource's first columns, one page of
-     * the record's related records within its `query()` (the count and the page query, and one query per eager load
+     * the record's related records within its `getEloquentQuery()` (the count and the page query, and one query per eager load
      * of the columns, whatever the number of records), each row linked to its edit page, and the address of Add (the
      * related create page with the foreign key, `?maker_id=5`) for a user the related resource allows to `create`.
      *
      * @return array{resource: \Hata\Resources\Resource, columns: list<TableColumn>, records: LengthAwarePaginator<int, Model>, context: ListContext, rowUrl: Closure(Model): string, createUrl: string|null}|null
      */
-    public function relatedList(HasMany $field): ?array
+    public function relatedList(HasManyRepeater $field): ?array
     {
         $record = $this->record;
 
@@ -425,7 +425,7 @@ abstract class ResourceFormPage extends Component
         $ids = [];
 
         foreach ($this->form->fields() as $field) {
-            if ($field instanceof RichText && is_string($this->data[$field->name] ?? null)) {
+            if ($field instanceof RichEditor && is_string($this->data[$field->name] ?? null)) {
                 $ids = [...$ids, ...$sanitizer->mediaIds($this->data[$field->name])];
             }
         }
@@ -451,7 +451,7 @@ abstract class ResourceFormPage extends Component
         $ids = [];
 
         foreach ($this->form->fields() as $field) {
-            if ($field->holdsMedia() && ! $field instanceof RichText) {
+            if ($field->holdsMedia() && ! $field instanceof RichEditor) {
                 $ids = [...$ids, ...$field->mediaIds($this->data[$field->name] ?? null)];
             }
         }
@@ -506,7 +506,7 @@ abstract class ResourceFormPage extends Component
     {
         return array_values(array_map(
             fn (Field $field): string => $field->name,
-            array_filter($this->form->fields(), fn (Field $field): bool => $field instanceof RichText),
+            array_filter($this->form->fields(), fn (Field $field): bool => $field instanceof RichEditor),
         ));
     }
 
@@ -519,7 +519,7 @@ abstract class ResourceFormPage extends Component
     }
 
     /**
-     * Takes each `BelongsTo` field's value from the query string under its foreign key, when it names a record the
+     * Takes each `BelongsToSelect` field's value from the query string under its foreign key, when it names a record the
      * field may choose; anything else is ignored.
      */
     private function prefillRelations(): void
@@ -527,17 +527,17 @@ abstract class ResourceFormPage extends Component
         foreach ($this->form->plain() as $field) {
             $value = request()->query($field->name);
 
-            if ($field instanceof BelongsTo && is_string($value) && $field->allows($this->resource, null, $value)) {
+            if ($field instanceof BelongsToSelect && is_string($value) && $field->allows($this->resource, null, $value)) {
                 $this->data[$field->name] = $field->toForm($value);
             }
         }
     }
 
     /**
-     * The form's `HasMany` field of the relation, or null when there is none; 403 when the form is read-only (a
+     * The form's `HasManyRepeater` field of the relation, or null when there is none; 403 when the form is read-only (a
      * read-only resource, or a user who may not edit the record).
      */
-    private function editableChildren(string $relation): ?HasMany
+    private function editableChildren(string $relation): ?HasManyRepeater
     {
         abort_if($this->readOnly(), 403);
 

@@ -5,9 +5,9 @@ use Hata\Content\Types\Blocks\TextBlock;
 use Hata\Content\Types\CategoriesType;
 use Hata\Content\Types\PostsType;
 use Hata\Content\Types\TagsType;
-use Hata\Fields\Color;
-use Hata\Fields\Select;
-use Hata\Fields\Textarea;
+use Hata\Forms\Components\ColorPicker;
+use Hata\Forms\Components\Select;
+use Hata\Forms\Components\Textarea;
 use Hata\Models\BlockPlacement;
 use Hata\Models\Entry;
 use Hata\Support\Content\ContentTypes;
@@ -124,7 +124,7 @@ test('the generated manifest loads unbroken, with its settings and template', fu
         ->and((new ThemeTexts)->text($theme, 'theme::trans.tabs.look'))->toBe('Look')
         ->and((new ThemeTexts)->text($theme, 'theme::trans.tabs.footer'))->toBe('Footer')
         ->and($theme->setting('scheme'))->toBeInstanceOf(Select::class)
-        ->and($theme->setting('accent'))->toBeInstanceOf(Color::class)
+        ->and($theme->setting('accent'))->toBeInstanceOf(ColorPicker::class)
         ->and($theme->setting('footer_text'))->toBeInstanceOf(Textarea::class)
         ->and($theme->setting('footer_text')->isTranslatable)->toBeTrue()
         ->and(array_keys($theme->setting('scheme')->options))->toBe(['light', 'dark'])

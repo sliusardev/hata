@@ -50,7 +50,7 @@ trait HasFormExtensions
     }
 
     /**
-     * What the form tells the cards' and the Info fields' views, as `$context`. A computed property, so the browser
+     * What the form tells the cards' and the Placeholders' views, as `$context`. A computed property, so the browser
      * cannot call it.
      */
     #[Computed]

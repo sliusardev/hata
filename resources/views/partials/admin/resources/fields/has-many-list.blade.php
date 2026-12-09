@@ -1,5 +1,5 @@
 {{--
-    The card of a related list on a resource's edit page (Hata\Resources\Fields\HasMany::asList()). Receives $field,
+    The card of a related list on a resource's edit page (Hata\Forms\Components\Relationships\HasManyRepeater::asList()). Receives $field,
     $list (Hata\Livewire\Admin\ResourceFormPage::relatedList()) and $card (the classes of the form's cards).
 
     The related resource's plural label, its record count and Add (when the user may create), then a table of the
@@ -9,13 +9,13 @@
 @php
     $relation = $field->relation;
     $records = $list['records'];
-    $hideBelow = fn ($column) => match ($column->hideBelow) { 'md' => 'max-md:hidden', 'lg' => 'max-lg:hidden', default => '' };
+    $visibleFrom = fn ($column) => match ($column->visibleFrom) { 'md' => 'max-md:hidden', 'lg' => 'max-lg:hidden', default => '' };
 @endphp
 
 <div class="{{ $card }}" wire:key="related-{{ $relation }}" data-test="related-{{ $relation }}">
     <div class="flex flex-wrap items-center justify-between gap-3 px-5 pt-5">
         <div class="min-w-0">
-            <flux:heading level="2">{{ $list['resource']->pluralLabel() }}</flux:heading>
+            <flux:heading level="2">{{ $list['resource']->pluralModelLabel() }}</flux:heading>
             @if ($records->total() > 0)
                 <flux:text class="mt-0.5 text-sm tabular-nums">{{ trans_choice('hata::resources.list.count', $records->total()) }}</flux:text>
             @endif
@@ -37,7 +37,7 @@
             <flux:table :paginate="$records" pagination:class="pb-3">
                 <flux:table.columns>
                     @foreach ($list['columns'] as $column)
-                        <flux:table.column :align="$column->align" :class="$hideBelow($column)">{{ \Hata\Support\Translation\VendorTranslations::label($column->label) }}</flux:table.column>
+                        <flux:table.column :align="$column->align" :class="$visibleFrom($column)">{{ \Hata\Support\Translation\VendorTranslations::label($column->label) }}</flux:table.column>
                     @endforeach
                 </flux:table.columns>
 

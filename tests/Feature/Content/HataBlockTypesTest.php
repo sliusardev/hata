@@ -7,7 +7,7 @@ use Hata\Content\Types\Blocks\MenuBlock;
 use Hata\Content\Types\Blocks\SliderBlock;
 use Hata\Content\Types\Blocks\TextBlock;
 use Hata\Enums\SystemRole;
-use Hata\Fields\Field;
+use Hata\Forms\Components\Field;
 use Hata\Models\Entry;
 use Hata\Models\Media;
 use Hata\Models\Role;

@@ -2,18 +2,18 @@
 
 namespace Hata\Support\Content;
 
-use Hata\Fields\Color;
-use Hata\Fields\Date;
-use Hata\Fields\Field;
-use Hata\Fields\Gallery;
-use Hata\Fields\Link;
-use Hata\Fields\MediaFile;
-use Hata\Fields\MenuItems;
-use Hata\Fields\Repeater;
-use Hata\Fields\RichText;
-use Hata\Fields\Select;
-use Hata\Fields\Textarea;
-use Hata\Fields\Toggle;
+use Hata\Forms\Components\ColorPicker;
+use Hata\Forms\Components\DatePicker;
+use Hata\Forms\Components\Field;
+use Hata\Forms\Components\Gallery;
+use Hata\Forms\Components\Link;
+use Hata\Forms\Components\MediaFile;
+use Hata\Forms\Components\MenuItems;
+use Hata\Forms\Components\Repeater;
+use Hata\Forms\Components\RichEditor;
+use Hata\Forms\Components\Select;
+use Hata\Forms\Components\Textarea;
+use Hata\Forms\Components\Toggle;
 use Hata\Models\Entry;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
@@ -86,9 +86,9 @@ class DisplayFields
             $field instanceof Toggle => ['kind' => 'text', 'value' => __($value ? 'hata::content.public.yes' : 'hata::content.public.no')],
             $field instanceof Select => ['kind' => 'text', 'value' => __($field->options[(string) $value] ?? (string) $value)],
             // a malformed stored date is printed as it is, never an error
-            $field instanceof Date => ['kind' => 'date', 'value' => rescue(fn (): string => Carbon::parse((string) $value)->isoFormat('LL'), (string) $value, false), 'iso' => (string) $value],
-            $field instanceof Color && preg_match('/^#[0-9a-fA-F]{6}$/', (string) $value) === 1 => ['kind' => 'color', 'value' => strtolower((string) $value)],
-            $field instanceof RichText => ['kind' => 'html', 'value' => $this->renderer->render((string) $value)],
+            $field instanceof DatePicker => ['kind' => 'date', 'value' => rescue(fn (): string => Carbon::parse((string) $value)->isoFormat('LL'), (string) $value, false), 'iso' => (string) $value],
+            $field instanceof ColorPicker && preg_match('/^#[0-9a-fA-F]{6}$/', (string) $value) === 1 => ['kind' => 'color', 'value' => strtolower((string) $value)],
+            $field instanceof RichEditor => ['kind' => 'html', 'value' => $this->renderer->render((string) $value)],
             $field instanceof Textarea => ['kind' => 'multiline', 'value' => (string) $value],
             default => ['kind' => 'text', 'value' => is_scalar($value) ? (string) $value : ''],
         };

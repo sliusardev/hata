@@ -3,10 +3,10 @@
 namespace Tests\Fixtures\Content;
 
 use Hata\Content\BlockType;
-use Hata\Fields\MediaFile;
-use Hata\Fields\Repeater;
-use Hata\Fields\Text;
-use Hata\Fields\Textarea;
+use Hata\Forms\Components\MediaFile;
+use Hata\Forms\Components\Repeater;
+use Hata\Forms\Components\Textarea;
+use Hata\Forms\Components\TextInput;
 
 /**
  * Test-only block type with a repeater: at most three slides of an image, a required title and a text.
@@ -36,11 +36,11 @@ class CarouselsBlockType extends BlockType
     public function fields(): array
     {
         return [
-            Repeater::make('slides')->fields([
+            Repeater::make('slides')->schema([
                 MediaFile::make('image')->accept('image'),
-                Text::make('title')->required(),
+                TextInput::make('title')->required(),
                 Textarea::make('text'),
-            ])->max(3),
+            ])->maxItems(3),
         ];
     }
 }

@@ -7,9 +7,9 @@ use Hata\Blocks\MenuLink;
 use Hata\Content\ContentType;
 use Hata\Content\Types\PostsType;
 use Hata\Enums\SystemRole;
-use Hata\Fields\Field;
-use Hata\Fields\MenuItems;
-use Hata\Fields\Repeater;
+use Hata\Forms\Components\Field;
+use Hata\Forms\Components\MenuItems;
+use Hata\Forms\Components\Repeater;
 use Hata\Models\Entry;
 use Hata\Support\Content\ContentTypes;
 use Hata\Support\Settings\SiteSettings;
@@ -241,7 +241,7 @@ function menuTypeWithFields(array $fields): ContentType
 it('refuses a shared menu, and a menu in a repeater\'s rows', function () {
     expect(fn () => app(ContentTypes::class)->register(menuTypeWithFields([MenuItems::make('items')->shared()])))
         ->toThrow(InvalidArgumentException::class, 'The field [items] of the content type [menus] is shared')
-        ->and(fn () => Repeater::make('rows')->fields([MenuItems::make('items')]))->toThrow(InvalidArgumentException::class);
+        ->and(fn () => Repeater::make('rows')->schema([MenuItems::make('items')]))->toThrow(InvalidArgumentException::class);
 });
 
 it('builds the tree in the form: add, nest up to three levels, move, indent, outdent, remove, then save', function () {

@@ -81,7 +81,7 @@ Route::middleware(['auth', 'verified', 'can:admin.access'])
 | `admin.resources.pages.<key>.<page>` so the menu marks the resource's item as current; `route('admin.resources.index',
 | $key)` still builds the address. `AuthorizeResourcePage` checks the resource's permissions on it as Hata's page does,
 | whatever the component extends. Read once while the routes register: a cached route list holds them all and runs
-| none of this. No query: `all()` and `pages()` are code.
+| none of this. No query: `all()` and `getPages()` are code.
 */
 app()->booted(function () use ($adminPath): void {
     $pages = app(Pages::class)->all();
@@ -114,7 +114,7 @@ app()->booted(function () use ($adminPath): void {
         ->prefix($adminPath)
         ->group(function () use ($resources) {
             foreach ($resources->all() as $key => $resource) {
-                $pages = $resource->pages();
+                $pages = $resource->getPages();
 
                 foreach (['index' => '', 'create' => '/create', 'edit' => '/{record}/edit'] as $page => $path) {
                     if (isset($pages[$page])) {

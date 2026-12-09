@@ -42,7 +42,7 @@ final class Pages extends Registry
 
     public function describe(Entry $entry): string
     {
-        return "[{$entry->class}] at route [{$entry->route()}] in group [{$entry->page->menuGroup()}]";
+        return "[{$entry->class}] at route [{$entry->route()}] in group [{$entry->page->navigationGroup()}]";
     }
 
     /**
@@ -88,7 +88,7 @@ final class Pages extends Registry
             throw new InvalidArgumentException("The page [{$class}] cannot be registered: its permission [{$permission}] belongs to the permission group [{$key}] of another part of the admin. Give the page another key.");
         }
 
-        parent::add($page instanceof PageEntry ? $page : new PageEntry($key, $class, $instance, $permission, $instance->menuOrder()));
+        parent::add($page instanceof PageEntry ? $page : new PageEntry($key, $class, $instance, $permission, $instance->navigationSort()));
 
         if ($ownsPermission) {
             $this->permissions->register($key, ['view'], 'hata_permissions');

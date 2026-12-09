@@ -2,9 +2,9 @@
 
 namespace Tests\Fixtures\Resources;
 
-use Hata\Fields\Text;
+use Hata\Forms\Components\TextInput;
 use Hata\Resources\Resource;
-use Hata\Resources\Tables\Column;
+use Hata\Tables\Columns\TextColumn;
 
 /**
  * A module's resource over the machines, added by `ModuleResourcesProvider` in its `boot()`.
@@ -20,11 +20,11 @@ class ModuleMachineResource extends Resource
 
     public function form(): array
     {
-        return [Text::make('name')->required()];
+        return [TextInput::make('name')->required()];
     }
 
     public function table(): array
     {
-        return [Column::make('name')];
+        return [TextColumn::make('name')];
     }
 }

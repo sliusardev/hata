@@ -11,7 +11,7 @@
 
     The cards a site or module registers (Hata::formCards()): `top` above the first fields card, `main` below the SEO
     card, `side` at the end of the sidebar; their values are `extensions`, outside `form`. An information card's view
-    and an Info field's view get $record ($entry) and $context (the FormContext).
+    and a Placeholder's view get $record ($entry) and $context (the FormContext).
 
     Everything the browser does without a request (the slug following the title, the address prefix, the search
     preview, the leave-page warning, Ctrl/Cmd+S) is the Alpine component `entryForm` (resources/js/entry-form.js).
@@ -43,7 +43,7 @@
         'prefix' => $this->addressPrefix,
         'siteName' => (string) config('app.name'),
         'nowLocal' => now()->tz($timezone)->format('Y-m-d\TH:i'),
-        'editorModels' => collect($contentType->fields())->filter(fn ($field) => $field instanceof Hata\Fields\RichText)->map(fn ($field) => $field->name)->values()->all(),
+        'editorModels' => collect($contentType->fields())->filter(fn ($field) => $field instanceof Hata\Forms\Components\RichEditor)->map(fn ($field) => $field->name)->values()->all(),
         'leaveModal' => 'leave-entry-form',
         'savedLocale' => $entry?->locale,
         // A term is always published: its Save is plain "Save" from the start.

@@ -1,6 +1,6 @@
 <?php
 
-namespace Hata\Fields;
+namespace Hata\Forms\Components;
 
 class Textarea extends Field
 {

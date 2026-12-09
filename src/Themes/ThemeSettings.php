@@ -3,17 +3,16 @@
 namespace Hata\Themes;
 
 use Hata\Contracts\HataUser;
-use Hata\Fields\Color;
-use Hata\Fields\Date;
-use Hata\Fields\Field;
-use Hata\Fields\Gallery;
-use Hata\Fields\MediaFile;
-use Hata\Fields\Number;
-use Hata\Fields\RichText;
-use Hata\Fields\Select;
-use Hata\Fields\Text;
-use Hata\Fields\Textarea;
-use Hata\Fields\Toggle;
+use Hata\Forms\Components\ColorPicker;
+use Hata\Forms\Components\DatePicker;
+use Hata\Forms\Components\Field;
+use Hata\Forms\Components\Gallery;
+use Hata\Forms\Components\MediaFile;
+use Hata\Forms\Components\RichEditor;
+use Hata\Forms\Components\Select;
+use Hata\Forms\Components\Textarea;
+use Hata\Forms\Components\TextInput;
+use Hata\Forms\Components\Toggle;
 use Hata\Models\MediaUsage;
 use Hata\Models\Setting;
 use Hata\Support\Content\BodySanitizer;
@@ -242,12 +241,12 @@ final readonly class ThemeSettings
 
     /**
      * A rich text value through the body sanitizer again, as it is printed unescaped: text stored while the field was
-     * another kind (a theme update turned a Text into a RichText) must never reach the page raw. Stored rich text is
+     * another kind (a theme update turned a Text into a RichEditor) must never reach the page raw. Stored rich text is
      * already clean, so it comes back as it was; the cost is one sanitizer pass per rich text value read.
      */
     private function safe(Field $field, mixed $value): mixed
     {
-        return $field instanceof RichText && is_string($value) ? app(BodySanitizer::class)->clean($value) : $value;
+        return $field instanceof RichEditor && is_string($value) ? app(BodySanitizer::class)->clean($value) : $value;
     }
 
     /**
@@ -259,10 +258,10 @@ final readonly class ThemeSettings
         return match (true) {
             $field instanceof Gallery => is_array($value) && array_is_list($value) && array_filter($value, fn (mixed $id): bool => ! is_int($id)) === [],
             $field instanceof MediaFile => is_int($value),
-            $field instanceof Number => is_int($value) || is_float($value),
+            $field instanceof TextInput && $field->isNumeric => is_int($value) || is_float($value),
             $field instanceof Toggle => is_bool($value),
-            $field instanceof Color => is_string($value) && preg_match(Color::PATTERN, $value) === 1,
-            $field instanceof Text, $field instanceof Textarea, $field instanceof RichText, $field instanceof Date,
+            $field instanceof ColorPicker => is_string($value) && preg_match(ColorPicker::PATTERN, $value) === 1,
+            $field instanceof TextInput, $field instanceof Textarea, $field instanceof RichEditor, $field instanceof DatePicker,
             $field instanceof Select => is_string($value),
             default => ! is_array($value),
         };
@@ -289,7 +288,7 @@ final readonly class ThemeSettings
 
             if ($field->isTranslatable) {
                 foreach ($locales->codes() as $code) {
-                    $fieldRules = $field->rules();
+                    $fieldRules = $field->validationRules();
 
                     if ($code !== $default && ($fieldRules[0] ?? null) === 'required') {
                         $fieldRules[0] = 'nullable';
@@ -298,7 +297,7 @@ final readonly class ThemeSettings
                     $rules["values.{$field->name}.{$code}"] = $fieldRules;
                 }
             } else {
-                $rules["values.{$field->name}"] = $field->rules();
+                $rules["values.{$field->name}"] = $field->validationRules();
             }
         }
 

@@ -3,7 +3,7 @@
 namespace Tests\Fixtures\Content;
 
 use Hata\Content\BlockType;
-use Hata\Fields\Text;
+use Hata\Forms\Components\TextInput;
 
 /**
  * Test-only block type: one field of its own, labels given in code.
@@ -32,6 +32,6 @@ class BannersBlockType extends BlockType
 
     public function fields(): array
     {
-        return [Text::make('caption')];
+        return [TextInput::make('caption')];
     }
 }

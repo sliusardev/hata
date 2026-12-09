@@ -10,7 +10,7 @@
     $link = (array) data_get($this, $model);
     $kind = is_string($link['kind'] ?? null) ? $link['kind'] : '';
     $group = is_numeric($link['group'] ?? null) ? (int) $link['group'] : null;
-    $listTypes = Hata\Fields\Link::listTypes($locale);
+    $listTypes = Hata\Forms\Components\Link::listTypes($locale);
     $target = $group !== null ? ($this->linkTitles[$group] ?? null) : null;
 @endphp
 

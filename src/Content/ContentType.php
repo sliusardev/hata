@@ -2,7 +2,7 @@
 
 namespace Hata\Content;
 
-use Hata\Fields\Field;
+use Hata\Forms\Components\Field;
 use Hata\Rules\EntrySlug;
 use Hata\Support\Admin\ContentWidth;
 use Hata\Support\Content\ContentTypes;
@@ -298,7 +298,7 @@ abstract class ContentType
     }
 
     /**
-     * The fields that hold a value (`Field::holdsValue()`): every field but an `Info`. The form's state, validation,
+     * The fields that hold a value (`Field::holdsValue()`): every field but a `Placeholder`. The form's state, validation,
      * the writer, the search index, a translation's copy and the public values read these, never `fields()`.
      *
      * @return list<Field>
@@ -329,7 +329,7 @@ abstract class ContentType
     }
 
     /**
-     * The fields the form draws in the record's own card: the local fields and the `Info` fields, in their order.
+     * The fields the form draws in the record's own card: the local fields and the `Placeholder`s, in their order.
      *
      * @return list<Field>
      */

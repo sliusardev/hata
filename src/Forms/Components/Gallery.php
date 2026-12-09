@@ -1,6 +1,6 @@
 <?php
 
-namespace Hata\Fields;
+namespace Hata\Forms\Components;
 
 use Hata\Rules\MediaSelection;
 

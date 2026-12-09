@@ -5,9 +5,9 @@
  * (put those in src/ or functions.php). Texts written as 'theme::group.key' are read from lang/<locale>/<group>.php.
  */
 
-use Hata\Fields\Color;
-use Hata\Fields\Select;
-use Hata\Fields\Textarea;
+use Hata\Forms\Components\ColorPicker;
+use Hata\Forms\Components\Select;
+use Hata\Forms\Components\Textarea;
 
 return [
     'name' => __THEME_NAME__,
@@ -37,9 +37,9 @@ return [
 
     // Settings an administrator edits in Admin > Themes > Settings, read in a view with $theme->setting('name')
     // or theme('name'). Each tab is saved on its own; a plain list of fields instead of tabs gives one form.
-    // A tab's 'icon' is optional, a Flux icon name. More field kinds: Text, Number, Toggle, Date, RichText,
+    // A tab's 'icon' is optional, a Flux icon name. More field kinds: TextInput (numeric() for a number), Toggle, DatePicker, RichEditor,
     // MediaFile, Gallery, e.g.
-    // \Hata\Fields\MediaFile::make('hero_image')->label('theme::trans.settings.hero_image'),
+    // \Hata\Forms\Components\MediaFile::make('hero_image')->label('theme::trans.settings.hero_image'),
     'settings' => [
         'look' => [
             'label' => 'theme::trans.tabs.look',
@@ -48,7 +48,7 @@ return [
                 Select::make('scheme')
                     ->label('theme::trans.settings.scheme')
                     ->options(['light' => 'theme::trans.settings.scheme_light', 'dark' => 'theme::trans.settings.scheme_dark']),
-                Color::make('accent')->label('theme::trans.settings.accent'),
+                ColorPicker::make('accent')->label('theme::trans.settings.accent'),
             ],
         ],
         'footer' => [

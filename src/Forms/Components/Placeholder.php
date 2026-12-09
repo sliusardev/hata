@@ -1,33 +1,48 @@
 <?php
 
-namespace Hata\Fields;
+namespace Hata\Forms\Components;
 
+use Closure;
+use Hata\Support\Admin\Forms\FormContext;
 use Hata\Support\Translation\VendorTranslations;
+use Illuminate\Contracts\Support\Htmlable;
+use Illuminate\Database\Eloquent\Model;
 use InvalidArgumentException;
 
 /**
- * A block of information among a form's fields: a notice, a hint, related figures or a link. It shows either a
- * translated text (`Info::make('stock')->text('hata_resources.machines.hints.stock')`) or a Blade view
+ * A block of information among a form's fields: a notice, a hint, related figures or a link. It shows either a content
+ * (`Placeholder::make('stock')->content('hata_resources.machines.hints.stock')`) or a Blade view
  * (`->blade('admin.info.stock')`), which gets `$record` (the model, null on a create form) and `$context` (the form's
- * `FormContext`). A label set with `label()` is drawn as its heading.
+ * `FormContext`). The content is a translation key or a plain string (escaped), an `HtmlString` (printed as it is), or
+ * a `Closure(?Model $record, ?FormContext $context)` returning either, called when the form draws (no query of its
+ * own: read what the record already holds). A label set with `label()` is drawn as its heading.
+ *
+ * `blade()` keeps its name: `view()` is every field's getter of its input view, so a Placeholder cannot take a view
+ * through it.
  *
  * It holds no value (`holdsValue()`): it has no rules and no place in the form's state, and it is never stored,
- * searched, shared, translated or copied to a translation. It cannot be in a row (a repeater, a `HasMany`) nor be a
- * theme setting, and `required()`, `withRules()`, `shared()`, `searchable()` and `translatable()` refuse it. One with
- * neither a text nor a view is refused when its content type or resource registers (`ensureShowsSomething()`).
+ * searched, shared, translated or copied to a translation. It cannot be in a row (a repeater) nor be a theme setting,
+ * and `required()`, `rules()`, `shared()`, `searchable()` and `translatable()` refuse it. One with neither a content
+ * nor a view is refused when its content type or resource registers (`ensureShowsSomething()`).
  */
-class Info extends Field
+class Placeholder extends Field
 {
-    public ?string $textKey = null;
+    /**
+     * @var string|Htmlable|(Closure(?Model, ?FormContext): (string|Htmlable|null))|null
+     */
+    public string|Htmlable|Closure|null $content = null;
 
     public ?string $bladeView = null;
 
     /**
-     * A translation key or a plain string, shown as the field's text.
+     * What the field shows: a translation key or a plain string, an `HtmlString`, or a
+     * `Closure(?Model $record, ?FormContext $context)` returning either.
+     *
+     * @param  string|Htmlable|(Closure(?Model, ?FormContext): (string|Htmlable|null))  $content
      */
-    public function text(string $key): static
+    public function content(string|Htmlable|Closure $content): static
     {
-        $this->textKey = $key;
+        $this->content = $content;
         $this->bladeView = null;
 
         return $this;
@@ -39,29 +54,38 @@ class Info extends Field
     public function blade(string $view): static
     {
         $this->bladeView = $view;
-        $this->textKey = null;
+        $this->content = null;
 
         return $this;
     }
 
     /**
-     * Refuses an Info given neither `text()` nor `blade()`: it would draw an empty box. Called when the content type
-     * or the resource that holds it registers.
+     * Refuses a Placeholder given neither `content()` nor `blade()`: it would draw an empty box. Called when the
+     * content type or the resource that holds it registers.
      *
      * @throws InvalidArgumentException
      */
     public function ensureShowsSomething(): static
     {
-        if ($this->textKey === null && $this->bladeView === null) {
-            throw new InvalidArgumentException("The Info field [{$this->name}] shows nothing: give it a text with text() or a view with blade().");
+        if ($this->content === null && $this->bladeView === null) {
+            throw new InvalidArgumentException("The Placeholder [{$this->name}] shows nothing: give it a content with content() or a view with blade().");
         }
 
         return $this;
     }
 
-    public function textContent(): string
+    /**
+     * The content to print: a string (escaped by Blade) or an `Htmlable` (printed as it is).
+     */
+    public function contentFor(?Model $record = null, ?FormContext $context = null): string|Htmlable
     {
-        return $this->textKey === null ? '' : VendorTranslations::label($this->textKey);
+        $content = $this->content instanceof Closure ? ($this->content)($record, $context) : $this->content;
+
+        return match (true) {
+            $content instanceof Htmlable => $content,
+            is_string($content) => VendorTranslations::label($content),
+            default => '',
+        };
     }
 
     /**
@@ -82,7 +106,7 @@ class Info extends Field
         throw $this->refused('required');
     }
 
-    public function withRules(array $rules): static
+    public function rules(array $rules): static
     {
         throw $this->refused('given rules');
     }
@@ -102,7 +126,7 @@ class Info extends Field
         throw $this->refused('translatable');
     }
 
-    public function rules(): array
+    public function validationRules(): array
     {
         return [];
     }
@@ -149,6 +173,6 @@ class Info extends Field
 
     private function refused(string $what): InvalidArgumentException
     {
-        return new InvalidArgumentException("The Info field [{$this->name}] only shows information and holds no value: it cannot be {$what}.");
+        return new InvalidArgumentException("The Placeholder [{$this->name}] only shows information and holds no value: it cannot be {$what}.");
     }
 }

@@ -5,10 +5,9 @@ use Hata\Actions\Content\CreateEntry;
 use Hata\Actions\Content\LinkTranslations;
 use Hata\Actions\Content\UpdateEntry;
 use Hata\Enums\SystemRole;
-use Hata\Fields\Number;
-use Hata\Fields\RichText;
-use Hata\Fields\Text;
-use Hata\Fields\Toggle;
+use Hata\Forms\Components\RichEditor;
+use Hata\Forms\Components\TextInput;
+use Hata\Forms\Components\Toggle;
 use Hata\Models\Entry;
 use Hata\Support\Content\ContentTypes;
 use Hata\Support\Settings\SiteSettings;
@@ -26,11 +25,11 @@ function searchableProductsType(): ProductsType
         public function fields(): array
         {
             return [
-                Text::make('sku')->searchable(),
-                Text::make('secret'),
-                Text::make('brand')->shared()->searchable(),
-                RichText::make('details')->searchable(),
-                Number::make('weight')->searchable(),
+                TextInput::make('sku')->searchable(),
+                TextInput::make('secret'),
+                TextInput::make('brand')->shared()->searchable(),
+                RichEditor::make('details')->searchable(),
+                TextInput::make('weight')->numeric()->searchable(),
                 Toggle::make('featured')->searchable(),
             ];
         }

@@ -202,12 +202,12 @@ class PageGenerator
 
             use {$model};
             use Hata\\Pages\\Page;
-            use Hata\\Resources\\Tables\\Column;
+            use Hata\\Tables\\Columns\\TextColumn;
 
             /**
              * The page at <admin path>/{$key}, shown to users with the permission {$key}.view, declared as a resource is. Its
              * labels are `hata_pages.{$key}.*` in the language files. It starts as a table of the site's users: replace the
-             * model, the columns and the query (`query()`, `filters()`, `defaultSort()`) with the page's own data, or
+             * model, the columns and the query (`getEloquentQuery()`, `filters()`, `defaultSort()`) with the page's own data, or
              * override `render()` with a view of the page's own.
              */
             class {$class} extends Page
@@ -220,9 +220,9 @@ class PageGenerator
                 public function table(): array
                 {
                     return [
-                        Column::make('name')->sortable(),
-                        Column::make('email')->sortable(),
-                        Column::make('created_at')->date()->sortable(),
+                        TextColumn::make('name')->sortable(),
+                        TextColumn::make('email')->sortable(),
+                        TextColumn::make('created_at')->date()->sortable(),
                     ];
                 }
 

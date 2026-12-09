@@ -1,6 +1,6 @@
 <?php
 
-namespace Hata\Fields;
+namespace Hata\Forms\Components;
 
 use Closure;
 use Hata\Blocks\MenuLink;
@@ -31,7 +31,7 @@ class MenuItems extends Field
     /**
      * The most items the tree holds on all its levels together (200 unless set).
      */
-    public function max(int $max): static
+    public function maxItems(int $max): static
     {
         $this->maxItems = max(1, $max);
 
@@ -45,7 +45,7 @@ class MenuItems extends Field
     public function rulesAt(string $attribute): array
     {
         $groups = new LinkedEntryGroup;
-        $rules = [$attribute => [...$this->rules(), $this->countRule()]];
+        $rules = [$attribute => [...$this->validationRules(), $this->countRule()]];
         $prefix = "{$attribute}.*";
 
         for ($level = 1; $level <= self::MAX_DEPTH; $level++) {

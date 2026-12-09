@@ -67,9 +67,9 @@ test('hata:resources-reindex-search goes through the model, whatever the resourc
             return 'german-makers';
         }
 
-        public function query(Builder $query): Builder
+        public function getEloquentQuery(): Builder
         {
-            return $query->where('country', 'DE');
+            return parent::getEloquentQuery()->where('country', 'DE');
         }
     });
     staleMakers(3);

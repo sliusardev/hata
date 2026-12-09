@@ -4,8 +4,12 @@ use App\Models\User;
 use Hata\Hata;
 use Hata\Pages\Page;
 use Hata\Resources\Resources;
-use Hata\Resources\Tables\Column;
 use Hata\Support\Admin\Lists\ListContext;
+use Hata\Tables\Columns\Column;
+use Hata\Tables\Columns\IconColumn;
+use Hata\Tables\Columns\ImageColumn;
+use Hata\Tables\Columns\TextColumn;
+use Hata\Tables\Columns\ViewColumn;
 use Hata\Testing\AssertsListQueries;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
@@ -144,7 +148,7 @@ test('limit cuts a long value by characters, Cyrillic included, and puts the who
     $maker = columnTextSetUp();
     columnTextMachine(COLUMN_TEXT_LONG, ['maker_id' => $maker->id]);
 
-    $html = $draw(Column::make('name')->limit(12));
+    $html = $draw(TextColumn::make('name')->limit(12));
 
     expect($html)->toContain('Довгий токар…')
         ->and($html)->toContain('title="'.e(COLUMN_TEXT_LONG).'"')
@@ -155,7 +159,7 @@ test('words cuts a long value by words and puts the whole value in a tooltip', f
     $maker = columnTextSetUp();
     columnTextMachine(COLUMN_TEXT_LONG, ['maker_id' => $maker->id]);
 
-    $html = $draw(Column::make('name')->words(2, ' (…)'));
+    $html = $draw(TextColumn::make('name')->words(2, ' (…)'));
 
     expect($html)->toContain('Довгий токарний (…)')
         ->and($html)->toContain('title="'.e(COLUMN_TEXT_LONG).'"');
@@ -165,7 +169,7 @@ test('a value short enough is drawn whole, without a tooltip', function (Closure
     $maker = columnTextSetUp();
     columnTextMachine('Прес', ['maker_id' => $maker->id]);
 
-    $html = $draw(Column::make('name')->limit(12)->words(5));
+    $html = $draw(TextColumn::make('name')->limit(12)->words(5));
 
     expect($html)->toContain('Прес')
         ->and($html)->not->toContain('…')
@@ -176,7 +180,7 @@ test('a Closure tooltip receives the record, and its text is escaped', function 
     $maker = columnTextSetUp();
     columnTextMachine('Press', ['maker_id' => $maker->id, 'model' => '<b>X-1</b>']);
 
-    $html = $draw(Column::make('name')->tooltip(fn (Machine $machine): string => 'Model '.$machine->model));
+    $html = $draw(TextColumn::make('name')->tooltip(fn (Machine $machine): string => 'Model '.$machine->model));
 
     expect($html)->toContain('title="Model &lt;b&gt;X-1&lt;/b&gt;"')
         ->and($html)->not->toContain('<b>X-1</b>');
@@ -186,7 +190,7 @@ test('a given tooltip replaces the automatic one', function (Closure $draw) {
     $maker = columnTextSetUp();
     columnTextMachine(COLUMN_TEXT_LONG, ['maker_id' => $maker->id]);
 
-    $html = $draw(Column::make('name')->limit(12)->tooltip('A lathe'));
+    $html = $draw(TextColumn::make('name')->limit(12)->tooltip('A lathe'));
 
     expect($html)->toContain('title="A lathe"')
         ->and($html)->not->toContain('title="'.e(COLUMN_TEXT_LONG).'"');
@@ -196,7 +200,7 @@ test('lineClamp keeps the whole value in a clamped, wrapping cell, without a too
     $maker = columnTextSetUp();
     columnTextMachine(COLUMN_TEXT_LONG, ['maker_id' => $maker->id]);
 
-    $html = $draw(Column::make('name')->lineClamp(2));
+    $html = $draw(TextColumn::make('name')->lineClamp(2));
 
     expect($html)->toContain('-webkit-line-clamp:2')
         ->and($html)->toContain('white-space:normal')
@@ -208,8 +212,8 @@ test('wrap lets the cell wrap, and a column without it stays on one line', funct
     $maker = columnTextSetUp();
     columnTextMachine(COLUMN_TEXT_LONG, ['maker_id' => $maker->id]);
 
-    expect($draw(Column::make('name')->wrap()))->toContain('white-space:normal')->not->toContain('-webkit-line-clamp');
-    expect($draw(Column::make('name')))->not->toContain('white-space:normal')->not->toContain('title=');
+    expect($draw(TextColumn::make('name')->wrap()))->toContain('white-space:normal')->not->toContain('-webkit-line-clamp');
+    expect($draw(TextColumn::make('name')))->not->toContain('white-space:normal')->not->toContain('title=');
 })->with('column text tables');
 
 test('the list still finds a word in the part limit cut off', function () {
@@ -217,7 +221,7 @@ test('the list still finds a word in the part limit cut off', function () {
     columnTextMachine(COLUMN_TEXT_LONG);
     columnTextMachine('Прес');
 
-    expect(columnTextList(Column::make('name')->searchable()->limit(12), ['q' => 'керуванням']))
+    expect(columnTextList(TextColumn::make('name')->searchable()->limit(12), ['q' => 'керуванням']))
         ->toContain('Довгий токар…')
         ->not->toContain('Прес');
 });
@@ -230,32 +234,35 @@ test('a shortened column with tooltips costs no query per row', function () {
         }
     };
     $columns = fn (): array => [
-        Column::make('name')->limit(12),
-        Column::make('model')->tooltip(fn (Machine $machine): string => (string) $machine->name)->lineClamp(2),
-        Column::make('maker.name')->words(1)->wrap(),
+        TextColumn::make('name')->limit(12),
+        TextColumn::make('model')->tooltip(fn (Machine $machine): string => (string) $machine->name)->lineClamp(2),
+        TextColumn::make('maker.name')->words(1)->wrap(),
     ];
 
-    Hata::columns('resources.machines')->add(Column::make('model')->tooltip(fn (Machine $machine): string => (string) $machine->name)->lineClamp(2)->toTableColumn(app(Resources::class)->get('machines'), 15));
-    $this->assertListQueriesStable($seed, fn () => columnTextList(Column::make('name')->limit(12)));
+    Hata::columns('resources.machines')->add(TextColumn::make('model')->tooltip(fn (Machine $machine): string => (string) $machine->name)->lineClamp(2)->toTableColumn(app(Resources::class)->get('machines'), 15));
+    $this->assertListQueriesStable($seed, fn () => columnTextList(TextColumn::make('name')->limit(12)));
     $this->assertListQueriesStable($seed, fn () => columnTextPage($columns()));
     $this->assertListQueriesStable($seed, fn () => columnTextRelatedList($maker, $columns()));
 });
 
-test('the shortening options are refused on a column that is not text', function (Column $column, string $message) {
+test('the shortening options are refused on a text column drawn as a badge, a count or a date', function (Column $column, string $message) {
     expect(fn () => Column::forTable([$column]))->toThrow(InvalidArgumentException::class, $message)
         ->and(fn () => $column->toTableColumn(app(Resources::class)->get('machines'), 10))->toThrow(InvalidArgumentException::class, $message);
 })->with([
-    'boolean' => [fn () => Column::make('featured')->boolean()->limit(5), 'The column [featured] is drawn by boolean(), so it cannot take limit()'],
-    'image' => [fn () => Column::make('photo_id')->tooltip('Photo')->image(), 'The column [photo_id] is drawn by image(), so it cannot take tooltip()'],
-    'badge' => [fn () => Column::make('model')->badge()->words(2), 'The column [model] is drawn by badge(), so it cannot take words()'],
-    'view' => [fn () => Column::make('model')->view('cells.model')->wrap(), 'The column [model] is drawn by view(), so it cannot take wrap()'],
-    'count' => [fn () => Column::count('specs')->lineClamp(2), 'The column [specs_count] is drawn by count(), so it cannot take lineClamp()'],
-    'date with limit' => [fn () => Column::make('released_on')->date()->limit(5), 'The column [released_on] is drawn by date(), so it cannot take limit()'],
-    'date with words' => [fn () => Column::make('released_on')->words(1)->date(), 'The column [released_on] is drawn by date(), so it cannot take words()'],
+    'badge' => [fn () => TextColumn::make('model')->badge()->words(2), 'The column [model] is drawn by badge(), so it cannot take words()'],
+    'count' => [fn () => TextColumn::make('specs_count')->counts('specs')->lineClamp(2), 'The column [specs_count] is drawn by count(), so it cannot take lineClamp()'],
+    'date with limit' => [fn () => TextColumn::make('released_on')->date()->limit(5), 'The column [released_on] is drawn by date(), so it cannot take limit()'],
+    'date with words' => [fn () => TextColumn::make('released_on')->words(1)->date(), 'The column [released_on] is drawn by date(), so it cannot take words()'],
 ]);
 
+test('the shortening options belong to TextColumn alone', function () {
+    expect(method_exists(IconColumn::class, 'limit'))->toBeFalse()
+        ->and(method_exists(ImageColumn::class, 'tooltip'))->toBeFalse()
+        ->and(method_exists(ViewColumn::class, 'wrap'))->toBeFalse();
+});
+
 test('a date column may wrap, clamp and carry a tooltip', function () {
-    $column = Column::forTable([Column::make('released_on')->date()->lineClamp(1)->tooltip('Released')])[0];
+    $column = Column::forTable([TextColumn::make('released_on')->date()->lineClamp(1)->tooltip('Released')])[0];
 
     expect($column->wrap)->toBeTrue()
         ->and($column->lineClamp)->toBe(1)
@@ -265,7 +272,7 @@ test('a date column may wrap, clamp and carry a tooltip', function () {
 test('the lengths are refused below one', function (Closure $call) {
     expect($call)->toThrow(InvalidArgumentException::class);
 })->with([
-    'limit' => [fn () => Column::make('name')->limit(0)],
-    'words' => [fn () => Column::make('name')->words(0)],
-    'lineClamp' => [fn () => Column::make('name')->lineClamp(0)],
+    'limit' => [fn () => TextColumn::make('name')->limit(0)],
+    'words' => [fn () => TextColumn::make('name')->words(0)],
+    'lineClamp' => [fn () => TextColumn::make('name')->lineClamp(0)],
 ]);

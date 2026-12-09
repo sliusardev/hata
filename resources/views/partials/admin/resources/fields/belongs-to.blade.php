@@ -1,19 +1,19 @@
 {{--
-    A resource's belongs-to field (Hata\Resources\Fields\BelongsTo). Receives $field, $model (`data.<foreign key>`),
-    $readOnly and $fieldLabel. Up to BelongsTo::SELECT_LIMIT choices: a native select ordered by the display column,
+    A resource's belongs-to field (Hata\Forms\Components\Relationships\BelongsToSelect). Receives $field, $model (`data.<foreign key>`),
+    $readOnly and $fieldLabel. Up to BelongsToSelect::SELECT_LIMIT choices: a native select ordered by the title attribute,
     with an empty choice unless the field is required. With more: the chosen record's name on a button that opens a
     dialog searching them ($wire.searchRelated, 300 ms after the last key), and a clear button unless required.
 --}}
 @php
     $relatedChoices = $this->relatedOptions($field);
-    $tooManyChoices = count($relatedChoices) > Hata\Resources\Fields\BelongsTo::SELECT_LIMIT;
+    $tooManyChoices = count($relatedChoices) > Hata\Forms\Components\Relationships\BelongsToSelect::SELECT_LIMIT;
 @endphp
 
 @if (! $tooManyChoices)
     <flux:select
         wire:model="{{ $model }}"
         :label="$fieldLabel"
-        :description="$field->helpText()"
+        :description="$field->getHelperText()"
         :disabled="$readOnly"
         :placeholder="$field->isRequired ? __('hata::resources.belongs_to.choose') : null"
         class="max-w-sm"
@@ -34,8 +34,8 @@
     @endphp
     <flux:field>
         <flux:label>{{ $fieldLabel }}</flux:label>
-        @if ($field->helpText() !== null)
-            <flux:description>{{ $field->helpText() }}</flux:description>
+        @if ($field->getHelperText() !== null)
+            <flux:description>{{ $field->getHelperText() }}</flux:description>
         @endif
         <div
             x-data="{
@@ -96,7 +96,7 @@
                             <flux:text x-show="! searching && results.length === 0" x-cloak class="px-3 py-6 text-center text-sm">{{ __('hata::resources.belongs_to.not_found') }}</flux:text>
                         </div>
 
-                        <flux:text x-show="results.length >= {{ Hata\Resources\Fields\BelongsTo::SEARCH_LIMIT }}" x-cloak class="text-xs">{{ __('hata::resources.belongs_to.more', ['count' => Hata\Resources\Fields\BelongsTo::SEARCH_LIMIT]) }}</flux:text>
+                        <flux:text x-show="results.length >= {{ Hata\Forms\Components\Relationships\BelongsToSelect::SEARCH_LIMIT }}" x-cloak class="text-xs">{{ __('hata::resources.belongs_to.more', ['count' => Hata\Forms\Components\Relationships\BelongsToSelect::SEARCH_LIMIT]) }}</flux:text>
 
                         <div class="flex justify-end">
                             <flux:modal.close>

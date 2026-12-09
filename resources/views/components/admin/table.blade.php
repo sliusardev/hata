@@ -27,7 +27,7 @@
     @endif
 
     @include('hata::partials.admin.lists.records', [
-        'columns' => \Hata\Resources\Tables\Column::forTable($columns),
+        'columns' => \Hata\Tables\Columns\Column::forTable($columns),
         'records' => $records,
         'context' => null,
         'sortBy' => $sortBy,

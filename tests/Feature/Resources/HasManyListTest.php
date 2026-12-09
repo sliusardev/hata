@@ -4,8 +4,9 @@ use App\Models\User;
 use Hata\Actions\Resources\SaveRecord;
 use Hata\Contracts\HataUser;
 use Hata\Exceptions\ResourceRegistrationException;
-use Hata\Fields\Text;
-use Hata\Resources\Fields\HasMany;
+use Hata\Forms\Components\Relationships\HasManyRepeater;
+use Hata\Forms\Components\Repeater;
+use Hata\Forms\Components\TextInput;
 use Hata\Resources\Resource;
 use Hata\Resources\ResourceForm;
 use Hata\Resources\Resources;
@@ -135,9 +136,9 @@ it('lists only the machines the machines resource reaches', function () {
             return 'scoped-machines';
         }
 
-        public function query(Builder $query): Builder
+        public function getEloquentQuery(): Builder
         {
-            return $query->where('name', '!=', 'Saw');
+            return parent::getEloquentQuery()->where('name', '!=', 'Saw');
         }
 
         public function can(string $action, HataUser $user, ?Model $record = null): bool
@@ -215,8 +216,8 @@ it('keeps the listed relation out of the form, its rules and SaveRecord', functi
     $form = ResourceForm::for(app(Resources::class)->get('makers'));
 
     expect($form->inlineChildren())->toBe([])
-        ->and(array_map(fn (HasMany $field): string => $field->relation, $form->relatedLists()))->toBe(['machines'])
-        ->and(array_filter($form->fields(), fn ($field): bool => $field instanceof HasMany))->toBe([])
+        ->and(array_map(fn (HasManyRepeater $field): string => $field->relation, $form->relatedLists()))->toBe(['machines'])
+        ->and(array_filter($form->fields(), fn ($field): bool => $field instanceof HasManyRepeater))->toBe([])
         ->and(array_keys($form->rules($bosch)))->each->not->toStartWith('children')
         ->and($form->fillChildren($bosch))->toBe([]);
 
@@ -261,7 +262,7 @@ it('refuses a listed relation whose model has no resource, whatever the order of
 
         public function form(): array
         {
-            return [Text::make('name'), HasMany::make('specs')->asList()];
+            return [TextInput::make('name'), Repeater::make('specs')->relationship()->asList()];
         }
 
         public function table(): array
@@ -291,7 +292,7 @@ it('accepts a listed relation whose resource registers after it', function () {
 
         public function form(): array
         {
-            return [HasMany::make('machines')->asList()];
+            return [Repeater::make('machines')->relationship()->asList()];
         }
 
         public function table(): array
@@ -337,7 +338,7 @@ it('refuses a listed relation the model does not have', function () {
 
         public function form(): array
         {
-            return [HasMany::make('gadgets')->asList()];
+            return [Repeater::make('gadgets')->relationship()->asList()];
         }
 
         public function table(): array

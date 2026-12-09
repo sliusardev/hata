@@ -11,7 +11,7 @@
     $cellEmpty = $column->value instanceof \Closure && ($cellValue === null || $cellValue === '');
     $cellTooltip = $column->tooltip !== null && $column->value instanceof \Closure && ! $cellEmpty ? ($column->tooltip)($record, $context) : null;
     $cellTooltip = $cellTooltip === '' ? null : $cellTooltip;
-    $cellClass = match ($column->hideBelow) { 'md' => 'max-md:hidden', 'lg' => 'max-lg:hidden', default => '' }.($column->wrap ? ' min-w-48 break-words' : '');
+    $cellClass = match ($column->visibleFrom) { 'md' => 'max-md:hidden', 'lg' => 'max-lg:hidden', default => '' }.($column->wrap ? ' min-w-48 break-words' : '');
 @endphp
 <flux:table.cell :align="$column->align" :class="$cellClass" :style="$column->wrap ? 'white-space:normal' : null">
     @if ($cellUrl !== null)<a href="{{ $cellUrl }}" wire:navigate class="font-medium text-zinc-900 hover:underline dark:text-white">@endif

@@ -1,8 +1,8 @@
 <?php
 
-use Hata\Fields\Color;
-use Hata\Fields\Text;
-use Hata\Fields\Toggle;
+use Hata\Forms\Components\ColorPicker;
+use Hata\Forms\Components\TextInput;
+use Hata\Forms\Components\Toggle;
 use Hata\Themes\ThemeManifest;
 use Hata\Themes\ThemeRepository;
 
@@ -26,7 +26,7 @@ it('reads every entry of a manifest', function () {
             'gallery' => ['label' => 'Gallery', 'types' => ['posts']],
         ])
         ->and(array_map(fn ($field) => $field->name, $theme->settings))->toBe(['phone', 'footer_text', 'show_prices'])
-        ->and($theme->setting('phone'))->toBeInstanceOf(Text::class)
+        ->and($theme->setting('phone'))->toBeInstanceOf(TextInput::class)
         ->and($theme->setting('show_prices'))->toBeInstanceOf(Toggle::class)
         ->and($theme->setting('missing'))->toBeNull()
         ->and($theme->settingTabs)->toBe([])
@@ -38,9 +38,9 @@ it('refuses tabs written as a list, saying tabs need string keys', function () {
     useThemesFolder(['listed' => <<<'PHP'
         <?php
 
-        use Hata\Fields\Text;
+        use Hata\Forms\Components\TextInput;
 
-        return ['settings' => [Text::make('phone'), ['label' => 'Look', 'fields' => [Text::make('accent')]]]];
+        return ['settings' => [TextInput::make('phone'), ['label' => 'Look', 'fields' => [TextInput::make('accent')]]]];
         PHP]);
 
     expect(app(ThemeRepository::class)->find('listed')->broken)->toBe('settings: a list must hold only fields; tabs need string keys.');
@@ -50,13 +50,13 @@ it('reads settings in tabs, keeping every field in the flat list', function () {
     useThemesFolder(['tabbed' => <<<'PHP'
         <?php
 
-        use Hata\Fields\Color;
-        use Hata\Fields\Text;
-        use Hata\Fields\Textarea;
+        use Hata\Forms\Components\ColorPicker;
+        use Hata\Forms\Components\TextInput;
+        use Hata\Forms\Components\Textarea;
 
         return ['settings' => [
-            'contacts' => ['label' => 'theme::settings.tabs.contacts', 'icon' => 'phone', 'fields' => [Text::make('phone'), Text::make('email')]],
-            'look' => ['label' => 'Look', 'fields' => [Color::make('accent')]],
+            'contacts' => ['label' => 'theme::settings.tabs.contacts', 'icon' => 'phone', 'fields' => [TextInput::make('phone'), TextInput::make('email')]],
+            'look' => ['label' => 'Look', 'fields' => [ColorPicker::make('accent')]],
             '2024' => ['label' => 'Year', 'fields' => [Textarea::make('footer_text')]],
         ]];
         PHP]);
@@ -72,7 +72,7 @@ it('reads settings in tabs, keeping every field in the flat list', function () {
         ])
         ->and(array_map(fn ($field) => $field->name, $theme->settingsOf('contacts')))->toBe(['phone', 'email'])
         ->and($theme->settingsOf('missing'))->toBe([])
-        ->and($theme->setting('accent'))->toBeInstanceOf(Color::class);
+        ->and($theme->setting('accent'))->toBeInstanceOf(ColorPicker::class);
 });
 
 it('names a theme by its key when the manifest gives no name', function () {
@@ -147,7 +147,7 @@ it('marks a manifest of the wrong shape as broken, naming the entry', function (
         ->and($theme->settings)->toBe([]);
 })->with([
     'two settings of one name' => [
-        '<?php return ["settings" => [Hata\Fields\Text::make("phone"), Hata\Fields\Toggle::make("phone")]];',
+        '<?php return ["settings" => [Hata\Forms\Components\TextInput::make("phone"), Hata\Forms\Components\Toggle::make("phone")]];',
         'phone',
     ],
     'a template key that is not a key' => [
@@ -158,27 +158,27 @@ it('marks a manifest of the wrong shape as broken, naming the entry', function (
     'a template whose types are not a list of strings' => ['<?php return ["templates" => ["wide" => ["label" => "Wide", "types" => "pages"]]];', 'wide'],
     'a setting that is not a field' => ['<?php return ["settings" => ["phone"]];', 'settings'],
     'settings that are not an array' => ['<?php return ["settings" => "phone"];', 'settings'],
-    'a tab key that is not a key' => ['<?php return ["settings" => ["Look" => ["label" => "Look", "fields" => [Hata\\Fields\\Text::make("a")]]]];', 'Look'],
+    'a tab key that is not a key' => ['<?php return ["settings" => ["Look" => ["label" => "Look", "fields" => [Hata\\Forms\\Components\\TextInput::make("a")]]]];', 'Look'],
     'a tab that is not an array' => ['<?php return ["settings" => ["look" => "Look"]];', 'look'],
-    'a tab without a label' => ['<?php return ["settings" => ["look" => ["fields" => [Hata\\Fields\\Text::make("a")]]]];', 'look'],
-    'a tab with an empty label' => ['<?php return ["settings" => ["look" => ["label" => " ", "fields" => [Hata\\Fields\\Text::make("a")]]]];', 'look'],
-    'a tab icon that is not a name' => ['<?php return ["settings" => ["look" => ["label" => "Look", "icon" => "Bad Icon", "fields" => [Hata\\Fields\\Text::make("a")]]]];', 'look'],
+    'a tab without a label' => ['<?php return ["settings" => ["look" => ["fields" => [Hata\\Forms\\Components\\TextInput::make("a")]]]];', 'look'],
+    'a tab with an empty label' => ['<?php return ["settings" => ["look" => ["label" => " ", "fields" => [Hata\\Forms\\Components\\TextInput::make("a")]]]];', 'look'],
+    'a tab icon that is not a name' => ['<?php return ["settings" => ["look" => ["label" => "Look", "icon" => "Bad Icon", "fields" => [Hata\\Forms\\Components\\TextInput::make("a")]]]];', 'look'],
     'a tab without fields' => ['<?php return ["settings" => ["look" => ["label" => "Look", "fields" => []]]];', 'look'],
     'a tab field that is not a field' => ['<?php return ["settings" => ["look" => ["label" => "Look", "fields" => ["accent"]]]];', 'look'],
     'one name in two tabs' => [
-        '<?php return ["settings" => ["look" => ["label" => "Look", "fields" => [Hata\\Fields\\Text::make("phone")]], "contacts" => ["label" => "Contacts", "fields" => [Hata\\Fields\\Text::make("phone")]]]];',
+        '<?php return ["settings" => ["look" => ["label" => "Look", "fields" => [Hata\\Forms\\Components\\TextInput::make("phone")]], "contacts" => ["label" => "Contacts", "fields" => [Hata\\Forms\\Components\\TextInput::make("phone")]]]];',
         'phone',
     ],
     'a repeater setting, which the settings page cannot edit' => [
-        '<?php return ["settings" => [Hata\\Fields\\Repeater::make("slides")->fields([Hata\\Fields\\Text::make("title")])]];',
+        '<?php return ["settings" => [Hata\\Forms\\Components\\Repeater::make("slides")->schema([Hata\\Forms\\Components\\TextInput::make("title")])]];',
         'the field "slides" cannot be a theme setting',
     ],
     'a menu in a tab' => [
-        '<?php return ["settings" => ["nav" => ["label" => "Navigation", "fields" => [Hata\\Fields\\MenuItems::make("menu")]]]];',
+        '<?php return ["settings" => ["nav" => ["label" => "Navigation", "fields" => [Hata\\Forms\\Components\\MenuItems::make("menu")]]]];',
         'settings: the tab "nav": the field "menu" cannot be a theme setting',
     ],
-    'a link setting' => ['<?php return ["settings" => [Hata\\Fields\\Link::make("cta")]];', 'the field "cta" cannot be a theme setting'],
-    'an Info setting, which holds no value' => ['<?php return ["settings" => [Hata\\Fields\\Info::make("hint")->text("Read me")]];', 'the field "hint" cannot be a theme setting (Info holds rows, links or no value'],
+    'a link setting' => ['<?php return ["settings" => [Hata\\Forms\\Components\\Link::make("cta")]];', 'the field "cta" cannot be a theme setting'],
+    'an Info setting, which holds no value' => ['<?php return ["settings" => [Hata\\Forms\\Components\\Placeholder::make("hint")->content("Read me")]];', 'the field "hint" cannot be a theme setting (Placeholder holds rows, links or no value'],
     'a class that is not a string' => ['<?php return ["class" => 5];', 'class'],
     'a name that is not a string' => ['<?php return ["name" => ["Nyam"]];', 'name'],
     'a manifest that is not an array' => ['<?php return "Nyam";', 'array'],

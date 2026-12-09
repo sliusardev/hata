@@ -26,7 +26,7 @@ use Throwable;
  *
  * With an existing table the form and the list are filled from its columns, read through the `Schema` facade and the
  * model's casts, so the result is the same on SQLite, MySQL and PostgreSQL: a field and a column per plain column by
- * its type, a `BelongsTo` per `*_id` column whose model has the matching relation, the key, the timestamps and
+ * its type, a relationship `Select` per `*_id` column whose model has the matching relation, the key, the timestamps and
  * `search_index` left out, and every other column left out and named. With a migration it writes the model (with
  * `Searchable`) and a migration of the table instead, and the resource edits its name.
  *
@@ -43,21 +43,21 @@ class ResourceGenerator
      * The field classes the generator writes, by kind.
      */
     private const array FIELD_CLASSES = [
-        'text' => 'Hata\\Fields\\Text',
-        'textarea' => 'Hata\\Fields\\Textarea',
-        'number' => 'Hata\\Fields\\Number',
-        'integer' => 'Hata\\Fields\\Number',
-        'toggle' => 'Hata\\Fields\\Toggle',
-        'date' => 'Hata\\Fields\\Date',
-        'belongs-to' => 'Hata\\Resources\\Fields\\BelongsTo',
+        'text' => 'Hata\\Forms\\Components\\TextInput',
+        'textarea' => 'Hata\\Forms\\Components\\Textarea',
+        'number' => 'Hata\\Forms\\Components\\TextInput',
+        'integer' => 'Hata\\Forms\\Components\\TextInput',
+        'toggle' => 'Hata\\Forms\\Components\\Toggle',
+        'date' => 'Hata\\Forms\\Components\\DatePicker',
+        'belongs-to' => 'Hata\\Forms\\Components\\Select',
     ];
 
     /**
      * The database types of each kind, as `Schema::getColumns()` names them (`type_name`) on SQLite, MySQL and
      * PostgreSQL. A boolean is `tinyint(1)` on SQLite and MySQL (read from the full `type`), `bool` on PostgreSQL. An
      * enum, a UUID and a ULID are text, as SQLite stores them; a JSON column without a cast is text on SQLite (which
-     * has no JSON type) and is left out on MySQL and PostgreSQL. A whole number is a `Number` that accepts only
-     * integers; a date with a time has no field yet and is left out (a date-only field would drop its time).
+     * has no JSON type) and is left out on MySQL and PostgreSQL. A whole number is a `TextInput` that is `integer()`, any
+     * other number one that is `numeric()`; a date with a time has no field yet and is left out (a date-only field would drop its time).
      */
     private const array COLUMN_TYPES = [
         'text' => ['varchar', 'char', 'bpchar', 'character', 'character varying', 'nvarchar', 'nchar', 'enum', 'uuid', 'ulid'],
@@ -267,7 +267,7 @@ class ResourceGenerator
      * The fields of the model's table, in the table's order, and the columns left out with the reason.
      *
      * @param  class-string<Model>  $model
-     * @return array{0: list<array{kind: string, name: string, required: bool, display: string|null}>, 1: array<string, string>}
+     * @return array{0: list<array{kind: string, name: string, column?: string, required: bool, display: string|null}>, 1: array<string, string>}
      */
     private function fieldsOf(string $model): array
     {
@@ -293,7 +293,7 @@ class ResourceGenerator
                 if ($display === null) {
                     $skipped[$name] = "no belongsTo relation {$relation}() on the model";
                 } else {
-                    $fields[] = ['kind' => 'belongs-to', 'name' => $relation, 'required' => $required, 'display' => $display];
+                    $fields[] = ['kind' => 'belongs-to', 'name' => $relation, 'column' => $name, 'required' => $required, 'display' => $display];
                 }
 
                 continue;
@@ -352,7 +352,7 @@ class ResourceGenerator
     /**
      * Whether the method may be called to see if it is a relation: a public, non-static method without required
      * parameters, declared by the model's own classes (below `Model`, outside the framework), whose declared return
-     * type, if any, can be a `BelongsTo`. So a column such as `touch_id` or `push_id` never calls `Model::touch()` or
+     * type, if any, can be a `BelongsTo` relation. So a column such as `touch_id` or `push_id` never calls `Model::touch()` or
      * `push()`, which would write a row.
      */
     private function mayBeRelation(Model $model, string $method): bool
@@ -416,7 +416,7 @@ class ResourceGenerator
     /**
      * The edits to the config and language files: where the lines go and how to tell that they arrived.
      *
-     * @param  list<array{kind: string, name: string, required: bool, display: string|null}>  $fields
+     * @param  list<array{kind: string, name: string, column?: string, required: bool, display: string|null}>  $fields
      * @return list<array{file: string, lines: string, inserts: list<array{section: string|null, lines: string, parent?: string}>, import: string|null, expect: string, contains: string|null}>
      */
     private function edits(string $key, string $fqcn, string $label, string $plural, array $fields): array
@@ -462,7 +462,7 @@ class ResourceGenerator
     }
 
     /**
-     * @param  list<array{kind: string, name: string, required: bool, display: string|null}>  $fields
+     * @param  list<array{kind: string, name: string, column?: string, required: bool, display: string|null}>  $fields
      */
     private function resourceLines(string $key, string $label, string $plural, array $fields): string
     {
@@ -493,17 +493,21 @@ class ResourceGenerator
      * list: a long text is left to the form), the first text column sortable, and searchable when the model is.
      *
      * @param  string  $model  the model's class, which `--migration` writes alongside (not loadable yet)
-     * @param  list<array{kind: string, name: string, required: bool, display: string|null}>  $fields
+     * @param  list<array{kind: string, name: string, column?: string, required: bool, display: string|null}>  $fields
      */
     private function classSource(string $class, string $model, array $fields, bool $searchable): string
     {
         $imports = [
             'Hata\\Resources\\Resource' => 'Resource',
-            'Hata\\Resources\\Tables\\Column' => 'Column',
         ];
 
         foreach ($fields as $field) {
             $imports[self::FIELD_CLASSES[$field['kind']]] = class_basename(self::FIELD_CLASSES[$field['kind']]);
+
+            if ($field['kind'] !== 'textarea') {
+                $columnClass = $field['kind'] === 'toggle' ? 'Hata\\Tables\\Columns\\IconColumn' : 'Hata\\Tables\\Columns\\TextColumn';
+                $imports[$columnClass] = class_basename($columnClass);
+            }
         }
 
         $modelName = class_basename($model);
@@ -518,18 +522,24 @@ class ResourceGenerator
 
         foreach ($fields as $field) {
             $fieldClass = class_basename(self::FIELD_CLASSES[$field['kind']]);
-            $form[] = "{$fieldClass}::make('{$field['name']}')"
-                .($field['kind'] === 'belongs-to' && $field['display'] !== 'name' ? "->display('{$field['display']}')" : '')
-                .($field['required'] ? '->required()' : '')
-                .($field['kind'] === 'integer' ? "->withRules(['integer'])" : '');
+            $form[] = match ($field['kind']) {
+                'belongs-to' => "{$fieldClass}::make('".($field['column'] ?? $field['name'])."')->relationship('{$field['name']}', '{$field['display']}')",
+                default => "{$fieldClass}::make('{$field['name']}')",
+            }
+            .match ($field['kind']) {
+                'integer' => '->integer()',
+                'number' => '->numeric()',
+                default => '',
+            }
+            .($field['required'] ? '->required()' : '');
 
             $table[] = match ($field['kind']) {
                 'textarea' => null,
-                'belongs-to' => "Column::make('{$field['name']}.{$field['display']}')",
-                'toggle' => "Column::make('{$field['name']}')->boolean()",
-                'date' => "Column::make('{$field['name']}')->date()->sortable()",
-                'text' => "Column::make('{$field['name']}')".($titled ? '' : ($searchable ? '->searchable()' : '').'->sortable()'),
-                default => "Column::make('{$field['name']}')",
+                'belongs-to' => "TextColumn::make('{$field['name']}.{$field['display']}')",
+                'toggle' => "IconColumn::make('{$field['name']}')->boolean()",
+                'date' => "TextColumn::make('{$field['name']}')->date()->sortable()",
+                'text' => "TextColumn::make('{$field['name']}')".($titled ? '' : ($searchable ? '->searchable()' : '').'->sortable()'),
+                default => "TextColumn::make('{$field['name']}')",
             };
 
             $titled = $titled || $field['kind'] === 'text';
@@ -552,8 +562,9 @@ class ResourceGenerator
                 public static string \$model = {$modelAlias}::class;
 
                 /**
-                 * The form's fields, each named by the model's attribute it edits (a `BelongsTo` by its relation). A
-                 * field's label is `hata_resources.<key>.fields.<name>` in the language files.
+                 * The form's fields, each named by the model's attribute it edits. A field's label is
+                 * `hata_resources.<key>.fields.<name>` in the language files (a relationship `Select`'s: its relation's
+                 * name).
                  */
                 public function form(): array
                 {

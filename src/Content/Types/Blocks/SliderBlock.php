@@ -3,11 +3,11 @@
 namespace Hata\Content\Types\Blocks;
 
 use Hata\Content\BlockType;
-use Hata\Fields\Link;
-use Hata\Fields\MediaFile;
-use Hata\Fields\Repeater;
-use Hata\Fields\Text;
-use Hata\Fields\Textarea;
+use Hata\Forms\Components\Link;
+use Hata\Forms\Components\MediaFile;
+use Hata\Forms\Components\Repeater;
+use Hata\Forms\Components\Textarea;
+use Hata\Forms\Components\TextInput;
 
 /**
  * A slider: up to twenty slides of an image, a title, a text and a link, written per language.
@@ -39,12 +39,12 @@ class SliderBlock extends BlockType
     public function fields(): array
     {
         return [
-            Repeater::make('slides')->label('hata::blocks.fields.slides')->fields([
+            Repeater::make('slides')->label('hata::blocks.fields.slides')->schema([
                 MediaFile::make('image')->accept('image')->label('hata::blocks.fields.slide_image'),
-                Text::make('title')->label('hata::blocks.fields.slide_title'),
+                TextInput::make('title')->label('hata::blocks.fields.slide_title'),
                 Textarea::make('text')->label('hata::blocks.fields.slide_text'),
                 Link::make('link')->label('hata::blocks.fields.slide_link'),
-            ])->max(self::MAX_SLIDES),
+            ])->maxItems(self::MAX_SLIDES),
         ];
     }
 

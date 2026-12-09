@@ -3,8 +3,8 @@
 use App\Models\User;
 use Hata\Actions\Media\DeleteMedia;
 use Hata\Content\ContentType;
-use Hata\Fields\Color;
-use Hata\Fields\Text;
+use Hata\Forms\Components\ColorPicker;
+use Hata\Forms\Components\TextInput;
 use Hata\Models\Entry;
 use Hata\Models\Media;
 use Hata\Models\MediaUsage;
@@ -26,18 +26,18 @@ use Livewire\Livewire;
 const NYAM_MANIFEST = <<<'PHP'
 <?php
 
-use Hata\Fields\Color;
-use Hata\Fields\MediaFile;
-use Hata\Fields\Text;
-use Hata\Fields\Textarea;
+use Hata\Forms\Components\ColorPicker;
+use Hata\Forms\Components\MediaFile;
+use Hata\Forms\Components\TextInput;
+use Hata\Forms\Components\Textarea;
 
 return [
     'name' => 'Nyam',
     'settings' => [
-        Text::make('phone'),
+        TextInput::make('phone'),
         Textarea::make('footer_text')->translatable()->required(),
         MediaFile::make('hero_image')->accept('image')->label('Hero image'),
-        Color::make('accent'),
+        ColorPicker::make('accent'),
     ],
 ];
 PHP;
@@ -45,9 +45,9 @@ PHP;
 const OTHER_MANIFEST = <<<'PHP'
 <?php
 
-use Hata\Fields\Text;
+use Hata\Forms\Components\TextInput;
 
-return ['name' => 'Other', 'settings' => [Text::make('phone')]];
+return ['name' => 'Other', 'settings' => [TextInput::make('phone')]];
 PHP;
 
 beforeEach(function () {
@@ -129,7 +129,7 @@ it('stores only the declared fields and drops a field that left the manifest on 
     $row = Setting::query()->where('key', 'theme.nyam')->sole();
     expect($row->value)->toBe(['phone' => '123', 'footer_text' => ['uk' => 'Текст']]);
 
-    File::put(config('hata.themes.path').'/nyam/theme.php', str_replace("Text::make('phone'),", '', NYAM_MANIFEST));
+    File::put(config('hata.themes.path').'/nyam/theme.php', str_replace("TextInput::make('phone'),", '', NYAM_MANIFEST));
     app()->forgetInstance(ThemeRepository::class);
 
     expect(themeSettings()->get(nyam(), 'phone'))->toBeNull()
@@ -225,9 +225,9 @@ it('validates a colour as #rrggbb and stores it lowercase', function () {
     themeSettings()->put(nyam(), ['accent' => '#1A2b3c']);
 
     expect(themeSettings()->get(nyam(), 'accent'))->toBe('#1a2b3c')
-        ->and(Color::make('accent')->view())->toBe('color');
+        ->and(ColorPicker::make('accent')->view())->toBe('color');
 
-    $html = view('hata::partials.admin.content.fields.color', ['field' => Color::make('accent'), 'model' => 'values.accent', 'readOnly' => false, 'errors' => new ViewErrorBag])->render();
+    $html = view('hata::partials.admin.content.fields.color', ['field' => ColorPicker::make('accent'), 'model' => 'values.accent', 'readOnly' => false, 'errors' => new ViewErrorBag])->render();
 
     expect(substr_count($html, 'wire:model="values.accent"'))->toBe(2)
         ->and($html)->toContain('type="color"');
@@ -267,7 +267,7 @@ it('refuses a translatable field on a content type', function () {
 
         public function fields(): array
         {
-            return [Text::make('caption')->translatable()];
+            return [TextInput::make('caption')->translatable()];
         }
     };
 
@@ -309,7 +309,7 @@ it('never hands out text stored under another kind raw as rich text, nor a colou
     app(SiteSettings::class)->forgetStored();
 
     // a theme update turned `phone` from a Text into a RichText
-    File::put(config('hata.themes.path').'/nyam/theme.php', str_replace("Text::make('phone')", "Hata\\Fields\\RichText::make('phone')", NYAM_MANIFEST));
+    File::put(config('hata.themes.path').'/nyam/theme.php', str_replace("TextInput::make('phone')", "Hata\\Forms\\Components\\RichEditor::make('phone')", NYAM_MANIFEST));
     app()->forgetInstance(ThemeRepository::class);
 
     expect(themeSettings()->get(nyam(), 'phone'))->toBe('<p>Call us</p>')

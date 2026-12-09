@@ -2,7 +2,7 @@
 
 use App\Models\User;
 use Hata\Exceptions\ResourceRegistrationException;
-use Hata\Fields\Number;
+use Hata\Forms\Components\TextInput;
 use Hata\Hata;
 use Hata\Resources\Resource;
 use Hata\Resources\Resources;
@@ -87,17 +87,17 @@ test('a key is the kebab plural of the class name without Resource', function ()
 test('a resource has its defaults', function () {
     $resource = app(Resources::class)->get('machines');
 
-    expect($resource->icon())->toBe('table-cells')
-        ->and($resource->menuGroup())->toBe('data')
-        ->and($resource->menuOrder())->toBe(100)
-        ->and($resource->menuParent())->toBeNull()
+    expect($resource->navigationIcon())->toBe('table-cells')
+        ->and($resource->navigationGroup())->toBe('data')
+        ->and($resource->navigationSort())->toBe(100)
+        ->and($resource->navigationParentItem())->toBeNull()
         ->and(app(Resources::class)->get('makers')->filters())->toBe([])
         ->and($resource->perPage())->toBe(25)
         ->and($resource->defaultSort())->toBe(['id', 'desc'])
-        ->and($resource->pages())->toBe([])
+        ->and($resource->getPages())->toBe([])
         ->and($resource->newModel())->toBeInstanceOf(Machine::class)
-        ->and($resource->label())->toBe('Machine')
-        ->and($resource->pluralLabel())->toBe('Machines');
+        ->and($resource->modelLabel())->toBe('Machine')
+        ->and($resource->pluralModelLabel())->toBe('Machines');
 });
 
 test('a mistake in a resource is refused at registration', function (Closure $resource, string $message) {
@@ -151,7 +151,7 @@ test('a record is named by its first Text field, else by its key', function () {
 
         public function form(): array
         {
-            return [Number::make('id')];
+            return [TextInput::make('id')->numeric()];
         }
 
         public function table(): array
@@ -160,9 +160,9 @@ test('a record is named by its first Text field, else by its key', function () {
         }
     };
 
-    expect(app(Resources::class)->get('makers')->recordTitle($maker))->toBe('Bosch')
-        ->and(app(Resources::class)->get('makers')->recordTitle($nameless))->toBe("#{$nameless->id}")
-        ->and($numbered->recordTitle($maker))->toBe("#{$maker->id}");
+    expect(app(Resources::class)->get('makers')->getRecordTitle($maker))->toBe('Bosch')
+        ->and(app(Resources::class)->get('makers')->getRecordTitle($nameless))->toBe("#{$nameless->id}")
+        ->and($numbered->getRecordTitle($maker))->toBe("#{$maker->id}");
 });
 
 test('a module that adds a resource through Hata::resources() in its boot() gets its pages and its menu item', function () {

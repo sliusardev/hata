@@ -19,7 +19,7 @@ final class TableColumnRegistry extends Registry
 
     public function describe(Entry $entry): string
     {
-        return ($entry->sort !== null ? 'sortable' : 'not sortable').($entry->hideBelow !== null ? ", hidden below {$entry->hideBelow}" : '');
+        return ($entry->sort !== null ? 'sortable' : 'not sortable').($entry->visibleFrom !== null ? ", visible from {$entry->visibleFrom}" : '');
     }
 
     /**
@@ -37,8 +37,8 @@ final class TableColumnRegistry extends Registry
 
     protected function validate(Entry $entry): ?string
     {
-        if ($entry->hideBelow !== null && ! in_array($entry->hideBelow, TableColumn::HIDE_BELOW, true)) {
-            return "its hideBelow [{$entry->hideBelow}] is not md or lg";
+        if ($entry->visibleFrom !== null && ! in_array($entry->visibleFrom, TableColumn::VISIBLE_FROM, true)) {
+            return "its visibleFrom [{$entry->visibleFrom}] is not md or lg";
         }
 
         if (! in_array($entry->align, TableColumn::ALIGNS, true)) {

@@ -1,10 +1,10 @@
 <?php
 
-namespace Hata\Fields;
+namespace Hata\Forms\Components;
 
 class Toggle extends Field
 {
-    public function rules(): array
+    public function validationRules(): array
     {
         return ['boolean', ...$this->addedRules];
     }

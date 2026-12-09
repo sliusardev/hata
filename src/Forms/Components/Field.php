@@ -1,6 +1,6 @@
 <?php
 
-namespace Hata\Fields;
+namespace Hata\Forms\Components;
 
 use Hata\Support\Translation\VendorTranslations;
 use Illuminate\Support\Facades\Lang;
@@ -25,10 +25,10 @@ abstract class Field
 
     public ?string $labelKey = null;
 
-    public ?string $helpKey = null;
+    public ?string $helperTextKey = null;
 
     /**
-     * Rules added with `withRules()`, checked after the field's own.
+     * Rules added with `rules()`, checked after the field's own.
      *
      * @var list<mixed>
      */
@@ -65,16 +65,16 @@ abstract class Field
     /**
      * A translation key for a short hint drawn under the field's label (`One number per line`).
      */
-    public function help(string $key): static
+    public function helperText(string $key): static
     {
-        $this->helpKey = $key;
+        $this->helperTextKey = $key;
 
         return $this;
     }
 
-    public function helpText(): ?string
+    public function getHelperText(): ?string
     {
-        $text = $this->helpKey !== null ? __($this->helpKey) : null;
+        $text = $this->helperTextKey !== null ? __($this->helperTextKey) : null;
 
         return is_string($text) ? $text : null;
     }
@@ -143,7 +143,7 @@ abstract class Field
      *
      * @param  list<mixed>  $rules
      */
-    public function withRules(array $rules): static
+    public function rules(array $rules): static
     {
         $this->addedRules = [...$this->addedRules, ...$rules];
 
@@ -155,7 +155,7 @@ abstract class Field
      *
      * @return list<mixed>
      */
-    public function rules(): array
+    public function validationRules(): array
     {
         return [$this->isRequired ? 'required' : 'nullable', ...$this->typeRules(), ...$this->addedRules];
     }
@@ -168,11 +168,11 @@ abstract class Field
      */
     public function rulesAt(string $attribute): array
     {
-        return [$attribute => $this->rules()];
+        return [$attribute => $this->validationRules()];
     }
 
     /**
-     * Whether the field holds a value. One that does not (`Info`) is only drawn: it has no place in the form's state
+     * Whether the field holds a value. One that does not (`Placeholder`) is only drawn: it has no place in the form's state
      * and is never validated, stored, searched, shared or copied to a translation; every path that reads or writes
      * values goes through the fields that hold one (`ContentType::valueFields()`, `ResourceForm::plain()`).
      */
@@ -201,7 +201,7 @@ abstract class Field
 
     /**
      * Whether a theme may declare the field among its settings. The theme settings page validates a field with
-     * `rules()` and has no row actions or record picker, so a field holding rows or links may not be one;
+     * `validationRules()` and has no row actions or record picker, so a field holding rows or links may not be one;
      * `ThemeRepository` marks a manifest declaring it broken.
      */
     public function usableInThemeSettings(): bool

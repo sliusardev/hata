@@ -2,14 +2,14 @@
 
 use Hata\Content\Types\CategoriesType;
 use Hata\Content\Types\PostsType;
-use Hata\Fields\Color;
-use Hata\Fields\Date;
-use Hata\Fields\Gallery;
-use Hata\Fields\RichText;
-use Hata\Fields\Select;
-use Hata\Fields\Text;
-use Hata\Fields\Textarea;
-use Hata\Fields\Toggle;
+use Hata\Forms\Components\ColorPicker;
+use Hata\Forms\Components\DatePicker;
+use Hata\Forms\Components\Gallery;
+use Hata\Forms\Components\RichEditor;
+use Hata\Forms\Components\Select;
+use Hata\Forms\Components\Textarea;
+use Hata\Forms\Components\TextInput;
+use Hata\Forms\Components\Toggle;
 use Hata\Models\Entry;
 use Hata\Support\Content\ContentTypes;
 use Hata\Support\Localization\ContentLocales;
@@ -33,15 +33,15 @@ function postsWithEveryField(): PostsType
         public function fields(): array
         {
             return [
-                Text::make('maker'),
+                TextInput::make('maker'),
                 Textarea::make('notes'),
-                RichText::make('summary'),
+                RichEditor::make('summary'),
                 Toggle::make('in_stock'),
                 Select::make('size')->options(['s' => 'Small', 'l' => 'Large']),
-                Date::make('released_on'),
-                Color::make('shade'),
+                DatePicker::make('released_on'),
+                ColorPicker::make('shade'),
                 Gallery::make('photos'),
-                Text::make('empty'),
+                TextInput::make('empty'),
             ];
         }
     };

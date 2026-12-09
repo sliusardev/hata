@@ -4,7 +4,7 @@ namespace Hata\Support\Content;
 
 use Hata\Content\BlockType;
 use Hata\Content\ContentType;
-use Hata\Fields\Info;
+use Hata\Forms\Components\Placeholder;
 use Hata\Support\Localization\LanguageCatalog;
 use Hata\Support\Permissions\PermissionRegistry;
 use InvalidArgumentException;
@@ -54,7 +54,7 @@ class ContentTypes
         }
 
         foreach ($type->fields() as $field) {
-            if ($field instanceof Info) {
+            if ($field instanceof Placeholder) {
                 $field->ensureShowsSomething();
             }
 

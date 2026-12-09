@@ -5,12 +5,12 @@ namespace Hata\Pages;
 use Hata\Contracts\HataUser;
 use Hata\Livewire\Admin\Concerns\WithRecordTable;
 use Hata\Pages\Concerns\GuardsPage;
-use Hata\Resources\Tables\Column;
-use Hata\Resources\Tables\Filter;
 use Hata\Support\Admin\ContentWidth;
 use Hata\Support\Admin\Lists\ListContext;
 use Hata\Support\Admin\Lists\TableColumn;
 use Hata\Support\Admin\Lists\TableFilter;
+use Hata\Tables\Columns\Column;
+use Hata\Tables\Filters\Filter;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
@@ -29,14 +29,15 @@ use Livewire\Component;
  * `<admin>/<key>` (named `admin.pages.<key>`), a menu item and, by default, the permission `<key>.view`.
  *
  * It is declared as a resource is (`Hata\Resources\Resource`), with the same methods and meanings: `key()`,
- * `label()`, `icon()`, `menuGroup()`, `menuOrder()`, `menuParent()`, `permission()`, and for a table of a model's
- * records `$model`, `table()`, `filters()`, `query()`, `defaultSort()` and `perPage()`. Without a `render()` of its
+ * `navigationIcon()`, `navigationGroup()`, `navigationSort()`, `navigationParentItem()`, `permission()`, and for a
+ * table of a model's records `$model`, `table()`, `filters()`, `getEloquentQuery()`, `defaultSort()` and `perPage()`;
+ * its name is `title()` (Filament's page `$title`), where a resource has `modelLabel()`. Without a `render()` of its
  * own the page draws the shared page header and, when `table()` has columns, the shared table with its filters, as a
  * resource's list does. A page with a view of its own overrides `render()`; `<x-hata::admin.page-header>`,
  * `<x-hata::admin.table>` and `tableRecords()` (any query) are there for it.
  *
  * The base declares the layout (Livewire reads a parent's `#[Layout]`); its trait `GuardsPage` authorizes every
- * request of the page (its first load and each Livewire update) and sets the title from `label()` through Livewire's
+ * request of the page (its first load and each Livewire update) and sets the title from `title()` through Livewire's
  * trait hooks, so a page's own `boot()` or `rendering()` neither skips nor replaces them. The registry reads the
  * declaration from an instance it makes once, as `Resources` does.
  *
@@ -78,22 +79,22 @@ abstract class Page extends Component
     /**
      * The site's `hata_pages.<key>.label`: the menu item, the header and the title.
      */
-    public function label(): string
+    public function title(): string
     {
         return (string) __("hata_pages.{$this->key()}.label");
     }
 
-    public function icon(): string
+    public function navigationIcon(): string
     {
         return 'document-chart-bar';
     }
 
-    public function menuGroup(): string
+    public function navigationGroup(): string
     {
         return 'data';
     }
 
-    public function menuOrder(): int
+    public function navigationSort(): int
     {
         return 100;
     }
@@ -101,7 +102,7 @@ abstract class Page extends Component
     /**
      * The key of the menu item the page's item is nested under, if any.
      */
-    public function menuParent(): ?string
+    public function navigationParentItem(): ?string
     {
         return null;
     }
@@ -139,14 +140,14 @@ abstract class Page extends Component
     }
 
     /**
-     * The table's base query: scopes, conditions, eager loads.
+     * The table's base query: the model's query by default; a page adds scopes, conditions and eager loads with
+     * `parent::getEloquentQuery()->where(...)`.
      *
-     * @param  Builder<Model>  $query
      * @return Builder<Model>
      */
-    public function query(Builder $query): Builder
+    public function getEloquentQuery(): Builder
     {
-        return $query;
+        return $this->newModel()->newQuery();
     }
 
     /**
@@ -229,7 +230,7 @@ abstract class Page extends Component
     }
 
     /**
-     * A page of `$model`'s records for `table()`: `query()`, the filters that hold one of their options, the columns'
+     * A page of `$model`'s records for `table()`: `getEloquentQuery()`, the filters that hold one of their options, the columns'
      * eager loads and the chosen sort or `defaultSort()`. The page query, the count and one query per eager load,
      * whatever the number of rows; a relation filter's options add one query.
      *
@@ -238,7 +239,7 @@ abstract class Page extends Component
     #[Computed]
     public function records(): LengthAwarePaginator
     {
-        $query = $this->query($this->newModel()->newQuery());
+        $query = $this->getEloquentQuery();
         $filters = [];
 
         foreach ($this->listFilters as $filter) {

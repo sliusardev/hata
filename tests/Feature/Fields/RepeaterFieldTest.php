@@ -4,11 +4,11 @@ use App\Models\User;
 use Hata\Actions\Content\CreateEntry;
 use Hata\Content\ContentType;
 use Hata\Enums\SystemRole;
-use Hata\Fields\Field;
-use Hata\Fields\Gallery;
-use Hata\Fields\Repeater;
-use Hata\Fields\RichText;
-use Hata\Fields\Text;
+use Hata\Forms\Components\Field;
+use Hata\Forms\Components\Gallery;
+use Hata\Forms\Components\Repeater;
+use Hata\Forms\Components\RichEditor;
+use Hata\Forms\Components\TextInput;
 use Hata\Models\Entry;
 use Hata\Models\Media;
 use Hata\Models\MediaUsage;
@@ -174,14 +174,14 @@ function typeWithFields(array $fields): ContentType
 }
 
 it('refuses a shared repeater at registration, and sub-fields that cannot be in a row', function () {
-    expect(fn () => app(ContentTypes::class)->register(typeWithFields([Repeater::make('slides')->fields([Text::make('title')])->shared()])))
+    expect(fn () => app(ContentTypes::class)->register(typeWithFields([Repeater::make('slides')->schema([TextInput::make('title')])->shared()])))
         ->toThrow(InvalidArgumentException::class, 'The field [slides] of the content type [sliders] is shared');
 
-    expect(fn () => Repeater::make('slides')->fields([Text::make('title')->shared()]))->toThrow(InvalidArgumentException::class)
-        ->and(fn () => Repeater::make('slides')->fields([Repeater::make('inner')]))->toThrow(InvalidArgumentException::class)
-        ->and(fn () => Repeater::make('slides')->fields([RichText::make('body')]))->toThrow(InvalidArgumentException::class)
-        ->and(fn () => Repeater::make('slides')->fields([Text::make('_key')]))->toThrow(InvalidArgumentException::class)
-        ->and(fn () => Repeater::make('slides')->fields([Text::make('title'), Gallery::make('title')]))->toThrow(InvalidArgumentException::class);
+    expect(fn () => Repeater::make('slides')->schema([TextInput::make('title')->shared()]))->toThrow(InvalidArgumentException::class)
+        ->and(fn () => Repeater::make('slides')->schema([Repeater::make('inner')]))->toThrow(InvalidArgumentException::class)
+        ->and(fn () => Repeater::make('slides')->schema([RichEditor::make('body')]))->toThrow(InvalidArgumentException::class)
+        ->and(fn () => Repeater::make('slides')->schema([TextInput::make('_key')]))->toThrow(InvalidArgumentException::class)
+        ->and(fn () => Repeater::make('slides')->schema([TextInput::make('title'), Gallery::make('title')]))->toThrow(InvalidArgumentException::class);
 });
 
 it('adds, moves and removes rows in the form, and saves them in their order', function () {

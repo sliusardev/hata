@@ -1,11 +1,11 @@
 <?php
 
-namespace Hata\Resources\Tables;
+namespace Hata\Tables\Columns;
 
 use Carbon\CarbonInterface;
 use Closure;
 use Exception;
-use Hata\Fields\Select;
+use Hata\Forms\Components\Select;
 use Hata\Models\Media;
 use Hata\Pages\Page;
 use Hata\Resources\Resource;
@@ -24,90 +24,75 @@ use InvalidArgumentException;
 /**
  * One column of a resource's list, described in `Resource::table()` and compiled to a `TableColumn` under the
  * resource's target, so a module's columns sit beside it and can reorder, change or remove it by its key. The same
- * definitions draw the table of a page (`Hata\Pages\Page::table()`, or `Column::forTable()` for any query).
+ * definitions draw the table of a page (`Hata\Pages\Page::table()`, or `Column::forTable()` for any query). A column
+ * is one of the kinds, named as in Filament: `TextColumn` (text, a badge, a date, a relation's count), `IconColumn`
+ * (`boolean()`), `ImageColumn` (a media file's thumbnail) and `ViewColumn` (a Blade view of the site's).
  *
  * The key is the name: an attribute of the model (`name`), a related attribute read through `data_get` and eager
- * loaded (`maker.name`), or a relation's count (`Column::count('machines')`, key `machines_count`).
+ * loaded (`maker.name`), or a relation's count (`TextColumn::make('machines_count')->counts('machines')`).
  *
- * A text column can shorten a long value with Filament's names: `limit()` and `words()` cut it (the whole value becomes
- * the tooltip), `lineClamp()` hides the lines after the first few, `wrap()` lets it wrap, `tooltip()` names the text
- * shown on hover. Only the drawn text is shortened: search and sort read the whole value.
- *
- * A text, badge or count column draws its value through `formatStateUsing(fn ($state, $record) => …)`, else through
- * `labels([value => label])`, else, on a resource's list, through the option labels of the form's `Select` of the same
- * name; then it is shortened. Search and sort read the stored value.
+ * This base holds what every kind shares (`label()`, `sortable()`, `searchable()`, `visibleFrom()`) and the drawing;
+ * the kinds open the options that belong to them.
  */
-class Column
+abstract class Column
 {
-    private ?string $label = null;
+    protected ?string $label = null;
 
-    private bool $sortable = false;
+    protected bool $sortable = false;
 
-    private bool $searchable = false;
+    protected bool $searchable = false;
 
     /**
      * How the value is drawn: as text, or `boolean`, `date`, `badge`, `image`.
      */
-    private string $format = 'text';
+    protected string $format = 'text';
 
     /**
      * @var array<string, string>
      */
-    private array $colors = [];
+    protected array $colors = [];
 
-    private ?string $view = null;
+    protected ?string $view = null;
 
-    private ?string $hideBelow = null;
+    protected ?string $visibleFrom = null;
 
     /**
-     * The relation whose count the column shows, for `Column::count()`.
+     * The relation whose count the column shows, for `TextColumn::counts()`.
      */
-    private ?string $countOf = null;
+    protected ?string $countOf = null;
 
-    private ?int $limit = null;
+    protected ?int $limit = null;
 
-    private string $limitEnd = '…';
+    protected string $limitEnd = '…';
 
-    private ?int $words = null;
+    protected ?int $words = null;
 
-    private string $wordsEnd = '…';
+    protected string $wordsEnd = '…';
 
-    private ?int $lineClamp = null;
+    protected ?int $lineClamp = null;
 
-    private bool $wrap = false;
+    protected bool $wrap = false;
 
     /**
      * @var string|Closure(Model): mixed|null
      */
-    private string|Closure|null $tooltip = null;
+    protected string|Closure|null $tooltip = null;
 
     /**
      * @var Closure(mixed, Model): mixed|null
      */
-    private ?Closure $formatState = null;
+    protected ?Closure $formatState = null;
 
     /**
      * @var array<array-key, string>
      */
-    private array $labels = [];
+    protected array $labels = [];
 
     final protected function __construct(public readonly string $name) {}
 
     public static function make(string $name): static
     {
         return new static($name);
-    }
-
-    /**
-     * The number of the record's related rows (`withCount`), sortable.
-     */
-    public static function count(string $relation): static
-    {
-        $column = new static(Str::snake($relation).'_count');
-        $column->countOf = $relation;
-        $column->sortable = true;
-
-        return $column;
     }
 
     /**
@@ -141,149 +126,16 @@ class Column
         return $this;
     }
 
-    public function boolean(): static
-    {
-        $this->format = 'boolean';
-
-        return $this;
-    }
-
     /**
-     * The date in the admin's timezone (a date without a time is shown as it is).
+     * Shows the column from the `md` or `lg` breakpoint up, hiding it on narrower screens.
      */
-    public function date(): static
+    public function visibleFrom(string $breakpoint): static
     {
-        $this->format = 'date';
-
-        return $this;
-    }
-
-    /**
-     * The value in a badge, colored by value (`['new' => 'sky', 'done' => 'green']`; zinc for the others).
-     *
-     * @param  array<string, string>  $colors
-     */
-    public function badge(array $colors = []): static
-    {
-        $this->format = 'badge';
-        $this->colors = $colors;
-
-        return $this;
-    }
-
-    /**
-     * A media id column, drawn as the file's thumbnail; the page's files are read in one query.
-     */
-    public function image(): static
-    {
-        $this->format = 'image';
-
-        return $this;
-    }
-
-    /**
-     * A Blade view drawing the cell, rendered with `['record' => …, 'context' => …]`.
-     */
-    public function view(string $view): static
-    {
-        $this->view = $view;
-
-        return $this;
-    }
-
-    /**
-     * Hides the column below the `md` or `lg` breakpoint.
-     */
-    public function hideBelow(string $breakpoint): static
-    {
-        if (! in_array($breakpoint, TableColumn::HIDE_BELOW, true)) {
-            throw new InvalidArgumentException("A column's hideBelow is md or lg, [{$breakpoint}] given.");
+        if (! in_array($breakpoint, TableColumn::VISIBLE_FROM, true)) {
+            throw new InvalidArgumentException("A column's visibleFrom is md or lg, [{$breakpoint}] given.");
         }
 
-        $this->hideBelow = $breakpoint;
-
-        return $this;
-    }
-
-    /**
-     * Cuts the drawn text to `$length` characters and adds `$end`; a cut value is shown whole on hover.
-     */
-    public function limit(int $length = 100, string $end = '…'): static
-    {
-        $this->limit = $this->atLeastOne('limit', $length);
-        $this->limitEnd = $end;
-
-        return $this;
-    }
-
-    /**
-     * Cuts the drawn text to `$words` words and adds `$end`; a cut value is shown whole on hover.
-     */
-    public function words(int $words = 100, string $end = '…'): static
-    {
-        $this->words = $this->atLeastOne('words', $words);
-        $this->wordsEnd = $end;
-
-        return $this;
-    }
-
-    /**
-     * Shows at most `$lines` lines of the text and hides the rest; the cell wraps.
-     */
-    public function lineClamp(int $lines): static
-    {
-        $this->lineClamp = $this->atLeastOne('lineClamp', $lines);
-
-        return $this;
-    }
-
-    /**
-     * Lets the text wrap inside the cell (a table's cells stay on one line otherwise).
-     */
-    public function wrap(): static
-    {
-        $this->wrap = true;
-
-        return $this;
-    }
-
-    /**
-     * The text shown on hovering the value: a translation key or a plain string, or a `Closure(Model): ?string`
-     * reading the row's record (no query of its own: read what the page already loaded).
-     *
-     * @param  string|Closure(Model): mixed  $tooltip
-     */
-    public function tooltip(string|Closure $tooltip): static
-    {
-        $this->tooltip = $tooltip;
-
-        return $this;
-    }
-
-    /**
-     * The text drawn for the value: the closure receives the stored value and the row's record and returns the text
-     * (no query of its own: read what the page already loaded). A badge keeps its colour by the stored value; search
-     * and sort read the stored value; `limit()` and `words()` shorten the returned text.
-     *
-     * @param  Closure(mixed, Model): mixed  $format
-     */
-    public function formatStateUsing(Closure $format): static
-    {
-        $this->formatState = $format;
-
-        return $this;
-    }
-
-    /**
-     * The text drawn for each stored value (`['in_work' => 'hata_resources.orders.statuses.in_work']`): a translation
-     * key or a plain string; a value without a label is drawn as stored. On a resource's list a column named like a
-     * `Select` of the form has that Select's option labels without it.
-     *
-     * @param  array<array-key, string>  $labels
-     */
-    public function labels(array $labels): static
-    {
-        $this->labels = $labels;
+        $this->visibleFrom = $breakpoint;
 
         return $this;
     }
@@ -363,6 +215,10 @@ class Column
      */
     private function compile(string $label, int $order, array $formLabels = []): TableColumn
     {
+        if ($this->format === 'view' && $this->view === null) {
+            throw new InvalidArgumentException("The ViewColumn [{$this->name}] draws nothing: give it a view with view().");
+        }
+
         $this->ensureTextOptionsFit();
         $labels = $this->labels !== [] ? $this->labels : $formLabels;
 
@@ -373,14 +229,14 @@ class Column
             with: $this->with(),
             sort: $this->sort(),
             order: $order,
-            hideBelow: $this->hideBelow,
+            visibleFrom: $this->visibleFrom,
             tooltip: $this->tooltipReader($labels),
             wrap: $this->wrap || $this->lineClamp !== null,
             lineClamp: $this->lineClamp,
         );
     }
 
-    private function atLeastOne(string $method, int $value): int
+    protected function atLeastOne(string $method, int $value): int
     {
         if ($value < 1) {
             throw new InvalidArgumentException("A column's {$method}() takes 1 or more, [{$value}] given.");
@@ -406,7 +262,7 @@ class Column
 
         $drawnBy = match (true) {
             $this->countOf !== null => 'count',
-            $this->view !== null => 'view',
+            $this->format === 'view' => 'view',
             default => $this->format,
         };
 

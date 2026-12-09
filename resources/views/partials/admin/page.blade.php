@@ -10,7 +10,7 @@
 
 <x-hata::admin.content :width="$this->contentWidth()" class="space-y-6" data-test="page-{{ $this->key() }}">
     <x-hata::admin.page-header
-        :heading="$this->label()"
+        :heading="$this->title()"
         :description="$records !== null && $records->total() > 0 ? trans_choice('hata::resources.list.count', $records->total()) : null"
     />
 

@@ -1,10 +1,10 @@
 <?php
 
 use App\Models\User;
-use Hata\Fields\Text;
-use Hata\Fields\Toggle;
+use Hata\Forms\Components\Section;
+use Hata\Forms\Components\TextInput;
+use Hata\Forms\Components\Toggle;
 use Hata\Hata;
-use Hata\Resources\Fields\Section;
 use Hata\Resources\Resource;
 use Hata\Resources\Resources;
 use Hata\Support\Admin\Forms\FormCard;
@@ -75,12 +75,12 @@ function registerRatedMachines(): Resource
         public function form(): array
         {
             return [
-                Section::make('Characteristics')->fields([
-                    Text::make('name')->required(),
+                Section::make('Characteristics')->schema([
+                    TextInput::make('name')->required(),
                     Rating::make('power')->label('hata_resources.machines.fields.power'),
                 ]),
-                Section::make('Visibility')->fields([Toggle::make('featured')])->aside(),
-                Text::make('model')->aside(),
+                Section::make('Visibility')->schema([Toggle::make('featured')])->aside(),
+                TextInput::make('model')->aside(),
             ];
         }
 
@@ -285,8 +285,8 @@ it('draws a field labelled like a site language file, as the label itself', func
         public function form(): array
         {
             return [
-                Section::make('hata_permissions')->fields([
-                    Text::make('name')->label('hata_permissions')->required(),
+                Section::make('hata_permissions')->schema([
+                    TextInput::make('name')->label('hata_permissions')->required(),
                 ]),
             ];
         }

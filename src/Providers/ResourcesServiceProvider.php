@@ -81,15 +81,15 @@ class ResourcesServiceProvider extends ServiceProvider
                 foreach ($this->app->make(Resources::class)->all() as $key => $resource) {
                     $items[] = new AdminMenuItem(
                         key: 'resources.'.$key,
-                        label: $resource->pluralLabel(),
-                        icon: $resource->icon(),
+                        label: $resource->pluralModelLabel(),
+                        icon: $resource->navigationIcon(),
                         route: 'admin.resources.index',
                         permission: fn (HataUser $user): bool => Gate::forUser($user)->allows('admin.access')
                             && array_any(['view', 'edit', 'create'], fn (string $action): bool => $resource->allows($action, $user)),
-                        group: $resource->menuGroup(),
-                        order: $resource->menuOrder(),
+                        group: $resource->navigationGroup(),
+                        order: $resource->navigationSort(),
                         activePattern: 'admin.resources.*',
-                        parent: $resource->menuParent(),
+                        parent: $resource->navigationParentItem(),
                         routeParameters: ['resource' => $key],
                     );
                 }
@@ -99,14 +99,14 @@ class ResourcesServiceProvider extends ServiceProvider
             ->lazy(fn (): array => array_map(
                 fn (PageEntry $page): AdminMenuItem => new AdminMenuItem(
                     key: 'pages.'.$page->key,
-                    label: $page->page->label(),
-                    icon: $page->page->icon(),
+                    label: $page->page->title(),
+                    icon: $page->page->navigationIcon(),
                     route: $page->route(),
                     permission: fn (HataUser $user): bool => Gate::forUser($user)->allows('admin.access')
                         && $this->app->make(Pages::class)->allows($user, $page),
-                    group: $page->page->menuGroup(),
+                    group: $page->page->navigationGroup(),
                     order: $page->order,
-                    parent: $page->page->menuParent(),
+                    parent: $page->page->navigationParentItem(),
                 ),
                 $this->app->make(Pages::class)->all(),
             ));

@@ -3,8 +3,8 @@
 namespace Hata\Content\Types;
 
 use Hata\Content\ContentType;
-use Hata\Fields\Field;
-use Hata\Fields\Gallery;
+use Hata\Forms\Components\Field;
+use Hata\Forms\Components\Gallery;
 
 class PostsType extends ContentType
 {
@@ -38,7 +38,7 @@ class PostsType extends ContentType
     }
 
     /**
-     * The type's extra fields, from `Hata\Fields` (`Text::make('subtitle')`); `->shared()`
+     * The type's extra fields, from `Hata\Forms\Components` (`TextInput::make('subtitle')`); `->shared()`
      * keeps one value for every language. Each label is `hata_content.fields.<name>` in the language files.
      *
      * @return list<Field>

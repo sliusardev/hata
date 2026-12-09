@@ -2,7 +2,7 @@
 
 namespace Hata\Themes;
 
-use Hata\Fields\Field;
+use Hata\Forms\Components\Field;
 use Hata\Models\BlockPlacement;
 use InvalidArgumentException;
 use Throwable;

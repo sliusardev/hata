@@ -3,7 +3,7 @@
 namespace Tests\Fixtures\Content;
 
 use Hata\Content\BlockType;
-use Hata\Fields\MenuItems;
+use Hata\Forms\Components\MenuItems;
 
 /**
  * Test-only block type holding a menu: a tree of at most eight items.
@@ -32,6 +32,6 @@ class NavigationsBlockType extends BlockType
 
     public function fields(): array
     {
-        return [MenuItems::make('items')->max(8)];
+        return [MenuItems::make('items')->maxItems(8)];
     }
 }

@@ -5,10 +5,10 @@ namespace Hata\Actions\Resources;
 use Closure;
 use Hata\Contracts\HataUser;
 use Hata\Exceptions\FormCardFailed;
-use Hata\Fields\Date;
+use Hata\Forms\Components\DatePicker;
+use Hata\Forms\Components\Relationships\HasManyRepeater;
 use Hata\Models\MediaUsage;
 use Hata\Resources\Concerns\Searchable;
-use Hata\Resources\Fields\HasMany;
 use Hata\Resources\Resource;
 use Hata\Resources\ResourceForm;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -22,16 +22,16 @@ use InvalidArgumentException;
 /**
  * Creates or updates one record of a resource from its form's data: the only way a resource's form writes. Only the
  * attributes of the resource's declared fields reach the model (`forceFill` of their stored values), whatever else
- * the data carries; likewise only the declared sub-fields of a `HasMany` reach a child.
+ * the data carries; likewise only the declared sub-fields of a `HasManyRepeater` reach a child.
  */
 class SaveRecord
 {
     /**
      * Authorizes `create` (no record) or `edit`, validates the data and the rows against the form's rules (errors
      * keyed `data.<name>` and `children.<relation>.<index>.<sub>`), then in one transaction: the resource's
-     * `saving()`, the declared fields that the data holds written in their stored form (a `Date` on the day the
+     * `saving()`, the declared fields that the data holds written in their stored form (a `DatePicker` on the day the
      * record already holds is left as it is, keeping a time), the search index (a `Searchable` model), `save()`,
-     * the rows of each `HasMany` that `$children` holds (`writeRows()`), the media usages of the fields holding
+     * the rows of each `HasManyRepeater` that `$children` holds (`writeRows()`), the media usages of the fields holding
      * media, `$alsoSave` (the form cards, a failure comes out as `FormCardFailed`) and `saved()`. Anything thrown
      * rolls the whole save back.
      *
@@ -74,7 +74,7 @@ class SaveRecord
                 $value = $field->toStorage($values[$field->name]);
 
                 // A date on the record's day keeps the attribute as it is, so a time it holds is not cut to midnight.
-                if (! $isNew && $field instanceof Date && $value !== null && Date::dayOf($record->getAttribute($field->name)) === $value) {
+                if (! $isNew && $field instanceof DatePicker && $value !== null && DatePicker::dayOf($record->getAttribute($field->name)) === $value) {
                     continue;
                 }
 
@@ -111,7 +111,7 @@ class SaveRecord
      * Makes the record's children through the relation what the validated rows say, in their order: a row with an id
      * updates that child (written only when a value changed), a row without one inserts a new child, and the children
      * no row names are deleted in one query. Only the declared sub-fields reach a child; the foreign key comes from
-     * the relation and the order column (`orderedBy()`) from the row's place. A saved record's children are read once,
+     * the relation and the order column (`orderColumn()`) from the row's place. A saved record's children are read once,
      * locked, and an id that is not among them (taken away since the form was validated) is a validation error, as
      * is a removed row that other records still point at (a foreign key refuses the delete), keyed by the relation.
      *
@@ -119,7 +119,7 @@ class SaveRecord
      *
      * @throws ValidationException
      */
-    private function writeRows(ResourceForm $form, HasMany $field, Model $record, bool $isNew, array $rows): void
+    private function writeRows(ResourceForm $form, HasManyRepeater $field, Model $record, bool $isNew, array $rows): void
     {
         $relation = $field->relationOf($record);
         $existing = [];

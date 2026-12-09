@@ -1,8 +1,8 @@
 <?php
 
-use Hata\Fields\Text;
-use Hata\Fields\Textarea;
-use Hata\Fields\Toggle;
+use Hata\Forms\Components\Textarea;
+use Hata\Forms\Components\TextInput;
+use Hata\Forms\Components\Toggle;
 
 return [
     'name' => 'Full',
@@ -22,7 +22,7 @@ return [
         'footer' => 'Footer',
     ],
     'settings' => [
-        Text::make('phone'),
+        TextInput::make('phone'),
         Textarea::make('footer_text'),
         Toggle::make('show_prices'),
     ],
