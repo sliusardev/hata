@@ -236,6 +236,10 @@ settings may not declare it (the manifest is marked broken); and a content type 
 with neither `content()` nor `blade()` is refused when it registers. Information in a card of its own, beside the form's fields, is an
 information card ([admin-extensions](admin-extensions.md), "Form cards").
 
+**Relationship fields.** `Select::relationship()` and `Repeater::relationship()` belong to resources
+([resources](resources.md)): a content type holding one is refused when it registers (`ContentTypes::register()`
+throws, naming the field, the type and the kind). A content type links records through a taxonomy or a `Link` field.
+
 **Repeater.** `Repeater::make('slides')->schema([MediaFile::make('image')->accept('image'), TextInput::make('title'),
 …])->maxItems(20)` holds a list of rows, each with the values of the same sub-fields (the slides of a slider). It is stored
 as `list<array<string, mixed>>` in the record's `fields`, each row's values through its sub-fields' `toStorage()`; the

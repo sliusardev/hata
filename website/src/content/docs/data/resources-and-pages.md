@@ -89,7 +89,7 @@ class EquipmentResource extends Resource
 {
     public static string $model = Equipment::class;
 
-    public function icon(): string
+    public function navigationIcon(): string
     {
         return 'wrench-screwdriver';
     }
@@ -97,43 +97,47 @@ class EquipmentResource extends Resource
     public function form(): array
     {
         return [
-            Text::make('name')->required()->searchable(),
-            BelongsTo::make('category')->display('name'),
+            TextInput::make('name')->required()->searchable(),
+            Select::make('category_id')->relationship('category', 'name'),
             Textarea::make('summary'),
             MediaFile::make('photo_id')->accept('image')->aside(),
             Toggle::make('featured')->aside(),
-            HasMany::make('specs')->fields([
-                Text::make('name')->required(),
-                Text::make('value')->required(),
-            ])->orderedBy('position'),
+            Repeater::make('specs')->relationship()->schema([
+                TextInput::make('name')->required(),
+                TextInput::make('value')->required(),
+            ])->orderColumn('position'),
         ];
     }
 
     public function table(): array
     {
         return [
-            Column::make('photo_id')->image(),
-            Column::make('name')->sortable()->searchable(),
-            Column::make('category.name'),
-            Column::make('featured')->boolean(),
-            Column::make('updated_at')->date()->sortable(),
+            ImageColumn::make('photo_id'),
+            TextColumn::make('name')->sortable()->searchable(),
+            TextColumn::make('category.name'),
+            IconColumn::make('featured')->boolean(),
+            TextColumn::make('updated_at')->date()->sortable(),
         ];
     }
 
     public function filters(): array
     {
-        return [Filter::relation('category'), Filter::toggle('featured')];
+        return [SelectFilter::make('category')->relationship('category', 'name'), TernaryFilter::make('featured')];
     }
 }
 ```
 
-- `BelongsTo` is a select of the categories (a search dialog when there are more than 200).
-- `HasMany` edits the specifications as rows inside the form, saved with the item; drag them to reorder.
-- `aside()` puts a field in the side column; `Section::make(...)->fields([...])` groups fields in a card.
+- `Select::make('category_id')->relationship('category', 'name')` is a select of the categories (a search dialog when
+  there are more than 200); the field is named by the relation's foreign key.
+- `Repeater::make('specs')->relationship()` edits the specifications as rows inside the form, saved with the item; drag them to reorder.
+- `aside()` puts a field in the side column; `Section::make(...)->schema([...])` groups fields in a card.
 - The list's query count does not grow with its rows: `category.name` is loaded once for the page.
 
-On the category's form, list its equipment with an Add button: `HasMany::make('equipment')->asList()`, and count
-it in the list with `Column::count('equipment')`.
+On the category's form, list its equipment with an Add button: `Repeater::make('equipment')->relationship()->asList()`,
+and count it in the list with `TextColumn::make('equipment_count')->counts('equipment')->sortable()`.
+
+The names are Filament's (decision 94): fields come from `Hata\Forms\Components`, columns from `Hata\Tables\Columns`
+and filters from `Hata\Tables\Filters`.
 
 Labels live in `lang/<locale>/hata_resources.php` → `equipment.fields.<name>`, one file per interface language.
 
@@ -154,20 +158,20 @@ class EquipmentReportPage extends Page
     public function table(): array
     {
         return [
-            Column::make('name')->sortable(),
-            Column::make('category.name'),
-            Column::count('specs'),
+            TextColumn::make('name')->sortable(),
+            TextColumn::make('category.name'),
+            TextColumn::make('specs_count')->counts('specs')->sortable(),
         ];
     }
 
     public function filters(): array
     {
-        return [Filter::relation('category')];
+        return [SelectFilter::make('category')->relationship('category', 'name')];
     }
 
-    public function query(Builder $query): Builder
+    public function getEloquentQuery(): Builder
     {
-        return $query->where('featured', true);
+        return parent::getEloquentQuery()->where('featured', true);
     }
 }
 ```
@@ -191,7 +195,7 @@ Hata::formCards('resources.equipment')->add(FormCard::info('stock', 'admin.cards
 ```
 
 An information card draws a view of your own beside the form's fields, given the record (`$record`, null on a new
-one). Inside the form itself, `Info::make('hint')->text('...')` shows a note among the fields.
+one). Inside the form itself, `Placeholder::make('hint')->content('...')` shows a note among the fields.
 
 ## Good to know
 

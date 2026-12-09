@@ -241,7 +241,7 @@ final readonly class ThemeSettings
 
     /**
      * A rich text value through the body sanitizer again, as it is printed unescaped: text stored while the field was
-     * another kind (a theme update turned a Text into a RichEditor) must never reach the page raw. Stored rich text is
+     * another kind (a theme update turned a TextInput into a RichEditor) must never reach the page raw. Stored rich text is
      * already clean, so it comes back as it was; the cost is one sanitizer pass per rich text value read.
      */
     private function safe(Field $field, mixed $value): mixed

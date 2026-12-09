@@ -221,6 +221,21 @@ class BelongsToSelect extends Field
         return $key === null ? '' : (string) $key;
     }
 
+    public function canBeNested(): bool
+    {
+        return false;
+    }
+
+    public function usableInThemeSettings(): bool
+    {
+        return false;
+    }
+
+    public function onlyInResources(): bool
+    {
+        return true;
+    }
+
     public function view(): string
     {
         return 'hata::partials.admin.resources.fields.belongs-to';

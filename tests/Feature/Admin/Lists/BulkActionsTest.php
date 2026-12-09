@@ -182,3 +182,9 @@ test('the users list clears its selection on a page change', function () {
         ->call('gotoPage', 2)
         ->assertSet('selected', []);
 });
+
+test('a description given without requiresConfirmation() still asks first', function () {
+    expect(archiveBulk()->isConfirmationRequired())->toBeFalse()
+        ->and(archiveBulk(['modalDescription' => 'Archive them all?'])->isConfirmationRequired())->toBeTrue()
+        ->and(archiveBulk()->modalDescription('Archive them all?')->isConfirmationRequired())->toBeTrue();
+});

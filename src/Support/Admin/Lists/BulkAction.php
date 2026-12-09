@@ -54,10 +54,19 @@ final readonly class BulkAction implements Entry
     }
 
     /**
-     * Whether the action asks before it runs: `requiresConfirmation()`, or a `danger` one.
+     * A copy whose dialog asks this question (a translation key or text). A description implies the confirmation:
+     * an action given one always asks first, as the `confirm` text before it did.
+     */
+    public function modalDescription(string $description): self
+    {
+        return $this->requiresConfirmation($description);
+    }
+
+    /**
+     * Whether the action asks before it runs: `requiresConfirmation()`, a `modalDescription`, or a `danger` one.
      */
     public function isConfirmationRequired(): bool
     {
-        return $this->danger || $this->requiresConfirmation;
+        return $this->danger || $this->requiresConfirmation || $this->modalDescription !== null;
     }
 }

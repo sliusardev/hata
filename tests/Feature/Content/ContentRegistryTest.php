@@ -1,7 +1,11 @@
 <?php
 
 use Hata\Content\Types\PagesType;
+use Hata\Forms\Components\Field;
 use Hata\Forms\Components\Gallery;
+use Hata\Forms\Components\Repeater;
+use Hata\Forms\Components\Select;
+use Hata\Forms\Components\TextInput;
 use Hata\Hata;
 use Hata\Support\Content\ContentTypes;
 use Hata\Support\Permissions\PermissionRegistry;
@@ -79,6 +83,29 @@ test('a key that is already another part\'s permission group is refused', functi
             }
         }))->toThrow(InvalidArgumentException::class, 'its key is already the permission group [users]');
 });
+
+test('a relationship field is refused: only a resource\'s form may hold one', function (Field $field, string $kind) {
+    $type = new class($field) extends ProductsType
+    {
+        public function __construct(private Field $field) {}
+
+        public function key(): string
+        {
+            return 'products-related';
+        }
+
+        public function fields(): array
+        {
+            return [$this->field];
+        }
+    };
+
+    expect(fn () => (new ContentTypes)->register($type))
+        ->toThrow(InvalidArgumentException::class, "The field [{$field->name}] of the content type [products-related] is a relationship field ({$kind})");
+})->with([
+    'a relationship Select' => [fn () => Select::make('maker_id')->relationship('maker', 'name'), 'BelongsToSelect'],
+    'a relationship Repeater' => [fn () => Repeater::make('specs')->relationship()->schema([TextInput::make('name')]), 'HasManyRepeater'],
+]);
 
 test('a key cannot be registered twice', function () {
     expect(fn () => $this->types->register(new ProductsType))

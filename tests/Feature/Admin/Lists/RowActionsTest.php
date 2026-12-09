@@ -386,3 +386,17 @@ test('permission closures of list entries get the list context', function () {
             ->and($context->tab)->toBe('published');
     }
 });
+
+test('a description given without requiresConfirmation() still asks first', function () {
+    Hata::rowActions('content.pages')->add(archiveAction()->modalDescription('Archive it for good?'));
+    $entry = pageEntry();
+
+    $component = Livewire::test('hata::admin.content.index', ['type' => 'pages'])
+        ->call('confirmRowAction', 'archive', $entry->id)
+        ->assertSet('showRowActionModal', true);
+
+    expect(ArchiveHandler::$calls)->toBe([])
+        ->and($component->html())->toContain('Archive it for good?')
+        ->and(RowAction::handler('x', 'X', 'bolt', ArchiveHandler::class)->isConfirmationRequired())->toBeFalse()
+        ->and((new RowAction(key: 'x', label: 'X', icon: 'bolt', handler: ArchiveHandler::class, modalDescription: 'Sure?'))->isConfirmationRequired())->toBeTrue();
+});

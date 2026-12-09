@@ -346,7 +346,7 @@ class ResourceForm
     }
 
     /**
-     * An `Placeholder`'s heading, by the same convention as the other fields' labels: its own key when it set one, else
+     * A `Placeholder`'s heading, by the same convention as the other fields' labels: its own key when it set one, else
      * the site's `hata_resources.<key>.fields.<name>` when that line exists, else none.
      */
     public function headingFor(Placeholder $field): ?string

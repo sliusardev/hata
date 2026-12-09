@@ -234,7 +234,9 @@ field and the type), since a record is already one per language.
 A field the settings page cannot edit (`Field::usableInThemeSettings()` false: `Repeater`, `MenuItems` and `Link`, which
 need row or tree actions or a record picker, and `Placeholder`, which holds no value) marks the manifest broken, naming it
 (`settings: the field "slides" cannot be a theme setting (Repeater holds rows, links or no value, which the settings
-page cannot edit).`); a theme puts such content in a block instead.
+page cannot edit).`); a theme puts such content in a block instead. A relationship field (`Select::relationship()`,
+`Repeater::relationship()`, `Field::onlyInResources()`) is refused the same way, with its own reason (`… is a
+relationship field, which only a resource's form may hold`).
 
 `Hata\Themes\ThemeSettings` stores them:
 

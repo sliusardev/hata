@@ -300,6 +300,10 @@ final class ThemeRepository
                 throw new InvalidArgumentException("{$where}: entry {$index} is not a field (".Field::class.').');
             }
 
+            if ($field->onlyInResources()) {
+                throw new InvalidArgumentException("{$where}: the field \"{$field->name}\" cannot be a theme setting (".class_basename($field).' is a relationship field, which only a resource\'s form may hold).');
+            }
+
             if (! $field->usableInThemeSettings()) {
                 throw new InvalidArgumentException("{$where}: the field \"{$field->name}\" cannot be a theme setting (".class_basename($field).' holds rows, links or no value, which the settings page cannot edit).');
             }

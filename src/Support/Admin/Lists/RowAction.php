@@ -84,11 +84,21 @@ final readonly class RowAction implements Entry
     }
 
     /**
-     * Whether the action asks before it runs.
+     * A copy whose dialog asks this question (a translation key or text). A description implies the confirmation:
+     * an action given one always asks first, as the `confirm` text before it did.
+     */
+    public function modalDescription(string $description): self
+    {
+        return $this->requiresConfirmation($description);
+    }
+
+    /**
+     * Whether the action asks before it runs: `requiresConfirmation()` or a `modalDescription` (a description implies
+     * the confirmation).
      */
     public function isConfirmationRequired(): bool
     {
-        return $this->requiresConfirmation;
+        return $this->requiresConfirmation || $this->modalDescription !== null;
     }
 
     public function isLink(): bool

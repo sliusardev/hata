@@ -200,6 +200,15 @@ abstract class Field
     }
 
     /**
+     * Whether the field reads a relation of a resource's model (`Select::relationship()`, `Repeater::relationship()`),
+     * so only a resource's form can hold it: a content type, a theme's settings and a repeater's rows refuse it.
+     */
+    public function onlyInResources(): bool
+    {
+        return false;
+    }
+
+    /**
      * Whether a theme may declare the field among its settings. The theme settings page validates a field with
      * `validationRules()` and has no row actions or record picker, so a field holding rows or links may not be one;
      * `ThemeRepository` marks a manifest declaring it broken.

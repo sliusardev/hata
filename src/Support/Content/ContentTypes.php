@@ -54,6 +54,10 @@ class ContentTypes
         }
 
         foreach ($type->fields() as $field) {
+            if ($field->onlyInResources()) {
+                throw new InvalidArgumentException("The field [{$field->name}] of the content type [{$type->key()}] is a relationship field (".class_basename($field)."): Select::relationship() and Repeater::relationship() read a resource's model, so only a resource's form may hold them. Use a taxonomy or a Link field in a content type.");
+            }
+
             if ($field instanceof Placeholder) {
                 $field->ensureShowsSomething();
             }

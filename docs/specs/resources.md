@@ -197,6 +197,10 @@ field is named by the relation's foreign key, which the form checks the first ti
 choices (`name` by default). The field is nullable unless `required()`. `Select::relationship()` returns an internal
 `Hata\Forms\Components\Relationships\BelongsToSelect` carrying what was set on the select before it.
 
+Both relationship fields (`Field::onlyInResources()` true) read a resource's model, so only a resource's form holds
+them: a content type with one is refused when it registers, a theme's settings with one mark the manifest broken, and a
+repeater's rows refuse them.
+
 - `modifyQueryUsing(fn (Builder $query, ?Model $record) => ...)`: narrows the related records that may be chosen. The
   record being edited is given (null on the create page). The resource's `scopeFor()` applies too.
 - Up to **200** related records (`BelongsToSelect::SELECT_LIMIT`): a native select ordered by the title attribute. With more,

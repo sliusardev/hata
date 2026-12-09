@@ -331,6 +331,11 @@ class HasManyRepeater extends Field
         return false;
     }
 
+    public function onlyInResources(): bool
+    {
+        return true;
+    }
+
     public function view(): string
     {
         return $this->isList ? 'hata::partials.admin.resources.fields.has-many-list' : 'hata::partials.admin.resources.fields.has-many-rows';
