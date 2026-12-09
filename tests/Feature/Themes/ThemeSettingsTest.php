@@ -316,6 +316,23 @@ it('never hands out text stored under another kind raw as rich text, nor a colou
         ->and(themeSettings()->get(nyam(), 'accent'))->toBeNull();
 });
 
+it('hands a rich text setting to the page rendered: images resolved and videos as players', function () {
+    themedPages();
+    $media = themeMedia();
+    File::put(config('hata.themes.path').'/nyam/theme.php', str_replace("TextInput::make('phone')", "Hata\\Forms\\Components\\RichEditor::make('phone')", NYAM_MANIFEST));
+    app()->forgetInstance(ThemeRepository::class);
+    themeSettings()->put(nyam(), ['phone' => '<figure data-align="end"><img data-media-id="'.$media->id.'" alt="Hero"></figure>'
+        .'<figure data-embed="youtube" data-id="dQw4w9WgXcQ"></figure>']);
+    app(SiteSettings::class)->put(['theme' => 'nyam']);
+
+    $this->get('/about')->assertOk()
+        ->assertSee('<figure data-align="end"><img alt="Hero" src="'.e($media->url()).'"', false)
+        ->assertSee('src="https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ"', false)
+        ->assertDontSee('data-media-id', false);
+
+    expect(themeSettings()->get(nyam(), 'phone'))->toContain('data-media-id="'.$media->id.'"');
+});
+
 it('refuses a row larger than the column holds, storing nothing', function () {
     themeSettings()->put(nyam(), ['phone' => '1']);
 

@@ -307,3 +307,19 @@ it('cleans pasted office markup', function () {
         ->and($clean)->not->toContain('class=', 'font', 'span', 'Mso', 'align=', 'border', 'width')
         ->and((new BodySanitizer)->clean($clean))->toBe($clean);
 });
+
+it('keeps data-wrap only as true on a start or end figure', function (string $input, string $expected) {
+    expect((new BodySanitizer)->clean($input))->toBe($expected);
+})->with([
+    'start' => ['<figure data-align="start" data-wrap="true"><img data-media-id="5" alt=""></figure>', '<figure data-align="start" data-wrap="true"><img data-media-id="5" alt=""></figure>'],
+    'end with a width' => ['<figure data-align="end" data-width="25" data-wrap="true"><img data-media-id="5" alt=""></figure>', '<figure data-align="end" data-width="25" data-wrap="true"><img data-media-id="5" alt=""></figure>'],
+    'another value' => ['<figure data-align="start" data-wrap="yes"><img data-media-id="5" alt=""></figure>', '<figure data-align="start"><img data-media-id="5" alt=""></figure>'],
+    'centred' => ['<figure data-align="center" data-wrap="true"><img data-media-id="5" alt=""></figure>', '<figure data-align="center"><img data-media-id="5" alt=""></figure>'],
+    'not aligned' => ['<figure data-wrap="true"><img data-media-id="5" alt=""></figure>', '<figure><img data-media-id="5" alt=""></figure>'],
+    'an unknown alignment' => ['<figure data-align="left" data-wrap="true"><img data-media-id="5" alt=""></figure>', '<figure><img data-media-id="5" alt=""></figure>'],
+]);
+
+it('drops data-wrap with the images of a field without attachFiles', function () {
+    expect((new BodySanitizer)->clean('<p>a</p><figure data-align="start" data-wrap="true"><img data-media-id="5" alt=""></figure>', ['bold']))
+        ->toBe('<p>a</p>');
+});

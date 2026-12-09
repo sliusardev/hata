@@ -130,3 +130,37 @@ it('labels every button in both languages', function (string $locale) {
         expect($html)->toContain(e(__('hata::content.editor.'.$key)));
     }
 })->with(['en', 'uk']);
+
+it('offers the image bar with Break and Wrap only with attachFiles', function () {
+    $this->actingAs(User::factory()->withPermissions(['admin.access', 'media.view'])->create());
+
+    $this->blade('<x-hata::admin.rich-text wire:model="form.body" :buttons="[\'bold\', \'attachFiles\']" />')
+        ->assertSeeHtml('data-test="rich-text-image-bar"')
+        ->assertSeeHtml('data-test="rich-text-image-break"')
+        ->assertSeeHtml('data-test="rich-text-image-wrap"')
+        ->assertSeeHtml('data-test="rich-text-image-align-start"')
+        ->assertSeeHtml('data-test="rich-text-image-width-25"')
+        ->assertSeeHtml('data-test="rich-text-image-caption"')
+        ->assertSeeHtml('data-test="rich-text-image-replace"')
+        ->assertSeeHtml('data-test="rich-text-alt"')
+        // Wrap is off while the image is centred, and the bars need the focus in the editor's box.
+        ->assertSeeHtml('x-bind:disabled="!ready || imageAlign === \'center\'"')
+        ->assertSeeHtml('x-show="imageSelected && hasFocus"')
+        ->assertSee(__('hata::content.editor.figure.break'))
+        ->assertDontSeeHtml('data-test="rich-text-video"');
+
+    $this->blade('<x-hata::admin.rich-text wire:model="form.body" :buttons="[\'bold\', \'video\']" />')
+        ->assertDontSeeHtml('data-test="rich-text-image-bar"')
+        ->assertDontSeeHtml('data-test="rich-text-image-wrap"')
+        ->assertSeeHtml('data-test="rich-text-video"')
+        ->assertSeeHtml('data-test="rich-text-video-bar"')
+        ->assertSeeHtml('data-test="rich-text-video-form"');
+});
+
+it('offers no replace without media.view', function () {
+    $this->actingAs(User::factory()->withPermissions(['admin.access'])->create());
+
+    $this->blade('<x-hata::admin.rich-text wire:model="form.body" :buttons="[\'attachFiles\']" />')
+        ->assertSeeHtml('data-test="rich-text-image-bar"')
+        ->assertDontSeeHtml('data-test="rich-text-image-replace"');
+});
