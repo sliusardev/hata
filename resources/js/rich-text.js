@@ -613,7 +613,14 @@ const Details = Node.create({
                     return false;
                 }
 
-                return this.editor.commands.setTextSelection($from.after() + 2);
+                // The first valid place in the content: its first text, the first cell of a table or a figure itself.
+                return this.editor.commands.command(({ tr, dispatch }) => {
+                    if (dispatch) {
+                        tr.setSelection(Selection.near(tr.doc.resolve($from.after() + 1), 1)).scrollIntoView();
+                    }
+
+                    return true;
+                });
             },
             // Backspace at the start of the title takes the section away and keeps its text.
             Backspace: () => {

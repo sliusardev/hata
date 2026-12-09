@@ -572,7 +572,8 @@
         @endif
 
         @if (! $readonly && $has('attachFiles'))
-            {{-- The image bar: while an image is selected or the caret is in its caption. --}}
+            {{-- The image bar: while an image is selected or the caret is in its caption. A press outside its fields keeps
+                 the focus where it is, so a click on a label, a separator or the padding does not hide the bar. --}}
             <div
                 x-show="imageSelected && hasFocus && !source"
                 x-cloak
@@ -580,6 +581,7 @@
                 aria-label="{{ __('hata::content.editor.figure.image_bar') }}"
                 aria-controls="{{ $key }}"
                 class="rich-text-image-bar border-b border-zinc-200 bg-zinc-50/60 dark:border-white/10 dark:bg-white/[0.03]"
+                x-on:mousedown="$event.target.closest('input, textarea, select') || $event.preventDefault()"
                 data-test="rich-text-image-bar"
             >
                 <div class="flex flex-wrap items-center gap-1 px-2 py-1">
@@ -728,6 +730,7 @@
                 aria-label="{{ __('hata::content.editor.figure.video_bar') }}"
                 aria-controls="{{ $key }}"
                 class="rich-text-video-bar {{ $barClass }}"
+                x-on:mousedown="$event.target.closest('input, textarea, select') || $event.preventDefault()"
                 data-test="rich-text-video-bar"
             >
                 <span class="{{ $barLabelClass }}">
