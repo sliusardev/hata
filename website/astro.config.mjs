@@ -19,7 +19,10 @@ export default defineConfig({
                 },
                 {
                     label: 'Your own data',
-                    items: [{ label: 'Resources and pages', slug: 'data/resources-and-pages' }],
+                    items: [
+                        { label: 'Resources and pages', slug: 'data/resources-and-pages' },
+                        { label: 'Forms and fields', slug: 'data/forms' },
+                    ],
                 },
                 {
                     label: 'Themes',

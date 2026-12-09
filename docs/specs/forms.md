@@ -1,0 +1,608 @@
+# Forms and fields
+
+A form in Hata is a list of field objects from `Hata\Forms\Components`. A field knows its name, its label, its rules,
+how its value is stored and which Blade view draws its input. The page that holds the form (a resource's, a content
+type's or a theme's settings) fills it, validates it and saves it; the field only describes. The class names and most
+method names are Filament's (decision 94), so a form written for Filament reads almost the same here. Hata's fields
+are its own code, with no Filament dependency.
+
+This page is the reference for the fields. Where a form lives has its own spec: [resources](resources.md) (a model's
+form, relationship fields), [content](content.md) (content types, the body editor, the trash),
+[blocks](blocks.md) (block types are content types), [themes](themes.md) (theme settings). The step-by-step
+introduction is the guide page "Forms and fields" on the documentation site.
+
+## Where forms are used
+
+| Place | Declared in | Accepts | Stored in |
+|---|---|---|---|
+| A resource's form | `Resource::form()`: fields and `Section`s | every field but `Link`, `MenuItems` and a `Repeater` with a `Link` in its rows; plus `Select::relationship()` and `Repeater::relationship()`, which only a resource accepts | the model's own attributes: the field's name is the attribute (written with `forceFill` by `SaveRecord`); a relationship `Repeater`'s rows are rows of the related table |
+| A content type's form (and a block type's) | `ContentType::fields()`: fields only, no `Section` | every field but the relationship ones; no `translatable()` field | the record's JSON column `entries.fields`, or `entry_groups.shared` for a `shared()` field; no migration needed |
+| A theme's settings | the manifest's `settings` (a list, or tabs of lists) | `TextInput`, `Textarea`, `RichEditor`, `DatePicker`, `Toggle`, `Select`, `MediaFile`, `Gallery`, `ColorPicker` and a site's own field kind; not `Repeater`, `MenuItems`, `Link`, `Placeholder` or a relationship field | one row of the `settings` table per theme (`theme.<key>`), a JSON object of the fields' stored values; a `translatable()` field holds `locale => value` |
+
+A wrong field is refused where it is declared, never on a later request:
+
+- **A content type** with a relationship field, a `translatable()` field, a `shared()` field whose values belong to
+  each translation (`Repeater`, `MenuItems`), or a `Placeholder` that shows nothing: `ContentTypes::register()`
+  throws an `InvalidArgumentException` naming the field and the type.
+- **A resource** with a field that holds links (`Link`, `MenuItems`, a `Repeater` with a `Link` sub-field), a
+  `searchable()` field on a model without the `Searchable` trait, a relationship `Repeater` with a row field it cannot
+  hold, or an empty `Placeholder`: `Resources` throws a `ResourceRegistrationException` when the resource registers.
+  A relationship `Select` named otherwise than its relation's foreign key throws the first time the form is drawn or
+  saved, naming the right name.
+- **A theme** with a field the settings page cannot edit: the manifest is marked broken with a one-line reason
+  (`settings: the field "slides" cannot be a theme setting (…)`); nothing is thrown ([themes](themes.md), "Broken
+  themes").
+
+Hata pages ([hata-pages](hata-pages.md)) have no `form()`: a page that needs a form draws its own view.
+
+### Reading the values
+
+- **Resource**: the model's attributes, as any Eloquent code reads them. Cast a `Gallery` or a plain `Repeater` column
+  as `array`.
+- **Content type**: `$entry->fieldValue('name')` (the raw stored value, a shared field read from the group), or
+  `$entry->displayFields()` (every field as rows ready to print). A block's view gets its values ready through
+  `BlockFields` ([blocks](blocks.md), "The variables contract").
+- **Theme**: `theme('name')` or `$theme->setting('name')`; a `RichEditor` setting comes back as an `HtmlString`
+  rendered by `BodyRenderer` ([themes](themes.md), "Theme settings").
+
+## A first example
+
+```php
+use Hata\Forms\Components\{MediaFile, Section, Select, TextInput, Textarea, Toggle};
+
+public function form(): array
+{
+    return [
+        TextInput::make('name')->required()->searchable(),
+        TextInput::make('sku')->unique()->rules(['alpha_dash', 'max:32']),
+        Select::make('size')->options(['s' => 'Small', 'm' => 'Medium', 'l' => 'Large']),
+        Textarea::make('summary')->helperText('hata_resources.equipment.hints.summary'),
+        Section::make('hata_resources.equipment.sections.publishing')->schema([
+            Toggle::make('featured'),
+            MediaFile::make('photo_id')->accept('image'),
+        ])->aside(),
+    ];
+}
+```
+
+## The common field API
+
+Every field extends `Hata\Forms\Components\Field`. These methods return the field, so they chain.
+
+| Method | Meaning | Places |
+|---|---|---|
+| `make(string $name): static` | a new field; `$name` is the attribute (resource), the key in `fields` (content type) or the setting's name (theme) | all |
+| `label(string $key): static` | a translation key (or a plain string) for the label, instead of the place's own convention (below) | all |
+| `helperText(string $key): static` | a translation key for a short hint under the label | drawn by `TextInput` (text, not `numeric()`), `Textarea` and a relationship `Select`; the other kinds ignore it |
+| `required(): static` | the value may not be empty (Laravel's `required`; a `Toggle` ignores it, a `Repeater` then needs one row, a `Link` a kind) | all |
+| `rules(array $rules): static` | Laravel rules checked after the field's own: `['max:5']`, `['alpha_dash']`, a rule object; may be called again to add more | all |
+| `searchable(): static` | the value is kept in the record's `search_index`, so the admin list's search finds the record by it | resource (the model needs `Searchable`), content type |
+| `shared(): static` | one value for every language of a record group, stored in `entry_groups.shared` | content type only; a resource ignores it |
+| `translatable(): static` | one value per content language, the default language's as the fallback | theme settings only |
+| `aside(): static` | the field goes to the side column of the form | resource only; a content type ignores it, and inside a `Section` it is ignored too (send the section aside) |
+
+```php
+TextInput::make('price')->numeric()->required()->shared()->label('hata_content.fields.price_eur');
+Textarea::make('phones')->helperText('hata_content.hints.one_per_line');
+TextInput::make('code')->rules(['alpha_dash'])->rules([new Uppercase]);   // both kept
+```
+
+What Hata does **not** have (Filament's `default()`, `hidden()`/`visible()`, `disabled()`, `placeholder()`,
+`live()`, `columnSpan()` and the like) is listed under "Not yet in Hata".
+
+### Labels
+
+| Place | Label without `label()` |
+|---|---|
+| Resource | `hata_resources.<key>.fields.<name>` in the site's `lang/<locale>/hata_resources.php`; a relationship field by its relation (`category`, not `category_id`); a relationship `Repeater`'s row field `hata_resources.<key>.rows.<relation>.<name>` |
+| Content type | the site's `hata_content.fields.<name>` when the line exists, else Hata's `hata::content.fields.<name>` (`Field::labelText()`) |
+| Theme setting | a `theme::group.key` label is read from the theme's own lang files; without a label, the content field label when one exists, else the name in words (`footer_text` → "Footer text") |
+
+Labels go through `VendorTranslations::label()`, which falls back to the text itself, so `label('Price')` also works.
+
+## Fields
+
+### TextInput
+
+One line of text, or a number.
+
+| Method | Meaning |
+|---|---|
+| `email()` | Laravel's `email` rule; the input is `type="email"` |
+| `url()` | a web address: `http://` or `https://` with a host that passes the links' allowlist (`MenuLink::isAllowedUrl()`), so a view may print it in an `href`; message `content.form.web_url_invalid`; the input is `type="url"` |
+| `numeric()` | a number: the `numeric` rule, stored as an int or a float, drawn as a number input |
+| `integer()` | a whole number: `numeric()` with the `integer` rule |
+| `unique()` | resource only: no other record of the model may hold the value (the record itself excepted), within the resource's `scopeFor()` |
+
+- **Stores** text trimmed, an empty value as null; a number as an int or a float, null when empty.
+- **Validates** `string|max:255` (plus `email` or the URL rule), or `numeric` (plus `integer`).
+- **Everywhere**: resource, content type, a repeater's row, a relationship `Repeater`'s row, theme setting.
+- A resource's record title (headers, confirmations, toasts) is the value of its form's first `TextInput` that is not
+  `numeric()` (`Resource::getRecordTitle()`).
+
+```php
+TextInput::make('title')->required();
+TextInput::make('email')->email()->unique();
+TextInput::make('stock')->integer()->rules(['min:0']);
+```
+
+### Textarea
+
+Several lines of plain text.
+
+- **Stores** the text trimmed, null when empty. **Validates** `string|max:5000`.
+- **Everywhere** (as `TextInput`). A view prints it escaped; `displayFields()` marks it `multiline` (print with
+  `white-space: pre-line`).
+
+```php
+Textarea::make('address');
+```
+
+### Select
+
+A choice among fixed options.
+
+| Method | Meaning |
+|---|---|
+| `options(array $options)` | `value => label`; a label is a translation key or a plain string |
+| `relationship(string $name, string $titleAttribute = 'name')` | resource only: the record the model belongs to (below) |
+
+- **Stores** the chosen value as a string, null for none ("None" is always the first option). **Validates**
+  `Rule::in()` of the option values. On a resource, an enum cast attribute is shown by its value.
+- **Searched** by its stored value, not its label.
+- **Everywhere**; a relationship `Select` only in a resource's form.
+
+```php
+Select::make('status')->options([
+    'new' => 'hata_resources.requests.status.new',
+    'done' => 'hata_resources.requests.status.done',
+])->required();
+```
+
+#### A relationship `Select`
+
+`Select::make('category_id')->relationship('category', 'name')` sets the model's `belongsTo` relation `category`.
+The field is named by the relation's foreign key; `name` is the related attribute that names a record (`name` by
+default). It returns the internal `Hata\Forms\Components\Relationships\BelongsToSelect`, carrying what was set on the
+select before it.
+
+| Method | Meaning |
+|---|---|
+| `modifyQueryUsing(fn (Builder $query, ?Model $record) => …)` | narrows the records that may be chosen; `$record` is the record being edited, null on the create page; the resource's `scopeFor()` applies too |
+
+- **Select or dialog.** Up to 200 related records (`BelongsToSelect::SELECT_LIMIT`): a native select ordered by the
+  title attribute. With more, a button opens a dialog that searches them (20 rows a search, `SEARCH_LIMIT`; the
+  related model's `search` scope when it is `Searchable`, else a case-insensitive `LIKE` on the title attribute). Which
+  of the two is decided once, when the page opens.
+- **Stores** the related key (an int), null for none; nullable unless `required()`.
+- **Validates** `integer` and that the key is one of the choices (`exists` through the same scopes); a record never
+  belongs to itself.
+- The create page takes its first value from the query string (`?category_id=5`).
+
+Details: [resources](resources.md), "A relationship `Select`".
+
+### Toggle
+
+Yes or no.
+
+- **Stores** a bool. **Validates** `boolean` only: `required()` has no effect (a toggle is always true or false).
+- **Everywhere**. Not searched.
+
+```php
+Toggle::make('featured')->aside();
+```
+
+### DatePicker
+
+A calendar day.
+
+- **Stores** `Y-m-d`; a malformed date gives null and its rule reports it. **Validates** `date_format:Y-m-d`.
+- **Shows** the day of a stored value: a date object, or a string starting with a day (an uncast `datetime` column
+  shows its day). On a resource, submitting the day the record already holds leaves the attribute as it is, so a
+  stored time is not cut to midnight.
+- **Everywhere**. There is no date-time or time field yet.
+
+```php
+DatePicker::make('starts_on')->required();
+```
+
+### ColorPicker
+
+A colour as `#rrggbb`: the browser's colour picker and the hex text beside it, both bound to the same value.
+
+- **Stores** the value lowercase, null when empty. **Validates** `/^#[0-9a-fA-F]{6}$/` (`ColorPicker::PATTERN`),
+  message `content.form.color_invalid`.
+- **Everywhere**.
+
+```php
+ColorPicker::make('accent');
+```
+
+### RichEditor
+
+Formatted text in the same Tiptap editor as a record's body, kept to the same rules.
+
+| Method | Meaning |
+|---|---|
+| `toolbarButtons(array $buttons)` | only these buttons; Hata's fixed toolbar layout (`EditorButtons::GROUPS`) decides where they go. Filament 4's nested groups (`[['bold', 'italic'], ['h2', 'h3']]`) are accepted and read as one list, one level deep |
+| `disableToolbarButtons(array $buttons)` | every button the field has but these |
+| `wordCount(bool $on = true)` | the word and character count under the editor, on by default |
+| `allowedButtons()` / `hasWordCount()` | what the field has; the buttons in the order of `EditorButtons::ALL` |
+
+An unknown button name, also inside a group, is an `InvalidArgumentException` at once, listing the valid names. In HTML
+mode (`source`) the text is written to the form as typed and saved as such, cleaned the same way; going back to the
+editor first lists the tags the field cannot hold.
+
+**The buttons** (`Hata\Support\Content\EditorButtons::ALL`, every one by default; Filament's names): `bold`, `italic`,
+`underline`, `strike`, `subscript`, `superscript`, `code`, `link`, `h2`, `h3`, `h4`, `alignStart`, `alignCenter`,
+`alignEnd`, `alignJustify`, `bulletList`, `orderedList`, `blockquote`, `codeBlock`, `horizontalRule`, `table`,
+`attachFiles`, `details`, and the tools `clearFormatting`, `undo`, `redo`, and Hata's own `video`, `source` (HTML mode)
+and `fullscreen`.
+
+- **Stores** HTML cleaned by `BodySanitizer` with a sanitizer built for the field's own buttons, so the markup of a
+  button the field lacks (a table pasted or typed in HTML mode) is stripped on save; null for an empty document.
+  Being cleaned on save, it may be printed unescaped; Hata prints it through `BodyRenderer`.
+- **Validates** `string` and at most `EntryInput::BODY_MAX_BYTES` as sent (`content.entry.body_too_long`).
+- **Media**: its images are recorded as usages of the media library; deleting a file removes its images.
+- **Searched** by its text without the markup.
+- **Places**: resource, content type, theme setting. Not in a repeater's row (`canBeNested()` false: the editor
+  reads its property once inside `wire:ignore`, so it would keep writing to a row's old place after a move).
+- A content type's **body** is a `RichEditor` too: the type trims it in `bodyEditor()`.
+
+```php
+RichEditor::make('notes')->toolbarButtons([['bold', 'italic', 'link'], ['bulletList', 'orderedList']])->wordCount(false);
+
+public function bodyEditor(RichEditor $editor): RichEditor
+{
+    return $editor->disableToolbarButtons(['table', 'video']);
+}
+```
+
+The editor itself (the toolbar, images, embeds, HTML mode, the keys): [content](content.md), "Editor"; what the
+markup may hold: [content](content.md), "Body".
+
+### MediaFile
+
+One file of the media library, chosen with the picker (which also uploads).
+
+| Method | Meaning |
+|---|---|
+| `accept(string $accept)` | the kind of file: `image`, `document` or `any` (the default) |
+
+- **Stores** the media id (an int), null when none. **Validates** with `Hata\Rules\MediaSelection`: an existing file
+  of the accepted kind (the browser can send any id).
+- **Media**: its usage is recorded; deleting the file empties the field.
+- **Everywhere**, a repeater's row included. On a resource the column is an integer; for the library to name and link
+  the record, the model implements `UsesMedia` and uses `UsesMediaAsResource` ([resources](resources.md), "The form").
+
+```php
+MediaFile::make('photo_id')->accept('image');
+MediaFile::make('price_list')->accept('document');
+```
+
+### Gallery
+
+Several images of the media library, in the order they were picked.
+
+- **Stores** a list of media ids (ints, each once). **Validates** `array`, at most 100 items, each an existing image
+  (`MediaSelection('image', multiple: true)`).
+- **Media**: usages recorded; a deleted file is taken out of the list.
+- **Everywhere**. On a resource the column is JSON with an `array` cast.
+
+```php
+Gallery::make('gallery');
+```
+
+### Link
+
+One link (`Hata\Blocks\MenuLink`): a record (by its group of translations, so the public side follows the visitor's
+language), the home page, a type's list, or a URL.
+
+- **Stores** `array{kind: 'entry'|'home'|'list'|'url', group?: int, type?: string, url?: string}` holding only the key
+  its kind needs, or null when none is chosen.
+- **Validates** (`Link::linkRules()`, shared with `MenuItems`): the kind (`required()` asks for one); a record of an
+  active routable type, a type with a list, or a URL passing `MenuLink::isAllowedUrl()` (`http(s)://` with a host,
+  `mailto:`, `tel:`, a site path; never `javascript:`, `data:` or `//host`), at most 2048 characters.
+- **Places**: content and block types, a repeater's row (a slide's link); may be `shared()`. Not in a resource or a
+  theme setting.
+
+```php
+Link::make('cta')->required();
+```
+
+The link editor, the record picker and every rule: [content](content.md), "Fields" → "Link".
+
+### MenuItems
+
+A tree of menu items, at most three levels (`MenuItems::MAX_DEPTH`), each an optional label and a link.
+
+| Method | Meaning |
+|---|---|
+| `maxItems(int $max)` | the most items on all levels together (200 unless set) |
+
+- **Stores** `list<array{id: string, label: ?string, link: array{…}, children: list<…>}>`; `id` is a short random
+  string made on the server.
+- **Validates** every level's items and links, the count (`content.form.menu.too_many`) and the depth
+  (`content.form.menu.too_deep`).
+- **Places**: content and block types only (the shipped Menu block). Never shared, never in a repeater's row, never a
+  resource field or a theme setting.
+
+```php
+MenuItems::make('items')->maxItems(100);
+```
+
+The tree editor (drag, keyboard menu) and its actions: [content](content.md), "Fields" → "Menu items"; menus on the
+public side: [blocks](blocks.md), "Menus and links".
+
+### Repeater
+
+A list of rows, each holding the values of the same sub-fields (the slides of a slider).
+
+| Method | Meaning |
+|---|---|
+| `schema(array $fields)` | the sub-fields of every row |
+| `maxItems(int $max)` | the most rows (50 unless set) |
+| `relationship(?string $name = null)` | resource only: the rows of a `hasMany` relation (below) |
+
+- **Stores** `list<array<string, mixed>>`, each row's values through its sub-fields' `toStorage()`. The form gives
+  each row a `_key` (`Repeater::ROW_KEY`) that is never stored.
+- **Validates** `array|list|max:<maxItems>` (`required()` asks for one row), each row an array, and each sub-field's
+  rules in every row, so an error shows under that row's input (`fields.slides.1.title`).
+- **Sub-fields** may not be shared, translatable, named `_key`, declared twice, or a field that cannot sit in a row
+  (another `Repeater`, `RichEditor`, `MenuItems`, `Placeholder`, a relationship field): `schema()` throws.
+- **Places**: content and block types (never shared: rows belong to each translation, and a new translation gets a
+  copy), and a resource (a JSON column with an `array` cast; no `Link` sub-field there). Not a theme setting.
+- **Media** in rows is recorded and cleaned like the sub-field's own. Not searched.
+
+```php
+Repeater::make('slides')->schema([
+    MediaFile::make('image')->accept('image'),
+    TextInput::make('title'),
+    Textarea::make('text'),
+    Link::make('link'),
+])->maxItems(20);
+```
+
+The rows' editor (add, move, remove) and its actions: [content](content.md), "Fields" → "Repeater".
+
+#### A relationship `Repeater`: rows
+
+`Repeater::make('specs')->relationship()->schema([...])` edits the rows of the model's `hasMany` relation `specs`
+inside the parent's form (`relationship('specs')` names the relation when the field is named otherwise), saved with the
+parent in one transaction. It returns the internal `Relationships\HasManyRepeater`, carrying what was set before it.
+
+| Method | Meaning |
+|---|---|
+| `schema(array $fields)` | the row fields: `TextInput`, `Textarea`, `DatePicker`, `Toggle`, `Select` (not a relationship one) and `ColorPicker` only (`HasManyRepeater::SUB_FIELDS`); none named `id` or like the order column |
+| `orderColumn(string $column = 'sort')` | the child's column that keeps the rows' order; a drag rewrites it |
+| `maxItems(int $rows)` | the most rows (100 unless set, or the value given before `relationship()`) |
+| `asList()` | instead of rows: a read-only card of the related records on the edit page, with an Add button (needs a resource for the related model; no `schema()`) |
+
+- **Validates** at most `maxItems` rows, each row's `id` a child of the record, and each row field's rules
+  (`children.specs.*.value`).
+- Removing a row deletes it with a query: the child model's events do not run.
+
+Details: [resources](resources.md), "A relationship `Repeater`: rows" and "… a list".
+
+### Placeholder
+
+Information among the fields, with no input and no value: a notice, a hint, figures about the record. (Decision 92
+called it `Info`; decision 94 gave it Filament's name.)
+
+| Method | Meaning |
+|---|---|
+| `content(string\|Htmlable\|Closure $content)` | a translation key or a plain string (escaped), an `HtmlString` (printed as it is), or a `Closure(?Model $record, ?FormContext $context)` returning either, called when the form draws |
+| `blade(string $view)` | a Blade view drawn in its place, given `$record` (null on a create form) and `$context` (the form's `FormContext`). Not Filament's `view()`: every field's `view()` already names its input view |
+| `label(string $key)` | its heading (on a resource's form also the site's `hata_resources.<key>.fields.<name>` line when it exists) |
+
+- **Holds no value** (`holdsValue()` false): it is never validated, stored, searched, shared or copied to a
+  translation. `required()`, `rules()`, `shared()`, `searchable()` and `translatable()` throw.
+- One with neither `content()` nor `blade()` is refused when its type or resource registers.
+- **Places**: resource (in a section too) and content type. Not in a row, not a theme setting.
+- A closure or view should read what the record already holds: a query it makes runs on every render.
+
+```php
+Placeholder::make('stock_note')->content(fn (?Model $record) => $record === null
+    ? 'hata_resources.equipment.hints.new'
+    : new HtmlString(e("{$record->stock} in stock")));
+
+Placeholder::make('history')->blade('admin.info.history');
+```
+
+Information in a card of its own beside the fields is an information card (`FormCard::info()`,
+[admin-extensions](admin-extensions.md), "Form cards").
+
+## Layout
+
+### Resources
+
+A resource's form has two columns. The main column draws the form cards of the area `top`, then the fields and
+sections in the order `form()` lists them, then the related lists (`asList()`, edit page only), then the cards of the
+area `main`. The side column, drawn only when it holds something, has the fields and sections sent there with
+`aside()`, the cards of the area `side`, and Delete ([resources](resources.md), "The form").
+
+**`Section::make(string $labelKey)`** groups fields in a card with a heading (a translation key or a plain string).
+
+| Method | Meaning |
+|---|---|
+| `schema(array $fields)` | the section's fields; anything that is not a `Field` (another section) throws |
+| `aside()` | the card goes to the side column |
+
+A section only arranges the form: its fields are the resource's fields as if they were listed one by one (names,
+rules, values). A field's own `aside()` inside a section is ignored. A section that held only related lists is
+dropped.
+
+```php
+Section::make('hata_resources.equipment.sections.details')->schema([
+    TextInput::make('serial'),
+    DatePicker::make('bought_on'),
+]),
+Section::make('hata_resources.equipment.sections.status')->schema([Toggle::make('active')])->aside(),
+```
+
+### Content types
+
+A content type's form is Hata's own layout ([content](content.md), "Admin"): its fields keep their declared order and
+are split into two cards. The fields that are not shared go into "Details" in the main column; the `shared()` ones go
+into "For all languages" in the side column. `aside()` and `Section` are not used there; a type adds cards of its own
+through `Hata::formCards()` ([admin-extensions](admin-extensions.md)).
+
+### Theme settings
+
+One card with the fields in order, or one card per tab when the manifest declares tabs ([themes](themes.md), "The
+settings page"). A `translatable()` field is drawn once per content language.
+
+## Validation
+
+A field's rules are, in order: `required` or `nullable`, the kind's own rules, then those added with `rules()`
+(`Field::validationRules()`); a field holding rows adds its rows' rules (`Field::rulesAt()`). On top of that a
+resource adds `unique()`'s rule, a relationship `Select`'s `exists` check and the rows' id checks (`ResourceForm::rules()`).
+
+| Place | Keys | Where errors show |
+|---|---|---|
+| Resource | `data.<name>`, rows `children.<relation>.*.<field>` | under each field, named by its label (`ResourceForm::attributeLabels()`); validated again by `SaveRecord` on the server |
+| Content type | `fields.<name>`, rows `fields.<name>.<n>.<field>` (in the form `form.fields.…`) | under each field; the first error is scrolled into view (`entry-form-invalid`); validated by `EntryInput` |
+| Theme settings | `values.<name>`, `values.<name>.<locale>` | under each field; a required translatable field is required in the default language only |
+
+Nothing is stored when any rule fails. A rule object or closure in `rules()` is checked like any Laravel rule:
+
+```php
+TextInput::make('vat')->rules([
+    'size:10',
+    function (string $attribute, mixed $value, Closure $fail): void {
+        if (! str_starts_with((string) $value, 'UA')) {
+            $fail('hata_resources.clients.vat_invalid')->translate();
+        }
+    },
+]);
+```
+
+## Making a field of your own
+
+A site or module may write its own field kind: a class extending `Field` with its own input view. It works in a
+resource's and a content type's form, and in theme settings unless it says otherwise.
+
+```php
+namespace App\Hata\Fields;
+
+use Hata\Forms\Components\Field;
+
+class Rating extends Field
+{
+    protected function typeRules(): array
+    {
+        return ['integer', 'between:1,5'];
+    }
+
+    public function toStorage(mixed $formValue): mixed
+    {
+        return is_numeric($formValue) ? (int) $formValue : null;
+    }
+
+    public function toForm(mixed $stored): mixed
+    {
+        return is_int($stored) ? $stored : null;
+    }
+
+    public function view(): string
+    {
+        return 'admin.fields.rating';   // a name with a dot or a namespace is the site's or a module's view
+    }
+}
+```
+
+`view()` naming a view with a dot or a namespace (`admin.fields.rating`, `shop::fields.price`) draws that view; any
+other name is one of Hata's partials under `hata::partials.admin.content.fields` (`viewName()`). The view gets
+`$field`, `$model` (the Livewire property to bind with `wire:model`), `$readOnly`, `$images`, `$locale`, `$record`
+(null on a create form) and `$context` (the form's `FormContext`); a resource's form adds `$fieldLabel`, the theme
+settings page `$fieldLabel` and `$optionLabel`. Print the label as `$fieldLabel ?? $field->labelText()` and the error
+with `<flux:error :name="$model" />`.
+
+What a field kind may override:
+
+| Method | Default | Meaning |
+|---|---|---|
+| `typeRules(): array` (protected) | `[]` | the kind's own rules, between `required`/`nullable` and the added ones |
+| `validationRules(): array` | as above | the whole rule list (`Toggle` overrides it to drop `required`) |
+| `rulesAt(string $attribute): array` | `[$attribute => validationRules()]` | rules keyed by attribute, for a value holding rows |
+| `toStorage(mixed $formValue): mixed` | as given | the value to store |
+| `toForm(mixed $stored): mixed` | as stored | the value the form binds |
+| `searchText(mixed $stored): string` | text and numbers as they are | what the value adds to the search index |
+| `holdsValue(): bool` | true | false for a field only drawn (`Placeholder`) |
+| `canBeShared(): bool` | true | false when the value belongs to each translation |
+| `canBeNested(): bool` | true | false when it may not be a repeater's sub-field |
+| `usableInThemeSettings(): bool` | true | false when the settings page cannot edit it |
+| `onlyInResources(): bool` | false | true for a field that reads a resource's model |
+| `holdsMedia()`, `mediaIds($stored)`, `withoutMedia($stored, $id)` | none | for a value referring to media files: usages are recorded and a deleted file is taken out |
+| `holdsLinks()`, `linkGroups($value)` | none | for a value holding links: the form mounts the record picker and loads the titles (a resource refuses such a field) |
+
+Limits: the constructor is final (`make()` is the way in); the field cannot add Livewire actions to the page (row and
+tree actions exist only for `Repeater` and `MenuItems`), so its view works with `wire:model` and Alpine; a theme setting
+of an unknown kind holding an array is read as "not stored" (`ThemeSettings` only knows the shapes of Hata's kinds),
+so a kind storing an array should return false from `usableInThemeSettings()`.
+
+## Not yet in Hata
+
+The Filament form fields Hata does not have. "Planned" means the owner has approved them for a coming release; the
+details are not fixed yet.
+
+| Filament | Hata today |
+|---|---|
+| `TextInput` | `TextInput` (with `numeric()`/`integer()`, `email()`, `url()`) |
+| `Textarea`, `Toggle`, `Select`, `DatePicker`, `ColorPicker`, `RichEditor`, `Repeater`, `Section`, `Placeholder` | the same names |
+| `FileUpload` | `MediaFile` (one file) and `Gallery` (images): files are chosen from, or uploaded into, the media library; no upload straight into a column |
+| `Select::searchable()` (filtering the options as you type) | planned; today a relationship `Select` with more than 200 records opens a search dialog |
+| `Select::multiple()` | planned |
+| `Checkbox` | `Toggle`; planned |
+| `CheckboxList` | planned |
+| `Radio` | `Select`; planned |
+| `ToggleButtons` | `Select`; planned |
+| `TagsInput` | planned (a content type files records under terms through a taxonomy) |
+| `KeyValue` | a `Repeater` with two `TextInput`s; planned |
+| `DateTimePicker`, `TimePicker` | planned; no date-time field today ([resources](resources.md), "Known limits") |
+| `Hidden` | planned |
+| `MarkdownEditor` | `RichEditor` (with its HTML mode) |
+| `Builder` | a `Repeater` per kind of row, or blocks ([blocks](blocks.md)) |
+| `CodeEditor`, `Slider` | not in Hata |
+| `Fieldset`, `Grid`, `Tabs`, `Wizard` | `Section` and `aside()` on a resource; theme settings have tabs |
+| `Select::relationship()` on `belongsToMany` | not in Hata ([resources](resources.md), "Known limits") |
+| `default()`, `hidden()`/`visible()`, `disabled()`, `placeholder()`, `live()`, `columnSpan()`, `prefix()`/`suffix()` | not in Hata; length and range limits go through `rules()` |
+
+Hata's own, with no Filament counterpart: `MediaFile`, `Gallery`, `Link`, `MenuItems`, `shared()`, `translatable()`,
+`aside()`, `Placeholder::blade()`, `Repeater::relationship()->asList()`.
+
+## Cost per request
+
+Declaring fields is code only: no query, no file read. What a form costs when it draws and saves:
+
+- **Plain fields** (`TextInput`, `Textarea`, `Select` with options, `Toggle`, `DatePicker`, `ColorPicker`): none.
+- **Media** (`MediaFile`, `Gallery`, media in a repeater's rows): every picker of the form reads its files through the
+  request's `MediaLookup`, so all of them cost **one query** together (a slider's form opens in the same queries with
+  one slide or five). The images inside `RichEditor` fields and the body: one query. On save, one query per media
+  value that holds files (`MediaSelection`; in a repeater, per row) and the usages written.
+- **Links** (`Link`, `MenuItems`): the titles of every linked record: one query for the whole form; on save, one
+  query for every link of the data (`LinkedEntryGroup`). The record picker: one query per search while it is open.
+- **A relationship `Select`**: one query per render (its choices; a dialog only the chosen record's name, none while
+  empty), one per search in the dialog, one `exists` check on save.
+- **A relationship `Repeater`**: one query for the rows when the form opens; on save one query for the children's
+  ids the first time a row carries one, then the writes. `asList()`: the count and the page, one per eager load.
+- **`unique()`**: one query on save.
+- **`searchable()`**: nothing more on save (the index is written with the record) and one `LIKE` on one column in the
+  list's search, whatever the number of searchable fields.
+- **A `Placeholder`**: none, unless its closure or view makes one.
+- **Theme settings** on a public page: none (`theme('x')` reads the settings already loaded); a `RichEditor` setting
+  costs one sanitizer pass per read.
+
+## Known limits
+
+- `helperText()` is drawn by `TextInput` (text), `Textarea` and a relationship `Select` only.
+- No conditional fields (`hidden()`/`visible()`), no default values, no reactive (`live()`) fields.
+- One level of rows: a repeater holds no repeater, and a rich text field cannot sit in a row.
+- No date-time or time field; no multiple or searchable `Select` yet (see "Not yet in Hata").
+- A field kind of one's own cannot add Livewire actions to the form's page.
+
+## Tests
+
+`tests/Feature/Forms` (`RepeaterFieldTest`, `MenuItemsFieldTest`, `PlaceholderFieldTest`, `RichEditorButtonsTest`,
+`GalleryFieldTest`), the field kinds of a resource in `tests/Feature/Resources`, of a content type in
+`tests/Feature/Content`, of theme settings in `tests/Feature/Themes`.

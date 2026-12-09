@@ -98,7 +98,7 @@ class EquipmentResource extends Resource
     {
         return [
             TextInput::make('name')->required()->searchable(),
-            Select::make('category_id')->relationship('category', 'name'),
+            Select::make('equipment_category_id')->relationship('category', 'name'),
             Textarea::make('summary'),
             MediaFile::make('photo_id')->accept('image')->aside(),
             Toggle::make('featured')->aside(),
@@ -127,8 +127,8 @@ class EquipmentResource extends Resource
 }
 ```
 
-- `Select::make('category_id')->relationship('category', 'name')` is a select of the categories (a search dialog when
-  there are more than 200); the field is named by the relation's foreign key.
+- `Select::make('equipment_category_id')->relationship('category', 'name')` is a select of the categories (a search
+  dialog when there are more than 200); the field is named by the relation's foreign key.
 - `Repeater::make('specs')->relationship()` edits the specifications as rows inside the form, saved with the item; drag them to reorder.
 - `aside()` puts a field in the side column; `Section::make(...)->schema([...])` groups fields in a card.
 - The list's query count does not grow with its rows: `category.name` is loaded once for the page.
@@ -137,7 +137,8 @@ On the category's form, list its equipment with an Add button: `Repeater::make('
 and count it in the list with `TextColumn::make('equipment_count')->counts('equipment')->sortable()`.
 
 The names are Filament's (decision 94): fields come from `Hata\Forms\Components`, columns from `Hata\Tables\Columns`
-and filters from `Hata\Tables\Filters`.
+and filters from `Hata\Tables\Filters`. The form's fields, sections and validation are walked through in
+[Forms and fields](/hata/data/forms/); every field kind is in the [reference](/hata/reference/forms/).
 
 Labels live in `lang/<locale>/hata_resources.php` → `equipment.fields.<name>`, one file per interface language.
 

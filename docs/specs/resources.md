@@ -159,54 +159,28 @@ group file, so a site file named like a plain label would turn that label into a
 
 ## Fields
 
-The field kinds of the content types (`Hata\Forms\Components`, named as Filament's form components) work in a
-resource's form as they are, with their views: `TextInput` (with `numeric()` or `integer()` a number), `Textarea`,
-`DatePicker`, `Toggle`, `Select`, `ColorPicker`, `RichEditor`, `MediaFile`, `Gallery`, `Repeater` and `Placeholder`
-([content](content.md), "Fields"). A field's name is the model's attribute. `Gallery` and `Repeater` hold a list, so
-their column is JSON with an `array` cast on the model. `Link` and `MenuItems` are refused.
+The fields are `Hata\Forms\Components\*`, named as Filament's form components: `TextInput` (with `numeric()` or
+`integer()` a number), `Textarea`, `DatePicker`, `Toggle`, `Select`, `ColorPicker`, `RichEditor`, `MediaFile`, `Gallery`,
+`Repeater` and `Placeholder`, grouped with `Section`, and the two relationship fields below. Every kind, its methods,
+its stored value and its rules, the common API (`label()`, `helperText()`, `required()`, `rules()`, `searchable()`,
+`aside()`), `Section`, `Placeholder`, the `RichEditor` buttons and a site's own field kind: [forms](forms.md). What is
+the resources' own:
 
-What a resource's form adds to every field:
-
-| Method | Meaning |
-|---|---|
-| `aside()` | the field is drawn in the side column (a content type's form ignores it; inside a `Section` it is ignored too: send the section aside instead) |
-| `rules([...])` | rules checked after the field's own (`['max:5']`, `['integer']`, a rule object) |
-| `helperText($key)` | a translation key for a short hint under the field's label |
-| `unique()` (`TextInput`) | no other record of the model may hold the value (the record itself excepted), through `scopeFor()` |
-| `label($key)` | the field's own label key, instead of the `hata_resources` line |
-
-**`RichEditor` buttons** (Filament's names; `Hata\Support\Content\EditorButtons::ALL`, every one by default):
-`bold`, `italic`, `underline`, `strike`, `subscript`, `superscript`, `code`, `link`, `h2`, `h3`, `h4`, `alignStart`,
-`alignCenter`, `alignEnd`, `alignJustify`, `bulletList`, `orderedList`, `blockquote`, `codeBlock`, `horizontalRule`,
-`table`, `attachFiles`, `details`, `clearFormatting`, `undo`, `redo`, and Hata's own `video`, `source` (HTML mode) and
-`fullscreen`.
-
-| Method | Meaning |
-|---|---|
-| `toolbarButtons([...])` | only these buttons (Hata's fixed toolbar layout, `EditorButtons::GROUPS`, decides where they go; Filament 4's nested groups, `[['bold', 'italic'], ['h2', 'h3']]`, are accepted and read as one list, one level deep; an unknown name still throws, naming it) |
-| `disableToolbarButtons([...])` | every button the field has but these |
-| `wordCount(false)` | no word and character count under the editor (on by default) |
-| `allowedButtons()` / `hasWordCount()` | what the field has, the buttons in the order of `EditorButtons::ALL` |
-
-An unknown name is an `InvalidArgumentException` at once, listing the valid names. The buttons also decide what the
-field stores: `toStorage()` cleans with a sanitizer built for them, so markup of a button the field lacks (a table
-pasted or typed in HTML mode) is stripped on save ([content](content.md), "Body"). In HTML mode (`source`) the field's text is
-written to the form as typed and saved as such (cleaned the same way); going back to the editor lists the tags the
-field cannot hold first ([content](content.md), "Editor").
-
-**A site's own field kind.** A `Field` subclass whose `view()` names a view with a namespace or a dot
-(`admin.fields.rating`, `shop::fields.price`) is drawn with that view; any other name is one of Hata's partials under
-`hata::partials.admin.content.fields`. The view gets `$field`, `$model` (`data.<name>`), `$readOnly`, `$images`,
-`$locale`, `$fieldLabel`, `$record` (null on the create page) and `$context` (the form's `FormContext`).
-
-**`Section::make($labelKey)->schema([...])`** groups fields in a card with a heading; `->aside()` sends the card to the
-side column. A section only arranges the form: its fields are the resource's fields as if they were listed one by one.
-
-**`Placeholder::make('notice')->content('key')` or `->blade('view')`** draws information among the fields: a content in
-a callout (a translation key or a plain string, an `HtmlString` printed as it is, or a
-`Closure(?Model $record, ?FormContext $context)` returning either), or a Blade view given `$record` and `$context`.
-It holds no value: it is never validated, written or searched. `blade()` is not Filament's `view()`: every field's
-`view()` already names its input's view.
+- A field's name is the model's attribute; `SaveRecord` writes the declared fields with `forceFill`, nothing else from
+  the request. `Gallery` and a plain `Repeater` hold a list, so their column is JSON with an `array` cast on the model.
+- `Link`, `MenuItems` and a `Repeater` with a `Link` in its rows are refused when the resource registers (no record
+  picker on a resource's form). `shared()` and `translatable()` have no effect on a resource.
+- `unique()` (`TextInput`): no other record of the model may hold the value (the record itself excepted), through
+  `scopeFor()`.
+- `aside()` draws a field in the side column; inside a `Section` it is ignored (send the section aside).
+  `Section::make($labelKey)->schema([...])` only arranges the form: its fields are the resource's fields as if they
+  were listed one by one.
+- `searchable()` needs the `Searchable` trait on the model (else the resource is refused) and writes the value into
+  `search_index` ("The search index", below).
+- A field's view gets `$field`, `$model` (`data.<name>`), `$readOnly`, `$images`, `$locale`, `$fieldLabel`, `$record`
+  (null on the create page) and `$context` (the form's `FormContext`).
+- A `RichEditor`'s buttons also decide what it stores: markup of a button the field lacks is stripped on save
+  ([forms](forms.md), "RichEditor").
 
 ### A relationship `Select`
 

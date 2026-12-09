@@ -163,20 +163,15 @@ cached. The command only writes files; it runs no migration and writes nothing t
 
 ## Fields
 
-`Hata\Forms\Components\Field` (`TextInput`, `Textarea`, `RichEditor`, `DatePicker`, `Toggle`, `Select`,
-`MediaFile`, `Gallery`, `ColorPicker`, `Repeater`, `Link`, `MenuItems`, `Placeholder`; named as Filament's form
-components where they mean the same, decision 94) is built with `Field::make($name)` and chained `label($key)`,
-`shared()` (the value is the same in every language of a record group), `required()` and `helperText($key)` (a
-translation key for a hint under the label, `getHelperText()`; drawn by the text and textarea partials). `Select` adds
-`options()`. `TextInput` adds `numeric()` (the `numeric` rule, stored as an int or a float, a number input) and
-`integer()` (`numeric()` with the `integer` rule), `email()`
-(Laravel's `email` rule; the input is `type="email"`) and `url()` (a web address: `http://` or `https://` with a host
-that also passes the links' allowlist, `MenuLink::isAllowedUrl()`, so a view may print it in an `href`; message
-`content.form.web_url_invalid`; the input is `type="url"`). `ColorPicker` is a `#rrggbb`
-value (the browser's colour picker beside the hex text, both bound to the field; validated against
-`/^#[0-9a-fA-F]{6}$/` with the message `content.form.color_invalid`; stored lowercase). `translatable()` (a value per
-content language) is for theme settings only: registering a content type with a translatable field throws an
-`InvalidArgumentException` naming the field (see `docs/specs/themes.md`).
+A content type's extra fields are `Hata\Forms\Components\*` (`TextInput`, `Textarea`, `RichEditor`, `DatePicker`,
+`Toggle`, `Select`, `MediaFile`, `Gallery`, `ColorPicker`, `Repeater`, `Link`, `MenuItems`, `Placeholder`; Filament's
+names, decision 94), returned by `ContentType::fields()`. Each kind's methods, stored value, rules and where it may be
+used, the common API (`make()`, `label()`, `helperText()`, `required()`, `rules()`, `searchable()`, `shared()`), the
+hooks a field kind overrides and a site's own field kind are in [forms](forms.md); this section keeps what is the
+content types' own. The values are stored in the record's JSON column `fields` (a `shared()` field, the same in every
+language of a record group, in `entry_groups.shared`). `translatable()` (a value per content language) is for theme
+settings only: registering a content type with a translatable field throws an `InvalidArgumentException` naming the
+field (see `docs/specs/themes.md`).
 
 **Searchable fields.** `searchable()` on a field makes the admin list's search find a record by that field's value:
 `TextInput::make('sku')->searchable()`. The value is kept in the record's `search_index` next to the title and the slug
@@ -193,49 +188,22 @@ stored before a field became searchable are found by it only after their next sa
 writing only those whose index changed; safe to run again). Not built: search rules that add conditions to the
 query (for a module's data in its own table). The maintenance page runs the reindex too ("Rebuild the search index", `MaintenanceAction::ReindexSearch`), for a hosting without a console.
 
-| Method | Meaning |
-|---|---|
-| `validationRules()` | validation rules for the value (`required` or `nullable`, then the kind's own, then those added with `rules([...])`) |
-| `rulesAt($attribute)` | the rules keyed by attribute, as `EntryInput` adds them: `[$attribute => validationRules()]`, plus the rows' rules for a repeater |
-| `canBeShared()` | false for a field whose value belongs to each translation (`Repeater`, `MenuItems`): `ContentTypes::register()` refuses it `shared()` |
-| `canBeNested()` | false for a field that may not be a repeater's sub-field (`Repeater`, `MenuItems`, `RichEditor`) |
-| `usableInThemeSettings()` | false for a field the theme settings page cannot edit (`Repeater`, `MenuItems`, `Link`): `ThemeRepository` marks a manifest declaring one broken |
-| `holdsLinks()` / `linkGroups($value)` | true for `Link`, `MenuItems` and a repeater with a link sub-field; the groups of the records a value links to, so the form loads their titles in one query |
-| `toStorage($formValue)` | text trimmed, empty becomes null; number numeric; date `Y-m-d`; toggle bool; media id int; gallery list of ints; rich text cleaned by `BodySanitizer::clean()` with the field's own buttons (`allowedButtons()`; null for an empty document) |
-| `toForm($stored)` | the value as the form binds it (null becomes `''` for text, number, date and select) |
-| `view()` | Blade partial name under `partials.admin.content.fields`, or a view of the site or a namespace (`admin.fields.rating`, `shop::fields.price`) for a field kind of one's own (`viewName()` resolves it); the partials come with the editor. A field's view gets `$field`, `$model`, `$readOnly`, `$record` (null on a create form) and `$context` (the form's `FormContext`), and on a resource's form also `$fieldLabel` |
-| `holdsValue()` | true, except for `Placeholder`: a field that holds no value has no place in the form's state and is never validated, stored, searched, shared or copied to a translation |
-| `mediaIds($stored)` | media ids a value refers to; empty except for `MediaFile`, `Gallery` and `RichEditor` (its images, `BodySanitizer::mediaIds()`) |
-| `holdsMedia()` | true for `MediaFile`, `Gallery` and `RichEditor`: their usages are recorded |
-| `withoutMedia($stored, $id)` | the value without a file being deleted: a file field emptied, the id taken out of a gallery, the images removed from rich text (`BodySanitizer::withoutMedia()`) |
+The methods every field answers (`validationRules()`, `rulesAt()`, `toStorage()`, `toForm()`, `view()`,
+`holdsValue()`, `canBeShared()`, `canBeNested()`, `usableInThemeSettings()`, `holdsLinks()`/`linkGroups()`,
+`mediaIds()`/`holdsMedia()`/`withoutMedia()`) are listed in [forms](forms.md), "Making a field of your own". On a
+content type's form: `rules()` is validated with the field's own rules (`EntryInput` adds `rulesAt("fields.<name>")`
+for every field that holds a value); `aside()` and `unique()` have no effect; a field's view gets `$field`, `$model`
+(`form.fields.<name>`), `$readOnly`, `$images`, `$locale`, `$record` (null on a create form) and `$context`.
 
-A rich text field follows the body's rules: the same allowlist on save, narrowed to its buttons (so it may be printed unescaped), at most
-`EntryInput::BODY_MAX_BYTES` as sent (`content.entry.body_too_long`), and its images recorded as usages (only files
-that exist, as for the body). A toggle has no required state: it is always true or false. A malformed date is stored as null (its rule reports
-it). `MediaFile` takes a file of any kind unless narrowed with `accept('image')` or `accept('document')`; `Gallery`
-takes images only. Both validate with `Hata\Rules\MediaSelection`, so every id, each gallery item included, must be
-an existing file of the right kind.
+A rich text field follows the body's rules: the same allowlist on save, narrowed to its buttons (so it may be printed
+unescaped), at most `EntryInput::BODY_MAX_BYTES` as sent (`content.entry.body_too_long`), and its images recorded as
+usages (only files that exist, as for the body); see [forms](forms.md), "RichEditor".
 
-**Since v0.9.0, for resources too.** The same field kinds edit a resource's columns ([resources](resources.md)), so
-`Field` gained what a model's form needs; on a content type's form these are accepted and mostly have no effect:
-
-| Method | Meaning |
-|---|---|
-| `rules([...])` | rules checked after the field's own (`['max:5']`, `['integer']`, a rule object); a content type's field validates them too |
-| `aside()` | the field goes to the side column of a resource's form; a content type's form ignores it |
-| `unique()` (`TextInput`) | in a resource's form, no other record of the model may hold the value (the record itself excepted) |
-| a view of one's own | `view()` naming a view with a namespace or a dot draws a site's or module's own field kind |
-
-**Placeholder.** `Placeholder::make('notice')->content('lang.key')` shows a translated text (or a plain string, an
-`HtmlString` printed as it is, or a `Closure(?Model $record, ?FormContext $context)` returning either) in a callout
-among the fields; `->blade('view.name')` (not Filament's `view()`: every field's `view()` names its input) draws a Blade view instead, given `$record` (null on a create form) and `$context`. A
-`label()` is drawn as its heading (on a resource's form the site's `hata_resources.<key>.fields.<name>` line too, when
-it exists). It holds no value (`holdsValue()` false): it has no rules and no place in `form.fields`, and it is never
-stored, searched, shared or copied to a translation, whatever is posted. `required()`, `rules()`, `shared()`,
-`searchable()` and `translatable()` throw; a repeater (a relationship one too) refuses it in its rows; a theme's
-settings may not declare it (the manifest is marked broken); and a content type or resource holding a `Placeholder`
-with neither `content()` nor `blade()` is refused when it registers. Information in a card of its own, beside the form's fields, is an
-information card ([admin-extensions](admin-extensions.md), "Form cards").
+**Placeholder** ([forms](forms.md), "Placeholder") holds no value: it has no place in `form.fields` and is never
+stored, searched, shared or copied to a translation, whatever is posted; it is drawn in the "Details" card among the
+fields that are not shared. A content type holding a `Placeholder` with neither `content()` nor `blade()` is refused
+when it registers. Information in a card of its own, beside the form's fields, is an information card
+([admin-extensions](admin-extensions.md), "Form cards").
 
 **Relationship fields.** `Select::relationship()` and `Repeater::relationship()` belong to resources
 ([resources](resources.md)): a content type holding one is refused when it registers (`ContentTypes::register()`

@@ -255,7 +255,7 @@ the file first if needed) and adds English lines to `lang/<locale>/hata_content.
 A type's extra fields are its `fields()` method; no migration is needed (values are stored as JSON on the record):
 
 ```php
-use Hata\Forms\Components\{Date, Gallery, MediaFile, Number, RichText, Select, Text, Textarea, Toggle};
+use Hata\Forms\Components\{Gallery, Select, TextInput};
 
 public function fields(): array
 {
@@ -272,7 +272,7 @@ Add each field's label to `lang/<locale>/hata_content.php` → `fields`. A taxon
 the types it files (`['posts']`); that one method adds a card to their form, a column and filter to their list, a
 menu item and a public page per term. A type's labels are read from your `lang/<locale>/hata_content.php`; a module's type returns its
 own namespace from `translationPrefix()` (`'shop::'`). Types are switched off without being removed in Site settings
-→ Content types. Details: `docs/specs/content.md`.
+→ Content types. Details: `docs/specs/content.md`; every field kind: [docs/specs/forms.md](docs/specs/forms.md).
 
 ### Your own data: resources and Hata pages
 
