@@ -8,6 +8,8 @@ use Hata\Resources\Resource;
 use Hata\Resources\Resources;
 use Hata\Support\Admin\ContentWidth;
 use Hata\Support\Content\ContentTypes;
+use Illuminate\Support\Facades\Blade;
+use Illuminate\View\ViewException;
 use Livewire\Livewire;
 use Tests\Fixtures\Pages\ReportsPage;
 use Tests\Fixtures\Resources\Machine;
@@ -195,11 +197,17 @@ describe('resource pages', function () {
             ->toBe(['max-w-4xl', 'hata.content-width.resources.machines', 'center']);
     });
 
-    test('the header carries the toggle with its label', function () {
-        Livewire::test('hata::admin.resources.index', ['resource' => 'machines'])
+    test('the header carries the toggle, named by its state for a screen reader', function () {
+        $html = Livewire::test('hata::admin.resources.index', ['resource' => 'machines'])
             ->assertSeeHtml('data-test="content-width-toggle"')
-            ->assertSeeHtml('aria-label="'.__('hata::common.content_width.toggle').'"')
-            ->assertSee(__('hata::common.content_width.center'));
+            ->assertSee(__('hata::common.content_width.center'))
+            ->html();
+
+        // One hidden name per state; resources/css/app.css shows only the current one, so it is the button's name.
+        foreach (ContentWidth::STATES as $state) {
+            expect($html)->toContain('<span class="sr-only" data-content-width-state="'.$state.'">'
+                .e(__('hata::common.content_width.label', ['state' => __('hata::common.content_width.'.$state)])).'</span>');
+        }
     });
 });
 
@@ -231,6 +239,52 @@ describe('content type pages', function () {
             ->and(contentArea(Livewire::test('hata::admin.content.create', ['type' => 'posts'])->html()))
             ->toBe(['max-w-screen-2xl', 'hata.content-width.content.posts', 'left'])
             ->and(Livewire::test('hata::admin.content.create', ['type' => 'posts'])->html())->toContain('data-test="content-width-toggle"');
+    });
+});
+
+describe('block pages', function () {
+    test('a block\'s form shares the Blocks list\'s section, and keeps its type\'s own width', function () {
+        app(ContentTypes::class)->register(new TextBlock);
+        $block = Entry::factory()->create(['type' => 'text']);
+
+        expect(contentArea(Livewire::test('hata::admin.content.create', ['type' => 'text'])->html()))
+            ->toBe(['max-w-6xl', 'hata.content-width.blocks', 'left'])
+            ->and(contentArea(Livewire::test('hata::admin.content.edit', ['type' => 'text', 'entry' => $block])->html()))
+            ->toBe(['max-w-6xl', 'hata.content-width.blocks', 'left'])
+            ->and(contentArea((string) $this->get(route('admin.blocks'))->getContent())[1])
+            ->toBe('hata.content-width.blocks');
+
+        $wide = new class extends TextBlock
+        {
+            public function maxContentWidth(): ?string
+            {
+                return '4xl';
+            }
+        };
+
+        expect($wide->contentWidth('6xl'))->section->toBe('blocks')->size->toBe('4xl');
+    });
+});
+
+describe('the area', function () {
+    test('without a width or a section it is refused, naming what it needs', function () {
+        try {
+            Blade::render('<x-hata::admin.content>x</x-hata::admin.content>');
+        } catch (ViewException $e) {
+            $error = $e;
+
+            while ($error instanceof ViewException && $error->getPrevious() !== null) {
+                $error = $error->getPrevious();
+            }
+        }
+
+        expect($error ?? null)->toBeInstanceOf(InvalidArgumentException::class)
+            ->and($error->getMessage())->toStartWith('<x-hata::admin.content> needs a `width` (a resolved Hata\\Support\\Admin\\ContentWidth) or a `section`');
+    });
+
+    test('with a section alone it follows the panel', function () {
+        expect(contentArea(Blade::render('<x-hata::admin.content section="reports" natural="5xl">x</x-hata::admin.content>')))
+            ->toBe(['max-w-5xl', 'hata.content-width.reports', 'left']);
     });
 });
 

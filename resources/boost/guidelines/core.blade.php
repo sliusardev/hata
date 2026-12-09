@@ -24,7 +24,7 @@ This site runs Hata, a content management framework (CMF) for Laravel installed 
 - Components: `<x-hata::confirm-modal>`, `<x-hata::admin.row-actions>`, `<x-hata::admin.empty-state>`, `<x-hata::admin.rich-text>`, `<x-hata::flash-toast>`, Livewire `hata::media-picker`. UI is Flux free only (no Pro components).
 - Translations: Hata's are `__('hata::group.key')`; override a line in `lang/vendor/hata/<locale>/<group>.php`. Interface languages: `config('hata.panel.interface_locales')`.
 - Seeders: the site's `DatabaseSeeder` calls `Hata\Database\Seeders\HataSeeder`, then the site's own.
-- Config: `config/hata.php` (sections `admin`, `content`, `media`); values saved in Admin → Site settings override it.
+- Config: `config/hata.php` (sections `panel` (the admin panel: path, interface languages, registration, timezone, colors, content width and alignment; `admin` before 0.9), `content`, `seo`, `media`, `resources`, `pages`, `themes`); values saved in Admin → Site settings override it.
 
 ## Commands
 

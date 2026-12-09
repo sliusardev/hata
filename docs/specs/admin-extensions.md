@@ -109,12 +109,21 @@ has a width and an alignment (decision 93). Two settings, the more specific one 
   contentAlignment() is [right]: use 'left' or 'center'."
 - **The toggle:** a small icon button in the page header, before the header actions (`<x-hata::admin.page-header>`
   draws it; `:width-toggle="false"` leaves it out), cycles **left → center → full** with a tooltip naming the state
-  and the next one and the aria-label "Page width". The choice is kept in the browser's `localStorage` under
+  and the next one. Its accessible name tells the state ("Page width: Centered. Click for full width",
+  `hata::common.content_width.label`): the button holds one `sr-only` text per state and the same CSS that picks the
+  icon hides all but the current one, so the name follows the state without a script (an `aria-label` set from JS
+  would be morphed back by a Livewire update). The choice is kept in the browser's `localStorage` under
   `hata.content-width.<section>`, one per section: `resources.<key>`, `content.<type>`, `pages.<key>`, and Hata's own
   `dashboard`, `users`, `roles`, `settings`, `media`, `themes`, `maintenance`, `blocks` (a section's list and forms
-  share it). With nothing stored the page starts in the state its settings give: `full` when the width is full, else
-  the alignment. Left and center use the page's width; when that is full, `left` and `center` use its own width, or
-  `7xl` for a list.
+  share it; a block type's create and edit forms use `blocks`, the Blocks list's, while still taking the block type's
+  own `maxContentWidth()` and `contentAlignment()`). With nothing stored the page starts in the state its settings
+  give: `full` when the resolved width is `'full'`, else the resolved alignment.
+- **What each state draws:** the area always carries one bound class, `max-w-<size>`. The size is the resolved width
+  when that is a size; when the resolved width is `'full'`, it is the page's own width (a form's `6xl` or `3xl`, a
+  Hata page's own), or `7xl` for a page that is full by its nature (a list, the dashboard, media). `left` keeps the
+  area at that bound against the left edge; `center` keeps the bound and adds `margin-inline: auto`; `full` removes
+  the bound (`max-width: none`), and that of a column marked `data-content-grow` inside it (`resources/css/app.css`).
+  So `'full'` in code only changes the starting state: toggled to left or center, such a page takes its own width.
 - **Full on a two-column form:** the main column grows; the side column keeps its `20rem`. A column inside the area
   marked `data-content-grow` (the Site settings and theme settings forms) loses its own bound too.
 - **No flicker, no request:** `<x-hata::admin.content>` draws the area with its bound class and the data attributes
@@ -127,7 +136,9 @@ has a width and an alignment (decision 93). Two settings, the more specific one 
   `<x-hata::admin.content :width="$this->contentWidth()">` (a `Page`) or `:width="$resource->contentWidth()"` (with
   the page's own width as the argument: `$resource->contentWidth('6xl')`), and puts `<x-hata::admin.content-width-toggle />`
   in its header when it does not use `<x-hata::admin.page-header>`. `<x-hata::admin.content section="reports"
-  natural="5xl">` follows the panel's settings alone.
+  natural="5xl">` follows the panel's settings alone. One of `width` and `section` is required: without either the
+  area throws an `InvalidArgumentException` (inside the view's exception), since it would have no key to keep the
+  choice under.
 - **Cost:** reading two config values and the declaring object's two methods per page render; no query.
 
 ## Dashboard widgets

@@ -257,11 +257,12 @@ abstract class ContentType
 
     /**
      * The resolved width and alignment of one of the type's admin pages, for `<x-hata::admin.content>`; `$natural` is
-     * that page's own width (`full` for a list).
+     * that page's own width (`full` for a list). A block type's forms keep the toggle's choice under `blocks`, the
+     * Blocks list's section, so the list and its forms share it.
      */
     final public function contentWidth(string $natural = 'full'): ContentWidth
     {
-        return ContentWidth::resolve('content.'.$this->key(), $this->maxContentWidth(), $this->contentAlignment(), $natural, "The content type [{$this->key()}]");
+        return ContentWidth::resolve($this instanceof BlockType ? 'blocks' : 'content.'.$this->key(), $this->maxContentWidth(), $this->contentAlignment(), $natural, "The content type [{$this->key()}]");
     }
 
     public function perPage(): int

@@ -38,7 +38,7 @@ return [
     ],
 
     'content_width' => [
-        'toggle' => 'Page width',
+        'label' => 'Page width: :state',
         'left' => 'Aligned left. Click to center',
         'center' => 'Centered. Click for full width',
         'full' => 'Full width. Click to align left',
