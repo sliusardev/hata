@@ -10,7 +10,8 @@
  */
 
 import { Editor, Extension, Node, findParentNode, mergeAttributes } from '@tiptap/core';
-import { Plugin } from '@tiptap/pm/state';
+import { Fragment } from '@tiptap/pm/model';
+import { NodeSelection, Plugin, TextSelection } from '@tiptap/pm/state';
 import { TableMap } from '@tiptap/pm/tables';
 import StarterKit from '@tiptap/starter-kit';
 import Subscript from '@tiptap/extension-subscript';
@@ -18,6 +19,7 @@ import Superscript from '@tiptap/extension-superscript';
 import TextAlign from '@tiptap/extension-text-align';
 import { Table, TableCell, TableHeader, TableRow } from '@tiptap/extension-table';
 import { CharacterCount } from '@tiptap/extensions';
+import { videoFits } from './video-link.js';
 
 const ALLOWED_SCHEME = /^(https?|mailto|tel):/i;
 const ANY_SCHEME = /^[a-z][a-z0-9+.-]*:/i;
@@ -48,37 +50,306 @@ export function isAllowedHref(href) {
 }
 
 /**
- * An image of the media library: stored as <img data-media-id alt>. The src only shows the file in the editor
+ * The alignments and widths an image figure stores (FixedValueAttributeSanitizer); centred at full width is written
+ * as no attribute at all, so a bare figure (and an older body's bare image) means the same.
+ */
+export const FIGURE_ALIGNMENTS = ['start', 'center', 'end'];
+
+export const FIGURE_WIDTHS = ['25', '50', '75', '100'];
+
+const DEFAULT_ALIGN = 'center';
+
+const DEFAULT_WIDTH = '100';
+
+/**
+ * The figure's own image (an image figure) or the element itself (an older body's bare image).
+ */
+function figureImage(element) {
+    return element.localName === 'img' ? element : element.querySelector(':scope > img[data-media-id]');
+}
+
+/**
+ * The caption element to read a figure's caption from; an empty one when it has none, so the parser never reads the
+ * figure's image as caption text.
+ */
+function figureCaption(element) {
+    return (element.localName === 'figure' && element.querySelector(':scope > figcaption')) || document.createElement('figcaption');
+}
+
+/**
+ * Editor-only presentation of a figure (an image or a video): the figure is drawn by a node view whose caption is the
+ * editable part; a click on the picture selects the whole figure (ProseMirror selects only atoms on a plain click).
+ * Enter in a caption leaves it for a new paragraph after the figure; Backspace in an empty caption takes the caption
+ * off and selects the figure.
+ */
+function figureBehaviour(name) {
+    return {
+        addProseMirrorPlugins() {
+            return [
+                new Plugin({
+                    // A caret that lands in a figure without a caption (the arrow keys go through it) selects the
+                    // figure instead, so nothing is ever typed into a hidden caption.
+                    appendTransaction: (transactions, oldState, state) => {
+                        const { selection } = state;
+                        const { $from } = selection;
+
+                        if (!(selection instanceof TextSelection) || $from.parent.type.name !== name || $from.parent.attrs.caption) {
+                            return null;
+                        }
+
+                        return state.tr.setSelection(NodeSelection.create(state.doc, $from.before()));
+                    },
+                    props: {
+                        handleClickOn: (view, pos, node, nodePos, event) => {
+                            if (node.type.name !== name || event.target.closest?.('figcaption')) {
+                                return false;
+                            }
+
+                            view.dispatch(view.state.tr.setSelection(NodeSelection.create(view.state.doc, nodePos)));
+
+                            return true;
+                        },
+                    },
+                }),
+            ];
+        },
+
+        addKeyboardShortcuts() {
+            const inCaption = () => {
+                const { $from, empty } = this.editor.state.selection;
+
+                return empty && $from.parent.type.name === name ? $from : null;
+            };
+
+            return {
+                Enter: () => {
+                    const $from = inCaption();
+
+                    if (!$from) {
+                        return false;
+                    }
+
+                    const after = $from.after();
+
+                    return this.editor
+                        .chain()
+                        .insertContentAt(after, { type: 'paragraph' })
+                        .command(({ tr }) => {
+                            tr.setSelection(TextSelection.create(tr.doc, after + 1));
+
+                            return true;
+                        })
+                        .run();
+                },
+                Backspace: () => {
+                    const $from = inCaption();
+
+                    if (!$from || $from.parent.content.size > 0) {
+                        return false;
+                    }
+
+                    return setFigureCaption(this.editor, $from.before(), false);
+                },
+            };
+        },
+    };
+}
+
+/**
+ * A figure's view in the editor: the picture part (not editable) and the caption, hidden while the caption is off.
+ */
+function figureView(node, drawPicture, captionPlaceholder) {
+    const dom = document.createElement('figure');
+    const picture = drawPicture.create();
+    const caption = document.createElement('figcaption');
+
+    picture.contentEditable = 'false';
+    caption.dataset.placeholder = captionPlaceholder;
+    dom.append(picture, caption);
+
+    const draw = (current) => {
+        drawPicture.update(picture, current, dom);
+        caption.hidden = !current.attrs.caption && current.content.size === 0;
+        caption.classList.toggle('is-empty', current.content.size === 0);
+    };
+
+    draw(node);
+
+    return {
+        dom,
+        contentDOM: caption,
+        update: (updated) => {
+            if (updated.type !== node.type) {
+                return false;
+            }
+
+            node = updated;
+            draw(updated);
+
+            return true;
+        },
+        // The picture is drawn here, not by ProseMirror: its changes (an image loading) are not edits.
+        ignoreMutation: (mutation) => !caption.contains(mutation.target),
+    };
+}
+
+/**
+ * An image of the media library, in a figure: stored as
+ * `<figure data-align data-width><img data-media-id alt><figcaption>…</figcaption></figure>`, without `data-align`
+ * when centred, without `data-width` at full width and without `figcaption` when the caption is empty. An older body's
+ * bare `<img data-media-id>` is read as a centred, full-width figure. The `src` only shows the file in the editor
  * (from the picker, or from the id => url map for a body that is opened again); the server drops it.
  */
 const MediaImage = Node.create({
     name: 'mediaImage',
     group: 'block',
-    atom: true,
+    content: 'inline*',
     draggable: true,
     selectable: true,
+    isolating: true,
+    defining: true,
 
     addOptions() {
-        return { images: {} };
+        return { images: {}, captionPlaceholder: '' };
     },
 
     addAttributes() {
         return {
             mediaId: {
                 default: null,
-                parseHTML: (element) => element.getAttribute('data-media-id'),
-                renderHTML: (attributes) => ({ 'data-media-id': attributes.mediaId }),
+                parseHTML: (element) => figureImage(element)?.getAttribute('data-media-id') ?? null,
+                rendered: false,
             },
             alt: {
                 default: '',
-                parseHTML: (element) => element.getAttribute('alt') ?? '',
-                renderHTML: (attributes) => ({ alt: attributes.alt ?? '' }),
+                parseHTML: (element) => figureImage(element)?.getAttribute('alt') ?? '',
+                rendered: false,
             },
             src: {
                 default: null,
-                parseHTML: (element) =>
-                    this.options.images[element.getAttribute('data-media-id')] ?? element.getAttribute('src') ?? null,
-                renderHTML: (attributes) => (attributes.src ? { src: attributes.src } : {}),
+                parseHTML: (element) => {
+                    const image = figureImage(element);
+
+                    return this.options.images[image?.getAttribute('data-media-id')] ?? image?.getAttribute('src') ?? null;
+                },
+                rendered: false,
+            },
+            align: {
+                default: DEFAULT_ALIGN,
+                parseHTML: (element) => {
+                    const value = element.localName === 'figure' ? element.getAttribute('data-align') : null;
+
+                    return FIGURE_ALIGNMENTS.includes(value) ? value : DEFAULT_ALIGN;
+                },
+                rendered: false,
+            },
+            width: {
+                default: DEFAULT_WIDTH,
+                parseHTML: (element) => {
+                    const value = element.localName === 'figure' ? element.getAttribute('data-width') : null;
+
+                    return FIGURE_WIDTHS.includes(value) ? value : DEFAULT_WIDTH;
+                },
+                rendered: false,
+            },
+            caption: {
+                default: false,
+                parseHTML: (element) => element.localName === 'figure' && element.querySelector(':scope > figcaption') !== null,
+                rendered: false,
+            },
+        };
+    },
+
+    parseHTML() {
+        const validImage = (element) => MEDIA_ID.test(figureImage(element)?.getAttribute('data-media-id') ?? '');
+
+        return [
+            {
+                tag: 'figure',
+                getAttrs: (element) => (!element.hasAttribute('data-embed') && validImage(element) ? null : false),
+                contentElement: figureCaption,
+            },
+            {
+                tag: 'img[data-media-id]',
+                getAttrs: (element) => (validImage(element) ? null : false),
+                contentElement: figureCaption,
+            },
+        ];
+    },
+
+    renderHTML({ node }) {
+        const { mediaId, alt, src, align, width } = node.attrs;
+        const figure = {};
+
+        if (align !== DEFAULT_ALIGN) {
+            figure['data-align'] = align;
+        }
+
+        if (width !== DEFAULT_WIDTH) {
+            figure['data-width'] = width;
+        }
+
+        const image = ['img', { 'data-media-id': mediaId, alt: alt ?? '', ...(src ? { src } : {}) }];
+
+        return node.content.size > 0 ? ['figure', figure, image, ['figcaption', 0]] : ['figure', figure, image];
+    },
+
+    addNodeView() {
+        const picture = {
+            create: () => document.createElement('img'),
+            update: (image, node, figure) => {
+                // As stored: no attribute for centred or full width, so the editor draws what the page will.
+                [['align', DEFAULT_ALIGN], ['width', DEFAULT_WIDTH]].forEach(([key, fallback]) => {
+                    if (node.attrs[key] === fallback) {
+                        delete figure.dataset[key];
+                    } else {
+                        figure.dataset[key] = node.attrs[key];
+                    }
+                });
+                image.alt = node.attrs.alt ?? '';
+                image.dataset.mediaId = node.attrs.mediaId ?? '';
+
+                if (node.attrs.src) {
+                    image.getAttribute('src') !== node.attrs.src && image.setAttribute('src', node.attrs.src);
+                } else {
+                    image.removeAttribute('src');
+                }
+            },
+        };
+
+        return ({ node }) => figureView(node, picture, this.options.captionPlaceholder);
+    },
+
+    ...figureBehaviour('mediaImage'),
+});
+
+/**
+ * A YouTube or Vimeo video, stored as `<figure data-embed data-id data-hash?>` with an optional `figcaption`; never an
+ * iframe (BodyRenderer draws the player on the page). In the editor it shows as a quiet 16:9 card with the provider
+ * and the video's id: no player and no request to the provider while editing.
+ */
+const VideoEmbed = Node.create({
+    name: 'videoEmbed',
+    group: 'block',
+    content: 'inline*',
+    draggable: true,
+    selectable: true,
+    isolating: true,
+    defining: true,
+
+    addOptions() {
+        return { captionPlaceholder: '' };
+    },
+
+    addAttributes() {
+        return {
+            embed: { default: null, parseHTML: (element) => element.getAttribute('data-embed'), rendered: false },
+            id: { default: null, parseHTML: (element) => element.getAttribute('data-id'), rendered: false },
+            hash: { default: null, parseHTML: (element) => element.getAttribute('data-hash') || null, rendered: false },
+            caption: {
+                default: false,
+                parseHTML: (element) => element.querySelector(':scope > figcaption') !== null,
+                rendered: false,
             },
         };
     },
@@ -86,15 +357,41 @@ const MediaImage = Node.create({
     parseHTML() {
         return [
             {
-                tag: 'img[data-media-id]',
-                getAttrs: (element) => (MEDIA_ID.test(element.getAttribute('data-media-id') ?? '') ? null : false),
+                tag: 'figure[data-embed]',
+                getAttrs: (element) =>
+                    videoFits(element.getAttribute('data-embed'), element.getAttribute('data-id'), element.getAttribute('data-hash') || null) ? null : false,
+                contentElement: figureCaption,
             },
         ];
     },
 
-    renderHTML({ HTMLAttributes }) {
-        return ['img', HTMLAttributes];
+    renderHTML({ node }) {
+        const { embed, id, hash } = node.attrs;
+        const figure = { 'data-embed': embed, 'data-id': id, ...(hash ? { 'data-hash': hash } : {}) };
+
+        return node.content.size > 0 ? ['figure', figure, ['figcaption', 0]] : ['figure', figure];
     },
+
+    addNodeView() {
+        const picture = {
+            create: () => {
+                const card = document.createElement('div');
+                card.className = 'rich-text-video';
+                card.innerHTML =
+                    '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M8 5.5v13a1 1 0 0 0 1.52.85l10.4-6.5a1 1 0 0 0 0-1.7L9.52 4.65A1 1 0 0 0 8 5.5Z"/></svg><span></span>';
+
+                return card;
+            },
+            update: (card, node, figure) => {
+                figure.dataset.embed = node.attrs.embed ?? '';
+                card.querySelector('span').textContent = `${node.attrs.embed === 'vimeo' ? 'Vimeo' : 'YouTube'} · ${node.attrs.id}`;
+            },
+        };
+
+        return ({ node }) => figureView(node, picture, this.options.captionPlaceholder);
+    },
+
+    ...figureBehaviour('videoEmbed'),
 });
 
 /**
@@ -236,9 +533,9 @@ function cleanPastedHtml(html) {
  * shortcuts match what the server keeps for the field. Exported on its own so the schema can be inspected without a
  * page.
  *
- * @param {{ images?: Record<string, string>, onLinkShortcut?: () => void, buttons?: string[]|null, wordCount?: boolean }} options
+ * @param {{ images?: Record<string, string>, onLinkShortcut?: () => void, buttons?: string[]|null, wordCount?: boolean, captionPlaceholder?: string }} options
  */
-export function editorExtensions({ images = {}, onLinkShortcut = () => {}, buttons = null, wordCount = false } = {}) {
+export function editorExtensions({ images = {}, onLinkShortcut = () => {}, buttons = null, wordCount = false, captionPlaceholder = '' } = {}) {
     const enabled = new Set(buttons ?? ALL_BUTTONS);
     const off = (...names) => (names.some((name) => enabled.has(name)) ? undefined : false);
     const levels = [2, 3, 4].filter((level) => enabled.has(`h${level}`));
@@ -291,7 +588,11 @@ export function editorExtensions({ images = {}, onLinkShortcut = () => {}, butto
     }
 
     if (enabled.has('attachFiles')) {
-        extensions.push(MediaImage.configure({ images }));
+        extensions.push(MediaImage.configure({ images, captionPlaceholder }));
+    }
+
+    if (enabled.has('video')) {
+        extensions.push(VideoEmbed.configure({ captionPlaceholder }));
     }
 
     if (enabled.has('link')) {
@@ -345,6 +646,127 @@ export function tableState(editor) {
     };
 }
 
+const FIGURES = ['mediaImage', 'videoEmbed'];
+
+/**
+ * The figure (an image or a video) the image or video bar works on: the selected one, or the one whose caption holds
+ * the caret. Null when there is none.
+ *
+ * @returns {{ type: 'mediaImage'|'videoEmbed', pos: number, attrs: Record<string, any>, selected: boolean }|null}
+ */
+export function figureState(editor) {
+    const { selection } = editor.state;
+
+    if (selection.node && FIGURES.includes(selection.node.type.name)) {
+        return { type: selection.node.type.name, pos: selection.from, attrs: selection.node.attrs, selected: true };
+    }
+
+    const { $from } = selection;
+
+    if ($from.depth > 0 && FIGURES.includes($from.parent.type.name)) {
+        return { type: $from.parent.type.name, pos: $from.before(), attrs: $from.parent.attrs, selected: false };
+    }
+
+    return null;
+}
+
+/**
+ * Change attributes of the figure at `pos`; a selected figure stays selected.
+ */
+export function updateFigure(editor, pos, attributes, { focus = true } = {}) {
+    const chain = focus ? editor.chain().focus() : editor.chain();
+
+    return chain
+        .command(({ tr }) => {
+            const node = tr.doc.nodeAt(pos);
+
+            if (!node || !FIGURES.includes(node.type.name)) {
+                return false;
+            }
+
+            const selected = tr.selection.node === node;
+
+            tr.setNodeMarkup(pos, undefined, { ...node.attrs, ...attributes });
+
+            if (selected) {
+                tr.setSelection(NodeSelection.create(tr.doc, pos));
+            }
+
+            return true;
+        })
+        .run();
+}
+
+/**
+ * Show or take off the caption of the figure at `pos`. Shown, the caret goes into it; taken off, its text goes with it
+ * and the figure is selected.
+ */
+export function setFigureCaption(editor, pos, on) {
+    return editor
+        .chain()
+        .focus()
+        .command(({ tr }) => {
+            const node = tr.doc.nodeAt(pos);
+
+            if (!node || !FIGURES.includes(node.type.name)) {
+                return false;
+            }
+
+            if (on) {
+                tr.setNodeMarkup(pos, undefined, { ...node.attrs, caption: true });
+                tr.setSelection(TextSelection.create(tr.doc, pos + 1 + node.content.size));
+            } else {
+                tr.replaceWith(pos + 1, pos + 1 + node.content.size, Fragment.empty);
+                tr.setNodeMarkup(pos, undefined, { ...node.attrs, caption: false });
+                tr.setSelection(NodeSelection.create(tr.doc, pos));
+            }
+
+            return true;
+        })
+        .run();
+}
+
+/**
+ * Delete the figure at `pos`.
+ */
+export function removeFigure(editor, pos) {
+    return editor
+        .chain()
+        .focus()
+        .command(({ tr }) => {
+            const node = tr.doc.nodeAt(pos);
+
+            if (!node || !FIGURES.includes(node.type.name)) {
+                return false;
+            }
+
+            tr.delete(pos, pos + node.nodeSize);
+
+            return true;
+        })
+        .run();
+}
+
+/**
+ * Insert a video at the selection, or put another video in the place of the figure at `replaceAt` (its caption kept).
+ */
+export function insertVideo(editor, { embed, id, hash }, replaceAt = null) {
+    const attrs = { embed, id, hash: hash ?? null };
+
+    if (replaceAt !== null && editor.state.doc.nodeAt(replaceAt)?.type.name === 'videoEmbed') {
+        return updateFigure(editor, replaceAt, attrs);
+    }
+
+    const { selection } = editor.state;
+    const node = { type: 'videoEmbed', attrs };
+    const figure = figureState(editor);
+    const chain = editor.chain().focus();
+
+    return (figure ? chain.insertContentAt(figure.pos + editor.state.doc.nodeAt(figure.pos).nodeSize, node) : selection.empty ? chain.insertContent(node) : chain.insertContentAt(selection.to, node)).run();
+}
+
+export { parseVideoLink, videoLinkOf } from './video-link.js';
+
 /**
  * Remove the marks of the selection and turn its blocks (headings, lists, quotes, code blocks) into plain paragraphs,
  * aligned to the start.
@@ -374,7 +796,7 @@ export function clearFormatting(editor, chain) {
  *   onLinkShortcut: () => void,
  * }} options
  */
-export function createEditor({ element, content, images, buttons = null, wordCount = false, editable, id, labelledBy, onUpdate, onStateChange, onLinkShortcut }) {
+export function createEditor({ element, content, images, buttons = null, wordCount = false, captionPlaceholder = '', editable, id, labelledBy, onUpdate, onStateChange, onLinkShortcut }) {
     const attributes = { id, class: 'rich-text-content', 'aria-multiline': 'true', role: 'textbox' };
 
     if (labelledBy) {
@@ -389,7 +811,7 @@ export function createEditor({ element, content, images, buttons = null, wordCou
         element,
         content,
         editable,
-        extensions: editorExtensions({ images, onLinkShortcut, buttons, wordCount }),
+        extensions: editorExtensions({ images, onLinkShortcut, buttons, wordCount, captionPlaceholder }),
         editorProps: {
             attributes,
             transformPastedHTML: cleanPastedHtml,
@@ -421,15 +843,20 @@ export function insertLinkText(chain, href, attributes) {
 }
 
 /**
- * Insert a library image at the selection; a selected image is kept and the new one goes after it.
+ * Insert a library image at the selection; with a figure selected (or the caret in its caption) the figure is kept
+ * and the image goes after it.
  */
 export function insertImage(chain, state, attributes) {
     const node = { type: 'mediaImage', attrs: attributes };
     const { selection } = state;
 
-    return selection.node?.type.name === 'mediaImage'
-        ? chain.insertContentAt(selection.to, node)
-        : chain.insertContent(node);
+    if (selection.node && FIGURES.includes(selection.node.type.name)) {
+        return chain.insertContentAt(selection.to, node);
+    }
+
+    const { $from } = selection;
+
+    return $from.depth > 0 && FIGURES.includes($from.parent.type.name) ? chain.insertContentAt($from.after(), node) : chain.insertContent(node);
 }
 
 const FILE_EXTENSION = /^(html?|php|aspx?|jsp|cgi|pdf|jpe?g|png|gif|webp|svg|avif|txt|rtf|docx?|xlsx?|pptx?|odt|ods|csv|xml|json|js|css|md|zip|rar|mp3|mp4)$/i;

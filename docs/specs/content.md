@@ -437,7 +437,7 @@ sanitizer is the security boundary. Package: `symfony/html-sanitizer` (parsed wi
 |---|---|
 | `clean($html, $buttons = null)` | allowlist built from the field's editor buttons (`EditorButtons::tagsFor()`, below; null means every button), one sanitizer per set of buttons, kept for the request (`BodySanitizer` is scoped). Links: `http`, `https`, `mailto`, `tel` and relative addresses only; the sanitizer checks the scheme after decoding entities and ignoring case and whitespace. Any attribute not in the table (`class`, `on*`, `src`, `colwidth`, `width`, `align`, `lang`) is dropped. `data-media-id` must be a positive whole number, else it is dropped, and an `img` left without one is removed. Unknown elements and elements of a button the field does not have keep their text but lose their tags; a heading the field does not offer (`h1`, `h5`, `h6`, or a level switched off), and a `figcaption` or `summary` the field cannot hold or found outside its `figure`/`details`, becomes a `p`; `script`, `iframe`, `object`, `embed`, `svg`, `math`, `form`, `template`, `noscript`, `textarea`, `select`, `style`, `title` and the other head elements are removed with their contents. A link keeps `target` only as `_blank` and then always gets `rel="noopener noreferrer"`; a link without a target has no `rel`. A `pre` keeps its leading newline across repeated saves. `xmp`, `noembed`, `noframes` and `plaintext` are removed with their contents too. The result is null when it has no text (whitespace and non-breaking spaces ignored), no `img`, no `hr` and no video embed, so the editor's empty `<p></p>` is an empty body. The input is cut to `BodySanitizer::MAX_LENGTH` (4 000 000 bytes, before any parsing; the form must validate against it). The package's own length limit is off (`withMaxInputLength(-1)`): the pre-pass's output may grow past the cut (each `&` comes back as `&amp;`), and the package would cut that silently; a body under the form's limit is never shortened |
 | `mediaIds($html)` | ids of the image nodes, in order, each once |
-| `withoutMedia($html, $id)` | the body without that file's images; null when nothing is left. For the delete of a media file |
+| `withoutMedia($html, $id)` | the body without that file's images, each with its figure and caption; null when nothing is left. For the delete of a media file |
 
 **What each button lets a field store** (`Hata\Support\Content\EditorButtons`; `p` and `br` always; a button with
 no markup of its own (`clearFormatting`, `undo`, `redo`, `source`, `fullscreen`) adds none). The set is always derived
@@ -464,11 +464,25 @@ Images are stored as `<img data-media-id="12" alt="...">`, never with an address
 `Hata\Support\Content\BodyRenderer::render($html)` returns an `HtmlString`: each image gets `src` from
 `Media::url()` (already carrying `?v=`), `width` and `height` when the file has them, `loading="lazy"` and
 `decoding="async"`; its `alt` is the one stored in the body, else the file's alt in the request's language. An
-image whose file is gone or is not an image is dropped. One `whereIn` query for a body with images, none without;
+image whose file is gone or is not an image is dropped, with its figure and caption. An image figure keeps its
+`data-align` and `data-width`; an older body's bare image is rendered exactly as before. One `whereIn` query for a body with images, none without;
 `render($html, $files)` takes the files already loaded (by id) and runs none (the blocks of a page load theirs together).
 Each table that is not inside another is wrapped in `<div class="hata-table">`, which scrolls sideways when the table
 is wider than the text (a phone); `.rich-text-content` gives tables borders, a tinted header row and cells at least
-7em wide. A body with no `<img` and no `<table` is returned as it is, without parsing (two `str_contains` checks).
+7em wide. Each video embed becomes
+`<figure class="hata-embed" data-embed="youtube|vimeo"><div class="hata-embed-frame"><iframe src title loading="lazy" allowfullscreen referrerpolicy="strict-origin-when-cross-origin" allow="autoplay; encrypted-media; picture-in-picture; fullscreen"></iframe></div><figcaption>…</figcaption></figure>`
+(`data-id`/`data-hash` are not printed): YouTube plays from `https://www.youtube-nocookie.com/embed/ID`, Vimeo from
+`https://player.vimeo.com/video/ID?dnt=1` (`&h=HASH` for an unlisted video; `VideoLink::playerUrl()`); the title is
+the caption's text, else "Video" (`hata::content.public.video`). Embeds cost no query. A body with no `<img`, no
+`data-embed` and no `<table` is returned as it is, without parsing (three `str_contains` checks).
+`.rich-text-content` (`rich-text-content.css`) draws figures at their width (25/50/75/100 %; on a phone a quarter
+takes half and a half or three quarters the whole) and alignment (a figure without them full width and centred), the
+caption small, grey and aligned with its figure, and a video at 16:9.
+
+Rich text is printed through `BodyRenderer` everywhere Hata hands it to a page: a record's body (`EntryPage`), a
+block's body and its `RichEditor` fields (`BlockFields`), a record's `RichEditor` fields in `displayFields()`
+(`DisplayFields`), and a theme's `RichEditor` setting through `theme('name')` / `$theme->setting('name')`
+(`ActiveTheme::setting()`, an `HtmlString`). `Entry::fieldValue()` stays the raw stored value.
 It does not sanitize again: it trusts that the body was cleaned on save.
 
 ## Editor
@@ -479,7 +493,8 @@ It does not sanitize again: it trusts that the body was cleaned on save.
 `@tiptap/extension-subscript`, `@tiptap/extension-superscript`, `@tiptap/extension-table`, all pinned to 3.34.0; approved by the user) driven by
 the Alpine component `richText` (`resources/js/rich-text-field.js`, registered in `app.js`). The Tiptap code
 (`resources/js/rich-text.js`) is loaded with `import()` when an editor initializes, so it is a chunk of its own
-(about 439 KB, 137 KB gzipped; of the editor release, the text tools added 1.2 KB gzipped and tables 14.8 KB) that only pages with an
+(about 446 KB, 139 KB gzipped; of the editor release, the text tools added 1.2 KB gzipped, tables 14.8 KB, and
+figures with captions and videos 2.0 KB) that only pages with an
 editor download. Until it loads, the box shows a skeleton; if it fails, a message asks to reload.
 
 `buttons` is the field's list of buttons (`EditorButtons`, every one by default): the entry form passes the type's
@@ -497,7 +512,11 @@ for the field; markup of a missing button that is pasted or loaded keeps only it
   become `start`/`end`); tables (`table`) as `table > tbody > tr > (th|td)`, cells holding paragraphs, `colspan` and
   `rowspan` only above 1 (Tiptap's Table with `resizable: false` and its renderHTML replaced, so it writes no
   `colgroup` and no `min-width` style; the cells neither read nor write `colwidth` or a cell alignment), so a table
-  saved and opened again gives the same HTML; and the node `mediaImage`, `<img data-media-id alt>` (`attachFiles`). Undo/redo history is
+  saved and opened again gives the same HTML; the node `mediaImage` (`attachFiles`), written as
+  `<figure data-align data-width><img data-media-id alt><figcaption>…</figcaption></figure>` with `data-align` left
+  out when centred, `data-width` at full width and `figcaption` while the caption is empty (an older body's bare
+  `<img data-media-id>` is read as a centred, full-width figure); and the node `videoEmbed` (`video`),
+  `<figure data-embed data-id data-hash?>` with an optional `figcaption`, never an iframe. Undo/redo history is
   always on. The schema reduces
   pasted content to that set (an `h1` or `h5` becomes a paragraph, an image without a valid `data-media-id` is
   dropped), and pasted links keep only `href` and `target="_blank"`, pasted numbered lists lose `start` and `type`.
@@ -525,7 +544,7 @@ for the field; markup of a missing button that is pasted or loaded keeps only it
   rarely used subscript, superscript and inline code (only the enabled ones, each with its icon, label and a check
   while active; the trigger looks active while any of them is; gone with none of them) | bullet and numbered list, quote | the alignment
   menu (one button showing the current alignment, a menu of the enabled ones; choosing the current one takes it off)
-  | link, image | insert (table, horizontal line, code block; a menu with two or more items, a plain button with one,
+  | link, image, video | insert (table, horizontal line, code block; a menu with two or more items, a plain button with one,
   gone with none; the table item inserts 3×3 with a header row and is disabled inside a table) | clear formatting (removes the marks and turns headings, lists, quotes and code blocks into paragraphs,
   alignment off) | and on the right fullscreen, undo, redo. A group without buttons is left out with its separator.
   Buttons have `aria-label`s and Flux tooltips, toggles carry `aria-pressed` and an active look; the toolbar wraps on
@@ -558,9 +577,28 @@ for the field; markup of a missing button that is pasted or loaded keeps only it
   and only the editor with that target inserts the image at its selection, or after the selected image (`src` from
   the event's `url`). For a body
   opened again, `images` maps each media id to its current URL and fills the `src` when the content loads; an image
-  with no URL shows as a neutral block. Selecting an image shows an "Image alt text" field that edits that image's
-  `alt` in the body (not the library's alt). The page must mount `<livewire:media-picker detached accept="image" />`
-  once; see the media spec's Picker section.
+  with no URL shows as a neutral block. A click on an image selects it (the figure's caption is the only editable
+  part); a selected image, or the caret in its caption, shows the **image bar** under the toolbar
+  (`data-test="rich-text-image-bar"`, a `role="toolbar"` labelled "Image"): alignment start/centre/end | width 25, 50,
+  75, 100 % | Caption on/off (on puts the caret in an empty caption with a placeholder; off removes its text) | and on
+  the right Replace (the picker again with the target `rich-text:<property>:replace`; the new file keeps the figure's
+  alignment, width and caption, and takes the picked alt) and Remove (red on hover); its second row is the "Image alt
+  text" field, which edits that image's `alt` in the body (not the library's alt). In a caption Enter starts a new
+  paragraph after the figure and Backspace in an empty caption takes the caption off; a caret that would land in a
+  figure without a caption selects the figure. The editor draws the figure at its width and alignment as the page
+  will. The page must mount `<livewire:media-picker detached accept="image" />` once; see the media spec's Picker
+  section.
+- **Videos** (`video`): the video button opens an inline strip (like the link form) with a "YouTube or Vimeo link"
+  field, a line saying YouTube plays from youtube-nocookie.com and Vimeo without tracking, Cancel and Insert video
+  (Enter inserts, Escape closes). A link that is not one of the shapes below shows "Paste a link to a YouTube or Vimeo
+  video…" under the field and inserts nothing. In the editor a video is a quiet 16:9 card with a play mark and
+  "YouTube · ID" (no player and no request to the provider while editing). A selected video (or the caret in its
+  caption) shows the **video bar**: Caption on/off | and on the right Change link (the same strip, filled with the
+  video's link, Apply keeps the caption) and Remove. Accepted links (`resources/js/video-link.js`, mirrored on the
+  server by `Hata\Support\Content\VideoLink::parse()`, which themes may use too): YouTube `youtube.com/watch?v=ID`,
+  `youtu.be/ID`, `youtube.com/shorts/ID`, `/live/ID`, `/embed/ID`, with or without `www.`/`m.`; Vimeo
+  `vimeo.com/ID`, `vimeo.com/ID/HASH`, `player.vimeo.com/video/ID?h=HASH`; a link without a scheme is read as
+  https; ids and hashes are held to the sanitizer's patterns.
 - **Look**: one bordered rounded box like the other fields, toolbar on a tinted strip with separators, the text below
   with at least 16rem and growing; the focus ring of the other fields while the text has the focus; zinc and accent
   only. Body typography is the `.rich-text-content` class in `resources/css/rich-text-content.css`, imported by both

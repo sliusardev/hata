@@ -146,11 +146,6 @@
     background: color-mix(in oklab, var(--color-white) 8%, transparent);
 }
 
-.rich-text-content img.ProseMirror-selectednode {
-    outline: 2px solid var(--color-accent);
-    outline-offset: 2px;
-}
-
 .rich-text-content[contenteditable='true'] img {
     cursor: pointer;
 }
@@ -215,4 +210,98 @@
     inset: 0;
     pointer-events: none;
     background: color-mix(in oklab, var(--color-accent) 14%, transparent);
+}
+
+/*
+ * Figures: an image with its optional caption (figure[data-align][data-width] > img + figcaption) and a video
+ * (figure[data-embed]; BodyRenderer adds the class hata-embed and the player in div.hata-embed-frame). A figure
+ * without data-width is full width, without data-align centred; an older body's bare image is drawn as before. On a
+ * phone a quarter-width image takes half the text and the half and three-quarter ones the whole.
+ */
+.rich-text-content figure {
+    width: 100%;
+    margin-inline: auto;
+}
+
+.rich-text-content figure[data-width='25'] {
+    width: 25%;
+}
+
+.rich-text-content figure[data-width='50'] {
+    width: 50%;
+}
+
+.rich-text-content figure[data-width='75'] {
+    width: 75%;
+}
+
+.rich-text-content figure[data-align='start'] {
+    margin-inline: 0 auto;
+}
+
+.rich-text-content figure[data-align='end'] {
+    margin-inline: auto 0;
+}
+
+.rich-text-content figure > img {
+    margin-inline: auto;
+}
+
+.rich-text-content figure[data-align='start'] > img {
+    margin-inline-start: 0;
+}
+
+.rich-text-content figure[data-align='end'] > img {
+    margin-inline-end: 0;
+}
+
+.rich-text-content figure[data-width] > img {
+    width: 100%;
+}
+
+.rich-text-content figcaption {
+    margin-top: 0.6em;
+    font-size: 0.875em;
+    line-height: 1.5;
+    text-align: center;
+    color: var(--color-zinc-500);
+}
+
+.rich-text-content figure[data-align='start'] > figcaption {
+    text-align: start;
+}
+
+.rich-text-content figure[data-align='end'] > figcaption {
+    text-align: end;
+}
+
+.dark .rich-text-content figcaption {
+    color: var(--color-zinc-400);
+}
+
+@media (max-width: 40rem) {
+    .rich-text-content figure[data-width='25'] {
+        width: 50%;
+    }
+
+    .rich-text-content figure:is([data-width='50'], [data-width='75']) {
+        width: 100%;
+    }
+}
+
+/* A video keeps 16:9 at any width; the player fills the frame. */
+.rich-text-content .hata-embed-frame {
+    position: relative;
+    aspect-ratio: 16 / 9;
+    overflow: hidden;
+    border-radius: 0.5rem;
+    background: var(--color-zinc-900);
+}
+
+.rich-text-content .hata-embed-frame > iframe {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    border: 0;
 }

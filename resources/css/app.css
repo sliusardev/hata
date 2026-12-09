@@ -236,3 +236,57 @@ html[data-hata-content='full'] [data-content-width-state='full'] {
     border-radius: 0;
     background: inherit;
 }
+
+/*
+ * Figures in the editor (rich-text.js, figureView()): a selected figure's picture gets the accent outline, an empty
+ * caption shows its placeholder, and a video is a quiet 16:9 card (no player and no request to the provider while
+ * editing).
+ */
+.rich-text-content.ProseMirror figure.ProseMirror-selectednode > :first-child {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+}
+
+.rich-text-content.ProseMirror figure > :first-child {
+    cursor: pointer;
+}
+
+.rich-text-content.ProseMirror figcaption {
+    position: relative;
+    min-height: 1.5em;
+}
+
+.rich-text-content.ProseMirror figcaption.is-empty::before {
+    content: attr(data-placeholder);
+    position: absolute;
+    inset-inline: 0;
+    pointer-events: none;
+    color: var(--color-zinc-400);
+}
+
+.dark .rich-text-content.ProseMirror figcaption.is-empty::before {
+    color: var(--color-zinc-500);
+}
+
+.rich-text-video {
+    display: flex;
+    aspect-ratio: 16 / 9;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.625rem;
+    border-radius: 0.5rem;
+    background: linear-gradient(160deg, var(--color-zinc-800), var(--color-zinc-950));
+    color: var(--color-zinc-300);
+    font-size: 0.8125rem;
+    user-select: none;
+}
+
+.rich-text-video > svg {
+    width: 3.25rem;
+    height: 3.25rem;
+    padding: 0.875rem 0.75rem 0.875rem 1rem;
+    border-radius: 9999px;
+    background: color-mix(in oklab, var(--color-white) 14%, transparent);
+    color: var(--color-white);
+}

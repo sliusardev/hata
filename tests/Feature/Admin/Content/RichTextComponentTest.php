@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\User;
+use Hata\Support\Content\EditorButtons;
 
 beforeEach(function () {
     seedRolesAndPermissions();
@@ -38,8 +39,9 @@ it('binds to the wire:model property without putting wire:model on the page', fu
         'readonly' => false,
         'locale' => 'uk',
         'labelledBy' => 'rich-text-form-body-label',
-        'buttons' => Hata\Support\Content\EditorButtons::ALL,
+        'buttons' => EditorButtons::ALL,
         'wordCount' => true,
+        'captionPlaceholder' => 'Write a caption…',
         'counts' => [
             'locale' => 'en',
             'words' => ['one' => '{count} word', 'few' => '{count} words', 'many' => '{count} words', 'other' => '{count} words'],

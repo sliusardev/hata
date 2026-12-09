@@ -1,6 +1,7 @@
 /**
  * Alpine component of <x-hata::admin.rich-text>: the toolbar state and its menus (text style, alignment, insert), the
- * table bar, the link form, the image alt field, the word count and fullscreen around a Tiptap editor. Tiptap itself
+ * table bar, the link form, the image bar (alignment, width, caption, alt text, replace, remove), the video form and
+ * bar, the word count and fullscreen around a Tiptap editor. Tiptap itself
  * (./rich-text.js) is imported on init, so it is a separate chunk. The editor registers only the extensions of the
  * field's buttons; the toolbar (drawn by the Blade component) shows only those buttons.
  *
@@ -37,11 +38,11 @@ const TABLE_COMMANDS = ['addRowBefore', 'addRowAfter', 'deleteRow', 'addColumnBe
 /**
  * @param {{
  *   model: string, target: string, id: string, images?: Record<string, string>, readonly?: boolean, locale?: string,
- *   labelledBy?: string|null, buttons?: string[]|null, wordCount?: boolean,
+ *   labelledBy?: string|null, buttons?: string[]|null, wordCount?: boolean, captionPlaceholder?: string,
  *   counts?: { locale: string, words: Record<string, string>, characters: Record<string, string> }|null,
  * }} config
  */
-export default function richText({ model, target, id, images = {}, readonly = false, locale = '', labelledBy = null, buttons = null, wordCount = false, counts = null }) {
+export default function richText({ model, target, id, images = {}, readonly = false, locale = '', labelledBy = null, buttons = null, wordCount = false, captionPlaceholder = '', counts = null }) {
     let editor = null;
     let module = null;
     let timer = null;
@@ -50,6 +51,7 @@ export default function richText({ model, target, id, images = {}, readonly = fa
     let stopIntercepting = null;
     let destroyed = false;
     let selectedImagePos = null;
+    let videoReplaceAt = null;
     let pageOverflow = null;
     const marks = buttons === null ? MARKS : MARKS.filter((name) => buttons.includes(name));
     const aligns = buttons === null || buttons.some((name) => name.startsWith('align'));
@@ -75,6 +77,14 @@ export default function richText({ model, target, id, images = {}, readonly = fa
         linkInvalid: false,
         imageSelected: false,
         imageAlt: '',
+        imageAlign: 'center',
+        imageWidth: '100',
+        figureCaption: false,
+        videoSelected: false,
+        videoOpen: false,
+        videoUrl: '',
+        videoInvalid: false,
+        videoChanging: false,
 
         async init() {
             try {
@@ -97,6 +107,7 @@ export default function richText({ model, target, id, images = {}, readonly = fa
                 images,
                 buttons,
                 wordCount,
+                captionPlaceholder,
                 editable: !readonly,
                 id,
                 labelledBy,
@@ -217,19 +228,40 @@ export default function richText({ model, target, id, images = {}, readonly = fa
                 }
             }
 
-            const { selection } = editor.state;
-            const image = selection.node?.type.name === 'mediaImage' ? selection.node : null;
+            const figure = module.figureState(editor);
+            const image = figure?.type === 'mediaImage' ? figure : null;
+            const video = figure?.type === 'videoEmbed';
 
             if (this.imageSelected !== (image !== null)) {
                 this.imageSelected = image !== null;
             }
 
+            if (this.videoSelected !== video) {
+                this.videoSelected = video;
+            }
+
             // The alt field is filled when another image is selected, not on its own edits (keeps the caret).
-            if (image && selectedImagePos !== selection.from) {
+            if (image && selectedImagePos !== image.pos) {
                 this.imageAlt = image.attrs.alt ?? '';
             }
 
-            selectedImagePos = image ? selection.from : null;
+            selectedImagePos = image ? image.pos : null;
+
+            if (image) {
+                if (this.imageAlign !== image.attrs.align) {
+                    this.imageAlign = image.attrs.align;
+                }
+
+                if (this.imageWidth !== image.attrs.width) {
+                    this.imageWidth = image.attrs.width;
+                }
+            }
+
+            const caption = Boolean(figure?.attrs.caption);
+
+            if (this.figureCaption !== caption) {
+                this.figureCaption = caption;
+            }
         },
 
         command(name) {
@@ -401,6 +433,7 @@ export default function richText({ model, target, id, images = {}, readonly = fa
             this.linkHref = attributes.href ?? '';
             this.linkNewTab = attributes.target === '_blank';
             this.linkInvalid = false;
+            this.videoOpen = false;
             this.linkOpen = true;
             this.$nextTick(() => this.$refs.linkInput?.focus());
         },
@@ -461,7 +494,18 @@ export default function richText({ model, target, id, images = {}, readonly = fa
         },
 
         onPicked(detail) {
-            if (!editor || readonly || !editor.schema.nodes.mediaImage || detail?.target !== target || !detail.id || !detail.url) {
+            const replacing = detail?.target === `${target}:replace`;
+
+            if (!editor || readonly || !editor.schema.nodes.mediaImage || (detail?.target !== target && !replacing) || !detail.id || !detail.url) {
+                return;
+            }
+
+            const figure = replacing ? module.figureState(editor) : null;
+
+            if (figure?.type === 'mediaImage') {
+                selectedImagePos = null;
+                module.updateFigure(editor, figure.pos, { mediaId: String(detail.id), alt: detail.alt ?? '', src: detail.url });
+
                 return;
             }
 
@@ -474,12 +518,98 @@ export default function richText({ model, target, id, images = {}, readonly = fa
                 .run();
         },
 
+        /**
+         * Ask the media picker for another file for the selected image; its alignment, width and caption stay.
+         */
+        replaceImage() {
+            window.dispatchEvent(new CustomEvent('media-picker:open', { detail: { target: `${target}:replace`, locale } }));
+        },
+
         updateAlt() {
             if (!editor || !this.imageSelected) {
                 return;
             }
 
-            editor.chain().updateAttributes('mediaImage', { alt: this.imageAlt }).run();
+            const figure = module.figureState(editor);
+
+            if (figure?.type === 'mediaImage') {
+                module.updateFigure(editor, figure.pos, { alt: this.imageAlt }, { focus: false });
+            }
+        },
+
+        /**
+         * Image bar: alignment and width of the selected image.
+         */
+        setImage(attributes) {
+            const figure = editor ? module.figureState(editor) : null;
+
+            if (figure?.type === 'mediaImage') {
+                module.updateFigure(editor, figure.pos, attributes);
+            }
+        },
+
+        toggleCaption() {
+            const figure = editor ? module.figureState(editor) : null;
+
+            if (figure) {
+                module.setFigureCaption(editor, figure.pos, !figure.attrs.caption);
+            }
+        },
+
+        removeFigure() {
+            const figure = editor ? module.figureState(editor) : null;
+
+            if (figure) {
+                module.removeFigure(editor, figure.pos);
+            }
+        },
+
+        /**
+         * The video form: empty to insert a video, or with the selected video's link to change it.
+         */
+        openVideo(change = false) {
+            if (!editor || readonly) {
+                return;
+            }
+
+            const figure = change ? module.figureState(editor) : null;
+            const video = figure?.type === 'videoEmbed' ? figure : null;
+
+            videoReplaceAt = video ? video.pos : null;
+            this.videoChanging = video !== null;
+            this.videoUrl = video ? module.videoLinkOf(video.attrs) : '';
+            this.videoInvalid = false;
+            this.linkOpen = false;
+            this.videoOpen = true;
+            this.$nextTick(() => {
+                this.$refs.videoInput?.focus();
+                this.$refs.videoInput?.select();
+            });
+        },
+
+        closeVideo() {
+            this.videoOpen = false;
+            videoReplaceAt = null;
+            editor?.commands.focus();
+        },
+
+        applyVideo() {
+            if (!editor) {
+                return;
+            }
+
+            const video = module.parseVideoLink(this.videoUrl);
+
+            if (!video) {
+                this.videoInvalid = true;
+                this.$refs.videoInput?.focus();
+
+                return;
+            }
+
+            module.insertVideo(editor, video, videoReplaceAt);
+            this.videoOpen = false;
+            videoReplaceAt = null;
         },
     };
 }

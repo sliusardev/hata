@@ -8,11 +8,12 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\HtmlString;
 
 /**
- * Prepares a stored body for the page. The HTML was sanitized on save and is not sanitized again; only the image
- * and table nodes change: each image gets its file's current address, size and lazy loading, an image whose file is
- * gone (or is no longer an image) is dropped, and each table (not one nested in another) is wrapped in
- * `<div class="hata-table">`, which scrolls sideways when the table is wider than the page. A body with neither is
- * returned as it is, without parsing.
+ * Prepares a stored body for the page. The HTML was sanitized on save and is not sanitized again; only the image,
+ * video and table nodes change: each image gets its file's current address, size and lazy loading, an image whose file
+ * is gone (or is no longer an image) is dropped with its figure, each video embed (`figure[data-embed]`) gets its
+ * player (YouTube from youtube-nocookie.com, Vimeo with `dnt=1`) in a 16:9 frame, and each table (not one nested in
+ * another) is wrapped in `<div class="hata-table">`, which scrolls sideways when the table is wider than the page. An
+ * image figure keeps its `data-align` and `data-width`. A body with none of them is returned as it is, without parsing.
  */
 class BodyRenderer
 {
@@ -26,8 +27,9 @@ class BodyRenderer
     {
         $hasImages = $html !== null && str_contains($html, '<img');
         $hasTables = $html !== null && str_contains($html, '<table');
+        $hasEmbeds = $html !== null && str_contains($html, 'data-embed');
 
-        if (! $hasImages && ! $hasTables) {
+        if (! $hasImages && ! $hasTables && ! $hasEmbeds) {
             return new HtmlString((string) $html);
         }
 
@@ -35,6 +37,10 @@ class BodyRenderer
 
         if ($hasImages) {
             $this->resolveImages($document, $files);
+        }
+
+        if ($hasEmbeds) {
+            $this->drawEmbeds($document);
         }
 
         if ($hasTables) {
@@ -61,7 +67,9 @@ class BodyRenderer
             $file = $files->get((int) $image->getAttribute('data-media-id'));
 
             if (! $file instanceof Media || ! $file->isImage()) {
-                $image->remove();
+                // A figure is the image's: its caption goes with it.
+                $figure = $image->parentElement;
+                ($figure?->localName === 'figure' && ! $figure->hasAttribute('data-embed') ? $figure : $image)->remove();
 
                 continue;
             }
@@ -79,6 +87,47 @@ class BodyRenderer
             $image->setAttribute('alt', $alt !== '' ? $alt : $file->altFor(app()->getLocale()));
             $image->setAttribute('loading', 'lazy');
             $image->setAttribute('decoding', 'async');
+        }
+    }
+
+    /**
+     * `<figure data-embed data-id data-hash?>` becomes `<figure class="hata-embed" data-embed>` holding
+     * `div.hata-embed-frame > iframe` before its caption. The iframe's title is the caption's text, else "Video".
+     */
+    private function drawEmbeds(HTMLDocument $document): void
+    {
+        foreach (iterator_to_array($document->body->querySelectorAll('figure[data-embed]'), false) as $figure) {
+            $embed = (string) $figure->getAttribute('data-embed');
+            $src = VideoLink::playerUrl($embed, (string) $figure->getAttribute('data-id'), $figure->getAttribute('data-hash'));
+
+            if ($src === null) {
+                $figure->remove();
+
+                continue;
+            }
+
+            $caption = $figure->querySelector('figcaption');
+            $title = trim((string) $caption?->textContent);
+
+            foreach (['data-embed', 'data-id', 'data-hash'] as $attribute) {
+                $figure->removeAttribute($attribute);
+            }
+
+            $figure->setAttribute('class', 'hata-embed');
+            $figure->setAttribute('data-embed', $embed);
+
+            $iframe = $document->createElement('iframe');
+            $iframe->setAttribute('src', $src);
+            $iframe->setAttribute('title', $title !== '' ? $title : __('hata::content.public.video'));
+            $iframe->setAttribute('loading', 'lazy');
+            $iframe->setAttribute('allowfullscreen', '');
+            $iframe->setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
+            $iframe->setAttribute('allow', 'autoplay; encrypted-media; picture-in-picture; fullscreen');
+
+            $frame = $document->createElement('div');
+            $frame->setAttribute('class', 'hata-embed-frame');
+            $frame->append($iframe);
+            $figure->prepend($frame);
         }
     }
 

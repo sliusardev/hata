@@ -109,7 +109,7 @@ class BodySanitizer
     }
 
     /**
-     * The body without the images of one file; null when nothing is left.
+     * The body without the images of one file, each with its figure (and caption); null when nothing is left.
      */
     public function withoutMedia(?string $html, int $mediaId): ?string
     {
@@ -121,7 +121,8 @@ class BodySanitizer
 
         foreach (self::images($document) as $image) {
             if ((int) $image->getAttribute('data-media-id') === $mediaId) {
-                $image->remove();
+                $figure = $image->parentElement;
+                ($figure?->localName === 'figure' ? $figure : $image)->remove();
             }
         }
 

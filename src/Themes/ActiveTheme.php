@@ -3,6 +3,8 @@
 namespace Hata\Themes;
 
 use BadMethodCallException;
+use Hata\Forms\Components\RichEditor;
+use Hata\Support\Content\BodyRenderer;
 
 /**
  * The theme put in use for this request, as its templates see it (`$theme`) and the `theme()` helper returns it.
@@ -39,11 +41,19 @@ final readonly class ActiveTheme
 
     /**
      * One of the theme's settings (a translatable one in the current content language, else the default language's);
-     * the default when it is not stored or not declared. Read from the settings already loaded: no query.
+     * the default when it is not stored or not declared. Read from the settings already loaded: no query. A rich text
+     * setting comes ready to print, through BodyRenderer (an `HtmlString` with its images' addresses, video players and
+     * table wrappers; one query only when it holds images).
      */
     public function setting(string $name, mixed $default = null): mixed
     {
-        return app(ThemeSettings::class)->get($this->manifest, $name) ?? $default;
+        $value = app(ThemeSettings::class)->get($this->manifest, $name);
+
+        if (is_string($value) && $this->manifest->setting($name) instanceof RichEditor) {
+            return app(BodyRenderer::class)->render($value);
+        }
+
+        return $value ?? $default;
     }
 
     /**

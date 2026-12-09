@@ -202,7 +202,9 @@ Every `theme::` view receives `$theme`, the `ActiveTheme` of the theme in use (a
 registered once per view factory when a theme is first put in use):
 
 - `key()`, `manifest()`;
-- `setting($name, $default = null)`: the stored value of a declared setting (see Theme settings), or the default;
+- `setting($name, $default = null)`: the stored value of a declared setting (see Theme settings), or the default; a
+  `RichEditor` setting comes ready to print, through `BodyRenderer` (an `HtmlString` with its images' addresses, video
+  players and table wrappers; one media query only when it holds images, none otherwise);
 - `asset($path)`: the file's absolute address, ending in `/themes/<key>/<path>?v=<mtime>` (see Assets).
 
 Global helpers (`src/Themes/helpers.php`, autoloaded through `composer.json` → `autoload.files`, each guarded by
@@ -428,6 +430,15 @@ The same variables the built-in views receive:
 |---|---|
 | A record or a term (also `theme::home` with the chosen page) | `entry` (the `Entry`), `type` (its `ContentType`), `body` (the rendered HTML, empty when the type has no body), `galleries` (field name => list of image `Media`), `pictures` (every picture of the record in one list: its own image first, then the galleries' images, each file once; no query), `terms` (taxonomy key => list of term `Entry`), `records` (a term's simple paginator of the records filed under it; null for a record), `preview` (bool), `languageOff` (bool), `editUrl` (string or null) |
 | A type's list | `type`, `records` (a simple paginator) |
+
+**Rich text a theme prints** (`body`, a block's `body`, `RichEditor` fields in `displayFields()` and block fields,
+a `RichEditor` theme setting) is rendered by `BodyRenderer` (content spec, "Body"): a theme styles these stable
+hooks, or relies on Hata's `.rich-text-content` rules (`resources/css/rich-text-content.css`):
+`figure[data-align="start|end"][data-width="25|50|75"] > img + figcaption` (no attribute = centred, full width; an
+older body has a bare `img`), `figure.hata-embed[data-embed="youtube|vimeo"] > div.hata-embed-frame > iframe` (+ an
+optional `figcaption`; give the frame `aspect-ratio: 16 / 9` and the iframe `width: 100%; height: 100%`), and
+`div.hata-table > table`. `Hata\Support\Content\VideoLink::parse($url)` reads a YouTube or Vimeo link the same way
+the editor does, and `VideoLink::playerUrl()` gives its privacy-friendly player address.
 | The home page without a chosen public page | `hint` (`'choose'`, `'unpublished'` or null: the hint strip for `settings.edit`), `entry` (null) |
 
 Every `theme::` view also receives `$theme` (see above). The head is printed with `@hataHead`; a theme may include

@@ -15,6 +15,9 @@
       merging and splitting cells, deleting the table.
     - The image button needs media.view and one detached media picker on the page:
       <livewire:hata::media-picker detached accept="image" />
+      A selected image (or the caret in its caption) shows the image bar: alignment, width, caption, replace, remove
+      and the image's alt text.
+    - With `video`, a form for a YouTube or Vimeo link; a selected video shows the video bar: caption, change, remove.
     - The editor lives in wire:ignore: a re-render of the component never resets it or takes the focus. Its menus are
       its own small popovers whose buttons keep the focus in the text (mousedown.prevent).
 --}}
@@ -49,6 +52,7 @@
         'labelledBy' => $labelId,
         'buttons' => $buttons,
         'wordCount' => $showCount,
+        'captionPlaceholder' => __('hata::content.editor.figure.caption_placeholder'),
         'counts' => $showCount ? ['locale' => app()->getLocale(), 'words' => $countForms('words'), 'characters' => $countForms('characters')] : null,
     ];
     $buttonClass = 'inline-flex h-8 min-w-8 items-center justify-center rounded-md px-1.5 text-sm text-zinc-600 transition-colors hover:bg-zinc-200/70 hover:text-zinc-900 focus-visible:outline-2 focus-visible:outline-accent disabled:pointer-events-none disabled:opacity-40 dark:text-zinc-300 dark:hover:bg-white/10 dark:hover:text-white';
@@ -108,7 +112,7 @@
         'marks' => $marks !== [],
         'lists' => $lists !== [],
         'align' => $alignments !== [],
-        'media' => $has('link') || $canPickImages,
+        'media' => $has('link') || $canPickImages || $has('video'),
         'insert' => $inserts !== [],
         'clear' => $clear !== [],
     ]);
@@ -134,6 +138,16 @@
             ['splitCell', __('hata::content.editor.table.split_cell'), 'table-cells-split', 'table.canSplit'],
         ],
     ] : [];
+
+    $dangerClass = str_replace(['hover:bg-zinc-200/70 hover:text-zinc-900', 'dark:hover:bg-white/10 dark:hover:text-white'], ['hover:bg-red-50 hover:text-red-600', 'dark:hover:bg-red-500/15 dark:hover:text-red-400'], $buttonClass);
+    $barClass = 'flex flex-wrap items-center gap-1 border-b border-zinc-200 bg-zinc-50/60 px-2 py-1 dark:border-white/10 dark:bg-white/[0.03]';
+    $barLabelClass = 'inline-flex h-8 items-center gap-1.5 ps-1.5 pe-1 text-xs font-medium text-zinc-500 dark:text-zinc-400';
+    $separator = '<span class="mx-1 h-5 w-px bg-zinc-200 dark:bg-white/10" aria-hidden="true"></span>';
+    $figureAlignments = [
+        'start' => [__('hata::content.editor.figure.align_start'), 'text-align-start'],
+        'center' => [__('hata::content.editor.figure.align_center'), 'text-align-center'],
+        'end' => [__('hata::content.editor.figure.align_end'), 'text-align-end'],
+    ];
 @endphp
 
 <div {{ $attributes->whereDoesntStartWith('wire:model')->class('space-y-2') }} data-test="rich-text">
@@ -350,6 +364,23 @@
                                         </button>
                                     </flux:tooltip>
                                 @endif
+                                @if ($has('video'))
+                                    <flux:tooltip :content="__('hata::content.editor.video')">
+                                        <button
+                                            type="button"
+                                            x-on:mousedown.prevent
+                                            x-on:click="videoOpen && !videoChanging ? closeVideo() : openVideo()"
+                                            x-bind:class="(videoOpen && !videoChanging) && '{{ $activeClass }}'"
+                                            x-bind:aria-expanded="videoOpen && !videoChanging ? 'true' : 'false'"
+                                            x-bind:disabled="!ready"
+                                            aria-label="{{ __('hata::content.editor.video') }}"
+                                            class="{{ $buttonClass }}"
+                                            data-test="rich-text-video"
+                                        >
+                                            <flux:icon name="play-circle" variant="micro" class="size-4" />
+                                        </button>
+                                    </flux:tooltip>
+                                @endif
                             </div>
                             @break
 
@@ -502,12 +533,221 @@
                             x-on:click="command('deleteTable')"
                             x-bind:disabled="!ready"
                             aria-label="{{ __('hata::content.editor.table.delete_table') }}"
-                            class="{{ str_replace(['hover:bg-zinc-200/70 hover:text-zinc-900', 'dark:hover:bg-white/10 dark:hover:text-white'], ['hover:bg-red-50 hover:text-red-600', 'dark:hover:bg-red-500/15 dark:hover:text-red-400'], $buttonClass) }}"
+                            class="{{ $dangerClass }}"
                             data-test="rich-text-table-deleteTable"
                         >
                             <flux:icon name="trash" variant="micro" class="size-4" />
                         </button>
                     </flux:tooltip>
+                </div>
+            </div>
+        @endif
+
+        @if (! $readonly && $has('attachFiles'))
+            {{-- The image bar: while an image is selected or the caret is in its caption. --}}
+            <div
+                x-show="imageSelected"
+                x-cloak
+                role="toolbar"
+                aria-label="{{ __('hata::content.editor.figure.image_bar') }}"
+                aria-controls="{{ $key }}"
+                class="rich-text-image-bar border-b border-zinc-200 bg-zinc-50/60 dark:border-white/10 dark:bg-white/[0.03]"
+                data-test="rich-text-image-bar"
+            >
+                <div class="flex flex-wrap items-center gap-1 px-2 py-1">
+                    <span class="{{ $barLabelClass }}">
+                        <flux:icon name="photo" variant="micro" class="size-4" />
+                        {{ __('hata::content.editor.figure.image_bar') }}
+                    </span>
+                    {!! $separator !!}
+                    <div class="flex items-center gap-0.5">
+                        @foreach ($figureAlignments as $alignment => [$alignmentLabel, $icon])
+                            <flux:tooltip :content="$alignmentLabel">
+                                <button
+                                    type="button"
+                                    x-on:mousedown.prevent
+                                    x-on:click="setImage({ align: '{{ $alignment }}' })"
+                                    x-bind:class="imageAlign === '{{ $alignment }}' && '{{ $activeClass }}'"
+                                    x-bind:aria-pressed="imageAlign === '{{ $alignment }}' ? 'true' : 'false'"
+                                    x-bind:disabled="!ready"
+                                    aria-label="{{ $alignmentLabel }}"
+                                    class="{{ $buttonClass }}"
+                                    data-test="rich-text-image-align-{{ $alignment }}"
+                                >
+                                    <flux:icon :name="$icon" variant="micro" class="size-4" />
+                                </button>
+                            </flux:tooltip>
+                        @endforeach
+                    </div>
+                    {!! $separator !!}
+                    <div role="group" aria-label="{{ __('hata::content.editor.figure.width') }}" class="flex items-center gap-0.5">
+                        @foreach (['25', '50', '75', '100'] as $width)
+                            <button
+                                type="button"
+                                x-on:mousedown.prevent
+                                x-on:click="setImage({ width: '{{ $width }}' })"
+                                x-bind:class="imageWidth === '{{ $width }}' && '{{ $activeClass }}'"
+                                x-bind:aria-pressed="imageWidth === '{{ $width }}' ? 'true' : 'false'"
+                                x-bind:disabled="!ready"
+                                aria-label="{{ __('hata::content.editor.figure.width_value', ['value' => $width]) }}"
+                                title="{{ __('hata::content.editor.figure.width_value', ['value' => $width]) }}"
+                                class="{{ $buttonClass }} px-2 text-xs font-medium tabular-nums"
+                                data-test="rich-text-image-width-{{ $width }}"
+                            >{{ $width }}%</button>
+                        @endforeach
+                    </div>
+                    {!! $separator !!}
+                    <button
+                        type="button"
+                        x-on:mousedown.prevent
+                        x-on:click="toggleCaption()"
+                        x-bind:class="figureCaption && '{{ $activeClass }}'"
+                        x-bind:aria-pressed="figureCaption ? 'true' : 'false'"
+                        x-bind:disabled="!ready"
+                        class="{{ $buttonClass }} gap-1.5 px-2"
+                        data-test="rich-text-image-caption"
+                    >
+                        <flux:icon name="chat-bubble-bottom-center-text" variant="micro" class="size-4" />
+                        <span class="text-xs font-medium">{{ __('hata::content.editor.figure.caption') }}</span>
+                    </button>
+                    <div class="ms-auto flex items-center gap-0.5">
+                        @if ($canPickImages)
+                            <flux:tooltip :content="__('hata::content.editor.figure.replace')">
+                                <button
+                                    type="button"
+                                    x-on:click="replaceImage()"
+                                    x-bind:disabled="!ready"
+                                    aria-label="{{ __('hata::content.editor.figure.replace') }}"
+                                    class="{{ $buttonClass }}"
+                                    data-test="rich-text-image-replace"
+                                >
+                                    <flux:icon name="arrow-path" variant="micro" class="size-4" />
+                                </button>
+                            </flux:tooltip>
+                        @endif
+                        <flux:tooltip :content="__('hata::content.editor.figure.remove_image')">
+                            <button
+                                type="button"
+                                x-on:mousedown.prevent
+                                x-on:click="removeFigure()"
+                                x-bind:disabled="!ready"
+                                aria-label="{{ __('hata::content.editor.figure.remove_image') }}"
+                                class="{{ $dangerClass }}"
+                                data-test="rich-text-image-remove"
+                            >
+                                <flux:icon name="trash" variant="micro" class="size-4" />
+                            </button>
+                        </flux:tooltip>
+                    </div>
+                </div>
+                <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-zinc-200/70 px-3 py-2 dark:border-white/5" data-test="rich-text-alt">
+                    <flux:label for="{{ $key }}-alt" class="shrink-0">{{ __('hata::content.editor.image_alt.label') }}</flux:label>
+                    <div class="min-w-0 flex-1 basis-56">
+                        <flux:input
+                            id="{{ $key }}-alt"
+                            x-model="imageAlt"
+                            x-on:input="updateAlt()"
+                            x-on:keydown.enter.prevent
+                            size="sm"
+                            :placeholder="__('hata::content.editor.image_alt.placeholder')"
+                        />
+                    </div>
+                </div>
+            </div>
+        @endif
+
+        @if (! $readonly && $has('video'))
+            {{-- The video bar: while a video is selected or the caret is in its caption. --}}
+            <div
+                x-show="videoSelected && !videoOpen"
+                x-cloak
+                role="toolbar"
+                aria-label="{{ __('hata::content.editor.figure.video_bar') }}"
+                aria-controls="{{ $key }}"
+                class="rich-text-video-bar {{ $barClass }}"
+                data-test="rich-text-video-bar"
+            >
+                <span class="{{ $barLabelClass }}">
+                    <flux:icon name="play-circle" variant="micro" class="size-4" />
+                    {{ __('hata::content.editor.figure.video_bar') }}
+                </span>
+                {!! $separator !!}
+                <button
+                    type="button"
+                    x-on:mousedown.prevent
+                    x-on:click="toggleCaption()"
+                    x-bind:class="figureCaption && '{{ $activeClass }}'"
+                    x-bind:aria-pressed="figureCaption ? 'true' : 'false'"
+                    x-bind:disabled="!ready"
+                    class="{{ $buttonClass }} gap-1.5 px-2"
+                    data-test="rich-text-video-caption"
+                >
+                    <flux:icon name="chat-bubble-bottom-center-text" variant="micro" class="size-4" />
+                    <span class="text-xs font-medium">{{ __('hata::content.editor.figure.caption') }}</span>
+                </button>
+                <div class="ms-auto flex items-center gap-0.5">
+                    <flux:tooltip :content="__('hata::content.editor.figure.change_video')">
+                        <button
+                            type="button"
+                            x-on:mousedown.prevent
+                            x-on:click="openVideo(true)"
+                            x-bind:disabled="!ready"
+                            aria-label="{{ __('hata::content.editor.figure.change_video') }}"
+                            class="{{ $buttonClass }}"
+                            data-test="rich-text-video-change"
+                        >
+                            <flux:icon name="pencil-square" variant="micro" class="size-4" />
+                        </button>
+                    </flux:tooltip>
+                    <flux:tooltip :content="__('hata::content.editor.figure.remove_video')">
+                        <button
+                            type="button"
+                            x-on:mousedown.prevent
+                            x-on:click="removeFigure()"
+                            x-bind:disabled="!ready"
+                            aria-label="{{ __('hata::content.editor.figure.remove_video') }}"
+                            class="{{ $dangerClass }}"
+                            data-test="rich-text-video-remove"
+                        >
+                            <flux:icon name="trash" variant="micro" class="size-4" />
+                        </button>
+                    </flux:tooltip>
+                </div>
+            </div>
+
+            {{-- The video form. Not a <form>: the editor sits inside the page's form. --}}
+            <div
+                x-show="videoOpen"
+                x-cloak
+                role="group"
+                aria-label="{{ __('hata::content.editor.video') }}"
+                x-on:keydown.escape.prevent.stop="closeVideo()"
+                class="flex flex-wrap items-start gap-3 border-b border-zinc-200 bg-zinc-50/60 px-3 py-3 dark:border-white/10 dark:bg-white/[0.03]"
+                data-test="rich-text-video-form"
+            >
+                <div class="grid min-w-0 flex-1 basis-72 gap-1.5">
+                    <flux:label for="{{ $key }}-video">{{ __('hata::content.editor.video_form.address') }}</flux:label>
+                    <flux:input
+                        id="{{ $key }}-video"
+                        x-ref="videoInput"
+                        x-model="videoUrl"
+                        x-on:input="videoInvalid = false"
+                        x-on:keydown.enter.prevent="applyVideo()"
+                        x-bind:aria-invalid="videoInvalid ? 'true' : null"
+                        size="sm"
+                        inputmode="url"
+                        :placeholder="__('hata::content.editor.video_form.placeholder')"
+                        autocomplete="off"
+                    />
+                    <p x-show="videoInvalid" x-cloak class="text-sm text-red-600 dark:text-red-400" role="alert">{{ __('hata::content.editor.video_form.invalid') }}</p>
+                    <p x-show="!videoInvalid" class="text-xs text-zinc-500 dark:text-zinc-400">{{ __('hata::content.editor.video_form.privacy') }}</p>
+                </div>
+                <div class="flex items-center gap-2 sm:mt-6">
+                    <flux:button type="button" size="sm" variant="ghost" x-on:click="closeVideo()">{{ __('hata::content.editor.video_form.cancel') }}</flux:button>
+                    <flux:button type="button" size="sm" variant="primary" x-on:click="applyVideo()" data-test="rich-text-video-apply">
+                        <span x-show="!videoChanging">{{ __('hata::content.editor.video_form.insert') }}</span>
+                        <span x-show="videoChanging" x-cloak>{{ __('hata::content.editor.video_form.apply') }}</span>
+                    </flux:button>
                 </div>
             </div>
         @endif
@@ -545,22 +785,6 @@
                     <flux:button type="button" size="sm" variant="ghost" x-on:click="closeLink()">{{ __('hata::content.editor.link_form.cancel') }}</flux:button>
                     <flux:button type="button" size="sm" variant="ghost" x-show="active.link" x-on:click="removeLink()">{{ __('hata::content.editor.link_form.remove') }}</flux:button>
                     <flux:button type="button" size="sm" variant="primary" x-on:click="applyLink()">{{ __('hata::content.editor.link_form.apply') }}</flux:button>
-                </div>
-            </div>
-        @endif
-
-        @if (! $readonly && $has('attachFiles'))
-            <div x-show="imageSelected" x-cloak class="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-zinc-200 bg-zinc-50/60 px-3 py-2 dark:border-white/10 dark:bg-white/[0.03]" data-test="rich-text-alt">
-                <flux:label for="{{ $key }}-alt" class="shrink-0">{{ __('hata::content.editor.image_alt.label') }}</flux:label>
-                <div class="min-w-0 flex-1 basis-56">
-                    <flux:input
-                        id="{{ $key }}-alt"
-                        x-model="imageAlt"
-                        x-on:input="updateAlt()"
-                        x-on:keydown.enter.prevent
-                        size="sm"
-                        :placeholder="__('hata::content.editor.image_alt.placeholder')"
-                    />
                 </div>
             </div>
         @endif
