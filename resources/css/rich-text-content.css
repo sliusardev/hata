@@ -282,37 +282,38 @@
 }
 
 /*
- * From the sm breakpoint up, a figure aligned to the start or the end floats to that edge and the text flows beside it:
- * at its width (25/50/75 %), or at full width or without one at the image's own size (never enlarged) and at most half
- * the text, so the text always has room. A centred figure never floats. A heading, a table, a rule, a collapsible
- * section and a figure that does not float start below the floats.
+ * Alignment only places a figure (start or end: at that edge, the text continues below it). With "Wrap text"
+ * (data-wrap, only beside a start or end alignment) the figure floats to that edge from the sm breakpoint up and the
+ * text flows beside it: at its width (25/50/75 %), or at full width (no data-width) at the image's own size (never
+ * enlarged) and at most half the text, so the text always has room. A heading, a table, a rule, a collapsible section
+ * and a figure that does not wrap start below the floats.
  */
 @media (min-width: 40rem) {
-    .rich-text-content figure[data-align='start'] {
+    .rich-text-content figure[data-wrap][data-align='start'] {
         float: inline-start;
         margin-inline: 0 1.5rem;
         margin-block-end: 1rem;
     }
 
-    .rich-text-content figure[data-align='end'] {
+    .rich-text-content figure[data-wrap][data-align='end'] {
         float: inline-end;
         margin-inline: 1.5rem 0;
         margin-block-end: 1rem;
     }
 
-    .rich-text-content figure:is([data-align='start'], [data-align='end']):not([data-width='25'], [data-width='50'], [data-width='75']) {
+    .rich-text-content figure[data-wrap]:is([data-align='start'], [data-align='end']):not([data-width='25'], [data-width='50'], [data-width='75']) {
         width: fit-content;
         max-width: 50%;
     }
 
     /* An image whose file is gone has no size of its own: its neutral block keeps a width. */
-    .rich-text-content figure:is([data-align='start'], [data-align='end']):not([data-width='25'], [data-width='50'], [data-width='75']) > img:not([src]) {
+    .rich-text-content figure[data-wrap]:is([data-align='start'], [data-align='end']):not([data-width='25'], [data-width='50'], [data-width='75']) > img:not([src]) {
         width: 16rem;
         max-width: 100%;
     }
 
     .rich-text-content > :is(h2, h3, h4, table, .hata-table, .tableWrapper, hr, details),
-    .rich-text-content > figure:not([data-align='start'], [data-align='end']) {
+    .rich-text-content > figure:not([data-wrap]:is([data-align='start'], [data-align='end'])) {
         clear: both;
     }
 }

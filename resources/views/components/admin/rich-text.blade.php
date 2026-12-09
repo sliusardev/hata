@@ -581,6 +581,41 @@
                         @endforeach
                     </div>
                     {!! $separator !!}
+                    {{-- Text around the image, as Docs and Word offer it: break (on its own line) or wrap (beside it). --}}
+                    <div role="group" aria-label="{{ __('hata::content.editor.figure.text') }}" class="flex items-center gap-0.5">
+                        <flux:tooltip :content="__('hata::content.editor.figure.break')">
+                            <button
+                                type="button"
+                                x-on:mousedown.prevent
+                                x-on:click="setWrap(false)"
+                                x-bind:class="!imageWrap && '{{ $activeClass }}'"
+                                x-bind:aria-pressed="!imageWrap ? 'true' : 'false'"
+                                x-bind:disabled="!ready"
+                                aria-label="{{ __('hata::content.editor.figure.break') }}"
+                                class="{{ $buttonClass }}"
+                                data-test="rich-text-image-break"
+                            >
+                                <flux:icon name="image-break-text" variant="micro" class="size-4" />
+                            </button>
+                        </flux:tooltip>
+                        {{-- A disabled button gets no pointer events, so its hint is on a wrapper. --}}
+                        <span class="inline-flex" x-bind:title="imageAlign === 'center' ? @js(__('hata::content.editor.figure.wrap_hint')) : @js(__('hata::content.editor.figure.wrap'))">
+                            <button
+                                type="button"
+                                x-on:mousedown.prevent
+                                x-on:click="setWrap(true)"
+                                x-bind:class="imageWrap && '{{ $activeClass }}'"
+                                x-bind:aria-pressed="imageWrap ? 'true' : 'false'"
+                                x-bind:disabled="!ready || imageAlign === 'center'"
+                                aria-label="{{ __('hata::content.editor.figure.wrap') }}"
+                                class="{{ $buttonClass }}"
+                                data-test="rich-text-image-wrap"
+                            >
+                                <flux:icon name="image-wrap-text" variant="micro" class="size-4" />
+                            </button>
+                        </span>
+                    </div>
+                    {!! $separator !!}
                     <div role="group" aria-label="{{ __('hata::content.editor.figure.width') }}" class="flex items-center gap-0.5">
                         @foreach (['25', '50', '75', '100'] as $width)
                             <button

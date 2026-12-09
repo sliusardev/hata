@@ -263,8 +263,8 @@ function figureView(node, drawPicture, captionPlaceholder) {
 
 /**
  * An image of the media library, in a figure: stored as
- * `<figure data-align data-width><img data-media-id alt><figcaption>…</figcaption></figure>`, without `data-align`
- * when centred, without `data-width` at full width and without `figcaption` when the caption is empty. An older body's
+ * `<figure data-align data-width data-wrap><img data-media-id alt><figcaption>…</figcaption></figure>`, without
+ * `data-align` when centred, `data-wrap="true"` only when the text flows beside a start or end figure, without `data-width` at full width and without `figcaption` when the caption is empty. An older body's
  * bare `<img data-media-id>` is read as a centred, full-width figure. The `src` only shows the file in the editor
  * (from the picker, or from the id => url map for a body that is opened again); the server drops it.
  */
@@ -320,6 +320,13 @@ const MediaImage = Node.create({
                 },
                 rendered: false,
             },
+            // Text flows beside the figure: only with a start or end alignment.
+            wrap: {
+                default: false,
+                parseHTML: (element) =>
+                    element.localName === 'figure' && element.getAttribute('data-wrap') === 'true' && ['start', 'end'].includes(element.getAttribute('data-align')),
+                rendered: false,
+            },
             caption: {
                 default: false,
                 parseHTML: (element) => element.localName === 'figure' && element.querySelector(':scope > figcaption') !== null,
@@ -346,11 +353,15 @@ const MediaImage = Node.create({
     },
 
     renderHTML({ node }) {
-        const { mediaId, alt, src, align, width } = node.attrs;
+        const { mediaId, alt, src, align, width, wrap } = node.attrs;
         const figure = {};
 
         if (align !== DEFAULT_ALIGN) {
             figure['data-align'] = align;
+        }
+
+        if (wrap && align !== DEFAULT_ALIGN) {
+            figure['data-wrap'] = 'true';
         }
 
         if (width !== DEFAULT_WIDTH) {
@@ -367,6 +378,12 @@ const MediaImage = Node.create({
             create: () => document.createElement('img'),
             update: (image, node, figure) => {
                 // As stored: no attribute for centred or full width, so the editor draws what the page will.
+                if (node.attrs.wrap && node.attrs.align !== DEFAULT_ALIGN) {
+                    figure.dataset.wrap = 'true';
+                } else {
+                    delete figure.dataset.wrap;
+                }
+
                 [['align', DEFAULT_ALIGN], ['width', DEFAULT_WIDTH]].forEach(([key, fallback]) => {
                     if (node.attrs[key] === fallback) {
                         delete figure.dataset[key];

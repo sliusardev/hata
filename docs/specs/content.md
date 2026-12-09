@@ -456,7 +456,7 @@ value the next time that value is saved (a theme setting's rich text the next ti
 | `alignStart`, `alignCenter`, `alignEnd`, `alignJustify` | `style` on `p` and the allowed headings, only as exactly `text-align: start\|center\|end\|justify` (the enabled ones; written back as `text-align: center`, `TextAlignAttributeSanitizer`); any other declaration, alone or beside it, drops the whole attribute. No other element keeps a `style` |
 | `horizontalRule` | `hr` |
 | `table` | `table`, `tbody`, `tr`, `th`, `td`; a cell keeps `colspan`/`rowspan` as a whole number from 1 to 100 (`FixedValueAttributeSanitizer`); no `colwidth`, no `style`; `thead`, `colgroup` and `col` lose their tags (the parser puts the rows in a `tbody`) |
-| `attachFiles` | `img` (`data-media-id`, `alt`), bare (older bodies) or in `figure` (`data-align` `start\|center\|end`, `data-width` `25\|50\|75\|100`; neither means centred at full width) holding the image and an optional `figcaption`; anything else in the figure moves out after it, and a figure without an image leaves its contents in its place (its caption as a `p`) |
+| `attachFiles` | `img` (`data-media-id`, `alt`), bare (older bodies) or in `figure` (`data-align` `start\|center\|end`, `data-width` `25\|50\|75\|100`, `data-wrap` only as `true`; neither alignment nor width means centred at full width; `data-wrap` is dropped from a figure that is not aligned start or end) holding the image and an optional `figcaption`; anything else in the figure moves out after it, and a figure without an image leaves its contents in its place (its caption as a `p`) |
 | `video` | `figure` with `data-embed` (`youtube` or `vimeo`), `data-id` (YouTube `^[A-Za-z0-9_-]{6,20}$`, Vimeo `^\d{6,12}$`) and, for an unlisted Vimeo video only, `data-hash` (`^[a-f0-9]{6,20}$`), holding at most a `figcaption` (`EmbedAttributeSanitizer`). An embed whose provider, id or hash does not fit is removed whole, before and after the attribute checks. No `iframe` is ever stored |
 | `details` | `details` (`open`) > `summary` + `div[data-type="details-content"]`; a `div` is kept only so, inside a `details` (any other `div` leaves its contents in its place) |
 
@@ -465,7 +465,7 @@ Images are stored as `<img data-media-id="12" alt="...">`, never with an address
 `Media::url()` (already carrying `?v=`), `width` and `height` when the file has them, `loading="lazy"` and
 `decoding="async"`; its `alt` is the one stored in the body, else the file's alt in the request's language. An
 image whose file is gone or is not an image is dropped, with its figure and caption. An image figure keeps its
-`data-align` and `data-width`; an older body's bare image is rendered exactly as before. One `whereIn` query for a body with images, none without;
+`data-align`, `data-width` and `data-wrap`; an older body's bare image is rendered exactly as before. One `whereIn` query for a body with images, none without;
 `render($html, $files)` takes the files already loaded (by id) and runs none (the blocks of a page load theirs together).
 Each table that is not inside another is wrapped in `<div class="hata-table">`, which scrolls sideways when the table
 is wider than the text (a phone); `.rich-text-content` gives tables borders, a tinted header row and cells at least
@@ -477,12 +477,14 @@ the caption's text, else "Video" (`hata::content.public.video`). Embeds cost no 
 `data-embed` and no `<table` is returned as it is, without parsing (three `str_contains` checks).
 `.rich-text-content` (`rich-text-content.css`, the same rules in the editor and on the page) draws figures at their
 width (25/50/75/100 %) and alignment (a figure without them full width and centred), the caption small, grey and
-aligned with its figure, and a video at 16:9 (videos have no alignment). From the `sm` breakpoint (40rem) up, a figure
-aligned to the start or the end always floats to that edge (`float: inline-start|inline-end`, 1.5rem gap towards the
-text, 1rem below) and the following paragraphs flow beside it: at 25/50/75 % it takes that share of the text; at full
-width (no `data-width`) it takes the image's own size (`width: fit-content`, never enlarged) and at most half the
-text (`max-width: 50%`), so a naturally small image wraps without being shrunk. A centred figure never floats. A
-heading, table, horizontal rule, collapsible section or non-floating (centred) figure clears the floats, and the body
+aligned with its figure, and a video at 16:9 (videos have no alignment). Alignment only places a figure: start or end
+puts it at that edge as a block and the text goes on below it (at full width the image sits at its own size there,
+never enlarged). Wrapping is separate (`data-wrap="true"`, only with start or end): from the `sm` breakpoint (40rem)
+up such a figure floats to its edge (`float: inline-start|inline-end`, 1.5rem gap towards the text, 1rem below) and
+the following paragraphs flow beside it: at 25/50/75 % it takes that share of the text; at full width (no
+`data-width`) the image's own size (`width: fit-content`, never enlarged) and at most half the text
+(`max-width: 50%`), so a naturally small image wraps without being shrunk. A figure without `data-wrap` never floats.
+A heading, table, horizontal rule, collapsible section or a figure that does not wrap clears the floats, and the body
 (`.rich-text-content`, also the editing box) is `display: flow-root`, so a float never hangs out of it. Below `sm`
 nothing floats: a quarter-width figure takes half the text and a half or three-quarter one the whole.
 
@@ -520,7 +522,7 @@ for the field; markup of a missing button that is pasted or loaded keeps only it
   `rowspan` only above 1 (Tiptap's Table with `resizable: false` and its renderHTML replaced, so it writes no
   `colgroup` and no `min-width` style; the cells neither read nor write `colwidth` or a cell alignment), so a table
   saved and opened again gives the same HTML; the node `mediaImage` (`attachFiles`), written as
-  `<figure data-align data-width><img data-media-id alt><figcaption>…</figcaption></figure>` with `data-align` left
+  `<figure data-align data-width data-wrap><img data-media-id alt><figcaption>…</figcaption></figure>` with `data-wrap="true"` only while text wraps around a start or end figure, `data-align` left
   out when centred, `data-width` at full width and `figcaption` while the caption is empty (an older body's bare
   `<img data-media-id>` is read as a centred, full-width figure); and the node `videoEmbed` (`video`),
   `<figure data-embed data-id data-hash?>` with an optional `figcaption`, never an iframe. Undo/redo history is
@@ -591,8 +593,10 @@ for the field; markup of a missing button that is pasted or loaded keeps only it
   hides it; a caret next to or after an image does not open it). A page that loads never shows it: the selected
   figure's accent outline also needs the focus in the box, and a body that starts with a figure opens with the caret
   in the first text after it
-  (`data-test="rich-text-image-bar"`, a `role="toolbar"` labelled "Image"): alignment start/centre/end | width 25, 50,
-  75, 100 % | Caption on/off (on puts the caret in an empty caption with a placeholder; off removes its text) | and on
+  (`data-test="rich-text-image-bar"`, a `role="toolbar"` labelled "Image"): alignment start/centre/end | text around
+  the image as Docs and Word offer it, a pair of icon buttons: Break text (the image on its own line, text above and
+  below; the default) and Wrap text (`data-wrap="true"`, text flows beside it; disabled while centred, its hint says to
+  align the image left or right; choosing centre switches back to Break) | width 25, 50, 75, 100 % | Caption on/off (on puts the caret in an empty caption with a placeholder; off removes its text) | and on
   the right Replace (the picker again with the target `rich-text:<property>:replace`; the new file keeps the figure's
   alignment, width and caption, and takes the picked alt) and Remove (red on hover); its second row is the "Image alt
   text" field, which edits that image's `alt` in the body (not the library's alt). In a caption Enter starts a new

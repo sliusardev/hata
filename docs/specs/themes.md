@@ -434,7 +434,7 @@ The same variables the built-in views receive:
 **Rich text a theme prints** (`body`, a block's `body`, `RichEditor` fields in `displayFields()` and block fields,
 a `RichEditor` theme setting) is rendered by `BodyRenderer` (content spec, "Body"): a theme styles these stable
 hooks, or relies on Hata's `.rich-text-content` rules (`resources/css/rich-text-content.css`):
-`figure[data-align="start|end"][data-width="25|50|75"] > img + figcaption` (no attribute = centred, full width; an
+`figure[data-align="start|end"][data-width="25|50|75"][data-wrap="true"] > img + figcaption` (no attribute = centred, full width; `data-wrap` = text flows beside a start or end figure; an
 older body has a bare `img`), `figure.hata-embed[data-embed="youtube|vimeo"] > div.hata-embed-frame > iframe` (+ an
 optional `figcaption`; give the frame `aspect-ratio: 16 / 9` and the iframe `width: 100%; height: 100%`), and
 `div.hata-table > table`. `Hata\Support\Content\VideoLink::parse($url)` reads a YouTube or Vimeo link the same way

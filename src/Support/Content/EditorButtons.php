@@ -75,7 +75,7 @@ final class EditorButtons
         'codeBlock' => ['pre' => [], 'code' => []],
         'horizontalRule' => ['hr' => []],
         'table' => ['table' => [], 'tbody' => [], 'tr' => [], 'th' => ['colspan', 'rowspan'], 'td' => ['colspan', 'rowspan']],
-        'attachFiles' => ['img' => ['data-media-id', 'alt'], 'figure' => ['data-align', 'data-width'], 'figcaption' => []],
+        'attachFiles' => ['img' => ['data-media-id', 'alt'], 'figure' => ['data-align', 'data-width', 'data-wrap'], 'figcaption' => []],
         'details' => ['details' => ['open'], 'summary' => [], 'div' => ['data-type']],
         'video' => ['figure' => ['data-embed', 'data-id', 'data-hash'], 'figcaption' => []],
     ];

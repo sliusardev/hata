@@ -250,6 +250,11 @@ class BodySanitizer
             $figure->removeAttribute('data-id');
             $figure->removeAttribute('data-hash');
 
+            // Text flows only beside a start or end figure; the editor writes no data-wrap otherwise.
+            if (! in_array($figure->getAttribute('data-align'), ['start', 'end'], true)) {
+                $figure->removeAttribute('data-wrap');
+            }
+
             $image = null;
             $caption = null;
 

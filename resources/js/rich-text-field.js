@@ -80,6 +80,7 @@ export default function richText({ model, target, id, images = {}, readonly = fa
         imageSelected: false,
         imageAlt: '',
         imageAlign: 'center',
+        imageWrap: false,
         imageWidth: '100',
         figureCaption: false,
         videoSelected: false,
@@ -252,6 +253,12 @@ export default function richText({ model, target, id, images = {}, readonly = fa
             if (image) {
                 if (this.imageAlign !== image.attrs.align) {
                     this.imageAlign = image.attrs.align;
+                }
+
+                const wrap = Boolean(image.attrs.wrap) && image.attrs.align !== 'center';
+
+                if (this.imageWrap !== wrap) {
+                    this.imageWrap = wrap;
                 }
 
                 if (this.imageWidth !== image.attrs.width) {
@@ -545,8 +552,24 @@ export default function richText({ model, target, id, images = {}, readonly = fa
         setImage(attributes) {
             const figure = editor ? module.figureState(editor) : null;
 
-            if (figure?.type === 'mediaImage') {
-                module.updateFigure(editor, figure.pos, attributes);
+            if (figure?.type !== 'mediaImage') {
+                return;
+            }
+
+            // A centred image has nothing to wrap text around.
+            const wrap = attributes.align === 'center' ? { wrap: false } : {};
+
+            module.updateFigure(editor, figure.pos, { ...attributes, ...wrap });
+        },
+
+        /**
+         * Image bar: wrap (text flows beside a start or end image) or break (the image on a line of its own).
+         */
+        setWrap(on) {
+            const figure = editor ? module.figureState(editor) : null;
+
+            if (figure?.type === 'mediaImage' && (!on || figure.attrs.align !== 'center')) {
+                module.updateFigure(editor, figure.pos, { wrap: on });
             }
         },
 

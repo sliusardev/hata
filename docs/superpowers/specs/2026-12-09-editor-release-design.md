@@ -132,7 +132,7 @@ One row on a normal width, wrapping only on a phone:
 | horizontalRule | `hr` |
 | table | `table > tbody > tr > (th\|td)` with `colspan`, `rowspan` (positive integers ≤ 100); no `colwidth`, no `style` |
 | details | `details[open?] > summary + div[data-type="details-content"]` (Tiptap's markup) |
-| attachFiles | as today `img[data-media-id][alt]`, now inside `figure[data-align][data-width] > img + figcaption?`; a bare `img` stays valid (old bodies) |
+| attachFiles | as today `img[data-media-id][alt]`, now inside `figure[data-align][data-width][data-wrap] > img + figcaption?` (`data-wrap="true"` only with start/end: text flows beside it); a bare `img` stays valid (old bodies) |
 | video | `figure[data-embed="youtube\|vimeo"][data-id]` with no children but an optional `figcaption`; the id is checked against `^[A-Za-z0-9_-]{6,20}$` (YouTube) / `^\d{6,12}$` (Vimeo). No `iframe` is ever stored. |
 
 The sanitizer is built per allowed-button set and memoised per request (a few sets at most). `BodySanitizer::clean()`
@@ -146,7 +146,7 @@ that markup from a body the next time it is saved — documented.
   …>` (or `https://player.vimeo.com/video/ID?dnt=1`), `loading="lazy"`, `allowfullscreen`, a `title` from the caption
   or "Video", `referrerpolicy="strict-origin-when-cross-origin"`, wrapped for 16:9.
 - `table` → wrapped in `<div class="hata-table">` (horizontal scroll).
-- Images as today; the figure keeps `data-align`/`data-width`.
+- Images as today; the figure keeps `data-align`/`data-width`/`data-wrap`.
 - `site.css` `.prose` styles: figures (width, alignment, caption), embeds (16:9), tables (borders, header, scroll),
   `details`/`summary`, `sub`/`sup`, code, `hr`, aligned text. Themes get the same classes and data attributes,
   documented in themes.md (a theme can style them or rely on site.css).
