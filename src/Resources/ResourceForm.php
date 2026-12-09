@@ -20,6 +20,7 @@ use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\Lang;
 use Illuminate\Validation\Rule;
 use InvalidArgumentException;
+use LogicException;
 use UnitEnum;
 use WeakMap;
 
@@ -178,11 +179,11 @@ class ResourceForm extends Form
 
         foreach ($this->valueFields() as $field) {
             if ($field instanceof TextInput && $field->isUnique) {
-                $rules["data.{$field->name}"][] = $this->uniqueRule($field, $record);
+                $rules[self::STATE_PATH.".{$field->name}"][] = $this->uniqueRule($field, $record);
             }
 
             if ($field instanceof BelongsToSelect) {
-                $rules["data.{$field->name}"][] = $field->existsRule($this->resource, $record);
+                $rules[self::STATE_PATH.".{$field->name}"][] = $field->existsRule($this->resource, $record);
             }
         }
 
@@ -193,6 +194,20 @@ class ResourceForm extends Form
         }
 
         return $rules;
+    }
+
+    /**
+     * Refused: a resource's form is validated by `SaveRecord`, together with the rows of its `HasManyRepeater` fields
+     * (`children.*`) and the record they belong to; validating `data` alone would apply the rows' rules to nothing.
+     *
+     * @param  array<string, mixed>  $state
+     * @return array<string, mixed>
+     *
+     * @throws LogicException always
+     */
+    public function validateState(array $state, ?Model $record = null): array
+    {
+        throw new LogicException('The form of the resource ['.$this->resource->key().'] is validated and saved by SaveRecord (with its related rows), not by validateState() or getState().');
     }
 
     /**

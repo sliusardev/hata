@@ -3,24 +3,37 @@
 namespace Hata\Pages;
 
 use Hata\Contracts\HataUser;
+use Hata\Forms\Components\Field;
+use Hata\Forms\Components\Placeholder;
+use Hata\Forms\Components\Section;
+use Hata\Forms\Concerns\InteractsWithForm;
+use Hata\Forms\Form;
+use Hata\Forms\FormPlace;
 use Hata\Livewire\Admin\Concerns\WithRecordTable;
 use Hata\Pages\Concerns\GuardsPage;
 use Hata\Support\Admin\ContentWidth;
+use Hata\Support\Admin\Forms\FormContext;
 use Hata\Support\Admin\Lists\ListContext;
 use Hata\Support\Admin\Lists\TableColumn;
 use Hata\Support\Admin\Lists\TableFilter;
+use Hata\Support\Translation\VendorTranslations;
 use Hata\Tables\Columns\Column;
 use Hata\Tables\Filters\Filter;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Lang;
 use Illuminate\Support\Str;
+use InvalidArgumentException;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Url;
 use Livewire\Component;
+use LogicException;
+use ReflectionMethod;
 
 /**
  * A page of the admin that is not a model's list and form (a report, a tool, a screen of numbers): a site's or a
@@ -32,15 +45,24 @@ use Livewire\Component;
  * `navigationIcon()`, `navigationGroup()`, `navigationSort()`, `navigationParentItem()`, `permission()`, and for a
  * table of a model's records `$model`, `table()`, `filters()`, `getEloquentQuery()`, `defaultSort()` and `perPage()`;
  * its name is `title()` (Filament's page `$title`), where a resource has `modelLabel()`. Without a `render()` of its
- * own the page draws the shared page header and, when `table()` has columns, the shared table with its filters, as a
- * resource's list does. A page with a view of its own overrides `render()`; `<x-hata::admin.page-header>`,
- * `<x-hata::admin.table>` and `tableRecords()` (any query) are there for it.
+ * own the page draws the shared page header, its form when `form()` has fields, and, when `table()` has columns, the
+ * shared table with its filters, as a resource's list does. A page with a view of its own overrides `render()`;
+ * `<x-hata::admin.page-header>`, `<x-hata::admin.table>`, `tableRecords()` (any query) and `{{ $this->form }}` are
+ * there for it.
+ *
+ * A page with a form declares it as a resource does (`form()`: fields and sections, labels from the site's
+ * `hata_pages.<key>.fields.<name>`) and handles it as a Filament page does: its state is `data`, `mount()` may
+ * `$this->form->fill($model or $array)` (the defaults otherwise), and its public `save()` reads
+ * `$this->form->getState()` (validated, cleaned, ready to store) and stores it where it likes
+ * (`$this->form->recordMediaUsages()` for a model). The form (`InteractsWithForm`) is built on the page's own
+ * requests only, never when the page registers.
  *
  * The base declares the layout (Livewire reads a parent's `#[Layout]`); its trait `GuardsPage` authorizes every
  * request of the page (its first load and each Livewire update) and sets the title from `title()` through Livewire's
  * trait hooks, so a page's own `boot()` or `rendering()` neither skips nor replaces them. The registry reads the
  * declaration from an instance it makes once, as `Resources` does.
  *
+ * @property-read Form $form
  * @property-read LengthAwarePaginator<int, Model> $records
  * @property-read list<TableFilter> $listFilters
  * @property-read array<string, array<array-key, string>> $listFilterOptions
@@ -49,6 +71,7 @@ use Livewire\Component;
 abstract class Page extends Component
 {
     use GuardsPage;
+    use InteractsWithForm;
     use WithRecordTable;
 
     /**
@@ -126,6 +149,26 @@ abstract class Page extends Component
     public function table(): array
     {
         return [];
+    }
+
+    /**
+     * The fields and sections of the page's form; none (the default) draws no form. A field's label is the site's
+     * `hata_pages.<key>.fields.<name>` unless it sets one; a `Section`'s heading is its key, translated. A page with
+     * a form has a public `save()`, which reads `$this->form->getState()`. Read on the page's own requests only.
+     *
+     * @return list<Field|Section>
+     */
+    public function form(): array
+    {
+        return [];
+    }
+
+    /**
+     * Whether the page has a form with at least one field.
+     */
+    public function hasForm(): bool
+    {
+        return $this->form->fields() !== [];
     }
 
     /**
@@ -320,7 +363,61 @@ abstract class Page extends Component
     }
 
     /**
-     * The shared page header and, when `table()` has columns, the shared table.
+     * The page's form, labelled by the site's `hata_pages.<key>.fields.<name>` (a `Placeholder` gets a heading only
+     * when that line exists).
+     *
+     * @throws LogicException when the form has a field and the page no public `save()`
+     * @throws InvalidArgumentException when a `Placeholder` shows nothing
+     */
+    protected function makeForm(): Form
+    {
+        $key = $this->key();
+        $form = Form::make($this->form(), FormPlace::Page)->labelsUsing(
+            fn (Field $field): string => VendorTranslations::label($field->labelKey ?? "hata_pages.{$key}.fields.{$field->name}"),
+            function (Placeholder $field) use ($key): ?string {
+                if ($field->labelKey !== null) {
+                    return $field->heading();
+                }
+
+                $line = "hata_pages.{$key}.fields.{$field->name}";
+
+                return Lang::has($line) ? VendorTranslations::label($line) : null;
+            },
+        );
+
+        foreach ($form->fields() as $field) {
+            if ($field instanceof Placeholder) {
+                $field->ensureShowsSomething();
+            }
+        }
+
+        if ($form->fields() !== [] && ! (method_exists($this, 'save') && (new ReflectionMethod($this, 'save'))->isPublic())) {
+            throw new LogicException("The page [{$key}] declares a form but no public save() method.");
+        }
+
+        return $form;
+    }
+
+    /**
+     * What the form's `Placeholder` views are told: the target `pages.<key>`, no type, the signed-in user, not a create form.
+     */
+    protected function formContext(): FormContext
+    {
+        $user = Auth::user();
+
+        return new FormContext('pages.'.$this->key(), null, $user instanceof HataUser ? $user : null, false);
+    }
+
+    /**
+     * "Save and go" lands on the page itself when the address it was given is not this site's.
+     */
+    protected function formUrl(): string
+    {
+        return route('admin.pages.'.$this->key());
+    }
+
+    /**
+     * The shared page header, the form when `form()` has fields and, when `table()` has columns, the shared table.
      */
     public function render(): View
     {

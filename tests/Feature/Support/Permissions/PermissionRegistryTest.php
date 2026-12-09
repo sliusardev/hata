@@ -17,6 +17,8 @@ test('it loads the permissions from the configuration, the content types, the pa
         'themes' => ['themes.manage'],
         'pages' => ['pages.view', 'pages.create', 'pages.edit', 'pages.delete'],
         'reports' => ['reports.view'],
+        'company' => ['company.view'],
+        'own-view-form' => ['own-view-form.view'],
         'makers' => ['makers.view', 'makers.create', 'makers.edit', 'makers.delete'],
         'machines' => ['machines.view', 'machines.create', 'machines.edit', 'machines.delete'],
         'offices' => ['offices.view'],

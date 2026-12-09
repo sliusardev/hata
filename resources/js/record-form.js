@@ -2,7 +2,7 @@
  * What every admin record form does in the browser, whatever its fields: the "unsaved" mark and the leave-page
  * warning (a dialog for a navigation inside the admin, the browser's own for a reload or a closed tab), Ctrl/Cmd+S
  * and scrolling to the first error after a refused save. Used by the entry form (`entryForm`, entry-form.js) and the
- * resource form (`resourceForm` below).
+ * resource and page forms (`adminForm` below).
  *
  * `values($wire)` gives what the form holds, to compare with what it opened with. Rich text editors are left out of
  * it by the caller: their HTML differs from the stored one (image src), so they count as changed only once an editor
@@ -105,13 +105,14 @@ export default function recordForm({ readonly, leaveModal, values }) {
 }
 
 /**
- * Alpine component of a resource's form (resources/views/partials/admin/resources/form.blade.php): its values are
- * `data` (without the rich text fields), the rows of its `HasMany` fields (`children`) and the registered cards'
- * `extensions`. Saving a stored record does not
- * leave the page (the server answers with `record-saved`); "Save and go" in the leave dialog saves, and the server
- * goes on to the page the user was leaving for once the record is stored.
+ * Alpine component of a form on the core `Hata\Forms\Form`: a resource's form
+ * (resources/views/partials/admin/resources/form.blade.php) and a Hata page's (partials/admin/forms/form.blade.php).
+ * Its values are `data` (without the rich text fields) and, on a resource's form, the rows of its `HasMany` fields
+ * (`children`) and the registered cards' `extensions`. Saving without leaving the page gets `record-saved` from the
+ * server, with the record's new title on a resource's form and none on a page's; "Save and go" in the leave dialog
+ * saves, and the server goes on to the page the user was leaving for once the form is stored.
  */
-export function resourceForm({ readonly, leaveModal, editorModels }) {
+export function adminForm({ readonly, leaveModal, editorModels }) {
     return {
         ...recordForm({
             readonly,
@@ -125,8 +126,11 @@ export function resourceForm({ readonly, leaveModal, editorModels }) {
             },
         }),
 
-        onSaved({ title }) {
-            document.title = title;
+        onSaved({ title } = {}) {
+            if (typeof title === 'string') {
+                document.title = title;
+            }
+
             this.markSaved();
         },
 

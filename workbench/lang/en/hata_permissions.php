@@ -6,6 +6,8 @@ return [
         'machines' => 'Machines',
         'offices' => 'Offices',
         'reports' => 'Reports',
+        'company' => 'Company',
+        'own-view-form' => 'Own view form',
     ],
 
     'items' => [
@@ -26,6 +28,12 @@ return [
         ],
         'reports' => [
             'view' => 'View reports',
+        ],
+        'company' => [
+            'view' => 'View the company',
+        ],
+        'own-view-form' => [
+            'view' => 'View the own view form',
         ],
     ],
 ];

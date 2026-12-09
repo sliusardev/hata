@@ -92,12 +92,14 @@ it('shows hata\'s sections to a super admin in today\'s order', function () {
             sidebarItem('Maintenance', '/admin/maintenance', 'wrench-screwdriver'),
         ],
         'Account' => [sidebarItem('My profile', '/settings/profile', 'user-circle')],
-        // the suite's fixture resources (tests/fixtures/Resources) and page (tests/fixtures/Pages)
+        // the suite's fixture resources (tests/fixtures/Resources) and pages (tests/fixtures/Pages)
         'Data' => [
             sidebarItem('Makers', '/admin/resources/makers', 'table-cells'),
             sidebarItem('Machines', '/admin/resources/machines', 'table-cells'),
             sidebarItem('Offices', '/admin/resources/offices', 'table-cells'),
             sidebarItem('Reports', '/admin/reports', 'document-chart-bar'),
+            sidebarItem('Company', '/admin/company', 'document-chart-bar'),
+            sidebarItem('Own view form', '/admin/own-view-form', 'document-chart-bar'),
         ],
     ]);
 });
@@ -285,11 +287,11 @@ it('shows each kind of user only the items they may open', function (callable $u
 })->with([
     'super admin' => [
         fn () => User::factory()->withRole('super-admin')->create(),
-        ['Dashboard', 'Pages', 'Media', 'Users', 'Roles', 'Site settings', 'Themes', 'Maintenance', 'My profile', 'Makers', 'Machines', 'Offices', 'Reports'],
+        ['Dashboard', 'Pages', 'Media', 'Users', 'Roles', 'Site settings', 'Themes', 'Maintenance', 'My profile', 'Makers', 'Machines', 'Offices', 'Reports', 'Company', 'Own view form'],
     ],
     'admin (maintenance is reserved)' => [
         fn () => User::factory()->withRole('admin')->create(),
-        ['Dashboard', 'Pages', 'Media', 'Users', 'Roles', 'Site settings', 'Themes', 'My profile', 'Makers', 'Machines', 'Offices', 'Reports'],
+        ['Dashboard', 'Pages', 'Media', 'Users', 'Roles', 'Site settings', 'Themes', 'My profile', 'Makers', 'Machines', 'Offices', 'Reports', 'Company', 'Own view form'],
     ],
     'users.view without roles.view' => [
         fn () => User::factory()->withPermissions(['admin.access', 'users.view'])->create(),

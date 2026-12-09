@@ -14,6 +14,7 @@ test('it creates the system roles with their default permissions', function () {
         ->and($roles['super-admin']->permissions)->toBeEmpty()
         ->and($roles['admin']->permissions->pluck('name')->sort()->values()->all())->toBe([
             'admin.access',
+            'company.view',
             'machines.create',
             'machines.delete',
             'machines.edit',
@@ -27,6 +28,7 @@ test('it creates the system roles with their default permissions', function () {
             'media.upload',
             'media.view',
             'offices.view',
+            'own-view-form.view',
             'pages.create',
             'pages.delete',
             'pages.edit',

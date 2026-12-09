@@ -289,7 +289,7 @@ TextColumn::make('code')->tooltip(fn (Equipment $item): ?string => $item->model)
 `labels()`, else, on a resource's list (and its related-list card), through the option labels of the form's `Select`
 of the same name: with `Select::make('status')->options(['in_work' => 'hata_resources.orders.statuses.in_work', …])`
 in the form, `TextColumn::make('status')->badge(['in_work' => 'amber'])` reads "У роботі" with no further setup. A page's
-table has no form, so only `formatStateUsing()` and `labels()` apply there. A badge keeps its colour by the stored
+table does not read the page's form, so only `formatStateUsing()` and `labels()` apply there. A badge keeps its colour by the stored
 value. The drawn text is then shortened by `limit()` and `words()`, and the whole formatted text is the tooltip. Search
 and sort read the stored value (a sort by `status` orders by `in_work`, not by its label). The closure runs over the
 records the page already loaded and adds no query; the labels are read from the form as declared, once per resource.

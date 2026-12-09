@@ -10,7 +10,7 @@
     FormContext, which a Placeholder's view gets too).
 
     What the browser does without a request (the leave-page warning, Ctrl/Cmd+S, scrolling to the first error) is the
-    Alpine component `resourceForm` (resources/js/record-form.js).
+    Alpine component `adminForm` (resources/js/record-form.js), shared with a Hata page's form.
 --}}
 @php
     $resource = $this->resource;
@@ -37,7 +37,7 @@
 
 <x-hata::admin.content
     :width="$resource->contentWidth($hasSide ? '7xl' : '3xl')"
-    x-data="resourceForm({{ Illuminate\Support\Js::from($config) }})"
+    x-data="adminForm({{ Illuminate\Support\Js::from($config) }})"
     x-on:keydown.window="onKeydown($event)"
     x-on:rich-text:changed="editorChanged = true"
     x-on:record-form-invalid.window="scrollToError()"

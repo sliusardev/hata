@@ -2,13 +2,14 @@
 
 A form in Hata is a list of field objects from `Hata\Forms\Components`. A field knows its name, its label, its rules,
 how its value is stored and which Blade view draws its input. The page that holds the form (a resource's, a content
-type's or a theme's settings) fills it, validates it and saves it; the field only describes. The class names and most
+type's, a theme's settings or a Hata page) fills it, validates it and saves it; the field only describes. The class names and most
 method names are Filament's (decision 94), so a form written for Filament reads almost the same here. Hata's fields
 are its own code, with no Filament dependency.
 
 This page is the reference for the fields. Where a form lives has its own spec: [resources](resources.md) (a model's
 form, relationship fields), [content](content.md) (content types, the body editor, the trash),
-[blocks](blocks.md) (block types are content types), [themes](themes.md) (theme settings). The step-by-step
+[blocks](blocks.md) (block types are content types), [themes](themes.md) (theme settings), [hata-pages](hata-pages.md)
+(a Hata page's own form). The step-by-step
 introduction is the guide page "Forms and fields" on the documentation site.
 
 ## Where forms are used
@@ -18,6 +19,7 @@ introduction is the guide page "Forms and fields" on the documentation site.
 | A resource's form | `Resource::form()`: fields and `Section`s | every field but `Link`, `MenuItems` and a `Repeater` with a `Link` in its rows; plus `Select::relationship()` and `Repeater::relationship()`, which only a resource accepts | the model's own attributes: the field's name is the attribute (written with `forceFill` by `SaveRecord`); a relationship `Repeater`'s rows are rows of the related table |
 | A content type's form (and a block type's) | `ContentType::fields()`: fields only, no `Section` | every field but the relationship ones; no `translatable()` field | the record's JSON column `entries.fields`, or `entry_groups.shared` for a `shared()` field; no migration needed |
 | A theme's settings | the manifest's `settings` (a list, or tabs of lists) | `TextInput`, `Textarea`, `RichEditor`, `DatePicker`, `Toggle`, `Select`, `MediaFile`, `Gallery`, `ColorPicker` and a site's own field kind; not `Repeater`, `MenuItems`, `Link`, `Placeholder` or a relationship field | one row of the `settings` table per theme (`theme.<key>`), a JSON object of the fields' stored values; a `translatable()` field holds `locale => value` |
+| A Hata page's form | `Page::form()`: fields and `Section`s | the fields a resource accepts, without the relationship ones, `unique()` and `searchable()` | wherever the page's `save()` puts the values `$this->form->getState()` returns (a model with `forceFill`, a settings row, …) |
 
 A wrong field is refused where it is declared, never on a later request:
 
@@ -33,7 +35,9 @@ A wrong field is refused where it is declared, never on a later request:
   (`settings: the field "slides" cannot be a theme setting (…)`); nothing is thrown ([themes](themes.md), "Broken
   themes").
 
-Hata pages ([hata-pages](hata-pages.md)) have no `form()`: a page that needs a form draws its own view.
+- **A Hata page** with a `Placeholder` that shows nothing, or a form with a field and no public `save()`: refused when
+  the page's form is built, on the page's own requests (`InvalidArgumentException`, `LogicException`); a page's
+  `form()` is never read when the page registers ([hata-pages](hata-pages.md), "A page with a form").
 
 ### Reading the values
 
@@ -44,6 +48,11 @@ Hata pages ([hata-pages](hata-pages.md)) have no `form()`: a page that needs a f
   `BlockFields` ([blocks](blocks.md), "The variables contract").
 - **Theme**: `theme('name')` or `$theme->setting('name')`; a `RichEditor` setting comes back as an `HtmlString`
   rendered by `BodyRenderer` ([themes](themes.md), "Theme settings").
+- **Page: what `getState()` returns**: `name => stored value` for every field of the page's form that holds a value,
+  validated and through each field's `toStorage()` (the same stored values a resource writes into its model: rich
+  text cleaned for the field's toolbar, numbers cast, empty → null, a `Gallery` a list of ids, a `Repeater` a list of
+  rows with their declared sub-fields); a `Placeholder` and any key the form does not declare are left out. The page
+  stores them where it likes; `$this->form->fill($thatArray)` or `fill($model)` reads them back.
 
 ## A first example
 
@@ -96,6 +105,7 @@ What Hata does **not** have (Filament's `default()`, `hidden()`/`visible()`, `di
 |---|---|
 | Resource | `hata_resources.<key>.fields.<name>` in the site's `lang/<locale>/hata_resources.php`; a relationship field by its relation (`category`, not `category_id`); a relationship `Repeater`'s row field `hata_resources.<key>.rows.<relation>.<name>` |
 | Content type | the site's `hata_content.fields.<name>` when the line exists, else Hata's `hata::content.fields.<name>` (`Field::labelText()`) |
+| Page | `hata_pages.<key>.fields.<name>` in the site's `lang/<locale>/hata_pages.php`; a `Placeholder`'s heading only when that line exists |
 | Theme setting | a `theme::group.key` label is read from the theme's own lang files; without a label, the content field label when one exists, else the name in words (`footer_text` → "Footer text") |
 
 Labels go through `VendorTranslations::label()`, which falls back to the text itself, so `label('Price')` also works.
@@ -440,6 +450,14 @@ Section::make('hata_resources.equipment.sections.details')->schema([
 Section::make('hata_resources.equipment.sections.status')->schema([Toggle::make('active')])->aside(),
 ```
 
+### Pages
+
+As resources: a Hata page's form has the main column with its fields and sections in the order `form()` lists them,
+and the side column, drawn only when it holds something, with the fields and sections sent there with `aside()`. A
+`Section` is a card with its heading; the fields between sections share a card. There are no form cards, related
+lists or Delete. The header's Save and the sticky bar's submit the form ([hata-pages](hata-pages.md), "A page with a
+form").
+
 ### Content types
 
 A content type's form is Hata's own layout ([content](content.md), "Admin"): its fields keep their declared order and
@@ -463,7 +481,8 @@ of that a resource adds `unique()`'s rule, a relationship `Select`'s `exists` ch
 
 | Place | Keys | Where errors show |
 |---|---|---|
-| Resource | `data.<name>`, rows `children.<relation>.*.<field>` | under each field, named by its label (`ResourceForm::attributeLabels()`); validated again by `SaveRecord` on the server |
+| Resource | `data.<name>`, rows `children.<relation>.*.<field>` | under each field, named by its label (`ResourceForm::attributeLabels()`); validated again by `SaveRecord` on the server (`ResourceForm` refuses `validateState()`, which would leave its rows out) |
+| Page | `data.<name>`, rows `data.<name>.*.<field>` | under each field, named by its label; the first error is scrolled into view (`record-form-invalid`); validated by `getState()` in the page's `save()` |
 | Content type | `fields.<name>`, rows `fields.<name>.<n>.<field>` (in the form `form.fields.…`) | under each field; the first error is scrolled into view (`entry-form-invalid`); validated by `EntryInput` |
 | Theme settings | `values.<name>`, `values.<name>.<locale>` | under each field; a required translatable field is required in the default language only |
 
@@ -593,6 +612,8 @@ Declaring fields is code only: no query, no file read. What a form costs when it
 - **`searchable()`**: nothing more on save (the index is written with the record) and one `LIKE` on one column in the
   list's search, whatever the number of searchable fields.
 - **A `Placeholder`**: none, unless its closure or view makes one.
+- **A Hata page's form**: as a resource's for the fields above; building it is code only, and a page without a form
+  pays nothing ([hata-pages](hata-pages.md), "Cost per request").
 - **Theme settings** on a public page: none (`theme('x')` reads the settings already loaded); a `RichEditor` setting
   costs one sanitizer pass per read.
 
@@ -606,6 +627,7 @@ Declaring fields is code only: no query, no file read. What a form costs when it
 
 ## Tests
 
-`tests/Feature/Forms` (`RepeaterFieldTest`, `MenuItemsFieldTest`, `PlaceholderFieldTest`, `RichEditorButtonsTest`,
-`GalleryFieldTest`), the field kinds of a resource in `tests/Feature/Resources`, of a content type in
+`tests/Feature/Forms` (`FormTest`, `RepeaterFieldTest`, `MenuItemsFieldTest`, `PlaceholderFieldTest`, `RichEditorButtonsTest`,
+`GalleryFieldTest`), the field kinds of a resource in `tests/Feature/Resources`, a page's form in
+`tests/Feature/Pages/PageFormTest.php`, of a content type in
 `tests/Feature/Content`, of theme settings in `tests/Feature/Themes`.

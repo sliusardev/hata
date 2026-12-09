@@ -30,7 +30,7 @@ test('it lists roles with translated names, user and permission counts', functio
             $roles = $component->instance()->roles->keyBy('name');
 
             expect($roles['editor']->users_count)->toBe(2)
-                ->and($roles['admin']->permissions_count)->toBe(29); // the fixture page's reports.view among them
+                ->and($roles['admin']->permissions_count)->toBe(31); // the fixture pages' reports.view, company.view and own-view-form.view among them
         });
 });
 

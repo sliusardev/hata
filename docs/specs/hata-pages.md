@@ -4,7 +4,8 @@
 
 A **Hata page** is a page of the admin that is not a model's list and form: a report, a tool, a screen of numbers.
 It is a site's or a module's full-page Livewire component that extends `Hata\Pages\Page`. Hata gives it a route, a
-menu item and a permission, and draws its header and table with the same markup as a resource's list. Not to be
+menu item and a permission, and draws its header and table with the same markup as a resource's list, and its form,
+when it declares one, with the same markup and behaviour as a resource's form (decision 96). Not to be
 confused with the content type Pages (the site's public pages, [content](content.md)). The reasons are decision 90
 in `docs/decisions.md`; resources are in [resources](resources.md).
 
@@ -90,11 +91,12 @@ home; both use Filament's names (decision 94). Where a resource names one record
 | `perPage()` = 25 | `perPage()` = 25 |
 | `maxContentWidth()`, `contentAlignment()` = null (the panel's, else the list full, aligned left) | `maxContentWidth()`, `contentAlignment()` = null (the panel's, else full, aligned left) |
 | `newModel()` | `newModel()` |
-| `form()`, `getPages()`, `readOnly()`, the hooks | none: a page has no form; `render()` for a view of its own |
+| `form(): list<Field\|Section>` (a model's attributes, saved by `SaveRecord`) | `form(): list<Field\|Section>` (none: no form): the page's own form, read with `$this->form->getState()` in the page's `save()` ("A page with a form") |
+| `getPages()`, `readOnly()`, the hooks | none; `render()` for a view of its own |
 
 A column's and a filter's label is `hata_pages.<key>.fields.<name>` unless it sets one. The columns and filters are
 the resource's (`Hata\Tables\Columns\*` and `Hata\Tables\Filters\*`) with the same modifiers ([resources](resources.md), "The
-list"). A page has no form, so a column never takes a `Select`'s option labels by itself: give `labels()` or
+list"). A page's column never takes a `Select`'s option labels from the page's form: give `labels()` or
 `formatStateUsing()`, or the stored value is drawn. Unlike a resource's, a page's columns and filters are not registry entries: a module cannot add a column to a
 site's page.
 
@@ -191,6 +193,107 @@ A page whose `render()` reads another model's query through `tableRecords()` sho
 (as above) or pass the default sort: otherwise, when the page has a `table()`, its own `defaultSort()` (by `$model`'s
 key) is used for the other query too. A page without a table is a plain view under the shared header.
 
+## A page with a form
+
+A page declares a form as a resource does, with `form()` (fields and `Section`s, [forms](forms.md)), and handles it as
+a Filament page does: the form's state is the public array `data`, `mount()` fills it, and the page's own public
+`save()` reads the validated values and stores them where it likes (a settings row, a model, an API). The form core is
+the resource form's (`Hata\Forms\Form`, `Hata\Forms\Concerns\InteractsWithForm`, which every page uses), so a page's
+form draws and behaves as a resource's.
+
+```php
+namespace App\Hata\Pages;
+
+use App\Models\CompanyProfile;
+use Flux\Flux;
+use Hata\Forms\Components\{DatePicker, MediaFile, RichEditor, Section, Select, TextInput, Toggle};
+use Hata\Pages\Page;
+
+class CompanyProfilePage extends Page
+{
+    public function form(): array
+    {
+        return [
+            Section::make('hata_pages.company-profile.sections.company')->schema([
+                TextInput::make('name')->required(),
+                Select::make('country')->options(CompanyProfile::COUNTRIES),
+                DatePicker::make('founded_on'),
+            ]),
+            RichEditor::make('about')->toolbarButtons(['bold', 'italic', 'link']),
+            Section::make('hata_pages.company-profile.sections.brand')->schema([
+                MediaFile::make('logo_id')->accept('image'),
+                Toggle::make('show_in_footer'),
+            ])->aside(),
+        ];
+    }
+
+    public function mount(): void
+    {
+        $this->form->fill(CompanyProfile::current());   // a Model or an array; nothing → every field empty
+    }
+
+    public function save(): void
+    {
+        $profile = CompanyProfile::current();
+        $state = $this->form->getState();                // validated, cleaned, ready to store
+
+        $profile->forceFill($state)->save();
+        $this->form->recordMediaUsages($profile, $state); // optional: the media library names the page
+
+        Flux::toast(variant: 'success', text: __('hata::forms.saved'));
+    }
+}
+```
+
+- **`$this->form`** is the page's form, built once per request from `form()` and bound to the page (Filament's
+  technique: the component's `__get`, since the name `form()` is taken by the declaration). It is built on the page's
+  own requests only, never when the page registers, so `form()` may read options from the database.
+- **`fill(array|Model|null $state = null)`**: sets `data` from stored values. No argument or null: every field's empty
+  value. An array (what `getState()` returned): each field takes its value through its `toForm()`; a key the array
+  lacks takes the empty value. A model: each field reads its attribute (a cast date as `Y-m-d`, a backed enum as its
+  value). When the page's `mount()` fills nothing (`data` still empty after it), Hata fills the empty values itself,
+  so a form needs no `mount()` and its inputs are always bound.
+- **`getState(): array`**: validates `data` with the form's rules (the fields' labels in the messages), then returns
+  `name => stored value` through each field's `toStorage()`: rich text cleaned for the field's toolbar, numbers cast,
+  empty → null, a repeater's rows with their declared sub-fields only. A `Placeholder` and any key the form does not
+  declare (a forged `data.x`) are left out. It writes nothing. On failure the errors go under the fields
+  (`data.<name>`), the browser scrolls to the first one, and the `ValidationException` stops the page's `save()`.
+- **`recordMediaUsages(Model&UsesMedia $owner, array $stored)`**: records the files of the form's media fields
+  (`MediaFile`, `Gallery`, the images in `RichEditor`) as used by the model (`MediaUsage::sync()`), so the media
+  library names it, links to it and empties its value when a file is deleted. Optional: a page that stores elsewhere
+  skips it, and its files are then not recorded as used.
+- **`save()` is required**: a page whose `form()` holds a field and that has no public `save()` is refused when its form
+  is built (`LogicException`: "The page [company-profile] declares a form but no public save() method."). The toast is
+  the page's own (`Flux::toast()`, or `Hata\Support\Toast::success()` before a redirect).
+- **Labels**: a field's label is the site's `hata_pages.<key>.fields.<name>` unless it sets one with `label()`; a
+  `Section`'s heading is its key, translated; a `Placeholder` has a heading only when that line exists.
+- **What a page form accepts**: the fields a resource takes, without the relationship ones (`Select::relationship()`,
+  `Repeater::relationship()`), `unique()` and `searchable()`, which need a resource's model; not `Link`, `MenuItems`
+  or a `Repeater` with a `Link`. A `Placeholder` that shows nothing is refused when the form is built; it gets
+  `$record = null` and a `FormContext` with the target `pages.<key>`, the signed-in user and `creating` false.
+- **The default view** (`hata::partials.admin.page`) draws the header with Save (`type="submit" form="page-form"`),
+  then the form (`{{ $this->form }}`), then the table when `table()` has columns. The central area is `7xl` when the
+  form has a side column (`aside()`), else `3xl`, unless `maxContentWidth()` says otherwise, as a resource's form.
+- **`{{ $this->form }}`** (`Form::toHtml()`, the partial `hata::partials.admin.forms.form`) draws
+  `<form id="page-form" wire:submit="save">` with the cards of the main and side columns (each `Section` a card with
+  its heading, loose fields sharing one), the sticky Save bar, the leave dialog and, with rich text, the detached
+  image picker. A page with a view of its own prints it under its own header, whose Save is
+  `<flux:button type="submit" form="page-form">`.
+- **In the browser** (the Alpine component `adminForm`, shared with the resource form): Save in the header and the
+  bar and Ctrl/Cmd+S (not while a dialog is open) submit the form; the "unsaved" mark compares `data` (rich text by its
+  editor's own report) with what the page opened with; after a request in which `getState()` passed and that ended
+  with no error and no redirect, the server dispatches `record-saved` (no title: the page's stays) and the mark
+  clears; leaving with unsaved changes inside the admin opens the dialog (Leave / Cancel / Save and go), a reload or a
+  closed tab the browser's own prompt. "Save and go" calls `saveAndGo($url)`: the page's `save()`, then, when it added
+  no error and did not redirect itself, the address the user was leaving for when it is on this site, else the page.
+- **Rows and media**: a plain `Repeater`'s row actions (`addRepeaterRow`, `moveRepeaterRow`, `removeRepeaterRow`),
+  the media pickers (upload included) and the rich text editor are the resource form's.
+- **Authorization**: every Livewire call of the page (`save`, `saveAndGo`, the row actions) passes `GuardsPage` first,
+  as every request of the page does; `saveAndGo()` never leaves the site.
+
+The demo's `App\Hata\Pages\CompanyProfilePage` (`/admin/company-profile`) is a full example over the model
+`CompanyProfile`.
+
 ## The page table
 
 - **Sort.** A click on a sortable column's header sorts ascending; a second click flips the direction. The column of
@@ -259,11 +362,22 @@ another shape, and ends by naming `php artisan hata:permissions-sync`.
 ## Cost per request
 
 Every page listed in the config or added by a module is instantiated once a request, when the registry is built
-(every admin request), to read its declaration. Code only: no query. A page's own queries are its own.
+(every admin request), to read its declaration. Code only: no query; `form()` is not read there. A page's own queries
+are its own.
+
+- **A page without a form**: nothing more. `data` is an empty array in its state; `form()` returns `[]`, read once on
+  each of its requests (code only).
+- **A page with a form**: building it is code only. A render adds one query for the files of all the pickers
+  (`MediaLookup`) when they hold any, one for the images in rich text when there are any, nothing else; a `Select`'s
+  options cost whatever `form()` reads. A save: `getState()` adds one query per media value that holds files
+  (`MediaSelection`), nothing else from Hata; `recordMediaUsages()` one query per media field and the changed rows.
+  No `wire:model.live`: typing sends no request.
 
 ## Tests
 
-`tests/Feature/Pages/PagesTest.php` and `MakePageTest.php`, with the fixture `tests/fixtures/Pages/ReportsPage.php`
-(listed in the suite's `hata.pages`), its labels in `workbench/lang/{en,uk}/hata_pages.php` and the views in
+`tests/Feature/Pages/PagesTest.php`, `PageFormTest.php` and `MakePageTest.php`, with the fixtures
+`tests/fixtures/Pages/ReportsPage.php`, `CompanyPage.php` (a form with a field of each kind, a side column, a repeater
+and placeholders) and `OwnViewFormPage.php` (a form in a view of its own), listed in the suite's `hata.pages`, their
+labels in `workbench/lang/{en,uk}/hata_pages.php` and `hata_permissions.php`, and the views in
 `tests/fixtures/views/pages`. `tests/AdminPath` serves a page under a custom admin path. A test compares the page
 header with the resource list's, element by element.

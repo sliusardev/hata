@@ -17,6 +17,8 @@ use Livewire\Livewire;
 use Orchestra\Testbench\Concerns\WithWorkbench;
 use Orchestra\Testbench\TestCase as BaseTestCase;
 use Symfony\Component\HttpFoundation\Response;
+use Tests\Fixtures\Pages\CompanyPage;
+use Tests\Fixtures\Pages\OwnViewFormPage;
 use Tests\Fixtures\Pages\ReportsPage;
 use Tests\Fixtures\Resources\MachineResource;
 use Tests\Fixtures\Resources\MakerResource;
@@ -93,7 +95,7 @@ abstract class TestCase extends BaseTestCase
         $app['config']->set('hata.themes.path', __DIR__.'/fixtures/themes');
 
         $app['config']->set('hata.resources', [MakerResource::class, MachineResource::class, OfficeResource::class]);
-        $app['config']->set('hata.pages', [ReportsPage::class]);
+        $app['config']->set('hata.pages', [ReportsPage::class, CompanyPage::class, OwnViewFormPage::class]);
     }
 
     /**

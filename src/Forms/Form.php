@@ -5,12 +5,15 @@ namespace Hata\Forms;
 use BackedEnum;
 use Closure;
 use DateTimeInterface;
+use Hata\Contracts\UsesMedia;
 use Hata\Forms\Components\DatePicker;
 use Hata\Forms\Components\Field;
 use Hata\Forms\Components\Placeholder;
 use Hata\Forms\Components\RichEditor;
 use Hata\Forms\Components\Section;
 use Hata\Forms\Concerns\InteractsWithForm;
+use Hata\Models\MediaUsage;
+use Hata\Support\Admin\Forms\FormContext;
 use Hata\Support\Content\BodySanitizer;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Database\Eloquent\Model;
@@ -19,6 +22,7 @@ use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 use Livewire\Component;
 use LogicException;
+use WeakMap;
 
 /**
  * A form: its components (fields and `Section`s) and its place, the cards of its two columns, the validation rules
@@ -26,8 +30,9 @@ use LogicException;
  * stored values (`stateFor()`) and back (`dehydrate()`), and the media its values refer to. All of it is code; none
  * of it runs a query.
  *
- * Bound to a Livewire component (`livewire()`), it fills the component's `data` (`fill()`); the component side is
- * `Hata\Forms\Concerns\InteractsWithForm`. `Hata\Resources\ResourceForm` extends it with what needs a model.
+ * Bound to a Livewire component (`livewire()`), it fills the component's `data` (`fill()`), gives its validated stored
+ * values (`getState()`) and draws itself (`toHtml()`, `{{ $this->form }}` in a Hata page's view); the component side
+ * is `Hata\Forms\Concerns\InteractsWithForm`. `Hata\Resources\ResourceForm` extends it with what needs a model.
  */
 class Form implements Htmlable
 {
@@ -64,6 +69,20 @@ class Form implements Htmlable
     private ?Closure $heading = null;
 
     private ?Component $livewire = null;
+
+    /**
+     * What the bound form's `Placeholder` views are told about it, read when the form is drawn.
+     *
+     * @var (Closure(): ?FormContext)|null
+     */
+    private ?Closure $context = null;
+
+    /**
+     * The components in whose request `getState()` passed, so the form can tell the browser it was saved.
+     *
+     * @var WeakMap<Component, true>|null
+     */
+    private static ?WeakMap $taken = null;
 
     /**
      * @param  array<mixed>  $components  fields and sections
@@ -374,12 +393,31 @@ class Form implements Htmlable
     }
 
     /**
-     * A copy of the form bound to the component whose `data` it fills.
+     * `MediaUsage::sync()` for each media field of the form whose name is in the stored values (`getState()`'s), so
+     * the media library names the owner, links to it and empties its value when a file is deleted. One query per
+     * media field (and one write per change); for a page that stores its form into a model of its own.
+     *
+     * @param  array<string, mixed>  $stored
      */
-    public function livewire(Component $component): static
+    public function recordMediaUsages(Model&UsesMedia $owner, array $stored): void
+    {
+        foreach ($this->valueFields() as $field) {
+            if ($field->holdsMedia() && array_key_exists($field->name, $stored)) {
+                MediaUsage::sync($owner, $field->name, $field->mediaIds($stored[$field->name]));
+            }
+        }
+    }
+
+    /**
+     * A copy of the form bound to the component whose `data` it fills, and what its `Placeholder` views are told.
+     *
+     * @param  (Closure(): ?FormContext)|null  $context
+     */
+    public function livewire(Component $component, ?Closure $context = null): static
     {
         $form = clone $this;
         $form->livewire = $component;
+        $form->context = $context;
 
         return $form;
     }
@@ -407,8 +445,51 @@ class Form implements Htmlable
     }
 
     /**
-     * The form's cards, main column then side one, drawn during the bound component's render (the component uses
-     * `InteractsWithForm`).
+     * The bound component's stored values, validated: the state in `data` checked against the form's rules (named by
+     * the fields' labels), then each value field's `toStorage()` (rich text cleaned for the field's buttons, numbers
+     * cast, empty → null); a `Placeholder` and any key the form does not declare are left out. Writes nothing. On
+     * failure the browser is told to scroll to the first error (`record-form-invalid`) and the `ValidationException`
+     * (keyed `data.<name>`) is thrown on, which Livewire puts on the fields and which stops the page's `save()`.
+     *
+     * @return array<string, mixed>
+     *
+     * @throws LogicException when the form is not bound to a component
+     * @throws ValidationException
+     */
+    public function getState(): array
+    {
+        $component = $this->getLivewire();
+        $state = data_get($component, self::STATE_PATH);
+
+        // Each save reports what is wrong now: errors of an earlier attempt that were fixed go away.
+        $component->resetErrorBag();
+
+        try {
+            $stored = $this->validateState(is_array($state) ? $state : []);
+        } catch (ValidationException $exception) {
+            $component->dispatch('record-form-invalid');
+
+            throw $exception;
+        }
+
+        self::$taken ??= new WeakMap;
+        self::$taken[$component] = true;
+
+        return $stored;
+    }
+
+    /**
+     * Whether `getState()` passed for the component in this request.
+     */
+    public static function stateTaken(Component $component): bool
+    {
+        return isset(self::$taken[$component]);
+    }
+
+    /**
+     * The whole form of a Hata page, drawn during the bound component's render (the component uses
+     * `InteractsWithForm`): `<form id="page-form" wire:submit="save">` with its cards in the main and side columns,
+     * the sticky Save bar, the leave dialog and, with rich text, the detached image picker.
      *
      * @throws LogicException when the form is not bound to a component that interacts with it
      */
@@ -420,13 +501,12 @@ class Form implements Htmlable
             throw new LogicException('The component ['.$component::class.'] draws a form only with the InteractsWithForm trait.');
         }
 
-        $html = '';
-
-        foreach (['main', 'side'] as $column) {
-            $html .= view('hata::partials.admin.forms.fields', ['form' => $this, 'column' => $column])->render();
-        }
-
-        return $html;
+        return view('hata::partials.admin.forms.form', [
+            'form' => $this,
+            'readOnly' => false,
+            'record' => null,
+            'context' => $this->context !== null ? ($this->context)() : null,
+        ])->render();
     }
 
     /**

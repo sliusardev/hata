@@ -1,0 +1,55 @@
+{{--
+    The whole form of a Hata page (Hata\Forms\Form::toHtml(), `{{ $this->form }}`), drawn inside a component that uses
+    InteractsWithForm: <form id="page-form" wire:submit="save"> with the cards of the main column and, when the form
+    sends fields there with aside(), of the side one (partials/admin/forms/fields), the sticky Save bar, then the leave
+    dialog and, with rich text, the detached image picker (forms/leave-modal). A Save outside the form (the page
+    header's) submits it with form="page-form".
+
+    Receives $form, $readOnly (false on a page), $record (null on a page) and $context (the FormContext, target
+    `pages.<key>`). What the browser does without a request (the unsaved mark, the leave dialog, Ctrl/Cmd+S,
+    scrolling to the first error) is the Alpine component `adminForm` (resources/js/record-form.js).
+--}}
+@php
+    $mainGroups = $form->groups('main');
+    $sideGroups = $form->groups('side');
+    $hasSide = $sideGroups !== [];
+    $images = $this->editorImages;
+    $locale = $this->formLocale();
+    $richText = $form->richTextNames();
+    $card = 'rounded-xl border border-zinc-200 bg-white shadow-xs dark:border-zinc-700 dark:bg-zinc-900/40';
+    $config = [
+        'readonly' => $readOnly,
+        'leaveModal' => 'leave-page-form',
+        'editorModels' => $richText,
+    ];
+@endphp
+
+<div
+    x-data="adminForm({{ Illuminate\Support\Js::from($config) }})"
+    x-on:keydown.window="onKeydown($event)"
+    x-on:rich-text:changed="editorChanged = true"
+    x-on:record-form-invalid.window="scrollToError()"
+    x-on:record-saved.window="onSaved($event.detail)"
+    x-on:livewire:navigate.document="onNavigate($event)"
+    x-on:beforeunload.window="onUnload($event)"
+    data-test="page-form-root"
+>
+    <form id="page-form" wire:submit="save" x-ref="form" class="space-y-6" novalidate>
+        <div @class(['grid items-start gap-6', 'lg:grid-cols-[minmax(0,1fr)_20rem]' => $hasSide])>
+            @foreach (['main' => $mainGroups, 'side' => $sideGroups] as $column => $groups)
+                @continue($column === 'side' && ! $hasSide)
+                <div class="min-w-0 space-y-6" data-test="form-{{ $column }}">
+                    @include('hata::partials.admin.forms.fields', ['form' => $form, 'column' => $column, 'groups' => $groups, 'images' => $images, 'locale' => $locale, 'record' => $record, 'context' => $context, 'card' => $card])
+                </div>
+            @endforeach
+        </div>
+
+        @unless ($readOnly)
+            @include('hata::partials.admin.forms.save-bar')
+        @endunless
+    </form>
+
+    @unless ($readOnly)
+        @include('hata::partials.admin.forms.leave-modal', ['richText' => $richText, 'leaveModal' => 'leave-page-form'])
+    @endunless
+</div>

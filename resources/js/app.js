@@ -10,7 +10,7 @@ import { mediaFolderTiles } from './media-folder-drag.js';
 import mediaMarquee from './media-marquee.js';
 import mediaUploader from './media-uploader.js';
 import menuItems from './menu-items.js';
-import { resourceForm } from './record-form.js';
+import { adminForm } from './record-form.js';
 import richText from './rich-text-field.js';
 
 window.copyText = copyText;
@@ -29,6 +29,6 @@ document.addEventListener('alpine:init', () => {
     window.Alpine.data('mediaMarquee', mediaMarquee);
     window.Alpine.data('mediaUploader', mediaUploader);
     window.Alpine.data('menuItems', menuItems);
-    window.Alpine.data('resourceForm', resourceForm);
+    window.Alpine.data('adminForm', adminForm);
     window.Alpine.data('richText', richText);
 });
