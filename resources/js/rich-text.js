@@ -884,6 +884,17 @@ export function createEditor({ element, content, images, buttons = null, wordCou
             attributes,
             transformPastedHTML: cleanPastedHtml,
         },
+        // A body that starts with a figure opens with the caret in its hidden caption: it starts in the first text
+        // after it instead (a selection change only, not an edit).
+        onCreate: ({ editor: created }) => {
+            const { selection, doc } = created.state;
+
+            if (selection instanceof TextSelection && inHiddenCaption(selection.$from)) {
+                const start = caretPast(doc, selection.$from, 1) ?? NodeSelection.create(doc, selection.$from.before());
+
+                created.view.dispatch(created.state.tr.setSelection(start).setMeta('addToHistory', false));
+            }
+        },
         onUpdate: (event) => isContentEdit(event) && onUpdate(),
         onTransaction: ({ transaction }) => onStateChange(transaction),
         onFocus: () => onStateChange(null),

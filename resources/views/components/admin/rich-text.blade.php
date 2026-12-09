@@ -15,7 +15,7 @@
       merging and splitting cells, deleting the table.
     - The image button needs media.view and one detached media picker on the page:
       <livewire:hata::media-picker detached accept="image" />
-      A selected image (or the caret in its caption) shows the image bar: alignment, width, caption, replace, remove
+      While the box has the focus, a selected image (or the caret in its caption) shows the image bar: alignment, width, caption, replace, remove
       and the image's alt text.
     - With `video`, a form for a YouTube or Vimeo link; a selected video shows the video bar: caption, change, remove.
     - The editor lives in wire:ignore: a re-render of the component never resets it or takes the focus. Its menus are
@@ -159,6 +159,7 @@
         wire:ignore
         x-data="richText(@js($config))"
         @unless ($readonly) x-on:media-picker:picked.window="onPicked($event.detail)" x-on:entry-locale:changed.window="setLocale($event.detail.locale)" x-on:keydown.escape="onEscape($event)" @endunless
+        @unless ($readonly) x-on:focusin="hasFocus = true" x-on:focusout="hasFocus = $el.contains($event.relatedTarget)" @endunless
         x-bind:class="fullscreen && 'rich-text-fullscreen'"
         @class([
             'rich-text-box rounded-lg border border-zinc-200 bg-white shadow-xs dark:border-white/10 dark:bg-white/5',
@@ -546,7 +547,7 @@
         @if (! $readonly && $has('attachFiles'))
             {{-- The image bar: while an image is selected or the caret is in its caption. --}}
             <div
-                x-show="imageSelected"
+                x-show="imageSelected && hasFocus"
                 x-cloak
                 role="toolbar"
                 aria-label="{{ __('hata::content.editor.figure.image_bar') }}"
@@ -659,7 +660,7 @@
         @if (! $readonly && $has('video'))
             {{-- The video bar: while a video is selected or the caret is in its caption. --}}
             <div
-                x-show="videoSelected && !videoOpen"
+                x-show="videoSelected && hasFocus && !videoOpen"
                 x-cloak
                 role="toolbar"
                 aria-label="{{ __('hata::content.editor.figure.video_bar') }}"

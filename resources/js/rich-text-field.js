@@ -75,6 +75,8 @@ export default function richText({ model, target, id, images = {}, readonly = fa
         linkHref: '',
         linkNewTab: false,
         linkInvalid: false,
+        // Whether the focus is anywhere in the box (the text, a bar, the alt field): the figure bars show only then.
+        hasFocus: false,
         imageSelected: false,
         imageAlt: '',
         imageAlign: 'center',
