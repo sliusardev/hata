@@ -257,14 +257,17 @@ class CompanyProfilePage extends Page
   `name => stored value` through each field's `toStorage()`: rich text cleaned for the field's toolbar, numbers cast,
   empty → null, a repeater's rows with their declared sub-fields only. A `Placeholder` and any key the form does not
   declare (a forged `data.x`) are left out. It writes nothing. On failure the errors go under the fields
-  (`data.<name>`), the browser scrolls to the first one, and the `ValidationException` stops the page's `save()`.
+  (`data.<name>`), the browser scrolls to the first one, and the `ValidationException` stops the page's `save()`. Each call first clears the
+  component's errors, so it reports what is wrong now (an error `save()` added before calling it goes too).
 - **`recordMediaUsages(Model&UsesMedia $owner, array $stored)`**: records the files of the form's media fields
   (`MediaFile`, `Gallery`, the images in `RichEditor`) as used by the model (`MediaUsage::sync()`), so the media
   library names it, links to it and empties its value when a file is deleted. Optional: a page that stores elsewhere
   skips it, and its files are then not recorded as used.
 - **`save()` is required**: a page whose `form()` holds a field and that has no public `save()` is refused when its form
   is built (`LogicException`: "The page [company-profile] declares a form but no public save() method."). The toast is
-  the page's own (`Flux::toast()`, or `Hata\Support\Toast::success()` before a redirect).
+  the page's own: `Flux::toast()` in `save()`, also when "Save and go" called it (`saveAndGo()` carries that toast into
+  the session's `Hata\Support\Toast` before it goes on, decision 8, so the next page shows it once); a `save()` that
+  redirects on its own uses `Toast::success()`.
 - **Labels**: a field's label is the site's `hata_pages.<key>.fields.<name>` unless it sets one with `label()`; a
   `Section`'s heading is its key, translated; a `Placeholder` has a heading only when that line exists.
 - **What a page form accepts**: the fields a resource takes, without the relationship ones (`Select::relationship()`,
@@ -291,6 +294,9 @@ class CompanyProfilePage extends Page
   clears; leaving with unsaved changes inside the admin opens the dialog (Leave / Cancel / Save and go), a reload or a
   closed tab the browser's own prompt. "Save and go" calls `saveAndGo($url)`: the page's `save()`, then, when it added
   no error and did not redirect itself, the address the user was leaving for when it is on this site, else the page.
+  An address is this site's when it starts with the site's root, or with one `/` and holds no control character
+  (a browser drops a tab or a line break, so `/\t/evil.test` would be `//evil.test`) and no backslash (`localUrl()`,
+  shared with the resource form). The toast of the page's `save()` goes along in the session.
 - **Rows and media**: a plain `Repeater`'s row actions (`addRepeaterRow`, `moveRepeaterRow`, `removeRepeaterRow`),
   the media pickers (upload included) and the rich text editor are the resource form's.
 - **Authorization**: every Livewire call of the page (`save`, `saveAndGo`, the row actions) passes `GuardsPage` first,
@@ -375,7 +381,8 @@ are its own.
 - **A page with a form**: building it is code only. A render adds one query for the files of all the pickers
   (`MediaLookup`) when they hold any, one for the images in rich text when there are any, nothing else; a `Select`'s
   options cost whatever `form()` reads. A save: `getState()` adds one query per media value that holds files
-  (`MediaSelection`), nothing else from Hata; `recordMediaUsages()` one query per media field and the changed rows.
+  (`MediaSelection`), nothing else from Hata; `recordMediaUsages()` two queries per media field (`MediaUsage::sync()`:
+  the stale usages deleted, the kept ones read) and one insert per new file.
   No `wire:model.live`: typing sends no request.
 
 ## Tests

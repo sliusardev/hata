@@ -11,8 +11,10 @@ use Hata\Models\Media;
 use Hata\Support\Admin\Forms\FormContext;
 use Hata\Support\Localization\ContentLocales;
 use Hata\Support\Media\MediaLookup;
+use Hata\Support\Toast;
 use Illuminate\Database\Eloquent\Model;
 use Livewire\Attributes\Computed;
+use Livewire\Features\SupportEvents\Event;
 use LogicException;
 use ReflectionMethod;
 
@@ -128,7 +130,9 @@ trait InteractsWithForm
     /**
      * Saves the form through the component's `save()` and, when that added no error and did not leave on its own, goes
      * to the page the user was leaving for: an address of this site, else the form's own page. A failed save (the
-     * `ValidationException` of `getState()`) stays on the page with its errors.
+     * `ValidationException` of `getState()`) stays on the page with its errors. A toast the `save()` raised with
+     * `Flux::toast()` would be lost with the page it was sent to, so it is carried into the session (`Toast`, decision
+     * 8) and shown by the page the user lands on; the save does not need to know it was called from here.
      */
     public function saveAndGo(string $url): void
     {
@@ -143,8 +147,42 @@ trait InteractsWithForm
         }
 
         $this->finished = true;
+        $this->carryToastIntoSession();
 
         $this->redirect($this->localUrl($url) ?? $this->formUrl(), navigate: true);
+    }
+
+    /**
+     * Moves the last `toast-show` the component dispatched in this request (Flux's toast) into the session's `Toast`,
+     * and takes it out of the dispatched events, so it shows once, on the page that loads next.
+     */
+    private function carryToastIntoSession(): void
+    {
+        $dispatched = store($this)->get('dispatched', []);
+        $kept = [];
+        $toast = null;
+
+        foreach (is_array($dispatched) ? $dispatched : [] as $event) {
+            $serialized = $event instanceof Event ? $event->serialize() : null;
+
+            if (($serialized['name'] ?? null) === 'toast-show') {
+                $toast = $serialized['params'];
+
+                continue;
+            }
+
+            $kept[] = $event;
+        }
+
+        $text = data_get($toast, 'slots.text');
+
+        if (! is_string($text) || $text === '') {
+            return;
+        }
+
+        $variant = data_get($toast, 'dataset.variant');
+        store($this)->set('dispatched', $kept);
+        Toast::flash($text, is_string($variant) ? $variant : null);
     }
 
     /**
@@ -259,12 +297,18 @@ trait InteractsWithForm
      */
     protected function localUrl(string $url): ?string
     {
+        // A browser drops tabs and line breaks from an address (`/\t/evil.test` is `//evil.test`), and a backslash
+        // reads as a slash: an address holding either is never taken as this site's.
+        if (preg_match('~[\x00-\x1F\x7F\\\\]~', $url) === 1) {
+            return null;
+        }
+
         $root = rtrim(url('/'), '/');
 
         if ($url === $root || str_starts_with($url, $root.'/')) {
             return $url;
         }
 
-        return str_starts_with($url, '/') && ! str_starts_with($url, '//') && ! str_starts_with($url, '/\\') ? $url : null;
+        return str_starts_with($url, '/') && ! str_starts_with($url, '//') ? $url : null;
     }
 }

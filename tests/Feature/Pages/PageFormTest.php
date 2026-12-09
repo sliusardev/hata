@@ -6,6 +6,7 @@ use Hata\Forms\Form;
 use Hata\Models\Media;
 use Hata\Models\MediaUsage;
 use Hata\Pages\Page;
+use Hata\Support\Toast;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -200,6 +201,44 @@ it('does not go off the site', function () {
         ->set('data.name', 'Acme')
         ->call('saveAndGo', '//evil.test/x')
         ->assertRedirect(route('admin.pages.company'));
+});
+
+it('does not go off the site through an address a browser would rewrite', function (string $url) {
+    actingAsCompanyUser();
+
+    Livewire::test(CompanyPage::class)
+        ->set('data.name', 'Acme')
+        ->call('saveAndGo', $url)
+        ->assertRedirect(route('admin.pages.company'));
+})->with([
+    'a tab' => ["/\t/evil.test/x"],
+    'a line break' => ["/\n/evil.test/x"],
+    'a carriage return' => ["/\r/evil.test/x"],
+    'a backslash' => ['/\\evil.test/x'],
+    'a backslash later' => ['/admin/..\\..\\/evil.test'],
+]);
+
+it('carries the toast of the page\'s save into the session when it goes on, and shows it once', function () {
+    actingAsCompanyUser();
+
+    Livewire::test(CompanyPage::class)
+        ->set('data.name', 'Acme')
+        ->call('saveAndGo', url('/admin'))
+        ->assertRedirect(url('/admin'))
+        ->assertNotDispatched('toast-show');
+
+    expect(session(Toast::SESSION_KEY))->toBe(['text' => __('hata::forms.saved'), 'variant' => 'success']);
+});
+
+it('does not tell the browser again on a later request', function () {
+    actingAsCompanyUser();
+
+    Livewire::test(CompanyPage::class)
+        ->set('data.name', 'Acme')
+        ->call('save')
+        ->assertDispatched('record-saved', title: null)
+        ->call('$refresh')
+        ->assertNotDispatched('record-saved');
 });
 
 it('stays when the save fails', function () {

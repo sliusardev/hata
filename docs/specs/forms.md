@@ -82,7 +82,8 @@ value.
   validated and through each field's `toStorage()` (the same stored values a resource writes into its model: rich
   text cleaned for the field's toolbar, numbers cast, empty → null, a `Gallery` a list of ids, a `Repeater` a list of
   rows with their declared sub-fields); a `Placeholder` and any key the form does not declare are left out. The page
-  stores them where it likes; `$this->form->fill($thatArray)` or `fill($model)` reads them back.
+  stores them where it likes; `$this->form->fill($thatArray)` or `fill($model)` reads them back. Each `getState()` first clears the
+  component's errors, so it reports what is wrong now (an error the page's `save()` added before calling it goes too).
 
 ## A first example
 
@@ -641,7 +642,9 @@ Declaring fields is code only: no query, no file read. What a form costs when it
 - **Media** (`MediaFile`, `Gallery`, media in a repeater's rows): every picker of the form reads its files through the
   request's `MediaLookup`, so all of them cost **one query** together (a slider's form opens in the same queries with
   one slide or five). The images inside `RichEditor` fields and the body: one query. On save, one query per media
-  value that holds files (`MediaSelection`; in a repeater, per row) and the usages written.
+  value that holds files (`MediaSelection`; in a repeater, per row) and the usages written (`MediaUsage::sync()`, as
+  `SaveRecord` and a page's `recordMediaUsages()` run it: two queries per media field, the stale usages deleted and
+  the kept ones read, and one insert per new file).
 - **Links** (`Link`, `MenuItems`): the titles of every linked record: one query for the whole form; on save, one
   query for every link of the data (`LinkedEntryGroup`). The record picker: one query per search while it is open.
 - **A relationship `Select`**: one query per render (its choices; a dialog only the chosen record's name, none while

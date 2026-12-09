@@ -446,8 +446,9 @@ class Form implements Htmlable
 
     /**
      * `MediaUsage::sync()` for each media field of the form whose name is in the stored values (`getState()`'s), so
-     * the media library names the owner, links to it and empties its value when a file is deleted. One query per
-     * media field (and one write per change); for a page that stores its form into a model of its own.
+     * the media library names the owner, links to it and empties its value when a file is deleted. Two queries per
+     * media field (the stale usages deleted, the kept ones read) and one insert per new file; for a page that stores
+     * its form into a model of its own.
      *
      * @param  array<string, mixed>  $stored
      */

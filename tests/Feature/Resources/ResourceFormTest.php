@@ -211,6 +211,10 @@ it('saves and goes to a page of the site, and never to another site', function (
     machineEditForm($machine)
         ->call('saveAndGo', '//elsewhere.test/steal')
         ->assertRedirect(route('admin.resources.index', ['resource' => 'machines']));
+
+    machineEditForm($machine)
+        ->call('saveAndGo', "/\t/elsewhere.test/steal")
+        ->assertRedirect(route('admin.resources.index', ['resource' => 'machines']));
 });
 
 it('shows the field errors under their fields and saves nothing', function () {
