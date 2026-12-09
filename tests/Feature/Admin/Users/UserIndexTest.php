@@ -62,6 +62,18 @@ test('search matches the email address', function () {
         ->assertDontSee('Someone Else');
 });
 
+test('search takes %, _ and the escape character as text', function (string $term) {
+    $this->actingAs(usersViewer());
+    User::factory()->create(['name' => 'Under Score', 'email' => 'under_score!50%@example.com']);
+    User::factory()->create(['name' => 'Plain Person', 'email' => 'plain@example.com']);
+
+    Livewire::test('hata::admin.users.index')
+        ->set('search', $term)
+        ->assertSee('Under Score')
+        ->assertDontSee('Plain Person')
+        ->assertDontSee('Viewer');
+})->with(['_', '%', '!', 'r_s', '50%']);
+
 test('search finds users after their name changes', function () {
     $this->actingAs(usersViewer());
     $user = User::factory()->create(['name' => 'Old Name']);

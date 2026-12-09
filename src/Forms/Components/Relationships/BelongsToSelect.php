@@ -7,6 +7,7 @@ use Hata\Forms\Components\Field;
 use Hata\Forms\Components\Select;
 use Hata\Resources\Concerns\Searchable;
 use Hata\Resources\Resource;
+use Hata\Support\Search\ContainsTerm;
 use Illuminate\Contracts\Database\Query\Expression as ExpressionContract;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -137,7 +138,7 @@ class BelongsToSelect extends Field
             if (in_array(Searchable::class, class_uses_recursive($query->getModel()), true)) {
                 $query = $query->scopes(['search' => [$term]]);
             } else {
-                $query->whereRaw(self::lowerLike($query->qualifyColumn($this->titleAttribute)), [Searchable::containsPattern($term)]);
+                $query->whereRaw(self::lowerLike($query->qualifyColumn($this->titleAttribute)), [ContainsTerm::pattern($term)]);
             }
         }
 

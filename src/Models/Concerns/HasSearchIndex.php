@@ -2,6 +2,7 @@
 
 namespace Hata\Models\Concerns;
 
+use Hata\Support\Search\ContainsTerm;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
@@ -26,7 +27,7 @@ trait HasSearchIndex
     }
 
     /**
-     * Limit the query to records whose searchable text contains the term, ignoring case.
+     * Limit the query to records whose searchable text contains the term, ignoring case; `%` and `_` in the term are text.
      *
      * @param  Builder<static>  $query
      */
@@ -38,6 +39,6 @@ trait HasSearchIndex
             return;
         }
 
-        $query->where('search_index', 'like', '%'.mb_strtolower($term).'%');
+        ContainsTerm::where($query, 'search_index', $term);
     }
 }
