@@ -260,7 +260,7 @@ abstract class ContentType
     /**
      * The width of the type's admin pages (its list, create and edit): `'full'` or a size (`'3xl'`, `'4xl'`, `'5xl'`,
      * `'6xl'`, `'7xl'`, `'screen-2xl'`). Null takes the panel's (`hata.panel.max_content_width`), else the page's own:
-     * its list full, its form `6xl`.
+     * its list full, its form `7xl`.
      */
     public function maxContentWidth(): ?string
     {

@@ -166,7 +166,7 @@ describe('resource pages', function () {
         expect(contentArea(Livewire::test('hata::admin.resources.index', ['resource' => 'machines'])->html()))
             ->toBe(['max-w-7xl', 'hata.content-width.resources.machines', 'full'])
             ->and(contentArea(Livewire::test('hata::admin.resources.edit', ['resource' => 'machines', 'record' => widthMachine()])->html()))
-            ->toBe(['max-w-6xl', 'hata.content-width.resources.machines', 'left'])
+            ->toBe(['max-w-7xl', 'hata.content-width.resources.machines', 'left'])
             ->and(contentArea(Livewire::test('hata::admin.resources.create', ['resource' => 'machines'])->html()))
             ->toBe(['max-w-3xl', 'hata.content-width.resources.machines', 'left']);
     });
@@ -187,7 +187,7 @@ describe('resource pages', function () {
         expect(contentArea(Livewire::test('hata::admin.resources.index', ['resource' => 'machines'])->html()))
             ->toBe(['max-w-7xl', 'hata.content-width.resources.machines', 'full'])
             ->and(contentArea(Livewire::test('hata::admin.resources.edit', ['resource' => 'machines', 'record' => widthMachine()])->html()))
-            ->toBe(['max-w-6xl', 'hata.content-width.resources.machines', 'full'])
+            ->toBe(['max-w-7xl', 'hata.content-width.resources.machines', 'full'])
             ->and(contentArea(Livewire::test('hata::admin.resources.create', ['resource' => 'machines'])->html()))
             ->toBe(['max-w-3xl', 'hata.content-width.resources.machines', 'full']);
 
@@ -219,7 +219,7 @@ describe('content type pages', function () {
         expect(contentArea(Livewire::test('hata::admin.content.index', ['type' => 'pages'])->html()))
             ->toBe(['max-w-7xl', 'hata.content-width.content.pages', 'full'])
             ->and(contentArea(Livewire::test('hata::admin.content.edit', ['type' => 'pages', 'entry' => $page])->html()))
-            ->toBe(['max-w-6xl', 'hata.content-width.content.pages', 'center']);
+            ->toBe(['max-w-7xl', 'hata.content-width.content.pages', 'center']);
 
         app(ContentTypes::class)->register(new class extends PostsType
         {
@@ -248,9 +248,9 @@ describe('block pages', function () {
         $block = Entry::factory()->create(['type' => 'text']);
 
         expect(contentArea(Livewire::test('hata::admin.content.create', ['type' => 'text'])->html()))
-            ->toBe(['max-w-6xl', 'hata.content-width.blocks', 'left'])
+            ->toBe(['max-w-7xl', 'hata.content-width.blocks', 'left'])
             ->and(contentArea(Livewire::test('hata::admin.content.edit', ['type' => 'text', 'entry' => $block])->html()))
-            ->toBe(['max-w-6xl', 'hata.content-width.blocks', 'left'])
+            ->toBe(['max-w-7xl', 'hata.content-width.blocks', 'left'])
             ->and(contentArea((string) $this->get(route('admin.blocks'))->getContent())[1])
             ->toBe('hata.content-width.blocks');
 
@@ -262,7 +262,7 @@ describe('block pages', function () {
             }
         };
 
-        expect($wide->contentWidth('6xl'))->section->toBe('blocks')->size->toBe('4xl');
+        expect($wide->contentWidth('7xl'))->section->toBe('blocks')->size->toBe('4xl');
     });
 });
 

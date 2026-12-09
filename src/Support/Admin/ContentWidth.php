@@ -11,7 +11,7 @@ use InvalidArgumentException;
  * Two settings, where the more specific one wins: `maxContentWidth()` (`'full'` or one of `SIZES`) and
  * `contentAlignment()` (`'left'` or `'center'`) of a resource, a content type or a page, else the panel's
  * `hata.panel.max_content_width` and `hata.panel.content_alignment`, else the page's own width (a list is full, a
- * two-column form `6xl`, a one-column form `3xl`) aligned left. Together they give the page's starting state: `full`,
+ * two-column form `7xl`, a one-column form `3xl`) aligned left. Together they give the page's starting state: `full`,
  * or the alignment at the bounded width. The header's toggle cycles left → center → full in the browser and keeps the
  * choice in `localStorage` per section; no request is made.
  */

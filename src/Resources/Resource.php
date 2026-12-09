@@ -146,7 +146,7 @@ abstract class Resource
     /**
      * The width of the resource's pages (its list, create and edit, replaced ones too): `'full'` or a size (`'3xl'`,
      * `'4xl'`, `'5xl'`, `'6xl'`, `'7xl'`, `'screen-2xl'`). Null takes the panel's (`hata.panel.max_content_width`),
-     * else the page's own: a list full, a two-column form `6xl`, a one-column form `3xl`.
+     * else the page's own: a list full, a two-column form `7xl`, a one-column form `3xl`.
      */
     public function maxContentWidth(): ?string
     {

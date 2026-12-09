@@ -65,7 +65,7 @@
 @endphp
 
 <x-hata::admin.content
-    :width="$contentType->contentWidth('6xl')"
+    :width="$contentType->contentWidth('7xl')"
     x-data="entryForm({{ Illuminate\Support\Js::from($config) }})"
     x-on:keydown.window="onKeydown($event)"
     x-on:rich-text:changed="editorChanged = true"

@@ -96,8 +96,8 @@ on the model (below).
 | `can(string $action, HataUser $user, ?Model $record = null)` | whether the user may `view`, `create`, `edit` or `delete`: the permission `<key>.<action>` by default; a site narrows it here |
 | `allows(...)` (final) | what Hata asks before it shows or takes an action: `can()`, and only `view` on a read-only resource, even for a super admin |
 | `getPages()` | Livewire components that replace Hata's `index`, `create` or `edit` page (below) |
-| `maxContentWidth()`, `contentAlignment()` | the width (`'full'`, `'3xl'` … `'7xl'`, `'screen-2xl'`) and the alignment (`'left'`, `'center'`) of the resource's list and forms, replaced ones too; null (the default) takes the panel's `hata.panel.max_content_width`/`content_alignment`, else the page's own: the list full, a form with a side column `6xl`, one without `3xl` ([admin-extensions](admin-extensions.md), "Content width and alignment") |
-| `contentWidth(string $natural = 'full')` (final) | the resolved width for `<x-hata::admin.content :width>`; a replaced page passes its own width (`'6xl'`) |
+| `maxContentWidth()`, `contentAlignment()` | the width (`'full'`, `'3xl'` … `'7xl'`, `'screen-2xl'`) and the alignment (`'left'`, `'center'`) of the resource's list and forms, replaced ones too; null (the default) takes the panel's `hata.panel.max_content_width`/`content_alignment`, else the page's own: the list full, a form with a side column `7xl`, one without `3xl` ([admin-extensions](admin-extensions.md), "Content width and alignment") |
+| `contentWidth(string $natural = 'full')` (final) | the resolved width for `<x-hata::admin.content :width>`; a replaced page passes its own width (`'7xl'`) |
 | `permission(string $action)` | `"<key>.<action>"` |
 | `target()` | `resources.<key>`, the resource's target in the list and form registries |
 

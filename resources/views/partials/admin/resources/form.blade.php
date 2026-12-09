@@ -35,7 +35,7 @@
 @endphp
 
 <x-hata::admin.content
-    :width="$resource->contentWidth($hasSide ? '6xl' : '3xl')"
+    :width="$resource->contentWidth($hasSide ? '7xl' : '3xl')"
     x-data="resourceForm({{ Illuminate\Support\Js::from($config) }})"
     x-on:keydown.window="onKeydown($event)"
     x-on:rich-text:changed="editorChanged = true"

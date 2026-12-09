@@ -101,7 +101,7 @@ has a width and an alignment (decision 93). Two settings, the more specific one 
 - **Width:** `'full'` or one of `'3xl'`, `'4xl'`, `'5xl'`, `'6xl'`, `'7xl'`, `'screen-2xl'` (Tailwind's max-widths,
   written out as classes in `Hata\Support\Admin\ContentWidth::SIZES`, so the build keeps them). Null (the methods'
   and the config's default) means "the next level's". A page's own width is today's: a list full, a two-column form
-  (a content form; a resource's form with a side column) `6xl`, a one-column resource form `3xl`, a Hata page as it
+  (a content form; a resource's form with a side column) `7xl`, a one-column resource form `3xl`, a Hata page as it
   was (a user form `2xl`, a role form `3xl`, Site settings `5xl`, Themes `7xl`, …).
 - **Alignment:** `'left'` (as before) or `'center'`.
 - **Mistakes:** any other value throws an `InvalidArgumentException` when the page renders, naming its source: "The
@@ -119,7 +119,7 @@ has a width and an alignment (decision 93). Two settings, the more specific one 
   own `maxContentWidth()` and `contentAlignment()`). With nothing stored the page starts in the state its settings
   give: `full` when the resolved width is `'full'`, else the resolved alignment.
 - **What each state draws:** the area always carries one bound class, `max-w-<size>`. The size is the resolved width
-  when that is a size; when the resolved width is `'full'`, it is the page's own width (a form's `6xl` or `3xl`, a
+  when that is a size; when the resolved width is `'full'`, it is the page's own width (a form's `7xl` or `3xl`, a
   Hata page's own), or `7xl` for a page that is full by its nature (a list, the dashboard, media). `left` keeps the
   area at that bound against the left edge; `center` keeps the bound and adds `margin-inline: auto`; `full` removes
   the bound (`max-width: none`), and that of a column marked `data-content-grow` inside it (`resources/css/app.css`).
@@ -134,7 +134,7 @@ has a width and an alignment (decision 93). Two settings, the more specific one 
   No query, no Livewire round trip.
 - **A page with its own markup** (a page's `render()`, a resource's replaced page) wraps it in
   `<x-hata::admin.content :width="$this->contentWidth()">` (a `Page`) or `:width="$resource->contentWidth()"` (with
-  the page's own width as the argument: `$resource->contentWidth('6xl')`), and puts `<x-hata::admin.content-width-toggle />`
+  the page's own width as the argument: `$resource->contentWidth('7xl')`), and puts `<x-hata::admin.content-width-toggle />`
   in its header when it does not use `<x-hata::admin.page-header>`. `<x-hata::admin.content section="reports"
   natural="5xl">` follows the panel's settings alone. One of `width` and `section` is required: without either the
   area throws an `InvalidArgumentException` (inside the view's exception), since it would have no key to keep the
