@@ -25,9 +25,10 @@ class RichEditor extends Field
     protected bool $wordCount = true;
 
     /**
-     * Only these buttons, placed by the editor's fixed layout (`['bold', 'italic', 'link', 'h2']`).
+     * Only these buttons, placed by the editor's fixed layout (`['bold', 'italic', 'link', 'h2']`); Filament 4's
+     * groups (`[['bold', 'italic'], ['h2']]`) are accepted and read as one list.
      *
-     * @param  list<string>  $buttons
+     * @param  list<string|list<string>>  $buttons
      *
      * @throws \InvalidArgumentException for a name that is not a button
      */
@@ -39,9 +40,9 @@ class RichEditor extends Field
     }
 
     /**
-     * Every button the field has but these (`['table', 'video']`).
+     * Every button the field has but these (`['table', 'video']`; groups are read as one list too).
      *
-     * @param  list<string>  $buttons
+     * @param  list<string|list<string>>  $buttons
      *
      * @throws \InvalidArgumentException for a name that is not a button
      */

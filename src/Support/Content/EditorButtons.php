@@ -81,7 +81,8 @@ final class EditorButtons
     ];
 
     /**
-     * The buttons, checked and in the order of ALL, each once.
+     * The buttons, checked and in the order of ALL, each once. Filament 4's groups (a list of lists of names,
+     * `[['bold', 'italic'], ['h2', 'h3']]`) are read as one list: the toolbar's layout is fixed anyway.
      *
      * @param  array<mixed>  $buttons
      * @return list<string>
@@ -90,6 +91,7 @@ final class EditorButtons
      */
     public static function validate(array $buttons): array
     {
+        $buttons = array_merge(...array_map(fn (mixed $button): array => is_array($button) ? array_values($button) : [$button], array_values($buttons)));
         $unknown = array_filter($buttons, fn (mixed $button): bool => ! in_array($button, self::ALL, true));
 
         if ($unknown !== []) {

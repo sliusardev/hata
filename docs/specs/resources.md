@@ -183,7 +183,7 @@ What a resource's form adds to every field:
 
 | Method | Meaning |
 |---|---|
-| `toolbarButtons([...])` | only these buttons (a flat list: Hata's fixed toolbar layout, `EditorButtons::GROUPS`, decides where they go) |
+| `toolbarButtons([...])` | only these buttons (Hata's fixed toolbar layout, `EditorButtons::GROUPS`, decides where they go; Filament 4's nested groups, `[['bold', 'italic'], ['h2', 'h3']]`, are accepted and read as one list, one level deep; an unknown name still throws, naming it) |
 | `disableToolbarButtons([...])` | every button the field has but these |
 | `wordCount(false)` | no word and character count under the editor (on by default) |
 | `allowedButtons()` / `hasWordCount()` | what the field has, the buttons in the order of `EditorButtons::ALL` |

@@ -21,6 +21,20 @@ it('lists the buttons in the order of all buttons, each once', function () {
     expect(RichEditor::make('body')->toolbarButtons(['table', 'bold', 'table'])->allowedButtons())->toBe(['bold', 'table']);
 });
 
+it('reads Filament 4\'s nested groups as one list', function () {
+    $editor = RichEditor::make('body')->toolbarButtons([['bold', 'italic', 'link'], ['h2', 'h3'], 'table']);
+
+    expect($editor->allowedButtons())->toBe(['bold', 'italic', 'link', 'h2', 'h3', 'table'])
+        ->and(RichEditor::make('body')->disableToolbarButtons([['table'], ['video']])->allowedButtons())
+        ->not->toContain('table', 'video');
+});
+
+it('refuses an unknown name inside a group', function () {
+    expect(fn () => RichEditor::make('body')->toolbarButtons([['bold', 'tabel']]))->toThrow(function (InvalidArgumentException $e) {
+        expect($e->getMessage())->toContain('[tabel]');
+    });
+});
+
 it('removes disabled buttons', function () {
     $buttons = RichEditor::make('body')->disableToolbarButtons(['table', 'video'])->allowedButtons();
 
