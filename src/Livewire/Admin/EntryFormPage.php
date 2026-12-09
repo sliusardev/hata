@@ -447,13 +447,23 @@ abstract class EntryFormPage extends Component
     }
 
     /**
-     * The part of the address in front of the parent's path: the site address without the scheme, the language's
-     * prefix (none for the default content language while its prefix is off) and the type's base, ending with a slash.
+     * The site address without the scheme and the trailing slash (`hata.test`): the search preview puts it in front of
+     * the address prefix; the address field shows the path alone.
+     */
+    public function addressHost(): string
+    {
+        return (string) preg_replace('#^https?://#', '', rtrim(url('/'), '/'));
+    }
+
+    /**
+     * The path in front of the parent's path, from the root: a slash, the language's prefix (none for the default
+     * content language while its prefix is off) and the type's base, ending with a slash (`/`, `/ua/`, `/ua/blog/`).
+     * No scheme and no host: those are addressHost().
      */
     #[Computed]
     public function addressPrefix(): string
     {
-        $segments = [preg_replace('#^https?://#', '', rtrim(url('/'), '/'))];
+        $segments = [];
 
         $prefix = app(ContentLocales::class)->canonicalPrefix($this->locale);
 
@@ -467,7 +477,7 @@ abstract class EntryFormPage extends Component
             $segments[] = trim($base, '/');
         }
 
-        return implode('/', $segments).'/';
+        return $segments === [] ? '/' : '/'.implode('/', $segments).'/';
     }
 
     /**

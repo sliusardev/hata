@@ -61,7 +61,7 @@ test('a saved record takes another language on Save, and its old address leads t
     $form = translationForm($page)
         ->call('changeLocale', 'uk')
         ->assertSet('locale', 'uk')
-        ->assertReturned(fn (array $state): bool => $state['locale'] === 'uk' && str_ends_with($state['prefix'], '/uk/'));
+        ->assertReturned(fn (array $state): bool => $state['locale'] === 'uk' && $state['prefix'] === '/uk/');
 
     expect($page->fresh()->locale)->toBe('en');
 

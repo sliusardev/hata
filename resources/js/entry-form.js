@@ -20,7 +20,7 @@ import recordForm from './record-form.js';
  * paths and the editors follow the new language, and the address bar drops its `locale` (a translation keeps it,
  * next to `from`).
  */
-export default function entryForm({ readonly, slugFollows, prefix, siteName, nowLocal, editorModels, leaveModal, savedLocale, savedState, saveLabels, localeRefused }) {
+export default function entryForm({ readonly, slugFollows, prefix, host, siteName, nowLocal, editorModels, leaveModal, savedLocale, savedState, saveLabels, localeRefused }) {
     // The site's clock runs on from the time the page was rendered: the difference to the browser's clock is kept,
     // so "now" stays right on a form left open (saving no longer reloads the page).
     const clockOffset = new Date(nowLocal).getTime() - Date.now();
@@ -51,6 +51,7 @@ export default function entryForm({ readonly, slugFollows, prefix, siteName, now
         ...base,
         slugFollows: slugFollows && !readonly,
         prefix,
+        host,
         optionsVersion: 0,
         savedLocale,
         savedState,
@@ -128,7 +129,8 @@ export default function entryForm({ readonly, slugFollows, prefix, siteName, now
         },
 
         seoAddress() {
-            const address = (this.addressPrefix() + (this.$wire.form.slug ?? '')).replace(/\/+$/, '');
+            // A search result shows the domain: the host in front of the path the address field shows.
+            const address = (this.host + this.addressPrefix() + (this.$wire.form.slug ?? '')).replace(/\/+$/, '');
 
             return address.split('/').join(' › ');
         },

@@ -30,6 +30,7 @@
     $sharedLocked = ! $readOnly && $this->sharedFieldsLocked();
     $images = $this->editorImages;
     $fullPrefix = $this->fullPrefix();
+    $addressHost = $this->addressHost();
     $state = $entry?->state();
     $languageCodes = array_map(fn ($language) => $language->code, $languages);
     $present = collect($groupEntries)->whereIn('locale', $languageCodes);
@@ -41,6 +42,7 @@
         'readonly' => $readOnly,
         'slugFollows' => $entry === null,
         'prefix' => $this->addressPrefix,
+        'host' => $addressHost,
         'siteName' => (string) config('app.name'),
         'nowLocal' => now()->tz($timezone)->format('Y-m-d\TH:i'),
         'editorModels' => collect($contentType->fields())->filter(fn ($field) => $field instanceof Hata\Forms\Components\RichEditor)->map(fn ($field) => $field->name)->values()->all(),
@@ -195,7 +197,7 @@
                             <flux:label>{{ __('hata::content.form.address') }}</flux:label>
                             <flux:input.group>
                                 <flux:input.group.prefix class="min-w-0 max-w-[55%] sm:max-w-[65%]">
-                                    <span class="block truncate [direction:rtl]" title="{{ $fullPrefix }}" x-bind:title="addressPrefix()"><bdi dir="ltr" x-text="addressPrefix()">{{ $fullPrefix }}</bdi></span>
+                                    <span class="block truncate [direction:rtl]" title="{{ $addressHost.$fullPrefix }}" x-bind:title="host + addressPrefix()"><bdi dir="ltr" x-text="addressPrefix()">{{ $fullPrefix }}</bdi></span>
                                 </flux:input.group.prefix>
                                 <flux:input wire:model="form.slug" x-on:input="onSlugInput($event)" :disabled="$readOnly" :aria-label="__('hata::content.form.slug')" maxlength="255" autocomplete="off" spellcheck="false" data-test="entry-slug" />
                             </flux:input.group>

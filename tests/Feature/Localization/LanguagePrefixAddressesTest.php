@@ -303,10 +303,9 @@ it('shows in the record form the address with the prefix the record\'s language 
     prefixedAddressesSite($prefixed);
     $this->actingAs(User::factory()->withPermissions(['admin.access', 'pages.view', 'pages.edit'])->create());
     $entry = Entry::query()->where('locale', $locale)->firstOrFail();
-    $host = preg_replace('#^https?://#', '', rtrim(url('/'), '/'));
 
     expect(Livewire::test('hata::admin.content.edit', ['type' => $entry->type, 'entry' => $entry])->instance()->addressPrefix)
-        ->toBe($host.$expected);
+        ->toBe($expected);
 })->with([
     'the default language, the switch off' => [false, 'uk', '/'],
     'the default language, the switch on' => [true, 'uk', '/ua/'],
@@ -321,7 +320,7 @@ it('shows in the record form another language\'s prefix, not its code', function
     $entry = Entry::query()->where('locale', 'uk')->firstOrFail();
 
     expect(Livewire::test('hata::admin.content.edit', ['type' => $entry->type, 'entry' => $entry])->instance()->addressPrefix)
-        ->toEndWith('/ua/');
+        ->toBe('/ua/');
 });
 
 it('answers a switched-off language the same by its prefix and by its other spelling: 404, a preview for an editor', function (string $chosen, string $other) {

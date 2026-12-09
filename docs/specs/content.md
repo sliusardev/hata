@@ -816,7 +816,8 @@ error instead of creating a record outside the group. Save calls
   of its source and, for those who may publish, that saving it as Published puts it on the site at once
   (`data-test="translation-callout"`). Page title:
   `content.form.page_title` (":type: :title") through `->title()`.
-- **Left column**: a card with the title, the address (the prefix as text: the site address without the scheme, the
+- **Left column**: a card with the title, the address (the prefix as text, the path from the root without the scheme
+  or the host (`addressPrefix()`: `/`, `/ua/`, `/ua/blog/parent/`; its title adds the host): a slash, the
   language's address prefix as `ContentLocales::canonicalPrefix()` gives it (`ua` for `uk` when that is its prefix;
   none for the default language while its prefix is off, see [languages](languages.md)), the type's base, the
   parent's path; the slug is the input; a type without
@@ -824,7 +825,8 @@ error instead of creating a record outside the group. Save calls
   address is built from it), the body
   (`<x-hata::admin.rich-text>`, its images given as `editorImages`, id => URL with one query for the body and the rich text
   fields) and the excerpt; a "Details" card with `localFields()` when the type has any; the "Search engines" card with a
-  live preview (address; title: the SEO title alone, else the title, " - " and the site name, the rule of
+  live preview (address: the host, `addressHost()`, sent to the form's script beside the path prefix, then the path and the
+  slug, as a search result shows it, `hata.test › ua › slug`; title: the SEO title alone, else the title, " - " and the site name, the rule of
   `Entry::documentTitle()`; description falling back to the excerpt) and the SEO title and description.
 - **Form cards.** A site or module adds cards to the form with `Hata::formCards('content.posts')->add(new FormCard(...))` (`area: 'main'` below
   the SEO card, `'side'` at the end of this column; `docs/specs/admin-extensions.md`). Their values are the page's `$extensions`, validated with

@@ -669,6 +669,23 @@ test('the address prefix carries the parent path, and a trashed child shows its 
         ->assertSeeHtml('about/</bdi>');
 });
 
+test('the address field shows the path from the root without the host, and the search preview gets the host', function () {
+    $this->actingAs(formEditor());
+    $about = Entry::factory()->create(['title' => 'About', 'slug' => 'about', 'path' => 'about']);
+    $team = Entry::factory()->childOf($about)->create(['title' => 'Team', 'slug' => 'team', 'path' => 'about/team']);
+    $host = preg_replace('#^https?://#', '', rtrim(url('/'), '/'));
+
+    expect($host)->not->toBe('');
+
+    editForm($team)
+        ->assertSeeHtml('x-text="addressPrefix()">/about/</bdi>')
+        ->assertDontSeeHtml('x-text="addressPrefix()">'.$host)
+        ->assertSeeHtml('title="'.$host.'/about/"')
+        ->assertSeeHtml('\u0022host\u0022:\u0022'.$host.'\u0022');
+
+    createForm(['locale' => 'uk'])->assertSeeHtml('x-text="addressPrefix()">/uk/</bdi>');
+});
+
 test('a new record offers the languages of the site, and a saved one those its group lacks', function () {
     $this->actingAs(formEditor());
 
@@ -713,7 +730,7 @@ test('choosing another language changes the new record in place and keeps what w
         ->assertSet('form.slug', 'our-team-2')
         ->assertSee('Компанія')
         ->assertReturned(fn (array $state): bool => $state['locale'] === 'uk'
-            && str_ends_with($state['prefix'], '/uk/')
+            && $state['prefix'] === '/uk/'
             && ! isset($state['parentPaths']))
         ->assertSeeHtml('data-path="kompaniia" data-test="parent-option-'.$ukParent->id.'"')
         ->assertDontSeeHtml('data-test="parent-option-'.$parent->id.'"');
