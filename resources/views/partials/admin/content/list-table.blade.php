@@ -4,7 +4,7 @@
         <flux:table.columns>
             @if ($selectable)
                 <flux:table.column class="w-8">
-                    <input type="checkbox" class="{{ $checkbox }}" x-bind:checked="allPicked()" x-on:change="pickAll($event.target.checked)" aria-label="{{ __('hata::content.list.bulk.select_all') }}" data-test="select-all" />
+                    <input type="checkbox" class="{{ $checkbox }}" x-bind:checked="allPicked()" x-effect="$el.indeterminate = somePicked()" x-on:change="pickAll($event.target.checked)" aria-label="{{ __('hata::content.list.bulk.select_all') }}" data-test="select-all" />
                 </flux:table.column>
             @endif
             @if ($inTrash)

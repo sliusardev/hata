@@ -31,7 +31,7 @@
                 @foreach ($options as $option)
                     <li wire:key="term-{{ $option['id'] }}" @if ($option['depth'] > 0) style="padding-inline-start: {{ min($option['depth'], 5) * 1.25 }}rem" @endif>
                         <label class="flex cursor-pointer items-start gap-2 text-sm text-zinc-800 dark:text-zinc-200">
-                            <input type="checkbox" class="{{ $box }} mt-px" value="{{ $option['id'] }}" x-model="$wire.form.terms" @disabled($readOnly) data-test="term-{{ $option['id'] }}" />
+                            <input type="checkbox" class="{{ $box }} mt-0.5" value="{{ $option['id'] }}" x-model="$wire.form.terms" @disabled($readOnly) data-test="term-{{ $option['id'] }}" />
                             <span class="min-w-0 break-words">{{ $option['title'] }}</span>
                         </label>
                     </li>

@@ -231,6 +231,7 @@ new #[Layout('hata::layouts.app')] #[Title('hata::users.index.title')] class ext
     $picker = $selectable ? '{
         pageIds() { return [...$el.querySelectorAll(\'[data-row-check]\')].map((box) => box.value) },
         allPicked() { const ids = this.pageIds(); return ids.length > 0 && ids.every((id) => $wire.selected.includes(id)) },
+        somePicked() { const ids = this.pageIds(); return ids.some((id) => $wire.selected.includes(id)) && ! this.allPicked() },
         pickAll(on) { $wire.selected = on ? this.pageIds() : [] },
     }' : null;
 @endphp
@@ -287,7 +288,7 @@ new #[Layout('hata::layouts.app')] #[Title('hata::users.index.title')] class ext
             <flux:table.columns>
                 @if ($selectable)
                     <flux:table.column class="w-8">
-                        <input type="checkbox" class="{{ $checkbox }}" x-bind:checked="allPicked()" x-on:change="pickAll($event.target.checked)" aria-label="{{ __('hata::common.bulk.select_all') }}" data-test="select-all" />
+                        <input type="checkbox" class="{{ $checkbox }}" x-bind:checked="allPicked()" x-effect="$el.indeterminate = somePicked()" x-on:change="pickAll($event.target.checked)" aria-label="{{ __('hata::common.bulk.select_all') }}" data-test="select-all" />
                     </flux:table.column>
                 @endif
                 <flux:table.column sortable :sorted="$sortBy === 'name'" :direction="$sortDirection" wire:click="sort('name')">{{ __('hata::users.index.columns.user') }}</flux:table.column>

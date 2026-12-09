@@ -19,6 +19,7 @@
 <div @if ($selectable) x-data="{
         pageIds() { return [...$el.querySelectorAll('[data-row-check]')].map((box) => box.value) },
         allPicked() { const ids = this.pageIds(); return ids.length > 0 && ids.every((id) => $wire.selected.includes(id)) },
+        somePicked() { const ids = this.pageIds(); return ids.some((id) => $wire.selected.includes(id)) && ! this.allPicked() },
         pickAll(on) { $wire.selected = on ? this.pageIds() : [] },
     }" @endif class="space-y-4" data-test="list-table">
     @if (($searchable ?? false) || $this->listFilters !== [])

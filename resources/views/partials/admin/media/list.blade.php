@@ -11,6 +11,7 @@
     $checkboxClasses = 'hata-checkbox';
     $pageIds = $media->getCollection()->modelKeys();
     $allOnPage = $pageIds !== [] && array_diff($pageIds, $selected) === [];
+    $someOnPage = ! $allOnPage && array_intersect($pageIds, $selected) !== [];
 @endphp
 <flux:table>
     <flux:table.columns>
@@ -18,9 +19,10 @@
             {{-- Re-keyed on change, so the browser's own checked state never drifts from the server's. --}}
             <input
                 type="checkbox"
-                wire:key="media-select-page-{{ $allOnPage ? 'on' : 'off' }}"
+                wire:key="media-select-page-{{ $allOnPage ? 'on' : ($someOnPage ? 'some' : 'off') }}"
                 x-on:click="$wire.togglePageSelection(true)"
                 @checked($allOnPage)
+                @if ($someOnPage) x-init="$el.indeterminate = true" @endif
                 class="{{ $checkboxClasses }}"
                 aria-label="{{ __('hata::media.bulk.select_page') }}"
                 data-test="media-select-page"
