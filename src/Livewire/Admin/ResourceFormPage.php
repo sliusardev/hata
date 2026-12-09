@@ -46,8 +46,9 @@ use Livewire\WithPagination;
  * (a new record then opens on its edit page, a saved one stays), "Save and go" from the leave-page warning, and
  * Delete through the list's registered `delete` row action. A user with `view` but not `edit` sees the record
  * read-only, as every user does on a read-only resource (`Resource::readOnly()`, which has no create page), and
- * every write of a read-only form is a 403. A `BelongsToSelect` field offers its choices when the form renders (one query
- * each) and searches them with `searchRelated()`; the create page takes its first value from the query string
+ * every write of a read-only form is a 403. A `BelongsToSelect` field is decided once, when the page opens, to be a select
+ * (its choices read on every render, one query each) or a search dialog (`searchRelated()`, and on a render only the
+ * chosen record's name); the create page takes its first value from the query string
  * (`?maker_id=5`) when the record is one of its choices. The rows of a `HasManyRepeater` field are `children[<relation>]`,
  * read when the page opens (one query per relation) and changed only in the page's state by `addChildRow()`,
  * `removeChildRow()` and `moveChildRow()` until Save. A `HasManyRepeater` declared `asList()` is a card of the related records on the edit page (`relatedList()`),
@@ -98,6 +99,16 @@ abstract class ResourceFormPage extends Component
     public bool $showDeleteModal = false;
 
     /**
+     * Whether each `BelongsToSelect` field searches its records in a dialog (more than `BelongsToSelect::SELECT_LIMIT`
+     * of them) rather than offering them in a select, by field name: decided once when the page opens, so a later
+     * render of a dialog field never reads its choices again.
+     *
+     * @var array<string, bool>
+     */
+    #[Locked]
+    public array $relatedSearch = [];
+
+    /**
      * The choices of the `BelongsToSelect` fields for this render, by field name.
      *
      * @var array<string, array<int, string>>
@@ -120,6 +131,7 @@ abstract class ResourceFormPage extends Component
             $this->prefillRelations();
         }
 
+        $this->decideRelatedModes();
         $this->mountExtensions($saved);
     }
 
@@ -353,14 +365,33 @@ abstract class ResourceFormPage extends Component
     }
 
     /**
-     * The choices of a `BelongsToSelect` field (key => display value), read once per render; more than
-     * `BelongsToSelect::SELECT_LIMIT` of them means the field searches in a dialog.
+     * Whether a `BelongsToSelect` field searches its records in a dialog, as decided when the page opened (or on its
+     * first render, for a page that opened without the base `mount()`).
+     */
+    public function relatedSearches(BelongsToSelect $field): bool
+    {
+        if (! array_key_exists($field->name, $this->relatedSearch)) {
+            $this->decideRelatedMode($field);
+        }
+
+        return $this->relatedSearch[$field->name];
+    }
+
+    /**
+     * The choices of a select `BelongsToSelect` field (key => display value, at most `BelongsToSelect::SELECT_LIMIT`),
+     * read once per render; none for a field that searches in a dialog, which never reads them.
      *
      * @return array<int, string>
      */
     public function relatedOptions(BelongsToSelect $field): array
     {
-        return $this->relatedOptions[$field->name] ??= $field->options($this->resource, $this->record);
+        if ($this->relatedSearches($field)) {
+            return [];
+        }
+
+        $options = $this->relatedOptions[$field->name] ??= $field->options($this->resource, $this->record);
+
+        return array_slice($options, 0, BelongsToSelect::SELECT_LIMIT, true);
     }
 
     /**
@@ -516,6 +547,29 @@ abstract class ResourceFormPage extends Component
     public function formLocale(): string
     {
         return app(ContentLocales::class)->defaultCode();
+    }
+
+    /**
+     * Decides once, when the page opens, whether each `BelongsToSelect` field is a select or a search dialog: one query of
+     * its choices each, kept for the first render of a select.
+     */
+    private function decideRelatedModes(): void
+    {
+        foreach ($this->form->plain() as $field) {
+            if ($field instanceof BelongsToSelect) {
+                $this->decideRelatedMode($field);
+            }
+        }
+    }
+
+    private function decideRelatedMode(BelongsToSelect $field): void
+    {
+        $options = $field->options($this->resource, $this->record);
+        $this->relatedSearch[$field->name] = count($options) > BelongsToSelect::SELECT_LIMIT;
+
+        if (! $this->relatedSearch[$field->name]) {
+            $this->relatedOptions[$field->name] = $options;
+        }
     }
 
     /**

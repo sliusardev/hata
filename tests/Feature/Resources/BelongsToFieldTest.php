@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo as BelongsToRelation;
 use Illuminate\Support\Facades\DB;
+use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 use Tests\Fixtures\Resources\Machine;
@@ -211,6 +212,63 @@ it('searches in a dialog when there are more makers than a select holds', functi
 
     Livewire::test('hata::admin.resources.edit', ['resource' => 'german-machines', 'record' => $machine->id])
         ->assertSeeHtml('data-test="belongs-to-chosen">Сімка 07</span>');
+});
+
+/**
+ * The queries a Livewire update runs that read a belongs-to field's choices (`limit 201`) or its chosen record's name.
+ *
+ * @return array{options: int, label: int}
+ */
+function belongsToQueriesOf(Closure $update): array
+{
+    DB::flushQueryLog();
+    DB::enableQueryLog();
+    $update();
+    $sql = array_column(DB::getQueryLog(), 'query');
+    DB::disableQueryLog();
+
+    return [
+        'options' => count(array_filter($sql, fn (string $query): bool => str_contains($query, 'limit 201'))),
+        'label' => count(array_filter($sql, fn (string $query): bool => str_contains($query, 'choice_label') && ! str_contains($query, 'limit 201'))),
+    ];
+}
+
+it('decides select or dialog once when the page opens, so a later render of a dialog never reads the choices', function () {
+    belongsToSuperAdmin();
+    registerGermanMachines();
+    $german = belongsToMakers(array_map(fn (int $i): string => sprintf('Maker %03d', $i), range(1, BelongsToSelect::SELECT_LIMIT + 1)), 'DE');
+    $machine = new Machine;
+    $machine->forceFill(['name' => 'Drill', 'maker_id' => $german['Maker 007']])->save();
+
+    $component = Livewire::test('hata::admin.resources.edit', ['resource' => 'german-machines', 'record' => $machine->id])
+        ->assertSet('relatedSearch', ['maker_id' => true])
+        ->assertSeeHtml('data-test="belongs-to-chosen">Maker 007</span>');
+
+    // A failed save and a successful one re-render the form: the chosen maker's name only, never the 201 choices.
+    $component->set('data.name', '');
+    expect(belongsToQueriesOf(fn () => $component->call('save')->assertHasErrors(['data.name'])))
+        ->toBe(['options' => 0, 'label' => 1]);
+
+    $component->set('data.name', 'Saw');
+    expect(belongsToQueriesOf(fn () => $component->call('save')->assertHasNoErrors()))
+        ->toBe(['options' => 0, 'label' => 1]);
+
+    // Fewer makers than a select holds: the select reads its choices once per render, the page's first included.
+    Maker::query()->where('name', '>', 'Maker 150')->delete();
+
+    $select = null;
+    expect(belongsToQueriesOf(function () use (&$select, $machine) {
+        $select = Livewire::test('hata::admin.resources.edit', ['resource' => 'german-machines', 'record' => $machine->id]);
+    }))->toBe(['options' => 1, 'label' => 0]);
+
+    $select->assertSet('relatedSearch', ['maker_id' => false])->assertSeeHtml('data-test="belongs-to-select"');
+
+    $select->set('data.name', '');
+    expect(belongsToQueriesOf(fn () => $select->call('save')->assertHasErrors(['data.name'])))
+        ->toBe(['options' => 1, 'label' => 0]);
+
+    // The decision is the server's: the browser cannot turn a select into a dialog.
+    expect(fn () => $select->set('relatedSearch', ['maker_id' => true]))->toThrow(CannotUpdateLockedPropertyException::class);
 });
 
 it('opens the create page with the maker from the address, and ignores one outside the scope', function () {

@@ -205,7 +205,9 @@ repeater's rows refuse them.
   record being edited is given (null on the create page). The resource's `scopeFor()` applies too.
 - Up to **200** related records (`BelongsToSelect::SELECT_LIMIT`): a native select ordered by the title attribute. With more,
   a button opens a dialog with a search field: one query per search, 20 rows at most (`SEARCH_LIMIT`). The search
-  answers without drawing the form again.
+  answers without drawing the form again. Which of the two a field is gets decided once, when the page opens (one query
+  of up to 201 rows), and kept locked in the page's state (`relatedSearch`): a later render of a select reads its
+  choices again (one query), a dialog's reads only the chosen record's name (one query, none while it holds nothing).
 - The value is checked on save with an `exists` rule under the same scopes, and a record never belongs to itself.
 - The create page takes its first value from the query string (`?category_id=5`) when that record is one of the
   choices. A related list's Add button uses this.
@@ -579,8 +581,9 @@ with `getPages()`, while the permissions, the routes and the menu stay the resou
 
 Every resource listed in the config is instantiated, and its columns and filters are compiled, on every request that
 builds the registry (every admin request, and any that reads permissions). It is code only: no query, no file read.
-A list costs the queries above; a form the record, one query per relationship `Select`'s choices, one per relationship `Repeater` and
-one for the media files. A `SelectFilter`'s options are built on every list request (the
+A list costs the queries above; a form the record, one query per relationship `Select` (its choices for a select; for a
+search dialog the chosen record's name, the choices being read only once, when the page opens), one per relationship
+`Repeater` and one for the media files. A `SelectFilter`'s options are built on every list request (the
 array the resource returns, or the `Closure` called); options read from the database cost their query each time, so a
 long or computed list is better cached by the site. The content width reads two config values and two methods, no
 query.

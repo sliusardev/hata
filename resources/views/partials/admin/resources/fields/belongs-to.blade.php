@@ -1,15 +1,14 @@
 {{--
     A resource's belongs-to field (Hata\Forms\Components\Relationships\BelongsToSelect). Receives $field, $model (`data.<foreign key>`),
-    $readOnly and $fieldLabel. Up to BelongsToSelect::SELECT_LIMIT choices: a native select ordered by the title attribute,
+    $readOnly and $fieldLabel. Select or dialog is decided once when the page opens ($this->relatedSearches()). Up to
+    BelongsToSelect::SELECT_LIMIT choices: a native select ordered by the title attribute,
     with an empty choice unless the field is required. With more: the chosen record's name on a button that opens a
     dialog searching them ($wire.searchRelated, 300 ms after the last key), and a clear button unless required.
 --}}
-@php
-    $relatedChoices = $this->relatedOptions($field);
-    $tooManyChoices = count($relatedChoices) > Hata\Forms\Components\Relationships\BelongsToSelect::SELECT_LIMIT;
-@endphp
-
-@if (! $tooManyChoices)
+@if (! $this->relatedSearches($field))
+    @php
+        $relatedChoices = $this->relatedOptions($field);
+    @endphp
     <flux:select
         wire:model="{{ $model }}"
         :label="$fieldLabel"
