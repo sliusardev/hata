@@ -15,4 +15,7 @@
         <flux:input wire:model="{{ $model }}" :disabled="$readOnly" placeholder="#2563eb" maxlength="7" class="max-w-48 font-mono" />
     </div>
     <flux:error :name="$model" />
+    @if ($field->getHelperText() !== null)
+        <flux:description>{{ $field->getHelperText() }}</flux:description>
+    @endif
 </flux:field>

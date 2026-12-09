@@ -19,25 +19,55 @@ introduction is the guide page "Forms and fields" on the documentation site.
 | A resource's form | `Resource::form()`: fields and `Section`s | every field but `Link`, `MenuItems` and a `Repeater` with a `Link` in its rows; plus `Select::relationship()` and `Repeater::relationship()`, which only a resource accepts | the model's own attributes: the field's name is the attribute (written with `forceFill` by `SaveRecord`); a relationship `Repeater`'s rows are rows of the related table |
 | A content type's form (and a block type's) | `ContentType::fields()`: fields only, no `Section` | every field but the relationship ones; no `translatable()` field | the record's JSON column `entries.fields`, or `entry_groups.shared` for a `shared()` field; no migration needed |
 | A theme's settings | the manifest's `settings` (a list, or tabs of lists) | `TextInput`, `Textarea`, `RichEditor`, `DatePicker`, `Toggle`, `Select`, `MediaFile`, `Gallery`, `ColorPicker` and a site's own field kind; not `Repeater`, `MenuItems`, `Link`, `Placeholder` or a relationship field | one row of the `settings` table per theme (`theme.<key>`), a JSON object of the fields' stored values; a `translatable()` field holds `locale => value` |
-| A Hata page's form | `Page::form()`: fields and `Section`s | the fields a resource accepts, without the relationship ones, `unique()` and `searchable()` | wherever the page's `save()` puts the values `$this->form->getState()` returns (a model with `forceFill`, a settings row, …) |
+| A Hata page's form | `Page::form()`: fields and `Section`s | the fields a resource accepts, without the relationship ones, `unique()` and `searchable()` (refused, see "Where each method applies") | wherever the page's `save()` puts the values `$this->form->getState()` returns (a model with `forceFill`, a settings row, …) |
 
-A wrong field is refused where it is declared, never on a later request:
+A wrong field is refused where it is declared, never on a later request. Which methods apply in which place is one
+rule, `Field::problemIn(FormPlace $place)` (the table "Where each method applies" below; decision 97): it gives the end
+of a one-line sentence naming the method and the fix, and each place refuses on it.
 
-- **A content type** with a relationship field, a `translatable()` field, a `shared()` field whose values belong to
-  each translation (`Repeater`, `MenuItems`), or a `Placeholder` that shows nothing: `ContentTypes::register()`
-  throws an `InvalidArgumentException` naming the field and the type.
-- **A resource** with a field that holds links (`Link`, `MenuItems`, a `Repeater` with a `Link` sub-field), a
-  `searchable()` field on a model without the `Searchable` trait, a relationship `Repeater` with a row field it cannot
-  hold, or an empty `Placeholder`: `Resources` throws a `ResourceRegistrationException` when the resource registers.
+- **A content type** with a field `problemIn()` refuses (a relationship field, `translatable()`, `aside()`,
+  `unique()`, `disabled()`), a `shared()` field whose values belong to each translation (`Repeater`, `MenuItems`), or a
+  `Placeholder` that shows nothing: `ContentTypes::register()` throws an `InvalidArgumentException`:
+  `The field [code] of the content type [notes] uses unique(): only a resource's field may (it checks the resource's table). Remove unique().`
+- **A resource** with a field `problemIn()` refuses (`Link`, `MenuItems`, a `Repeater` with a `Link` sub-field,
+  `shared()`, `translatable()`), a `searchable()` field on a model without the `Searchable` trait, a relationship
+  `Repeater` with a row field it cannot hold, or an empty `Placeholder`: `Resources` throws a
+  `ResourceRegistrationException` when the resource registers
+  (`ResourceRegistrationException::methodNotApplicable()`:
+  `The field [code] of the resource [machines] uses shared(): only a content type's field may (one value for every language). Remove shared().`).
   A relationship `Select` named otherwise than its relation's foreign key throws the first time the form is drawn or
   saved, naming the right name.
-- **A theme** with a field the settings page cannot edit: the manifest is marked broken with a one-line reason
-  (`settings: the field "slides" cannot be a theme setting (…)`); nothing is thrown ([themes](themes.md), "Broken
-  themes").
+- **A theme** with a field `problemIn()` refuses (a relationship field, `shared()`, `aside()`, `unique()`,
+  `searchable()`, `disabled()`) or a field the settings page cannot edit: the manifest is marked broken with a one-line
+  reason (`settings: the field "phone" uses aside(): only a resource's or a page's form has a side column. Remove aside().`);
+  nothing is thrown, a public page never fails on it ([themes](themes.md), "Broken themes").
+- **A Hata page** with a field `problemIn()` refuses (a relationship field, `Link`, `MenuItems`, a `Repeater` with a
+  `Link`, `shared()`, `translatable()`, `unique()`, `searchable()`), a `Placeholder` that shows nothing, or a form with
+  a field and no public `save()`: refused when the page's form is built (`Form::make()`), on the page's own requests
+  (`InvalidArgumentException`, `LogicException`), naming the page
+  (`The field [name] of the page [company] uses unique(): …`); a page's `form()` is never read when the page registers
+  ([hata-pages](hata-pages.md), "A page with a form").
+- **A repeater's sub-field** (a `Repeater`'s or a relationship `Repeater`'s) with `aside()`, `disabled()` or `unique()`:
+  `schema()` throws at once (`The sub-field [title] of the repeater [slides] uses aside() (a row has no side column).`),
+  a relationship `Repeater` when its resource registers.
 
-- **A Hata page** with a `Placeholder` that shows nothing, or a form with a field and no public `save()`: refused when
-  the page's form is built, on the page's own requests (`InvalidArgumentException`, `LogicException`); a page's
-  `form()` is never read when the page registers ([hata-pages](hata-pages.md), "A page with a form").
+### Where each method applies
+
+| Method | Resource | Content type | Theme setting | Page form |
+|---|---|---|---|---|
+| `default()`, `placeholder()`, `helperText()`, `required()`, `rules()`, `label()` | yes | yes | yes | yes |
+| `shared()` | refused | yes | refused | refused |
+| `translatable()` | refused | refused | yes | refused |
+| `aside()` | yes | refused | refused | yes |
+| `unique()` | yes | refused | refused | refused |
+| `searchable()` | yes (the model needs `Searchable`) | yes | refused | refused |
+| `disabled()` | yes | refused | refused | yes |
+| relationship `Select`/`Repeater` | yes | refused | refused | refused |
+| `Link`, `MenuItems`, a `Repeater` with a `Link` | refused | yes | refused (the settings page cannot edit them) | refused |
+
+`disabled()` is refused in content types and theme settings for now: a content record's fields are copied between
+translations and a theme setting has no record, so each needs its own rule for keeping a disabled field's stored
+value.
 
 ### Reading the values
 
@@ -82,22 +112,29 @@ Every field extends `Hata\Forms\Components\Field`. These methods return the fiel
 |---|---|---|
 | `make(string $name): static` | a new field; `$name` is the attribute (resource), the key in `fields` (content type) or the setting's name (theme) | all |
 | `label(string $key): static` | a translation key (or a plain string) for the label, instead of the place's own convention (below) | all |
-| `helperText(string $key): static` | a translation key for a short hint under the label | drawn by `TextInput` (text, not `numeric()`), `Textarea` and a relationship `Select`; the other kinds ignore it |
+| `helperText(string $key): static` | a translation key for a short hint, drawn below the input (Filament's place; under a `Toggle`'s label beside the switch) | all, every kind |
+| `default(mixed $state): static` | the value the field starts with where nothing is stored, in its stored shape (`'ua'`, `true`, `'2026-01-02'`), or a `Closure` giving it, called when the form fills | all: a resource's create page; a content type's new record (not a new translation, which copies its source); a repeater's new row (a relationship `Repeater`'s too); a page form's `fill()` without the field's key (a key given as null stays empty); a theme setting while nothing is stored, in the settings form and on the public side (`theme('x')`: the stored value, else the default, else the call's own fallback) |
+| `placeholder(string $key): static` | a translation key or plain text shown inside the empty input; on a `Select` the label of the empty choice instead of "None" | `TextInput` (text and number), `Textarea`, `Select` (a relationship one too) only: on another kind the method does not exist; all places |
+| `disabled(bool\|Closure $condition = true): static` | the field is drawn disabled (a media field as its read-only list), is never validated and never takes its value from the request: a page form's `getState()` leaves it out, a resource keeps the record's stored value (a new record gets the field's `default()`, else nothing). A `Closure(?Model $record, ?FormContext $context): bool` decides per form: `->disabled(fn (?Model $record) => $record !== null)` is editable on create only (`$context->creating` says the same) | resource, page form; refused elsewhere |
 | `required(): static` | the value may not be empty (Laravel's `required`; a `Toggle` ignores it, a `Repeater` then needs one row, a `Link` a kind) | all |
 | `rules(array $rules): static` | Laravel rules checked after the field's own: `['max:5']`, `['alpha_dash']`, a rule object; may be called again to add more | all |
-| `searchable(): static` | the value is kept in the record's `search_index`, so the admin list's search finds the record by it | resource (the model needs `Searchable`), content type |
-| `shared(): static` | one value for every language of a record group, stored in `entry_groups.shared` | content type only; a resource ignores it |
-| `translatable(): static` | one value per content language, the default language's as the fallback | theme settings only |
-| `aside(): static` | the field goes to the side column of the form | resource only; a content type ignores it, and inside a `Section` it is ignored too (send the section aside) |
+| `searchable(): static` | the value is kept in the record's `search_index`, so the admin list's search finds the record by it | resource (the model needs `Searchable`), content type; refused elsewhere |
+| `shared(): static` | one value for every language of a record group, stored in `entry_groups.shared` | content type only; refused elsewhere |
+| `translatable(): static` | one value per content language, the default language's as the fallback | theme settings only; refused elsewhere |
+| `aside(): static` | the field goes to the side column of the form | resource and page form; refused in a content type, a theme's settings and a repeater's row; inside a `Section` it is ignored (send the section aside) |
 
 ```php
 TextInput::make('price')->numeric()->required()->shared()->label('hata_content.fields.price_eur');
 Textarea::make('phones')->helperText('hata_content.hints.one_per_line');
 TextInput::make('code')->rules(['alpha_dash'])->rules([new Uppercase]);   // both kept
+Select::make('country')->options(Countries::all())->default('ua')->placeholder('hata_pages.company.choose_country');
+DatePicker::make('starts_on')->default(fn () => today()->toDateString());
+TextInput::make('vat')->disabled()->helperText('hata_pages.company.hints.vat');
+TextInput::make('sku')->disabled(fn (?Model $record) => $record !== null);   // editable on create only
 ```
 
-What Hata does **not** have (Filament's `default()`, `hidden()`/`visible()`, `disabled()`, `placeholder()`,
-`live()`, `columnSpan()` and the like) is listed under "Not yet in Hata".
+What Hata does **not** have (Filament's `hidden()`/`visible()`, `live()`, `columnSpan()`, `dehydrated()` and the like)
+is listed under "Not yet in Hata".
 
 ### Labels
 
@@ -106,7 +143,7 @@ What Hata does **not** have (Filament's `default()`, `hidden()`/`visible()`, `di
 | Resource | `hata_resources.<key>.fields.<name>` in the site's `lang/<locale>/hata_resources.php`; a relationship field by its relation (`category`, not `category_id`); a relationship `Repeater`'s row field `hata_resources.<key>.rows.<relation>.<name>` |
 | Content type | the site's `hata_content.fields.<name>` when the line exists, else Hata's `hata::content.fields.<name>` (`Field::labelText()`) |
 | Page | `hata_pages.<key>.fields.<name>` in the site's `lang/<locale>/hata_pages.php`; a `Placeholder`'s heading only when that line exists |
-| Theme setting | a `theme::group.key` label is read from the theme's own lang files; without a label, the content field label when one exists, else the name in words (`footer_text` → "Footer text") |
+| Theme setting | a `theme::group.key` label is read from the theme's own lang files; without a label, the site's `hata_content.fields.<name>` or Hata's `hata::content.fields.<name>` when one exists, else the name in words (`footer_text` → "Footer text") |
 
 Labels go through `VendorTranslations::label()`, which falls back to the text itself, so `label('Price')` also works.
 
@@ -122,7 +159,7 @@ One line of text, or a number.
 | `url()` | a web address: `http://` or `https://` with a host that passes the links' allowlist (`MenuLink::isAllowedUrl()`), so a view may print it in an `href`; message `content.form.web_url_invalid`; the input is `type="url"` |
 | `numeric()` | a number: the `numeric` rule, stored as an int or a float, drawn as a number input |
 | `integer()` | a whole number: `numeric()` with the `integer` rule |
-| `unique()` | resource only: no other record of the model may hold the value (the record itself excepted), within the resource's `scopeFor()` |
+| `unique()` | resource only (refused elsewhere): no other record of the model may hold the value (the record itself excepted), within the resource's `scopeFor()` |
 
 - **Stores** text trimmed, an empty value as null; a number as an int or a float, null when empty.
 - **Validates** `string|max:255` (plus `email` or the URL rule), or `numeric` (plus `integer`).
@@ -157,7 +194,8 @@ A choice among fixed options.
 | `options(array $options)` | `value => label`; a label is a translation key or a plain string |
 | `relationship(string $name, string $titleAttribute = 'name')` | resource only: the record the model belongs to (below) |
 
-- **Stores** the chosen value as a string, null for none ("None" is always the first option). **Validates**
+- **Stores** the chosen value as a string, null for none ("None" is always the first option; `placeholder()` renames
+  it). **Validates**
   `Rule::in()` of the option values. On a resource, an enum cast attribute is shown by its value.
 - **Searched** by its stored value, not its label.
 - **Everywhere**; a relationship `Select` only in a resource's form.
@@ -174,7 +212,8 @@ Select::make('status')->options([
 `Select::make('category_id')->relationship('category', 'name')` sets the model's `belongsTo` relation `category`.
 The field is named by the relation's foreign key; `name` is the related attribute that names a record (`name` by
 default). It returns the internal `Hata\Forms\Components\Relationships\BelongsToSelect`, carrying what was set on the
-select before it.
+select before it (label, helper text, placeholder, default, disabled, rules, side column). Its `placeholder()` names the
+empty choice ("None", or "Choose…" on a required one) in the select and on the dialog's button.
 
 | Method | Meaning |
 |---|---|
@@ -588,7 +627,8 @@ details are not fixed yet.
 | `CodeEditor`, `Slider` | not in Hata |
 | `Fieldset`, `Grid`, `Tabs`, `Wizard` | `Section` and `aside()` on a resource; theme settings have tabs |
 | `Select::relationship()` on `belongsToMany` | not in Hata ([resources](resources.md), "Known limits") |
-| `default()`, `hidden()`/`visible()`, `disabled()`, `placeholder()`, `live()`, `columnSpan()`, `prefix()`/`suffix()` | not in Hata; length and range limits go through `rules()` |
+| `hidden()`/`visible()`, `live()`, `columnSpan()`, `prefix()`/`suffix()`, `dehydrated()` | not in Hata; length and range limits go through `rules()` |
+| `DatePicker::placeholder()` | not in Hata: the native date input shows no placeholder |
 
 Hata's own, with no Filament counterpart: `MediaFile`, `Gallery`, `Link`, `MenuItems`, `shared()`, `translatable()`,
 `aside()`, `Placeholder::blade()`, `Repeater::relationship()->asList()`.
@@ -612,15 +652,21 @@ Declaring fields is code only: no query, no file read. What a form costs when it
 - **`searchable()`**: nothing more on save (the index is written with the record) and one `LIKE` on one column in the
   list's search, whatever the number of searchable fields.
 - **A `Placeholder`**: none, unless its closure or view makes one.
+- **`default()`, `placeholder()`, `helperText()`, `disabled()`**: code only; a `default()` or `disabled()` closure runs
+  when the form fills or is checked (a few times per request), so it should not query. A disabled media field's files
+  are read with the pickers' (the same one query).
+- **Refusals** (`problemIn()`): code only, when a resource or content type registers, a theme's manifest is read or a
+  page's form is built.
 - **A Hata page's form**: as a resource's for the fields above; building it is code only, and a page without a form
   pays nothing ([hata-pages](hata-pages.md), "Cost per request").
-- **Theme settings** on a public page: none (`theme('x')` reads the settings already loaded); a `RichEditor` setting
-  costs one sanitizer pass per read.
+- **Theme settings** on a public page: none (`theme('x')` reads the settings already loaded, and a field's `default()`
+  is code); a `RichEditor` setting costs one sanitizer pass per read.
 
 ## Known limits
 
-- `helperText()` is drawn by `TextInput` (text), `Textarea` and a relationship `Select` only.
-- No conditional fields (`hidden()`/`visible()`), no default values, no reactive (`live()`) fields.
+- No conditional fields (`hidden()`/`visible()`), no reactive (`live()`) fields.
+- `disabled()` is for resources and page forms only, and not for a repeater's sub-fields.
+- A theme setting with a `default()` that the user empties goes back to its default (an empty value is not stored).
 - One level of rows: a repeater holds no repeater, and a rich text field cannot sit in a row.
 - No date-time or time field; no multiple or searchable `Select` yet (see "Not yet in Hata").
 - A field kind of one's own cannot add Livewire actions to the form's page.
@@ -628,6 +674,7 @@ Declaring fields is code only: no query, no file read. What a form costs when it
 ## Tests
 
 `tests/Feature/Forms` (`FormTest`, `RepeaterFieldTest`, `MenuItemsFieldTest`, `PlaceholderFieldTest`, `RichEditorButtonsTest`,
-`GalleryFieldTest`), the field kinds of a resource in `tests/Feature/Resources`, a page's form in
+`GalleryFieldTest`, `FieldMethodsTest` for `default()`, `placeholder()` and `disabled()`, `FieldPlacesTest` for the
+refusals, `HelperTextTest` for the hint of every kind), the field kinds of a resource in `tests/Feature/Resources`, a page's form in
 `tests/Feature/Pages/PageFormTest.php`, of a content type in
 `tests/Feature/Content`, of theme settings in `tests/Feature/Themes`.

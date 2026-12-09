@@ -229,7 +229,7 @@ class HasManyRepeater extends Field
                 $field->name === 'id' => 'is named id, which Hata keeps',
                 $field->name === $this->orderColumn => 'is named like the order column, which Hata sets',
                 in_array($field->name, $names, true) => 'is declared twice',
-                default => null,
+                default => $field->problemInRow(),
             };
 
             if ($problem !== null) {
@@ -278,7 +278,8 @@ class HasManyRepeater extends Field
     }
 
     /**
-     * A row of the form: the child's id (null for a new row) and its sub-fields' form values.
+     * A row of the form: the child's id (null for a new row) and its sub-fields' form values (a new row's from their
+     * defaults).
      *
      * @param  Closure(mixed): mixed  $stored  turns an attribute into the value the fields store
      * @return array<string, mixed>
@@ -288,7 +289,7 @@ class HasManyRepeater extends Field
         $row = ['id' => $child === null ? null : (int) $child->getKey()];
 
         foreach ($this->subFields as $field) {
-            $row[$field->name] = $field->toForm($child === null ? null : $stored($child->getAttribute($field->name)));
+            $row[$field->name] = $field->formValueOf($child === null ? null : $stored($child->getAttribute($field->name)), $child !== null);
         }
 
         return $row;

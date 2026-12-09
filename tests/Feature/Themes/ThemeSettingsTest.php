@@ -11,6 +11,7 @@ use Hata\Models\MediaUsage;
 use Hata\Models\Setting;
 use Hata\Support\Content\BodyRenderer;
 use Hata\Support\Content\ContentTypes;
+use Hata\Support\Localization\ContentLocales;
 use Hata\Support\Seo\Sitemap;
 use Hata\Support\Settings\SiteSettings;
 use Hata\Themes\ActiveTheme;
@@ -386,4 +387,68 @@ it('gives the rules of the named fields only', function () {
         ->toBe(['values.footer_text.uk', 'values.footer_text.en', 'values.accent'])
         ->and(array_keys(themeSettings()->rules(nyam())))
         ->toBe(['values.phone', 'values.footer_text.uk', 'values.footer_text.en', 'values.hero_image', 'values.accent']);
+});
+
+const DEFAULTS_MANIFEST = <<<'PHP'
+<?php
+
+use Hata\Forms\Components\ColorPicker;
+use Hata\Forms\Components\Textarea;
+use Hata\Forms\Components\TextInput;
+use Hata\Forms\Components\Toggle;
+
+return [
+    'name' => 'Defaults',
+    'settings' => [
+        TextInput::make('phone'),
+        ColorPicker::make('accent')->default('#2563eb'),
+        Toggle::make('show_prices')->default(true),
+        Textarea::make('tagline')->translatable()->default('Fresh bread daily'),
+    ],
+];
+PHP;
+
+it('labels a setting from the site\'s hata_content line', function () {
+    useThemesFolder(['defaults' => DEFAULTS_MANIFEST]);
+    $this->actingAs(User::factory()->withPermissions(['admin.access', 'themes.manage'])->create());
+
+    $this->get(route('admin.themes.settings', ['key' => 'defaults']))
+        ->assertOk()
+        ->assertSee('Phone for callers');
+});
+
+it('returns a setting\'s default while nothing is stored, then the stored value', function () {
+    useThemesFolder(['defaults' => DEFAULTS_MANIFEST]);
+    app(SiteSettings::class)->put(['theme' => 'defaults']);
+    $theme = app(ThemeRepository::class)->find('defaults');
+
+    expect(theme('accent'))->toBe('#2563eb')
+        ->and(theme('accent', '#000000'))->toBe('#2563eb')
+        ->and(theme('show_prices'))->toBeTrue()
+        ->and(theme('tagline'))->toBe('Fresh bread daily')
+        ->and(theme('phone', 'none'))->toBe('none');
+
+    themeSettings()->put($theme, ['accent' => '#ABCDEF', 'show_prices' => false, 'tagline' => ['uk' => 'Хліб щодня']]);
+    app(ContentLocales::class)->setCurrent('en');
+
+    expect(theme('accent'))->toBe('#abcdef')
+        ->and(theme('show_prices'))->toBeFalse()
+        ->and(theme('tagline'))->toBe('Хліб щодня');
+});
+
+it('shows a setting\'s default in the form while nothing is stored', function () {
+    useThemesFolder(['defaults' => DEFAULTS_MANIFEST]);
+    $this->actingAs(User::factory()->withPermissions(['admin.access', 'themes.manage'])->create());
+
+    Livewire::test('hata::admin.themes.settings', ['key' => 'defaults'])
+        ->assertSet('values.accent', '#2563eb')
+        ->assertSet('values.show_prices', true)
+        ->assertSet('values.tagline.uk', 'Fresh bread daily')
+        ->assertSet('values.tagline.en', '')
+        ->assertSet('values.phone', '');
+
+    themeSettings()->put(app(ThemeRepository::class)->find('defaults'), ['accent' => '#111111']);
+
+    Livewire::test('hata::admin.themes.settings', ['key' => 'defaults'])
+        ->assertSet('values.accent', '#111111');
 });

@@ -56,8 +56,10 @@ final readonly class ThemeSettings
     }
 
     /**
-     * One declared field's stored value; null when it is not stored or not declared. A translatable field answers
-     * the given language's value (by default the current content language), else the default language's.
+     * One declared field's stored value, else the field's `default()` (so a theme renders with its author's values
+     * before anyone saves its settings), else null; null as well when the field is not declared. A translatable field
+     * answers the given language's value (by default the current content language), else the default language's, else
+     * the field's default. No query: the row comes from the settings already loaded.
      */
     public function get(ThemeManifest $theme, string $name, ?string $locale = null): mixed
     {
@@ -69,15 +71,28 @@ final readonly class ThemeSettings
 
         $value = $this->fitted($field, $this->row($theme->key)[$name] ?? null);
 
-        if ($value === null || ! $field->isTranslatable) {
-            return $value;
+        if ($value !== null && $field->isTranslatable) {
+            /** @var array<string, mixed> $value */
+            $locales = app(ContentLocales::class);
+            $locale ??= $locales->current()->code;
+            $value = $this->filled($value[$locale] ?? null) ? $value[$locale] : ($value[$locales->defaultCode()] ?? null);
         }
 
-        /** @var array<string, mixed> $value */
-        $locales = app(ContentLocales::class);
-        $locale ??= $locales->current()->code;
+        return $value ?? $this->defaultOf($field);
+    }
 
-        return $this->filled($value[$locale] ?? null) ? $value[$locale] : ($value[$locales->defaultCode()] ?? null);
+    /**
+     * The field's default as it may be stored (a value of the wrong shape counts as none), or null.
+     */
+    private function defaultOf(Field $field): mixed
+    {
+        if (! $field->hasDefault()) {
+            return null;
+        }
+
+        $value = $field->getDefaultState();
+
+        return $value !== null && $this->fits($field, $value) ? $this->safe($field, $value) : null;
     }
 
     /**
@@ -422,7 +437,7 @@ final readonly class ThemeSettings
             return $field->labelText();
         }
 
-        return Lang::has("content.fields.{$field->name}") || Lang::has("hata::content.fields.{$field->name}") ? $field->labelText() : $raw;
+        return Lang::has("hata_content.fields.{$field->name}") || Lang::has("hata::content.fields.{$field->name}") ? $field->labelText() : $raw;
     }
 
     /**

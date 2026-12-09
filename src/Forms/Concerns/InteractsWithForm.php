@@ -11,6 +11,7 @@ use Hata\Models\Media;
 use Hata\Support\Admin\Forms\FormContext;
 use Hata\Support\Localization\ContentLocales;
 use Hata\Support\Media\MediaLookup;
+use Illuminate\Database\Eloquent\Model;
 use Livewire\Attributes\Computed;
 use LogicException;
 use ReflectionMethod;
@@ -69,6 +70,14 @@ trait InteractsWithForm
     protected function formReadOnly(): bool
     {
         return false;
+    }
+
+    /**
+     * The saved record the form edits, which a `disabled()` closure is given; null on a create form and a page form.
+     */
+    protected function formRecord(): ?Model
+    {
+        return null;
     }
 
     /**
@@ -181,20 +190,19 @@ trait InteractsWithForm
     }
 
     /**
-     * The files a read-only form shows instead of pickers, by id. One query.
+     * The files shown instead of pickers, by id: every media field's in a read-only form, else the disabled media
+     * fields'. Read through the request's `MediaLookup`, so with the pickers' files in one query.
      *
      * @return array<int, Media>
      */
     #[Computed]
     public function readOnlyMedia(): array
     {
-        $ids = $this->form->mediaIds($this->data);
+        $ids = $this->formReadOnly()
+            ? $this->form->mediaIds($this->data)
+            : $this->form->mediaIds($this->data, fn (Field $field): bool => $this->form->isFieldDisabled($field, $this->formRecord()));
 
-        if ($ids === []) {
-            return [];
-        }
-
-        return Media::query()->whereIn('id', $ids)->get()->keyBy('id')->all();
+        return $ids === [] ? [] : app(MediaLookup::class)->many($ids);
     }
 
     /**
@@ -227,18 +235,18 @@ trait InteractsWithForm
     }
 
     /**
-     * Whether the field's control is disabled.
+     * Whether the field's control is disabled: the whole form is read-only, or the field is `disabled()` in it.
      */
     public function fieldReadOnly(Field $field): bool
     {
-        return $this->formReadOnly();
+        return $this->formReadOnly() || $this->form->isFieldDisabled($field, $this->formRecord());
     }
 
     protected function editableRepeater(string $name): ?Repeater
     {
         $field = $this->form->field($name);
 
-        return $field instanceof Repeater && ! $this->formReadOnly() ? $field : null;
+        return $field instanceof Repeater && ! $this->fieldReadOnly($field) ? $field : null;
     }
 
     protected function repeaterModel(string $name): string

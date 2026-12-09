@@ -2,7 +2,11 @@
 
 namespace Hata\Forms\Components;
 
+use Closure;
+use Hata\Forms\FormPlace;
+use Hata\Support\Admin\Forms\FormContext;
 use Hata\Support\Translation\VendorTranslations;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Lang;
 
 /**
@@ -26,6 +30,20 @@ abstract class Field
     public ?string $labelKey = null;
 
     public ?string $helperTextKey = null;
+
+    /**
+     * The stored-shape value a new form starts with (`default()`); a `Closure` is called when the form fills.
+     */
+    public mixed $defaultState = null;
+
+    public bool $hasDefaultState = false;
+
+    /**
+     * Whether the field is drawn disabled and its value never taken from the request (`disabled()`).
+     *
+     * @var bool|(Closure(?Model, ?FormContext): bool)
+     */
+    public bool|Closure $disabledCondition = false;
 
     /**
      * Rules added with `rules()`, checked after the field's own.
@@ -63,7 +81,7 @@ abstract class Field
     }
 
     /**
-     * A translation key for a short hint drawn under the field's label (`One number per line`).
+     * A translation key for a short hint drawn below the field's input (`One number per line`).
      */
     public function helperText(string $key): static
     {
@@ -77,6 +95,74 @@ abstract class Field
         $text = $this->helperTextKey !== null ? __($this->helperTextKey) : null;
 
         return is_string($text) ? $text : null;
+    }
+
+    /**
+     * The value the field starts with where nothing is stored, in the shape it is stored in (`'ua'`, `true`, a date as
+     * `Y-m-d`), or a `Closure` giving it, called when the form fills: a resource's create page, a content type's new
+     * record, a repeater's new row, a page form's `fill()` without the key, and a theme setting while nothing is stored
+     * (also on the public side, through `theme()`).
+     */
+    public function default(mixed $state): static
+    {
+        $this->defaultState = $state;
+        $this->hasDefaultState = true;
+
+        return $this;
+    }
+
+    public function hasDefault(): bool
+    {
+        return $this->hasDefaultState;
+    }
+
+    /**
+     * The default in its stored shape (a `Closure` called), null when the field has none.
+     */
+    public function getDefaultState(): mixed
+    {
+        return $this->defaultState instanceof Closure ? ($this->defaultState)() : $this->defaultState;
+    }
+
+    /**
+     * The form value of a stored value, or of the field's default when nothing is stored (`$isStored` false).
+     */
+    public function formValueOf(mixed $stored, bool $isStored): mixed
+    {
+        return $this->toForm(! $isStored && $this->hasDefaultState ? $this->getDefaultState() : $stored);
+    }
+
+    /**
+     * Draws the field disabled; its value is never validated nor taken from the request: a page form's `getState()`
+     * leaves it out, and a resource keeps the record's stored value (a new record gets the field's default). A
+     * `Closure(?Model $record, ?FormContext $context): bool` decides per form (`fn (?Model $record) => $record !==
+     * null`: editable on create only). A resource's and a page form's fields only.
+     *
+     * @param  bool|(Closure(?Model, ?FormContext): bool)  $condition
+     */
+    public function disabled(bool|Closure $condition = true): static
+    {
+        $this->disabledCondition = $condition;
+
+        return $this;
+    }
+
+    /**
+     * Whether the field is disabled in the form of the record (null on a create form or a page form) and context.
+     */
+    public function isDisabled(?Model $record = null, ?FormContext $context = null): bool
+    {
+        return $this->disabledCondition instanceof Closure
+            ? (bool) ($this->disabledCondition)($record, $context)
+            : $this->disabledCondition;
+    }
+
+    /**
+     * Whether `disabled()` was called at all (with `true` or a closure), for the places that refuse it.
+     */
+    public function declaresDisabled(): bool
+    {
+        return $this->disabledCondition !== false;
     }
 
     /**
@@ -129,7 +215,7 @@ abstract class Field
     }
 
     /**
-     * Sends the field to the side column of a resource's form (a content type's form ignores it).
+     * Sends the field to the side column of a resource's or a page's form (refused elsewhere: `problemIn()`).
      */
     public function aside(): static
     {
@@ -179,6 +265,51 @@ abstract class Field
     public function holdsValue(): bool
     {
         return true;
+    }
+
+    /**
+     * What is wrong with the field where it is declared, as the end of a sentence that starts with the field's name
+     * (`uses shared(): only a content type's field may (…). Remove shared().`), or null. The one rule of which methods
+     * apply where (decision 97); each place refuses on it: `Resources::register()`, `ContentTypes::register()`,
+     * `ThemeRepository` (the theme is marked broken) and a Hata page's form when it is built. A kind with methods of its
+     * own adds its rules (`TextInput` for `unique()`).
+     */
+    public function problemIn(FormPlace $place): ?string
+    {
+        $resource = $place === FormPlace::Resource;
+        $content = $place === FormPlace::ContentType;
+        $theme = $place === FormPlace::ThemeSettings;
+        $page = $place === FormPlace::Page;
+        $noun = match ($place) {
+            FormPlace::Resource => 'resource',
+            FormPlace::ContentType => 'content type',
+            FormPlace::ThemeSettings => 'theme setting',
+            FormPlace::Page => 'page form',
+        };
+
+        return match (true) {
+            $this->onlyInResources() && ! $resource => 'is a relationship field ('.class_basename($this)."): Select::relationship() and Repeater::relationship() read a resource's model, so only a resource's form may hold one. Use a Select with options()".($content ? ', a taxonomy or a Link field' : '').'.',
+            $this->holdsLinks() && ($resource || $page) => "links to content records (Link, MenuItems), which only a content type's form supports. Remove the field.",
+            $this->isShared && ! $content => "uses shared(): only a content type's field may (one value for every language). Remove shared().",
+            $this->isTranslatable && ! $theme => 'uses translatable(): only a theme setting may'.($content ? ' (a record is already one per language)' : ' (a value per content language)').'. Remove translatable().',
+            $this->isAside && ($content || $theme) => "uses aside(): only a resource's or a page's form has a side column. Remove aside().",
+            $this->isSearchable && ($theme || $page) => "uses searchable(): only a resource's or a content type's field is searched (a {$noun} has no search index). Remove searchable().",
+            $this->declaresDisabled() && ($content || $theme) => "uses disabled(): only a resource's or a page's field may (a {$noun} has no rule yet for keeping a disabled field's stored value). Remove disabled().",
+            default => null,
+        };
+    }
+
+    /**
+     * What is wrong with the field as a sub-field of a repeater's rows, as the end of a sentence, or null: a row has
+     * no side column, its fields are always editable, and only a resource's own field checks its table for `unique()`.
+     */
+    public function problemInRow(): ?string
+    {
+        return match (true) {
+            $this->isAside => 'uses aside() (a row has no side column)',
+            $this->declaresDisabled() => 'uses disabled() (a row\'s fields are always editable)',
+            default => null,
+        };
     }
 
     /**

@@ -101,13 +101,27 @@ class Form implements Htmlable
     }
 
     /**
-     * A form of the components, by default a Hata page's (a subclass builds its own: `ResourceForm::for()`).
+     * A form of the components, by default a Hata page's (a subclass builds its own: `ResourceForm::for()`). Refuses
+     * a field declared with what the place does not apply (`Field::problemIn()`), naming it as a field of `$owner`
+     * (`the page [company-profile]`; by default `a <place> form`).
      *
      * @param  array<mixed>  $components  fields and sections
+     *
+     * @throws InvalidArgumentException when an item is neither a field nor a section, or a field does not apply here
      */
-    public static function make(array $components, FormPlace $place = FormPlace::Page): self
+    public static function make(array $components, FormPlace $place = FormPlace::Page, ?string $owner = null): self
     {
-        return new self($components, $place);
+        $form = new self($components, $place);
+
+        foreach ($form->declaredFields() as $field) {
+            $problem = $field->problemIn($place);
+
+            if ($problem !== null) {
+                throw new InvalidArgumentException("The field [{$field->name}] of ".($owner ?? "a {$place->value} form")." {$problem}");
+            }
+        }
+
+        return $form;
     }
 
     /**
@@ -133,6 +147,22 @@ class Form implements Htmlable
     public function components(): array
     {
         return $this->components;
+    }
+
+    /**
+     * Every field as it was given, those of the sections in their place, without laying the form out.
+     *
+     * @return list<Field>
+     */
+    public function declaredFields(): array
+    {
+        $fields = [];
+
+        foreach ($this->components as $item) {
+            $fields = $item instanceof Section ? [...$fields, ...$item->fields] : [...$fields, $item];
+        }
+
+        return $fields;
     }
 
     /**
@@ -239,16 +269,35 @@ class Form implements Htmlable
     }
 
     /**
-     * The rules of the value fields, keyed by their place in the state (`data.<name>`, and deeper for a field
-     * holding rows).
+     * Whether the field is disabled in the form of the record (null on a create form or a page form), with the
+     * context given or else the bound form's.
+     */
+    public function isFieldDisabled(Field $field, ?Model $record = null, ?FormContext $context = null): bool
+    {
+        return $field->isDisabled($record, $context ?? ($this->context !== null ? ($this->context)() : null));
+    }
+
+    /**
+     * The value fields that take their value from the form (not disabled in the form of the record).
+     *
+     * @return list<Field>
+     */
+    public function enabledValueFields(?Model $record = null, ?FormContext $context = null): array
+    {
+        return array_values(array_filter($this->valueFields(), fn (Field $field): bool => ! $this->isFieldDisabled($field, $record, $context)));
+    }
+
+    /**
+     * The rules of the value fields that are not disabled, keyed by their place in the state (`data.<name>`, and
+     * deeper for a field holding rows): a disabled field is never validated.
      *
      * @return array<string, list<mixed>>
      */
-    public function rules(?Model $record = null): array
+    public function rules(?Model $record = null, ?FormContext $context = null): array
     {
         $rules = [];
 
-        foreach ($this->valueFields() as $field) {
+        foreach ($this->enabledValueFields($record, $context) as $field) {
             $rules = [...$rules, ...$field->rulesAt(self::STATE_PATH.".{$field->name}")];
         }
 
@@ -273,8 +322,8 @@ class Form implements Htmlable
 
     /**
      * The form state of stored values: a model's attributes (read through `storedValue()`) or an array's keys, each
-     * through its field's `toForm()`; a key the array lacks, or no stored values at all, gives the field's empty
-     * form value.
+     * through its field's `toForm()`. Where nothing is stored (no values, a new model without the attribute, a key the
+     * array lacks) a field takes its `default()`, else its empty form value; a key the array holds as null stays empty.
      *
      * @param  array<string, mixed>|Model|null  $stored
      * @return array<string, mixed>
@@ -284,13 +333,13 @@ class Form implements Htmlable
         $state = [];
 
         foreach ($this->valueFields() as $field) {
-            $value = match (true) {
-                $stored instanceof Model => self::storedValue($stored->getAttribute($field->name)),
-                is_array($stored) => $stored[$field->name] ?? null,
-                default => null,
+            [$value, $isStored] = match (true) {
+                $stored instanceof Model => [self::storedValue($stored->getAttribute($field->name)), $stored->exists || array_key_exists($field->name, $stored->getAttributes())],
+                is_array($stored) => [$stored[$field->name] ?? null, array_key_exists($field->name, $stored)],
+                default => [null, false],
             };
 
-            $state[$field->name] = $field->toForm($value);
+            $state[$field->name] = $field->formValueOf($value, $isStored);
         }
 
         return $state;
@@ -298,17 +347,18 @@ class Form implements Htmlable
 
     /**
      * The stored values of the state's value fields (each through its field's `toStorage()`: rich text cleaned, numbers
-     * cast, empty → null), for the keys the state holds. With a saved record, a `DatePicker` on the day the record
-     * already holds is left out, so a time the attribute keeps is not cut to midnight.
+     * cast, empty → null), for the keys the state holds; a disabled field is left out, whatever the state holds. With
+     * a saved record, a `DatePicker` on the day the record already holds is left out, so a time the attribute keeps is
+     * not cut to midnight.
      *
      * @param  array<array-key, mixed>  $state
      * @return array<string, mixed>
      */
-    public function dehydrate(array $state, ?Model $record = null): array
+    public function dehydrate(array $state, ?Model $record = null, ?FormContext $context = null): array
     {
         $stored = [];
 
-        foreach ($this->valueFields() as $field) {
+        foreach ($this->enabledValueFields($record, $context) as $field) {
             if (! array_key_exists($field->name, $state)) {
                 continue;
             }
@@ -342,17 +392,19 @@ class Form implements Htmlable
     }
 
     /**
-     * The media files the state's pickers hold (not the images in rich text), in order, once each.
+     * The media files the state's pickers hold (not the images in rich text), in order, once each; only the fields
+     * `$keep` accepts when given.
      *
      * @param  array<string, mixed>  $state
+     * @param  (Closure(Field): bool)|null  $keep
      * @return list<int>
      */
-    public function mediaIds(array $state): array
+    public function mediaIds(array $state, ?Closure $keep = null): array
     {
         $ids = [];
 
         foreach ($this->fields() as $field) {
-            if ($field->holdsMedia() && ! $field instanceof RichEditor) {
+            if ($field->holdsMedia() && ! $field instanceof RichEditor && ($keep === null || $keep($field))) {
                 $ids = [...$ids, ...$field->mediaIds($state[$field->name] ?? null)];
             }
         }

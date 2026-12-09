@@ -5,6 +5,7 @@ namespace Hata\Resources;
 use Hata\Exceptions\ResourceRegistrationException;
 use Hata\Forms\Components\Placeholder;
 use Hata\Forms\Components\Relationships\HasManyRepeater;
+use Hata\Forms\FormPlace;
 use Hata\Hata;
 use Hata\Resources\Concerns\Searchable;
 use Hata\Support\Admin\Lists\RowAction;
@@ -108,8 +109,10 @@ class Resources
                 $field->ensureShowsSomething();
             }
 
-            if ($field->holdsLinks()) {
-                throw ResourceRegistrationException::fieldNotSupported($resource, $field->name);
+            $problem = $field->problemIn(FormPlace::Resource);
+
+            if ($problem !== null) {
+                throw ResourceRegistrationException::methodNotApplicable($resource, $field->name, $problem);
             }
 
             if ($field->isSearchable && ! $searchable) {

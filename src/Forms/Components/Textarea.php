@@ -2,8 +2,12 @@
 
 namespace Hata\Forms\Components;
 
+use Hata\Forms\Components\Concerns\HasPlaceholder;
+
 class Textarea extends Field
 {
+    use HasPlaceholder;
+
     protected function typeRules(): array
     {
         return ['string', 'max:5000'];

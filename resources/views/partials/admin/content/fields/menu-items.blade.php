@@ -207,6 +207,10 @@
 
     <flux:error :name="$model" />
 
+    @if ($field->getHelperText() !== null)
+        <flux:description>{{ $field->getHelperText() }}</flux:description>
+    @endif
+
     @if ($canAdd)
         <flux:button size="sm" icon="plus" wire:click="addMenuItem('{{ $name }}')" data-test="menu-items-{{ $name }}-add">{{ __('hata::content.form.menu.add') }}</flux:button>
     @endif

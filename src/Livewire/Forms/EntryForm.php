@@ -127,13 +127,13 @@ class EntryForm extends Form
     }
 
     /**
-     * Empty values for a new record of a type: every field present in its empty form value.
+     * Values for a new record of a type: every field present with its default, else its empty form value.
      */
     public function fillEmpty(ContentType $type, ?int $authorId): void
     {
         $this->fillFromData([
             'author_id' => $authorId,
-            'fields' => collect($type->valueFields())->mapWithKeys(fn ($field): array => [$field->name => $field->toForm(null)])->all(),
+            'fields' => collect($type->valueFields())->mapWithKeys(fn ($field): array => [$field->name => $field->formValueOf(null, false)])->all(),
         ]);
     }
 

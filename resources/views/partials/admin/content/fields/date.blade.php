@@ -1,2 +1,2 @@
-{{-- A date field of a content type (no time). Receives $field, $model (the form property) and $readOnly. --}}
-<flux:input type="date" wire:model="{{ $model }}" :label="($fieldLabel ?? $field->labelText())" :disabled="$readOnly" class="max-w-52" />
+{{-- A date field (no time). Receives $field, $model (the form property) and $readOnly; the hint is drawn below the input. --}}
+<flux:input type="date" wire:model="{{ $model }}" :label="($fieldLabel ?? $field->labelText())" :description:trailing="$field->getHelperText()" :disabled="$readOnly" class="max-w-52" />

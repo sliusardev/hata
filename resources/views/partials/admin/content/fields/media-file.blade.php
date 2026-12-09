@@ -9,3 +9,6 @@
     <livewire:hata::media-picker wire:model="{{ $model }}" :accept="$field->accept" :label="($fieldLabel ?? $field->labelText())" :key="'field-picker-'.($fieldKey ?? $model)" />
     <flux:error :name="$model" />
 @endif
+@if ($field->getHelperText() !== null)
+    <flux:description class="mt-2">{{ $field->getHelperText() }}</flux:description>
+@endif

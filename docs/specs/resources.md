@@ -118,8 +118,12 @@ on the model (below).
     as `users`);
   - a searchable column or field on a model without `Searchable` (the message names the migration line);
   - a sortable column that reads a related row (`category.name`);
-  - a `Link` or `MenuItems` field (their editors resolve content records);
-  - a relationship `Repeater` whose rows hold a kind that is not a scalar one, or a `Placeholder`;
+  - a field with a method that does not apply to a resource (`Field::problemIn(FormPlace::Resource)`, decision 97):
+    a `Link`, `MenuItems` or a `Repeater` with a `Link` (their editors resolve content records), `shared()`,
+    `translatable()` (`ResourceRegistrationException::methodNotApplicable()`: `The field [code] of the resource
+    [machines] uses shared(): only a content type's field may (one value for every language). Remove shared().`);
+  - a relationship `Repeater` whose rows hold a kind that is not a scalar one, or a `Placeholder`, or a row field with
+    `aside()`, `disabled()` or `unique()`;
   - a `Placeholder` with neither `content()` nor `blade()` (an `InvalidArgumentException`);
   - a `getPages()` entry other than `index`, `create` and `edit`, or one without a component.
 - A related list (`Repeater::make('machines')->relationship()->asList()`) is checked when its resource is first used, not at registration: its relation
@@ -162,14 +166,19 @@ group file, so a site file named like a plain label would turn that label into a
 The fields are `Hata\Forms\Components\*`, named as Filament's form components: `TextInput` (with `numeric()` or
 `integer()` a number), `Textarea`, `DatePicker`, `Toggle`, `Select`, `ColorPicker`, `RichEditor`, `MediaFile`, `Gallery`,
 `Repeater` and `Placeholder`, grouped with `Section`, and the two relationship fields below. Every kind, its methods,
-its stored value and its rules, the common API (`label()`, `helperText()`, `required()`, `rules()`, `searchable()`,
-`aside()`), `Section`, `Placeholder`, the `RichEditor` buttons and a site's own field kind: [forms](forms.md). What is
+its stored value and its rules, the common API (`label()`, `helperText()`, `default()`, `placeholder()`, `disabled()`,
+`required()`, `rules()`, `searchable()`, `aside()`), `Section`, `Placeholder`, the `RichEditor` buttons and a site's own field kind: [forms](forms.md). What is
 the resources' own:
 
 - A field's name is the model's attribute; `SaveRecord` writes the declared fields with `forceFill`, nothing else from
   the request. `Gallery` and a plain `Repeater` hold a list, so their column is JSON with an `array` cast on the model.
 - `Link`, `MenuItems` and a `Repeater` with a `Link` in its rows are refused when the resource registers (no record
-  picker on a resource's form). `shared()` and `translatable()` have no effect on a resource.
+  picker on a resource's form), and so are `shared()` and `translatable()`, which mean nothing on a resource.
+- `default()` fills the create page (and a relationship `Repeater`'s new row); the edit page shows the stored value.
+- `disabled()` (or `disabled(fn (?Model $record, ?FormContext $context) => …)`, `$record` null on the create page) draws
+  the field disabled (a media field as its read-only list, a relationship `Repeater` without its row actions) and
+  `SaveRecord` never validates it nor takes it from the request: a saved record keeps its stored value, a new one gets
+  the field's `default()` (else nothing is written, so the column's own default applies). A forged value is ignored.
 - `unique()` (`TextInput`): no other record of the model may hold the value (the record itself excepted), through
   `scopeFor()`.
 - `aside()` draws a field in the side column; inside a `Section` it is ignored (send the section aside).
@@ -363,7 +372,8 @@ are `hata::forms.*`.
   and the rows again on the server (so a forged request is a field error), then in one transaction: `saving()`, the
   declared fields written with `forceFill` (nothing else from the request reaches the model), the search index,
   `save()`, the relationship `Repeater`'s rows, the media usages, the form cards (`$alsoSave`) and `saved()`. Anything thrown rolls
-  the whole save back. The transaction is the model's own connection's, so a model on another database is written
+  the whole save back. A `disabled()` field is left out of the rules and the written values (a new record gets its
+  default). The transaction is the model's own connection's, so a model on another database is written
   atomically too; Hata's media usages (on the default connection) then run in a transaction of their own nested inside
   it (`RecordTransaction`).
 - **A `DatePicker` on the record's day keeps the stored value.** When a `DatePicker` submits the day the record already

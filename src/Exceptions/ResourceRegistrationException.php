@@ -48,9 +48,12 @@ class ResourceRegistrationException extends InvalidArgumentException
         return new self("The column [{$column}] of the resource [{$resource->key()}] reads a related row, which cannot be sorted: remove its sortable().");
     }
 
-    public static function fieldNotSupported(Resource $resource, string $field): self
+    /**
+     * A field declared with what a resource's form does not apply (`Field::problemIn()`'s sentence).
+     */
+    public static function methodNotApplicable(Resource $resource, string $field, string $problem): self
     {
-        return new self("The field [{$field}] of the resource [{$resource->key()}] links to content records (Link, MenuItems), which a resource's form does not support.");
+        return new self("The field [{$field}] of the resource [{$resource->key()}] {$problem}");
     }
 
     public static function pageNotReplaceable(Resource $resource, string $page): self

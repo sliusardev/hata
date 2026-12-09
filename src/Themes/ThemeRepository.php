@@ -3,6 +3,7 @@
 namespace Hata\Themes;
 
 use Hata\Forms\Components\Field;
+use Hata\Forms\FormPlace;
 use Hata\Models\BlockPlacement;
 use InvalidArgumentException;
 use Throwable;
@@ -300,8 +301,10 @@ final class ThemeRepository
                 throw new InvalidArgumentException("{$where}: entry {$index} is not a field (".Field::class.').');
             }
 
-            if ($field->onlyInResources()) {
-                throw new InvalidArgumentException("{$where}: the field \"{$field->name}\" cannot be a theme setting (".class_basename($field).' is a relationship field, which only a resource\'s form may hold).');
+            $problem = $field->problemIn(FormPlace::ThemeSettings);
+
+            if ($problem !== null) {
+                throw new InvalidArgumentException("{$where}: the field \"{$field->name}\" {$problem}");
             }
 
             if (! $field->usableInThemeSettings()) {

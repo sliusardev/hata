@@ -367,12 +367,14 @@ abstract class Page extends Component
      * when that line exists).
      *
      * @throws LogicException when the form has a field and the page no public `save()`
-     * @throws InvalidArgumentException when a `Placeholder` shows nothing
+     * @throws InvalidArgumentException when a `Placeholder` shows nothing, or a field uses what a page form does not
+     *                                  apply (`Field::problemIn()`: shared, translatable, unique, searchable, a
+     *                                  relationship field, a link)
      */
     protected function makeForm(): Form
     {
         $key = $this->key();
-        $form = Form::make($this->form(), FormPlace::Page)->labelsUsing(
+        $form = Form::make($this->form(), FormPlace::Page, "the page [{$key}]")->labelsUsing(
             fn (Field $field): string => VendorTranslations::label($field->labelKey ?? "hata_pages.{$key}.fields.{$field->name}"),
             function (Placeholder $field) use ($key): ?string {
                 if ($field->labelKey !== null) {

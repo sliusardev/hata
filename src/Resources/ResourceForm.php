@@ -13,6 +13,7 @@ use Hata\Forms\Components\Section;
 use Hata\Forms\Components\TextInput;
 use Hata\Forms\Form;
 use Hata\Forms\FormPlace;
+use Hata\Support\Admin\Forms\FormContext;
 use Hata\Support\Translation\VendorTranslations;
 use Hata\Tables\Columns\Column;
 use Illuminate\Database\Eloquent\Model;
@@ -165,7 +166,7 @@ class ResourceForm extends Form
     }
 
     /**
-     * The rules of the value fields (`Form::rules()`), keyed `data.<name>` (and deeper for a field holding rows), and of the rows of the
+     * The rules of the value fields that are not disabled (`Form::rules()`), keyed `data.<name>` (and deeper for a field holding rows), and of the rows of the
      * `HasManyRepeater` fields, keyed `children.<relation>…`. A `unique()` field may not hold a value another record of the
      * model holds, within the resource's `scopeFor()`; a `BelongsToSelect` holds the key of a record its choices offer
      * (`exists` through its `modifyQueryUsing()` and `scopeFor()`); a row's `id` names a child of the record (none for a new
@@ -173,11 +174,11 @@ class ResourceForm extends Form
      *
      * @return array<string, list<mixed>>
      */
-    public function rules(?Model $record = null): array
+    public function rules(?Model $record = null, ?FormContext $context = null): array
     {
-        $rules = parent::rules($record);
+        $rules = parent::rules($record, $context);
 
-        foreach ($this->valueFields() as $field) {
+        foreach ($this->enabledValueFields($record, $context) as $field) {
             if ($field instanceof TextInput && $field->isUnique) {
                 $rules[self::STATE_PATH.".{$field->name}"][] = $this->uniqueRule($field, $record);
             }
@@ -188,6 +189,10 @@ class ResourceForm extends Form
         }
 
         foreach ($this->inlineChildren() as $field) {
+            if ($this->isFieldDisabled($field, $record, $context)) {
+                continue;
+            }
+
             $attribute = "children.{$field->relation}";
             $rules = [...$rules, ...$field->rulesAt($attribute)];
             $rules["{$attribute}.*.id"][] = $this->childRule($field, $record);

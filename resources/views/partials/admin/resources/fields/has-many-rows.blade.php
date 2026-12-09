@@ -87,6 +87,10 @@
 
     <flux:error :name="$model" />
 
+    @if ($field->getHelperText() !== null)
+        <flux:description>{{ $field->getHelperText() }}</flux:description>
+    @endif
+
     @if (! $readOnly && count($rows) < $field->maxRows)
         <flux:button size="sm" icon="plus" wire:click="addChildRow('{{ $relation }}')" data-test="has-many-{{ $relation }}-add">{{ __('hata::content.form.repeater.add') }}</flux:button>
     @endif

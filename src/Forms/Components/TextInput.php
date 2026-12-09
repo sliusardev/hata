@@ -4,12 +4,16 @@ namespace Hata\Forms\Components;
 
 use Closure;
 use Hata\Blocks\MenuLink;
+use Hata\Forms\Components\Concerns\HasPlaceholder;
+use Hata\Forms\FormPlace;
 
 /**
  * A line of text (`TextInput::make('title')`), or with `numeric()` a number (`->integer()` for a whole one).
  */
 class TextInput extends Field
 {
+    use HasPlaceholder;
+
     /**
      * What the text must be besides a line of at most 255 characters: null (anything), `email` or `url`.
      */
@@ -120,6 +124,23 @@ class TextInput extends Field
         }
 
         return is_string($stored) ? $stored : '';
+    }
+
+    /**
+     * The field's own rules, then `unique()`, which only a resource's field may use (it checks the resource's table).
+     */
+    public function problemIn(FormPlace $place): ?string
+    {
+        if ($this->isUnique && $place !== FormPlace::Resource) {
+            return "uses unique(): only a resource's field may (it checks the resource's table). Remove unique().";
+        }
+
+        return parent::problemIn($place);
+    }
+
+    public function problemInRow(): ?string
+    {
+        return $this->isUnique ? 'uses unique() (only a resource\'s own field checks its table)' : parent::problemInRow();
     }
 
     public function view(): string

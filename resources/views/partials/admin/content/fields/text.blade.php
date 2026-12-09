@@ -1,2 +1,2 @@
-{{-- A one-line text field of a content type. Receives $field, $model (the form property) and $readOnly. --}}
-<flux:input wire:model="{{ $model }}" :type="match ($field->format ?? null) { 'email' => 'email', 'url' => 'url', default => 'text' }" :label="($fieldLabel ?? $field->labelText())" :description="$field->getHelperText()" :disabled="$readOnly" maxlength="255" />
+{{-- A one-line text field. Receives $field, $model (the form property) and $readOnly; the hint is drawn below the input. --}}
+<flux:input wire:model="{{ $model }}" :type="match ($field->format ?? null) { 'email' => 'email', 'url' => 'url', default => 'text' }" :label="($fieldLabel ?? $field->labelText())" :description:trailing="$field->getHelperText()" :placeholder="(method_exists($field, 'getPlaceholder') ? $field->getPlaceholder() : null)" :disabled="$readOnly" maxlength="255" />

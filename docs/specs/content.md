@@ -166,12 +166,20 @@ cached. The command only writes files; it runs no migration and writes nothing t
 A content type's extra fields are `Hata\Forms\Components\*` (`TextInput`, `Textarea`, `RichEditor`, `DatePicker`,
 `Toggle`, `Select`, `MediaFile`, `Gallery`, `ColorPicker`, `Repeater`, `Link`, `MenuItems`, `Placeholder`; Filament's
 names, decision 94), returned by `ContentType::fields()`. Each kind's methods, stored value, rules and where it may be
-used, the common API (`make()`, `label()`, `helperText()`, `required()`, `rules()`, `searchable()`, `shared()`), the
+used, the common API (`make()`, `label()`, `helperText()`, `default()`, `placeholder()`, `required()`, `rules()`,
+`searchable()`, `shared()`), the
 hooks a field kind overrides and a site's own field kind are in [forms](forms.md); this section keeps what is the
 content types' own. The values are stored in the record's JSON column `fields` (a `shared()` field, the same in every
 language of a record group, in `entry_groups.shared`). `translatable()` (a value per content language) is for theme
 settings only: registering a content type with a translatable field throws an `InvalidArgumentException` naming the
-field (see `docs/specs/themes.md`).
+field (see `docs/specs/themes.md`). So do `aside()` (a content type's form has no side column for its fields),
+`unique()` (only a resource checks its table) and `disabled()` (a record's fields are copied between translations, so
+keeping a disabled field's stored value needs a rule of its own, not built): `ContentTypes::register()` refuses them
+through `Field::problemIn(FormPlace::ContentType)` (decision 97), e.g. `The field [code] of the content type [notes]
+uses aside(): only a resource's or a page's form has a side column. Remove aside().`
+
+**Defaults.** A field's `default()` fills a new record's form (`EntryForm::fillEmpty()`) and a repeater's new row; a new
+translation copies its source instead, and an existing record shows what it stores.
 
 **Searchable fields.** `searchable()` on a field makes the admin list's search find a record by that field's value:
 `TextInput::make('sku')->searchable()`. The value is kept in the record's `search_index` next to the title and the slug
@@ -192,7 +200,7 @@ The methods every field answers (`validationRules()`, `rulesAt()`, `toStorage()`
 `holdsValue()`, `canBeShared()`, `canBeNested()`, `usableInThemeSettings()`, `holdsLinks()`/`linkGroups()`,
 `mediaIds()`/`holdsMedia()`/`withoutMedia()`) are listed in [forms](forms.md), "Making a field of your own". On a
 content type's form: `rules()` is validated with the field's own rules (`EntryInput` adds `rulesAt("fields.<name>")`
-for every field that holds a value); `aside()` and `unique()` have no effect; a field's view gets `$field`, `$model`
+for every field that holds a value); `aside()`, `unique()` and `disabled()` are refused (above); a field's view gets `$field`, `$model`
 (`form.fields.<name>`), `$readOnly`, `$images`, `$locale`, `$record` (null on a create form) and `$context`.
 
 A rich text field follows the body's rules: the same allowlist on save, narrowed to its buttons (so it may be printed

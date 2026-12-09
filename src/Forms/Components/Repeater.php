@@ -33,7 +33,8 @@ class Repeater extends Field
 
     /**
      * The sub-fields of every row. A sub-field may not be shared, translatable, another repeater or rich text
-     * (`canBeNested()`), may not be named like the row key, and names are unique.
+     * (`canBeNested()`), aside, disabled or unique (`problemInRow()`), may not be named like the row key, and names
+     * are unique.
      *
      * @param  list<Field>  $fields
      *
@@ -50,7 +51,7 @@ class Repeater extends Field
                 $field->isTranslatable => 'is translatable',
                 $field->name === self::ROW_KEY => 'is named like the row key',
                 in_array($field->name, $names, true) => 'is declared twice',
-                default => null,
+                default => $field->problemInRow(),
             };
 
             if ($problem !== null) {
@@ -133,13 +134,19 @@ class Repeater extends Field
     }
 
     /**
-     * A new row of the form: every sub-field's empty value and a new row key.
+     * A new row of the form: every sub-field's default (else its empty value) and a new row key.
      *
      * @return array<string, mixed>
      */
     public function emptyRow(): array
     {
-        return $this->formRow([]);
+        $form = [self::ROW_KEY => Str::lower(Str::random(10))];
+
+        foreach ($this->subFields as $field) {
+            $form[$field->name] = $field->formValueOf(null, false);
+        }
+
+        return $form;
     }
 
     public function view(): string

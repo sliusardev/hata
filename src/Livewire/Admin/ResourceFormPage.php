@@ -140,6 +140,11 @@ abstract class ResourceFormPage extends Component
         return ResourceForm::for($this->resource);
     }
 
+    protected function formRecord(): ?Model
+    {
+        return $this->record;
+    }
+
     protected function formReadOnly(): bool
     {
         return $this->readOnly();
@@ -451,7 +456,9 @@ abstract class ResourceFormPage extends Component
     {
         abort_if($this->readOnly(), 403);
 
-        return $this->form->hasMany($relation);
+        $field = $this->form->hasMany($relation);
+
+        return $field !== null && ! $this->fieldReadOnly($field) ? $field : null;
     }
 
     /**

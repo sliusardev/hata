@@ -1,6 +1,6 @@
 {{--
     A resource's belongs-to field (Hata\Forms\Components\Relationships\BelongsToSelect). Receives $field, $model (`data.<foreign key>`),
-    $readOnly and $fieldLabel. Select or dialog is decided once when the page opens ($this->relatedSearches()). Up to
+    $readOnly and $fieldLabel; the hint is drawn below the input, and the field's placeholder names the empty choice. Select or dialog is decided once when the page opens ($this->relatedSearches()). Up to
     BelongsToSelect::SELECT_LIMIT choices: a native select ordered by the title attribute,
     with an empty choice unless the field is required. With more: the chosen record's name on a button that opens a
     dialog searching them ($wire.searchRelated, 300 ms after the last key), and a clear button unless required.
@@ -12,14 +12,14 @@
     <flux:select
         wire:model="{{ $model }}"
         :label="$fieldLabel"
-        :description="$field->getHelperText()"
+        :description:trailing="$field->getHelperText()"
         :disabled="$readOnly"
-        :placeholder="$field->isRequired ? __('hata::resources.belongs_to.choose') : null"
+        :placeholder="$field->isRequired ? ($field->getPlaceholder() ?? __('hata::resources.belongs_to.choose')) : null"
         class="max-w-sm"
         data-test="belongs-to-select"
     >
         @unless ($field->isRequired)
-            <flux:select.option value="">{{ __('hata::resources.belongs_to.none') }}</flux:select.option>
+            <flux:select.option value="">{{ $field->getPlaceholder() ?? __('hata::resources.belongs_to.none') }}</flux:select.option>
         @endunless
         @foreach ($relatedChoices as $choiceKey => $choiceLabel)
             <flux:select.option :value="$choiceKey" wire:key="{{ $model }}-{{ $choiceKey }}">{{ $choiceLabel }}</flux:select.option>
@@ -29,13 +29,10 @@
     @php
         $chosenLabel = $this->relatedLabel($field);
         $dialog = 'belongs-to-'.$field->name;
-        $noneLabel = $field->isRequired ? __('hata::resources.belongs_to.choose') : __('hata::resources.belongs_to.none');
+        $noneLabel = $field->getPlaceholder() ?? ($field->isRequired ? __('hata::resources.belongs_to.choose') : __('hata::resources.belongs_to.none'));
     @endphp
     <flux:field>
         <flux:label>{{ $fieldLabel }}</flux:label>
-        @if ($field->getHelperText() !== null)
-            <flux:description>{{ $field->getHelperText() }}</flux:description>
-        @endif
         <div
             x-data="{
                 label: @js($chosenLabel),
@@ -107,5 +104,8 @@
             @endunless
         </div>
         <flux:error :name="$model" />
+        @if ($field->getHelperText() !== null)
+            <flux:description>{{ $field->getHelperText() }}</flux:description>
+        @endif
     </flux:field>
 @endif

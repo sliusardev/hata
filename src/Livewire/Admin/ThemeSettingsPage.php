@@ -75,17 +75,22 @@ abstract class ThemeSettingsPage extends Component
         $stored = app(ThemeSettings::class)->all($theme);
         $codes = app(ContentLocales::class)->codes();
 
+        $default = app(ContentLocales::class)->defaultCode();
+
+        // A field with nothing stored shows its default (a translatable one in the default language, which the others
+        // fall back to), as the public side answers it.
         foreach ($this->openFields() as $field) {
             $value = $stored[$field->name] ?? null;
+            $isStored = array_key_exists($field->name, $stored);
 
             if ($field->isTranslatable) {
                 $this->values[$field->name] = [];
 
                 foreach ($codes as $code) {
-                    $this->values[$field->name][$code] = $field->toForm(is_array($value) ? ($value[$code] ?? null) : null);
+                    $this->values[$field->name][$code] = $field->formValueOf(is_array($value) ? ($value[$code] ?? null) : null, $isStored || $code !== $default);
                 }
             } else {
-                $this->values[$field->name] = $field->toForm($value);
+                $this->values[$field->name] = $field->formValueOf($value, $isStored);
             }
         }
 
@@ -181,7 +186,7 @@ abstract class ThemeSettingsPage extends Component
             return str_starts_with($field->labelKey, 'theme::') ? (string) $this->text($field->labelKey) : $field->labelText();
         }
 
-        if (Lang::has("content.fields.{$field->name}") || Lang::has("hata::content.fields.{$field->name}")) {
+        if (Lang::has("hata_content.fields.{$field->name}") || Lang::has("hata::content.fields.{$field->name}")) {
             return $field->labelText();
         }
 

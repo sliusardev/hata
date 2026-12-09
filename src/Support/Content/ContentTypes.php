@@ -5,6 +5,7 @@ namespace Hata\Support\Content;
 use Hata\Content\BlockType;
 use Hata\Content\ContentType;
 use Hata\Forms\Components\Placeholder;
+use Hata\Forms\FormPlace;
 use Hata\Support\Localization\LanguageCatalog;
 use Hata\Support\Permissions\PermissionRegistry;
 use InvalidArgumentException;
@@ -54,16 +55,14 @@ class ContentTypes
         }
 
         foreach ($type->fields() as $field) {
-            if ($field->onlyInResources()) {
-                throw new InvalidArgumentException("The field [{$field->name}] of the content type [{$type->key()}] is a relationship field (".class_basename($field)."): Select::relationship() and Repeater::relationship() read a resource's model, so only a resource's form may hold them. Use a taxonomy or a Link field in a content type.");
-            }
-
             if ($field instanceof Placeholder) {
                 $field->ensureShowsSomething();
             }
 
-            if ($field->isTranslatable) {
-                throw new InvalidArgumentException("The field [{$field->name}] of the content type [{$type->key()}] is translatable: only theme settings may be (a record is already one per language).");
+            $problem = $field->problemIn(FormPlace::ContentType);
+
+            if ($problem !== null) {
+                throw new InvalidArgumentException("The field [{$field->name}] of the content type [{$type->key()}] {$problem}");
             }
 
             if ($field->isShared && ! $field->canBeShared()) {

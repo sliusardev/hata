@@ -53,6 +53,10 @@
 
     <flux:error :name="$model" />
 
+    @if ($field->getHelperText() !== null)
+        <flux:description>{{ $field->getHelperText() }}</flux:description>
+    @endif
+
     @if (! $readOnly && count($rows) < $field->maxRows)
         <flux:button size="sm" icon="plus" wire:click="addRepeaterRow('{{ $field->name }}')" data-test="repeater-{{ $field->name }}-add">{{ __('hata::content.form.repeater.add') }}</flux:button>
     @endif

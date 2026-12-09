@@ -12,4 +12,7 @@
         'optional' => ! $field->isRequired,
     ])
     <flux:error :name="$model" />
+    @if ($field->getHelperText() !== null)
+        <flux:description>{{ $field->getHelperText() }}</flux:description>
+    @endif
 </div>

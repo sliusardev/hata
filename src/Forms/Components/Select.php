@@ -2,11 +2,14 @@
 
 namespace Hata\Forms\Components;
 
+use Hata\Forms\Components\Concerns\HasPlaceholder;
 use Hata\Forms\Components\Relationships\BelongsToSelect;
 use Illuminate\Validation\Rule;
 
 class Select extends Field
 {
+    use HasPlaceholder;
+
     /**
      * @var array<string, string>
      */

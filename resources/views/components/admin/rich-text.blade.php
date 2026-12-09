@@ -11,6 +11,7 @@
       layout of EditorButtons::GROUPS; a group with none of them is left out with its separator. The editor registers
       only their extensions, so it never makes markup the server strips for the field.
     - `wordCount`: the word and character count under the editor.
+    - `description`: a hint drawn below the editor (a field's `helperText()`).
     - With `table`, a second bar under the toolbar while the selection is in a table: rows, columns, the header row,
       merging and splitting cells, deleting the table.
     - The image button needs media.view and one detached media picker on the page:
@@ -27,6 +28,7 @@
 --}}
 @props([
     'label' => null,
+    'description' => null,
     'readonly' => false,
     'images' => [],
     'locale' => null,
@@ -921,5 +923,9 @@
 
     @if ($model !== '')
         <flux:error :name="$model" />
+    @endif
+
+    @if ($description)
+        <flux:description>{{ $description }}</flux:description>
     @endif
 </div>

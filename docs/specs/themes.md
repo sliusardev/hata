@@ -125,7 +125,9 @@ runs one theme's code next to another's.
 Each manifest is loaded inside its own guard. A manifest that throws anything (`Throwable`), returns something other
 than an array, or has an entry of the wrong shape makes that theme broken and never affects another: `find()` and
 `all()` return it with `broken` set to a one-line reason (the exception's message, or the entry at fault, e.g.
-`settings: the name "phone" is used twice.`, `templates: "Bad Key" is not a key …`), its name (or key), and no
+`settings: the name "phone" is used twice.`, `templates: "Bad Key" is not a key …`, a field method that does not
+apply to a theme setting, `settings: the field "phone" uses unique(): only a resource's field may (it checks the
+resource's table). Remove unique().`), its name (or key), and no
 templates, settings or positions. A broken theme is listed with its reason and cannot be activated; nothing is thrown. What
 PHP cannot catch (a compile-time fatal in `theme.php`) is outside the guard.
 
@@ -234,13 +236,18 @@ the browser's colour picker beside the hex value, both bound to the same propert
 `/^#[0-9a-fA-F]{6}$/`, message `content.form.color_invalid`; stored lowercase; usable by content types too).
 `translatable()` keeps a field's value per content language; it is for theme settings only, and a content type with
 such a field is refused on registration (`ContentTypes::register()` throws `InvalidArgumentException` naming the
-field and the type), since a record is already one per language.
+field and the type), since a record is already one per language. `default()`, `placeholder()` and `helperText()`
+apply as in every form ([forms](forms.md), "The common field API"); a field with `shared()`, `aside()`, `unique()`,
+`searchable()` or `disabled()` marks the manifest broken (`Field::problemIn(FormPlace::ThemeSettings)`, decision 97:
+`settings: the field "phone" uses aside(): only a resource's or a page's form has a side column. Remove aside().`),
+never a failure on a public page.
 A field the settings page cannot edit (`Field::usableInThemeSettings()` false: `Repeater`, `MenuItems` and `Link`, which
 need row or tree actions or a record picker, and `Placeholder`, which holds no value) marks the manifest broken, naming it
 (`settings: the field "slides" cannot be a theme setting (Repeater holds rows, links or no value, which the settings
 page cannot edit).`); a theme puts such content in a block instead. A relationship field (`Select::relationship()`,
-`Repeater::relationship()`, `Field::onlyInResources()`) is refused the same way, with its own reason (`… is a
-relationship field, which only a resource's form may hold`).
+`Repeater::relationship()`, `Field::onlyInResources()`) is refused the same way, with its own reason (`settings: the
+field "maker_id" is a relationship field (BelongsToSelect): … only a resource's form may hold one. Use a Select with
+options().`).
 
 `Hata\Themes\ThemeSettings` stores them:
 
@@ -250,8 +257,12 @@ relationship field, which only a resource's form may hold`).
   moves `sitemap_changed_at`. After a write the settings cache is read again once the transaction commits
   (`SiteSettings::forgetStored()`).
 - `all($theme)`: the stored values of the declared fields only. `get($theme, $name, $locale = null)`: one declared
-  field's value, null when not stored or not declared; a translatable field answers the given language's value (by
-  default the current content language), else the default content language's when that language's is empty. Both
+  field's value; a translatable field answers the given language's value (by default the current content language),
+  else the default content language's when that language's is empty; with nothing stored (or nothing fitting) the
+  field's `default()` (when it fits the field's shape), else null; null when not declared. So `theme('accent',
+  '#000')` answers the stored value, else the field's default, else `#000`: a freshly installed theme renders with
+  its author's values before anyone opens its settings. Emptying a field with a default in the form brings the
+  default back (an empty value is not stored). Both
   read `SiteSettings::stored()`, already loaded, so `theme('phone')` on a public page costs no query (asserted with
   the query log).
 - `put($theme, $values)`: form values keyed by field name (a translatable one keyed by language code; codes that are
@@ -302,8 +313,11 @@ page is open). It works for an inactive theme, under a note that its settings ap
   (one query when there are any) and the detached image picker.
 - **Labels** never load the theme: a `theme::group.key` label or option is read from the theme's own lang files as
   data (`Hata\Themes\ThemeTexts`, the same reader as the themes page's names); another key goes through the
-  translator; a field without a label uses the content field label when one exists, else its name in words
-  ("footer_text" → "Footer text"). The page never puts the theme in use (no `functions.php`, `src/` or class).
+  translator; a field without a label uses the site's `hata_content.fields.<name>` (its `lang/<locale>/hata_content.php`,
+  decision 91) or Hata's `hata::content.fields.<name>` when one exists, else its name in words ("footer_text" →
+  "Footer text"); the media library's usage labels read the same lines.
+- **Defaults.** A field with nothing stored opens with its `default()` (a translatable one in the default language,
+  which the others fall back to), the value the public side answers for it. The page never puts the theme in use (no `functions.php`, `src/` or class).
 - **Save** validates the open tab's fields with `ThemeSettings::rules($theme, $names)` (errors under each field, named
   by its label; nothing stored when any fails; another tab's required field is not checked), stores only those fields
   with `put()`, merged into the stored row so the other tabs keep their values (a value of another tab's field sent

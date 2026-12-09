@@ -10,6 +10,7 @@ use Hata\Models\MediaUsage;
 use Hata\Resources\Concerns\Searchable;
 use Hata\Resources\Resource;
 use Hata\Resources\ResourceForm;
+use Hata\Support\Admin\Forms\FormContext;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\QueryException;
@@ -28,7 +29,8 @@ class SaveRecord
      * Authorizes `create` (no record) or `edit`, validates the data and the rows against the form's rules (errors
      * keyed `data.<name>` and `children.<relation>.<index>.<sub>`), then in one transaction: the resource's
      * `saving()`, the declared fields that the data holds written in their stored form (a `DatePicker` on the day the
-     * record already holds is left as it is, keeping a time), the search index (a `Searchable` model), `save()`,
+     * record already holds is left as it is, keeping a time; a `disabled()` field is never validated nor taken from the
+     * data: a saved record keeps its value, a new one gets the field's `default()`), the search index (a `Searchable` model), `save()`,
      * the rows of each `HasManyRepeater` that `$children` holds (`writeRows()`), the media usages of the fields holding
      * media, `$alsoSave` (the form cards, a failure comes out as `FormCardFailed`) and `saved()`. Anything thrown
      * rolls the whole save back.
@@ -53,24 +55,34 @@ class SaveRecord
         }
 
         $form = ResourceForm::for($resource);
-        $validated = Validator::make(['data' => $data, 'children' => $children], $form->rules($record), [], $form->attributeLabels())->validate();
+        $context = new FormContext($resource->target(), null, $actor, $record === null, $resource);
+        $validated = Validator::make(['data' => $data, 'children' => $children], $form->rules($record, $context), [], $form->attributeLabels())->validate();
         $values = is_array($validated['data'] ?? null) ? $validated['data'] : [];
         $rows = is_array($validated['children'] ?? null) ? $validated['children'] : [];
 
         $isNew = $record === null;
         $record ??= $resource->newModel();
 
-        return RecordTransaction::run($record, function () use ($resource, $form, $record, $isNew, $values, $rows, $alsoSave): Model {
+        return RecordTransaction::run($record, function () use ($resource, $form, $context, $record, $isNew, $values, $rows, $alsoSave): Model {
             $resource->saving($record, $values);
 
-            $stored = $form->dehydrate($values, $isNew ? null : $record);
+            $stored = $form->dehydrate($values, $isNew ? null : $record, $context);
+
+            // A disabled field never takes the request's value: a saved record keeps its own, a new one gets the default.
+            if ($isNew) {
+                foreach ($form->valueFields() as $field) {
+                    if ($field->hasDefault() && $form->isFieldDisabled($field, null, $context)) {
+                        $stored[$field->name] = $field->toStorage($field->formValueOf(null, false));
+                    }
+                }
+            }
 
             $record->forceFill($stored);
             $this->fillSearchIndex($form, $record, $stored);
             $record->save();
 
             foreach ($form->inlineChildren() as $field) {
-                if (is_array($rows[$field->relation] ?? null)) {
+                if (is_array($rows[$field->relation] ?? null) && ! $form->isFieldDisabled($field, $isNew ? null : $record, $context)) {
                     $this->writeRows($form, $field, $record, $isNew, array_values($rows[$field->relation]));
                 }
             }
