@@ -32,7 +32,7 @@
     "src": "node_modules/cropperjs/dist/cropper.css"
   },
   "node_modules/cropperjs/dist/cropper.js": {
-    "file": "assets/cropper-D03tVEpf.js",
+    "file": "assets/cropper-BvwPvdfo.js",
     "name": "cropper",
     "src": "node_modules/cropperjs/dist/cropper.js",
     "isDynamicEntry": true,
@@ -41,7 +41,7 @@
     ]
   },
   "resources/css/app.css": {
-    "file": "assets/app-rzszuFhR.css",
+    "file": "assets/app-zL1ylxK9.css",
     "name": "app",
     "names": [
       "app.css"
@@ -50,7 +50,7 @@
     "isEntry": true
   },
   "resources/css/site.css": {
-    "file": "assets/site-DR4TDhvd.css",
+    "file": "assets/site-BYmvNVYl.css",
     "name": "site",
     "names": [
       "site.css"
@@ -59,7 +59,7 @@
     "isEntry": true
   },
   "resources/js/app.js": {
-    "file": "assets/app-Cx9m-Jn0.js",
+    "file": "assets/app-BHxjizw9.js",
     "name": "app",
     "src": "resources/js/app.js",
     "isEntry": true,
@@ -75,7 +75,7 @@
     "isEntry": true
   },
   "resources/js/rich-text.js": {
-    "file": "assets/rich-text-Eppe_BZv.js",
+    "file": "assets/rich-text-BwfC6c_o.js",
     "name": "rich-text",
     "src": "resources/js/rich-text.js",
     "isDynamicEntry": true

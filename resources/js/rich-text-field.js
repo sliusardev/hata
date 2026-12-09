@@ -1,6 +1,6 @@
 /**
  * Alpine component of <x-hata::admin.rich-text>: the toolbar state and its menus (text style, alignment, insert), the
- * link form, the image alt field, the word count and fullscreen around a Tiptap editor. Tiptap itself
+ * table bar, the link form, the image alt field, the word count and fullscreen around a Tiptap editor. Tiptap itself
  * (./rich-text.js) is imported on init, so it is a separate chunk. The editor registers only the extensions of the
  * field's buttons; the toolbar (drawn by the Blade component) shows only those buttons.
  *
@@ -25,6 +25,16 @@ const MARKS = ['bold', 'italic', 'underline', 'strike', 'subscript', 'superscrip
 const ALIGNMENTS = ['start', 'center', 'end', 'justify'];
 
 /**
+ * The table bar's state while the selection is outside a table (see tableState() in ./rich-text.js).
+ */
+const NO_TABLE = { active: false, headerRow: false, canMerge: false, canSplit: false, canDeleteRow: false, canDeleteColumn: false };
+
+/**
+ * The table bar's commands, as Tiptap names them.
+ */
+const TABLE_COMMANDS = ['addRowBefore', 'addRowAfter', 'deleteRow', 'addColumnBefore', 'addColumnAfter', 'deleteColumn', 'toggleHeaderRow', 'mergeCells', 'splitCell', 'deleteTable'];
+
+/**
  * @param {{
  *   model: string, target: string, id: string, images?: Record<string, string>, readonly?: boolean, locale?: string,
  *   labelledBy?: string|null, buttons?: string[]|null, wordCount?: boolean,
@@ -43,6 +53,7 @@ export default function richText({ model, target, id, images = {}, readonly = fa
     let pageOverflow = null;
     const marks = buttons === null ? MARKS : MARKS.filter((name) => buttons.includes(name));
     const aligns = buttons === null || buttons.some((name) => name.startsWith('align'));
+    const tables = buttons === null || buttons.includes('table');
     const plurals = counts ? new Intl.PluralRules(counts.locale) : null;
     const numbers = counts ? new Intl.NumberFormat(counts.locale) : null;
 
@@ -52,6 +63,7 @@ export default function richText({ model, target, id, images = {}, readonly = fa
         active: Object.fromEntries(MARKS.map((name) => [name, false])),
         block: 'paragraph',
         align: null,
+        table: { ...NO_TABLE },
         menu: null,
         fullscreen: false,
         countText: '',
@@ -177,6 +189,16 @@ export default function richText({ model, target, id, images = {}, readonly = fa
                 this.align = align;
             }
 
+            if (tables) {
+                const table = module.tableState(editor);
+
+                Object.entries(table).forEach(([key, value]) => {
+                    if (this.table[key] !== value) {
+                        this.table[key] = value;
+                    }
+                });
+            }
+
             if (transaction?.docChanged && wordCount) {
                 clearTimeout(countTimer);
                 countTimer = setTimeout(() => this.updateCount(), COUNT_DELAY);
@@ -229,12 +251,15 @@ export default function richText({ model, target, id, images = {}, readonly = fa
                 blockquote: () => chain.toggleBlockquote(),
                 codeBlock: () => chain.toggleCodeBlock(),
                 horizontalRule: () => chain.setHorizontalRule(),
+                // A table goes in with a header row; never inside another table.
+                table: () => (this.table.active ? null : chain.insertTable({ rows: 3, cols: 3, withHeaderRow: true })),
+                ...Object.fromEntries(TABLE_COMMANDS.map((name) => [name, () => chain[name]()])),
                 clearFormatting: () => module.clearFormatting(editor, chain),
                 undo: () => chain.undo(),
                 redo: () => chain.redo(),
             };
 
-            commands[name]?.().run();
+            commands[name]?.()?.run();
         },
 
         setBlock(value) {

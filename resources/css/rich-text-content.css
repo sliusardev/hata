@@ -159,3 +159,60 @@
 .rich-text-content [style*='text-align: justify'] {
     hyphens: auto;
 }
+
+/*
+ * Tables: on the public page BodyRenderer wraps each one in div.hata-table, in the editor Tiptap wraps it in
+ * div.tableWrapper; either scrolls sideways when the table is wider than the text (a phone), and the cells keep a
+ * readable width instead of breaking words letter by letter.
+ */
+.rich-text-content :is(.hata-table, .tableWrapper) {
+    overflow-x: auto;
+}
+
+.rich-text-content table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.9375em;
+    line-height: 1.55;
+}
+
+.rich-text-content :is(th, td) {
+    min-width: 7em;
+    border: 1px solid var(--color-zinc-200);
+    padding: 0.5em 0.75em;
+    vertical-align: top;
+    text-align: start;
+    overflow-wrap: break-word;
+}
+
+.rich-text-content th {
+    background: var(--color-zinc-50);
+    font-weight: 600;
+    color: var(--color-zinc-900);
+}
+
+.rich-text-content :is(th, td) > * + * {
+    margin-top: 0.5em;
+}
+
+.dark .rich-text-content :is(th, td) {
+    border-color: var(--color-zinc-700);
+}
+
+.dark .rich-text-content th {
+    background: color-mix(in oklab, var(--color-white) 6%, transparent);
+    color: var(--color-white);
+}
+
+/* The editor's cell selection (several cells selected to merge them): a tint of the accent over each cell. */
+.rich-text-content.ProseMirror :is(th, td) {
+    position: relative;
+}
+
+.rich-text-content .selectedCell::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: color-mix(in oklab, var(--color-accent) 14%, transparent);
+}

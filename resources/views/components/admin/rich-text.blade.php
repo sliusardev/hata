@@ -11,6 +11,8 @@
       layout of EditorButtons::GROUPS; a group with none of them is left out with its separator. The editor registers
       only their extensions, so it never makes markup the server strips for the field.
     - `wordCount`: the word and character count under the editor.
+    - With `table`, a second bar under the toolbar while the selection is in a table: rows, columns, the header row,
+      merging and splitting cells, deleting the table.
     - The image button needs media.view and one detached media picker on the page:
       <livewire:hata::media-picker detached accept="image" />
     - The editor lives in wire:ignore: a re-render of the component never resets it or takes the focus. Its menus are
@@ -85,8 +87,9 @@
     $alignments = collect(Hata\Support\Content\EditorButtons::alignmentsFor($buttons))
         ->mapWithKeys(fn (string $alignment): array => [$alignment => ['label' => $alignLabels[$alignment], 'icon' => $alignIcons[$alignment]]])
         ->all();
-    // The insert menu; tables and collapsible sections join it in their own releases' tasks.
+    // The insert menu; collapsible sections join it in their own task. A table is not offered inside a table.
     $inserts = array_values(array_filter([
+        ['command' => 'table', 'label' => __('hata::content.editor.table.insert'), 'icon' => 'table-cells', 'toggle' => false, 'disabled' => 'table.active'],
         ['command' => 'horizontalRule', 'label' => __('hata::content.editor.horizontal_rule'), 'icon' => 'minus', 'toggle' => false],
         ['command' => 'codeBlock', 'label' => __('hata::content.editor.code_block'), 'icon' => 'code-bracket-square', 'toggle' => true],
     ], fn (array $button): bool => $has($button['command'])));
@@ -107,6 +110,27 @@
         'clear' => $clear !== [],
     ]);
     $hasTools = $has('fullscreen') || $history !== [];
+
+    // The table bar, shown while the selection is in a table: groups of [command, label, icon, enabled-when].
+    $tableGroups = $has('table') ? [
+        [
+            ['addRowBefore', __('hata::content.editor.table.add_row_before'), 'table-row-before', null],
+            ['addRowAfter', __('hata::content.editor.table.add_row_after'), 'table-row-after', null],
+            ['deleteRow', __('hata::content.editor.table.delete_row'), 'table-row-delete', 'table.canDeleteRow'],
+        ],
+        [
+            ['addColumnBefore', __('hata::content.editor.table.add_column_before'), 'table-column-before', null],
+            ['addColumnAfter', __('hata::content.editor.table.add_column_after'), 'table-column-after', null],
+            ['deleteColumn', __('hata::content.editor.table.delete_column'), 'table-column-delete', 'table.canDeleteColumn'],
+        ],
+        [
+            ['toggleHeaderRow', __('hata::content.editor.table.header_row'), 'table-header-row', null],
+        ],
+        [
+            ['mergeCells', __('hata::content.editor.table.merge_cells'), 'table-cells-merge', 'table.canMerge'],
+            ['splitCell', __('hata::content.editor.table.split_cell'), 'table-cells-split', 'table.canSplit'],
+        ],
+    ] : [];
 @endphp
 
 <div {{ $attributes->whereDoesntStartWith('wire:model')->class('space-y-2') }} data-test="rich-text">
@@ -299,7 +323,7 @@
                                             x-bind:class="active.{{ $button['command'] }} && '{{ $activeClass }}'"
                                             x-bind:aria-pressed="active.{{ $button['command'] }} ? 'true' : 'false'"
                                         @endif
-                                        x-bind:disabled="!ready"
+                                        x-bind:disabled="!ready{{ isset($button['disabled']) ? ' || '.$button['disabled'] : '' }}"
                                         aria-label="{{ $button['label'] }}"
                                         class="{{ $buttonClass }}"
                                         data-test="rich-text-{{ $button['command'] }}"
@@ -334,7 +358,8 @@
                                                 role="menuitem"
                                                 x-on:mousedown.prevent
                                                 x-on:click="menuCommand('{{ $button['command'] }}')"
-                                                class="{{ $itemClass }}"
+                                                @isset($button['disabled']) x-bind:disabled="{{ $button['disabled'] }}" @endisset
+                                                class="{{ $itemClass }} disabled:pointer-events-none disabled:opacity-40"
                                                 data-test="rich-text-{{ $button['command'] }}"
                                             >
                                                 <flux:icon :name="$button['icon']" variant="micro" class="size-4 text-zinc-500 dark:text-zinc-400" />
@@ -386,6 +411,62 @@
                         @endforeach
                     </div>
                 @endif
+            </div>
+        @endif
+
+        @if (! $readonly && $tableGroups !== [])
+            <div
+                x-show="table.active"
+                x-cloak
+                role="toolbar"
+                aria-label="{{ __('hata::content.editor.table.bar') }}"
+                aria-controls="{{ $key }}"
+                class="rich-text-table-bar flex flex-wrap items-center gap-1 border-b border-zinc-200 bg-zinc-50/60 px-2 py-1 dark:border-white/10 dark:bg-white/[0.03]"
+                data-test="rich-text-table-bar"
+            >
+                <span class="inline-flex h-8 items-center gap-1.5 ps-1.5 pe-1 text-xs font-medium text-zinc-500 dark:text-zinc-400">
+                    <flux:icon name="table-cells" variant="micro" class="size-4" />
+                    {{ __('hata::content.editor.table.bar') }}
+                </span>
+                @foreach ($tableGroups as $tableGroup)
+                    <span class="mx-1 h-5 w-px bg-zinc-200 dark:bg-white/10" aria-hidden="true"></span>
+                    <div class="flex items-center gap-0.5">
+                        @foreach ($tableGroup as [$command, $commandLabel, $icon, $enabled])
+                            <flux:tooltip :content="$commandLabel">
+                                <button
+                                    type="button"
+                                    x-on:mousedown.prevent
+                                    x-on:click="command('{{ $command }}')"
+                                    @if ($command === 'toggleHeaderRow')
+                                        x-bind:class="table.headerRow && '{{ $activeClass }}'"
+                                        x-bind:aria-pressed="table.headerRow ? 'true' : 'false'"
+                                    @endif
+                                    x-bind:disabled="!ready{{ $enabled ? ' || !'.$enabled : '' }}"
+                                    aria-label="{{ $commandLabel }}"
+                                    class="{{ $buttonClass }}"
+                                    data-test="rich-text-table-{{ $command }}"
+                                >
+                                    <flux:icon :name="$icon" variant="micro" class="size-4" />
+                                </button>
+                            </flux:tooltip>
+                        @endforeach
+                    </div>
+                @endforeach
+                <div class="ms-auto">
+                    <flux:tooltip :content="__('hata::content.editor.table.delete_table')">
+                        <button
+                            type="button"
+                            x-on:mousedown.prevent
+                            x-on:click="command('deleteTable')"
+                            x-bind:disabled="!ready"
+                            aria-label="{{ __('hata::content.editor.table.delete_table') }}"
+                            class="{{ str_replace(['hover:bg-zinc-200/70 hover:text-zinc-900', 'dark:hover:bg-white/10 dark:hover:text-white'], ['hover:bg-red-50 hover:text-red-600', 'dark:hover:bg-red-500/15 dark:hover:text-red-400'], $buttonClass) }}"
+                            data-test="rich-text-table-deleteTable"
+                        >
+                            <flux:icon name="trash" variant="micro" class="size-4" />
+                        </button>
+                    </flux:tooltip>
+                </div>
             </div>
         @endif
 

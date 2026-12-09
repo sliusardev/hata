@@ -9,12 +9,14 @@
  * keyboard shortcuts of a switched-off button do nothing.
  */
 
-import { Editor, Extension, Node } from '@tiptap/core';
+import { Editor, Extension, Node, findParentNode, mergeAttributes } from '@tiptap/core';
 import { Plugin } from '@tiptap/pm/state';
+import { TableMap } from '@tiptap/pm/tables';
 import StarterKit from '@tiptap/starter-kit';
 import Subscript from '@tiptap/extension-subscript';
 import Superscript from '@tiptap/extension-superscript';
 import TextAlign from '@tiptap/extension-text-align';
+import { Table, TableCell, TableHeader, TableRow } from '@tiptap/extension-table';
 import { CharacterCount } from '@tiptap/extensions';
 
 const ALLOWED_SCHEME = /^(https?|mailto|tel):/i;
@@ -94,6 +96,33 @@ const MediaImage = Node.create({
         return ['img', HTMLAttributes];
     },
 });
+
+/**
+ * A table as the server keeps it (EditorButtons, `table`): `table > tbody > tr > (th|td)`, spans above 1 only. Tiptap
+ * writes a `colgroup` and a `min-width` style for column resizing, which is off here; the stored HTML has neither, so
+ * a body saved and opened again gives the same HTML. In the editor the table is still drawn in Tiptap's scrolling
+ * wrapper.
+ */
+const StoredTable = Table.extend({
+    renderHTML({ HTMLAttributes }) {
+        return ['table', mergeAttributes(this.options.HTMLAttributes, HTMLAttributes), ['tbody', 0]];
+    },
+});
+
+/**
+ * Cells keep only their spans: no column widths (no resizing) and no cell alignment (the server drops a cell's
+ * style), neither read from pasted HTML nor written.
+ */
+const storedCell = (cell) =>
+    cell.extend({
+        addAttributes() {
+            return {
+                ...this.parent?.(),
+                colwidth: { default: null, parseHTML: () => null, rendered: false },
+                align: { default: null, parseHTML: () => null, rendered: false },
+            };
+        },
+    });
 
 /**
  * Ctrl/Cmd+K opens the link form of the component.
@@ -257,6 +286,10 @@ export function editorExtensions({ images = {}, onLinkShortcut = () => {}, butto
         extensions.push(LogicalTextAlign.configure({ types: levels.length > 0 ? ['heading', 'paragraph'] : ['paragraph'], alignments }));
     }
 
+    if (enabled.has('table')) {
+        extensions.push(StoredTable.configure({ resizable: false }), TableRow, storedCell(TableHeader), storedCell(TableCell));
+    }
+
     if (enabled.has('attachFiles')) {
         extensions.push(MediaImage.configure({ images }));
     }
@@ -279,6 +312,37 @@ export function countText(editor) {
     const storage = editor.storage.characterCount;
 
     return storage ? { words: storage.words(), characters: storage.characters() } : null;
+}
+
+/**
+ * The table bar's state: whether the selection is in a table, whether that table's first row is a header row, and
+ * which of the bar's commands can run there (merging needs several selected cells, splitting a merged cell).
+ */
+export function tableState(editor) {
+    const table = findParentNode((node) => node.type.name === 'table')(editor.state.selection);
+
+    if (!table) {
+        return { active: false, headerRow: false, canMerge: false, canSplit: false, canDeleteRow: false, canDeleteColumn: false };
+    }
+
+    const firstRow = table.node.firstChild;
+    const map = TableMap.get(table.node);
+    const can = editor.can();
+    let headerRow = firstRow !== null && firstRow.childCount > 0;
+
+    firstRow?.forEach((cell) => {
+        headerRow &&= cell.type.name === 'tableHeader';
+    });
+
+    return {
+        active: true,
+        headerRow,
+        canMerge: can.mergeCells(),
+        canSplit: can.splitCell(),
+        // The last row or column goes with the whole table (its own button).
+        canDeleteRow: map.height > 1 && can.deleteRow(),
+        canDeleteColumn: map.width > 1 && can.deleteColumn(),
+    };
 }
 
 /**

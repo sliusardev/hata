@@ -466,6 +466,9 @@ Images are stored as `<img data-media-id="12" alt="...">`, never with an address
 `decoding="async"`; its `alt` is the one stored in the body, else the file's alt in the request's language. An
 image whose file is gone or is not an image is dropped. One `whereIn` query for a body with images, none without;
 `render($html, $files)` takes the files already loaded (by id) and runs none (the blocks of a page load theirs together).
+Each table that is not inside another is wrapped in `<div class="hata-table">`, which scrolls sideways when the table
+is wider than the text (a phone); `.rich-text-content` gives tables borders, a tinted header row and cells at least
+7em wide. A body with no `<img` and no `<table` is returned as it is, without parsing (two `str_contains` checks).
 It does not sanitize again: it trusts that the body was cleaned on save.
 
 ## Editor
@@ -473,17 +476,17 @@ It does not sanitize again: it trusts that the body was cleaned on save.
 `<x-hata::admin.rich-text wire:model="form.body" :label="…" :images="$images" :locale="$entry->locale" :readonly="false" :buttons="$editor->allowedButtons()" :word-count="$editor->hasWordCount()" />`
 (`resources/views/components/admin/rich-text.blade.php`) is a Tiptap 3 editor (npm `@tiptap/core`, `@tiptap/pm`,
 `@tiptap/starter-kit`, `@tiptap/extensions` (CharacterCount), `@tiptap/extension-text-align`,
-`@tiptap/extension-subscript`, `@tiptap/extension-superscript`, all pinned to 3.34.0; approved by the user) driven by
+`@tiptap/extension-subscript`, `@tiptap/extension-superscript`, `@tiptap/extension-table`, all pinned to 3.34.0; approved by the user) driven by
 the Alpine component `richText` (`resources/js/rich-text-field.js`, registered in `app.js`). The Tiptap code
 (`resources/js/rich-text.js`) is loaded with `import()` when an editor initializes, so it is a chunk of its own
-(about 392 KB, 122 KB gzipped; the text tools of the editor release added 1.2 KB gzipped) that only pages with an
+(about 439 KB, 137 KB gzipped; of the editor release, the text tools added 1.2 KB gzipped and tables 14.8 KB) that only pages with an
 editor download. Until it loads, the box shows a skeleton; if it fails, a message asks to reload.
 
 `buttons` is the field's list of buttons (`EditorButtons`, every one by default): the entry form passes the type's
 `bodyEditor()`, a `RichEditor` field its own (`fields/rich-text.blade.php`). The toolbar draws only those, and the
 editor registers only their extensions (`editorExtensions({ images, onLinkShortcut, buttons, wordCount })`: the
 starter kit's marks and nodes of a missing button are switched off with their keyboard shortcuts, and sub/superscript,
-alignment and the image node are added only with their buttons), so the editor never makes markup the server strips
+alignment, the table nodes and the image node are added only with their buttons), so the editor never makes markup the server strips
 for the field; markup of a missing button that is pasted or loaded keeps only its text.
 
 - **What it produces** is exactly what `BodySanitizer::clean($html, $buttons)` keeps for the field: paragraphs and
@@ -491,7 +494,10 @@ for the field; markup of a missing button that is pasted or loaded keeps only it
   underline, strike, inline code, link, bullet and numbered lists, blockquote, horizontal rule and code block;
   `sub`/`sup`; `style="text-align: start|center|end|justify"` on paragraphs and headings (Tiptap's TextAlign with
   logical values only; its shortcuts Ctrl/Cmd+Shift+L/E/R/J set start/center/end/justify, and pasted `left`/`right`
-  become `start`/`end`); and the node `mediaImage`, `<img data-media-id alt>` (`attachFiles`). Undo/redo history is
+  become `start`/`end`); tables (`table`) as `table > tbody > tr > (th|td)`, cells holding paragraphs, `colspan` and
+  `rowspan` only above 1 (Tiptap's Table with `resizable: false` and its renderHTML replaced, so it writes no
+  `colgroup` and no `min-width` style; the cells neither read nor write `colwidth` or a cell alignment), so a table
+  saved and opened again gives the same HTML; and the node `mediaImage`, `<img data-media-id alt>` (`attachFiles`). Undo/redo history is
   always on. The schema reduces
   pasted content to that set (an `h1` or `h5` becomes a paragraph, an image without a valid `data-media-id` is
   dropped), and pasted links keep only `href` and `target="_blank"`, pasted numbered lists lose `start` and `type`.
@@ -517,8 +523,8 @@ for the field; markup of a missing button that is pasted or loaded keeps only it
   `EditorButtons::GROUPS`: the text style menu (paragraph and the enabled heading levels; hidden with none) | bold,
   italic, underline, strike, subscript, superscript, inline code | bullet and numbered list, quote | the alignment
   menu (one button showing the current alignment, a menu of the enabled ones; choosing the current one takes it off)
-  | link, image | insert (horizontal line, code block; a menu with two or more items, a plain button with one, gone
-  with none) | clear formatting (removes the marks and turns headings, lists, quotes and code blocks into paragraphs,
+  | link, image | insert (table, horizontal line, code block; a menu with two or more items, a plain button with one,
+  gone with none; the table item inserts 3×3 with a header row and is disabled inside a table) | clear formatting (removes the marks and turns headings, lists, quotes and code blocks into paragraphs,
   alignment off) | and on the right fullscreen, undo, redo. A group without buttons is left out with its separator.
   Buttons have `aria-label`s and Flux tooltips, toggles carry `aria-pressed` and an active look; the toolbar wraps on
   a phone. The menus are the editor's own popovers (not `flux:dropdown`): their buttons keep the focus in the text
@@ -534,6 +540,14 @@ for the field; markup of a missing button that is pasted or loaded keeps only it
   the count stays at the bottom; the page behind does not scroll (the root's `overflow` is restored on leaving or when
   the editor is destroyed). Escape (after closing an open menu) or the button leaves it. The content and the Livewire
   property are untouched.
+- **Table bar** (`table` button, `data-test="rich-text-table-bar"`): while the selection is in a table, a second strip
+  under the toolbar (a `role="toolbar"` labelled "Table") with icon buttons in groups: add row above, add row below,
+  delete row | add column before, add column after, delete column | header row on/off (pressed while the table's
+  first row is header cells) | merge cells, split cell | and on the right delete table (red on hover). Delete row and
+  delete column are disabled on the last row or column (delete the table instead), merge needs several selected
+  cells, split a merged cell (`tableState()` in `rich-text.js`, refreshed with the toolbar state). Selected cells get
+  an accent tint. The icons are Hata's own in `resources/views/flux/icon/table-*.blade.php` (Lucide's style; merge and
+  split are Lucide's).
 - **Link form**: an inline strip (not a `<form>`, since the editor sits inside the page's form) with the address, "Open
   in a new tab", Apply, Remove link and Cancel; Enter applies, Escape closes. With nothing selected the address is
   inserted as the link's text and the next typed character is plain text.

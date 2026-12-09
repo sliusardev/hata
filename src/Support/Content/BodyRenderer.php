@@ -2,14 +2,17 @@
 
 namespace Hata\Support\Content;
 
+use Dom\HTMLDocument;
 use Hata\Models\Media;
 use Illuminate\Support\Collection;
 use Illuminate\Support\HtmlString;
 
 /**
  * Prepares a stored body for the page. The HTML was sanitized on save and is not sanitized again; only the image
- * nodes change: each gets its file's current address, size and lazy loading, and an image whose file is gone
- * (or is no longer an image) is dropped.
+ * and table nodes change: each image gets its file's current address, size and lazy loading, an image whose file is
+ * gone (or is no longer an image) is dropped, and each table (not one nested in another) is wrapped in
+ * `<div class="hata-table">`, which scrolls sideways when the table is wider than the page. A body with neither is
+ * returned as it is, without parsing.
  */
 class BodyRenderer
 {
@@ -21,11 +24,31 @@ class BodyRenderer
      */
     public function render(?string $html, ?Collection $files = null): HtmlString
     {
-        if ($html === null || ! str_contains($html, '<img')) {
+        $hasImages = $html !== null && str_contains($html, '<img');
+        $hasTables = $html !== null && str_contains($html, '<table');
+
+        if (! $hasImages && ! $hasTables) {
             return new HtmlString((string) $html);
         }
 
-        $document = BodySanitizer::load($html);
+        $document = BodySanitizer::load((string) $html);
+
+        if ($hasImages) {
+            $this->resolveImages($document, $files);
+        }
+
+        if ($hasTables) {
+            $this->wrapTables($document);
+        }
+
+        return new HtmlString((string) BodySanitizer::html($document));
+    }
+
+    /**
+     * @param  Collection<int, Media>|null  $files
+     */
+    private function resolveImages(HTMLDocument $document, ?Collection $files): void
+    {
         $images = BodySanitizer::images($document);
 
         $ids = array_values(array_unique(array_filter(
@@ -57,7 +80,19 @@ class BodyRenderer
             $image->setAttribute('loading', 'lazy');
             $image->setAttribute('decoding', 'async');
         }
+    }
 
-        return new HtmlString((string) BodySanitizer::html($document));
+    private function wrapTables(HTMLDocument $document): void
+    {
+        foreach ($document->body->querySelectorAll('table') as $table) {
+            if ($table->parentElement?->closest('table') !== null) {
+                continue;
+            }
+
+            $wrapper = $document->createElement('div');
+            $wrapper->setAttribute('class', 'hata-table');
+            $table->before($wrapper);
+            $wrapper->append($table);
+        }
     }
 }

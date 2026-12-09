@@ -12,6 +12,7 @@
         "@tiptap/core": "3.34.0",
         "@tiptap/extension-subscript": "3.34.0",
         "@tiptap/extension-superscript": "3.34.0",
+        "@tiptap/extension-table": "3.34.0",
         "@tiptap/extension-text-align": "3.34.0",
         "@tiptap/extensions": "3.34.0",
         "@tiptap/pm": "3.34.0",
