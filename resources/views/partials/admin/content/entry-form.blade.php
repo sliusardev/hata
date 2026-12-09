@@ -196,7 +196,7 @@
                         @if ($contentType->routable())
                             <flux:label>{{ __('hata::content.form.address') }}</flux:label>
                             <flux:input.group>
-                                <flux:input.group.prefix class="min-w-0 max-w-[55%] sm:max-w-[65%]">
+                                <flux:input.group.prefix class="shrink-0 max-w-[55%] sm:max-w-[65%]">
                                     <span class="block truncate [direction:rtl]" title="{{ $addressHost.$fullPrefix }}" x-bind:title="host + addressPrefix()"><bdi dir="ltr" x-text="addressPrefix()">{{ $fullPrefix }}</bdi></span>
                                 </flux:input.group.prefix>
                                 <flux:input wire:model="form.slug" x-on:input="onSlugInput($event)" :disabled="$readOnly" :aria-label="__('hata::content.form.slug')" maxlength="255" autocomplete="off" spellcheck="false" data-test="entry-slug" />
