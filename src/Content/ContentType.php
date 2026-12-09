@@ -3,6 +3,7 @@
 namespace Hata\Content;
 
 use Hata\Forms\Components\Field;
+use Hata\Forms\Components\RichEditor;
 use Hata\Rules\EntrySlug;
 use Hata\Support\Admin\ContentWidth;
 use Hata\Support\Content\ContentTypes;
@@ -68,6 +69,26 @@ abstract class ContentType
     public function fields(): array
     {
         return [];
+    }
+
+    /**
+     * The editor of the body: a type returns it with the buttons it wants
+     * (`return $editor->disableToolbarButtons(['table', 'video']);`). Every button by default. The buttons also decide
+     * the markup a body may store: a save strips the markup of the others.
+     */
+    public function bodyEditor(RichEditor $editor): RichEditor
+    {
+        return $editor;
+    }
+
+    /**
+     * The buttons of the body's editor, from `bodyEditor()`.
+     *
+     * @return list<string>
+     */
+    public function bodyButtons(): array
+    {
+        return $this->bodyEditor(RichEditor::make('body'))->allowedButtons();
     }
 
     /**

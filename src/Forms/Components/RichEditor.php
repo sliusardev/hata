@@ -4,15 +4,79 @@ namespace Hata\Forms\Components;
 
 use Closure;
 use Hata\Support\Content\BodySanitizer;
+use Hata\Support\Content\EditorButtons;
 use Hata\Support\Content\EntryInput;
 
 /**
  * Formatted text edited in the same editor as the body, and kept to the same rules: cleaned on save by
  * BodySanitizer (the security boundary, so it may be printed unescaped), at most EntryInput::BODY_MAX_BYTES as sent,
  * and its images recorded as media usages.
+ *
+ * Its toolbar buttons (EditorButtons, every one by default) also decide the markup it may store: the sanitizer is
+ * built for the field's own buttons, so markup of a button the field does not have is stripped on save.
  */
 class RichEditor extends Field
 {
+    /**
+     * @var list<string>
+     */
+    protected array $buttons = EditorButtons::ALL;
+
+    protected bool $wordCount = true;
+
+    /**
+     * Only these buttons, placed by the editor's fixed layout (`['bold', 'italic', 'link', 'h2']`).
+     *
+     * @param  list<string>  $buttons
+     *
+     * @throws \InvalidArgumentException for a name that is not a button
+     */
+    public function toolbarButtons(array $buttons): static
+    {
+        $this->buttons = EditorButtons::validate($buttons);
+
+        return $this;
+    }
+
+    /**
+     * Every button the field has but these (`['table', 'video']`).
+     *
+     * @param  list<string>  $buttons
+     *
+     * @throws \InvalidArgumentException for a name that is not a button
+     */
+    public function disableToolbarButtons(array $buttons): static
+    {
+        $this->buttons = array_values(array_diff($this->buttons, EditorButtons::validate($buttons)));
+
+        return $this;
+    }
+
+    /**
+     * The word and character count under the editor, on by default.
+     */
+    public function wordCount(bool $on = true): static
+    {
+        $this->wordCount = $on;
+
+        return $this;
+    }
+
+    /**
+     * The field's buttons, in the order of EditorButtons::ALL.
+     *
+     * @return list<string>
+     */
+    public function allowedButtons(): array
+    {
+        return $this->buttons;
+    }
+
+    public function hasWordCount(): bool
+    {
+        return $this->wordCount;
+    }
+
     protected function typeRules(): array
     {
         return ['string', function (string $attribute, mixed $value, Closure $fail): void {
@@ -23,11 +87,11 @@ class RichEditor extends Field
     }
 
     /**
-     * The cleaned HTML; null for an empty document.
+     * The cleaned HTML, holding only the markup of the field's buttons; null for an empty document.
      */
     public function toStorage(mixed $formValue): mixed
     {
-        return is_string($formValue) ? app(BodySanitizer::class)->clean($formValue) : null;
+        return is_string($formValue) ? app(BodySanitizer::class)->clean($formValue, $this->allowedButtons()) : null;
     }
 
     public function toForm(mixed $stored): mixed

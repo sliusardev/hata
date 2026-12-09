@@ -242,11 +242,12 @@ final readonly class ThemeSettings
     /**
      * A rich text value through the body sanitizer again, as it is printed unescaped: text stored while the field was
      * another kind (a theme update turned a TextInput into a RichEditor) must never reach the page raw. Stored rich text is
-     * already clean, so it comes back as it was; the cost is one sanitizer pass per rich text value read.
+     * already clean, so it comes back as it was (less the markup of a button the field has since lost); the cost is one
+     * sanitizer pass per rich text value read.
      */
     private function safe(Field $field, mixed $value): mixed
     {
-        return $field instanceof RichEditor && is_string($value) ? app(BodySanitizer::class)->clean($value) : $value;
+        return $field instanceof RichEditor && is_string($value) ? app(BodySanitizer::class)->clean($value, $field->allowedButtons()) : $value;
     }
 
     /**

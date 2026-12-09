@@ -23,15 +23,30 @@ class BodySanitizer
     private const PRE_NEWLINE_MARK = "\u{E000}";
 
     /**
-     * Sanitizes editor HTML with an allowlist; null when nothing is left.
+     * The sanitizers built so far, one per set of buttons (a request meets a few sets at most).
+     *
+     * @var array<string, HtmlSanitizer>
      */
-    public function clean(?string $html): ?string
+    private array $sanitizers = [];
+
+    /**
+     * Sanitizes editor HTML with an allowlist; null when nothing is left.
+     *
+     * The allowlist is the markup of the field's buttons (EditorButtons::tagsFor()); null means every button. The
+     * caller derives the buttons from the field's definition on the server, never from the request.
+     *
+     * @param  list<string>|null  $buttons
+     */
+    public function clean(?string $html, ?array $buttons = null): ?string
     {
         if ($html === null || trim($html) === '') {
             return null;
         }
 
-        $clean = $this->sanitizer()->sanitize($this->prepare($html));
+        $buttons = $buttons === null ? EditorButtons::ALL : EditorButtons::validate($buttons);
+        $tags = EditorButtons::tagsFor($buttons);
+
+        $clean = $this->sanitizer($buttons, $tags)->sanitize($this->prepare($html, $tags));
 
         $document = self::load($clean);
 
@@ -40,6 +55,9 @@ class BodySanitizer
                 $image->remove();
             }
         }
+
+        $this->settleFigures($document);
+        $this->settleDetails($document);
 
         foreach ($document->body->querySelectorAll('pre') as $pre) {
             $first = $pre->firstChild;
@@ -58,7 +76,7 @@ class BodySanitizer
             }
         }
 
-        if ($document->body->querySelector('img, hr') === null
+        if ($document->body->querySelector('img, hr, figure[data-embed]') === null
             && preg_match('/[^\s\p{Z}]/u', $document->body->textContent) !== 1) {
             return null;
         }
@@ -156,8 +174,10 @@ class BodySanitizer
      *
      * The sanitizer treats <style> and <title> (head elements) as unknown inside a body and, with unknown elements
      * blocked to keep their text, would leave their contents as text, so they go with their contents first.
+     *
+     * @param  array<string, list<string>>  $tags  the elements the field may store
      */
-    private function prepare(string $html): string
+    private function prepare(string $html, array $tags): string
     {
         $html = str_replace(self::PRE_NEWLINE_MARK, '', mb_strcut($html, 0, self::MAX_LENGTH, 'UTF-8'));
 
@@ -165,6 +185,22 @@ class BodySanitizer
 
         foreach (iterator_to_array($document->body->querySelectorAll('style, title, head, link, meta, base'), false) as $element) {
             $element->remove();
+        }
+
+        // An embed is checked as a whole before the sanitizer checks its attributes one by one: a Vimeo hash it drops
+        // would otherwise leave a valid-looking embed of another video.
+        foreach (iterator_to_array($document->body->querySelectorAll('figure[data-embed]'), false) as $figure) {
+            if (! self::isValidEmbed($figure)) {
+                $figure->remove();
+            }
+        }
+
+        // A heading the field does not offer (h1, h5, h6 from a paste, or a level switched off) and a caption or a
+        // summary the field cannot hold stay paragraphs, so their text keeps a line of its own.
+        foreach (iterator_to_array($document->body->querySelectorAll('h1, h2, h3, h4, h5, h6, figcaption, summary'), false) as $element) {
+            if (! isset($tags[strtolower($element->localName)])) {
+                self::rename($element, 'p');
+            }
         }
 
         foreach ($document->body->querySelectorAll('pre') as $pre) {
@@ -178,8 +214,161 @@ class BodySanitizer
         return $document->body->innerHTML;
     }
 
-    private function sanitizer(): HtmlSanitizer
+    /**
+     * Gives every figure one of the two shapes the editor writes, else takes it apart: a video embed whose id fits its
+     * provider holds at most a caption; an image figure holds its image and a caption, anything else in it moves out
+     * after it. A figure with neither keeps its contents in its place, a caption as a paragraph; so does a caption
+     * outside a figure.
+     */
+    private function settleFigures(HTMLDocument $document): void
     {
+        foreach (iterator_to_array($document->body->querySelectorAll('figure'), false) as $figure) {
+            if ($figure->hasAttribute('data-embed')) {
+                if (! self::isValidEmbed($figure)) {
+                    $figure->remove();
+
+                    continue;
+                }
+
+                $caption = null;
+
+                foreach (iterator_to_array($figure->childNodes, false) as $child) {
+                    if ($caption === null && $child instanceof Element && $child->localName === 'figcaption') {
+                        $caption = $child;
+                    } else {
+                        $figure->removeChild($child);
+                    }
+                }
+
+                continue;
+            }
+
+            $figure->removeAttribute('data-id');
+            $figure->removeAttribute('data-hash');
+
+            $image = null;
+            $caption = null;
+
+            foreach (self::elements($figure) as $child) {
+                if ($image === null && $child->localName === 'img') {
+                    $image = $child;
+                } elseif ($caption === null && $child->localName === 'figcaption') {
+                    $caption = $child;
+                }
+            }
+
+            if ($image === null) {
+                self::unwrap($figure);
+
+                continue;
+            }
+
+            $moved = [];
+
+            foreach (iterator_to_array($figure->childNodes, false) as $child) {
+                if ($child === $image || $child === $caption) {
+                    continue;
+                }
+
+                $figure->removeChild($child);
+
+                if (! $child instanceof Text || trim($child->data) !== '') {
+                    $moved[] = $child;
+                }
+            }
+
+            $figure->after(...$moved);
+        }
+
+        foreach (iterator_to_array($document->body->querySelectorAll('figcaption'), false) as $caption) {
+            if ($caption->parentElement?->localName !== 'figure') {
+                self::rename($caption, 'p');
+            }
+        }
+    }
+
+    /**
+     * Keeps a collapsible section's parts only inside one: a summary elsewhere becomes a paragraph, and a div that is
+     * not a section's content (no `data-type`, or outside a section) leaves only its contents.
+     */
+    private function settleDetails(HTMLDocument $document): void
+    {
+        foreach (iterator_to_array($document->body->querySelectorAll('summary'), false) as $summary) {
+            if ($summary->parentElement?->localName !== 'details') {
+                self::rename($summary, 'p');
+            }
+        }
+
+        foreach (iterator_to_array($document->body->querySelectorAll('div'), false) as $div) {
+            if (! $div->hasAttribute('data-type') || $div->parentElement?->localName !== 'details') {
+                self::unwrap($div);
+            }
+        }
+    }
+
+    /**
+     * Puts the element's contents in its place, a caption among them as a paragraph.
+     */
+    private static function unwrap(Element $element): void
+    {
+        foreach (self::elements($element) as $child) {
+            if ($child->localName === 'figcaption') {
+                self::rename($child, 'p');
+            }
+        }
+
+        $element->replaceWith(...iterator_to_array($element->childNodes, false));
+    }
+
+    /**
+     * The element's child elements, as a list safe to change while looping.
+     *
+     * @return list<Element>
+     */
+    private static function elements(Element $element): array
+    {
+        return array_values(array_filter(iterator_to_array($element->childNodes, false), fn ($node): bool => $node instanceof Element));
+    }
+
+    /**
+     * Whether a figure is a video embed whose id (and hash) fit its provider.
+     */
+    private static function isValidEmbed(Element $figure): bool
+    {
+        $id = $figure->getAttribute('data-id');
+
+        return $id !== null && EmbedAttributeSanitizer::fits((string) $figure->getAttribute('data-embed'), $id, $figure->getAttribute('data-hash'));
+    }
+
+    /**
+     * Replaces the element with one of another name holding its attributes and contents.
+     */
+    private static function rename(Element $element, string $name): void
+    {
+        $renamed = $element->ownerDocument->createElement($name);
+
+        foreach (iterator_to_array($element->attributes, false) as $attribute) {
+            $renamed->setAttribute($attribute->name, $attribute->value);
+        }
+
+        $renamed->append(...iterator_to_array($element->childNodes, false));
+        $element->replaceWith($renamed);
+    }
+
+    /**
+     * The sanitizer for one set of buttons, built once per set.
+     *
+     * @param  list<string>  $buttons
+     * @param  array<string, list<string>>  $tags  the elements those buttons store, with their attributes
+     */
+    private function sanitizer(array $buttons, array $tags): HtmlSanitizer
+    {
+        $key = implode(',', $buttons);
+
+        if (isset($this->sanitizers[$key])) {
+            return $this->sanitizers[$key];
+        }
+
         $config = (new HtmlSanitizerConfig)
             ->defaultAction(HtmlSanitizerAction::Block)
             // No second cut: prepare() already bounds the input to MAX_LENGTH, and its serialization may grow past it
@@ -187,20 +376,19 @@ class BodySanitizer
             ->withMaxInputLength(-1)
             ->allowLinkSchemes(['http', 'https', 'mailto', 'tel'])
             ->allowRelativeLinks()
-            ->withAttributeSanitizer(new MediaIdAttributeSanitizer);
+            ->withAttributeSanitizer(new MediaIdAttributeSanitizer)
+            ->withAttributeSanitizer(new TextAlignAttributeSanitizer(EditorButtons::alignmentsFor($buttons)))
+            ->withAttributeSanitizer(new EmbedAttributeSanitizer)
+            ->withAttributeSanitizer(new FixedValueAttributeSanitizer);
 
-        foreach (['p', 'h2', 'h3', 'h4', 'strong', 'em', 'u', 's', 'ul', 'ol', 'li', 'blockquote', 'br', 'hr', 'code', 'pre'] as $element) {
-            $config = $config->allowElement($element);
+        foreach ($tags as $element => $attributes) {
+            $config = $config->allowElement($element, $attributes);
         }
-
-        $config = $config
-            ->allowElement('a', ['href', 'target'])
-            ->allowElement('img', ['data-media-id', 'alt']);
 
         foreach (['script', 'xmp', 'noembed', 'noframes', 'plaintext', 'iframe', 'object', 'embed', 'svg', 'math', 'form', 'template', 'noscript', 'textarea', 'select'] as $element) {
             $config = $config->dropElement($element);
         }
 
-        return new HtmlSanitizer($config);
+        return $this->sanitizers[$key] = new HtmlSanitizer($config);
     }
 }

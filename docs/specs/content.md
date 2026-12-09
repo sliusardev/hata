@@ -29,6 +29,7 @@ type, fields, a taxonomy) is in the README, section "Content types". Design: `do
 | `hasListFilter()` | for a taxonomy: whether the list of its types has a filter by its terms (true by default) |
 | `without()` (protected, default `[]`) | the parts of the common form the type does not use: `body`, `image`, `publication`, `author`, `excerpt`, `seo` (a site's type returns e.g. `['author', 'excerpt']`; `hata:content-type` writes an empty one with the list) |
 | `supports($feature)` | whether a record has a part: not in `without()`; for a taxonomy only `excerpt` and `seo` (a term is a name, an address and a description) and only when not in `without()`. A subclass that overrode `supports()` should return its list from `without()` instead |
+| `bodyEditor(RichEditor $editor)` / `bodyButtons()` | the body's editor: a type returns the `RichEditor::make('body')` it is given with the buttons it wants (`return $editor->disableToolbarButtons(['table', 'video']);`), unchanged by default (every button); `bodyButtons()` is its `allowedButtons()`, the set `EntryWriter` cleans the body with (a block type's body too) |
 | `perPage()` | admin list page size, 20 by default |
 | `maxContentWidth()`, `contentAlignment()` | the width (`'full'`, `'3xl'` … `'7xl'`, `'screen-2xl'`) and the alignment (`'left'`, `'center'`) of the type's admin list and form; null (the default) takes the panel's `hata.panel.max_content_width`/`content_alignment`, else the list full and the form `6xl`, aligned left; `contentWidth()` (final) resolves them, under the browser key `content.<type>`, or `blocks` for a block type's forms, the Blocks list's ([admin-extensions](admin-extensions.md), "Content width and alignment") |
 | `permission($action)` | `"{key}.{action}"` |
@@ -200,7 +201,7 @@ query (for a module's data in its own table). The maintenance page runs the rein
 | `canBeNested()` | false for a field that may not be a repeater's sub-field (`Repeater`, `MenuItems`, `RichEditor`) |
 | `usableInThemeSettings()` | false for a field the theme settings page cannot edit (`Repeater`, `MenuItems`, `Link`): `ThemeRepository` marks a manifest declaring one broken |
 | `holdsLinks()` / `linkGroups($value)` | true for `Link`, `MenuItems` and a repeater with a link sub-field; the groups of the records a value links to, so the form loads their titles in one query |
-| `toStorage($formValue)` | text trimmed, empty becomes null; number numeric; date `Y-m-d`; toggle bool; media id int; gallery list of ints; rich text cleaned by `BodySanitizer::clean()` (null for an empty document) |
+| `toStorage($formValue)` | text trimmed, empty becomes null; number numeric; date `Y-m-d`; toggle bool; media id int; gallery list of ints; rich text cleaned by `BodySanitizer::clean()` with the field's own buttons (`allowedButtons()`; null for an empty document) |
 | `toForm($stored)` | the value as the form binds it (null becomes `''` for text, number, date and select) |
 | `view()` | Blade partial name under `partials.admin.content.fields`, or a view of the site or a namespace (`admin.fields.rating`, `shop::fields.price`) for a field kind of one's own (`viewName()` resolves it); the partials come with the editor. A field's view gets `$field`, `$model`, `$readOnly`, `$record` (null on a create form) and `$context` (the form's `FormContext`), and on a resource's form also `$fieldLabel` |
 | `holdsValue()` | true, except for `Placeholder`: a field that holds no value has no place in the form's state and is never validated, stored, searched, shared or copied to a translation |
@@ -208,7 +209,7 @@ query (for a module's data in its own table). The maintenance page runs the rein
 | `holdsMedia()` | true for `MediaFile`, `Gallery` and `RichEditor`: their usages are recorded |
 | `withoutMedia($stored, $id)` | the value without a file being deleted: a file field emptied, the id taken out of a gallery, the images removed from rich text (`BodySanitizer::withoutMedia()`) |
 
-A rich text field follows the body's rules: the same allowlist on save (so it may be printed unescaped), at most
+A rich text field follows the body's rules: the same allowlist on save, narrowed to its buttons (so it may be printed unescaped), at most
 `EntryInput::BODY_MAX_BYTES` as sent (`content.entry.body_too_long`), and its images recorded as usages (only files
 that exist, as for the body). A toggle has no required state: it is always true or false. A malformed date is stored as null (its rule reports
 it). `MediaFile` takes a file of any kind unless narrowed with `accept('image')` or `accept('document')`; `Gallery`
@@ -434,9 +435,30 @@ sanitizer is the security boundary. Package: `symfony/html-sanitizer` (parsed wi
 
 | Method | Meaning |
 |---|---|
-| `clean($html)` | allowlist: `p`, `h2`-`h4`, `strong`, `em`, `u`, `s`, `ul`, `ol`, `li`, `blockquote`, `br`, `hr`, `code`, `pre`, `a` (`href`, `target`) and `img` (`data-media-id`, `alt`). Links: `http`, `https`, `mailto`, `tel` and relative addresses only; the sanitizer checks the scheme after decoding entities and ignoring case and whitespace. Any other attribute (`style`, `class`, `on*`, `src`) is dropped. `data-media-id` must be a positive whole number, else it is dropped, and an `img` left without one is removed. Unknown elements keep their text but lose their tags; `script`, `iframe`, `object`, `embed`, `svg`, `math`, `form`, `template`, `noscript`, `textarea`, `select`, `style`, `title` and the other head elements are removed with their contents. A link keeps `target` only as `_blank` and then always gets `rel="noopener noreferrer"`; a link without a target has no `rel`. A `pre` keeps its leading newline across repeated saves. `xmp`, `noembed`, `noframes` and `plaintext` are removed with their contents too. The result is null when it has no text (whitespace and non-breaking spaces ignored), no `img` and no `hr`, so the editor's empty `<p></p>` is an empty body. The input is cut to `BodySanitizer::MAX_LENGTH` (4 000 000 bytes, before any parsing; the form must validate against it). The package's own length limit is off (`withMaxInputLength(-1)`): the pre-pass's output may grow past the cut (each `&` comes back as `&amp;`), and the package would cut that silently; a body under the form's limit is never shortened |
+| `clean($html, $buttons = null)` | allowlist built from the field's editor buttons (`EditorButtons::tagsFor()`, below; null means every button), one sanitizer per set of buttons, kept for the request (`BodySanitizer` is scoped). Links: `http`, `https`, `mailto`, `tel` and relative addresses only; the sanitizer checks the scheme after decoding entities and ignoring case and whitespace. Any attribute not in the table (`class`, `on*`, `src`, `colwidth`, `width`, `align`, `lang`) is dropped. `data-media-id` must be a positive whole number, else it is dropped, and an `img` left without one is removed. Unknown elements and elements of a button the field does not have keep their text but lose their tags; a heading the field does not offer (`h1`, `h5`, `h6`, or a level switched off), and a `figcaption` or `summary` the field cannot hold or found outside its `figure`/`details`, becomes a `p`; `script`, `iframe`, `object`, `embed`, `svg`, `math`, `form`, `template`, `noscript`, `textarea`, `select`, `style`, `title` and the other head elements are removed with their contents. A link keeps `target` only as `_blank` and then always gets `rel="noopener noreferrer"`; a link without a target has no `rel`. A `pre` keeps its leading newline across repeated saves. `xmp`, `noembed`, `noframes` and `plaintext` are removed with their contents too. The result is null when it has no text (whitespace and non-breaking spaces ignored), no `img`, no `hr` and no video embed, so the editor's empty `<p></p>` is an empty body. The input is cut to `BodySanitizer::MAX_LENGTH` (4 000 000 bytes, before any parsing; the form must validate against it). The package's own length limit is off (`withMaxInputLength(-1)`): the pre-pass's output may grow past the cut (each `&` comes back as `&amp;`), and the package would cut that silently; a body under the form's limit is never shortened |
 | `mediaIds($html)` | ids of the image nodes, in order, each once |
 | `withoutMedia($html, $id)` | the body without that file's images; null when nothing is left. For the delete of a media file |
+
+**What each button lets a field store** (`Hata\Support\Content\EditorButtons`; `p` and `br` always; a button with
+no markup of its own (`clearFormatting`, `undo`, `redo`, `source`, `fullscreen`) adds none). The set is always derived
+on the server from the field's definition (`RichEditor::allowedButtons()`, a record's body from
+`ContentType::bodyButtons()`), never read from the request; removing a button from a field strips its markup from a
+value the next time that value is saved (a theme setting's rich text the next time it is read).
+
+| Button | Stored markup |
+|---|---|
+| `bold`, `italic`, `underline`, `strike` | `strong`, `em`, `u`, `s` |
+| `subscript`, `superscript` | `sub`, `sup` |
+| `code` / `codeBlock` | `code` / `pre` with `code` (no class) |
+| `link` | `a` (`href`, `target`) |
+| `h2`, `h3`, `h4` | that heading |
+| `bulletList`, `orderedList`, `blockquote` | `ul` + `li`, `ol` + `li`, `blockquote` |
+| `alignStart`, `alignCenter`, `alignEnd`, `alignJustify` | `style` on `p` and the allowed headings, only as exactly `text-align: start\|center\|end\|justify` (the enabled ones; written back as `text-align: center`, `TextAlignAttributeSanitizer`); any other declaration, alone or beside it, drops the whole attribute. No other element keeps a `style` |
+| `horizontalRule` | `hr` |
+| `table` | `table`, `tbody`, `tr`, `th`, `td`; a cell keeps `colspan`/`rowspan` as a whole number from 1 to 100 (`FixedValueAttributeSanitizer`); no `colwidth`, no `style`; `thead`, `colgroup` and `col` lose their tags (the parser puts the rows in a `tbody`) |
+| `attachFiles` | `img` (`data-media-id`, `alt`), bare (older bodies) or in `figure` (`data-align` `start\|center\|end`, `data-width` `25\|50\|75\|100`; neither means centred at full width) holding the image and an optional `figcaption`; anything else in the figure moves out after it, and a figure without an image leaves its contents in its place (its caption as a `p`) |
+| `video` | `figure` with `data-embed` (`youtube` or `vimeo`), `data-id` (YouTube `^[A-Za-z0-9_-]{6,20}$`, Vimeo `^\d{6,12}$`) and, for an unlisted Vimeo video only, `data-hash` (`^[a-f0-9]{6,20}$`), holding at most a `figcaption` (`EmbedAttributeSanitizer`). An embed whose provider, id or hash does not fit is removed whole, before and after the attribute checks. No `iframe` is ever stored |
+| `details` | `details` (`open`) > `summary` + `div[data-type="details-content"]`; a `div` is kept only so, inside a `details` (any other `div` leaves its contents in its place) |
 
 Images are stored as `<img data-media-id="12" alt="...">`, never with an address.
 `Hata\Support\Content\BodyRenderer::render($html)` returns an `HtmlString`: each image gets `src` from
@@ -579,7 +601,7 @@ Authorizes `update`; refuses a record in the trash (`content.entry.trashed`) and
 group, trashed ones counted (`content.link.alone`).
 
 Both validate the data themselves (`EntryInput`), so a tampered value is a field error with nothing stored, and write
-in one transaction through `Hata\Actions\Content\EntryWriter`: the body through `BodySanitizer::clean()`;
+in one transaction through `Hata\Actions\Content\EntryWriter`: the body through `BodySanitizer::clean()` with the type's body buttons (`ContentType::bodyButtons()`, blocks too);
 `published_at` set to now when publishing without one; per-language field values (`toStorage()`) into
 `entries.fields`, shared ones into `entry_groups.shared` (merged, so a value written from one translation reads the
 same from every other; only the shared fields the validated input carries, none for a creator's translation); then

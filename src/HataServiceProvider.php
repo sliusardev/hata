@@ -63,6 +63,7 @@ use Hata\Support\Admin\TopbarItem;
 use Hata\Support\Assets\HataAssets;
 use Hata\Support\Assets\HataVite;
 use Hata\Support\Config\HataConfig;
+use Hata\Support\Content\BodySanitizer;
 use Hata\Support\Content\ContentTypes;
 use Hata\Support\Content\HomePage;
 use Hata\Support\Content\PublicRecords;
@@ -197,6 +198,8 @@ class HataServiceProvider extends ServiceProvider
         $this->app->scoped(Blocks::class);
         $this->app->scoped(BlockPositions::class);
         $this->app->scoped(MediaLookup::class);
+        // Keeps the sanitizers it builds, one per set of editor buttons, for the rest of the request.
+        $this->app->scoped(BodySanitizer::class);
 
         $this->registerLocalizedRoutes();
         $this->registerThemeErrorPages();

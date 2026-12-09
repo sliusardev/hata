@@ -155,3 +155,132 @@ it('cuts the input to the limit before parsing', function () {
     expect(strlen($cleaned))->toBeLessThanOrEqual(BodySanitizer::MAX_LENGTH + 20)
         ->and(mb_check_encoding($cleaned, 'UTF-8'))->toBeTrue();
 });
+
+it('keeps text alignment on paragraphs and headings', function () {
+    $sanitizer = new BodySanitizer;
+
+    expect($sanitizer->clean('<p style="text-align: center">a</p>'))->toBe('<p style="text-align: center">a</p>')
+        ->and($sanitizer->clean('<h2 style="TEXT-ALIGN:justify;">a</h2>'))->toBe('<h2 style="text-align: justify">a</h2>')
+        ->and($sanitizer->clean('<h3 style=" text-align : end ">a</h3><h4 style="text-align:start">b</h4>'))
+        ->toBe('<h3 style="text-align: end">a</h3><h4 style="text-align: start">b</h4>');
+});
+
+it('drops any other style', function (string $input, string $expected) {
+    expect((new BodySanitizer)->clean($input))->toBe($expected);
+})->with([
+    'a colour' => ['<p style="color:red">a</p>', '<p>a</p>'],
+    'alignment with a colour' => ['<p style="text-align:center;color:red">a</p>', '<p>a</p>'],
+    'left, which is not a choice' => ['<p style="text-align: left">a</p>', '<p>a</p>'],
+    'alignment on a list item' => ['<ul><li style="text-align: center">a</li></ul>', '<ul><li>a</li></ul>'],
+    'alignment on a cell' => ['<table><tbody><tr><td style="text-align: center">a</td></tr></tbody></table>', '<table><tbody><tr><td>a</td></tr></tbody></table>'],
+]);
+
+it('keeps tables with spans', function () {
+    $sanitizer = new BodySanitizer;
+    $html = '<table><tbody><tr><th colspan="2">h</th></tr><tr><td rowspan="1">a</td><td><p>b</p></td></tr></tbody></table>';
+
+    expect($sanitizer->clean($html))->toBe($html)
+        ->and($sanitizer->clean('<table><tbody><tr><td colspan="0" rowspan="101">a</td><td colspan="x" colwidth="120" style="width: 10px">b</td><td colspan="100">c</td></tr></tbody></table>'))
+        ->toBe('<table><tbody><tr><td>a</td><td>b</td><td colspan="100">c</td></tr></tbody></table>')
+        ->and($sanitizer->clean('<table style="min-width: 50px"><colgroup><col style="min-width: 25px"></colgroup><thead><tr><th>h</th></tr></thead></table>'))
+        ->toBe('<table><tbody><tr><th>h</th></tr></tbody></table>');
+});
+
+it('keeps details', function () {
+    $sanitizer = new BodySanitizer;
+    $html = '<details><summary>S</summary><div data-type="details-content"><p>x</p></div></details>';
+
+    expect($sanitizer->clean($html))->toBe($html)
+        ->and($sanitizer->clean('<details open=""><summary>S</summary><div data-type="details-content"><p>x</p></div></details>'))
+        ->toBe('<details open=""><summary>S</summary><div data-type="details-content"><p>x</p></div></details>')
+        ->and($sanitizer->clean('<div class="x"><p>a</p></div><div data-type="other"><p>b</p></div>'))->toBe('<p>a</p><p>b</p>')
+        ->and($sanitizer->clean('<div data-type="details-content"><p>a</p></div><summary>s</summary>'))->toBe('<p>a</p><p>s</p>');
+});
+
+it('keeps sub, sup, code, pre, hr', function () {
+    $html = '<p>H<sub>2</sub>O, x<sup>2</sup>, <code>c</code></p><pre><code>x = 1</code></pre><hr>';
+
+    expect((new BodySanitizer)->clean($html))->toBe($html);
+});
+
+it('keeps figures with media images', function () {
+    $sanitizer = new BodySanitizer;
+    $html = '<figure data-align="end" data-width="50"><img data-media-id="5" alt="A"><figcaption>Caption</figcaption></figure>';
+
+    expect($sanitizer->clean($html))->toBe($html)
+        ->and($sanitizer->clean('<figure data-align="left" data-width="33"><img data-media-id="5" alt="A"></figure>'))
+        ->toBe('<figure><img data-media-id="5" alt="A"></figure>')
+        ->and($sanitizer->clean('<figure><img data-media-id="5" alt="A"><p>after</p></figure>'))
+        ->toBe('<figure><img data-media-id="5" alt="A"></figure><p>after</p>')
+        ->and($sanitizer->clean('<figure><img data-media-id="x"><figcaption>Lost</figcaption></figure>'))->toBe('<p>Lost</p>')
+        ->and($sanitizer->clean('<p>a</p><figcaption>stray</figcaption>'))->toBe('<p>a</p><p>stray</p>');
+});
+
+it('keeps valid embeds', function () {
+    $sanitizer = new BodySanitizer;
+    $youtube = '<figure data-embed="youtube" data-id="dQw4w9WgXcQ"></figure>';
+    $vimeo = '<figure data-embed="vimeo" data-id="76979871" data-hash="abc123def0"><figcaption>Film</figcaption></figure>';
+
+    expect($sanitizer->clean($youtube))->toBe($youtube)
+        ->and($sanitizer->clean($vimeo))->toBe($vimeo)
+        ->and($sanitizer->clean('<figure data-embed="youtube" data-id="dQw4w9WgXcQ"><p>junk</p><figcaption>C</figcaption></figure>'))
+        ->toBe('<figure data-embed="youtube" data-id="dQw4w9WgXcQ"><figcaption>C</figcaption></figure>');
+});
+
+it('drops embeds that fail the id patterns', function (string $input) {
+    expect((new BodySanitizer)->clean('<p>a</p>'.$input))->toBe('<p>a</p>');
+})->with([
+    'an id that breaks out of the attribute' => ['<figure data-embed="youtube" data-id="x&quot; onload=&quot;alert(1)"></figure>'],
+    'an unknown provider' => ['<figure data-embed="evil" data-id="dQw4w9WgXcQ"></figure>'],
+    'a youtube id too short' => ['<figure data-embed="youtube" data-id="short"></figure>'],
+    'a vimeo id with letters' => ['<figure data-embed="vimeo" data-id="dQw4w9WgXcQ"></figure>'],
+    'a youtube embed with a hash' => ['<figure data-embed="youtube" data-id="dQw4w9WgXcQ" data-hash="abc123def0"></figure>'],
+    'a vimeo hash that is not hex' => ['<figure data-embed="vimeo" data-id="76979871" data-hash="zzzzzzzz"></figure>'],
+    'no id' => ['<figure data-embed="youtube"></figure>'],
+    'an id without a provider' => ['<figure data-id="dQw4w9WgXcQ"></figure>'],
+]);
+
+it('drops iframes', function () {
+    expect((new BodySanitizer)->clean('<p>a</p><iframe src="https://www.youtube.com/embed/dQw4w9WgXcQ"></iframe>'
+        .'<figure data-embed="youtube" data-id="dQw4w9WgXcQ"><iframe src="https://evil.example"></iframe></figure>'))
+        ->toBe('<p>a</p><figure data-embed="youtube" data-id="dQw4w9WgXcQ"></figure>');
+});
+
+it('strips markup of buttons the field does not enable', function () {
+    $html = '<h2>T</h2><p style="text-align: center"><strong>b</strong> H<sub>2</sub>O</p>'
+        .'<table><tbody><tr><td>cell</td></tr></tbody></table>'
+        .'<figure data-embed="youtube" data-id="dQw4w9WgXcQ"><figcaption>Video</figcaption></figure>'
+        .'<details><summary>S</summary><div data-type="details-content"><p>x</p></div></details>';
+
+    $clean = (new BodySanitizer)->clean($html, ['bold']);
+
+    expect($clean)->toBe('<p>T</p><p><strong>b</strong> H2O</p>cell<p>Video</p><p>S</p><p>x</p>')
+        ->and((new BodySanitizer)->clean($html, ['bold']))->toBe($clean);
+});
+
+it('keeps only the alignments a field enables', function () {
+    $sanitizer = new BodySanitizer;
+
+    expect($sanitizer->clean('<p style="text-align: center">a</p><p style="text-align: end">b</p>', ['alignCenter']))
+        ->toBe('<p style="text-align: center">a</p><p>b</p>');
+});
+
+it('turns headings the field does not offer into paragraphs', function () {
+    expect((new BodySanitizer)->clean('<h1>One</h1><h2 style="text-align: center">Two</h2><h3>Three</h3><h5>Five</h5>', ['h3', 'alignCenter']))
+        ->toBe('<p>One</p><p style="text-align: center">Two</p><h3>Three</h3><p>Five</p>');
+});
+
+it('cleans pasted office markup', function () {
+    $word = '<p class="MsoNormal" style="margin:0cm;font-family:Calibri"><span style="font-family:&quot;Times New Roman&quot;;color:#333">Hello</span> '
+        .'<font face="Arial" color="red"><b>world</b></font><o:p></o:p></p>'
+        .'<p class="MsoNormal" align="center" style="text-align:center"><span lang="UK">Центр</span></p>'
+        .'<table class="MsoTableGrid" border="1" style="border-collapse:collapse"><tr><td width="200" valign="top" style="width:150pt">'
+        .'<p class="MsoNormal">cell</p><table><tr><td>inner</td></tr></table></td></tr></table>';
+
+    $clean = (string) (new BodySanitizer)->clean($word);
+
+    expect($clean)->toBe('<p>Hello world</p><p style="text-align: center">Центр</p>'
+        .'<table><tbody><tr><td><p>cell</p><table><tbody><tr><td>inner</td></tr></tbody></table></td></tr></tbody></table>')
+        ->and($clean)->not->toContain('class=', 'font', 'span', 'Mso', 'align=', 'border', 'width')
+        ->and((new BodySanitizer)->clean($clean))->toBe($clean);
+});

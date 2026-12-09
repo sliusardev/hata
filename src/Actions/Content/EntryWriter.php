@@ -64,7 +64,7 @@ class EntryWriter
         }
 
         if ($type->supports('body')) {
-            $entry->body = $this->sanitizer->clean($input['body']);
+            $entry->body = $this->sanitizer->clean($input['body'], $type->bodyButtons());
         }
 
         // A caller that sends no template leaves the stored one alone.

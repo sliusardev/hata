@@ -175,6 +175,23 @@ What a resource's form adds to every field:
 | `unique()` (`TextInput`) | no other record of the model may hold the value (the record itself excepted), through `scopeFor()` |
 | `label($key)` | the field's own label key, instead of the `hata_resources` line |
 
+**`RichEditor` buttons** (Filament's names; `Hata\Support\Content\EditorButtons::ALL`, every one by default):
+`bold`, `italic`, `underline`, `strike`, `subscript`, `superscript`, `code`, `link`, `h2`, `h3`, `h4`, `alignStart`,
+`alignCenter`, `alignEnd`, `alignJustify`, `bulletList`, `orderedList`, `blockquote`, `codeBlock`, `horizontalRule`,
+`table`, `attachFiles`, `details`, `clearFormatting`, `undo`, `redo`, and Hata's own `video`, `source` (HTML mode) and
+`fullscreen`.
+
+| Method | Meaning |
+|---|---|
+| `toolbarButtons([...])` | only these buttons (a flat list: Hata's fixed toolbar layout, `EditorButtons::GROUPS`, decides where they go) |
+| `disableToolbarButtons([...])` | every button the field has but these |
+| `wordCount(false)` | no word and character count under the editor (on by default) |
+| `allowedButtons()` / `hasWordCount()` | what the field has, the buttons in the order of `EditorButtons::ALL` |
+
+An unknown name is an `InvalidArgumentException` at once, listing the valid names. The buttons also decide what the
+field stores: `toStorage()` cleans with a sanitizer built for them, so markup of a button the field lacks (a table
+pasted or typed in HTML mode) is stripped on save ([content](content.md), "Body").
+
 **A site's own field kind.** A `Field` subclass whose `view()` names a view with a namespace or a dot
 (`admin.fields.rating`, `shop::fields.price`) is drawn with that view; any other name is one of Hata's partials under
 `hata::partials.admin.content.fields`. The view gets `$field`, `$model` (`data.<name>`), `$readOnly`, `$images`,
