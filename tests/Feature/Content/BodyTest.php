@@ -319,6 +319,11 @@ it('keeps data-wrap only as true on a start or end figure', function (string $in
     'an unknown alignment' => ['<figure data-align="left" data-wrap="true"><img data-media-id="5" alt=""></figure>', '<figure><img data-media-id="5" alt=""></figure>'],
 ]);
 
+it('stores a video figure without an image figure\'s placement', function () {
+    expect((new BodySanitizer)->clean('<figure data-embed="youtube" data-id="dQw4w9WgXcQ" data-wrap="true" data-align="start" data-width="50"></figure>'))
+        ->toBe('<figure data-embed="youtube" data-id="dQw4w9WgXcQ"></figure>');
+});
+
 it('drops data-wrap with the images of a field without attachFiles', function () {
     expect((new BodySanitizer)->clean('<p>a</p><figure data-align="start" data-wrap="true"><img data-media-id="5" alt=""></figure>', ['bold']))
         ->toBe('<p>a</p>');

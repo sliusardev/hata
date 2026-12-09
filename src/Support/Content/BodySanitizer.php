@@ -234,6 +234,11 @@ class BodySanitizer
                     continue;
                 }
 
+                // A video is placed and sized by its frame alone: an image's placement would collapse it.
+                $figure->removeAttribute('data-align');
+                $figure->removeAttribute('data-width');
+                $figure->removeAttribute('data-wrap');
+
                 $caption = null;
 
                 foreach (iterator_to_array($figure->childNodes, false) as $child) {
