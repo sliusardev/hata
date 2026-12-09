@@ -508,20 +508,22 @@
             <livewire:hata::entry-link-picker key="entry-link-picker" />
         @endif
 
-        <flux:modal name="leave-entry-form" class="max-w-md md:min-w-md">
+        <flux:modal name="leave-entry-form" class="max-w-lg md:min-w-lg">
             <div class="space-y-6">
                 <div class="space-y-2">
                     <flux:heading size="lg">{{ __('hata::content.form.leave.title') }}</flux:heading>
                     <flux:text>{{ __('hata::content.form.leave.body') }}</flux:text>
                 </div>
-                <div class="flex flex-wrap justify-end gap-3">
-                    <flux:modal.close>
-                        <flux:button variant="outline">{{ __('hata::common.actions.cancel') }}</flux:button>
-                    </flux:modal.close>
-                    <flux:button variant="danger" x-on:click="leave()">{{ __('hata::content.form.leave.submit') }}</flux:button>
-                    @if ($entry !== null)
-                        <flux:button variant="primary" x-on:click="saveAndLeave()" data-test="save-and-leave">{{ __('hata::content.form.leave.save') }}</flux:button>
-                    @endif
+                <div class="flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <flux:button variant="ghost" x-on:click="leave()" class="text-red-600! hover:bg-red-50! dark:text-red-400! dark:hover:bg-red-400/10!" data-test="leave-without-saving">{{ __('hata::content.form.leave.submit') }}</flux:button>
+                    <div class="flex flex-col-reverse gap-3 sm:flex-row">
+                        <flux:modal.close>
+                            <flux:button variant="outline" class="w-full sm:w-auto">{{ __('hata::common.actions.cancel') }}</flux:button>
+                        </flux:modal.close>
+                        @if ($entry !== null)
+                            <flux:button variant="primary" x-on:click="saveAndLeave()" data-test="save-and-leave">{{ __('hata::content.form.leave.save') }}</flux:button>
+                        @endif
+                    </div>
                 </div>
             </div>
         </flux:modal>

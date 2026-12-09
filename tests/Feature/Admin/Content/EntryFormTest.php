@@ -834,3 +834,14 @@ test('the form header carries the home page badge for the chosen page and its tr
     editForm($uk)->assertSeeHtml('data-test="home-page-badge"');
     editForm($other)->assertDontSeeHtml('data-test="home-page-badge"');
 });
+
+test('the leave dialog offers save and leave only for a saved record, beside leaving without saving', function () {
+    $this->actingAs(formEditor());
+
+    expect(createForm()->html())
+        ->toContain('data-test="leave-without-saving"')
+        ->not->toContain('data-test="save-and-leave"')
+        ->and(editForm(Entry::factory()->create(['type' => 'pages']))->html())
+        ->toContain('data-test="leave-without-saving"')
+        ->toContain('data-test="save-and-leave"');
+});
