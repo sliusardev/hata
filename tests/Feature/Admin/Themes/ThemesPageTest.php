@@ -375,3 +375,11 @@ describe('asset links', function () {
             ->assertSee(__('hata::themes.links.served_by_app'));
     });
 });
+
+test('theme cards keep one fixed width and wrap onto the next row', function () {
+    $this->actingAs(themesManager());
+
+    expect(Livewire::test('hata::admin.themes.index')->html())
+        ->toContain('data-test="themes-grid"')
+        ->toContain('grid-cols-[repeat(auto-fill,minmax(min(100%,22rem),22rem))]');
+});

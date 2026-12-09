@@ -64,7 +64,7 @@ new #[Layout('hata::layouts.app')] class extends ThemesPage {
         </flux:callout>
     @endif
 
-    <div class="grid gap-5 sm:grid-cols-2 xl:grid-cols-3" data-test="themes-grid">
+    <div class="grid grid-cols-[repeat(auto-fill,minmax(min(100%,22rem),22rem))] gap-5" data-test="themes-grid">
         {{-- The built-in views: no theme --}}
         @php $builtinActive = $active['key'] === null; @endphp
         <div

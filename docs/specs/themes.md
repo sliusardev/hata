@@ -634,7 +634,8 @@ query; one manifest read per request.
 `themes.manage` (the group `themes` in `config/internal/permissions.php`; an ordinary permission, so the `admin` role
 gets it through `*`). Menu item `themes` in the group `administration`, order 35, icon `swatch`.
 
-- **Cards**, in a responsive grid: "Hata (built-in)" first (it stands for no theme), then `ThemeRepository::all()`
+- **Cards**, each a fixed 22rem wide (the full width on a phone), as many to a row as fit and the rest wrapping
+  onto the next row, so a wide or full-width page shows more cards rather than larger ones: "Hata (built-in)" first (it stands for no theme), then `ThemeRepository::all()`
   (sorted by name). A card shows the screenshot (through `route('theme.asset', …)` with `?v=` its mtime, only when
   the manifest names an allowed path inside `assets/` that exists; otherwise a neutral placeholder), the name,
   version, author and description, an "Active" badge on the stored theme, and the kinds of page (records, lists,
