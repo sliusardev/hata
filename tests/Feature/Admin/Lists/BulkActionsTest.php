@@ -61,7 +61,7 @@ test('an empty selection calls no handler', function () {
 
 test('a danger action always confirms, and so does one with a confirmation text', function () {
     Hata::bulkActions('content.pages')->add(archiveBulk(['danger' => true]));
-    Hata::bulkActions('content.pages')->add(archiveBulk(['key' => 'plain', 'confirm' => 'Sure?']));
+    Hata::bulkActions('content.pages')->add(archiveBulk(['key' => 'plain'])->requiresConfirmation('Sure?'));
     Hata::bulkActions('content.pages')->add(archiveBulk(['key' => 'quick']));
     $entry = bulkPage('One');
 

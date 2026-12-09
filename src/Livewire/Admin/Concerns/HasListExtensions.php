@@ -256,7 +256,7 @@ trait HasListExtensions
         $this->authorizeList();
         $action = $this->rowActionNamed($key);
 
-        if ($action->confirm === null) {
+        if (! $action->isConfirmationRequired()) {
             $this->runRowAction($key, $id);
 
             return;
@@ -339,14 +339,14 @@ trait HasListExtensions
     }
 
     /**
-     * Opens the shared dialog when the action asks first (a confirmation text or `danger`), else runs it.
+     * Opens the shared dialog when the action asks first (`requiresConfirmation()` or `danger`), else runs it.
      */
     public function confirmBulkAction(string $key): void
     {
         $this->authorizeList();
         $action = $this->bulkActionNamed($key);
 
-        if (! $action->asksFirst()) {
+        if (! $action->isConfirmationRequired()) {
             $this->runBulkAction($key);
 
             return;

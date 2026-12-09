@@ -15,8 +15,9 @@ use Hata\Support\Admin\Registry\HasChanges;
  *
  * `$label` is a translation key or a plain string. `$visibleIn` is a `Closure(ListContext): bool`; without it the
  * action is not shown in the trash. `$permission` is checked for the user when the actions are listed (there is no
- * single record): a string ability, or a `Closure(HataUser, ListContext): bool`. `$confirm` (a translation key or
- * text) asks first in the list's shared dialog; a `$danger` action always asks. A handler refuses by throwing
+ * single record): a string ability, or a `Closure(HataUser, ListContext): bool`. `requiresConfirmation()` (Filament's
+ * name) makes it ask first in the list's shared dialog, with `$modalDescription` (a translation key or text) as its
+ * question, else one that counts the selected records; a `$danger` action always asks. A handler refuses by throwing
  * `ProtectedActionException` (or a `ValidationException`): its message is shown as a danger toast.
  *
  * The tail options (`visibleIn`, `permission`, `order`, …) are best given as named arguments.
@@ -39,14 +40,24 @@ final readonly class BulkAction implements Entry
         public string|Closure|null $permission = null,
         public int $order = 100,
         public bool $danger = false,
-        public ?string $confirm = null,
+        public bool $requiresConfirmation = false,
+        public ?string $modalDescription = null,
     ) {}
 
     /**
-     * Whether the action asks before it runs.
+     * A copy that asks first in the list's shared dialog, with the question (a translation key or text; one that
+     * counts the selected records when none is given or set).
      */
-    public function asksFirst(): bool
+    public function requiresConfirmation(?string $modalDescription = null): self
     {
-        return $this->danger || $this->confirm !== null;
+        return $this->with(requiresConfirmation: true, modalDescription: $modalDescription ?? $this->modalDescription);
+    }
+
+    /**
+     * Whether the action asks before it runs: `requiresConfirmation()`, or a `danger` one.
+     */
+    public function isConfirmationRequired(): bool
+    {
+        return $this->danger || $this->requiresConfirmation;
     }
 }

@@ -28,13 +28,18 @@ beforeEach(function () {
 
 function archiveAction(array $overrides = []): RowAction
 {
-    return RowAction::handler(...[
+    $confirm = $overrides['confirm'] ?? null;
+    unset($overrides['confirm']);
+
+    $action = RowAction::handler(...[
         'key' => 'archive',
         'label' => 'Archive it',
         'icon' => 'archive-box',
         'handler' => ArchiveHandler::class,
         ...$overrides,
     ]);
+
+    return $confirm === null ? $action : $action->requiresConfirmation($confirm);
 }
 
 function pageEntry(string $title = 'About', array $attributes = []): Entry
@@ -88,6 +93,17 @@ test('an action with a confirmation opens the dialog first and runs on confirm',
     $component->call('runPendingRowAction')->assertSet('showRowActionModal', false);
 
     expect(ArchiveHandler::$calls)->toHaveCount(1);
+});
+
+test('requiresConfirmation() without a text asks the general question', function () {
+    Hata::rowActions('content.pages')->add(archiveAction()->requiresConfirmation());
+    $entry = pageEntry();
+
+    $component = Livewire::test('hata::admin.content.index', ['type' => 'pages'])
+        ->call('confirmRowAction', 'archive', $entry->id)
+        ->assertSet('showRowActionModal', true);
+
+    expect(ArchiveHandler::$calls)->toBe([])->and($component->html())->toContain(__('hata::common.actions.confirm_run'));
 });
 
 test('an action without a confirmation runs at once', function () {

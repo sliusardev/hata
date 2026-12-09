@@ -20,7 +20,7 @@ final class RowActionRegistry extends Registry
 
     public function describe(Entry $entry): string
     {
-        return ($entry->isLink() ? 'link' : "handler [{$entry->handler}]").($entry->confirm !== null ? ', confirmed' : '');
+        return ($entry->isLink() ? 'link' : "handler [{$entry->handler}]").($entry->isConfirmationRequired() ? ', confirmed' : '');
     }
 
     /**

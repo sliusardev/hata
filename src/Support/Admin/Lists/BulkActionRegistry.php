@@ -19,7 +19,7 @@ final class BulkActionRegistry extends Registry
 
     public function describe(Entry $entry): string
     {
-        return "handler [{$entry->handler}]".($entry->asksFirst() ? ', confirmed' : '');
+        return "handler [{$entry->handler}]".($entry->isConfirmationRequired() ? ', confirmed' : '');
     }
 
     /**

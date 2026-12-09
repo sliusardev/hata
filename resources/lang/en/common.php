@@ -7,6 +7,7 @@ return [
         'cancel' => 'Cancel',
         'close' => 'Close',
         'confirm' => 'Confirm',
+        'confirm_run' => 'Run this action?',
         'continue' => 'Continue',
         'delete' => 'Delete',
         'edit' => 'Edit',

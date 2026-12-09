@@ -16,8 +16,9 @@ use Illuminate\Support\Facades\Gate;
  * closure that takes the record alone works too); a handler is the name of a class the container resolves and calls
  * as `__invoke(Model, HataUser, ListContext): ?string` (the context may be left out of the signature), the returned
  * text being shown as a success toast (null: none); it refuses by throwing `ProtectedActionException` (or a
- * `ValidationException`), whose message is shown as a danger toast. `$confirm` is a translation key or text; with it
- * the action asks first in the list's shared dialog. `$visibleIn` is a `Closure(ListContext): bool`; without it the
+ * `ValidationException`), whose message is shown as a danger toast. `requiresConfirmation()` (Filament's name) makes the
+ * action ask first in the list's shared dialog, with `$modalDescription` (a translation key or text) as its question,
+ * else a general one. `$visibleIn` is a `Closure(ListContext): bool`; without it the
  * action is not shown in the trash. `$permission` is checked per record: a string ability goes through
  * `Gate::forUser($user)->allows($ability, $record)`, a `Closure(HataUser, Model, ListContext): bool` is called once
  * per row, so it must not query (use eager-loaded data).
@@ -45,7 +46,8 @@ final readonly class RowAction implements Entry
         public int $order = 100,
         public bool $newTab = false,
         public bool $danger = false,
-        public ?string $confirm = null,
+        public bool $requiresConfirmation = false,
+        public ?string $modalDescription = null,
     ) {}
 
     /**
@@ -67,9 +69,26 @@ final readonly class RowAction implements Entry
      * @param  (Closure(ListContext): bool)|null  $visibleIn
      * @param  string|Closure(HataUser, Model, ListContext): bool|null  $permission
      */
-    public static function handler(string $key, string $label, string $icon, string $handler, ?Closure $visibleIn = null, string|Closure|null $permission = null, int $order = 100, bool $danger = false, ?string $confirm = null): self
+    public static function handler(string $key, string $label, string $icon, string $handler, ?Closure $visibleIn = null, string|Closure|null $permission = null, int $order = 100, bool $danger = false): self
     {
-        return new self(key: $key, label: $label, icon: $icon, handler: $handler, visibleIn: $visibleIn, permission: $permission, order: $order, danger: $danger, confirm: $confirm);
+        return new self(key: $key, label: $label, icon: $icon, handler: $handler, visibleIn: $visibleIn, permission: $permission, order: $order, danger: $danger);
+    }
+
+    /**
+     * A copy that asks first in the list's shared dialog, with the question (a translation key or text; a general one
+     * when none is given or set).
+     */
+    public function requiresConfirmation(?string $modalDescription = null): self
+    {
+        return $this->with(requiresConfirmation: true, modalDescription: $modalDescription ?? $this->modalDescription);
+    }
+
+    /**
+     * Whether the action asks before it runs.
+     */
+    public function isConfirmationRequired(): bool
+    {
+        return $this->requiresConfirmation;
     }
 
     public function isLink(): bool

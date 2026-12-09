@@ -7,7 +7,7 @@
         confirm-action="runPendingRowAction"
         data-test="row-action-modal"
     >
-        {{ __($this->pendingRowAction?->confirm ?? '') }}
+        {{ __($this->pendingRowAction?->modalDescription ?? 'hata::common.actions.confirm_run') }}
     </x-hata::confirm-modal>
 @endif
 @if ($this->listBulkActions !== [])
@@ -18,6 +18,6 @@
         confirm-action="runPendingBulkAction"
         data-test="bulk-action-modal"
     >
-        {{ $this->pendingBulkAction?->confirm !== null ? __($this->pendingBulkAction->confirm) : trans_choice('hata::common.bulk.confirm', count($selected)) }}
+        {{ $this->pendingBulkAction?->modalDescription !== null ? __($this->pendingBulkAction->modalDescription) : trans_choice('hata::common.bulk.confirm', count($selected)) }}
     </x-hata::confirm-modal>
 @endif
