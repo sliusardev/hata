@@ -8,7 +8,7 @@
     $canMove (rows can be dragged onto a folder in the tree).
 --}}
 @php
-    $checkboxClasses = 'size-4 rounded border-zinc-300 accent-zinc-800 dark:border-white/20 dark:accent-white';
+    $checkboxClasses = 'hata-checkbox';
     $pageIds = $media->getCollection()->modelKeys();
     $allOnPage = $pageIds !== [] && array_diff($pageIds, $selected) === [];
 @endphp

@@ -120,7 +120,7 @@
                                 </div>
                                 @if (! $isHome && ($title['hierarchical'] ?? false))
                                     <label class="flex cursor-pointer items-center gap-2 text-xs text-zinc-600 dark:text-zinc-300">
-                                        <input type="checkbox" class="size-3.5 cursor-pointer rounded accent-zinc-800 dark:accent-white" @checked($target['children']) @disabled(! $editable) wire:click="togglePlacementChildren({{ $index }})" data-test="placement-children-{{ $index }}" />
+                                        <input type="checkbox" class="hata-checkbox" @checked($target['children']) @disabled(! $editable) wire:click="togglePlacementChildren({{ $index }})" data-test="placement-children-{{ $index }}" />
                                         {{ __('hata::blocks.placement.children') }}
                                     </label>
                                 @endif

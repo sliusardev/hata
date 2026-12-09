@@ -227,7 +227,7 @@ new #[Layout('hata::layouts.app')] #[Title('hata::users.index.title')] class ext
 
 @php
     $selectable = $this->listBulkActions !== [];
-    $checkbox = 'size-4 cursor-pointer rounded accent-zinc-800 dark:accent-white';
+    $checkbox = 'hata-checkbox';
     $picker = $selectable ? '{
         pageIds() { return [...$el.querySelectorAll(\'[data-row-check]\')].map((box) => box.value) },
         allPicked() { const ids = this.pageIds(); return ids.length > 0 && ids.every((id) => $wire.selected.includes(id)) },

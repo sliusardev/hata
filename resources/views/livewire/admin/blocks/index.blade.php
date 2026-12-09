@@ -31,7 +31,7 @@ new #[Layout('hata::layouts.app')] class extends BlockListPage {
     $trashDays = (int) config('hata.content.trash_days');
     $selectable = $abilities['edit'] || $abilities['delete'] || $this->listBulkActions !== [];
     $listContext = $this->listContext();
-    $checkbox = 'size-4 cursor-pointer rounded accent-zinc-800 dark:accent-white';
+    $checkbox = 'hata-checkbox';
     $creatable = $this->creatableTypes;
     $narrowedType = $type !== '' ? ($blockTypes[$type] ?? null) : null;
 @endphp

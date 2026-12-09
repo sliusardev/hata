@@ -12,7 +12,7 @@
     pagination, empty state) is `partials/admin/lists/records`, which `<x-hata::admin.table>` draws too.
 --}}
 @php
-    $checkbox = 'size-4 cursor-pointer rounded accent-zinc-800 dark:accent-white';
+    $checkbox = 'hata-checkbox';
     $hasRowActions = $this->listRowActions !== [];
 @endphp
 

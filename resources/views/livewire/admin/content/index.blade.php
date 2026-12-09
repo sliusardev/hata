@@ -28,7 +28,7 @@ new #[Layout('hata::layouts.app')] class extends EntryListPage {
     $homeGroupId = $this->homeGroupId;
     $selectable = $abilities['edit'] || $abilities['delete'] || $this->listBulkActions !== [];
     $listContext = $this->listContext();
-    $checkbox = 'size-4 cursor-pointer rounded accent-zinc-800 dark:accent-white';
+    $checkbox = 'hata-checkbox';
     // A block has no address (nothing to view) and no image.
     $routable = $contentType->routable();
     $hasImage = $contentType->supports('image');

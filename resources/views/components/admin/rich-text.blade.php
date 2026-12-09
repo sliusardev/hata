@@ -183,7 +183,7 @@
                     <p x-show="linkInvalid" x-cloak class="text-sm text-red-600 dark:text-red-400" role="alert">{{ __('hata::content.editor.link_form.invalid') }}</p>
                 </div>
                 <label class="inline-flex h-8 items-center gap-2 text-sm text-zinc-700 dark:text-zinc-200">
-                    <input type="checkbox" x-model="linkNewTab" x-on:keydown.enter.prevent="applyLink()" class="size-4 rounded border-zinc-300 accent-zinc-800 dark:accent-white" />
+                    <input type="checkbox" x-model="linkNewTab" x-on:keydown.enter.prevent="applyLink()" class="hata-checkbox" />
                     {{ __('hata::content.editor.link_form.new_tab') }}
                 </label>
                 <div class="flex items-center gap-2">
