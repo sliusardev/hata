@@ -11,7 +11,7 @@
 
 import { Editor, Extension, Node, findParentNode, mergeAttributes } from '@tiptap/core';
 import { Fragment } from '@tiptap/pm/model';
-import { NodeSelection, Plugin, TextSelection } from '@tiptap/pm/state';
+import { NodeSelection, Plugin, Selection, TextSelection } from '@tiptap/pm/state';
 import { TableMap } from '@tiptap/pm/tables';
 import StarterKit from '@tiptap/starter-kit';
 import Subscript from '@tiptap/extension-subscript';
@@ -62,6 +62,11 @@ const DEFAULT_ALIGN = 'center';
 const DEFAULT_WIDTH = '100';
 
 /**
+ * The figure nodes: a library image and a video.
+ */
+const FIGURES = ['mediaImage', 'videoEmbed'];
+
+/**
  * The figure's own image (an image figure) or the element itself (an older body's bare image).
  */
 function figureImage(element) {
@@ -87,17 +92,20 @@ function figureBehaviour(name) {
         addProseMirrorPlugins() {
             return [
                 new Plugin({
-                    // A caret that lands in a figure without a caption (the arrow keys go through it) selects the
-                    // figure instead, so nothing is ever typed into a hidden caption.
+                    // A caret that lands in a figure without a caption (a click beside the picture, the arrow keys)
+                    // moves on past it, the way it was going, so nothing is ever typed into a hidden caption and the
+                    // figure's bar does not open: only a click on the picture selects a figure.
                     appendTransaction: (transactions, oldState, state) => {
                         const { selection } = state;
                         const { $from } = selection;
 
-                        if (!(selection instanceof TextSelection) || $from.parent.type.name !== name || $from.parent.attrs.caption) {
+                        if (!(selection instanceof TextSelection) || !inHiddenCaption($from)) {
                             return null;
                         }
 
-                        return state.tr.setSelection(NodeSelection.create(state.doc, $from.before()));
+                        const backward = oldState.selection.from >= $from.after();
+
+                        return state.tr.setSelection(caretPast(state.doc, $from, backward ? -1 : 1) ?? caretPast(state.doc, $from, backward ? 1 : -1) ?? NodeSelection.create(state.doc, $from.before()));
                     },
                     props: {
                         handleClickOn: (view, pos, node, nodePos, event) => {
@@ -152,6 +160,66 @@ function figureBehaviour(name) {
                 },
             };
         },
+    };
+}
+
+/**
+ * Whether a position is in the caption of a figure whose caption is off.
+ */
+function inHiddenCaption($pos) {
+    return $pos.depth > 0 && FIGURES.includes($pos.parent.type.name) && !$pos.parent.attrs.caption;
+}
+
+/**
+ * The nearest text position past the figure holding `$pos`, in a direction, skipping other figures without a caption;
+ * null when there is none that way.
+ */
+function caretPast(doc, $pos, direction) {
+    let $edge = doc.resolve(direction > 0 ? $pos.after() : $pos.before());
+
+    for (;;) {
+        const found = Selection.findFrom($edge, direction, true);
+
+        if (!found || !inHiddenCaption(found.$from)) {
+            return found;
+        }
+
+        $edge = doc.resolve(direction > 0 ? found.$from.after() : found.$from.before());
+    }
+}
+
+/**
+ * A command that puts the caret in the paragraph after the figure just inserted (one is added when the figure is
+ * last or followed by something that is not a text block), so typing goes on below it instead of replacing it.
+ */
+function caretAfterFigure(type) {
+    return ({ tr }) => {
+        const { $from } = tr.selection;
+        let end = null;
+
+        for (let depth = $from.depth; depth > 0 && end === null; depth--) {
+            if ($from.node(depth).type.name === type) {
+                end = $from.after(depth);
+            }
+        }
+
+        if (end === null && $from.nodeBefore?.type.name === type) {
+            end = $from.pos;
+        }
+
+        if (end === null) {
+            return true;
+        }
+
+        const next = tr.doc.resolve(end).nodeAfter;
+
+        if (!next || !next.isTextblock || FIGURES.includes(next.type.name)) {
+            tr.insert(end, tr.doc.type.schema.nodes.paragraph.create());
+        }
+
+        tr.setSelection(TextSelection.create(tr.doc, end + 1));
+
+        return true;
     };
 }
 
@@ -646,8 +714,6 @@ export function tableState(editor) {
     };
 }
 
-const FIGURES = ['mediaImage', 'videoEmbed'];
-
 /**
  * The figure (an image or a video) the image or video bar works on: the selected one, or the one whose caption holds
  * the caret. Null when there is none.
@@ -663,7 +729,7 @@ export function figureState(editor) {
 
     const { $from } = selection;
 
-    if ($from.depth > 0 && FIGURES.includes($from.parent.type.name)) {
+    if ($from.depth > 0 && FIGURES.includes($from.parent.type.name) && $from.parent.attrs.caption) {
         return { type: $from.parent.type.name, pos: $from.before(), attrs: $from.parent.attrs, selected: false };
     }
 
@@ -762,7 +828,9 @@ export function insertVideo(editor, { embed, id, hash }, replaceAt = null) {
     const figure = figureState(editor);
     const chain = editor.chain().focus();
 
-    return (figure ? chain.insertContentAt(figure.pos + editor.state.doc.nodeAt(figure.pos).nodeSize, node) : selection.empty ? chain.insertContent(node) : chain.insertContentAt(selection.to, node)).run();
+    return (figure ? chain.insertContentAt(figure.pos + editor.state.doc.nodeAt(figure.pos).nodeSize, node) : selection.empty ? chain.insertContent(node) : chain.insertContentAt(selection.to, node))
+        .command(caretAfterFigure('videoEmbed'))
+        .run();
 }
 
 export { parseVideoLink, videoLinkOf } from './video-link.js';
@@ -850,13 +918,15 @@ export function insertImage(chain, state, attributes) {
     const node = { type: 'mediaImage', attrs: attributes };
     const { selection } = state;
 
-    if (selection.node && FIGURES.includes(selection.node.type.name)) {
-        return chain.insertContentAt(selection.to, node);
-    }
-
     const { $from } = selection;
+    const inserted =
+        selection.node && FIGURES.includes(selection.node.type.name)
+            ? chain.insertContentAt(selection.to, node)
+            : $from.depth > 0 && FIGURES.includes($from.parent.type.name)
+              ? chain.insertContentAt($from.after(), node)
+              : chain.insertContent(node);
 
-    return $from.depth > 0 && FIGURES.includes($from.parent.type.name) ? chain.insertContentAt($from.after(), node) : chain.insertContent(node);
+    return inserted.command(caretAfterFigure('mediaImage'));
 }
 
 const FILE_EXTENSION = /^(html?|php|aspx?|jsp|cgi|pdf|jpe?g|png|gif|webp|svg|avif|txt|rtf|docx?|xlsx?|pptx?|odt|ods|csv|xml|json|js|css|md|zip|rar|mp3|mp4)$/i;

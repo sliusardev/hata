@@ -3,6 +3,8 @@
  * Zinc and accent variables only, so color schemes and dark mode reach it.
  */
 .rich-text-content {
+    /* Contains the floated figures below, so they never hang out of the body or the editor. */
+    display: flow-root;
     font-size: 1.0625rem;
     line-height: 1.75;
     color: var(--color-zinc-800);
@@ -279,7 +281,31 @@
     color: var(--color-zinc-400);
 }
 
-@media (max-width: 40rem) {
+/*
+ * From the sm breakpoint up, a figure aligned to the start or the end and narrower than the text floats to that edge
+ * and the text flows beside it; a centred or full-width figure never floats. A heading, a table, a rule, a collapsible
+ * section and a figure that does not float start below the floats.
+ */
+@media (min-width: 40rem) {
+    .rich-text-content figure[data-align='start']:is([data-width='25'], [data-width='50'], [data-width='75']) {
+        float: inline-start;
+        margin-inline: 0 1.5rem;
+        margin-block-end: 1rem;
+    }
+
+    .rich-text-content figure[data-align='end']:is([data-width='25'], [data-width='50'], [data-width='75']) {
+        float: inline-end;
+        margin-inline: 1.5rem 0;
+        margin-block-end: 1rem;
+    }
+
+    .rich-text-content > :is(h2, h3, h4, table, .hata-table, .tableWrapper, hr, details),
+    .rich-text-content > figure:not(:is([data-align='start'], [data-align='end']):is([data-width='25'], [data-width='50'], [data-width='75'])) {
+        clear: both;
+    }
+}
+
+@media (width < 40rem) {
     .rich-text-content figure[data-width='25'] {
         width: 50%;
     }

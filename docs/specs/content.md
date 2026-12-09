@@ -475,9 +475,14 @@ is wider than the text (a phone); `.rich-text-content` gives tables borders, a t
 `https://player.vimeo.com/video/ID?dnt=1` (`&h=HASH` for an unlisted video; `VideoLink::playerUrl()`); the title is
 the caption's text, else "Video" (`hata::content.public.video`). Embeds cost no query. A body with no `<img`, no
 `data-embed` and no `<table` is returned as it is, without parsing (three `str_contains` checks).
-`.rich-text-content` (`rich-text-content.css`) draws figures at their width (25/50/75/100 %; on a phone a quarter
-takes half and a half or three quarters the whole) and alignment (a figure without them full width and centred), the
-caption small, grey and aligned with its figure, and a video at 16:9.
+`.rich-text-content` (`rich-text-content.css`, the same rules in the editor and on the page) draws figures at their
+width (25/50/75/100 %) and alignment (a figure without them full width and centred), the caption small, grey and
+aligned with its figure, and a video at 16:9 (videos have no alignment). From the `sm` breakpoint (40rem) up, a figure
+aligned to the start or the end and narrower than 100 % floats to that edge (`float: inline-start|inline-end`, 1.5rem
+gap towards the text, 1rem below) and the following paragraphs flow beside it; a centred or full-width figure never
+floats. A heading, table, horizontal rule, collapsible section or non-floating figure clears the floats, and the body
+(`.rich-text-content`, also the editing box) is `display: flow-root`, so a float never hangs out of it. Below `sm`
+nothing floats: a quarter-width figure takes half the text and a half or three-quarter one the whole.
 
 Rich text is printed through `BodyRenderer` everywhere Hata hands it to a page: a record's body (`EntryPage`), a
 block's body and its `RichEditor` fields (`BlockFields`), a record's `RichEditor` fields in `displayFields()`
@@ -578,22 +583,26 @@ for the field; markup of a missing button that is pasted or loaded keeps only it
   the event's `url`). For a body
   opened again, `images` maps each media id to its current URL and fills the `src` when the content loads; an image
   with no URL shows as a neutral block. A click on an image selects it (the figure's caption is the only editable
-  part); a selected image, or the caret in its caption, shows the **image bar** under the toolbar
+  part); only a selected image (a node selection, after a click on it), or the caret in its shown caption, shows the
+  **image bar** under the toolbar (it stays while the focus is in its alt text field, and a click elsewhere in the text
+  hides it; a caret next to or after an image does not open it)
   (`data-test="rich-text-image-bar"`, a `role="toolbar"` labelled "Image"): alignment start/centre/end | width 25, 50,
   75, 100 % | Caption on/off (on puts the caret in an empty caption with a placeholder; off removes its text) | and on
   the right Replace (the picker again with the target `rich-text:<property>:replace`; the new file keeps the figure's
   alignment, width and caption, and takes the picked alt) and Remove (red on hover); its second row is the "Image alt
   text" field, which edits that image's `alt` in the body (not the library's alt). In a caption Enter starts a new
   paragraph after the figure and Backspace in an empty caption takes the caption off; a caret that would land in a
-  figure without a caption selects the figure. The editor draws the figure at its width and alignment as the page
+  figure without a caption (a click beside the picture, the arrow keys) moves on past it in the direction it was
+  going. After an image or a video is inserted the caret is in the paragraph below it (one is added when needed), so
+  typing goes on under it. The editor draws the figure at its width and alignment as the page
   will. The page must mount `<livewire:media-picker detached accept="image" />` once; see the media spec's Picker
   section.
 - **Videos** (`video`): the video button opens an inline strip (like the link form) with a "YouTube or Vimeo link"
   field, a line saying YouTube plays from youtube-nocookie.com and Vimeo without tracking, Cancel and Insert video
   (Enter inserts, Escape closes). A link that is not one of the shapes below shows "Paste a link to a YouTube or Vimeo
   video…" under the field and inserts nothing. In the editor a video is a quiet 16:9 card with a play mark and
-  "YouTube · ID" (no player and no request to the provider while editing). A selected video (or the caret in its
-  caption) shows the **video bar**: Caption on/off | and on the right Change link (the same strip, filled with the
+  "YouTube · ID" (no player and no request to the provider while editing). Only a selected video (or the caret in
+  its shown caption) shows the **video bar**: Caption on/off | and on the right Change link (the same strip, filled with the
   video's link, Apply keeps the caption) and Remove. Accepted links (`resources/js/video-link.js`, mirrored on the
   server by `Hata\Support\Content\VideoLink::parse()`, which themes may use too): YouTube `youtube.com/watch?v=ID`,
   `youtu.be/ID`, `youtube.com/shorts/ID`, `/live/ID`, `/embed/ID`, with or without `www.`/`m.`; Vimeo
