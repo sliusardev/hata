@@ -122,6 +122,22 @@ it('makes no query for a body without images', function () {
         ->and((string) (new BodyRenderer)->render(null))->toBe('');
 });
 
+it('wraps tables for scrolling', function () {
+    $html = '<p>a</p><table><tbody><tr><th>h</th></tr><tr><td><table><tbody><tr><td>inner</td></tr></tbody></table></td></tr></tbody></table>';
+
+    expect((string) (new BodyRenderer)->render($html))->toBe(
+        '<p>a</p><div class="hata-table"><table><tbody><tr><th>h</th></tr><tr><td><table><tbody><tr><td>inner</td></tr></tbody></table></td></tr></tbody></table></div>'
+    );
+});
+
+it('renders a body without tables, images or embeds without parsing', function () {
+    // A parse would write the entity out as an apostrophe, so the body coming back byte for byte shows it was not parsed.
+    $html = str_repeat('<p>It&#39;s a paragraph about a table, an image and a video, with <strong>bold</strong> text.</p>', 600);
+
+    expect(strlen($html))->toBeGreaterThan(50_000)
+        ->and((string) (new BodyRenderer)->render($html))->toBe($html);
+});
+
 it('does not cut a long body', function () {
     $html = str_repeat('<p>Абзац тексту.</p>', 5000);
 

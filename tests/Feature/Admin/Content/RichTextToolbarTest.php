@@ -41,6 +41,35 @@ it('turns the insert menu into a plain button with one item and leaves out a too
         ->assertDontSeeHtml('role="toolbar"');
 });
 
+it('offers the table bar only with the table button', function () {
+    $this->actingAs(User::factory()->withPermissions(['admin.access'])->create());
+
+    $this->blade('<x-hata::admin.rich-text wire:model="form.body" :buttons="[\'bold\', \'table\']" />')
+        ->assertSeeHtml('data-test="rich-text-table-bar"')
+        ->assertSeeHtml('data-test="rich-text-table"')
+        ->assertSeeHtml('data-test="rich-text-table-mergeCells"');
+
+    $this->blade('<x-hata::admin.rich-text wire:model="form.body" :buttons="[\'bold\', \'horizontalRule\']" />')
+        ->assertDontSeeHtml('data-test="rich-text-table-bar"')
+        ->assertDontSeeHtml('data-test="rich-text-table"');
+});
+
+it('puts subscript, superscript and inline code in the more formatting menu', function () {
+    $this->actingAs(User::factory()->withPermissions(['admin.access'])->create());
+
+    $html = (string) $this->blade('<x-hata::admin.rich-text wire:model="form.body" :buttons="[\'bold\', \'strike\', \'superscript\', \'code\']" />');
+    $menu = str($html)->after('data-test="rich-text-more-menu"')->before('</div>');
+
+    expect($html)->toContain('data-test="rich-text-more"')
+        ->and(strpos($html, 'data-test="rich-text-strike"'))->toBeLessThan(strpos($html, 'data-test="rich-text-more"'))
+        ->and((string) $menu)->toContain('data-test="rich-text-superscript"')
+        ->toContain('data-test="rich-text-code"')
+        ->not->toContain('data-test="rich-text-subscript"');
+
+    $this->blade('<x-hata::admin.rich-text wire:model="form.body" :buttons="[\'bold\', \'italic\']" />')
+        ->assertDontSeeHtml('data-test="rich-text-more"');
+});
+
 it('hides the word count when switched off', function () {
     $this->actingAs(User::factory()->withPermissions(['admin.access'])->create());
 
@@ -97,7 +126,7 @@ it('labels every button in both languages', function (string $locale) {
 
     expect($html)->not->toContain('hata::');
 
-    foreach (['bold', 'subscript', 'superscript', 'code', 'code_block', 'horizontal_rule', 'clear_formatting', 'insert', 'fullscreen', 'align.menu', 'align.justify', 'heading_4'] as $key) {
+    foreach (['bold', 'more_formatting', 'table.insert', 'table.add_row_before', 'table.merge_cells', 'table.delete_table', 'subscript', 'superscript', 'code', 'code_block', 'horizontal_rule', 'clear_formatting', 'insert', 'fullscreen', 'align.menu', 'align.justify', 'heading_4'] as $key) {
         expect($html)->toContain(e(__('hata::content.editor.'.$key)));
     }
 })->with(['en', 'uk']);
