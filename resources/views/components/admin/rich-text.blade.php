@@ -18,6 +18,10 @@
       While the box has the focus, a selected image (or the caret in its caption) shows the image bar: alignment, width, caption, replace, remove
       and the image's alt text.
     - With `video`, a form for a YouTube or Vimeo link; a selected video shows the video bar: caption, change, remove.
+    - With `details`, the insert menu adds a collapsible section (always drawn open in the editor).
+    - With `source`, the HTML mode: the body as HTML in a code editor (CodeMirror, loaded on the first open); its text
+      is written to the property like the editor's. Going back lists the tags the field can't hold (from
+      EditorButtons::tagsFor(), the server's own list) with "Back to HTML" and "Remove and continue".
     - The editor lives in wire:ignore: a re-render of the component never resets it or takes the focus. Its menus are
       its own small popovers whose buttons keep the focus in the text (mousedown.prevent).
 --}}
@@ -53,6 +57,10 @@
         'buttons' => $buttons,
         'wordCount' => $showCount,
         'captionPlaceholder' => __('hata::content.editor.figure.caption_placeholder'),
+        'summaryPlaceholder' => __('hata::content.editor.details.placeholder'),
+        // The tags the server keeps for these buttons: the HTML mode warns about any other before it is dropped.
+        'allowedTags' => $has('source') ? array_keys(Hata\Support\Content\EditorButtons::tagsFor($buttons)) : [],
+        'sourceLabel' => __('hata::content.editor.source.label'),
         'counts' => $showCount ? ['locale' => app()->getLocale(), 'words' => $countForms('words'), 'characters' => $countForms('characters')] : null,
     ];
     $buttonClass = 'inline-flex h-8 min-w-8 items-center justify-center rounded-md px-1.5 text-sm text-zinc-600 transition-colors hover:bg-zinc-200/70 hover:text-zinc-900 focus-visible:outline-2 focus-visible:outline-accent disabled:pointer-events-none disabled:opacity-40 dark:text-zinc-300 dark:hover:bg-white/10 dark:hover:text-white';
@@ -94,11 +102,12 @@
     $alignments = collect(Hata\Support\Content\EditorButtons::alignmentsFor($buttons))
         ->mapWithKeys(fn (string $alignment): array => [$alignment => ['label' => $alignLabels[$alignment], 'icon' => $alignIcons[$alignment]]])
         ->all();
-    // The insert menu; collapsible sections join it in their own task. A table is not offered inside a table.
+    // The insert menu. A table is not offered inside a table.
     $inserts = array_values(array_filter([
         ['command' => 'table', 'label' => __('hata::content.editor.table.insert'), 'icon' => 'table-cells', 'toggle' => false, 'disabled' => 'table.active'],
         ['command' => 'horizontalRule', 'label' => __('hata::content.editor.horizontal_rule'), 'icon' => 'minus', 'toggle' => false],
         ['command' => 'codeBlock', 'label' => __('hata::content.editor.code_block'), 'icon' => 'code-bracket-square', 'toggle' => true],
+        ['command' => 'details', 'label' => __('hata::content.editor.details.insert'), 'icon' => 'list-collapse', 'toggle' => false],
     ], fn (array $button): bool => $has($button['command'])));
     $clear = $has('clearFormatting') ? [['command' => 'clearFormatting', 'label' => __('hata::content.editor.clear_formatting'), 'icon' => 'remove-formatting', 'toggle' => false]] : [];
     $history = array_values(array_filter([
@@ -116,7 +125,7 @@
         'insert' => $inserts !== [],
         'clear' => $clear !== [],
     ]);
-    $hasTools = $has('fullscreen') || $history !== [];
+    $hasTools = $has('source') || $has('fullscreen') || $history !== [];
 
     // The table bar, shown while the selection is in a table: groups of [command, label, icon, enabled-when].
     $tableGroups = $has('table') ? [
@@ -164,6 +173,7 @@
         @class([
             'rich-text-box rounded-lg border border-zinc-200 bg-white shadow-xs dark:border-white/10 dark:bg-white/5',
             'border-b-zinc-300/80 has-[.ProseMirror-focused]:ring-2 has-[.ProseMirror-focused]:ring-accent has-[.ProseMirror-focused]:ring-offset-2 has-[.ProseMirror-focused]:ring-offset-accent-foreground' => ! $readonly,
+            'has-[.rich-text-source:focus-within]:ring-2 has-[.rich-text-source:focus-within]:ring-accent has-[.rich-text-source:focus-within]:ring-offset-2 has-[.rich-text-source:focus-within]:ring-offset-accent-foreground' => ! $readonly && $has('source'),
         ])
         @unless ($readonly) x-bind:role="fullscreen ? 'dialog' : null" x-bind:aria-modal="fullscreen ? 'true' : null" @if ($label) x-bind:aria-labelledby="fullscreen ? @js($labelId) : null" @endif @endunless
     >
@@ -184,7 +194,7 @@
                                     x-on:click="openMenu('block', $event)"
                                     x-bind:class="menu === 'block' && '{{ $activeClass }}'"
                                     x-bind:aria-expanded="menu === 'block' ? 'true' : 'false'"
-                                    x-bind:disabled="!ready"
+                                    x-bind:disabled="!ready || source"
                                     aria-haspopup="menu"
                                     aria-label="{{ __('hata::content.editor.block') }}"
                                     class="{{ $buttonClass }} min-w-30 justify-between gap-1.5 ps-2.5 pe-1.5 text-zinc-700 dark:text-zinc-200"
@@ -233,7 +243,7 @@
                                                 x-bind:class="active.{{ $button['command'] }} && '{{ $activeClass }}'"
                                                 x-bind:aria-pressed="active.{{ $button['command'] }} ? 'true' : 'false'"
                                             @endif
-                                            x-bind:disabled="!ready"
+                                            x-bind:disabled="!ready || source"
                                             aria-label="{{ $button['label'] }}"
                                             class="{{ $buttonClass }}"
                                             data-test="rich-text-{{ $button['command'] }}"
@@ -256,7 +266,7 @@
                                                 x-on:click="openMenu('more', $event)"
                                                 x-bind:class="(menu === 'more' || {{ collect($moreMarks)->map(fn (array $button): string => 'active.'.$button['command'])->implode(' || ') }}) && '{{ $activeClass }}'"
                                                 x-bind:aria-expanded="menu === 'more' ? 'true' : 'false'"
-                                                x-bind:disabled="!ready"
+                                                x-bind:disabled="!ready || source"
                                                 aria-haspopup="menu"
                                                 aria-label="{{ __('hata::content.editor.more_formatting') }}"
                                                 class="{{ $buttonClass }} gap-0.5 pe-1"
@@ -298,7 +308,7 @@
                                         x-on:click="openMenu('align', $event)"
                                         x-bind:class="(menu === 'align' || align) && '{{ $activeClass }}'"
                                         x-bind:aria-expanded="menu === 'align' ? 'true' : 'false'"
-                                        x-bind:disabled="!ready"
+                                        x-bind:disabled="!ready || source"
                                         aria-haspopup="menu"
                                         aria-label="{{ __('hata::content.editor.align.menu') }}"
                                         class="{{ $buttonClass }} gap-0.5 pe-1"
@@ -342,7 +352,7 @@
                                             x-bind:class="(active.link || linkOpen) && '{{ $activeClass }}'"
                                             x-bind:aria-pressed="active.link ? 'true' : 'false'"
                                             x-bind:aria-expanded="linkOpen ? 'true' : 'false'"
-                                            x-bind:disabled="!ready"
+                                            x-bind:disabled="!ready || source"
                                             aria-label="{{ __('hata::content.editor.link') }}"
                                             class="{{ $buttonClass }}"
                                             data-test="rich-text-link"
@@ -356,7 +366,7 @@
                                         <button
                                             type="button"
                                             x-on:click="openImagePicker()"
-                                            x-bind:disabled="!ready"
+                                            x-bind:disabled="!ready || source"
                                             aria-label="{{ __('hata::content.editor.image') }}"
                                             class="{{ $buttonClass }}"
                                             data-test="rich-text-image"
@@ -373,7 +383,7 @@
                                             x-on:click="videoOpen && !videoChanging ? closeVideo() : openVideo()"
                                             x-bind:class="(videoOpen && !videoChanging) && '{{ $activeClass }}'"
                                             x-bind:aria-expanded="videoOpen && !videoChanging ? 'true' : 'false'"
-                                            x-bind:disabled="!ready"
+                                            x-bind:disabled="!ready || source"
                                             aria-label="{{ __('hata::content.editor.video') }}"
                                             class="{{ $buttonClass }}"
                                             data-test="rich-text-video"
@@ -397,7 +407,7 @@
                                             x-bind:class="active.{{ $button['command'] }} && '{{ $activeClass }}'"
                                             x-bind:aria-pressed="active.{{ $button['command'] }} ? 'true' : 'false'"
                                         @endif
-                                        x-bind:disabled="!ready{{ isset($button['disabled']) ? ' || '.$button['disabled'] : '' }}"
+                                        x-bind:disabled="!ready || source{{ isset($button['disabled']) ? ' || '.$button['disabled'] : '' }}"
                                         aria-label="{{ $button['label'] }}"
                                         class="{{ $buttonClass }}"
                                         data-test="rich-text-{{ $button['command'] }}"
@@ -415,7 +425,7 @@
                                             x-on:click="openMenu('insert', $event)"
                                             x-bind:class="menu === 'insert' && '{{ $activeClass }}'"
                                             x-bind:aria-expanded="menu === 'insert' ? 'true' : 'false'"
-                                            x-bind:disabled="!ready"
+                                            x-bind:disabled="!ready || source"
                                             aria-haspopup="menu"
                                             aria-label="{{ __('hata::content.editor.insert') }}"
                                             class="{{ $buttonClass }} gap-0.5 pe-1"
@@ -449,6 +459,23 @@
 
                 @if ($hasTools)
                     <div class="ms-auto flex items-center gap-0.5">
+                        @if ($has('source'))
+                            <flux:tooltip :content="__('hata::content.editor.source.toggle')">
+                                <button
+                                    type="button"
+                                    x-on:mousedown.prevent
+                                    x-on:click="toggleSource()"
+                                    x-bind:class="source && '{{ $activeClass }}'"
+                                    x-bind:aria-pressed="source ? 'true' : 'false'"
+                                    x-bind:disabled="!ready"
+                                    aria-label="{{ __('hata::content.editor.source.toggle') }}"
+                                    class="{{ $buttonClass }}"
+                                    data-test="rich-text-source"
+                                >
+                                    <flux:icon name="code-xml" variant="micro" class="size-4" />
+                                </button>
+                            </flux:tooltip>
+                        @endif
                         @if ($has('fullscreen'))
                             <button
                                 type="button"
@@ -474,7 +501,7 @@
                                     type="button"
                                     x-on:mousedown.prevent
                                     x-on:click="command('{{ $button['command'] }}')"
-                                    x-bind:disabled="!ready || !{{ $button['enabled'] }}"
+                                    x-bind:disabled="!ready || source || !{{ $button['enabled'] }}"
                                     aria-label="{{ $button['label'] }}"
                                     class="{{ $buttonClass }}"
                                     data-test="rich-text-{{ $button['command'] }}"
@@ -490,7 +517,7 @@
 
         @if (! $readonly && $tableGroups !== [])
             <div
-                x-show="table.active"
+                x-show="table.active && !source"
                 x-cloak
                 role="toolbar"
                 aria-label="{{ __('hata::content.editor.table.bar') }}"
@@ -547,7 +574,7 @@
         @if (! $readonly && $has('attachFiles'))
             {{-- The image bar: while an image is selected or the caret is in its caption. --}}
             <div
-                x-show="imageSelected && hasFocus"
+                x-show="imageSelected && hasFocus && !source"
                 x-cloak
                 role="toolbar"
                 aria-label="{{ __('hata::content.editor.figure.image_bar') }}"
@@ -695,7 +722,7 @@
         @if (! $readonly && $has('video'))
             {{-- The video bar: while a video is selected or the caret is in its caption. --}}
             <div
-                x-show="videoSelected && hasFocus && !videoOpen"
+                x-show="videoSelected && hasFocus && !videoOpen && !source"
                 x-cloak
                 role="toolbar"
                 aria-label="{{ __('hata::content.editor.figure.video_bar') }}"
@@ -837,10 +864,53 @@
 
         <p x-show="failed" x-cloak class="min-h-64 px-4 py-3 text-sm text-red-600 dark:text-red-400" role="alert">{{ __('hata::content.editor.failed') }}</p>
 
-        <div x-ref="content" x-show="ready" x-cloak class="rich-text-area"></div>
+        <div x-ref="content" x-show="ready && !source" x-cloak class="rich-text-area"></div>
+
+        @if (! $readonly && $has('source'))
+            {{-- Going back from the HTML with tags the field can't hold: stay in the HTML, or let the editor drop them. --}}
+            <div
+                x-show="source && dropped.length > 0"
+                x-cloak
+                role="alert"
+                class="flex flex-wrap items-center gap-x-4 gap-y-3 border-b border-amber-200 bg-amber-50 px-3 py-3 dark:border-amber-400/20 dark:bg-amber-400/10"
+                data-test="rich-text-source-dropped"
+            >
+                <div class="flex min-w-0 flex-1 basis-72 items-start gap-2.5">
+                    <flux:icon name="exclamation-triangle" variant="micro" class="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                    <div class="text-sm text-amber-900 dark:text-amber-100">
+                        <p class="font-medium">{{ __('hata::content.editor.source.dropped_heading') }}</p>
+                        <p class="mt-1 text-amber-800 dark:text-amber-200/90">
+                            {{ __('hata::content.editor.source.dropped_text') }}
+                            <span class="inline-flex flex-wrap gap-1 align-middle">
+                                <template x-for="tag in dropped" x-bind:key="tag">
+                                    <code class="rounded bg-amber-100 px-1.5 py-0.5 font-mono text-xs text-amber-900 dark:bg-amber-400/15 dark:text-amber-100" x-text="tag"></code>
+                                </template>
+                            </span>
+                        </p>
+                    </div>
+                </div>
+                <div class="ms-auto flex items-center gap-2">
+                    <flux:button type="button" size="sm" variant="ghost" x-on:click="backToSource()" data-test="rich-text-source-back">{{ __('hata::content.editor.source.back') }}</flux:button>
+                    <flux:button type="button" size="sm" variant="primary" x-on:click="leaveSource(true)" data-test="rich-text-source-continue">{{ __('hata::content.editor.source.continue') }}</flux:button>
+                </div>
+            </div>
+
+            <div x-show="source" x-cloak class="rich-text-source" data-test="rich-text-source-area">
+                <textarea
+                    x-ref="sourceText"
+                    x-show="!codeReady"
+                    x-on:input="onSourceInput()"
+                    aria-label="{{ __('hata::content.editor.source.label') }}"
+                    spellcheck="false"
+                    autocapitalize="off"
+                    class="rich-text-source-textarea"
+                ></textarea>
+                <div x-ref="source" x-show="codeReady" x-cloak></div>
+            </div>
+        @endif
 
         @if ($showCount)
-            <div x-show="ready" x-cloak class="rich-text-count flex min-h-7 items-center justify-end rounded-b-[calc(var(--radius-lg)-1px)] border-t border-zinc-100 px-3 py-1 text-xs text-zinc-500 tabular-nums dark:border-white/5 dark:text-zinc-400" data-test="rich-text-count">
+            <div x-show="ready && !source" x-cloak class="rich-text-count flex min-h-7 items-center justify-end rounded-b-[calc(var(--radius-lg)-1px)] border-t border-zinc-100 px-3 py-1 text-xs text-zinc-500 tabular-nums dark:border-white/5 dark:text-zinc-400" data-test="rich-text-count">
                 <span x-text="countText"></span>
             </div>
         @endif

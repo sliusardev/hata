@@ -42,6 +42,9 @@ it('binds to the wire:model property without putting wire:model on the page', fu
         'buttons' => EditorButtons::ALL,
         'wordCount' => true,
         'captionPlaceholder' => 'Write a caption…',
+        'summaryPlaceholder' => 'Section title',
+        'allowedTags' => array_keys(EditorButtons::tagsFor(EditorButtons::ALL)),
+        'sourceLabel' => 'HTML of the text',
         'counts' => [
             'locale' => 'en',
             'words' => ['one' => '{count} word', 'few' => '{count} words', 'many' => '{count} words', 'other' => '{count} words'],

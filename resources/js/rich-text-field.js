@@ -1,7 +1,7 @@
 /**
  * Alpine component of <x-hata::admin.rich-text>: the toolbar state and its menus (text style, alignment, insert), the
  * table bar, the link form, the image bar (alignment, width, caption, alt text, replace, remove), the video form and
- * bar, the word count and fullscreen around a Tiptap editor. Tiptap itself
+ * bar, the word count, fullscreen and the HTML mode around a Tiptap editor. Tiptap itself
  * (./rich-text.js) is imported on init, so it is a separate chunk. The editor registers only the extensions of the
  * field's buttons; the toolbar (drawn by the Blade component) shows only those buttons.
  *
@@ -10,6 +10,12 @@
  * edit is still unwritten (an action interceptor runs before Livewire collects the property updates), so a save
  * right after typing carries the latest text and an untouched body is never sent back. An empty document is handed over as ''. The editor never reads the property back after init:
  * a server round trip does not reset it.
+ *
+ * In the HTML mode (the `source` button) the body is pretty-printed HTML in a code editor (CodeMirror, from
+ * ./rich-text-source.js, imported the first time the mode is opened; a plain textarea stands in while it loads). Its text
+ * is written to the property the same way, so Save in the HTML mode saves that text (the server cleans it with the
+ * field's buttons). Going back lists the tags the field cannot hold, to go back to the HTML or remove them; the text then
+ * replaces the editor's content, with a new undo history.
  *
  * The editor instance is kept in the closure, not in Alpine's reactive data: ProseMirror breaks behind a Proxy.
  */
@@ -40,9 +46,10 @@ const TABLE_COMMANDS = ['addRowBefore', 'addRowAfter', 'deleteRow', 'addColumnBe
  *   model: string, target: string, id: string, images?: Record<string, string>, readonly?: boolean, locale?: string,
  *   labelledBy?: string|null, buttons?: string[]|null, wordCount?: boolean, captionPlaceholder?: string,
  *   counts?: { locale: string, words: Record<string, string>, characters: Record<string, string> }|null,
+ *   summaryPlaceholder?: string, allowedTags?: string[], sourceLabel?: string,
  * }} config
  */
-export default function richText({ model, target, id, images = {}, readonly = false, locale = '', labelledBy = null, buttons = null, wordCount = false, captionPlaceholder = '', counts = null }) {
+export default function richText({ model, target, id, images = {}, readonly = false, locale = '', labelledBy = null, buttons = null, wordCount = false, captionPlaceholder = '', counts = null, summaryPlaceholder = '', allowedTags = [], sourceLabel = '' }) {
     let editor = null;
     let module = null;
     let timer = null;
@@ -53,6 +60,10 @@ export default function richText({ model, target, id, images = {}, readonly = fa
     let selectedImagePos = null;
     let videoReplaceAt = null;
     let pageOverflow = null;
+    let sourceModule = null;
+    let code = null;
+    // The HTML mode's text as it was opened: going back without a change leaves the editor as it was.
+    let sourceStart = '';
     const marks = buttons === null ? MARKS : MARKS.filter((name) => buttons.includes(name));
     const aligns = buttons === null || buttons.some((name) => name.startsWith('align'));
     const tables = buttons === null || buttons.includes('table');
@@ -88,6 +99,10 @@ export default function richText({ model, target, id, images = {}, readonly = fa
         videoUrl: '',
         videoInvalid: false,
         videoChanging: false,
+        // The HTML mode: on, CodeMirror ready (the textarea stands in until then), the tags going back would drop.
+        source: false,
+        codeReady: false,
+        dropped: [],
 
         async init() {
             try {
@@ -111,6 +126,7 @@ export default function richText({ model, target, id, images = {}, readonly = fa
                 buttons,
                 wordCount,
                 captionPlaceholder,
+                summaryPlaceholder,
                 editable: !readonly,
                 id,
                 labelledBy,
@@ -138,6 +154,8 @@ export default function richText({ model, target, id, images = {}, readonly = fa
             }
 
             stopIntercepting?.();
+            code?.destroy();
+            code = null;
             editor?.destroy();
             editor = null;
         },
@@ -169,7 +187,128 @@ export default function richText({ model, target, id, images = {}, readonly = fa
             }
 
             pending = false;
+
+            if (this.source) {
+                const text = this.sourceText();
+
+                this.$wire.set(model, text.trim() === '' ? '' : text, false);
+
+                return;
+            }
+
             this.$wire.set(model, editor.isEmpty ? '' : editor.getHTML(), false);
+        },
+
+        /**
+         * The HTML mode's text: CodeMirror's, or the textarea's while CodeMirror loads.
+         */
+        sourceText() {
+            return code ? code.getText() : (this.$refs.sourceText?.value ?? '');
+        },
+
+        /**
+         * Switch to the HTML mode, or back to the visual editor.
+         */
+        async toggleSource() {
+            if (!editor || readonly) {
+                return;
+            }
+
+            if (this.source) {
+                this.leaveSource();
+
+                return;
+            }
+
+            this.menu = null;
+            this.linkOpen = false;
+            this.videoOpen = false;
+            this.dropped = [];
+
+            const html = editor.isEmpty ? '' : editor.getHTML();
+
+            sourceStart = sourceModule ? sourceModule.prettyHtml(html) : html;
+            this.$refs.sourceText.value = sourceStart;
+            this.source = true;
+
+            if (code) {
+                code.setText(sourceStart);
+                this.$nextTick(() => code.focus());
+
+                return;
+            }
+
+            this.$nextTick(() => this.$refs.sourceText.focus());
+
+            try {
+                sourceModule ??= await import('./rich-text-source.js');
+            } catch {
+                // The textarea stays: the mode still works without the code editor.
+                return;
+            }
+
+            if (destroyed || !this.source || code) {
+                return;
+            }
+
+            // Pretty-printed now that the printer is here, unless something was typed meanwhile.
+            const typed = this.$refs.sourceText.value !== sourceStart;
+            const text = typed ? this.$refs.sourceText.value : sourceModule.prettyHtml(html);
+
+            if (!typed) {
+                sourceStart = text;
+            }
+
+            code = sourceModule.createSourceEditor({
+                parent: this.$refs.source,
+                text,
+                label: sourceLabel,
+                onChange: () => this.onSourceInput(),
+            });
+            this.codeReady = true;
+            this.$nextTick(() => code.focus());
+        },
+
+        onSourceInput() {
+            this.dropped = [];
+            this.queueSync();
+        },
+
+        /**
+         * Back to the visual editor; first, the tags it would drop are listed for the editor to decide.
+         */
+        leaveSource(force = false) {
+            const text = this.sourceText();
+
+            if (text !== sourceStart) {
+                const dropped = sourceModule ? sourceModule.droppedTags(text, allowedTags) : [];
+
+                if (dropped.length > 0 && !force) {
+                    this.dropped = dropped;
+
+                    return;
+                }
+
+                this.source = false;
+                module.replaceContent(editor, text);
+                // The editor's HTML (without what it dropped) is what the property holds from now on.
+                pending = true;
+                this.sync();
+                this.refresh(null);
+                this.updateCount();
+            }
+
+            this.dropped = [];
+            this.source = false;
+            this.$nextTick(() => editor?.commands.focus());
+        },
+
+        /**
+         * The dropped-tags notice: stay in the HTML to fix it.
+         */
+        backToSource() {
+            this.dropped = [];
+            this.$nextTick(() => (code ? code.focus() : this.$refs.sourceText.focus()));
         },
 
         /**
@@ -295,6 +434,7 @@ export default function richText({ model, target, id, images = {}, readonly = fa
                 // A table goes in with a header row; never inside another table.
                 table: () => (this.table.active ? null : chain.insertTable({ rows: 3, cols: 3, withHeaderRow: true })),
                 ...Object.fromEntries(TABLE_COMMANDS.map((name) => [name, () => chain[name]()])),
+                details: () => chain.setDetails(),
                 clearFormatting: () => module.clearFormatting(editor, chain),
                 undo: () => chain.undo(),
                 redo: () => chain.redo(),
@@ -386,7 +526,7 @@ export default function richText({ model, target, id, images = {}, readonly = fa
             }
 
             if (!destroyed) {
-                editor?.commands.focus();
+                this.source ? (code ? code.focus() : this.$refs.sourceText?.focus()) : editor?.commands.focus();
             }
         },
 

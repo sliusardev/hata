@@ -7,7 +7,13 @@
         "dev": "vp dev"
     },
     "dependencies": {
+        "@codemirror/commands": "6.11.2",
+        "@codemirror/language": "6.13.1",
+        "@codemirror/state": "6.7.6",
+        "@codemirror/view": "6.44.2",
         "@laravel/passkeys": "^0.2.0",
+        "@lezer/highlight": "1.2.5",
+        "@lezer/html": "1.3.13",
         "@tailwindcss/vite": "^4.1.11",
         "@tiptap/core": "3.34.0",
         "@tiptap/extension-subscript": "3.34.0",

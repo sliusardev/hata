@@ -22,6 +22,7 @@ Hata is a Composer package (`sliusardev/hata`, namespace `Hata\`): a content man
 | symfony/html-sanitizer | 8.1 (allowlist sanitizer for record bodies, `Hata\Support\Content\BodySanitizer`; PHP's `Dom\HTMLDocument` parser) |
 | Tailwind | 4, built by vite-plus (`npm run build` → `dist/`, committed; sites never run npm) |
 | @tiptap/core, @tiptap/pm, @tiptap/starter-kit | 3.34.0 (npm, the rich text editor; loaded with `import()` only on pages with an editor) |
+| @codemirror/state, view, commands, language; @lezer/html, @lezer/highlight | 6.7.6, 6.44.2, 6.11.2, 6.13.1; 1.3.13, 1.2.5 (npm, the editor's HTML mode; its own chunk, loaded on the first switch to HTML) |
 
 ## Package structure
 
@@ -161,6 +162,7 @@ name to this index, in the same commit.
 92. Information cards and the `Info` field
 93. The admin config section is the panel; content width and alignment
 94. The site-facing API uses Filament's names
+95. The editor's tools are per-field buttons with Filament's names, enforced by the server's sanitizer
 
 ## Conventions
 

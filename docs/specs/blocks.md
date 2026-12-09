@@ -74,7 +74,10 @@ any kit content type. Their names and permission labels are Hata's (`translation
 `hata::content.types.<key>.*`, `hata::permissions.groups.<key>` and `items.<key>.*`); their field labels and hints are
 `hata::blocks.fields.*`. Each has a status (`publication` stays) and none has an image, an excerpt, an author or SEO
 (`without()` adds `excerpt` and `author` to the base list; Contacts, Slider and Menu add `body` too), so the form of
-each shows the title, the internal slug, the language card, the status card and what the table says:
+each shows the title, the internal slug, the language card, the status card and what the table says. A block type with a body chooses its editor's
+buttons like a content type, with `bodyEditor()` (`return $editor->toolbarButtons([...])` or
+`->disableToolbarButtons([...])`; [content](content.md), "Content types"); the body's save keeps only those buttons'
+markup. Text keeps every button:
 
 | Type | Class | Icon | Form shows | Fields |
 |---|---|---|---|---|

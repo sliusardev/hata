@@ -426,6 +426,10 @@ return [
         'insert' => 'Insert',
         'horizontal_rule' => 'Horizontal line',
         'code_block' => 'Code block',
+        'details' => [
+            'insert' => 'Collapsible section',
+            'placeholder' => 'Section title',
+        ],
         'table' => [
             'insert' => 'Table',
             'bar' => 'Table',
@@ -441,6 +445,14 @@ return [
             'delete_table' => 'Delete table',
         ],
         'clear_formatting' => 'Clear formatting',
+        'source' => [
+            'toggle' => 'Edit as HTML',
+            'label' => 'HTML of the text',
+            'dropped_heading' => 'Some tags can’t be kept in this field',
+            'dropped_text' => 'Going back to the editor removes these tags (their text stays):',
+            'back' => 'Back to HTML',
+            'continue' => 'Remove and continue',
+        ],
         'fullscreen' => 'Full screen',
         'fullscreen_exit' => 'Exit full screen',
         'undo' => 'Undo',

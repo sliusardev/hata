@@ -11,7 +11,7 @@
 
 import { Editor, Extension, Node, findParentNode, mergeAttributes } from '@tiptap/core';
 import { Fragment } from '@tiptap/pm/model';
-import { NodeSelection, Plugin, Selection, TextSelection } from '@tiptap/pm/state';
+import { EditorState, NodeSelection, Plugin, Selection, TextSelection } from '@tiptap/pm/state';
 import { TableMap } from '@tiptap/pm/tables';
 import StarterKit from '@tiptap/starter-kit';
 import Subscript from '@tiptap/extension-subscript';
@@ -507,6 +507,219 @@ const storedCell = (cell) =>
     });
 
 /**
+ * A collapsible section, stored as `<details open?><summary>…</summary><div data-type="details-content">…</div></details>`
+ * (the only `div` the server keeps, EditorButtons `details`). In the editor it is always drawn open, as a box with its
+ * title line on top, so the content can be edited; `open` (shown open on the page) is kept as loaded. A section can hold
+ * anything the body can, other sections too.
+ */
+const Details = Node.create({
+    name: 'details',
+    group: 'block',
+    content: 'detailsSummary detailsContent',
+    defining: true,
+    isolating: true,
+    allowGapCursor: false,
+
+    addAttributes() {
+        return {
+            open: {
+                default: false,
+                parseHTML: (element) => element.hasAttribute('open'),
+                renderHTML: ({ open }) => (open ? { open: '' } : {}),
+            },
+        };
+    },
+
+    parseHTML() {
+        return [{ tag: 'details' }];
+    },
+
+    renderHTML({ HTMLAttributes }) {
+        return ['details', HTMLAttributes, 0];
+    },
+
+    addNodeView() {
+        return () => {
+            const dom = document.createElement('div');
+            dom.className = 'rich-text-details';
+
+            return { dom, contentDOM: dom };
+        };
+    },
+
+    addCommands() {
+        return {
+            // The selected blocks become the content of a new section, with the caret in its (empty) title.
+            setDetails:
+                () =>
+                ({ state, chain }) => {
+                    const { $from, $to } = state.selection;
+                    const range = $from.blockRange($to);
+
+                    if (!range) {
+                        return false;
+                    }
+
+                    const slice = state.doc.slice(range.start, range.end);
+
+                    if (!state.schema.nodes.detailsContent.contentMatch.matchFragment(slice.content)?.validEnd) {
+                        return false;
+                    }
+
+                    return chain()
+                        .insertContentAt(
+                            { from: range.start, to: range.end },
+                            { type: this.name, content: [{ type: 'detailsSummary' }, { type: 'detailsContent', content: slice.toJSON()?.content ?? [] }] },
+                        )
+                        .setTextSelection(range.start + 2)
+                        .run();
+                },
+
+            // The section goes, its title becoming a paragraph followed by its content.
+            unsetDetails:
+                () =>
+                ({ state, chain }) => {
+                    const details = findParentNode((node) => node.type.name === this.name)(state.selection);
+
+                    if (!details) {
+                        return false;
+                    }
+
+                    const [summary, content] = [details.node.child(0), details.node.child(1)];
+                    const title = state.schema.nodes.paragraph.create(null, summary.content);
+                    const blocks = [...(title.content.size > 0 ? [title.toJSON()] : []), ...(content.content.toJSON() ?? [])];
+
+                    return chain()
+                        .insertContentAt({ from: details.pos, to: details.pos + details.node.nodeSize }, blocks.length > 0 ? blocks : [{ type: 'paragraph' }])
+                        .setTextSelection(details.pos + 1)
+                        .run();
+                },
+        };
+    },
+
+    addKeyboardShortcuts() {
+        const inSummary = () => {
+            const { $from, empty } = this.editor.state.selection;
+
+            return empty && $from.parent.type.name === 'detailsSummary' ? $from : null;
+        };
+
+        return {
+            // Enter in the title goes on in the content (always shown in the editor).
+            Enter: () => {
+                const $from = inSummary();
+
+                if (!$from) {
+                    return false;
+                }
+
+                return this.editor.commands.setTextSelection($from.after() + 2);
+            },
+            // Backspace at the start of the title takes the section away and keeps its text.
+            Backspace: () => {
+                const $from = inSummary();
+
+                return $from !== null && $from.parentOffset === 0 ? this.editor.commands.unsetDetails() : false;
+            },
+        };
+    },
+});
+
+/**
+ * A section's title: one line of text, with a placeholder while it is empty.
+ */
+const DetailsSummary = Node.create({
+    name: 'detailsSummary',
+    content: 'text*',
+    defining: true,
+    isolating: true,
+    selectable: false,
+
+    addOptions() {
+        return { placeholder: '' };
+    },
+
+    parseHTML() {
+        return [{ tag: 'summary' }];
+    },
+
+    renderHTML() {
+        return ['summary', 0];
+    },
+
+    addNodeView() {
+        return ({ node }) => {
+            const dom = document.createElement('div');
+            dom.className = 'rich-text-summary';
+            dom.dataset.placeholder = this.options.placeholder;
+            dom.classList.toggle('is-empty', node.content.size === 0);
+
+            return {
+                dom,
+                contentDOM: dom,
+                update: (updated) => {
+                    if (updated.type !== node.type) {
+                        return false;
+                    }
+
+                    dom.classList.toggle('is-empty', updated.content.size === 0);
+
+                    return true;
+                },
+                ignoreMutation: (mutation) => mutation.type === 'attributes' && mutation.target === dom,
+            };
+        };
+    },
+});
+
+/**
+ * A section's content: any blocks. Enter in an empty last paragraph leaves the section for a paragraph after it.
+ */
+const DetailsContent = Node.create({
+    name: 'detailsContent',
+    content: 'block+',
+    defining: true,
+    selectable: false,
+
+    parseHTML() {
+        return [{ tag: 'div[data-type="details-content"]' }];
+    },
+
+    renderHTML() {
+        return ['div', { 'data-type': 'details-content' }, 0];
+    },
+
+    addKeyboardShortcuts() {
+        return {
+            Enter: () => {
+                const { state, view } = this.editor;
+                const { $from, empty } = state.selection;
+
+                if (!empty || $from.depth < 3 || $from.node(-1).type.name !== this.name) {
+                    return false;
+                }
+
+                const content = $from.node(-1);
+                const last = $from.index(-1) === content.childCount - 1;
+
+                if (!last || content.childCount < 2 || $from.parent.type.name !== 'paragraph' || $from.parent.content.size > 0) {
+                    return false;
+                }
+
+                const tr = state.tr.delete($from.before(), $from.after());
+                const after = tr.mapping.map($from.after(-2));
+
+                tr.insert(after, state.schema.nodes.paragraph.create());
+                tr.setSelection(TextSelection.create(tr.doc, after + 1));
+                view.dispatch(tr.scrollIntoView());
+
+                return true;
+            },
+        };
+    },
+});
+
+/**
  * Ctrl/Cmd+K opens the link form of the component.
  */
 const LinkShortcut = Extension.create({
@@ -618,9 +831,9 @@ function cleanPastedHtml(html) {
  * shortcuts match what the server keeps for the field. Exported on its own so the schema can be inspected without a
  * page.
  *
- * @param {{ images?: Record<string, string>, onLinkShortcut?: () => void, buttons?: string[]|null, wordCount?: boolean, captionPlaceholder?: string }} options
+ * @param {{ images?: Record<string, string>, onLinkShortcut?: () => void, buttons?: string[]|null, wordCount?: boolean, captionPlaceholder?: string, summaryPlaceholder?: string }} options
  */
-export function editorExtensions({ images = {}, onLinkShortcut = () => {}, buttons = null, wordCount = false, captionPlaceholder = '' } = {}) {
+export function editorExtensions({ images = {}, onLinkShortcut = () => {}, buttons = null, wordCount = false, captionPlaceholder = '', summaryPlaceholder = '' } = {}) {
     const enabled = new Set(buttons ?? ALL_BUTTONS);
     const off = (...names) => (names.some((name) => enabled.has(name)) ? undefined : false);
     const levels = [2, 3, 4].filter((level) => enabled.has(`h${level}`));
@@ -678,6 +891,10 @@ export function editorExtensions({ images = {}, onLinkShortcut = () => {}, butto
 
     if (enabled.has('video')) {
         extensions.push(VideoEmbed.configure({ captionPlaceholder }));
+    }
+
+    if (enabled.has('details')) {
+        extensions.push(Details, DetailsSummary.configure({ placeholder: summaryPlaceholder }), DetailsContent);
     }
 
     if (enabled.has('link')) {
@@ -881,7 +1098,7 @@ export function clearFormatting(editor, chain) {
  *   onLinkShortcut: () => void,
  * }} options
  */
-export function createEditor({ element, content, images, buttons = null, wordCount = false, captionPlaceholder = '', editable, id, labelledBy, onUpdate, onStateChange, onLinkShortcut }) {
+export function createEditor({ element, content, images, buttons = null, wordCount = false, captionPlaceholder = '', summaryPlaceholder = '', editable, id, labelledBy, onUpdate, onStateChange, onLinkShortcut }) {
     const attributes = { id, class: 'rich-text-content', 'aria-multiline': 'true', role: 'textbox' };
 
     if (labelledBy) {
@@ -896,7 +1113,7 @@ export function createEditor({ element, content, images, buttons = null, wordCou
         element,
         content,
         editable,
-        extensions: editorExtensions({ images, onLinkShortcut, buttons, wordCount, captionPlaceholder }),
+        extensions: editorExtensions({ images, onLinkShortcut, buttons, wordCount, captionPlaceholder, summaryPlaceholder }),
         editorProps: {
             attributes,
             transformPastedHTML: cleanPastedHtml,
@@ -1005,4 +1222,13 @@ export function normalizeHref(value) {
     }
 
     return looksLikeHost(href.split(/[/?#]/, 1)[0]) ? `https://${href}` : href;
+}
+
+/**
+ * Put the text of the HTML mode into the editor (markup the field's schema does not know is dropped, its text kept)
+ * and start a new undo history, so undo never goes back across a switch of modes.
+ */
+export function replaceContent(editor, html) {
+    editor.commands.setContent(html, { emitUpdate: false });
+    editor.view.updateState(EditorState.create({ doc: editor.state.doc, schema: editor.state.schema, plugins: editor.state.plugins, selection: Selection.atStart(editor.state.doc) }));
 }

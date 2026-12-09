@@ -312,7 +312,7 @@
         max-width: 100%;
     }
 
-    .rich-text-content > :is(h2, h3, h4, table, .hata-table, .tableWrapper, hr, details),
+    .rich-text-content > :is(h2, h3, h4, table, .hata-table, .tableWrapper, hr, details, .rich-text-details),
     .rich-text-content > figure:not([data-wrap]:is([data-align='start'], [data-align='end'])) {
         clear: both;
     }
@@ -343,4 +343,59 @@
     width: 100%;
     height: 100%;
     border: 0;
+}
+
+/*
+ * Collapsible sections (details > summary + div[data-type="details-content"]): a quiet box whose title line opens and
+ * closes it, with a marker that turns when it is open. Sections can be nested.
+ */
+.rich-text-content details {
+    border: 1px solid var(--color-zinc-200);
+    border-radius: 0.5rem;
+    padding: 0.5em 0.875em;
+}
+
+.dark .rich-text-content details {
+    border-color: var(--color-zinc-700);
+}
+
+.rich-text-content summary {
+    position: relative;
+    cursor: pointer;
+    list-style: none;
+    padding-inline-start: 1.25em;
+    font-weight: 600;
+    color: var(--color-zinc-900);
+}
+
+.rich-text-content summary::-webkit-details-marker {
+    display: none;
+}
+
+.rich-text-content summary::before {
+    content: '';
+    position: absolute;
+    inset-inline-start: 0.15em;
+    top: 0.55em;
+    border-block: 0.3em solid transparent;
+    border-inline-start: 0.45em solid var(--color-zinc-400);
+    transition: transform 0.15s;
+}
+
+.rich-text-content details[open] > summary::before {
+    transform: rotate(90deg);
+}
+
+.dark .rich-text-content summary {
+    color: var(--color-white);
+}
+
+.rich-text-content details > [data-type='details-content'] {
+    margin-top: 0.5em;
+    padding-inline-start: 1.25em;
+    padding-bottom: 0.25em;
+}
+
+.rich-text-content details > [data-type='details-content'] > * + * {
+    margin-top: 0.85em;
 }

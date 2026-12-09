@@ -437,7 +437,9 @@ hooks, or relies on Hata's `.rich-text-content` rules (`resources/css/rich-text-
 `figure[data-align="start|end"][data-width="25|50|75"][data-wrap="true"] > img + figcaption` (no attribute = centred, full width; `data-wrap` = text flows beside a start or end figure; an
 older body has a bare `img`), `figure.hata-embed[data-embed="youtube|vimeo"] > div.hata-embed-frame > iframe` (+ an
 optional `figcaption`; give the frame `aspect-ratio: 16 / 9` and the iframe `width: 100%; height: 100%`), and
-`div.hata-table > table`. `Hata\Support\Content\VideoLink::parse($url)` reads a YouTube or Vimeo link the same way
+`div.hata-table > table` (it scrolls sideways when wider than the text), and the collapsible section
+`details[open?] > summary + div[data-type="details-content"]` (nestable; `open` = shown open when the page loads).
+`Hata\Support\Content\VideoLink::parse($url)` reads a YouTube or Vimeo link the same way
 the editor does, and `VideoLink::playerUrl()` gives its privacy-friendly player address.
 | The home page without a chosen public page | `hint` (`'choose'`, `'unpublished'` or null: the hint strip for `settings.edit`), `entry` (null) |
 

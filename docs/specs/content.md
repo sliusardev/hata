@@ -502,15 +502,17 @@ It does not sanitize again: it trusts that the body was cleaned on save.
 `@tiptap/extension-subscript`, `@tiptap/extension-superscript`, `@tiptap/extension-table`, all pinned to 3.34.0; approved by the user) driven by
 the Alpine component `richText` (`resources/js/rich-text-field.js`, registered in `app.js`). The Tiptap code
 (`resources/js/rich-text.js`) is loaded with `import()` when an editor initializes, so it is a chunk of its own
-(about 446 KB, 139 KB gzipped; of the editor release, the text tools added 1.2 KB gzipped, tables 14.8 KB, and
-figures with captions and videos 2.0 KB) that only pages with an
-editor download. Until it loads, the box shows a skeleton; if it fails, a message asks to reload.
+(about 449 KB, 139 KB gzipped; of the editor release, the text tools added 1.2 KB gzipped, tables 14.8 KB,
+figures with captions and videos 2.0 KB and collapsible sections 0.5 KB: about 19 KB of its 40 KB budget) that only
+pages with an editor download. The HTML mode's CodeMirror is a further chunk (`resources/js/rich-text-source.js`, about
+313 KB, 102 KB gzipped, budget 120 KB) that a page downloads only when a field is first switched to HTML. Until it loads, the box shows a skeleton; if it fails, a message asks to reload.
 
 `buttons` is the field's list of buttons (`EditorButtons`, every one by default): the entry form passes the type's
 `bodyEditor()`, a `RichEditor` field its own (`fields/rich-text.blade.php`). The toolbar draws only those, and the
 editor registers only their extensions (`editorExtensions({ images, onLinkShortcut, buttons, wordCount })`: the
 starter kit's marks and nodes of a missing button are switched off with their keyboard shortcuts, and sub/superscript,
-alignment, the table nodes and the image node are added only with their buttons), so the editor never makes markup the server strips
+alignment, the table nodes, the image and video nodes and the collapsible section's nodes are added only with their
+buttons), so the editor never makes markup the server strips
 for the field; markup of a missing button that is pasted or loaded keeps only its text.
 
 - **What it produces** is exactly what `BodySanitizer::clean($html, $buttons)` keeps for the field: paragraphs and
@@ -525,7 +527,11 @@ for the field; markup of a missing button that is pasted or loaded keeps only it
   `<figure data-align data-width data-wrap><img data-media-id alt><figcaption>…</figcaption></figure>` with `data-wrap="true"` only while text wraps around a start or end figure, `data-align` left
   out when centred, `data-width` at full width and `figcaption` while the caption is empty (an older body's bare
   `<img data-media-id>` is read as a centred, full-width figure); and the node `videoEmbed` (`video`),
-  `<figure data-embed data-id data-hash?>` with an optional `figcaption`, never an iframe. Undo/redo history is
+  `<figure data-embed data-id data-hash?>` with an optional `figcaption`, never an iframe; and the collapsible section
+  (`details`, Hata's own nodes `details`, `detailsSummary`, `detailsContent`, not `@tiptap/extension-details`, whose
+  content is `data-type="detailsContent"` and which hides closed content while editing) as
+  `<details open?><summary>…</summary><div data-type="details-content">…</div></details>`, so a section saved and
+  opened again gives the same HTML (a pasted `details` without the content `div` gets one). Undo/redo history is
   always on. The schema reduces
   pasted content to that set (an `h1` or `h5` becomes a paragraph, an image without a valid `data-media-id` is
   dropped), and pasted links keep only `href` and `target="_blank"`, pasted numbered lists lose `start` and `type`.
@@ -553,9 +559,9 @@ for the field; markup of a missing button that is pasted or loaded keeps only it
   rarely used subscript, superscript and inline code (only the enabled ones, each with its icon, label and a check
   while active; the trigger looks active while any of them is; gone with none of them) | bullet and numbered list, quote | the alignment
   menu (one button showing the current alignment, a menu of the enabled ones; choosing the current one takes it off)
-  | link, image, video | insert (table, horizontal line, code block; a menu with two or more items, a plain button with one,
+  | link, image, video | insert (table, horizontal line, code block, collapsible section; a menu with two or more items, a plain button with one,
   gone with none; the table item inserts 3×3 with a header row and is disabled inside a table) | clear formatting (removes the marks and turns headings, lists, quotes and code blocks into paragraphs,
-  alignment off) | and on the right fullscreen, undo, redo. A group without buttons is left out with its separator.
+  alignment off) | and on the right HTML mode (`</>`), fullscreen, undo, redo. A group without buttons is left out with its separator.
   Buttons have `aria-label`s and Flux tooltips, toggles carry `aria-pressed` and an active look; the toolbar wraps on
   a phone. The menus are the editor's own popovers (not `flux:dropdown`): their buttons keep the focus in the text
   (`mousedown.prevent`), opened from the keyboard the focus moves to the first item and the arrow keys move through
@@ -617,6 +623,32 @@ for the field; markup of a missing button that is pasted or loaded keeps only it
   `youtu.be/ID`, `youtube.com/shorts/ID`, `/live/ID`, `/embed/ID`, with or without `www.`/`m.`; Vimeo
   `vimeo.com/ID`, `vimeo.com/ID/HASH`, `player.vimeo.com/video/ID?h=HASH`; a link without a scheme is read as
   https; ids and hashes are held to the sanitizer's patterns.
+- **Collapsible sections** (`details`): the insert menu's "Collapsible section" turns the selected blocks (or the
+  current paragraph) into a section's content, with the caret in its empty title ("Section title" placeholder). In the
+  editor a section is always drawn open: a quiet bordered box whose bold first line, with a turned marker, is the
+  title. Enter in the title goes on in the content; Enter in an empty last paragraph of the content leaves the section
+  for a new paragraph after it; Backspace at the start of the title takes the section away and keeps its title (as a
+  paragraph) and content. A section holds anything the body may, other sections too. `open` is kept as loaded (a new
+  section is closed on the page). On the page `<details>` opens and closes with its title, the marker turning
+  (`rich-text-content.css`).
+- **HTML mode** (`source`, the `</>` button on the right, pressed while on): the text is swapped for its HTML,
+  pretty-printed by `prettyHtml()` (block elements on lines of their own, nested ones indented by two spaces, a
+  paragraph's, heading's, cell's or caption's inline markup on its line, code blocks as written) in CodeMirror 6
+  (`@codemirror/state`, `view`, `commands`, `language`, `@lezer/html`, `@lezer/highlight`, all pinned; the Lezer HTML
+  grammar is used directly, without `@codemirror/lang-html`, whose CSS and JavaScript languages and autocompletion
+  would make the chunk 159 KB gzipped), with line wrapping, its own undo history and token colours on zinc, accent,
+  amber and emerald. The chunk is imported on the first switch; a plain textarea stands in until it is there (text
+  typed meanwhile is kept). The other toolbar buttons are disabled and the figure, table and link bars hidden while
+  the mode is on; fullscreen works in it; the word count is hidden. Its text is written to the Livewire property the
+  same way as the editor's HTML (300 ms after the last change, and before any Livewire action: Save or Ctrl/Cmd+S in
+  the HTML mode save the text as shown), and the server cleans it with the field's buttons. Switching back without a
+  change leaves the editor as it was. With a change, `droppedTags(text, allowedTags)` lists the tags the field cannot
+  hold (`allowedTags` is `array_keys(EditorButtons::tagsFor($buttons))`, the server's own list, passed in the
+  component's config); with any, an amber notice under the toolbar names them ("Going back to the editor removes these
+  tags (their text stays)") with **Back to HTML** (quiet) and **Remove and continue** (primary, on the right). Going
+  back puts the text into the editor (`replaceContent()`: the schema drops what it does not know, keeping the text) and
+  starts a new undo history, so undo never crosses a switch of modes; the editor's HTML is then written to the
+  property.
 - **Look**: one bordered rounded box like the other fields, toolbar on a tinted strip with separators, the text below
   with at least 16rem and growing; the focus ring of the other fields while the text has the focus; zinc and accent
   only. Body typography is the `.rich-text-content` class in `resources/css/rich-text-content.css`, imported by both

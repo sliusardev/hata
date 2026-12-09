@@ -220,6 +220,22 @@ it('keeps details', function () {
         ->and($sanitizer->clean('<div data-type="details-content"><p>a</p></div><summary>s</summary>'))->toBe('<p>a</p><p>s</p>');
 });
 
+it('keeps nested details', function () {
+    $html = '<details><summary>Outer</summary><div data-type="details-content"><p>a</p>'
+        .'<details open=""><summary>Inner</summary><div data-type="details-content"><table><tbody><tr><td>c</td></tr></tbody></table>'
+        .'<figure data-align="start"><img data-media-id="5" alt=""><figcaption>cap</figcaption></figure></div></details>'
+        .'</div></details>';
+
+    expect((new BodySanitizer)->clean($html))->toBe($html)
+        ->and((new BodySanitizer)->clean($html, ['bold']))->toBe('<p>Outer</p><p>a</p><p>Inner</p>c<p>cap</p>');
+});
+
+it('keeps the details the HTML mode writes, pretty-printed', function () {
+    $clean = (new BodySanitizer)->clean("<details>\n  <summary>S</summary>\n  <div data-type=\"details-content\">\n    <p>x</p>\n  </div>\n</details>");
+
+    expect(preg_replace('/>\s+</', '><', (string) $clean))->toBe('<details><summary>S</summary><div data-type="details-content"><p>x</p></div></details>');
+});
+
 it('keeps sub, sup, code, pre, hr', function () {
     $html = '<p>H<sub>2</sub>O, x<sup>2</sup>, <code>c</code></p><pre><code>x = 1</code></pre><hr>';
 

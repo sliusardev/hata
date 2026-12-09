@@ -290,3 +290,149 @@ html[data-hata-content='full'] [data-content-width-state='full'] {
     background: color-mix(in oklab, var(--color-white) 14%, transparent);
     color: var(--color-white);
 }
+
+/*
+ * Collapsible sections in the editor (rich-text.js, Details): always drawn open, as a box whose first line is the
+ * section's title (with the same marker the page shows) and an empty title's placeholder.
+ */
+.rich-text-content.ProseMirror .rich-text-details {
+    border: 1px solid var(--color-zinc-200);
+    border-radius: 0.5rem;
+    padding: 0.5em 0.875em 0.75em;
+}
+
+.dark .rich-text-content.ProseMirror .rich-text-details {
+    border-color: var(--color-zinc-700);
+}
+
+.rich-text-content.ProseMirror .rich-text-summary {
+    position: relative;
+    padding-inline-start: 1.25em;
+    font-weight: 600;
+    color: var(--color-zinc-900);
+}
+
+.dark .rich-text-content.ProseMirror .rich-text-summary {
+    color: var(--color-white);
+}
+
+.rich-text-content.ProseMirror .rich-text-summary::before {
+    content: '';
+    position: absolute;
+    inset-inline-start: 0.15em;
+    top: 0.55em;
+    border-block: 0.3em solid transparent;
+    border-inline-start: 0.45em solid var(--color-zinc-400);
+    transform: rotate(90deg);
+}
+
+.rich-text-content.ProseMirror .rich-text-summary.is-empty::after {
+    content: attr(data-placeholder);
+    position: absolute;
+    inset-inline-start: 1.25em;
+    top: 0;
+    pointer-events: none;
+    font-weight: 400;
+    color: var(--color-zinc-400);
+}
+
+.rich-text-content.ProseMirror .rich-text-details > [data-type='details-content'] {
+    margin-top: 0.5em;
+    padding-inline-start: 1.25em;
+}
+
+.rich-text-content.ProseMirror .rich-text-details > [data-type='details-content'] > * + * {
+    margin-top: 0.85em;
+}
+
+/*
+ * The HTML mode (rich-text-source.js): CodeMirror, or the textarea that stands in while it loads, as the editing area.
+ * Token colours from @lezer/highlight's classHighlighter, on zinc and accent so dark mode and color schemes reach them.
+ */
+.rich-text-source-textarea,
+.rich-text-source .cm-editor {
+    display: block;
+    width: 100%;
+    min-height: 16rem;
+    font-family: var(--font-mono);
+    font-size: 0.8125rem;
+    line-height: 1.65;
+    color: var(--color-zinc-800);
+}
+
+.dark :is(.rich-text-source-textarea, .rich-text-source .cm-editor) {
+    color: var(--color-zinc-200);
+}
+
+.rich-text-source-textarea {
+    resize: vertical;
+    padding: 0.75rem 1rem;
+    background: transparent;
+    outline: none;
+    white-space: pre-wrap;
+}
+
+.rich-text-source .cm-editor.cm-focused {
+    outline: none;
+}
+
+.rich-text-source .cm-scroller {
+    min-height: 16rem;
+    font-family: inherit;
+    line-height: inherit;
+}
+
+.rich-text-source .cm-content {
+    padding: 0.75rem 0.5rem;
+    caret-color: var(--color-zinc-900);
+}
+
+.dark .rich-text-source .cm-content {
+    caret-color: var(--color-white);
+}
+
+.rich-text-source .cm-selectionBackground,
+.rich-text-source .cm-focused .cm-selectionBackground {
+    background: color-mix(in oklab, var(--color-accent) 22%, transparent) !important;
+}
+
+.rich-text-source .tok-typeName,
+.rich-text-source .tok-tagName {
+    color: var(--color-accent-content);
+}
+
+.rich-text-source .tok-propertyName,
+.rich-text-source .tok-attributeName {
+    color: var(--color-amber-700);
+}
+
+.dark .rich-text-source :is(.tok-propertyName, .tok-attributeName) {
+    color: var(--color-amber-300);
+}
+
+.rich-text-source .tok-string,
+.rich-text-source .tok-attributeValue {
+    color: var(--color-emerald-700);
+}
+
+.dark .rich-text-source :is(.tok-string, .tok-attributeValue) {
+    color: var(--color-emerald-300);
+}
+
+.rich-text-source :is(.tok-comment, .tok-punctuation, .tok-angleBracket) {
+    color: var(--color-zinc-400);
+}
+
+.rich-text-fullscreen > .rich-text-source {
+    flex: 1 0 auto;
+    display: flex;
+    flex-direction: column;
+}
+
+.rich-text-fullscreen > .rich-text-source > :is(textarea, div) {
+    flex: 1 0 auto;
+}
+
+.rich-text-fullscreen > .rich-text-source .cm-editor {
+    height: 100%;
+}

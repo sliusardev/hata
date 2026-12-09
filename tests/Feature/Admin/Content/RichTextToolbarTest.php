@@ -126,7 +126,7 @@ it('labels every button in both languages', function (string $locale) {
 
     expect($html)->not->toContain('hata::');
 
-    foreach (['bold', 'more_formatting', 'table.insert', 'table.add_row_before', 'table.merge_cells', 'table.delete_table', 'subscript', 'superscript', 'code', 'code_block', 'horizontal_rule', 'clear_formatting', 'insert', 'fullscreen', 'align.menu', 'align.justify', 'heading_4'] as $key) {
+    foreach (['bold', 'more_formatting', 'table.insert', 'table.add_row_before', 'table.merge_cells', 'table.delete_table', 'subscript', 'superscript', 'code', 'code_block', 'horizontal_rule', 'clear_formatting', 'insert', 'fullscreen', 'align.menu', 'align.justify', 'heading_4', 'details.insert', 'source.toggle', 'source.back', 'source.continue'] as $key) {
         expect($html)->toContain(e(__('hata::content.editor.'.$key)));
     }
 })->with(['en', 'uk']);
@@ -145,7 +145,7 @@ it('offers the image bar with Break and Wrap only with attachFiles', function ()
         ->assertSeeHtml('data-test="rich-text-alt"')
         // Wrap is off while the image is centred, and the bars need the focus in the editor's box.
         ->assertSeeHtml('x-bind:disabled="!ready || imageAlign === \'center\'"')
-        ->assertSeeHtml('x-show="imageSelected && hasFocus"')
+        ->assertSeeHtml('x-show="imageSelected && hasFocus && !source"')
         ->assertSee(__('hata::content.editor.figure.break'))
         ->assertDontSeeHtml('data-test="rich-text-video"');
 

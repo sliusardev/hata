@@ -190,7 +190,9 @@ What a resource's form adds to every field:
 
 An unknown name is an `InvalidArgumentException` at once, listing the valid names. The buttons also decide what the
 field stores: `toStorage()` cleans with a sanitizer built for them, so markup of a button the field lacks (a table
-pasted or typed in HTML mode) is stripped on save ([content](content.md), "Body").
+pasted or typed in HTML mode) is stripped on save ([content](content.md), "Body"). In HTML mode (`source`) the field's text is
+written to the form as typed and saved as such (cleaned the same way); going back to the editor lists the tags the
+field cannot hold first ([content](content.md), "Editor").
 
 **A site's own field kind.** A `Field` subclass whose `view()` names a view with a namespace or a dot
 (`admin.fields.rating`, `shop::fields.price`) is drawn with that view; any other name is one of Hata's partials under
