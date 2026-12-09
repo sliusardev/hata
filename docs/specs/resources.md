@@ -343,6 +343,14 @@ with `AssertsListQueries`.
 `/admin/resources/<key>/create` and `/admin/resources/<key>/<id>/edit`, `hata::admin.resources.create|edit`
 (`Hata\Livewire\Admin\ResourceFormPage`).
 
+The form runs on Hata's form core: `Hata\Resources\ResourceForm` extends `Hata\Forms\Form` (the fields and their
+columns, the rules keyed `data.<name>`, the labels, `stateFor()` giving the form state of a record or of stored values,
+`dehydrate()` giving the stored values back, the media the values hold), adding what needs the model (`unique()`, the
+relationship `Select`'s `exists`, the relationship `Repeater`'s rows, the search index). The page uses
+`Hata\Forms\Concerns\InteractsWithForm` (`data`, `$this->form`, the pickers' files in one query, the editors' images,
+repeater rows) and draws the shared partials `partials/admin/forms/fields`, `save-bar` and `leave-modal`, whose texts
+are `hata::forms.*`.
+
 - **Layout.** The shared page header (the record's title, a link back to the list, Save), then two columns, like the
   entry form. The main column: the form cards of the area `top`, the fields in order (in their sections), the related
   lists (edit page only), then the form cards of the area `main`. The side column, drawn only when it has something:

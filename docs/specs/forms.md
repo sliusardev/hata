@@ -455,8 +455,11 @@ settings page"). A `translatable()` field is drawn once per content language.
 ## Validation
 
 A field's rules are, in order: `required` or `nullable`, the kind's own rules, then those added with `rules()`
-(`Field::validationRules()`); a field holding rows adds its rows' rules (`Field::rulesAt()`). On top of that a
-resource adds `unique()`'s rule, a relationship `Select`'s `exists` check and the rows' id checks (`ResourceForm::rules()`).
+(`Field::validationRules()`); a field holding rows adds its rows' rules (`Field::rulesAt()`). A resource's form
+collects them in `Hata\Forms\Form::rules()`, keyed `data.<name>` for every field that holds a value (a `Placeholder`
+has none), and `Form::validateState()` validates a state with the fields' labels and gives its stored values. On top
+of that a resource adds `unique()`'s rule, a relationship `Select`'s `exists` check and the rows' id checks
+(`ResourceForm::rules()`).
 
 | Place | Keys | Where errors show |
 |---|---|---|

@@ -158,7 +158,7 @@ test('creating and updating a machine round-trips every plain field through its 
         ->and($stored->body)->not->toContain('script')
         ->and($stored->released_on?->format('Y-m-d'))->toBe('2026-03-05');
 
-    expect(ResourceForm::for(machinesResource())->fill($stored))->toBe([
+    expect(ResourceForm::for(machinesResource())->stateFor($stored))->toBe([
         'name' => 'Press',
         'maker_id' => (string) $maker->id,
         'model' => 'P-100',
@@ -191,7 +191,7 @@ test('a Date on a date-time attribute keeps its time when the day is unchanged, 
     $machine->forceFill(['created_at' => '2026-03-04 15:20:00'])->saveQuietly();
     $machine->refresh();
 
-    expect(ResourceForm::for($resource)->fill($machine)['created_at'])->toBe('2026-03-04');
+    expect(ResourceForm::for($resource)->stateFor($machine)['created_at'])->toBe('2026-03-04');
 
     saveMachine(['name' => 'Press 2', 'created_at' => '2026-03-04'], $machine, $resource);
 
@@ -204,7 +204,7 @@ test('a Date on a date-time attribute keeps its time when the day is unchanged, 
 });
 
 test('a new record fills the form with each field\'s empty value', function () {
-    expect(ResourceForm::for(machinesResource())->fill(null))->toBe([
+    expect(ResourceForm::for(machinesResource())->stateFor(null))->toBe([
         'name' => '',
         'maker_id' => '',
         'model' => '',
@@ -390,7 +390,7 @@ test('a section is flattened into the fields, and aside() sends a field or a sec
     $form = ResourceForm::for(machinesResourceWith([$name, $main, $model, $side]));
 
     expect($form->fields())->toBe([$name, $power, $model, $featured])
-        ->and($form->plain())->toBe([$name, $power, $model, $featured])
+        ->and($form->valueFields())->toBe([$name, $power, $model, $featured])
         ->and($form->layout())->toBe(['main' => [$name, $main], 'side' => [$model, $side]])
         ->and(array_keys($form->rules(null)))->toBe(['data.name', 'data.power', 'data.model', 'data.featured'])
         ->and($main->labelText())->toBe('hata_resources.machines.sections.characteristics')

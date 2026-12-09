@@ -4,9 +4,10 @@
     The resource's fields in their cards (a Section is a card with its heading, the fields between sections share
     one), in the main column or, sent there with aside(), in the side one; the cards a site or module registers
     (Hata::formCards()) after them in their area, the `top` ones above the main column's first card; on the edit page the related lists (a relationship Repeater's asList()) come as
-    cards of their own after the main column's fields, before the registered cards. A field's view gets $field,
-    $model (`data.<name>`), $readOnly, $images, $locale, $fieldLabel, $record and $context (the FormContext, which an
-    Placeholder's view gets too).
+    cards of their own after the main column's fields, before the registered cards. The fields' cards, the sticky bar
+    and the leave dialog are the shared form partials (partials/admin/forms/fields, save-bar, leave-modal); a field's
+    view gets $field, $model (`data.<name>`), $readOnly, $images, $locale, $fieldLabel, $record and $context (the
+    FormContext, which a Placeholder's view gets too).
 
     What the browser does without a request (the leave-page warning, Ctrl/Cmd+S, scrolling to the first error) is the
     Alpine component `resourceForm` (resources/js/record-form.js).
@@ -54,7 +55,7 @@
         >
             @unless ($readOnly)
                 <x-slot:actions>
-                    <flux:button type="submit" variant="primary" data-test="save-record">{{ __('hata::resources.form.save') }}</flux:button>
+                    <flux:button type="submit" variant="primary" data-test="save-record">{{ __('hata::forms.save') }}</flux:button>
                 </x-slot:actions>
             @endunless
         </x-hata::admin.page-header>
@@ -73,33 +74,7 @@
                         @include('hata::partials.admin.forms.cards', ['cards' => $formCards, 'area' => 'top', 'frame' => $card, 'values' => $this->extensions, 'livewire' => true, 'readOnly' => $readOnly, 'record' => $record, 'context' => $formContext])
                     @endif
 
-                    @foreach ($groups as $group)
-                        <div
-                            class="{{ $card }} p-5"
-                            wire:key="form-{{ $column }}-group-{{ $loop->index }}"
-                            @if ($group['section'] !== null) data-test="form-section-{{ Illuminate\Support\Str::slug($group['section']->labelText()) }}" @endif
-                        >
-                            @if ($group['section'] !== null)
-                                <flux:heading level="2" class="mb-5">{{ $group['section']->labelText() }}</flux:heading>
-                            @endif
-                            <div class="space-y-6">
-                                @foreach ($group['fields'] as $field)
-                                    <div wire:key="field-{{ $field->name }}" data-test="field-{{ $field->name }}">
-                                        @include($field->viewName(), [
-                                            'field' => $field,
-                                            'model' => 'data.'.$field->name,
-                                            'readOnly' => $readOnly,
-                                            'images' => $images,
-                                            'locale' => $locale,
-                                            'fieldLabel' => $field instanceof Hata\Forms\Components\Placeholder ? $resourceForm->headingFor($field) : $resourceForm->labelFor($field),
-                                            'record' => $record,
-                                            'context' => $formContext,
-                                        ])
-                                    </div>
-                                @endforeach
-                            </div>
-                        </div>
-                    @endforeach
+                    @include('hata::partials.admin.forms.fields', ['form' => $resourceForm, 'column' => $column, 'groups' => $groups, 'images' => $images, 'locale' => $locale, 'record' => $record, 'context' => $formContext, 'card' => $card])
 
                     @if ($column === 'main')
                         @foreach ($relatedLists as $relatedField)
@@ -125,13 +100,7 @@
         </div>
 
         @unless ($readOnly)
-            <div class="sticky bottom-4 z-10 flex items-center justify-end gap-3 rounded-xl border border-zinc-200 bg-white/95 px-4 py-3 shadow-lg backdrop-blur dark:border-zinc-700 dark:bg-zinc-900/95" data-test="save-bar">
-                <span class="me-auto flex items-center gap-2 text-sm text-zinc-500 dark:text-zinc-400" x-show="isDirty()" x-cloak>
-                    <span class="size-2 rounded-full bg-amber-400"></span>{{ __('hata::resources.form.unsaved') }}
-                </span>
-                <span class="hidden text-xs text-zinc-400 sm:inline dark:text-zinc-500" x-text="shortcutHint(@js(__('hata::resources.form.shortcut')))"></span>
-                <flux:button type="submit" variant="primary">{{ __('hata::resources.form.save') }}</flux:button>
-            </div>
+            @include('hata::partials.admin.forms.save-bar')
         @endunless
     </form>
 
@@ -148,26 +117,6 @@
     @endif
 
     @unless ($readOnly)
-        @if ($richText !== [])
-            <livewire:hata::media-picker detached accept="image" key="record-detached-picker" />
-        @endif
-
-        <flux:modal name="leave-record-form" class="max-w-lg md:min-w-lg">
-            <div class="space-y-6">
-                <div class="space-y-2">
-                    <flux:heading size="lg">{{ __('hata::resources.form.leave.title') }}</flux:heading>
-                    <flux:text>{{ __('hata::resources.form.leave.body') }}</flux:text>
-                </div>
-                <div class="flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between">
-                    <flux:button variant="ghost" x-on:click="leave()" class="text-red-600! hover:bg-red-50! dark:text-red-400! dark:hover:bg-red-400/10!" data-test="leave-without-saving">{{ __('hata::resources.form.leave.submit') }}</flux:button>
-                    <div class="flex flex-col-reverse gap-3 sm:flex-row">
-                        <flux:modal.close>
-                            <flux:button variant="outline" class="w-full sm:w-auto">{{ __('hata::common.actions.cancel') }}</flux:button>
-                        </flux:modal.close>
-                        <flux:button variant="primary" x-on:click="saveAndGo()" data-test="save-and-go">{{ __('hata::resources.form.leave.save') }}</flux:button>
-                    </div>
-                </div>
-            </div>
-        </flux:modal>
+        @include('hata::partials.admin.forms.leave-modal', ['richText' => $richText, 'leaveModal' => 'leave-record-form'])
     @endunless
 </x-hata::admin.content>

@@ -187,7 +187,7 @@ it('saves an existing machine and stays on the page', function () {
         ->assertNoRedirect()
         ->assertDispatched('record-saved')
         ->assertDispatched('toast-show', fn (string $event, array $params): bool => ($params['dataset']['variant'] ?? null) === 'success'
-            && $params['slots']['text'] === __('hata::resources.form.saved'))
+            && $params['slots']['text'] === __('hata::forms.saved'))
         ->assertSee('Big press');
 
     expect($machine->fresh())->name->toBe('Big press')->power->toBe(12);

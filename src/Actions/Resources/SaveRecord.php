@@ -5,7 +5,6 @@ namespace Hata\Actions\Resources;
 use Closure;
 use Hata\Contracts\HataUser;
 use Hata\Exceptions\FormCardFailed;
-use Hata\Forms\Components\DatePicker;
 use Hata\Forms\Components\Relationships\HasManyRepeater;
 use Hata\Models\MediaUsage;
 use Hata\Resources\Concerns\Searchable;
@@ -64,22 +63,7 @@ class SaveRecord
         return RecordTransaction::run($record, function () use ($resource, $form, $record, $isNew, $values, $rows, $alsoSave): Model {
             $resource->saving($record, $values);
 
-            $stored = [];
-
-            foreach ($form->plain() as $field) {
-                if (! array_key_exists($field->name, $values)) {
-                    continue;
-                }
-
-                $value = $field->toStorage($values[$field->name]);
-
-                // A date on the record's day keeps the attribute as it is, so a time it holds is not cut to midnight.
-                if (! $isNew && $field instanceof DatePicker && $value !== null && DatePicker::dayOf($record->getAttribute($field->name)) === $value) {
-                    continue;
-                }
-
-                $stored[$field->name] = $value;
-            }
+            $stored = $form->dehydrate($values, $isNew ? null : $record);
 
             $record->forceFill($stored);
             $this->fillSearchIndex($form, $record, $stored);
@@ -91,7 +75,7 @@ class SaveRecord
                 }
             }
 
-            foreach ($form->plain() as $field) {
+            foreach ($form->valueFields() as $field) {
                 if ($field->holdsMedia() && array_key_exists($field->name, $stored)) {
                     MediaUsage::sync($record, $field->name, $field->mediaIds($stored[$field->name]));
                 }

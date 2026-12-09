@@ -221,7 +221,7 @@ it('draws a Placeholder of each kind in a resource\'s form, inside a section too
     $form = ResourceForm::for($resource);
 
     expect(array_keys($form->rules($machine)))->toBe(['data.name'])
-        ->and(array_keys($form->fill($machine)))->toBe(['name'])
+        ->and(array_keys($form->stateFor($machine)))->toBe(['name'])
         ->and(array_keys($form->searchTexts($machine)))->toBe(['name'])
         ->and(Livewire::test('hata::admin.resources.edit', ['resource' => 'info-machines', 'record' => $machine->id])->html())
         ->toContain("Field view for resources.info-machines; record {$machine->id}.");

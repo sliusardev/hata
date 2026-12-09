@@ -8,15 +8,10 @@ use Hata\Actions\Resources\SaveRecord;
 use Hata\Contracts\HataUser;
 use Hata\Exceptions\FormCardFailed;
 use Hata\Exceptions\ProtectedActionException;
-use Hata\Forms\Components\Field;
 use Hata\Forms\Components\Relationships\BelongsToSelect;
 use Hata\Forms\Components\Relationships\HasManyRepeater;
-use Hata\Forms\Components\Repeater;
-use Hata\Forms\Components\RichEditor;
-use Hata\Forms\Components\Section;
+use Hata\Forms\Concerns\InteractsWithForm;
 use Hata\Livewire\Admin\Concerns\HasFormExtensions;
-use Hata\Livewire\Admin\Concerns\HasRepeaterRows;
-use Hata\Models\Media;
 use Hata\Resources\Resource;
 use Hata\Resources\ResourceForm;
 use Hata\Resources\Resources;
@@ -25,9 +20,6 @@ use Hata\Support\Admin\Lists\ListContext;
 use Hata\Support\Admin\Lists\RowAction;
 use Hata\Support\Admin\Lists\RowActions;
 use Hata\Support\Admin\Lists\TableColumn;
-use Hata\Support\Content\BodySanitizer;
-use Hata\Support\Localization\ContentLocales;
-use Hata\Support\Media\MediaLookup;
 use Hata\Support\Toast;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -53,19 +45,18 @@ use Livewire\WithPagination;
  * read when the page opens (one query per relation) and changed only in the page's state by `addChildRow()`,
  * `removeChildRow()` and `moveChildRow()` until Save. A `HasManyRepeater` declared `asList()` is a card of the related records on the edit page (`relatedList()`),
  * paged under its own page name, so turning its pages leaves the form's unsaved values as they are. The pages
- * `hata::admin.resources.create|edit` extend it and hold the markup (decision 32).
+ * `hata::admin.resources.create|edit` extend it and hold the markup (decision 32). The form itself (`data`, `$this->form`,
+ * media, editor images, repeater rows) is `InteractsWithForm`'s, over the resource's `ResourceForm`.
  *
  * @property-read \Hata\Resources\Resource $resource
  * @property-read Model|null $record
  * @property-read ResourceForm $form
  * @property-read bool $canDelete
- * @property-read array<int, string> $editorImages
- * @property-read array<int, Media> $readOnlyMedia
  */
 abstract class ResourceFormPage extends Component
 {
     use HasFormExtensions;
-    use HasRepeaterRows;
+    use InteractsWithForm;
     use WithPagination;
 
     #[Locked]
@@ -78,23 +69,11 @@ abstract class ResourceFormPage extends Component
     public ?int $recordId = null;
 
     /**
-     * The form's values: field name → form value.
-     *
-     * @var array<string, mixed>
-     */
-    public array $data = [];
-
-    /**
      * The rows of the `HasManyRepeater` fields: relation → list of `{id: ?int, …sub-field values}`.
      *
      * @var array<string, list<array<string, mixed>>>
      */
     public array $children = [];
-
-    /**
-     * Set when the page is about to leave after a save or a delete, so the leave-page warning stays quiet.
-     */
-    public bool $finished = false;
 
     public bool $showDeleteModal = false;
 
@@ -124,7 +103,7 @@ abstract class ResourceFormPage extends Component
 
         abort_unless($this->resource->allows($saved === null ? 'create' : 'view', $this->user(), $saved), 403);
 
-        $this->data = $this->form->fill($saved);
+        $this->form->fill($saved);
         $this->children = $this->form->fillChildren($saved);
 
         if ($saved === null) {
@@ -156,10 +135,14 @@ abstract class ResourceFormPage extends Component
         return $resource->getEloquentQuery()->whereKey($this->recordId)->first() ?? abort(404);
     }
 
-    #[Computed]
-    public function form(): ResourceForm
+    protected function makeForm(): ResourceForm
     {
         return ResourceForm::for($this->resource);
+    }
+
+    protected function formReadOnly(): bool
+    {
+        return $this->readOnly();
     }
 
     /**
@@ -183,27 +166,6 @@ abstract class ResourceFormPage extends Component
     }
 
     /**
-     * Before the form renders, registers the files its pickers hold with the request's `MediaLookup`, so the pickers
-     * read them in one query.
-     */
-    public function rendering(): void
-    {
-        if ($this->readOnly()) {
-            return;
-        }
-
-        $ids = [];
-
-        foreach ($this->form->fields() as $field) {
-            if ($field->holdsMedia() && ! $field instanceof RichEditor) {
-                $ids = [...$ids, ...$field->mediaIds($this->data[$field->name] ?? null)];
-            }
-        }
-
-        app(MediaLookup::class)->want($ids);
-    }
-
-    /**
      * Saves the form. A new record then opens on its edit page; a saved one stays on the page with its stored values.
      */
     public function save(): void
@@ -224,11 +186,11 @@ abstract class ResourceFormPage extends Component
             return;
         }
 
-        $this->data = $this->form->fill($saved);
+        $this->form->fill($saved);
         $this->children = $this->form->fillChildren($saved);
         unset($this->editorImages, $this->readOnlyMedia);
 
-        Flux::toast(variant: 'success', text: __('hata::resources.form.saved'));
+        Flux::toast(variant: 'success', text: __('hata::forms.saved'));
 
         $this->dispatch('record-saved', title: $this->resource->getRecordTitle($saved).' - '.config('app.name'));
     }
@@ -245,9 +207,9 @@ abstract class ResourceFormPage extends Component
 
         $this->finished = true;
 
-        Toast::success(__('hata::resources.form.saved'));
+        Toast::success(__('hata::forms.saved'));
 
-        $this->redirect($this->siteUrl($url) ?? route('admin.resources.index', ['resource' => $this->resourceKey]), navigate: true);
+        $this->redirect($this->localUrl($url) ?? route('admin.resources.index', ['resource' => $this->resourceKey]), navigate: true);
     }
 
     public function confirmDelete(): void
@@ -444,118 +406,12 @@ abstract class ResourceFormPage extends Component
     }
 
     /**
-     * Current URLs of the images in the rich text fields (id => url), so the editors can show them. One query when
-     * there is any image, none otherwise.
-     *
-     * @return array<int, string>
-     */
-    #[Computed]
-    public function editorImages(): array
-    {
-        $sanitizer = app(BodySanitizer::class);
-        $ids = [];
-
-        foreach ($this->form->fields() as $field) {
-            if ($field instanceof RichEditor && is_string($this->data[$field->name] ?? null)) {
-                $ids = [...$ids, ...$sanitizer->mediaIds($this->data[$field->name])];
-            }
-        }
-
-        if ($ids === []) {
-            return [];
-        }
-
-        return Media::query()->whereIn('id', array_unique($ids))->get()
-            ->filter(fn (Media $media): bool => $media->isImage())
-            ->mapWithKeys(fn (Media $media): array => [$media->id => $media->url()])
-            ->all();
-    }
-
-    /**
-     * The files a read-only form shows instead of pickers, by id. One query.
-     *
-     * @return array<int, Media>
-     */
-    #[Computed]
-    public function readOnlyMedia(): array
-    {
-        $ids = [];
-
-        foreach ($this->form->fields() as $field) {
-            if ($field->holdsMedia() && ! $field instanceof RichEditor) {
-                $ids = [...$ids, ...$field->mediaIds($this->data[$field->name] ?? null)];
-            }
-        }
-
-        if ($ids === []) {
-            return [];
-        }
-
-        return Media::query()->whereIn('id', array_unique($ids))->get()->keyBy('id')->all();
-    }
-
-    /**
-     * The cards of one column of the form, in order: each section is a card with its heading, and the fields between
-     * sections share a card without one.
-     *
-     * @param  'main'|'side'  $column
-     * @return list<array{section: Section|null, fields: list<Field>}>
-     */
-    public function formGroups(string $column): array
-    {
-        $groups = [];
-        $loose = [];
-
-        foreach ($this->form->layout()[$column] as $item) {
-            if ($item instanceof Field) {
-                $loose[] = $item;
-
-                continue;
-            }
-
-            if ($loose !== []) {
-                $groups[] = ['section' => null, 'fields' => $loose];
-                $loose = [];
-            }
-
-            $groups[] = ['section' => $item, 'fields' => $item->fields];
-        }
-
-        if ($loose !== []) {
-            $groups[] = ['section' => null, 'fields' => $loose];
-        }
-
-        return $groups;
-    }
-
-    /**
-     * The names of the rich text fields, whose editors report their own changes to the leave-page warning.
-     *
-     * @return list<string>
-     */
-    public function richTextNames(): array
-    {
-        return array_values(array_map(
-            fn (Field $field): string => $field->name,
-            array_filter($this->form->fields(), fn (Field $field): bool => $field instanceof RichEditor),
-        ));
-    }
-
-    /**
-     * The language the field views draw in (a rich text editor's): the site's default content language.
-     */
-    public function formLocale(): string
-    {
-        return app(ContentLocales::class)->defaultCode();
-    }
-
-    /**
      * Decides once, when the page opens, whether each `BelongsToSelect` field is a select or a search dialog: one query of
      * its choices each, kept for the first render of a select.
      */
     private function decideRelatedModes(): void
     {
-        foreach ($this->form->plain() as $field) {
+        foreach ($this->form->valueFields() as $field) {
             if ($field instanceof BelongsToSelect) {
                 $this->decideRelatedMode($field);
             }
@@ -578,7 +434,7 @@ abstract class ResourceFormPage extends Component
      */
     private function prefillRelations(): void
     {
-        foreach ($this->form->plain() as $field) {
+        foreach ($this->form->valueFields() as $field) {
             $value = request()->query($field->name);
 
             if ($field instanceof BelongsToSelect && is_string($value) && $field->allows($this->resource, null, $value)) {
@@ -613,18 +469,6 @@ abstract class ResourceFormPage extends Component
     protected function formContext(): FormContext
     {
         return new FormContext($this->resource->target(), null, $this->user(), $this->recordId === null, $this->resource);
-    }
-
-    protected function editableRepeater(string $name): ?Repeater
-    {
-        $field = $this->form->field($name);
-
-        return $field instanceof Repeater && ! $this->readOnly() ? $field : null;
-    }
-
-    protected function repeaterModel(string $name): string
-    {
-        return "data.{$name}";
     }
 
     /**
@@ -688,20 +532,6 @@ abstract class ResourceFormPage extends Component
         }
 
         $this->dispatch('record-form-invalid');
-    }
-
-    /**
-     * The address itself when it is on this site (absolute under the site's root, or a path), else null.
-     */
-    private function siteUrl(string $url): ?string
-    {
-        $root = rtrim(url('/'), '/');
-
-        if ($url === $root || str_starts_with($url, $root.'/')) {
-            return $url;
-        }
-
-        return str_starts_with($url, '/') && ! str_starts_with($url, '//') && ! str_starts_with($url, '/\\') ? $url : null;
     }
 
     private function deleteAction(): ?RowAction

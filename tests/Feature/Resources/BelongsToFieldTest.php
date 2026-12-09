@@ -317,7 +317,7 @@ it('labels the field by its relation and keys its value by the foreign key', fun
         ->and($form->field('maker_id'))->toBe($field)
         ->and($form->labelFor($field))->toBe('Maker')
         ->and($form->rules(null))->toHaveKey('data.maker_id')
-        ->and($form->fill(null))->toMatchArray(['maker_id' => ''])
+        ->and($form->stateFor(null))->toMatchArray(['maker_id' => ''])
         ->and(collect($form->declared())->pluck('name')->all())->toContain('maker_id');
 });
 

@@ -174,7 +174,7 @@ abstract class Field
     /**
      * Whether the field holds a value. One that does not (`Placeholder`) is only drawn: it has no place in the form's state
      * and is never validated, stored, searched, shared or copied to a translation; every path that reads or writes
-     * values goes through the fields that hold one (`ContentType::valueFields()`, `ResourceForm::plain()`).
+     * values goes through the fields that hold one (`ContentType::valueFields()`, `Form::valueFields()`).
      */
     public function holdsValue(): bool
     {

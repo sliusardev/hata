@@ -1,0 +1,14 @@
+<?php
+
+return [
+    'save' => 'Save',
+    'saved' => 'Changes saved.',
+    'unsaved' => 'Unsaved changes',
+    'shortcut' => ':key+S to save',
+    'leave' => [
+        'title' => 'Leave without saving?',
+        'body' => 'The changes you made on this page will be lost.',
+        'submit' => 'Leave without saving',
+        'save' => 'Save and go',
+    ],
+];
