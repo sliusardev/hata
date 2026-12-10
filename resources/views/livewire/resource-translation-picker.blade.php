@@ -23,10 +23,9 @@ use Livewire\Component;
  * The dialog of a resource record's edit form that chooses an existing record as its translation in one language: the
  * resource's records in that language that are alone in their group (no translation, a trashed one counted), within
  * its `getEloquentQuery()`, newest first, found by the search index when the model is `Searchable`, else by the title
- * column. A
- * component of its own, so typing in its search renders only the dialog. Opened by the `choose-translation` event
- * (`locale`); when linking would change the chosen record's shared values the dialog names them before a second
- * click; after linking it tells the page with `translations-changed`.
+ * column. A component of its own, so typing in its search renders only the dialog. Opened by the
+ * `choose-translation` event (`locale`); when linking would change the chosen record's shared values the dialog names
+ * them before a second click; after linking it tells the page with `translations-changed`. Closed, it runs no query.
  */
 new class extends Component {
     /**
@@ -125,7 +124,9 @@ new class extends Component {
         }
 
         if ($this->createdAtColumn !== null) {
-            $query->orderByDesc($model->qualifyColumn($this->createdAtColumn));
+            // Rows without a date last on every database (PostgreSQL would put NULLs first in a descending order).
+            $createdAt = $query->getQuery()->getGrammar()->wrap($model->qualifyColumn($this->createdAtColumn));
+            $query->orderByRaw("case when {$createdAt} is null then 1 else 0 end")->orderByDesc($model->qualifyColumn($this->createdAtColumn));
         }
 
         return $query->orderByDesc($model->getQualifiedKeyName())->limit(self::LIMIT + 1)->get();
@@ -138,6 +139,10 @@ new class extends Component {
     #[Computed]
     public function languageHasRecords(): bool
     {
+        if (! $this->open || $this->locale === '') {
+            return false;
+        }
+
         $model = $this->resource->newModel();
 
         return $this->resource->getEloquentQuery()->where($model->qualifyColumn('locale'), $this->locale)->exists();

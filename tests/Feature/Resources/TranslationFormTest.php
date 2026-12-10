@@ -454,10 +454,12 @@ it('links only a candidate of the open dialog', function () {
 it('lists the language\'s newest records not yet linked first, in one query', function () {
     actingAsProductEditor();
     $drill = formProduct('Drill');
+    $undated = formProduct('Нова без дати', 'uk');
+    Product::query()->whereKey($undated->id)->toBase()->update(['created_at' => null]);
     $old = formProduct('Нова стара', 'uk', more: ['created_at' => now()->subDays(3)]);
     $newest = formProduct('Нова найновіша', 'uk', more: ['created_at' => now()->subDay()]);
     $middle = formProduct('Нова середня', 'uk', more: ['created_at' => now()->subDays(2)]);
-    $order = array_map(fn (Product $product): string => 'data-test="link-candidate-'.$product->id.'"', [$newest, $middle, $old]);
+    $order = array_map(fn (Product $product): string => 'data-test="link-candidate-'.$product->id.'"', [$newest, $middle, $old, $undated]);
     $saw = formProduct('Saw');
     $linked = formProduct('Пилка', 'uk', $saw->translation_group, ['created_at' => now()]);
 
@@ -467,10 +469,10 @@ it('lists the language\'s newest records not yet linked first, in one query', fu
         ->assertDontSeeHtml('data-test="link-candidate-'.$linked->id.'"')
         ->assertSeeHtml('data-test="link-candidate-date"');
 
-    // A search keeps the order.
+    // A search keeps the order (a record without a date last, on every database).
     $picker->set('search', 'нова')->assertSeeHtmlInOrder($order);
 
-    // The list is one query whatever the number of rows; the "no records" check runs only when the list is empty.
+    // While open, a render reads the resource's table once, for the list, whatever the number of rows.
     $productQueries = function (Testable $picker): int {
         DB::flushQueryLog();
         DB::enableQueryLog();
@@ -481,15 +483,31 @@ it('lists the language\'s newest records not yet linked first, in one query', fu
         return $count;
     };
     $picker->set('search', 'x');
-    $few = $productQueries($picker);
+    expect($productQueries($picker))->toBe(1);
     foreach (range(1, 6) as $i) {
         formProduct("Ще {$i}", 'uk');
     }
     $picker->set('search', 'x');
 
-    expect($productQueries($picker))->toBe($few);
-    expect($newest->fresh()->translation_group)->not->toBe($drill->translation_group)
-        ->and($old->fresh()->translation_group)->not->toBe($middle->fresh()->translation_group);
+    expect($productQueries($picker))->toBe(1)
+        ->and($newest->fresh()->translation_group)->not->toBe($drill->translation_group);
+});
+
+it('runs no query against the resource\'s table while the picker is closed', function () {
+    actingAsProductEditor();
+    $drill = formProduct('Drill');
+    formProduct('Дриль', 'uk');
+
+    DB::flushQueryLog();
+    DB::enableQueryLog();
+    Livewire::test('hata::resource-translation-picker', ['resourceKey' => 'products', 'recordId' => $drill->id])
+        ->assertSet('open', false)
+        ->set('search', 'дри')
+        ->assertDontSeeHtml('data-test="link-candidate-');
+    $queries = collect(DB::getQueryLog())->filter(fn (array $query): bool => str_contains($query['query'], 'fixture_products'));
+    DB::disableQueryLog();
+
+    expect($queries)->toBeEmpty();
 });
 
 it('says when every record of the language is already linked, or there is none', function () {

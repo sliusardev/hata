@@ -707,12 +707,12 @@ of it is read, and a new record still gets the default language.
 - **"Choose"** opens `hata::resource-translation-picker` (a component of its own, opened by the browser event
   `choose-translation` with the `locale`): the resource's records in that switched-on language that are alone in
   their group (a trashed translation counted; a record already linked as anyone's translation is never listed),
-  within `getEloquentQuery()`, newest first (by the creation date where the model keeps timestamps, then by the key
-  descending), each with its creation date in the site's display timezone; it lists them as soon as it opens, and a
+  within `getEloquentQuery()`, newest first (by the creation date where the model keeps timestamps, undated rows last on
+  every database, then by the key descending), each with its creation date in the site's display timezone; it lists them as soon as it opens, and a
   search narrows the same list in the same order, through the search index when the model is `Searchable`, else by a
   `LIKE` on `recordTitleAttribute()`; 20 shown, one more read to say there are more; one query for the list. With
   nothing left and no search the dialog says why: "Every <language> record already has translations", or "There are
-  no <language> records yet" (one `exists` query, asked only then); with a search, "Nothing found". `pick()` takes
+  no <language> records yet" (one `exists` query, asked only then; closed, the dialog runs no query); with a search, "Nothing found". `pick()` takes
   only a record of that list (`candidateQuery()`), so the key of a linked record is a 404.
   When linking would change the chosen record's shared values (`sharedDifferences()`), the first click names them
   (from → to) as a person reads them (`Hata\Support\Resources\SharedDifferences::forDialog()`: a file by its name
