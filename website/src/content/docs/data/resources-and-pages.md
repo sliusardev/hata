@@ -7,7 +7,8 @@ Pages, posts and blocks cover a site's content. Many sites also have data of the
 and relations, the requests a form sends, orders. Hata shows such data in its admin in two ways:
 
 - a **resource**: one of your Eloquent models with a list, a form, a menu item and permissions;
-- a **Hata page**: an admin page that is not a model's form, such as a report or a tool.
+- a **Hata page**: an admin page that is not a model's form, such as a report, a tool or a settings screen with a
+  form of its own.
 
 Both appear in the **Data** group of the admin menu. This guide builds a small equipment catalogue. The full
 reference is [Resources](/hata/reference/resources/) and [Hata pages](/hata/reference/hata-pages/).
@@ -179,6 +180,9 @@ class EquipmentReportPage extends Page
 
 It opens at `/admin/equipment-report` with the same header and table as a resource's list. A page that needs more
 than a table overrides `render()` and uses `<x-hata::admin.page-header>` and `<x-hata::admin.table>` in its own view.
+
+A page may also hold a form, with the same fields as a resource, and store the values where it likes (a settings row,
+one model, an API): see [A form on a Hata page](/hata/data/forms/#a-form-on-a-hata-page).
 
 ## 5. Extend without editing
 

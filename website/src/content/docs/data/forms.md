@@ -1,17 +1,18 @@
 ---
 title: Forms and fields
-description: Build a resource's form with fields, a section and validation, and see where else the same fields work.
+description: Build a resource's form with fields, a section and validation, put a form on a Hata page, and see where else the same fields work.
 ---
 
 Every form you write for Hata is a list of field objects from `Hata\Forms\Components`. The names are Filament's
 (`TextInput`, `Select`, `Toggle`, `RichEditor`, `Repeater`, `Section`, …), so if you know Filament you already know
-most of them. The same fields work in three places:
+most of them. The same fields work in four places:
 
 - a **resource's form** (your own Eloquent model in the admin);
+- a **Hata page's form** (a settings-like screen of your own: a company profile, an integration's keys);
 - a **content type's** or **block type's** `fields()` (extra values of a page, a post, a block);
 - a **theme's settings** (the phone number in the footer, the accent colour).
 
-This guide builds one resource form step by step. Every field and method is in the
+This guide builds one resource form step by step, then a form on a Hata page. Every field and method is in the
 [Forms and fields reference](/hata/reference/forms/).
 
 ## 1. The model and the resource
@@ -138,7 +139,7 @@ TextInput::make('sku')
 ```
 
 - `unique()` checks that no other record holds the same SKU (the record itself excepted).
-- `helperText()` draws a short hint under the label.
+- `helperText()` draws a short hint below the input.
 
 When a rule fails, Save keeps the form as it is and shows the message under the field, named by its label. The server
 checks everything again on save, so a forged request is just another field error.
@@ -152,6 +153,125 @@ Placeholder::make('stock_note')->content('hata_resources.equipment.hints.stock')
 ```
 
 It holds no value: it is never validated or saved.
+
+## 7. Defaults, placeholders, disabled fields and long selects
+
+Three more methods, with Filament's names:
+
+```php
+Select::make('condition')->options([
+    'new' => 'hata_resources.equipment.conditions.new',
+    'used' => 'hata_resources.equipment.conditions.used',
+])->default('new'),
+TextInput::make('serial')->placeholder('hata_resources.equipment.placeholders.serial'),
+TextInput::make('sku')->disabled(fn (?Model $record) => $record !== null),   // Illuminate\Database\Eloquent\Model
+```
+
+- `default()` is the value a new record starts with, in its stored shape (`'new'`, `true`, `'2026-01-02'`), or a
+  closure that gives it.
+- `placeholder()` is the grey text inside an empty `TextInput` or `Textarea`; on a `Select` it renames the empty
+  choice ("None").
+- `disabled()` draws the field greyed out and never takes its value from the request, so a forged value is ignored and
+  the record keeps what it holds. With a closure it decides per form: above, the SKU is typed on the create page only.
+
+A `Select` with more than seven options gets a search field in its dropdown on its own: type "ukr" and only the
+matching options stay. It runs in the browser, with no request. `searchable()` turns it on for a shorter select,
+`searchable(false)` keeps a long one plain. To let the list's search find a record by a select's value, use
+`searchableInList()` (on a `Select`, `searchable()` is the dropdown's search).
+
+## A form on a Hata page
+
+Not every screen is a model's list and form. A company profile is one row of settings: a Hata page with a form fits it
+better than a resource. Start with `php artisan hata:page CompanyProfile` and give the page a `form()`, a `mount()`
+that fills it and a `save()` that stores it:
+
+```php
+namespace App\Hata\Pages;
+
+use App\Models\CompanyProfile;
+use Flux\Flux;
+use Hata\Forms\Components\{DatePicker, MediaFile, RichEditor, Section, Select, TextInput, Toggle};
+use Hata\Pages\Page;
+
+class CompanyProfilePage extends Page
+{
+    public function navigationIcon(): string
+    {
+        return 'building-office';
+    }
+
+    public function form(): array
+    {
+        return [
+            Section::make('hata_pages.company-profile.sections.company')->schema([
+                TextInput::make('name')->required()->placeholder('hata_pages.company-profile.placeholders.name'),
+                Select::make('legal_form')->options([
+                    'llc' => 'hata_pages.company-profile.legal_forms.llc',
+                    'sole' => 'hata_pages.company-profile.legal_forms.sole',
+                    'jsc' => 'hata_pages.company-profile.legal_forms.jsc',
+                ])->required(),
+                Select::make('country')->options(CompanyProfile::COUNTRIES)->default('ua'),
+                TextInput::make('vat')->disabled()->helperText('hata_pages.company-profile.hints.vat'),
+                DatePicker::make('founded_on'),
+            ]),
+            Section::make('hata_pages.company-profile.sections.contacts')->schema([
+                TextInput::make('email')->email()->required(),
+                TextInput::make('phone')->placeholder('hata_pages.company-profile.placeholders.phone'),
+            ]),
+            RichEditor::make('about')->toolbarButtons(['bold', 'italic', 'link', 'bulletList', 'h3', 'attachFiles']),
+            Section::make('hata_pages.company-profile.sections.brand')->schema([
+                MediaFile::make('logo_id')->accept('image'),
+                Toggle::make('show_in_footer')->default(true),
+            ])->aside(),
+        ];
+    }
+
+    public function mount(): void
+    {
+        $this->form->fill(CompanyProfile::current());
+    }
+
+    public function save(): void
+    {
+        $profile = CompanyProfile::current();
+        $state = $this->form->getState();
+
+        $profile->forceFill($state)->save();
+        $this->form->recordMediaUsages($profile, $state);
+
+        Flux::toast(variant: 'success', text: __('hata::forms.saved'));
+    }
+}
+```
+
+- `$this->form->fill()` takes a model (each field reads its attribute) or an array. Before the first save,
+  `current()` returns a new, unsaved model, so every field starts with its `default()` (`ua`, the footer switch on);
+  a saved profile shows what it holds. Without a `mount()`, the form starts with the defaults.
+- `$this->form->getState()` validates the form, shows the errors under the fields when something is wrong, and
+  otherwise returns `name => value` ready to store: rich text cleaned, empty values as null. The disabled `vat` is left
+  out, so the page never overwrites it.
+- Where the values go is up to the page: a model, a settings row, an API. `recordMediaUsages()` tells the media
+  library that the logo is used here (optional).
+- The page draws the form for you, with Save in the header and at the bottom, Ctrl/Cmd+S, the unsaved mark and the
+  "Leave without saving?" dialog, as a resource's form.
+
+The labels come from `lang/<locale>/hata_pages.php`:
+
+```php
+return [
+    'company-profile' => [
+        'label' => 'Company profile',
+        'sections' => ['company' => 'Company', 'contacts' => 'Contacts', 'brand' => 'Brand'],
+        'fields' => ['name' => 'Company name', 'legal_form' => 'Legal form', 'vat' => 'VAT number', /* … */],
+        'placeholders' => ['name' => 'Example Ltd', 'phone' => '+380 44 000 00 00'],
+        'hints' => ['vat' => 'Set from the tax register; ask support to change it.'],
+    ],
+];
+```
+
+A page form takes the fields a resource's does, without the relationship fields, `unique()` and the list's search,
+which need a resource's model. The full rules are in the
+[Hata pages reference](/hata/reference/hata-pages/#a-page-with-a-form).
 
 ## The same fields elsewhere
 
@@ -180,6 +300,7 @@ language:
 ],
 ```
 
-Not every field fits every place (a resource has no `Link`, a theme setting no `Repeater`); Hata refuses a wrong one
-when the form is registered, with a message naming the field. The reference has the full table, every field's
+Not every field or method fits every place (a resource has no `Link`, a theme setting no `Repeater`, `shared()` means
+nothing on a resource); Hata refuses a wrong one when the form is registered or built, with a message naming the field
+and the fix (`… uses shared(): only a content type's field may (one value for every language). Remove shared().`). The reference has the full table, every field's
 methods and the [Filament fields that are not in Hata yet](/hata/reference/forms/#not-yet-in-hata).

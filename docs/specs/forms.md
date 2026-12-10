@@ -47,8 +47,8 @@ of a one-line sentence naming the method and the fix, and each place refuses on 
   (`InvalidArgumentException`, `LogicException`), naming the page
   (`The field [name] of the page [company] uses unique(): …`); a page's `form()` is never read when the page registers
   ([hata-pages](hata-pages.md), "A page with a form").
-- **A repeater's sub-field** (a `Repeater`'s or a relationship `Repeater`'s) with `aside()`, `disabled()` or `unique()`:
-  `schema()` throws at once (`The sub-field [title] of the repeater [slides] uses aside() (a row has no side column). Remove aside().`),
+- **A repeater's sub-field** (a `Repeater`'s or a relationship `Repeater`'s) with `aside()`, `disabled()`, `unique()`
+  or the search index (`searchable()`, a `Select`'s `searchableInList()`): `schema()` throws at once (`The sub-field [title] of the repeater [slides] uses aside() (a row has no side column). Remove aside().`),
   a relationship `Repeater` when its resource registers.
 
 ### Where each method applies
@@ -106,13 +106,45 @@ public function form(): array
 }
 ```
 
+The same fields on a Hata page, whose own `save()` stores the values (the page's `mount()` fills the form, the
+default view draws it; [hata-pages](hata-pages.md), "A page with a form"):
+
+```php
+use Flux\Flux;
+use Hata\Forms\Components\{Section, Select, TextInput, Toggle};
+
+public function form(): array
+{
+    return [
+        Section::make('hata_pages.company-profile.sections.company')->schema([
+            TextInput::make('name')->required()->placeholder('hata_pages.company-profile.placeholders.name'),
+            Select::make('country')->options(CompanyProfile::COUNTRIES)->default('ua'),
+            TextInput::make('vat')->disabled()->helperText('hata_pages.company-profile.hints.vat'),
+        ]),
+        Toggle::make('show_in_footer')->default(true)->aside(),
+    ];
+}
+
+public function mount(): void
+{
+    $this->form->fill(CompanyProfile::current());
+}
+
+public function save(): void
+{
+    CompanyProfile::current()->forceFill($this->form->getState())->save();
+
+    Flux::toast(variant: 'success', text: __('hata::forms.saved'));
+}
+```
+
 ## The common field API
 
 Every field extends `Hata\Forms\Components\Field`. These methods return the field, so they chain.
 
 | Method | Meaning | Places |
 |---|---|---|
-| `make(string $name): static` | a new field; `$name` is the attribute (resource), the key in `fields` (content type) or the setting's name (theme) | all |
+| `make(string $name): static` | a new field; `$name` is the attribute (resource), the key in `fields` (content type), the setting's name (theme) or the key of `getState()` (page) | all |
 | `label(string $key): static` | a translation key (or a plain string) for the label, instead of the place's own convention (below) | all |
 | `helperText(string $key): static` | a translation key for a short hint, drawn below the input (Filament's place; under a `Toggle`'s label beside the switch) | all, every kind |
 | `default(mixed $state): static` | the value the field starts with where nothing is stored, in its stored shape (`'ua'`, `true`, `'2026-01-02'`), or a `Closure` giving it, called when the form fills | all: a resource's create page; a content type's new record (not a new translation, which copies its source); a repeater's new row (a relationship `Repeater`'s too); a page form's `fill()` without the field's key (a key given as null stays empty); a theme setting while nothing is stored, in the settings form and on the public side (`theme('x')`: the stored value, else the default, else the call's own fallback) |
@@ -687,13 +719,16 @@ Declaring fields is code only: no query, no file read. What a form costs when it
 - `disabled()` is for resources and page forms only, and not for a repeater's sub-fields.
 - A theme setting with a `default()` that the user empties goes back to its default (an empty value is not stored).
 - One level of rows: a repeater holds no repeater, and a rich text field cannot sit in a row.
-- No date-time or time field; no multiple or searchable `Select` yet (see "Not yet in Hata").
+- No date-time or time field; no multiple `Select` yet (see "Not yet in Hata"). A `Select`'s dropdown search filters
+  the options already in the page; a relationship `Select` with more than 200 records keeps its search dialog.
 - A field kind of one's own cannot add Livewire actions to the form's page.
 
 ## Tests
 
 `tests/Feature/Forms` (`FormTest`, `RepeaterFieldTest`, `MenuItemsFieldTest`, `PlaceholderFieldTest`, `RichEditorButtonsTest`,
 `GalleryFieldTest`, `FieldMethodsTest` for `default()`, `placeholder()` and `disabled()`, `FieldPlacesTest` for the
-refusals, `HelperTextTest` for the hint of every kind), the field kinds of a resource in `tests/Feature/Resources`, a page's form in
-`tests/Feature/Pages/PageFormTest.php`, of a content type in
-`tests/Feature/Content`, of theme settings in `tests/Feature/Themes`.
+refusals, `HelperTextTest` for the hint of every kind, `SearchableSelectTest` for the dropdown's search and
+`searchableInList()`), the field kinds of a resource in `tests/Feature/Resources` (`ResourceFormCoreTest`: the resource
+form on the shared core), a page's form in `tests/Feature/Pages/PageFormTest.php` (fixtures
+`tests/fixtures/Pages/CompanyPage.php` and `OwnViewFormPage.php`), of a content type in `tests/Feature/Content`, of
+theme settings in `tests/Feature/Themes` (`ThemeSettingsTest`: defaults and labels).

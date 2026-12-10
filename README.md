@@ -365,6 +365,9 @@ class QuotesReportPage extends Page
 ```
 
 A page with more than a table overrides `render()` and uses `<x-hata::admin.page-header>` and `<x-hata::admin.table>`.
+A page may also declare a `form()` with the same fields as a resource (a company profile, an integration's keys):
+`mount()` calls `$this->form->fill($model)`, and the page's own `save()` stores `$this->form->getState()` where it
+likes.
 Both are extended like the rest of the admin (columns, actions, form cards on `resources.<key>`). Details:
 [docs/specs/resources.md](docs/specs/resources.md) and [docs/specs/hata-pages.md](docs/specs/hata-pages.md).
 

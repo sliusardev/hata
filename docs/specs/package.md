@@ -97,6 +97,33 @@ is chosen in Site settings → Languages and stored in `content.locales`. See `d
 
 ### What changed for v0.11.0 (forms on Hata pages, searchable selects)
 
+Forms on Hata pages, three field methods, and a long select that searches. Without a real site yet, the renames below
+come with no aliases (decisions 96–98).
+
+**New.**
+
+- **A Hata page may declare a form** ([hata-pages](hata-pages.md), "A page with a form"; decision 96): `form(): array`
+  (fields and `Section`s, as a resource's), filled in `mount()` with `$this->form->fill($model or $array)` and stored
+  by the page's own public `save()` from `$this->form->getState()` (validated, cleaned, `name => stored value`), with
+  `$this->form->recordMediaUsages($model, $state)` for a model that uses media. The default view draws it with Save in
+  the header, the sticky bar, Ctrl/Cmd+S, the unsaved mark and the leave dialog; a view of its own prints
+  `{{ $this->form }}`. The demo's `CompanyProfilePage` is the example.
+- **One form core**: `Hata\Forms\Form` with its Livewire side `Hata\Forms\Concerns\InteractsWithForm`, shared by the
+  resource form and the page form; the markup is `partials/admin/forms/{form,fields,save-bar,leave-modal}`.
+- **`default()`, `placeholder()`, `disabled()`** ([forms](forms.md), "The common field API"; decision 97):
+  `default(mixed $state)` (a value in its stored shape, or a `Closure`) fills a resource's create page, a content type's
+  new record, a repeater's new row, a page form's missing key and a theme setting while nothing is stored (on the
+  public side too: `theme('x')` gives the stored value, else the default, else the call's fallback);
+  `placeholder(string $key)` on `TextInput`, `Textarea` and `Select` (where it names the empty choice);
+  `disabled(bool|Closure $condition = true)` on a resource's or a page's field (drawn disabled, never validated, never
+  taken from the request).
+- **`helperText()` on every field kind**, drawn below the input (Filament's place). It used to be drawn only by a
+  text `TextInput`, a `Textarea` and a relationship `Select`, under the label; the other kinds ignored it.
+- **A theme setting without a label** reads the site's `hata_content.fields.<name>` before Hata's own line.
+- **Searchable selects** (decision 98): see the first change below.
+
+**Changes that may stop a site's code.**
+
 - **`Select::searchable()` now means the dropdown search; use `searchableInList()` for the list's search.** A
   `Select` of more than 7 options searches in its dropdown on its own (in the browser: no request, no query);
   `searchable()` forces the search on a shorter one and `searchable(false)` keeps a long one native. The old meaning,
@@ -104,6 +131,34 @@ is chosen in Site settings → Languages and stored in `content.locales`. See `d
   `Select::searchableInList()`; every other field keeps `searchable()` for the index. A site that had
   `Select::make(…)->searchable()` in a resource or a content type for the list's search renames the call to
   `searchableInList()` (decision 98). No alias: there was no real site yet.
+- **Field methods are refused where they do not apply** (`Field::problemIn()`, decision 97). They used to be accepted
+  and ignored; now a resource refuses `shared()` and `translatable()` (`ResourceRegistrationException` when it
+  registers), a content type refuses `aside()`, `unique()` and `disabled()` (`InvalidArgumentException` from
+  `ContentTypes::register()`), a theme setting with `aside()`, `unique()`, `searchable()` or `disabled()` marks the
+  theme broken (never a failure on a public page), and a repeater's sub-field refuses `aside()`, `disabled()`,
+  `unique()` and the search index when `schema()` is called. Each message names the field and ends with the fix:
+  `The field [code] of the resource [machines] uses shared(): only a content type's field may (one value for every
+  language). Remove shared().`; a row's refusal ends the same way (`… uses aside() (a row has no side column). Remove
+  aside().`). Remove the method the message names. The table "Where each method applies" in [forms](forms.md) lists
+  every case.
+- **`ResourceForm::fill(?Model $record): array` is `stateFor(array|Model|null $stored): array`.** `fill()` is now the
+  bound form's (Filament's): it sets the component's `data` and returns the form. A site's code that took the array
+  calls `stateFor()`. On a resource page replaced through `getPages()`, the form is `$this->form` (the component's
+  `__get`), not `$this->form()`.
+- **The form's texts moved from `hata::resources.form.*` to `hata::forms.*`**: `save`, `saved`, `unsaved`,
+  `shortcut` and `leave.{title,body,submit,save}`. `new`, `created` and `read_only` stay under
+  `hata::resources.form`. A site that overrode those lines in `lang/vendor/hata/<locale>/resources.php` moves them to
+  `forms.php`.
+- **The Alpine component `resourceForm` is `adminForm`** (resource and page forms alike). A view of a site's own that
+  used `x-data="resourceForm(…)"` renames it.
+
+**Fixes.**
+
+- **"Save and go" carries the save's toast, its heading included**, to the next page (into the session's `Toast`, so
+  it shows once there), for a resource and for a page whose `save()` calls `Flux::toast()`.
+- **"Save and go" refuses an address a browser would rewrite**: `localUrl()` takes an address as this site's only when
+  it holds no control character and no backslash (a browser drops a tab or a line break, so `/\t/evil.test` would be
+  `//evil.test`, and reads `\` as `/`); any other address goes back to the form's own page.
 
 ### What changed for v0.9.0 (resources, Hata pages, names under hata)
 
@@ -609,7 +664,9 @@ register through it.
 - **Hata pages:** admin pages that are not a model's form, `Hata\Pages\Page` classes listed in `config/hata.php` →
   `pages`; `php artisan hata:page Reports` writes one to `app/Hata/Pages` (`App\Hata\Pages`) with its lines in
   `hata_pages.php` and `hata_permissions.php`. A module adds its own with `Hata::pages()->add(ReportsPage::class)` in
-  `boot()`. Details: `docs/specs/hata-pages.md`.
+  `boot()`. A page may declare a form: `form()` with the same fields as a resource, `mount()` calling
+  `$this->form->fill(…)`, and a public `save()` that stores `$this->form->getState()` where the page likes.
+  Details: `docs/specs/hata-pages.md`, "A page with a form".
 - **Permissions:** `app(PermissionRegistry::class)->register('shop', ['view', 'edit'], 'shop::permissions')` in a
   provider's `register()` or `boot()`; labels `shop::permissions.groups.shop` and `shop::permissions.items.shop.view`,
   falling back to the site's `hata_permissions.*`. The prefix defaults to `hata_permissions` (the site's own
