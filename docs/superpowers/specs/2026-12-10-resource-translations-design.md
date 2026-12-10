@@ -127,7 +127,8 @@ translation points at the record of its own language.
   starts as a draft with no date.
 - **Choose** opens a picker of the resource's records in that language that are alone in their group (search by
   `getRecordTitle()` through the search index when the model is `Searchable`, else the first `TextInput` column's
-  `LIKE`); linking moves only the chosen record into the group and gives it the group's shared values.
+  `LIKE`); linking moves only the chosen record into the group and gives it the group's shared values. Before linking,
+  the dialog names the shared fields whose values the chosen record will take from the group, when they differ.
 - Actions, each authorized (`edit` on every record it changes) and in one transaction with the rows locked:
   `Hata\Actions\Resources\LinkTranslation`, `UnlinkTranslation` (into a new group of its own; refuses a record alone
   in its group). Their rules follow content's `LinkTranslations`/`UnlinkTranslation`: refuse a
