@@ -9,7 +9,8 @@ use Illuminate\Support\Facades\DB;
 /**
  * Deletes for good the records trashed more than `content.trash_days` days ago, in chunks, each in its own
  * transaction, together with every trashed record under their paths (DeleteEntry::purge()), so no trashed record is
- * left under a parent that is gone. No actor (decision 16): it runs from `hata:content-prune-trash`, scheduled daily.
+ * left under a parent that is gone. A `content.trash_days` below 1 prunes nothing (a misconfiguration must not empty
+ * the trash). No actor (decision 16): it runs from `hata:content-prune-trash`, scheduled daily.
  */
 class PruneEntryTrash
 {
@@ -22,8 +23,14 @@ class PruneEntryTrash
      */
     public function handle(): int
     {
+        $days = (int) config('hata.content.trash_days');
+
+        if ($days < 1) {
+            return 0;
+        }
+
         $removed = 0;
-        $cutoff = now()->subDays((int) config('hata.content.trash_days'));
+        $cutoff = now()->subDays($days);
 
         Entry::onlyTrashed()
             ->where('deleted_at', '<', $cutoff)

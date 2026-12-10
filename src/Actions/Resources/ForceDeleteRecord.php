@@ -2,6 +2,7 @@
 
 namespace Hata\Actions\Resources;
 
+use Carbon\CarbonInterface;
 use Hata\Contracts\HataUser;
 use Hata\Exceptions\ProtectedActionException;
 use Hata\Models\MediaUsage;
@@ -101,19 +102,21 @@ class ForceDeleteRecord
      * Deletes for good the rows of these keys that are still in the trash, with their media usages, without
      * authorization and without model events (for `EmptyRecordTrash` and `PruneRecordTrash`): one transaction for
      * them all, three queries. When a foreign key refuses the batch, each row is tried in its own transaction and
-     * the ones still referred to stay in the trash.
+     * the ones still referred to stay in the trash. With `$trashedBefore` (the prune's cutoff) a row is deleted only
+     * while it was trashed before then, checked again under the lock: one restored and trashed again since it was
+     * selected keeps its new days in the trash.
      *
      * @param  list<int|string>  $keys
      * @return int How many rows were deleted.
      */
-    public function purge(Model $model, array $keys): int
+    public function purge(Model $model, array $keys, ?CarbonInterface $trashedBefore = null): int
     {
         if ($keys === []) {
             return 0;
         }
 
         try {
-            return RecordTransaction::run($model, fn (): int => $this->purgeRows($model, $keys));
+            return RecordTransaction::run($model, fn (): int => $this->purgeRows($model, $keys, $trashedBefore));
         } catch (QueryException $exception) {
             if (! self::refusedByForeignKey($exception)) {
                 throw $exception;
@@ -124,7 +127,7 @@ class ForceDeleteRecord
 
         foreach ($keys as $key) {
             try {
-                $removed += RecordTransaction::run($model, fn (): int => $this->purgeRows($model, [$key]));
+                $removed += RecordTransaction::run($model, fn (): int => $this->purgeRows($model, [$key], $trashedBefore));
             } catch (QueryException $exception) {
                 if (! self::refusedByForeignKey($exception)) {
                     throw $exception;
@@ -138,12 +141,14 @@ class ForceDeleteRecord
     /**
      * @param  list<int|string>  $keys
      */
-    private function purgeRows(Model $model, array $keys): int
+    private function purgeRows(Model $model, array $keys, ?CarbonInterface $trashedBefore): int
     {
-        // Locked first, and only rows still in the trash: one another request restored meanwhile stays, with its usages.
+        // Locked first, and only rows still in the trash (and still past the cutoff): one another request restored
+        // meanwhile stays, with its usages.
         $trashed = $model->newQueryWithoutScopes()
             ->whereKey($keys)
             ->whereNotNull(RecordTrash::column($model))
+            ->when($trashedBefore !== null, fn ($query) => $query->where(RecordTrash::column($model), '<', $trashedBefore))
             ->lockForUpdate()
             ->pluck($model->getQualifiedKeyName())
             ->all();

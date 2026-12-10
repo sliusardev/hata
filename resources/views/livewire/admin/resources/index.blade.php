@@ -66,7 +66,7 @@ new #[Layout('hata::layouts.app')] class extends ResourceListPage {
         'emptyIcon' => match (true) { $emptyTrashTab => 'trash', $nothingYet || $emptyTab => $resource->navigationIcon(), default => 'magnifying-glass' },
         'emptyHeading' => match (true) { $emptyTrashTab => __('hata::resources.trash.empty_state.title'), $nothingYet => __('hata::resources.list.empty.title'), $emptyTab => __('hata::resources.list.empty_tab.title'), default => __('hata::resources.list.no_results.title') },
         'emptyText' => match (true) { $emptyTrashTab => trans_choice('hata::resources.trash.empty_state.description', $trashDays), $nothingYet => __('hata::resources.list.empty.description'), $emptyTab => __('hata::resources.list.empty_tab.description'), default => __('hata::resources.list.no_results.description') },
-        'emptyTrash' => $inTrash && $abilities['delete'] && ($this->counts['trash'] ?? 0) > 0,
+        'emptyTrash' => $this->canEmptyTrash(),
     ])
 
     @php($deletingTitle = $this->deletingRecord !== null ? $resource->getRecordTitle($this->deletingRecord) : '')

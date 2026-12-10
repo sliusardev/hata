@@ -11,7 +11,7 @@ use Illuminate\Database\Eloquent\Model;
  * Deletes for good the records trashed more than `hata.content.trash_days` days ago in every resource with a trash
  * (`Resource::trashes()`), whatever the resource's `getEloquentQuery()` narrows, 200 per chunk, each chunk in its own
  * transaction (`ForceDeleteRecord::purge()`: media usages and rows, no hook or model event; one a foreign key still
- * refers to stays). No actor (decision 16): it runs from `hata:resources-prune-trash`, scheduled daily, and a
+ * refers to stays). A `trash_days` below 1 prunes nothing (a misconfiguration must not empty every trash). No actor (decision 16): it runs from `hata:resources-prune-trash`, scheduled daily, and a
  * resource's list prunes its own at most once an hour (`forResource()`).
  */
 class PruneRecordTrash
@@ -28,6 +28,10 @@ class PruneRecordTrash
      */
     public function handle(): int
     {
+        if (self::days() < 1) {
+            return 0;
+        }
+
         $removed = 0;
         $done = [];
 
@@ -54,17 +58,25 @@ class PruneRecordTrash
      */
     public function forResource(Resource $resource): int
     {
-        return $resource->trashes() ? $this->prune($resource->newModel()) : 0;
+        return $resource->trashes() && self::days() >= 1 ? $this->prune($resource->newModel()) : 0;
+    }
+
+    private static function days(): int
+    {
+        return (int) config('hata.content.trash_days');
     }
 
     private function prune(Model $model): int
     {
         $removed = 0;
+        $cutoff = now()->subDays(self::days());
+
+        // The cutoff goes to the purge too, so a row restored and trashed again since this select is kept.
         $model->newQueryWithoutScopes()
-            ->where(RecordTrash::column($model), '<', now()->subDays((int) config('hata.content.trash_days')))
+            ->where(RecordTrash::column($model), '<', $cutoff)
             ->select($model->getQualifiedKeyName())
-            ->chunkById(self::CHUNK, function ($records) use ($model, &$removed): void {
-                $removed += $this->forceDelete->purge($model, array_values($records->modelKeys()));
+            ->chunkById(self::CHUNK, function ($records) use ($model, $cutoff, &$removed): void {
+                $removed += $this->forceDelete->purge($model, array_values($records->modelKeys()), $cutoff);
             }, $model->getQualifiedKeyName(), $model->getKeyName());
 
         return $removed;

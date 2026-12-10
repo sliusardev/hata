@@ -2,15 +2,19 @@
 
 namespace Hata\Actions\Resources;
 
+use Closure;
 use Hata\Contracts\HataUser;
 use Hata\Resources\Resource;
 use Hata\Support\Resources\RecordTrash;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 
 /**
  * Deletes for good every record of a resource's trash that its `getEloquentQuery()` reaches, 200 per chunk, each
  * chunk in its own transaction (`ForceDeleteRecord::purge()`: media usages and rows; one a foreign key still refers
- * to stays). Needs `delete`. The list's "Empty the trash".
+ * to stays). Needs `delete`. The list's "Empty the trash", which hands over its filters (`$narrow`), so only what the
+ * Trash tab shows is emptied, as content's `EmptyEntryTrash` empties only the list's languages.
  */
 class EmptyRecordTrash
 {
@@ -19,11 +23,12 @@ class EmptyRecordTrash
     public function __construct(private readonly ForceDeleteRecord $forceDelete) {}
 
     /**
+     * @param  (Closure(Builder<Model>): mixed)|null  $narrow  Narrows the trash further (the list's filters).
      * @return int How many records were deleted.
      *
      * @throws AuthorizationException when the resource has no trash, or the user may not delete its records
      */
-    public function handle(HataUser $actor, Resource $resource): int
+    public function handle(HataUser $actor, Resource $resource, ?Closure $narrow = null): int
     {
         if (! $resource->trashes() || ! $resource->allows('delete', $actor)) {
             throw new AuthorizationException;
@@ -32,7 +37,13 @@ class EmptyRecordTrash
         $removed = 0;
         $model = $resource->newModel();
 
-        RecordTrash::of($resource)
+        $query = RecordTrash::of($resource);
+
+        if ($narrow !== null) {
+            $narrow($query);
+        }
+
+        $query->reorder()
             ->select($model->getQualifiedKeyName())
             ->chunkById(self::CHUNK, function ($records) use ($model, &$removed): void {
                 $removed += $this->forceDelete->purge($model, array_values($records->modelKeys()));

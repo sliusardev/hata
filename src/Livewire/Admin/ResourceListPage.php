@@ -411,11 +411,21 @@ abstract class ResourceListPage extends Component
     }
 
     /**
-     * How many records "Empty the trash" deletes: the whole trash of the resource, whatever the filters.
+     * How many records "Empty the trash" deletes: what the Trash tab shows with its filters (the language included),
+     * not the search, which hides the button.
      */
     public function trashCount(): int
     {
-        return $this->resource->trashes() ? RecordTrash::of($this->resource)->count() : 0;
+        return $this->resource->trashes() ? $this->applyFilters(RecordTrash::of($this->resource))->count() : 0;
+    }
+
+    /**
+     * Whether the Trash tab offers "Empty the trash": for a user with `delete`, while the tab holds records with its
+     * filters and nothing is searched (the search narrows the rows shown, not what is emptied).
+     */
+    public function canEmptyTrash(): bool
+    {
+        return $this->tab === 'trash' && $this->abilities['delete'] && trim($this->search) === '' && ($this->counts['trash'] ?? 0) > 0;
     }
 
     /**
@@ -425,7 +435,8 @@ abstract class ResourceListPage extends Component
     {
         $this->authorizeList();
 
-        abort_unless($this->resource->trashes(), 404);
+        // Not while searching: the search narrows the rows shown, not what is emptied (the button is hidden then).
+        abort_unless($this->resource->trashes() && $this->tab === 'trash' && trim($this->search) === '', 404);
         abort_unless($this->resource->allows('delete', $this->listUser()), 403);
 
         $this->showEmptyTrashModal = true;
@@ -438,10 +449,11 @@ abstract class ResourceListPage extends Component
     {
         $this->authorizeList();
 
-        abort_unless($this->resource->trashes(), 404);
+        // Not while searching: the search narrows the rows shown, not what is emptied (the button is hidden then).
+        abort_unless($this->resource->trashes() && $this->tab === 'trash' && trim($this->search) === '', 404);
         abort_unless($this->resource->allows('delete', $this->listUser()), 403);
 
-        $removed = $emptyTrash->handle($this->listUser(), $this->resource);
+        $removed = $emptyTrash->handle($this->listUser(), $this->resource, fn (Builder $query) => $this->applyFilters($query));
 
         $this->showEmptyTrashModal = false;
         $this->selected = [];

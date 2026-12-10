@@ -779,9 +779,10 @@ none of it. The days a record stays in the trash are `hata.content.trash_days` (
   asks first). None of Hata's other row or bulk actions are shown there (Edit, Delete, Publish, Unpublish), nor a
   registered one without a `visibleIn` that says so. A row or bulk action of the tab loads its records through the
   tab's query, so a live record's id is a 404 there (and the trash's actions are a 404 in the other tabs). The first
-  column links to the record's read-only form. "Empty the trash" (for a user with `delete`, while the trash has
-  records) asks first, naming how many records the whole trash holds (whatever the filters), and deletes them all for
-  good. An empty Trash tab says "The trash is empty" and how many days a record stays there.
+  column links to the record's read-only form. "Empty the trash" (for a user with `delete`, while the tab holds
+  records and nothing is searched; hidden, and a forged call a 404, while searching) asks first, naming how many
+  records the tab holds with its filters (the language included), and deletes exactly those for good, as content's
+  empties only the list's languages. An empty Trash tab says "The trash is empty" and how many days a record stays there.
 - **The form of a trashed record** opens (the edit page reads the record with its trash) read-only: an "In the trash"
   badge beside the title, a warning callout with the day it is deleted for good, and in the header Restore and Delete
   for good (the Trash tab's registered row actions `restore` and `force-delete`, each where it allows the record;
@@ -797,12 +798,14 @@ none of it. The days a record stays in the trash are `hata.content.trash_days` (
   `deleting()` hook ran when it was trashed) in one transaction. A foreign key that still refuses is the "in use"
   refusal (`resources.messages.in_use`) and the record stays in the trash; what points at it otherwise follows the
   site's own foreign keys.
-- **`EmptyRecordTrash::handle($actor, $resource): int`**: needs `delete`; every trashed record within
-  `getEloquentQuery()`, 200 per chunk, a transaction per chunk (`ForceDeleteRecord::purge()`: the rows still in the
+- **`EmptyRecordTrash::handle($actor, $resource, ?Closure $narrow = null): int`**: needs `delete`; every trashed
+  record within `getEloquentQuery()`, narrowed by `$narrow` (the list passes its filters), 200 per chunk, a transaction per chunk (`ForceDeleteRecord::purge()`: the rows still in the
   trash locked, their media usages and the rows, three queries, no model events; when a foreign key refuses the
   chunk, each row is tried alone and the ones in use stay).
 - **`PruneRecordTrash::handle(): int`**: the same purge of what was trashed more than `trash_days` ago in every
-  resource with a trash (whatever `getEloquentQuery()` narrows; a table shared by two resources once), run by
+  resource with a trash (whatever `getEloquentQuery()` narrows; a table shared by two resources once), the cutoff
+  checked again under the purge's lock (a record restored and trashed again since the select keeps its new days); a
+  `trash_days` below 1 prunes nothing (content's `PruneEntryTrash` too), run by
   `php artisan hata:resources-prune-trash` ("Removed N trashed record(s).") scheduled `daily()` beside
   `hata:content-prune-trash`; a resource's list also prunes its own (`forResource()`) at most once an hour
   (`Cache::add('resources.prune_trash.<key>', …)`), after the response is sent, so no cron is required.
@@ -872,6 +875,10 @@ query.
 - A `modifyQueryUsing()` or `scopeFor()` that hides the record's current related value no longer fails the save (the
   stored key passes `exists`), but a native select does not list it among its choices.
 - A relationship `Repeater`'s row deletes skip the child model's events and `deleting()`.
+- Trash and model events: trashing runs the resource's `deleting()` hook once (and the model's own `delete()`
+  events); a single Delete for good (the row action, the form) runs the model's `forceDelete()` and its events but
+  not `deleting()` again; "Empty the trash" and the prune delete by query, without model events, so an observer (a
+  file cleanup, for one) does not run there.
 - The search index is filled by the form and the reindex command only; related columns are not indexed.
 - No `BelongsToMany` field, no sorting by a related column, no inline editing, no import or export.
 - A host catch-all route under the admin path, registered first, shadows the resource routes.

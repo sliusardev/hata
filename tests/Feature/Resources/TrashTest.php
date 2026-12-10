@@ -2,6 +2,7 @@
 
 use App\Models\User;
 use Hata\Actions\Resources\ForceDeleteRecord;
+use Hata\Actions\Resources\PruneRecordTrash;
 use Hata\Actions\Resources\RestoreRecord;
 use Hata\Exceptions\ProtectedActionException;
 use Hata\Models\Media;
@@ -348,3 +349,49 @@ it('deletes for good at once for a model without soft deletes', function () {
 
     Livewire::withQueryParams(['tab' => 'trash'])->test('hata::admin.resources.index', ['resource' => 'machines'])->assertSet('tab', 'all');
 });
+
+it('empties only what the Trash tab shows with its filters', function () {
+    actingAsTrashUser();
+    $english = trashedProduct('Drill');
+    $ukrainian = trashedProduct('Дриль', locale: 'uk');
+    $alsoUkrainian = trashedProduct('Пила', locale: 'uk');
+
+    trashList(['tab' => 'trash', 'filter' => ['locale' => 'en']])
+        ->call('confirmEmptyTrash')
+        ->assertSee(trans_choice('hata::resources.trash.empty_confirm', 1))
+        ->call('emptyTrash')
+        ->assertDispatched('toast-show', fn (string $event, array $params): bool => $params['slots']['text'] === trans_choice('hata::resources.trash.deleted_many', 1));
+
+    expect(Product::withTrashed()->find($english->id))->toBeNull()
+        ->and(Product::onlyTrashed()->whereKey([$ukrainian->id, $alsoUkrainian->id])->count())->toBe(2);
+
+    // While searching the button is hidden, and a forged call is refused.
+    trashList(['tab' => 'trash', 'q' => 'пила'])
+        ->assertDontSeeHtml('data-test="empty-trash"')
+        ->call('emptyTrash')
+        ->assertNotFound();
+
+    expect(Product::onlyTrashed()->count())->toBe(2);
+});
+
+it('keeps a record restored and trashed again after the prune selected it', function () {
+    Carbon::setTestNow('2026-12-10 10:00:00');
+    $product = trashedProduct('Drill', '2026-11-01 10:00:00');
+    // Selected by the prune as past the cutoff, then restored and trashed again just now.
+    $product->forceFill(['deleted_at' => now()])->save();
+
+    $removed = app(ForceDeleteRecord::class)->purge(new Product, [$product->id], now()->subDays(30));
+
+    expect($removed)->toBe(0)->and(Product::onlyTrashed()->find($product->id))->not->toBeNull();
+});
+
+it('prunes nothing when the trash days are below one', function (int $days) {
+    Carbon::setTestNow('2026-12-10 10:00:00');
+    config(['hata.content.trash_days' => $days]);
+    $product = trashedProduct('Drill', '2026-12-10 09:00:00');
+
+    $this->artisan('hata:resources-prune-trash')->expectsOutputToContain('Removed 0 trashed record(s).')->assertSuccessful();
+
+    expect(app(PruneRecordTrash::class)->forResource(app(Resources::class)->find('products')))->toBe(0)
+        ->and(Product::onlyTrashed()->find($product->id))->not->toBeNull();
+})->with([0, -5]);
