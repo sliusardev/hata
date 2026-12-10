@@ -214,7 +214,8 @@ repeater's rows refuse them.
   choices again (one query), a dialog's reads only the chosen record's name (one query, none while it holds nothing).
 - The value is checked on save with an `exists` rule under the same scopes, and a record never belongs to itself.
 - The create page takes its first value from the query string (`?category_id=5`) when that record is one of the
-  choices. A related list's Add button uses this.
+  choices and the field is not `disabled()` (a disabled field shows only what is saved: its default on create). A
+  related list's Add button uses this.
 
 ### A relationship `Repeater`: rows
 

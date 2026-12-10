@@ -269,8 +269,15 @@ return [
 ];
 ```
 
-A page form takes the fields a resource's does, without the relationship fields, `unique()` and the list's search,
-which need a resource's model. The full rules are in the
+A page form takes the fields a resource's does, and refuses, when the page's form is built:
+
+- the relationship fields (`Select::relationship()`, `Repeater::relationship()`) and `unique()`, which need a
+  resource's model;
+- the link fields `Link` and `MenuItems` (and a `Repeater` whose rows hold one), which only a content type supports;
+- `shared()` (a content type's) and `translatable()` (a theme setting's);
+- the search index (`searchable()`, `Select::searchableInList()`): a page has no list to search.
+
+Each refusal names the field and ends with the fix. The full rules are in the
 [Hata pages reference](/hata/reference/hata-pages/#a-page-with-a-form).
 
 ## The same fields elsewhere

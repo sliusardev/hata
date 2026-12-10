@@ -21,6 +21,7 @@ use Hata\Support\Settings\SiteSettings;
 use Illuminate\Database\Eloquent\Model;
 use Livewire\Livewire;
 use Tests\Fixtures\Resources\Machine;
+use Tests\Fixtures\Resources\Maker;
 
 beforeEach(function () {
     seedRolesAndPermissions();
@@ -227,6 +228,19 @@ it('gives a new record a disabled field\'s default, never the request\'s value',
         ->assertHasNoErrors();
 
     expect(Machine::query()->where('name', 'Press')->first()?->only('model', 'power'))->toBe(['model' => 'std', 'power' => null]);
+});
+
+it('never pre-fills a disabled relationship select from the address', function () {
+    $maker = new Maker;
+    $maker->forceFill(['name' => 'Siemens', 'search_index' => 'siemens'])->save();
+
+    methodMachines([TextInput::make('name'), Select::make('maker_id')->relationship('maker', 'name')->disabled()]);
+    Livewire::withQueryParams(['maker_id' => (string) $maker->id])->test('hata::admin.resources.create', ['resource' => 'method-machines'])
+        ->assertSet('data.maker_id', '');
+
+    methodMachines([TextInput::make('name'), Select::make('maker_id')->relationship('maker', 'name')], 'open-machines');
+    Livewire::withQueryParams(['maker_id' => (string) $maker->id])->test('hata::admin.resources.create', ['resource' => 'open-machines'])
+        ->assertSet('data.maker_id', (string) $maker->id);
 });
 
 it('decides disabled per record', function () {

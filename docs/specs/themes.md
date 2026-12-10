@@ -265,7 +265,8 @@ options().`).
   its author's values before anyone opens its settings. Emptying a field with a default in the form brings the
   default back (an empty value is not stored). Both
   read `SiteSettings::stored()`, already loaded, so `theme('phone')` on a public page costs no query (asserted with
-  the query log).
+  the query log). A `default()` closure is not memoized: while nothing is stored it is called on every `theme('x')`
+  read, each pass of a loop included, so keep it a constant or cheap, never a query.
 - `put($theme, $values)`: form values keyed by field name (a translatable one keyed by language code; codes that are
   not among the site's content languages are dropped). Undeclared names are not stored; a value whose field left the
   manifest is ignored when read and dropped on the next `put()`; a field not given keeps its stored value; a null

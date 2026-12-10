@@ -271,7 +271,7 @@ empty choice ("None", or "Choose…" on a required one) in the select and on the
 - **Stores** the related key (an int), null for none; nullable unless `required()`.
 - **Validates** `integer` and that the key is one of the choices (`exists` through the same scopes); a record never
   belongs to itself.
-- The create page takes its first value from the query string (`?category_id=5`).
+- The create page takes its first value from the query string (`?category_id=5`), unless the field is `disabled()`.
 
 Details: [resources](resources.md), "A relationship `Select`".
 
@@ -704,8 +704,10 @@ Declaring fields is code only: no query, no file read. What a form costs when it
   list's search, whatever the number of searchable fields.
 - **A `Placeholder`**: none, unless its closure or view makes one.
 - **`default()`, `placeholder()`, `helperText()`, `disabled()`**: code only; a `default()` or `disabled()` closure runs
-  when the form fills or is checked (a few times per request), so it should not query. A disabled media field's files
-  are read with the pickers' (the same one query).
+  each time the form fills or is checked (in the admin, a few times per request), so it should not query. A theme
+  setting's `default()` closure also runs on the public side on every `theme('x')` read while nothing is stored, so a
+  layout that reads the setting in a loop calls it each time: keep it a constant or cheap. A disabled media field's
+  files are read with the pickers' (the same one query).
 - **Refusals** (`problemIn()`): code only, when a resource or content type registers, a theme's manifest is read or a
   page's form is built.
 - **A Hata page's form**: as a resource's for the fields above; building it is code only, and a page without a form

@@ -435,14 +435,14 @@ abstract class ResourceFormPage extends Component
 
     /**
      * Takes each `BelongsToSelect` field's value from the query string under its foreign key, when it names a record the
-     * field may choose; anything else is ignored.
+     * field may choose and the field is not disabled; anything else is ignored.
      */
     private function prefillRelations(): void
     {
         foreach ($this->form->valueFields() as $field) {
             $value = request()->query($field->name);
 
-            if ($field instanceof BelongsToSelect && is_string($value) && $field->allows($this->resource, null, $value)) {
+            if ($field instanceof BelongsToSelect && is_string($value) && ! $this->fieldReadOnly($field) && $field->allows($this->resource, null, $value)) {
                 $this->data[$field->name] = $field->toForm($value);
             }
         }

@@ -120,7 +120,9 @@ come with no aliases (decisions 96–98).
 - **`helperText()` on every field kind**, drawn below the input (Filament's place). It used to be drawn only by a
   text `TextInput`, a `Textarea` and a relationship `Select`, under the label; the other kinds ignored it.
 - **A theme setting without a label** reads the site's `hata_content.fields.<name>` before Hata's own line.
-- **Searchable selects** (decision 98): see the first change below.
+- **Searchable selects** (decision 98): a `Select` of more than 7 options searches in its dropdown; `searchable()`
+  and `searchable(false)` force it on or off. The list's search moved to `searchableInList()`, see "Changes that may
+  stop a site's code" below.
 
 **Changes that may stop a site's code.**
 
@@ -149,6 +151,20 @@ come with no aliases (decisions 96–98).
   `shortcut` and `leave.{title,body,submit,save}`. `new`, `created` and `read_only` stay under
   `hata::resources.form`. A site that overrode those lines in `lang/vendor/hata/<locale>/resources.php` moves them to
   `forms.php`.
+- **Every Hata page now reserves the form's members**, form or not (`Hata\Pages\Page` uses
+  `Hata\Forms\Concerns\InteractsWithForm`): the properties `public array $data` and `public bool $finished`,
+  `$this->form` (answered by `__get`), the methods `form()`, `hasForm()`, `saveAndGo()`, `addRepeaterRow()`,
+  `removeRepeaterRow()`, `moveRepeaterRow()`, `fieldReadOnly()`, `formGroups()`, `richTextNames()`, `formLocale()`,
+  the hooks `mountInteractsWithForm()` and `renderingInteractsWithForm()`, and the computed `editorImages` and
+  `readOnlyMedia`. What a site does:
+  - a 0.10 page that declared its own `$data` (untyped, or of another type) stops loading, since PHP refuses the
+    redeclared type: rename the property;
+  - a page with its own `form()` method now declares the page's form with it (a page whose `form()` holds a field
+    must have a public `save()`): rename the method, unless it is meant as the page's form;
+  - a page that defined any other name above renames it;
+  - a resource page replaced through `getPages()` that called `parent::rendering()` breaks:
+    `ResourceFormPage::rendering()` is gone, its work is the trait's `renderingInteractsWithForm()`, which Livewire
+    calls on its own: remove the call.
 - **The Alpine component `resourceForm` is `adminForm`** (resource and page forms alike). A view of a site's own that
   used `x-data="resourceForm(…)"` renames it.
 

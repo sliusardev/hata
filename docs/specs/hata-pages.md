@@ -267,7 +267,9 @@ class CompanyProfilePage extends Page
   is built (`LogicException`: "The page [company-profile] declares a form but no public save() method."). The toast is
   the page's own: `Flux::toast()` in `save()`, also when "Save and go" called it (`saveAndGo()` carries that toast into
   the session's `Hata\Support\Toast` before it goes on, decision 8, so the next page shows it once); a `save()` that
-  redirects on its own uses `Toast::success()`.
+  redirects on its own uses `Toast::success()`. A `Placeholder` counts as a field here: a form made only of
+  `Placeholder`s still needs a `save()` (an empty one will do) and is drawn with Save, the sticky bar, Ctrl/Cmd+S and
+  the leave dialog, though it holds no values; for information alone, a view of its own (or an info card) fits better.
 - **Labels**: a field's label is the site's `hata_pages.<key>.fields.<name>` unless it sets one with `label()`; a
   `Section`'s heading is its key, translated; a `Placeholder` has a heading only when that line exists.
 - **What a page form accepts**: the fields a resource takes, without the relationship ones (`Select::relationship()`,
