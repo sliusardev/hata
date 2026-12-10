@@ -123,7 +123,7 @@ translation points at the record of its own language.
   (`copyForTranslation($record, $locale)` on the resource or its form): every field's value, media and gallery
   included; relationship rows (`Repeater::relationship()` rows such as specs) copied without their ids; a
   translatable relation replaced by the related record's translation in that language, or empty when there is none;
-  `unique()` fields copied too (they are checked per language). Nothing is stored until Save. With publishing, the copy
+  `unique()` fields left empty (a slug or a code names the record in its own language; content leaves a new translation's slug empty too). Nothing is stored until Save. With publishing, the copy
   starts as a draft with no date.
 - **Choose** opens a picker of the resource's records in that language that are alone in their group (search by
   `getRecordTitle()` through the search index when the model is `Searchable`, else the first `TextInput` column's
@@ -224,7 +224,7 @@ The new row and bulk actions, columns (chips, status) and filters (language) are
 ## The demo (in `hata-demo`, never in Hata)
 
 - `equipment_categories` and `equipment` become translatable, publishable and trashable through a new demo migration;
-  their `slug` becomes unique per (`locale`, `slug`); the existing rows become Ukrainian (the demo's default), published,
+  their `slug` becomes unique per (`locale`, `slug`), each translation with its own slug (never shared); the existing rows become Ukrainian (the demo's default), published,
   each in its own group.
 - `EquipmentResource`: `model` shared (the same model number in every language); name, summary, body, photo, gallery,
   specs per language. `EquipmentCategoryResource`: `position` and `photo` shared.
