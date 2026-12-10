@@ -51,8 +51,8 @@ class SaveRecord
      * that `getEloquentQuery()` shows), else starts its own; a group that already holds the language (a trashed
      * translation too) is a `locale` error. Its language limits `unique()` and the relationships' choices. The
      * `shared()` fields are written to every record of the group (trashed ones too, one `UPDATE`, with their media
-     * usages and search index) by a user who may `edit`; a translation saved by one who may not takes the group's
-     * values on its own row and leaves the others alone.
+     * usages and search index, the group's rows locked in key order first) by a user who may `edit`; a translation
+     * saved by one who may not takes the group's values on its own row and leaves the others alone.
      *
      * On a `Publishable` model, `$publication` (`status`: `draft` or `published`; `published_at`: a `Y-m-d\TH:i` date
      * in the site's display timezone, or empty) is the record's status and date, validated with the fields (errors
@@ -127,6 +127,10 @@ class SaveRecord
         $writesShared = $shared !== [] && ! $takesShared && ($isNew ? $source !== null : true);
 
         return RecordTransaction::run($record, function () use ($resource, $form, $context, $record, $isNew, $values, $rows, $alsoSave, $shared, $source, $takesShared, $writesShared, $published): Model {
+            if ($writesShared) {
+                $this->lockGroup($record);
+            }
+
             $resource->saving($record, $values);
 
             $stored = $form->dehydrate($values, $isNew ? null : $record, $context);
@@ -266,6 +270,20 @@ class SaveRecord
 
             throw $exception;
         }
+    }
+
+    /**
+     * Locks the group's rows in key order before anything of it is written, as `LinkTranslation` does: two editors
+     * saving shared values on two translations of one group then wait for each other instead of each holding its
+     * own row while updating the other's (a deadlock on MySQL and PostgreSQL). One query.
+     */
+    private function lockGroup(Model $record): void
+    {
+        $record->newQueryWithoutScopes()
+            ->where('translation_group', $record->getAttribute('translation_group'))
+            ->orderBy($record->getKeyName())
+            ->lockForUpdate()
+            ->get([$record->getKeyName()]);
     }
 
     /**

@@ -387,6 +387,15 @@ test('pruning a record also removes a record under it trashed after the cut-off'
         ->and(Entry::withTrashed()->count())->toBe(0);
 });
 
+test('pruning removes nothing while the trash keeps records for less than a day', function (int $days) {
+    [$root] = trashTree();
+    Entry::withTrashed()->whereKey($root->id)->update(['deleted_at' => now()->subDays(400)]);
+    config(['hata.content.trash_days' => $days]);
+
+    expect(app(PruneEntryTrash::class)->handle())->toBe(0)
+        ->and(trashedEntry($root->id)?->trashed())->toBeTrue();
+})->with([0, -1]);
+
 test('hata:content-prune-trash prunes and runs daily', function () {
     $page = Entry::factory()->page()->create();
     $this->travel(-31)->days();

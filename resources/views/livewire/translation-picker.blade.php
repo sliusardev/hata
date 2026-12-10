@@ -73,13 +73,8 @@ new class extends Component {
     }
 
     /**
-     * Takes back the first click on a record that is someone's translation.
+     * Typing a search takes back the first click on a record that is someone's translation.
      */
-    public function cancelConfirmation(): void
-    {
-        $this->confirmingId = 0;
-    }
-
     public function updatedSearch(): void
     {
         $this->confirmingId = 0;

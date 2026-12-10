@@ -129,6 +129,10 @@
             <flux:callout icon="language" data-test="translation-callout">
                 <flux:callout.heading>{{ __($copy ? 'hata::resources.form.translation.title_copy' : 'hata::resources.form.translation.title_empty', ['title' => $resource->getRecordTitle($source), 'language' => mb_strtoupper((string) $source->getAttribute('locale'))]) }}</flux:callout.heading>
                 <flux:callout.text>{{ __('hata::resources.form.translation.text') }}</flux:callout.text>
+                @if ($this->sharedFieldsLocked)
+                    {{-- The shared fields are disabled: saving takes the group's values (no right to edit the source). --}}
+                    <flux:callout.text data-test="shared-locked">{{ __('hata::resources.form.translation.shared_locked') }}</flux:callout.text>
+                @endif
             </flux:callout>
         @endif
 

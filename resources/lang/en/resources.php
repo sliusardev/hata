@@ -70,6 +70,7 @@ return [
             'title_empty' => 'A new translation of “:title” (:language)',
             'title_copy' => 'A copy of “:title” (:language)',
             'text' => 'Nothing is stored until you save. The values shared by every language are already those of the other translations.',
+            'shared_locked' => 'The fields shared by every language keep the other translations’ values: changing them needs the right to edit.',
         ],
     ],
 

@@ -254,7 +254,7 @@ Actions (`Hata\Actions\Settings`, each `handle(HataUser $actor, …)`, authorizi
 `SetContentLocaleActive` (not added, the default), `SetDefaultContentLocale` (not added, off;
 `$alsoInterface`), `RemoveContentLocale` (not added, the default, has records: `Entry::withTrashed()` counted by `locale`,
 `ContentLocaleException::hasContent($count)`; then, for each registered `Translatable` resource, its rows in the
-language counted with the trashed ones, one query per such resource, `ContentLocaleException::resourceHasRecords($label,
+language counted with the trashed ones, one `count` query per such resource (only when a language is removed), `ContentLocaleException::resourceHasRecords($label,
 $count)`), `SetDefaultLocalePrefixed($actor, bool $on)` (stores
 `content_prefix_default`; no refusal), `SetContentLocalePrefix($actor, string $code, string $prefix)` (not added, not
 the code nor one of the language's variants: `ContentLocaleException::notAVariant()`; choosing the code again

@@ -11,6 +11,7 @@ use Hata\Enums\EntryState;
 use Hata\Enums\EntryStatus;
 use Hata\Exceptions\FormCardFailed;
 use Hata\Exceptions\ProtectedActionException;
+use Hata\Forms\Components\Field;
 use Hata\Forms\Components\Relationships\BelongsToSelect;
 use Hata\Forms\Components\Relationships\HasManyRepeater;
 use Hata\Forms\Concerns\InteractsWithForm;
@@ -88,12 +89,15 @@ use Livewire\WithPagination;
  * @property-read Model|null $source
  * @property-read ResourceForm $form
  * @property-read bool $canDelete
+ * @property-read bool $sharedFieldsLocked
  * @property-read list<TranslationSlot> $translationSlots
  */
 abstract class ResourceFormPage extends Component
 {
     use HasFormExtensions;
-    use InteractsWithForm;
+    use InteractsWithForm {
+        fieldReadOnly as formFieldReadOnly;
+    }
     use WithPagination;
 
     #[Locked]
@@ -462,6 +466,27 @@ abstract class ResourceFormPage extends Component
     protected function formReadOnly(): bool
     {
         return $this->readOnly();
+    }
+
+    /**
+     * Whether the field's control is disabled: the form's rule (read-only, `disabled()`), and a `shared()` field of a
+     * new translation made by a user who may not edit its source (`sharedFieldsLocked()`).
+     */
+    public function fieldReadOnly(Field $field): bool
+    {
+        return $this->formFieldReadOnly($field) || ($field->isShared && $this->sharedFieldsLocked);
+    }
+
+    /**
+     * Whether the `shared()` fields are disabled in a form that is otherwise editable: a new translation by a user who
+     * may not edit its source, whose save takes the group's shared values and leaves the others alone (`SaveRecord`).
+     */
+    #[Computed]
+    public function sharedFieldsLocked(): bool
+    {
+        return $this->source !== null
+            && collect($this->form->valueFields())->contains(fn (Field $field): bool => $field->isShared)
+            && ! $this->resource->allows('edit', $this->user(), $this->source);
     }
 
     /**

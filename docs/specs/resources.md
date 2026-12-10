@@ -651,10 +651,14 @@ Schema::table('products', function (Blueprint $table) {
 - **Shared values**: a save by a user who may `edit` writes the `shared()` fields to every other record of the group,
   trashed ones too, in the save's transaction: one `UPDATE … WHERE translation_group = ?` (their `updated_at` moves),
   whatever the resource's scope (shared means one value for the group), run when a shared value changed or a
-  translation joined. A shared media field's usages and, when a shared field is `searchable()`, the search index
+  translation joined. Such a save first locks the group's rows in key order (`lockForUpdate()`, as linking does), so
+  two editors saving shared values on two translations of one group wait for each other instead of deadlocking on
+  MySQL or PostgreSQL. A shared media field's usages and, when a shared field is `searchable()`, the search index
   follow on each record (one query reads them). A translation saved by a user who may only `create` takes the group's
   shared values (read from the source) on its own row; what the form posted for them is ignored and the others are
-  left alone. A relationship value is never synced across a group.
+  left alone. Its form draws them disabled, with a line in the translation callout saying why
+  (`ResourceFormPage::sharedFieldsLocked()`, `data-test="shared-locked"`, `resources.form.translation.shared_locked`),
+  as content's form does. A relationship value is never synced across a group.
 - **Link and unlink** (`Hata\Actions\Resources`; both need `edit` on every record they change and refuse with a
   `ProtectedActionException`): `LinkTranslation::handle($actor, $resource, $record, $other)` moves `$other` alone into
   `$record`'s group (its former translations stay linked) and gives it the group's shared values, their media usages
@@ -669,7 +673,8 @@ Schema::table('products', function (Blueprint $table) {
   keyed by label, `['from' => …, 'to' => …]`, as stored (no query; the link dialog shows them through
   `SharedDifferences::forDialog()`).
 - **Removing a content language** is refused while a registered `Translatable` resource has records in it, trashed
-  ones counted (`ContentLocaleException::resourceHasRecords($label, $count)`; see the languages spec).
+  ones counted: one `count` query per such resource, only when a language is removed, so the message names the
+  resource and how many (`ContentLocaleException::resourceHasRecords($label, $count)`; see the languages spec).
 
 ### Translations in the admin
 
@@ -766,7 +771,8 @@ translation has its own status and date.
 - **`Hata\Actions\Resources\SetRecordStatus::handle($actor, $resource, $record, EntryStatus $status)`**: needs `edit`
   (else `AuthorizationException`) and a record that is not trashed (`ProtectedActionException`); publishing a record
   with no date, or with a date still ahead, dates it now (it goes live at once); unpublishing keeps the date. Only the
-  status, the date and `updated_at` are written, through the model's `save()`. As a list handler it is
+  status, the date and `updated_at` are written, through the model's `save()` (so the model's own events run), but
+  the resource's `saving()` and `saved()` hooks do not: they belong to the form's save (`SaveRecord`). As a list handler it is
   `PublishRecord` and `UnpublishRecord` (each names its status), with `__invoke(Model|Collection $records, $actor,
   ListContext $context): string` like `DeleteRecord`'s: a bulk run counts what it changed and what it kept
   (`resources.messages.status_refused_many`).
@@ -858,7 +864,7 @@ with `getPages()`, while the permissions, the routes and the menu stay the resou
 Every resource listed in the config is instantiated, and its columns and filters are compiled, on every request that
 builds the registry (every admin request, and any that reads permissions). It is code only: no query, no file read.
 A save of a translatable record adds, for a new one, a read of its source and a check of the language (one query
-each), and, when a shared value changed, one `UPDATE` of the group (plus one read of the group and its usages per
+each), a save by an editor of a record with `shared()` fields one locking read of its group, and, when a shared value changed, one `UPDATE` of the group (plus one read of the group and its usages per
 record when a shared field holds media or is searched). A resource without the traits saves exactly as before.
 On a multilingual site a translatable resource's list adds one query for the groups of its page (two when the resource
 overrides `getEloquentQuery()` or the model has a global scope of its own), its form the same for the record's group, a new translation one query for its source

@@ -264,7 +264,8 @@ abstract class ResourceListPage extends Component
     }
 
     /**
-     * Whether the resource has any record at all, for the empty state (asked only when the page is empty).
+     * Whether the resource has any record at all, for the empty state: asked only when the page is empty and the list
+     * is unfiltered (no search, filter or language), so the tabs' counts below hold every record.
      */
     #[Computed]
     public function hasAnyRecords(): bool

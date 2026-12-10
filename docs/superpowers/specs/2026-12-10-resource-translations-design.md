@@ -172,8 +172,8 @@ Relationship options keep to the record's language whatever its state.
 ### Content languages
 
 Removing a content language (`RemoveContentLocale`) is refused while any registered resource with a `Translatable`
-model has records in it, trashed ones included: one `exists` query per such resource, only when a language is
-removed. The message names the resource.
+model has records in it, trashed ones included: one `count` query per such resource, only when a language is
+removed. The message names the resource and how many.
 
 ## Publishing
 

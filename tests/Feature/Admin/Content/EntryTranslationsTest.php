@@ -196,7 +196,8 @@ test('a record that is someone\'s translation is linked only after a second clic
 
     expect($ukrainian->fresh()->entry_group_id)->not->toBe($page->entry_group_id);
 
-    $picker->call('cancelConfirmation')->assertSet('confirmingId', 0)->assertDontSeeHtml('data-test="link-confirm"');
+    // Typing a search takes the first click back: the record asks again.
+    $picker->set('search', 'x')->assertSet('confirmingId', 0)->assertDontSeeHtml('data-test="link-confirm"')->set('search', '');
 
     $picker->call('pick', $ukrainian->id)->assertSeeHtml('data-test="link-confirm"')->call('pick', $ukrainian->id)->assertSet('open', false);
 

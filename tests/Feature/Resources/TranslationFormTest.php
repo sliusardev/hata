@@ -123,6 +123,30 @@ it('opens an empty translation form from a record', function () {
         ->and($translation->specs()->count())->toBe(0);
 });
 
+it('disables the shared fields of a new translation for a user who may not edit its source, as content does', function () {
+    $source = formProduct('Drill', more: ['code' => 'D-1']);
+    $fields = fn (Testable $page): array => collect(['code', 'name'])
+        ->mapWithKeys(fn (string $name): array => [$name => $page->instance()->fieldReadOnly($page->instance()->form->field($name))])
+        ->all();
+
+    actingAsProductEditor(['view', 'create']);
+    $creator = productCreateForm(['from' => (string) $source->id, 'locale' => 'uk'])
+        ->assertSeeHtml('data-test="shared-locked"')
+        ->assertSee(__('hata::resources.form.translation.shared_locked'));
+
+    expect($fields($creator))->toBe(['code' => true, 'name' => false]);
+
+    actingAsProductEditor();
+    $editor = productCreateForm(['from' => (string) $source->id, 'locale' => 'uk'])
+        ->assertDontSeeHtml('data-test="shared-locked"');
+
+    expect($fields($editor))->toBe(['code' => false, 'name' => false]);
+
+    // A record of its own (no source) is never locked, whatever the user may do.
+    actingAsProductEditor(['view', 'create']);
+    productCreateForm()->assertDontSeeHtml('data-test="shared-locked"');
+});
+
 it('opens a copy with copy=1', function () {
     actingAsProductEditor();
     $source = formProduct('Drill', more: ['code' => 'D-1', 'summary' => 'Strong']);
