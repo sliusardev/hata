@@ -119,13 +119,19 @@ translation points at the record of its own language.
     reverse map of relations Hata does not build. A record in the wrong language is fixed by creating the right one.
   - a row per other language: the translation's title linking to its form with its state, or "Create" and
     "Choose" for a missing one; "Unlink" on a linked one.
-- **Create** opens the create page with `?from=<id>&locale=<code>` as an empty form, as Joomla does (the owner's
-  choice: copying text is extra work for the translator). Only three things are filled: the language; the shared
-  fields, with the group's values; and a relationship `Select` to a translatable model, with the related record's
-  translation in that language when there is one (else empty). Texts, media, gallery and relationship rows start
-  empty; a site that wants the same photo in every language marks it `shared()`. Saving joins the record to the
-  source's group. Nothing is stored until Save. With publishing, it starts as a draft with no date. Content records
-  keep copying their source (`Entry::copyFor()`); only resources start empty.
+- **Create** is a small menu with two choices (the owner's: Joomla starts empty, WordPress plugins copy):
+  - **Empty form** (`?from=<id>&locale=<code>`): only the language, the shared fields (the group's values) and a
+    relationship `Select` to a translatable model (the related record's translation in that language when there is
+    one, else empty) are filled; texts, media, gallery and relationship rows start empty. A site that wants the same
+    photo in every language marks it `shared()`.
+  - **Copy from <language>** (`?from=<id>&locale=<code>&copy=1`): as the empty form, plus every per-language value of
+    the source, media and gallery included, and relationship rows (specs) without their ids; `unique()` fields (a
+    slug, a code) stay empty, since they name the record in its own language.
+  Saving joins the record to the source's group; nothing is stored until Save; with publishing it starts as a draft
+  with no date. A grey chip in the list opens the empty form; the copy is chosen in the language card.
+- **Content gets the same menu** in this release: its language card's "Create" offers Empty form and Copy (today it
+  only copies, `Entry::copyFor()`), and its grey chips open the empty form, so pages, posts and resources work alike.
+  The empty form of a content record keeps the shared fields, the parent's translation and the type's defaults.
 - **Choose** opens a picker of the resource's records in that language that are alone in their group (search by
   `getRecordTitle()` through the search index when the model is `Searchable`, else the first `TextInput` column's
   `LIKE`); linking moves only the chosen record into the group and gives it the group's shared values. Before linking,
@@ -243,6 +249,8 @@ new decision 99 "Resource translations are a row per language in a group held on
 ## Left to the builder
 
 - The exact form of the backfill for an existing table.
+- The content form's change (the empty choice) is small and goes in the same release; `docs/specs/content.md` is
+  updated with it.
 - Calls made by me after the builder check (not discussed with the owner): no language move for a saved record;
   the locale default; a trashed related value stays valid; group reads through `getEloquentQuery()`, shared writes to
   the whole group; switched-off languages as content.
