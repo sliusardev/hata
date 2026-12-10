@@ -5,7 +5,7 @@
 Content types (pages, posts) with their extra fields, and taxonomies (categories, tags), which are content types too.
 This spec covers the registry, the record tables and models, the slug and path rules, the body sanitizer, the save
 actions, the trash, the admin list, the record form and the public pages. A short how-to for developers (adding a
-type, fields, a taxonomy) is in the README, section "Content types". Design: `docs/superpowers/specs/2026-11-14-content-types-design.md`.
+type, fields, a taxonomy) is in `docs/installing.md`, section "Content types". Design: `docs/superpowers/specs/2026-11-14-content-types-design.md`.
 
 ## Content types
 

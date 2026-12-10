@@ -3,16 +3,16 @@
 Hata is the Composer package `sliusardev/hata` (decision 72 in `docs/decisions.md`; design
 `docs/superpowers/specs/2026-11-23-hata-package-design.md`). A client site is a fresh Laravel 13 app that requires it
 and runs `php artisan hata:install`. This spec is the contract between Hata and a site or a module: how it is
-installed and updated, what it changes in the site, and the names a site or module may rely on. The README holds the
+installed and updated, what it changes in the site, and the names a site or module may rely on. `docs/installing.md` holds the
 same as a guide with examples.
 
 ## Distribution
 
 - Public GitHub repository `sliusardev/hata`, `license: MIT` (decision 73). Listed on Packagist
   (`https://packagist.org/packages/sliusardev/hata`, updated by the GitHub hook on every push and tag); a site
-  requires `sliusardev/hata:^0.9` with no `repositories` entry, token or SSH key.
+  requires `sliusardev/hata:^0.12` with no `repositories` entry, token or SSH key.
 - Versions: semantic versioning from `v0.1.0` (2026-11-24). While Hata is `0.x`, a breaking change raises the minor
-  version, so a site's `^0.9` takes only the fixes of `0.9.*`.
+  version, so a site's `^0.12` takes only the fixes of `0.12.*`.
 - Requirements: PHP `^8.4` with `intl`, Laravel `^13.17`, GD or Imagick. `livewire/flux` is pinned to `~2.21.0`
   because Flux's CSS is compiled into Hata's assets; a site gets a newer Flux minor only with a Hata release built on
   it. No Flux Pro.
@@ -66,7 +66,7 @@ Steps, in order:
 6. `storage:link` when a link of `filesystems.links` is missing.
 7. The report: one row per step, `done`, `already done`, `do by hand`, `skipped` or `failed`; the by-hand lines; the
    web-server caching reminder (Apache: copy `vendor/sliusardev/hata/stubs/htaccess` to `public/.htaccess`; nginx:
-   the README's location blocks); the sign-in URL.
+   the location blocks of `docs/installing.md`); the sign-in URL.
 
 Exit code: 1 when any step `failed` (assets, migrations, seeding, an unexpected exception); 0 otherwise, also with
 by-hand lines. The report is always printed.
@@ -519,7 +519,7 @@ All backward compatible: nothing to run and nothing to change on a site.
 - New: a `Color` content field (`#rrggbb`, usable by content types) and the field option `translatable()` (theme
   settings only; a content type with a translatable field is refused on registration).
 - The record form's "Attributes" card shows a "Template" select when the theme in use offers templates for the type.
-- Web server: `stubs/htaccess` and the README's nginx section have a block for `/themes/` (a week of caching and
+- Web server: `stubs/htaccess` and the nginx section of `docs/installing.md` have a block for `/themes/` (a week of caching and
   `nosniff`); a site that keeps its own `.htaccess` copies it if it uses `hata:themes-link`.
 - **Two new global helpers**, `theme()` and `theme_asset()` (`src/Themes/helpers.php`, autoloaded by Composer, each
   declared only when no function of that name exists). A site that declares its own `theme()` or `theme_asset()`
@@ -598,7 +598,7 @@ Breaking for code that reached into the old settings page; a site that only inst
   every package's `laravel-assets` and `view:clear`. The deploy script also runs `php artisan migrate --force` and
   `php artisan optimize` (and `db:seed --force` when an update adds permissions, `queue:restart` with a worker).
 - Web server: `stubs/htaccess` caches `/storage/media/` images for a week, `/vendor/hata/assets/` (hashed names) for
-  a year with `immutable`, and a theme's files under `/themes/` for a week; the README has the same three nginx
+  a year with `immutable`, and a theme's files under `/themes/` for a week; `docs/installing.md` has the same three nginx
   `location` blocks.
 - Themes: a deploy that ships the site's `themes/` folder and uses links runs `php artisan hata:themes-link` after the code
   and any asset build are in place (a link is absolute and is checked only when it is made); a theme built with the
@@ -1090,7 +1090,7 @@ A complete worked example, with its tests, is `tests/fixtures/ShopSettingsSectio
 ## Developing Hata
 
 - The package is at `/Users/vitalii/Herd/hata`; the demo `/Users/vitalii/Herd/hata-demo` requires `sliusardev/hata:
-  ^0.9` from Packagist like a client site (since 2026-11-24) and is served by Herd at https://hata.test. A change
+  ^0.12` from Packagist like a client site (since 2026-11-24) and is served by Herd at https://hata.test. A change
   reaches it after a release: push `main`, an annotated tag `vX.Y.Z` pushed to GitHub (Packagist updates through the
   GitHub hook), then `composer update sliusardev/hata` in the demo. For unreleased work a `path` repository with
   `symlink: true` (`*@dev`) may be added there for a while. `npm run build` rewrites `dist/`; commit it with the
@@ -1109,8 +1109,8 @@ A complete worked example, with its tests, is `tests/fixtures/ShopSettingsSectio
   `npm ci && npm run build` and fails when `dist/` changes; the suite on PHP 8.4/8.5 × SQLite/MySQL 8/PostgreSQL 18 with
   `composer install` only.
 - The documentation site: `website/` (Astro Starlight, its own `package.json`; export-ignored), published to
-  https://sliusardev.github.io/hata/ by `.github/workflows/docs.yml` on a push to `main` that touches `website/`,
-  `docs/` or `README.md`. `website/scripts/sync.mjs` runs before every build and copies `README.md` (Installing and
+  https://sliusardev.github.io/hata/ by `.github/workflows/docs.yml` on a push to `main` that touches `website/`
+  or `docs/`. `website/scripts/sync.mjs` runs before every build and copies `docs/installing.md` (Installing and
   updating), `docs/theme-guide.md`, `docs/decisions.md` and every `docs/specs/*.md` (Reference) into pages, rewriting
   their relative links; those copies are git-ignored, so the documents are edited in `docs/` only. The hand-written
   pages are `website/src/content/docs/index.mdx`, `start/introduction.md`, `themes/overview.md` and

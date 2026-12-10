@@ -588,7 +588,7 @@ link nothing of this applies: the route checks every request.
 an ordinary file to the scan and is served. It needs someone who can already write into the theme's folder, which is
 site code.
 
-**Web server.** A linked file is served by the web server with its own headers; the README has a block for nginx and
+**Web server.** A linked file is served by the web server with its own headers; `docs/installing.md` has a block for nginx and
 `stubs/htaccess` one for Apache that give files under `/themes/` a week of caching (`public, max-age=604800`) and
 `X-Content-Type-Options: nosniff`, as the route does. The address changes with the file's mtime, so a changed file
 always gets a new one. Both rules apply only to a file the server serves itself; a request it sends on to Laravel keeps

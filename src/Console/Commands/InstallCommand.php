@@ -454,7 +454,7 @@ class InstallCommand extends Command
         $this->components->bulletList([
             'Web server caching of images under /storage/media/: on Apache, use'
                 .' vendor/sliusardev/hata/stubs/htaccess as public/.htaccess (Laravel\'s file plus the media rules);'
-                .' on nginx, add the location block of the README, "Serving images".',
+                .' on nginx, add the location block of docs/installing.md, "Web server".',
             'Keep `@php artisan vendor:publish --tag=hata-assets --force --ansi` in composer.json → post-autoload-dump'
                 .' (it publishes the assets on composer install too, as a deploy runs it) and'
                 .' `@php artisan vendor:publish --tag=laravel-assets --ansi --force` and `@php artisan view:clear --ansi`'

@@ -1,5 +1,5 @@
 /*
- * Copies the documents that live beside the code (README.md, docs/theme-guide.md, docs/specs/*.md, docs/decisions.md)
+ * Copies the documents that live beside the code (docs/installing.md, docs/theme-guide.md, docs/specs/*.md, docs/decisions.md)
  * into the site's content, so each has one source: the file in the repository. A page gets its title from the
  * document's first heading; links between the documents become links between the pages, and a "<" outside code is
  * escaped, because the documents are plain Markdown and the site would read `<key>` as a tag.
@@ -15,7 +15,7 @@ const base = '/hata';
 const github = 'https://github.com/sliusardev/hata/blob/main/';
 
 const pages = {
-    'README.md': 'start/installation',
+    'docs/installing.md': 'start/installation',
     'docs/theme-guide.md': 'themes/guide',
     'docs/decisions.md': 'reference/decisions',
 };
@@ -25,7 +25,7 @@ for (const file of readdirSync(join(repo, 'docs/specs')).filter((name) => name.e
 }
 
 const titles = {
-    'README.md': 'Installing and updating',
+    'docs/installing.md': 'Installing and updating',
     'docs/theme-guide.md': 'A theme step by step',
 };
 

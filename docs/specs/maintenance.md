@@ -211,7 +211,7 @@ confirmation, a file gone meanwhile, the folder is not read on other tabs, the c
 - A single crop or replace in progress is not checked before "Clear caches"; on the `file` and `redis` cache
   stores its lock could be lost (media batches are checked).
 - If "Rebuild caches" leaves the site unable to boot, the page can't help: delete `bootstrap/cache/*.php`
-  by hand (README).
+  by hand (`docs/installing.md`).
 - The log viewer's Alpine code (fetching, prepending, scroll position) is covered only by a browser check, not
   by tests.
 - A log line longer than 256 KB is split across chunks, and its later part is highlighted as plain text.
