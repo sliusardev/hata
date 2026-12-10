@@ -148,7 +148,7 @@ new #[Layout('hata::layouts.app')] class extends ThemeSettingsPage {
                     @endforeach
                 </div>
 
-                <flux:error name="values" />
+                <flux:error name="values" :deep="false" />
             </div>
 
             <div class="flex justify-end">

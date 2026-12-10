@@ -195,28 +195,51 @@ it('saves an existing machine and stays on the page', function () {
     expect($machine->fresh())->name->toBe('Big press')->power->toBe(12);
 });
 
-it('saves and goes to a page of the site, and never to another site', function () {
+it('saves and tells the browser to go to a page of the site, never to another site', function () {
+    actingAsFormUser(['machines.view', 'machines.edit']);
+    $machine = formMachine('Press');
+    $list = route('admin.resources.index', ['resource' => 'machines']);
+
+    $component = machineEditForm($machine)
+        ->set('data.name', 'Big press')
+        ->call('saveAndGo', url('/admin/media'))
+        ->assertSet('finished', true)
+        ->assertDispatched('form-leave', url: url('/admin/media'))
+        ->assertNotDispatched('record-saved')
+        ->assertNoRedirect();
+
+    $toasts = collect($component->effects['dispatches'] ?? [])->where('name', 'toast-show');
+
+    expect($machine->fresh()->name)->toBe('Big press')
+        ->and($toasts)->toHaveCount(1)
+        ->and(data_get($toasts->first(), 'params.slots.text'))->toBe(__('hata::forms.saved'))
+        ->and(session(Toast::SESSION_KEY))->toBeNull();
+
+    machineEditForm($machine)
+        ->call('saveAndGo', 'https://elsewhere.test/steal')
+        ->assertDispatched('form-leave', url: $list);
+
+    machineEditForm($machine)
+        ->call('saveAndGo', '//elsewhere.test/steal')
+        ->assertDispatched('form-leave', url: $list);
+
+    machineEditForm($machine)
+        ->call('saveAndGo', "/\t/elsewhere.test/steal")
+        ->assertDispatched('form-leave', url: $list);
+});
+
+it('stays on the form when save and go fails', function () {
     actingAsFormUser(['machines.view', 'machines.edit']);
     $machine = formMachine('Press');
 
     machineEditForm($machine)
-        ->set('data.name', 'Big press')
+        ->set('data.name', '')
         ->call('saveAndGo', url('/admin/media'))
-        ->assertRedirect(url('/admin/media'));
-
-    expect($machine->fresh()->name)->toBe('Big press');
-
-    machineEditForm($machine)
-        ->call('saveAndGo', 'https://elsewhere.test/steal')
-        ->assertRedirect(route('admin.resources.index', ['resource' => 'machines']));
-
-    machineEditForm($machine)
-        ->call('saveAndGo', '//elsewhere.test/steal')
-        ->assertRedirect(route('admin.resources.index', ['resource' => 'machines']));
-
-    machineEditForm($machine)
-        ->call('saveAndGo', "/\t/elsewhere.test/steal")
-        ->assertRedirect(route('admin.resources.index', ['resource' => 'machines']));
+        ->assertHasErrors(['data.name'])
+        ->assertSet('finished', false)
+        ->assertNotDispatched('form-leave')
+        ->assertNotDispatched('toast-show')
+        ->assertNoRedirect();
 });
 
 it('shows the field errors under their fields and saves nothing', function () {

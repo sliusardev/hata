@@ -110,7 +110,9 @@ export default function recordForm({ readonly, leaveModal, values }) {
  * Its values are `data` (without the rich text fields) and, on a resource's form, the rows of its `HasMany` fields
  * (`children`) and the registered cards' `extensions`. Saving without leaving the page gets `record-saved` from the
  * server, with the record's new title on a resource's form and none on a page's; "Save and go" in the leave dialog
- * saves, and the server goes on to the page the user was leaving for once the form is stored.
+ * saves, and once the form is stored the server sends `form-leave` with the address to go to (the one it checked), and
+ * the browser navigates there itself: a server redirect would land on the page Livewire prefetched before the save,
+ * and the save's toast, shown here, stays through the navigation in the persisted toast group.
  */
 export function adminForm({ readonly, leaveModal, editorModels }) {
     return {
@@ -137,6 +139,15 @@ export function adminForm({ readonly, leaveModal, editorModels }) {
         saveAndGo() {
             this.$flux.modal(leaveModal).close();
             this.$wire.saveAndGo(this.pendingUrl);
+        },
+
+        onLeave({ url } = {}) {
+            if (typeof url !== 'string' || url === '') {
+                return;
+            }
+
+            this.leaving = true;
+            window.Livewire.navigate(url);
         },
     };
 }

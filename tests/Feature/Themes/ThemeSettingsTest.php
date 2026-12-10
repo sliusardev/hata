@@ -234,8 +234,10 @@ it('validates a colour as #rrggbb and stores it lowercase', function () {
 
     $html = view('hata::partials.admin.content.fields.color', ['field' => ColorPicker::make('accent'), 'model' => 'values.accent', 'readOnly' => false, 'errors' => new ViewErrorBag])->render();
 
-    expect(substr_count($html, 'wire:model="values.accent"'))->toBe(2)
-        ->and($html)->toContain('type="color"');
+    // The hex input is bound with wire:model; the picker through Alpine to the same property, so it never holds "".
+    expect(substr_count($html, 'wire:model="values.accent"'))->toBe(1)
+        ->and($html)->toContain("\$wire.\$set('values.accent', \$event.target.value, false)")
+        ->and($html)->toMatch('/type="color"\s+value="#ffffff"/');
 });
 
 it('does not move the sitemap marker', function () {

@@ -11,10 +11,8 @@ use Hata\Models\Media;
 use Hata\Support\Admin\Forms\FormContext;
 use Hata\Support\Localization\ContentLocales;
 use Hata\Support\Media\MediaLookup;
-use Hata\Support\Toast;
 use Illuminate\Database\Eloquent\Model;
 use Livewire\Attributes\Computed;
-use Livewire\Features\SupportEvents\Event;
 use LogicException;
 use ReflectionMethod;
 
@@ -26,7 +24,8 @@ use function Livewire\store;
  * `MediaLookup` before a render (one query for all), the images of the rich text editors and the files of a
  * read-only form, the cards of each column, and the repeater row actions (rows at `data.<name>`). After `mount()` it
  * fills the defaults when nothing filled the form; after a request in which `getState()` passed and nothing went wrong
- * it tells the browser the form was saved; `saveAndGo()` saves through the component's `save()` and goes on.
+ * it tells the browser the form was saved; `saveAndGo()` saves through the component's `save()` and tells the browser
+ * to go on.
  *
  * Every public method here is callable from the browser: each either changes only the form's own state (the repeater
  * rows), saves through the component's own `save()` (which validates through `getState()`), or reads; a Hata page
@@ -128,11 +127,12 @@ trait InteractsWithForm
     }
 
     /**
-     * Saves the form through the component's `save()` and, when that added no error and did not leave on its own, goes
-     * to the page the user was leaving for: an address of this site, else the form's own page. A failed save (the
-     * `ValidationException` of `getState()`) stays on the page with its errors. A toast the `save()` raised with
-     * `Flux::toast()` would be lost with the page it was sent to, so it is carried into the session (`Toast`, decision
-     * 8) and shown by the page the user lands on; the save does not need to know it was called from here.
+     * Saves the form through the component's `save()` and, when that added no error and did not leave on its own, tells
+     * the browser to go on to the page the user was leaving for (`form-leave` with the address: one of this site, else
+     * the form's own page). The browser navigates itself (`adminForm`), so a toast the `save()` raised with
+     * `Flux::toast()` shows on this page and stays through the navigation (the toast group is persisted); a server
+     * redirect would land on the page Livewire prefetched before the save, which never draws a toast carried in the
+     * session. A failed save (the `ValidationException` of `getState()`) stays on the page with its errors.
      */
     public function saveAndGo(string $url): void
     {
@@ -147,45 +147,8 @@ trait InteractsWithForm
         }
 
         $this->finished = true;
-        $this->carryToastIntoSession();
 
-        $this->redirect($this->localUrl($url) ?? $this->formUrl(), navigate: true);
-    }
-
-    /**
-     * Moves the last `toast-show` the component dispatched in this request (Flux's toast) into the session's `Toast`,
-     * and takes it out of the dispatched events, so it shows once, on the page that loads next.
-     */
-    private function carryToastIntoSession(): void
-    {
-        $dispatched = store($this)->get('dispatched', []);
-        $kept = [];
-        $toast = null;
-
-        foreach (is_array($dispatched) ? $dispatched : [] as $event) {
-            $serialized = $event instanceof Event ? $event->serialize() : null;
-
-            if (($serialized['name'] ?? null) === 'toast-show') {
-                $toast = $serialized['params'];
-
-                continue;
-            }
-
-            $kept[] = $event;
-        }
-
-        // Flux 2.21's Flux::toast() dispatches `toast-show` with ['duration', 'slots' => ['text', 'heading'], 'dataset' =>
-        // ['variant', 'position']]; Livewire 4.4 keeps it in the component's `dispatched` store as an Event (`params`).
-        $text = data_get($toast, 'slots.text');
-
-        if (! is_string($text) || $text === '') {
-            return;
-        }
-
-        $variant = data_get($toast, 'dataset.variant');
-        $heading = data_get($toast, 'slots.heading');
-        store($this)->set('dispatched', $kept);
-        Toast::flash($text, is_string($variant) ? $variant : null, is_string($heading) ? $heading : null);
+        $this->dispatch('form-leave', url: $this->localUrl($url) ?? $this->formUrl());
     }
 
     /**

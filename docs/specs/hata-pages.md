@@ -265,9 +265,9 @@ class CompanyProfilePage extends Page
   skips it, and its files are then not recorded as used.
 - **`save()` is required**: a page whose `form()` holds a field and that has no public `save()` is refused when its form
   is built (`LogicException`: "The page [company-profile] declares a form but no public save() method."). The toast is
-  the page's own: `Flux::toast()` in `save()`, also when "Save and go" called it (`saveAndGo()` carries that toast into
-  the session's `Hata\Support\Toast` before it goes on, decision 8, so the next page shows it once); a `save()` that
-  redirects on its own uses `Toast::success()`. A `Placeholder` counts as a field here: a form made only of
+  the page's own: `Flux::toast()` in `save()`, also when "Save and go" called it (the toast shows on the form's page,
+  and the browser then navigates, the toast group staying through it); a `save()` that redirects on its own uses
+  `Toast::success()` (decision 8). A `Placeholder` counts as a field here: a form made only of
   `Placeholder`s still needs a `save()` (an empty one will do) and is drawn with Save, the sticky bar, Ctrl/Cmd+S and
   the leave dialog, though it holds no values; for information alone, a view of its own (or an info card) fits better.
 - **Labels**: a field's label is the site's `hata_pages.<key>.fields.<name>` unless it sets one with `label()`; a
@@ -296,10 +296,14 @@ class CompanyProfilePage extends Page
   with no error and no redirect, the server dispatches `record-saved` (no title: the page's stays) and the mark
   clears; leaving with unsaved changes inside the admin opens the dialog (Leave / Cancel / Save and go), a reload or a
   closed tab the browser's own prompt. "Save and go" calls `saveAndGo($url)`: the page's `save()`, then, when it added
-  no error and did not redirect itself, the address the user was leaving for when it is on this site, else the page.
-  An address is this site's when it starts with the site's root, or with one `/` and holds no control character
-  (a browser drops a tab or a line break, so `/\t/evil.test` would be `//evil.test`) and no backslash (`localUrl()`,
-  shared with the resource form). The toast of the page's `save()` goes along in the session.
+  no error and did not redirect itself, it sets `finished` and dispatches the browser event `form-leave` with `url`:
+  the address the user was leaving for when it is on this site, else the page. An address is this site's when it
+  starts with the site's root, or with one `/` and holds no control character (a browser drops a tab or a line break,
+  so `/\t/evil.test` would be `//evil.test`) and no backslash (`localUrl()`, shared with the resource form).
+  `adminForm` then navigates there itself (`Livewire.navigate()`), as the entry form does: the toast of the page's
+  `save()` shows on the form's page and stays through the navigation in the persisted toast group. The server does
+  not redirect: a sidebar link is `wire:navigate`, whose target Livewire prefetches on mousedown, before the save, and
+  a redirect lands on that prefetched page, which never draws a toast left in the session.
 - **Rows and media**: a plain `Repeater`'s row actions (`addRepeaterRow`, `moveRepeaterRow`, `removeRepeaterRow`),
   the media pickers (upload included) and the rich text editor are the resource form's.
 - **Authorization**: every Livewire call of the page (`save`, `saveAndGo`, the row actions) passes `GuardsPage` first,

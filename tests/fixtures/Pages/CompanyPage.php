@@ -18,7 +18,8 @@ use Hata\Pages\Page;
  * A site's page with a form for the page form's tests (listed in the suite's `hata.pages`): a field of each kind a
  * page form takes, a side column, a repeater and a placeholder. `mount()` fills it from the session when the test
  * put values there; `save()` keeps what `getState()` returned in `$stored`, and with `$failAfterState` adds an error
- * after it, as a page whose own check fails would; its toast carries `$toastHeading` when one is set.
+ * after it, as a page whose own check fails would; its toast carries `$toastHeading` when one is set, and with
+ * `$redirectAfterSave` it leaves for the dashboard on its own.
  */
 class CompanyPage extends Page
 {
@@ -30,6 +31,8 @@ class CompanyPage extends Page
     public bool $failAfterState = false;
 
     public ?string $toastHeading = null;
+
+    public bool $redirectAfterSave = false;
 
     public function form(): array
     {
@@ -69,5 +72,9 @@ class CompanyPage extends Page
         }
 
         Flux::toast(variant: 'success', text: __('hata::forms.saved'), heading: $this->toastHeading);
+
+        if ($this->redirectAfterSave) {
+            $this->redirect(url('/admin'), navigate: true);
+        }
     }
 }

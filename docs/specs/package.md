@@ -170,8 +170,15 @@ come with no aliases (decisions 96–98).
 
 **Fixes.**
 
-- **"Save and go" carries the save's toast, its heading included**, to the next page (into the session's `Toast`, so
-  it shows once there), for a resource and for a page whose `save()` calls `Flux::toast()`.
+- **"Save and go" shows the save's toast, its heading included**, for a resource and for a page whose `save()` calls
+  `Flux::toast()`: the server stores the form and sends the browser event `form-leave` with the checked address, the
+  toast shows on the form's page, and `adminForm` navigates (the toast group stays through it). Before, the server
+  redirected and the toast was lost on the page Livewire had prefetched when the sidebar link was pressed.
+- **A theme's settings show a field's error once**: the card's own `values` error no longer repeats the fields'.
+- **An empty colour field shows an empty swatch** (a struck-through square over a white picker), not black, and the
+  browser no longer warns about a value that is not `#rrggbb`.
+- **Disabled fields look disabled**: a disabled text input, textarea or select (and a read-only rich text box or
+  colour swatch) gets a muted background, a flat border and muted text in both modes.
 - **"Save and go" refuses an address a browser would rewrite**: `localUrl()` takes an address as this site's only when
   it holds no control character and no backslash (a browser drops a tab or a line break, so `/\t/evil.test` would be
   `//evil.test`, and reads `\` as `/`); any other address goes back to the form's own page.

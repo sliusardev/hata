@@ -369,7 +369,11 @@ are `hata::forms.*`.
   the fields and sections sent there with `aside()`, the form cards of the area `side`, and Delete.
 - **Saving.** Save in the header and in a sticky bar at the bottom (which marks unsaved changes), Ctrl/Cmd+S, a
   warning before leaving with unsaved changes, and "Save and go" from that warning, as on the entry form. A new
-  record opens on its edit page after Save; a saved one stays.
+  record opens on its edit page after Save; a saved one stays. "Save and go" (`saveAndGo($url)`) stores the form,
+  shows the "saved" toast on the form's page and dispatches `form-leave` with the address to go to (one of this site,
+  else the resource's list); `adminForm` navigates there itself, so the toast stays through the navigation (a server
+  redirect would land on the page Livewire prefetched before the save; [Hata pages](hata-pages.md), "In the
+  browser").
 - **`SaveRecord::handle(HataUser $actor, Resource $resource, ?Model $record, array $data, ?Closure $alsoSave = null, array $children = [])`**
   (`Hata\Actions\Resources`) is the only way the form writes. It authorizes `create` or `edit`, validates the data
   and the rows again on the server (so a forged request is a field error), then in one transaction: `saving()`, the

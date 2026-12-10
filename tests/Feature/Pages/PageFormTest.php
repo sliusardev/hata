@@ -8,7 +8,6 @@ use Hata\Models\MediaUsage;
 use Hata\Pages\Page;
 use Hata\Support\Toast;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Livewire\Livewire;
@@ -179,29 +178,32 @@ it('does not when save added an error', function () {
         ->assertNotDispatched('record-saved');
 });
 
-it('saves and goes to a page of this site', function () {
+it('saves and tells the browser to go to a page of this site', function () {
     actingAsCompanyUser();
 
     Livewire::test(CompanyPage::class)
         ->set('data.name', 'Acme')
         ->call('saveAndGo', url('/admin'))
         ->assertSet('finished', true)
-        ->assertRedirect(url('/admin'))
+        ->assertSet('stored.name', 'Acme')
+        ->assertDispatched('form-leave', url: url('/admin'))
+        ->assertNoRedirect()
         ->assertNotDispatched('record-saved');
 });
 
-it('does not go off the site', function () {
+it('sends the page\'s own address when it is given another site\'s', function () {
     actingAsCompanyUser();
 
     Livewire::test(CompanyPage::class)
         ->set('data.name', 'Acme')
         ->call('saveAndGo', 'https://evil.test/x')
-        ->assertRedirect(route('admin.pages.company'));
+        ->assertDispatched('form-leave', url: route('admin.pages.company'))
+        ->assertNoRedirect();
 
     Livewire::test(CompanyPage::class)
         ->set('data.name', 'Acme')
         ->call('saveAndGo', '//evil.test/x')
-        ->assertRedirect(route('admin.pages.company'));
+        ->assertDispatched('form-leave', url: route('admin.pages.company'));
 });
 
 it('does not go off the site through an address a browser would rewrite', function (string $url) {
@@ -210,7 +212,7 @@ it('does not go off the site through an address a browser would rewrite', functi
     Livewire::test(CompanyPage::class)
         ->set('data.name', 'Acme')
         ->call('saveAndGo', $url)
-        ->assertRedirect(route('admin.pages.company'));
+        ->assertDispatched('form-leave', url: route('admin.pages.company'));
 })->with([
     'a tab' => ["/\t/evil.test/x"],
     'a line break' => ["/\n/evil.test/x"],
@@ -219,30 +221,32 @@ it('does not go off the site through an address a browser would rewrite', functi
     'a backslash later' => ['/admin/..\\..\\/evil.test'],
 ]);
 
-it('carries the toast of the page\'s save into the session when it goes on, and shows it once', function () {
+it('shows the toast of the page\'s save on the page, once, and puts nothing in the session', function () {
     actingAsCompanyUser();
 
-    Livewire::test(CompanyPage::class)
-        ->set('data.name', 'Acme')
-        ->call('saveAndGo', url('/admin'))
-        ->assertRedirect(url('/admin'))
-        ->assertNotDispatched('toast-show');
-
-    expect(session(Toast::SESSION_KEY))->toBe(['text' => __('hata::forms.saved'), 'variant' => 'success']);
-});
-
-it('carries the toast\'s heading too, and the next page draws it', function () {
-    actingAsCompanyUser();
-
-    Livewire::test(CompanyPage::class)
+    $component = Livewire::test(CompanyPage::class)
         ->set('data.name', 'Acme')
         ->set('toastHeading', 'Company saved')
         ->call('saveAndGo', url('/admin'))
-        ->assertRedirect(url('/admin'))
-        ->assertNotDispatched('toast-show');
+        ->assertDispatched('toast-show');
 
-    expect(session(Toast::SESSION_KEY))->toBe(['text' => __('hata::forms.saved'), 'variant' => 'success', 'heading' => 'Company saved'])
-        ->and(Blade::render('<x-hata::flash-toast />'))->toContain('Company saved');
+    $toasts = collect($component->effects['dispatches'] ?? [])->where('name', 'toast-show');
+
+    expect($toasts)->toHaveCount(1)
+        ->and(data_get($toasts->first(), 'params.slots.text'))->toBe(__('hata::forms.saved'))
+        ->and(data_get($toasts->first(), 'params.slots.heading'))->toBe('Company saved')
+        ->and(session(Toast::SESSION_KEY))->toBeNull();
+});
+
+it('leaves it to a save that redirects on its own', function () {
+    actingAsCompanyUser();
+
+    Livewire::test(CompanyPage::class)
+        ->set('data.name', 'Acme')
+        ->set('redirectAfterSave', true)
+        ->call('saveAndGo', url('/admin/media'))
+        ->assertRedirect(url('/admin'))
+        ->assertNotDispatched('form-leave');
 });
 
 it('does not tell the browser again on a later request', function () {
@@ -263,12 +267,14 @@ it('stays when the save fails', function () {
         ->call('saveAndGo', url('/admin'))
         ->assertHasErrors(['data.name'])
         ->assertSet('finished', false)
+        ->assertNotDispatched('form-leave')
         ->assertNoRedirect();
 
     Livewire::test(CompanyPage::class)
         ->set('failAfterState', true)
         ->set('data.name', 'Acme')
         ->call('saveAndGo', url('/admin'))
+        ->assertNotDispatched('form-leave')
         ->assertNoRedirect();
 });
 

@@ -29,6 +29,26 @@
     @apply  !mb-0 !leading-tight;
 }
 
+/*
+ * A disabled text input, textarea or select looks disabled in both modes. Flux 2.21's outline controls keep their white
+ * background and border in light mode (only the text turns a little grey) and differ from an enabled one by 3% in
+ * dark mode; a muted background, a flat border and muted text make the difference plain. Unlayered, so it wins over
+ * Flux's utility classes.
+ */
+:is(input:not([type='checkbox'], [type='radio'], [type='color'], [type='file']), textarea, select)[data-flux-control]:disabled {
+    border-color: var(--color-zinc-200);
+    background-color: var(--color-zinc-100);
+    color: var(--color-zinc-500);
+    box-shadow: none;
+    cursor: not-allowed;
+
+    &:where(.dark, .dark *) {
+        border-color: rgb(255 255 255 / 0.05);
+        background-color: rgb(255 255 255 / 0.02);
+        color: var(--color-zinc-500);
+    }
+}
+
 input:focus[data-flux-control],
 textarea:focus[data-flux-control],
 select:focus[data-flux-control] {

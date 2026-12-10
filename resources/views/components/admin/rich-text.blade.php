@@ -173,7 +173,9 @@
         @unless ($readonly) x-on:focusin="hasFocus = true" x-on:focusout="hasFocus = $el.contains($event.relatedTarget)" @endunless
         x-bind:class="fullscreen && 'rich-text-fullscreen'"
         @class([
-            'rich-text-box rounded-lg border border-zinc-200 bg-white shadow-xs dark:border-white/10 dark:bg-white/5',
+            'rich-text-box rounded-lg border border-zinc-200',
+            'bg-white shadow-xs dark:border-white/10 dark:bg-white/5' => ! $readonly,
+            'bg-zinc-100 text-zinc-500 dark:border-white/5 dark:bg-white/[2%] dark:text-zinc-400' => $readonly,
             'border-b-zinc-300/80 has-[.ProseMirror-focused]:ring-2 has-[.ProseMirror-focused]:ring-accent has-[.ProseMirror-focused]:ring-offset-2 has-[.ProseMirror-focused]:ring-offset-accent-foreground' => ! $readonly,
             'has-[.rich-text-source:focus-within]:ring-2 has-[.rich-text-source:focus-within]:ring-accent has-[.rich-text-source:focus-within]:ring-offset-2 has-[.rich-text-source:focus-within]:ring-offset-accent-foreground' => ! $readonly && $has('source'),
         ])

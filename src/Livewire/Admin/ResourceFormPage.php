@@ -201,8 +201,9 @@ abstract class ResourceFormPage extends Component
     }
 
     /**
-     * Saves the form and, once it is stored, goes to the page the user was leaving for: a page of this site, else
-     * the resource's list.
+     * Saves the form and, once it is stored, shows the toast on this page and tells the browser to go on to the page
+     * the user was leaving for (`form-leave`): a page of this site, else the resource's list. The browser navigates
+     * itself, as `InteractsWithForm::saveAndGo()` explains.
      */
     public function saveAndGo(string $url): void
     {
@@ -212,9 +213,9 @@ abstract class ResourceFormPage extends Component
 
         $this->finished = true;
 
-        Toast::success(__('hata::forms.saved'));
+        Flux::toast(variant: 'success', text: __('hata::forms.saved'));
 
-        $this->redirect($this->localUrl($url) ?? route('admin.resources.index', ['resource' => $this->resourceKey]), navigate: true);
+        $this->dispatch('form-leave', url: $this->localUrl($url) ?? route('admin.resources.index', ['resource' => $this->resourceKey]));
     }
 
     public function confirmDelete(): void

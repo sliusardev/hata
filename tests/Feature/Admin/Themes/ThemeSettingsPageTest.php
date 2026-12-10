@@ -86,6 +86,23 @@ it('draws the fields of an inactive theme, a translatable one once per language,
     expect(app(SiteSettings::class)->value('theme'))->toBeNull();
 });
 
+it('gives an empty colour a white picker under an empty swatch, never an empty value, and a stored one its colour', function () {
+    $this->actingAs(themeSettingsManager());
+
+    $empty = Livewire::test('hata::admin.themes.settings', ['key' => 'nyam'])->html();
+
+    expect($empty)->toMatch('/type="color"\s+value="#ffffff"/')
+        ->not->toMatch('/type="color"\s+value=""/')
+        ->toMatch('/<span\s+x-show="hex === null"\s+aria-hidden="true"/');
+
+    $filled = Livewire::test('hata::admin.themes.settings', ['key' => 'nyam'])
+        ->set('values.accent', '#1A2B3C')
+        ->html();
+
+    expect($filled)->toMatch('/type="color"\s+value="#1a2b3c"/')
+        ->toMatch('/x-show="hex === null"\s+style="display: none"/');
+});
+
 it('saves a text, a colour and a translatable field, which the theme then answers', function () {
     $this->actingAs(themeSettingsManager());
 
@@ -121,14 +138,18 @@ it('shows the stored values when the page opens again', function () {
         ->assertSet('values.footer_text.uk', null);
 });
 
-it('shows an invalid colour under its field and stores nothing', function () {
+it('shows an invalid colour under its field, once, and stores nothing', function () {
     $this->actingAs(themeSettingsManager());
 
-    Livewire::test('hata::admin.themes.settings', ['key' => 'nyam'])
+    $html = Livewire::test('hata::admin.themes.settings', ['key' => 'nyam'])
         ->set('values.phone', 'kept back')
         ->set('values.accent', 'red')
         ->call('save')
-        ->assertHasErrors(['values.accent']);
+        ->assertHasErrors(['values.accent'])
+        ->html();
+
+    // The card's own `values` error (the settings too large) does not repeat a field's error.
+    expect(substr_count($html, __('hata::content.form.color_invalid')))->toBe(1);
 
     expect(Setting::query()->where('key', 'theme.nyam')->exists())->toBeFalse();
 });

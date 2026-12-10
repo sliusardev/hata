@@ -149,7 +149,7 @@ Every field extends `Hata\Forms\Components\Field`. These methods return the fiel
 | `helperText(string $key): static` | a translation key for a short hint, drawn below the input (Filament's place; under a `Toggle`'s label beside the switch) | all, every kind |
 | `default(mixed $state): static` | the value the field starts with where nothing is stored, in its stored shape (`'ua'`, `true`, `'2026-01-02'`), or a `Closure` giving it, called when the form fills | all: a resource's create page; a content type's new record (not a new translation, which copies its source); a repeater's new row (a relationship `Repeater`'s too); a page form's `fill()` without the field's key (a key given as null stays empty); a theme setting while nothing is stored, in the settings form and on the public side (`theme('x')`: the stored value, else the default, else the call's own fallback) |
 | `placeholder(string $key): static` | a translation key or plain text shown inside the empty input; on a `Select` the label of the empty choice instead of "None" | `TextInput` (text and number), `Textarea`, `Select` (a relationship one too) only: on another kind the method does not exist; all places |
-| `disabled(bool\|Closure $condition = true): static` | the field is drawn disabled (a media field as its read-only list), is never validated and never takes its value from the request: a page form's `getState()` leaves it out, a resource keeps the record's stored value (a new record gets the field's `default()`, else nothing). A `Closure(?Model $record, ?FormContext $context): bool` decides per form: `->disabled(fn (?Model $record) => $record !== null)` is editable on create only (`$context->creating` says the same) | resource, page form; refused elsewhere |
+| `disabled(bool\|Closure $condition = true): static` | the field is drawn disabled (a muted background, flat border and muted text in both modes; a media field as its read-only list), is never validated and never takes its value from the request: a page form's `getState()` leaves it out, a resource keeps the record's stored value (a new record gets the field's `default()`, else nothing). A `Closure(?Model $record, ?FormContext $context): bool` decides per form: `->disabled(fn (?Model $record) => $record !== null)` is editable on create only (`$context->creating` says the same) | resource, page form; refused elsewhere |
 | `required(): static` | the value may not be empty (Laravel's `required`; a `Toggle` ignores it, a `Repeater` then needs one row, a `Link` a kind) | all |
 | `rules(array $rules): static` | Laravel rules checked after the field's own: `['max:5']`, `['alpha_dash']`, a rule object; may be called again to add more | all |
 | `searchable(): static` | the value is kept in the record's `search_index`, so the admin list's search finds the record by it. On every field but `Select`: a `Select`'s `searchable()` is its dropdown's search, and this meaning is `Select::searchableInList()` (decision 98) | resource (the model needs `Searchable`), content type; refused elsewhere and in a repeater's row |
@@ -302,7 +302,10 @@ DatePicker::make('starts_on')->required();
 
 ### ColorPicker
 
-A colour as `#rrggbb`: the browser's colour picker and the hex text beside it, both bound to the same value.
+A colour as `#rrggbb`: the browser's colour picker and the hex text beside it, both bound to the same value. While
+the value is empty or not a colour yet, the picker holds white under an empty swatch (a struck-through square), never
+an empty value (a native colour input would show black and the browser would warn); its error is drawn once, under
+the pair.
 
 - **Stores** the value lowercase, null when empty. **Validates** `/^#[0-9a-fA-F]{6}$/` (`ColorPicker::PATTERN`),
   message `content.form.color_invalid`.

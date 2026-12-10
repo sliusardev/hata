@@ -42,6 +42,7 @@
     x-on:rich-text:changed="editorChanged = true"
     x-on:record-form-invalid.window="scrollToError()"
     x-on:record-saved.window="onSaved($event.detail)"
+    x-on:form-leave.window="onLeave($event.detail)"
     x-on:livewire:navigate.document="onNavigate($event)"
     x-on:beforeunload.window="onUnload($event)"
     data-readonly="{{ $readOnly ? 'true' : 'false' }}"
