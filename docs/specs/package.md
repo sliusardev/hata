@@ -172,8 +172,9 @@ come with no aliases (decisions 96–98).
 
 - **"Save and go" shows the save's toast, its heading included**, for a resource and for a page whose `save()` calls
   `Flux::toast()`: the server stores the form and sends the browser event `form-leave` with the checked address, the
-  toast shows on the form's page, and `adminForm` navigates (the toast group stays through it). Before, the server
-  redirected and the toast was lost on the page Livewire had prefetched when the sidebar link was pressed.
+  toast shows on the form's page, and `adminForm` navigates (the toast group stays through it). In 0.10, a
+  resource's "Save and go" redirected from the server, and its toast was lost on the page Livewire had prefetched
+  when the sidebar link was pressed.
 - **A theme's settings show a field's error once**: the card's own `values` error no longer repeats the fields'.
 - **An empty colour field shows an empty swatch** (a struck-through square over a white picker), not black, and the
   browser no longer warns about a value that is not `#rrggbb`.
