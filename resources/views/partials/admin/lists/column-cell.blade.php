@@ -1,10 +1,11 @@
-@props(['column', 'record', 'context', 'cellUrl' => null, 'cellPlaceholder' => null])
+@props(['column', 'record', 'context', 'cellUrl' => null, 'cellPlaceholder' => null, 'cellBelow' => null])
 
 {{--
     One cell of a list or a table. A table's cells stay on one line (Flux's `whitespace-nowrap`); a column with `wrap`
     wraps (an inline `white-space`, at least 12rem wide), and one with `lineClamp` shows at most that many lines (an
     inline `-webkit-line-clamp`, so any number works without a class in the built CSS). The tooltip is the native
-    `title`, escaped, with no script per row.
+    `title`, escaped, with no script per row. `cellBelow` (a view name) is drawn under the value with `record` and
+    `context`, wrapping on its own line (a translatable resource's chips under the title).
 --}}
 @php
     $cellValue = $column->value instanceof \Closure ? ($column->value)($record, $context) : null;
@@ -27,4 +28,7 @@
         @include($column->value, ['record' => $record, 'context' => $context])
     @endif
     @if ($cellUrl !== null)</a>@endif
+    @if ($cellBelow !== null)
+        <div class="mt-1.5 max-w-[14rem] whitespace-normal sm:max-w-sm">@include($cellBelow, ['record' => $record, 'context' => $context])</div>
+    @endif
 </flux:table.cell>

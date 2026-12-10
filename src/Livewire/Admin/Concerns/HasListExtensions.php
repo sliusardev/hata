@@ -34,6 +34,8 @@ use Livewire\Attributes\Url;
  * @property-read RowAction|null $pendingRowAction
  * @property-read list<BulkAction> $listBulkActions
  * @property-read BulkAction|null $pendingBulkAction
+ * @property-read array{heading: string, description: string, confirm: string} $rowActionDialog
+ * @property-read array{heading: string, description: string, confirm: string} $bulkActionDialog
  */
 trait HasListExtensions
 {
@@ -267,6 +269,81 @@ trait HasListExtensions
         $this->rowActionKey = $key;
         $this->rowActionId = $id;
         $this->showRowActionModal = true;
+    }
+
+    /**
+     * The texts of the open row action's dialog: the action's label as heading and button, and its question
+     * (`modalDescription`, else a general one) with `:title`, the record's (`listRecordTitle()`). One query, only
+     * while the dialog is open.
+     *
+     * @return array{heading: string, description: string, confirm: string}
+     */
+    #[Computed]
+    public function rowActionDialog(): array
+    {
+        $action = $this->pendingRowAction;
+
+        if ($action === null || $this->rowActionId === null) {
+            return ['heading' => '', 'description' => '', 'confirm' => ''];
+        }
+
+        $record = $this->recordQuery()->whereKey($this->rowActionId)->first();
+        $label = (string) __($action->label);
+
+        return [
+            'heading' => $label,
+            'description' => (string) __($action->modalDescription ?? 'hata::common.actions.confirm_run', ['title' => $record !== null ? $this->listRecordTitle($record) : '']),
+            'confirm' => $label,
+        ];
+    }
+
+    /**
+     * The texts of the open bulk action's dialog (`bulkActionTexts()`).
+     *
+     * @return array{heading: string, description: string, confirm: string}
+     */
+    #[Computed]
+    public function bulkActionDialog(): array
+    {
+        $action = $this->pendingBulkAction;
+
+        return $action === null
+            ? ['heading' => '', 'description' => '', 'confirm' => '']
+            : $this->bulkActionTexts($action, count($this->selectedIds()));
+    }
+
+    /**
+     * What a row action's question names a record by (`:title`): its `title` or `name`, else its key. A list with a
+     * title of its own (a resource's `getRecordTitle()`) says so.
+     */
+    protected function listRecordTitle(Model $record): string
+    {
+        foreach (['title', 'name'] as $attribute) {
+            $value = $record->getAttribute($attribute);
+
+            if (is_scalar($value) && (string) $value !== '') {
+                return (string) $value;
+            }
+        }
+
+        return '#'.$record->getKey();
+    }
+
+    /**
+     * A bulk action's dialog: its label as heading and button, its question (`modalDescription`, else a general one
+     * counting the selected records). A list may word one of its own actions (a resource's Delete into its trash).
+     *
+     * @return array{heading: string, description: string, confirm: string}
+     */
+    protected function bulkActionTexts(BulkAction $action, int $count): array
+    {
+        $label = (string) __($action->label);
+
+        return [
+            'heading' => $label,
+            'description' => $action->modalDescription !== null ? (string) __($action->modalDescription) : trans_choice('hata::common.bulk.confirm', $count),
+            'confirm' => $label,
+        ];
     }
 
     /**

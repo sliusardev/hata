@@ -74,6 +74,8 @@ it('starts a new record as published for an editor and as a draft for a creator'
         ->assertSet('publication.published_at', '')
         ->assertSeeHtml('data-test="publication-card"')
         ->assertSeeHtml('x-text="saveLabel()"')
+        // The sticky bar's Save carries the header's label.
+        ->assertSeeHtmlInOrder(['data-test="save-bar"', 'data-test="save-bar-button"', 'x-text="saveLabel() ||'])
         ->set('data.name', 'Drill')
         ->set('data.slug', 'drill')
         ->call('save')

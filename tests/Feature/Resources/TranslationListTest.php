@@ -83,6 +83,11 @@ it('shows chips without a query per row', function () {
         // The title, not the chips, is the row's first link.
         ->assertSeeHtml('<a href="'.e(route('admin.resources.edit', ['resource' => 'products', 'record' => $drill->id])).'" wire:navigate class="font-medium');
 
+    // The chips sit under the title, in the title's own cell, as the content list draws them: no column of their own.
+    $html = productList()->html();
+    expect($html)->toMatch('~<a href="'.preg_quote(e(route('admin.resources.edit', ['resource' => 'products', 'record' => $drill->id])), '~').'" wire:navigate class="font-medium[^"]*">(?:(?!</td>).)*Drill(?:(?!</td>).)*</a>(?:(?!</td>).)*data-test="translations-'.$drill->id.'"~s')
+        ->and($html)->not->toContain('>Languages<');
+
     $this->assertListQueriesStable(
         function (int $count): void {
             for ($index = 0; $index < $count; $index++) {

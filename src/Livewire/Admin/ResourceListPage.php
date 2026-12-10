@@ -13,6 +13,7 @@ use Hata\Livewire\Admin\Concerns\HasListExtensions;
 use Hata\Resources\Concerns\Searchable;
 use Hata\Resources\Resource;
 use Hata\Resources\Resources;
+use Hata\Support\Admin\Lists\BulkAction;
 use Hata\Support\Admin\Lists\ListContext;
 use Hata\Support\Content\PublicationStates;
 use Hata\Support\Resources\RecordTrash;
@@ -36,9 +37,9 @@ use Throwable;
  * `resources.<key>`), search when the model is `Searchable`, sorting by a sortable column, and the row and bulk
  * actions registered under `resources.*` (Hata's own Edit and Delete) and `resources.<key>`. Hata's own Delete asks
  * in the page's dialog, which names the record. The page `hata::admin.resources.index` extends it and holds the
- * markup (decision 32). On a translatable resource of a multilingual site, Hata's column `translations` (the chips,
- * whose groups the page reads once, `ResourceTranslations::load()`) and filter `locale`, whose value the session
- * remembers (`resources.<key>.locale`) as the language a new record starts in. On a publishing resource (a
+ * markup (decision 32). On a translatable resource of a multilingual site, the translation chips under each row's
+ * title (`showsTranslations()`; the page reads their groups once, `ResourceTranslations::load()`) and Hata's filter
+ * `locale`, whose value the session remembers (`resources.<key>.locale`) as the language a new record starts in. On a publishing resource (a
  * `Publishable` model) the tabs All, Published, Drafts and Scheduled (`tab` in the address), each with its count from
  * one query (`counts()`), Hata's column `status` and its row and bulk actions `publish` and `unpublish`. On a resource
  * with a trash (a `SoftDeletes` model) the tab Trash at the end (`onlyTrashed()`, the newest trashed first), where
@@ -59,6 +60,7 @@ abstract class ResourceListPage extends Component
     use HasListExtensions {
         confirmRowAction as protected confirmRegisteredRowAction;
         updatedFilters as protected updatedRegisteredFilters;
+        bulkActionTexts as protected registeredBulkActionTexts;
     }
     use WithPagination;
 
@@ -245,11 +247,20 @@ abstract class ResourceListPage extends Component
         /** @var LengthAwarePaginator<int, Model> $records */
         $records = $query->paginate($this->resource->perPage());
 
-        if (array_any($this->listColumns, fn ($column): bool => $column->key === 'translations') && ResourceTranslations::shown($this->resource)) {
+        if ($this->showsTranslations()) {
             ResourceTranslations::load($this->resource, $records->getCollection());
         }
 
         return $records;
+    }
+
+    /**
+     * Whether the rows carry the translation chips, one wrapping line under the first column's value (the title), as
+     * the content list draws them: a `Translatable` model on a site with more than one content language.
+     */
+    public function showsTranslations(): bool
+    {
+        return ResourceTranslations::shown($this->resource);
     }
 
     /**
@@ -365,6 +376,32 @@ abstract class ResourceListPage extends Component
         $this->deletingId = $id;
         $this->showDeleteModal = true;
         unset($this->deletingRecord);
+    }
+
+    /**
+     * A row action's question names the record by the resource's title.
+     */
+    protected function listRecordTitle(Model $record): string
+    {
+        return $this->resource->getRecordTitle($record);
+    }
+
+    /**
+     * Hata's own bulk Delete on a resource with a trash moves the records there, and its dialog says so.
+     *
+     * @return array{heading: string, description: string, confirm: string}
+     */
+    protected function bulkActionTexts(BulkAction $action, int $count): array
+    {
+        if ($action->key !== 'delete' || ! $this->resource->trashes() || $action->modalDescription !== null) {
+            return $this->registeredBulkActionTexts($action, $count);
+        }
+
+        return [
+            'heading' => trans_choice('hata::resources.trash.move_many_heading', $count),
+            'description' => trans_choice('hata::resources.trash.move_many_confirm', (int) config('hata.content.trash_days')),
+            'confirm' => (string) __('hata::resources.trash.move'),
+        ];
     }
 
     /**

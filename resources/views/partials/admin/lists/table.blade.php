@@ -8,7 +8,8 @@
     `direction` (the active sort), `selectable` (bool), `rowUrl` (Closure(Model): ?string, the first column's link),
     `emptyHeading`, `emptyText`; optional `searchable` (a search field bound to the page's `search`), `rowLabel`
     (Closure(Model): string, names a row's checkbox), `emptyIcon` and `filtered` (the empty state offers to clear the
-    search and filters), `emptyTrash` (a resource's Trash tab: "Empty the trash" at the end of the search row, calling
+    search and filters), `rowBelow` (a view under the first column's value: a translatable resource's chips),
+    `emptyTrash` (a resource's Trash tab: "Empty the trash" at the end of the search row, calling
     the page's `confirmEmptyTrash`). The registered filters stand beside the search field. The card itself (header, rows,
     pagination, empty state) is `partials/admin/lists/records`, which `<x-hata::admin.table>` draws too.
 --}}

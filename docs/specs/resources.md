@@ -227,7 +227,10 @@ repeater's rows refuse them.
   applied by Hata itself, not through `scopeFor()`; for a new record the language chosen on the form (the record given
   may be an unsaved model with its `locale` set; `modifyQueryUsing()` and `scopeFor()` still get null for it). From a
   model without translations to a `Translatable` one, every language is offered and each label ends with its code
-  (`Drill (EN)`).
+  (`Drill (EN)`). When such a select has no record in the form's language, a note under it says so ("No <related
+  resource's plural label> in <language> yet", `resources.belongs_to.empty_language`) with a link to the related
+  resource's create form in that language for a user who may create one (`ResourceFormPage::relatedEmptyHint()`; no
+  query beyond the choices; not on a read-only form or a field searching in a dialog).
 - The create page takes its first value from the query string (`?category_id=5`) when that record is one of the
   choices (in the new record's language, for a field that follows it) and the field is not `disabled()` (a disabled
   field shows only what is saved: its default on create). A related list's Add button uses this, and adds the
@@ -662,7 +665,8 @@ Schema::table('products', function (Blueprint $table) {
   and one alone in its group, a trashed translation counted (`resources.translations.alone`). Neither is an edit:
   `updated_at` stays.
 - **`Resource::sharedDifferences($record, $other)`**: the shared fields whose value `$other` would change on linking,
-  keyed by label, `['from' => …, 'to' => …]` (for the link dialog; no query).
+  keyed by label, `['from' => …, 'to' => …]`, as stored (no query; the link dialog shows them through
+  `SharedDifferences::forDialog()`).
 - **Removing a content language** is refused while a registered `Translatable` resource has records in it, trashed
   ones counted (`ContentLocaleException::resourceHasRecords($label, $count)`; see the languages spec).
 
@@ -681,7 +685,9 @@ of it is read, and a new record still gets the default language.
   page's `confirmUnlink(<key>)`, confirmed in a dialog, then `UnlinkTranslation`); for a missing language "Choose" and
   "Create" (a menu of "Empty form" and "Copy from <language>"). "Unlink this record from its translations" when its
   group has another record. A save's `locale` error (the language was just taken or switched off) is shown in the card.
-- **The header chips**: under the title, the group's languages (`partials/admin/translations/chips`), each a link.
+- **The header chips**: under the title, the group's languages (`partials/admin/translations/chips`), each a link;
+  on a new translation its own language is a dashed "+CODE" until it is saved, as content's form draws it
+  (`ResourceFormPage::headerTranslationSlots()`).
 - **The create page** reads the address: `?locale=<code>` (a switched-on language, else 404; without it the list's
   language filter remembered in the session `resources.<key>.locale`, else the site's default); `?from=<id>` (a record
   of `getEloquentQuery()`, else 404; when its group already holds the language, trashed or not, the page redirects to
@@ -697,7 +703,10 @@ of it is read, and a new record still gets the default language.
   their group (a trashed translation counted), within `getEloquentQuery()`, found through the search index when the
   model is `Searchable`, else by a `LIKE` on `recordTitleAttribute()`; 20 shown, one more read to say there are more.
   When linking would change the chosen record's shared values (`sharedDifferences()`), the first click names them
-  (from → to) and a second click links. Both records are loaded through `getEloquentQuery()` (`LinkTranslation` does
+  (from → to) as a person reads them (`Hata\Support\Resources\SharedDifferences::forDialog()`: a file by its name
+  and thumbnail, an option by its label, a related record by its title, a toggle as Yes/No, a date in the interface's
+  language, empty as "—"; one query for the files, one per related record) and a second click ("Link") links; the
+  dialog's one "Cancel" closes it. Both records are loaded through `getEloquentQuery()` (`LinkTranslation` does
   not check it), so a record outside it cannot be linked (404).
 - **Group reads.** The chips and the card read the group with `ResourceTranslations::load()`: every row of the
   group, trashed ones and those `getEloquentQuery()` hides too (the key, group, language, title column, and the state
@@ -705,13 +714,15 @@ of it is read, and a new record still gets the default language.
   when the resource overrides it or the model has a global scope other than `SoftDeletingScope` (a tenant scope). A translation the query hides keeps its language
   as taken, without a link or a title; a trashed one is struck through and links to its read-only form (Trash in the
   admin); a new translation into a language the group holds in the trash opens that record. An existing translation of a resource that is not publishable is green.
-- **The list**: Hata's column `translations` (order 15, right after the resource's first column, the title, which
-  keeps the row's link) with the chips: the record's own language filled, a translation green (published, or any
-  when the model is not `Publishable`) or amber (draft or scheduled), a missing switched-on language a dashed "+"
-  linking to its empty form for a user who may `create`. The page reads the groups once for its page, never per row.
-  Hata's filter `locale` (order 5): "All languages" (the default; every record is a row) or one language (switched-off
-  ones marked "off"), in the address as `filter[locale]`; its value is remembered in the session as the language a
-  new record starts in. Both are registry entries on `resources.*` ([admin-extensions](admin-extensions.md)).
+- **The list**: the chips, one wrapping line under each row's first column (the title, which keeps the row's link),
+  as the content list draws them, so a phone sees them without scrolling the table; they are no registered column
+  (`ResourceListPage::showsTranslations()`, the view `partials/admin/resources/translations-cell`): the record's own
+  language filled, a translation green (published, or any when the model is not `Publishable`) or amber (draft or
+  scheduled), a missing switched-on language a dashed "+" linking to its empty form for a user who may `create`. The
+  page reads the groups once for its page, never per row. Hata's filter `locale` (order 5): "All languages" (the
+  default; every record is a row) or one language (switched-off ones marked "off"), in the address as
+  `filter[locale]`; its value is remembered in the session as the language a new record starts in. The filter is a
+  registry entry on `resources.*` ([admin-extensions](admin-extensions.md)).
 - **Switched-off languages** (decision 69): their records stay listed, filtered and editable, their chips dimmed; a
   new record or translation is offered only in a switched-on language (the select, the create and copy links,
   "Choose"; `?locale=` of a switched-off language is a 404).
@@ -734,8 +745,8 @@ translation has its own status and date.
   then; decision 64) and as a **Draft** for one who may only `create`, whose card is disabled with a note
   (`data-test="status-locked"`); a new translation (an empty form or a copy) starts as a draft without a date. The
   header shows a Draft or Scheduled badge beside the chips. Save is labelled by what it will do, in the browser
-  (`adminForm`'s `saveLabel()`, as content's): Publish or Schedule a record that is not that yet, Save draft for a new
-  draft, else Save; under the date, a hint that a future date schedules the record and that an empty one is dated on
+  (`adminForm`'s `saveLabel()`, as content's): Publish or Schedule a record that is not that yet, Save draft for a
+  draft (new or saved), else Save, on the header's button and the sticky bar's alike; under the date, a hint that a future date schedules the record and that an empty one is dated on
   save.
 - **Saving** (`SaveRecord::handle(..., ?array $publication = null)`): `status` (`EntryStatus`) and `published_at` (a
   date in the display timezone, or empty) are validated with the fields, errors keyed `publication.status` and

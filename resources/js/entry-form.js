@@ -163,8 +163,8 @@ export default function entryForm({ readonly, slugFollows, prefix, host, siteNam
         },
 
         /**
-         * What Save will do, as the button's label: publish or schedule a record that is not that yet, keep a new
-         * one as a draft, else plain Save.
+         * What Save will do, as the button's label: publish or schedule a record that is not that yet, keep a draft
+         * (new or saved) as a draft, else plain Save.
          */
         saveLabel() {
             if (this.$wire.form.status === 'published') {
@@ -175,7 +175,7 @@ export default function entryForm({ readonly, slugFollows, prefix, host, siteNam
                 return this.savedState === 'published' ? saveLabels.save : saveLabels.publish;
             }
 
-            return this.savedState === null ? saveLabels.draft : saveLabels.save;
+            return saveLabels.draft;
         },
 
         /**

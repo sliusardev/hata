@@ -175,7 +175,6 @@ new class extends Component {
                                 <p>{{ __('hata::content.link.leaves', ['languages' => mb_strtoupper($others->implode(', '))]) }}</p>
                                 <div class="mt-3 flex gap-2">
                                     <flux:button size="xs" variant="primary" wire:click="pick({{ $candidate->id }})" data-test="link-confirm-button">{{ __('hata::content.link.confirm') }}</flux:button>
-                                    <flux:button size="xs" variant="ghost" wire:click="cancelConfirmation" data-test="link-confirm-cancel">{{ __('hata::common.actions.cancel') }}</flux:button>
                                 </div>
                             </div>
                         @endif

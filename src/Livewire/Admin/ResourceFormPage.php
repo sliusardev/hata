@@ -37,6 +37,7 @@ use Illuminate\Database\Eloquent\SoftDeletingScope;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Date;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Computed;
@@ -315,6 +316,29 @@ abstract class ResourceFormPage extends Component
             $trashed ? null : $record,
             $this->record !== null && ! $trashed && ! $this->readOnly(),
         );
+    }
+
+    /**
+     * The header's chips: the group's slots, where a new translation's own language is not a record yet, so it is
+     * drawn as content's form draws it, a dashed "+CODE" (a link to this very form) until it is saved.
+     *
+     * @return list<TranslationSlot>
+     */
+    public function headerTranslationSlots(): array
+    {
+        $slots = $this->translationSlots;
+        $source = $this->source;
+
+        if ($this->record !== null || $source === null) {
+            return $slots;
+        }
+
+        return array_map(fn (TranslationSlot $slot): TranslationSlot => $slot->state !== 'this' ? $slot : new TranslationSlot(
+            $slot->language,
+            'missing',
+            $slot->active,
+            createUrl: route('admin.resources.create', ['resource' => $this->resource->key(), 'from' => $source->getKey(), 'locale' => $slot->language->code, ...($this->copy ? ['copy' => 1] : [])]),
+        ), $slots);
     }
 
     /**
@@ -724,6 +748,33 @@ abstract class ResourceFormPage extends Component
         }
 
         return $options;
+    }
+
+    /**
+     * Why a select `BelongsToSelect` field that follows the record's language offers nothing: no related record in
+     * that language yet. The hint names the related resource and links to its form in that language for a user who
+     * may create one; null while the field has choices, searches in a dialog, does not follow the language, or the
+     * form is read-only. No query beyond the field's choices.
+     *
+     * @return array{text: string, url: string|null}|null
+     */
+    public function relatedEmptyHint(BelongsToSelect $field): ?array
+    {
+        if ($this->readOnly() || ! $field->followsLanguage($this->resource) || $this->relatedSearches($field) || $this->relatedOptions($field) !== []) {
+            return null;
+        }
+
+        $related = app(Resources::class)->forModel($field->relatedModel($this->resource->newModel()));
+        $language = $this->language();
+        $canCreate = $related !== null && $related->allows('create', $this->user()) && Route::has('admin.resources.create');
+
+        return [
+            'text' => (string) __('hata::resources.belongs_to.empty_language', [
+                'items' => $related?->pluralModelLabel() ?? $this->form->labelFor($field),
+                'language' => $language->native,
+            ]),
+            'url' => $canCreate ? route('admin.resources.create', ['resource' => $related->key(), 'locale' => $language->code]) : null,
+        ];
     }
 
     /**

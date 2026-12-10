@@ -435,3 +435,49 @@ it('refuses a language change on a translation\'s or a saved record\'s form', fu
 
     expect($drill->fresh()->locale)->toBe('en');
 });
+
+it('words the language card as content does', function () {
+    actingAsProductEditor();
+    translationFormLanguages(['en' => true, 'uk' => true, 'pl' => true]);
+    $drill = formProduct('Drill');
+    formProduct('Дриль', 'uk', $drill->translation_group);
+    app()->setLocale('uk');
+
+    productEditForm($drill)
+        // The card's title is content's, the unlink button and its dialog say the same word, and the copy reads in Ukrainian.
+        ->assertSee(__('hata::content.form.language.title'))
+        ->assertSee('Мова і переклади')
+        ->assertSeeHtml('aria-label="Відв’язати"')
+        ->assertSee('Відв’язати від перекладів?')
+        ->assertSee('Копія з версії «English»')
+        ->assertDontSee('Від’єднати');
+});
+
+it('draws a new translation\'s own language in the header as a dashed "+" until it is saved, as content does', function () {
+    actingAsProductEditor();
+    $drill = formProduct('Drill');
+
+    $html = productCreateForm(['from' => (string) $drill->id, 'locale' => 'uk'])
+        ->assertSeeHtml('data-test="header-translations"')
+        ->html();
+
+    $header = Str::between($html, 'data-test="header-translations"', 'data-test="translation-callout"');
+
+    expect($header)->toContain('data-test="chip-uk" data-state="missing"')
+        ->and($header)->toContain('>+uk</a>')
+        ->and($header)->not->toContain('data-state="this"')
+        ->and($header)->toContain('data-test="chip-en"');
+});
+
+it('says why a relationship to a translatable model offers nothing in the record\'s language', function () {
+    test()->actingAs(User::factory()->withPermissions(['admin.access', 'products.view', 'products.create', 'product-categories.view', 'product-categories.create'])->create());
+    formCategory('Tools');
+
+    // English has a category: no hint.
+    productCreateForm(['locale' => 'en'])->assertDontSeeHtml('data-test="belongs-to-empty-category_id"');
+
+    productCreateForm(['locale' => 'uk'])
+        ->assertSeeHtml('data-test="belongs-to-empty-category_id"')
+        ->assertSee('No Product categories in Українська yet.')
+        ->assertSeeHtml('href="'.e(route('admin.resources.create', ['resource' => 'product-categories', 'locale' => 'uk'])).'"');
+});

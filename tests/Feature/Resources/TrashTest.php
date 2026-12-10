@@ -172,6 +172,8 @@ it('deletes for good and frees the media', function () {
     trashList()
         ->call('confirmRowAction', 'force-delete', $product->id)
         ->assertSet('showRowActionModal', true)
+        // The dialog names the record.
+        ->assertSee('“Drill” will be deleted for good. This cannot be undone.', false)
         ->call('runPendingRowAction')
         ->assertDispatched('toast-show', fn (string $event, array $params): bool => $params['slots']['text'] === __('hata::resources.trash.deleted', ['title' => 'Drill']));
 
@@ -395,3 +397,20 @@ it('prunes nothing when the trash days are below one', function (int $days) {
     expect(app(PruneRecordTrash::class)->forResource(app(Resources::class)->find('products')))->toBe(0)
         ->and(Product::onlyTrashed()->find($product->id))->not->toBeNull();
 })->with([0, -5]);
+
+it('says that a bulk Delete moves the records to the trash', function () {
+    actingAsTrashUser();
+    $drill = trashProduct('Drill');
+    $saw = trashProduct('Saw');
+
+    Livewire::test('hata::admin.resources.index', ['resource' => 'products'])
+        ->set('selected', [(string) $drill->id, (string) $saw->id])
+        ->call('confirmBulkAction', 'delete')
+        ->assertSet('showBulkActionModal', true)
+        ->assertSee('Move the records to the trash?')
+        ->assertSee(trans_choice('hata::resources.trash.move_many_confirm', (int) config('hata.content.trash_days')))
+        ->assertSee('Move to trash')
+        ->call('runPendingBulkAction');
+
+    expect(Product::onlyTrashed()->count())->toBe(2);
+});

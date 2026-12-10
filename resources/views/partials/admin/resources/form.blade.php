@@ -95,7 +95,7 @@
                         @endif
                         @if ($translates && $this->translationSlots !== [])
                             <div data-test="header-translations">
-                                @include('hata::partials.admin.translations.chips', ['slots' => $this->translationSlots])
+                                @include('hata::partials.admin.translations.chips', ['slots' => $this->headerTranslationSlots()])
                             </div>
                         @endif
                     </div>

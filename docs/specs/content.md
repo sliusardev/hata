@@ -964,8 +964,8 @@ error instead of creating a record outside the group. Save calls
   viewer with the type's `edit`, "Preview" (its address answers 404 for visitors and opens as a preview for editors). Under the title, on a multilingual
   site, the translation chips of the record's group (`data-test="header-translations"`; a new record has them only
   as a translation). Then Save, labelled by what it will do (the form's script, from the status, the date and the
-  saved state): "Publish" or "Schedule" for a record that is not that yet, "Save draft" for a new draft, else
-  "Save"; the bar at the bottom carries the same button. A new translation shows a callout that the form is a copy
+  saved state): "Publish" or "Schedule" for a record that is not that yet, "Save draft" for a draft (new or
+  saved), else "Save"; the bar at the bottom carries the same button. A new translation shows a callout that the form is a copy
   of its source and, for those who may publish, that saving it as Published puts it on the site at once
   (`data-test="translation-callout"`). Page title:
   `content.form.page_title` (":type: :title") through `->title()`.

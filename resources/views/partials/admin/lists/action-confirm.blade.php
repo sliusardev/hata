@@ -1,23 +1,28 @@
-{{-- The confirmation dialogs of a list's registered row and bulk actions. Needs the HasListExtensions trait. --}}
+{{--
+    The confirmation dialogs of a list's registered row and bulk actions, worded by the page (`rowActionDialog`,
+    `bulkActionDialog`: a row action's question names the record). Needs the HasListExtensions trait.
+--}}
 @if ($this->listRowActions !== [])
+    @php($rowDialog = $showRowActionModal ? $this->rowActionDialog : null)
     <x-hata::confirm-modal
         wire:model.self="showRowActionModal"
-        :heading="__($this->pendingRowAction?->label ?? '')"
-        :confirm-label="__($this->pendingRowAction?->label ?? '')"
+        :heading="$rowDialog['heading'] ?? ''"
+        :confirm-label="$rowDialog['confirm'] ?? ''"
         confirm-action="runPendingRowAction"
         data-test="row-action-modal"
     >
-        {{ __($this->pendingRowAction?->modalDescription ?? 'hata::common.actions.confirm_run') }}
+        {{ $rowDialog['description'] ?? '' }}
     </x-hata::confirm-modal>
 @endif
 @if ($this->listBulkActions !== [])
+    @php($bulkDialog = $showBulkActionModal ? $this->bulkActionDialog : null)
     <x-hata::confirm-modal
         wire:model.self="showBulkActionModal"
-        :heading="__($this->pendingBulkAction?->label ?? '')"
-        :confirm-label="__($this->pendingBulkAction?->label ?? '')"
+        :heading="$bulkDialog['heading'] ?? ''"
+        :confirm-label="$bulkDialog['confirm'] ?? ''"
         confirm-action="runPendingBulkAction"
         data-test="bulk-action-modal"
     >
-        {{ $this->pendingBulkAction?->modalDescription !== null ? __($this->pendingBulkAction->modalDescription) : trans_choice('hata::common.bulk.confirm', count($selected)) }}
+        {{ $bulkDialog['description'] ?? '' }}
     </x-hata::confirm-modal>
 @endif

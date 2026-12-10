@@ -19,7 +19,7 @@
 
 <div class="{{ $card }} p-5" data-test="translations-card">
     <div class="mb-3 flex items-center justify-between gap-3">
-        <flux:heading level="2">{{ __('hata::resources.form.language.title') }}</flux:heading>
+        <flux:heading level="2">{{ __('hata::content.form.language.title') }}</flux:heading>
         @if ($slots !== [])
             <span class="shrink-0 text-xs text-zinc-500 dark:text-zinc-400">{{ __('hata::content.list.translations_summary', ['count' => $present, 'total' => count($slots)]) }}</span>
         @endif

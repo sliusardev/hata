@@ -62,6 +62,7 @@ new #[Layout('hata::layouts.app')] class extends ResourceListPage {
         'searchable' => $this->searchable,
         'rowUrl' => $this->rowUrl(),
         'rowLabel' => $resource->getRecordTitle(...),
+        'rowBelow' => $this->showsTranslations() ? 'hata::partials.admin.resources.translations-cell' : null,
         'filtered' => $filtered,
         'emptyIcon' => match (true) { $emptyTrashTab => 'trash', $nothingYet || $emptyTab => $resource->navigationIcon(), default => 'magnifying-glass' },
         'emptyHeading' => match (true) { $emptyTrashTab => __('hata::resources.trash.empty_state.title'), $nothingYet => __('hata::resources.list.empty.title'), $emptyTab => __('hata::resources.list.empty_tab.title'), default => __('hata::resources.list.no_results.title') },

@@ -1,6 +1,7 @@
 {{--
     A resource's belongs-to field (Hata\Forms\Components\Relationships\BelongsToSelect). Receives $field, $model (`data.<foreign key>`),
-    $readOnly and $fieldLabel; the hint is drawn below the input, and the field's placeholder names the empty choice. Select or dialog is decided once when the page opens ($this->relatedSearches()). Up to
+    $readOnly and $fieldLabel; the hint is drawn below the input (and, for a field following the record's language
+    with no record in it yet, a note saying so with a link to create one: `relatedEmptyHint()`), and the field's placeholder names the empty choice. Select or dialog is decided once when the page opens ($this->relatedSearches()). Up to
     BelongsToSelect::SELECT_LIMIT choices: a native select ordered by the title attribute,
     with an empty choice unless the field is required, its dropdown searching as the field's searchable() says. With more: the chosen record's name on a button that opens a
     dialog searching them ($wire.searchRelated, 300 ms after the last key), and a clear button unless required.
@@ -27,6 +28,17 @@
             @endforeach
         </flux:select>
     </x-hata::admin.searchable-select>
+    @if (($emptyHint = $this->relatedEmptyHint($field)) !== null)
+        <p class="mt-2 flex max-w-xl gap-1.5 text-sm text-zinc-600 dark:text-zinc-400" data-test="belongs-to-empty-{{ $field->name }}">
+            <flux:icon.information-circle variant="mini" class="mt-px size-4 shrink-0 text-amber-500" />
+            <span>
+                {{ $emptyHint['text'] }}
+                @if ($emptyHint['url'] !== null)
+                    <a href="{{ $emptyHint['url'] }}" wire:navigate class="font-medium text-zinc-900 underline underline-offset-2 hover:no-underline dark:text-white">{{ __('hata::resources.belongs_to.create_first') }}</a>
+                @endif
+            </span>
+        </p>
+    @endif
 @else
     @php
         $chosenLabel = $this->relatedLabel($field);

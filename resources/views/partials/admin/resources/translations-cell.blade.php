@@ -1,7 +1,7 @@
 {{--
-    The `translations` column of a translatable resource's list: the chips of the record's group (its own language
-    filled, a translation green or amber, a missing language a dashed "+" link to its empty form). Receives $record and
-    $context; the list read every row's group once for its page (Hata\Support\Resources\ResourceTranslations::load()),
+    Under the title of a translatable resource's list row (the list's `rowBelow`), as the content list draws them: the
+    chips of the record's group (its own language filled, a translation green or amber, a missing language a dashed
+    "+" link to its empty form). Receives $record and $context; the list read every row's group once for its page (Hata\Support\Resources\ResourceTranslations::load()),
     so nothing is read here.
 --}}
 @php

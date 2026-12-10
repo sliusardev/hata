@@ -19,7 +19,6 @@ return [
             'description' => 'Try another search or clear the filters.',
             'clear' => 'Clear filters',
         ],
-        'translations' => 'Languages',
         'language' => 'Language',
         'all_languages' => 'All languages',
         'status' => 'Status',
@@ -63,7 +62,6 @@ return [
             'now_hint' => 'Without a date, the record is dated the moment you save it.',
         ],
         'language' => [
-            'title' => 'Language and translations',
             'choose' => 'Language of the record',
             'this' => 'language of this record',
             'after_save' => 'Translations into other languages can be added once the record is saved.',
@@ -113,9 +111,10 @@ return [
         'move' => 'Move to trash',
         'move_heading' => 'Move the record to the trash?',
         'move_confirm' => '“:title” goes to the trash. You can restore it within :count day.|“:title” goes to the trash. You can restore it within :count days.',
+        'move_many_heading' => 'Move the record to the trash?|Move the records to the trash?',
+        'move_many_confirm' => 'The selected records go to the trash. You can restore them within :count day.|The selected records go to the trash. You can restore them within :count days.',
         'delete_heading' => 'Delete the record for good?',
         'delete_record_confirm' => '“:title” will be deleted for good. This cannot be undone.',
-        'delete_confirm' => 'The record will be deleted for good. This cannot be undone.',
         'delete_many_confirm' => 'The selected records will be deleted for good. This cannot be undone.',
         'deleted' => '“:title” is deleted for good.',
         'deleted_many' => ':count record deleted for good.|:count records deleted for good.',
@@ -142,6 +141,8 @@ return [
         'not_found' => 'Nothing found.',
         'more' => 'The first :count matches are shown. Type more to narrow them.',
         'trashed' => ':label (in the trash)',
+        'empty_language' => 'No :items in :language yet.',
+        'create_first' => 'Create one',
     ],
 
     'related' => [
@@ -182,8 +183,8 @@ return [
         'more' => 'The first :count are shown. Narrow the search to find the others.',
         'differences' => 'Linking gives this record the values every translation shares:',
         'link' => 'Link',
-        'value_yes' => 'yes',
-        'value_no' => 'no',
+        'value_yes' => 'Yes',
+        'value_no' => 'No',
     ],
 
     'usage' => [

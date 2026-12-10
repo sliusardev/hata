@@ -7,7 +7,8 @@
     Variables: `columns` (list of TableColumn), `records` (a paginator), `context` (the ListContext or null),
     `sortBy`, `direction`, `selectable`, `hasRowActions`, `checkbox` (the checkboxes' classes, when selectable),
     `rowUrl` (Closure(Model): ?string or null), `emptyHeading`, `emptyText`; optional `emptyIcon`, `filtered`,
-    `rowLabel`. The checkboxes and the "⋮" menu read the Livewire page (`$this`), so they are drawn only in a list.
+    `rowLabel`, `rowBelow` (a view drawn under the first column's value with `record` and `context`: a translatable
+    resource's chips). The checkboxes and the "⋮" menu read the Livewire page (`$this`), so they are drawn only in a list.
 --}}
 @if ($records->isEmpty())
     <x-hata::admin.empty-state :icon="$emptyIcon ?? 'inbox'" :heading="$emptyHeading" :description="$emptyText" data-test="list-empty">
@@ -41,7 +42,7 @@
                             </flux:table.cell>
                         @endif
                         @foreach ($columns as $column)
-                            @include('hata::partials.admin.lists.column-cell', ['column' => $column, 'record' => $record, 'context' => $context, 'cellUrl' => $loop->first && $rowUrl !== null ? $rowUrl($record) : null, 'cellPlaceholder' => '—'])
+                            @include('hata::partials.admin.lists.column-cell', ['column' => $column, 'record' => $record, 'context' => $context, 'cellUrl' => $loop->first && $rowUrl !== null ? $rowUrl($record) : null, 'cellPlaceholder' => '—', 'cellBelow' => $loop->first ? ($rowBelow ?? null) : null])
                         @endforeach
                         @if ($hasRowActions)
                             <flux:table.cell align="end">

@@ -139,7 +139,7 @@ class ResourcesServiceProvider extends ServiceProvider
                 permission: $allows('delete'),
                 order: 20,
                 danger: true,
-                modalDescription: 'hata::resources.trash.delete_confirm',
+                modalDescription: 'hata::resources.trash.delete_record_confirm',
             ));
 
         Hata::bulkActions('resources.*')
@@ -237,22 +237,13 @@ class ResourcesServiceProvider extends ServiceProvider
     }
 
     /**
-     * The translation chips (column `translations`, order 15: after the resource's first column, its title) and the
-     * language filter (`locale`, in the address as `filter[locale]`) of every resource's list, shown only for a
-     * `Translatable` model on a site with more than one content language. The list reads the chips' groups once for its page
-     * (`ResourceTranslations::load()`), never per row.
+     * The language filter (`locale`, in the address as `filter[locale]`) of every resource's list, shown only for a
+     * `Translatable` model on a site with more than one content language. The translation chips are no column: the
+     * list draws them under each row's title (`ResourceListPage::showsTranslations()`), as the content list does.
      */
     private function registerTranslationEntries(): void
     {
         $shown = fn (ListContext $context): bool => $context->resource !== null && ResourceTranslations::shown($context->resource);
-
-        Hata::columns('resources.*')->add(new TableColumn(
-            key: 'translations',
-            label: 'hata::resources.list.translations',
-            value: 'hata::partials.admin.resources.translations-cell',
-            visibleIn: $shown,
-            order: 15,
-        ));
 
         Hata::filters('resources.*')->add(new TableFilter(
             key: 'locale',

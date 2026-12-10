@@ -116,7 +116,8 @@ export default function recordForm({ readonly, leaveModal, values }) {
  *
  * On a publishing resource's form (`publishing`: the saved state, the site's time when the page was rendered and the
  * Save labels) its `publication` counts as a value too, and Save is labelled by what it will do (`saveLabel()`), as
- * the entry form does: Publish or Schedule a record that is not that yet, Save draft for a new draft, else Save.
+ * the entry form does: Publish or Schedule a record that is not that yet, Save draft for a draft (new or saved),
+ * else Save. The header's button and the sticky bar's show the same label.
  */
 export function adminForm({ readonly, leaveModal, editorModels, publishing = null }) {
     // The site's clock runs on from the time the page was rendered, as in the entry form.
@@ -168,7 +169,7 @@ export function adminForm({ readonly, leaveModal, editorModels, publishing = nul
                 return this.savedState === 'published' ? labels.save : labels.publish;
             }
 
-            return this.savedState === null ? labels.draft : labels.save;
+            return labels.draft;
         },
 
         onSaved({ title, state } = {}) {

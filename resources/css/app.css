@@ -30,6 +30,26 @@
 }
 
 /*
+ * A Flux table's cells, and its scroll area, are the containing block of what they position: the `sr-only` labels
+ * (the actions column's header, an icon column's "Yes"/"No") are `position: absolute`, and with no positioned
+ * ancestor inside the area they were placed against the page and widened it past the window. Pinned to the cell's
+ * start, so one in an end-aligned last cell does not stick a pixel past a table that fits either. So a wide table
+ * scrolls in its own area only. In the base layer, so a cell's `sticky` utility still wins.
+ */
+@layer base {
+    ui-table-scroll-area,
+    [data-flux-column],
+    [data-flux-cell] {
+        position: relative;
+    }
+
+    :is([data-flux-column], [data-flux-cell]) .sr-only {
+        inset-inline-start: 0;
+        top: 0;
+    }
+}
+
+/*
  * A disabled text input, textarea or select looks disabled in both modes. Flux 2.21's outline controls keep their white
  * background and border in light mode (only the text turns a little grey) and differ from an enabled one by 3% in
  * dark mode; a muted background, a flat border and muted text make the difference plain. Unlayered, so it wins over
