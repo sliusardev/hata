@@ -609,7 +609,7 @@ Each is switched on by a line in the model's migration and a trait on the model;
   the date reached, not trashed) and `isPublic()`. The states have one definition, shared with content records:
   `Hata\Support\Content\PublicationStates` (`apply()` in SQL, `of()` for one record). A `published` status without a
   date is a draft.
-- **`SoftDeletes`**: registering accepts it. Delete is then Laravel's `delete()` (the record goes to the trash).
+- **`SoftDeletes`**: registering accepts it. Delete then moves the record to the trash ("Trash in the admin", below).
 - **`shared()`** (on a `Translatable` model only): one value for every translation, a real column in every row of the
   group, so filters and sorts work in any language. Never on rows (`Repeater`) or on a relationship `Select` to a
   `Translatable` model (Registering).
@@ -630,8 +630,7 @@ Schema::table('products', function (Blueprint $table) {
   `Translations::fill(string $table, ?string $locale = null)` gives each row without a `translation_group` a new ULID
   and, where it has none, the language: 500 rows per chunk by `id`, a transaction per chunk; rows that have a group
   are left alone, so it may run again.
-- The admin's trash screens are not part of this step yet: the list and form treat a `SoftDeletes` model as any other
-  (translations and publishing in the admin: below).
+- Translations, publishing and the trash in the admin: below.
 
 ### Saving translations
 
@@ -704,8 +703,8 @@ of it is read, and a new record still gets the default language.
   group, trashed ones and those `getEloquentQuery()` hides too (the key, group, language, title column, and the state
   and trash columns where the model has them), one query; one more for the rows `getEloquentQuery()` shows, only
   when the resource overrides it or the model has a global scope other than `SoftDeletingScope` (a tenant scope). A translation the query hides keeps its language
-  as taken, without a link or a title; a trashed one is struck through (without a link until its form opens trashed
-  records). An existing translation of a resource that is not publishable is green.
+  as taken, without a link or a title; a trashed one is struck through and links to its read-only form (Trash in the
+  admin); a new translation into a language the group holds in the trash opens that record. An existing translation of a resource that is not publishable is green.
 - **The list**: Hata's column `translations` (order 15, right after the resource's first column, the title, which
   keeps the row's link) with the chips: the record's own language filled, a translation green (published, or any
   when the model is not `Publishable`) or amber (draft or scheduled), a missing switched-on language a dashed "+"
@@ -760,6 +759,57 @@ translation has its own status and date.
   ListContext $context): string` like `DeleteRecord`'s: a bulk run counts what it changed and what it kept
   (`resources.messages.status_refused_many`).
 
+### Trash in the admin
+
+Everything here needs a `SoftDeletes` model (`Resource::trashes()`, `$table->softDeletes()`); a resource without it
+keeps Delete as a delete for good, has no Trash tab and runs the queries it ran before. There are no new permissions:
+`<key>.delete` trashes, deletes for good and empties the trash, `<key>.edit` restores; a read-only resource offers
+none of it. The days a record stays in the trash are `hata.content.trash_days` (30), content's setting.
+
+- **Delete** (`DeleteRecord`, Hata's row and bulk `delete` and the form's Delete) moves the record to the trash:
+  the resource's `deleting()` hook runs, then Laravel's `delete()`; its media usages stay, and so do its translations
+  (a trashed translation still holds its language). The dialog says "Move the record to the trash?" with the days it
+  can be restored in; the toast "moved to the trash". A record already in the trash is left as it is.
+- **The Trash tab** (last, set apart with its icon; after All, or after Published, Drafts and Scheduled on a
+  publishing resource): the records of `getEloquentQuery()` in the trash (`onlyTrashed()`, spelled out as
+  `Hata\Support\Resources\RecordTrash::only()`), the newest trashed first unless a sortable column is chosen; its count
+  is one more scalar subquery of `counts()`. Hata's column `removal` (order 60, from `md`): "Will be deleted on
+  <date>" (trashed + `trash_days`, in the display timezone), read from the row. In the "⋮" menu `restore` (10, needs
+  `edit`) and `force-delete` (20, needs `delete`, asks first); in the bulk bar `restore` (10) and `force-delete` (20,
+  asks first). None of Hata's other row or bulk actions are shown there (Edit, Delete, Publish, Unpublish), nor a
+  registered one without a `visibleIn` that says so. A row or bulk action of the tab loads its records through the
+  tab's query, so a live record's id is a 404 there (and the trash's actions are a 404 in the other tabs). The first
+  column links to the record's read-only form. "Empty the trash" (for a user with `delete`, while the trash has
+  records) asks first, naming how many records the whole trash holds (whatever the filters), and deletes them all for
+  good. An empty Trash tab says "The trash is empty" and how many days a record stays there.
+- **The form of a trashed record** opens (the edit page reads the record with its trash) read-only: an "In the trash"
+  badge beside the title, a warning callout with the day it is deleted for good, and in the header Restore and Delete
+  for good (the Trash tab's registered row actions `restore` and `force-delete`, each where it allows the record;
+  Delete for good asks first, then goes back to the Trash tab); Save and Delete are not offered, and a forged save is a
+  403. A trashed record is never offered as a relationship's choice (the default scope).
+- **`Hata\Actions\Resources\RestoreRecord::handle($actor, $resource, $record): void`**: needs `edit`; restores the
+  record as it was, in its group. A translatable record whose language a live record of its group now holds is
+  refused (`ProtectedActionException`, `resources.trash.restore_taken`), its group's rows locked while it checks: the
+  unique index of `$table->translatable()` counts trashed rows, so Hata's own actions never get there, but hand-made
+  columns without the index may.
+- **`ForceDeleteRecord::handle($actor, $resource, $record): void`**: needs `delete` and a record in the trash
+  (`resources.trash.not_trashed`); its media usages and the row (the model's `forceDelete()`, so its events run; the
+  `deleting()` hook ran when it was trashed) in one transaction. A foreign key that still refuses is the "in use"
+  refusal (`resources.messages.in_use`) and the record stays in the trash; what points at it otherwise follows the
+  site's own foreign keys.
+- **`EmptyRecordTrash::handle($actor, $resource): int`**: needs `delete`; every trashed record within
+  `getEloquentQuery()`, 200 per chunk, a transaction per chunk (`ForceDeleteRecord::purge()`: the rows still in the
+  trash locked, their media usages and the rows, three queries, no model events; when a foreign key refuses the
+  chunk, each row is tried alone and the ones in use stay).
+- **`PruneRecordTrash::handle(): int`**: the same purge of what was trashed more than `trash_days` ago in every
+  resource with a trash (whatever `getEloquentQuery()` narrows; a table shared by two resources once), run by
+  `php artisan hata:resources-prune-trash` ("Removed N trashed record(s).") scheduled `daily()` beside
+  `hata:content-prune-trash`; a resource's list also prunes its own (`forResource()`) at most once an hour
+  (`Cache::add('resources.prune_trash.<key>', …)`), after the response is sent, so no cron is required.
+- `RestoreRecord` and `ForceDeleteRecord` are the list handlers of `restore` and `force-delete`
+  (`__invoke(Model|Collection $records, $actor, ListContext $context): string`, like `DeleteRecord`'s: a bulk run
+  counts what it did and what it kept).
+
 ## The search index
 
 `$table->searchable()` in a migration adds `search_index` (text, nullable); the trait
@@ -801,6 +851,10 @@ and one per relationship `Select` that follows the language (its translation), a
 the picker one query per search while it is open.
 A publishing resource's list adds one query for the tabs' counts (a scalar subquery per tab); the status column and the
 publish actions read the row's own columns. Its form reads nothing more.
+A resource with a trash adds the Trash tab's scalar subquery to that counts query (the one query of a trash-only
+resource's tabs); the `removal` column reads the row; the list's hourly prune is a cache write, and once an hour, after
+the response, the prune's queries. "Empty the trash" adds one count while its dialog is open. A trashed record's form
+reads what any form reads.
 A list costs the queries above; a form the record, one query per relationship `Select` (its choices for a select; for a
 search dialog the chosen record's name, the choices being read only once, when the page opens), one per relationship
 `Repeater` and one for the media files. A `SelectFilter`'s options are built on every list request (the
@@ -830,5 +884,7 @@ The fixture resources (`MakerResource`, `MachineResource`, a read-only `OfficeRe
 search with Cyrillic, the sort whitelist, filters, the query count), the form (every field kind through a real column,
 a relationship `Select` over 200 records, a relationship `Repeater`'s add, change, remove and reorder, forged ids and attributes, `unique()`), the
 permissions per action, read-only resources, media usages, a site's column, filter, action and card on
-`resources.<key>`, replaced pages, the generator and the reindex command. The suite runs on SQLite, MySQL and
+`resources.<key>`, replaced pages, the generator and the reindex command, and the trash (`TrashTest`: trash, restore,
+a taken language with the `Leaflet` fixture whose table has no unique index, delete for good, in use, empty, prune).
+The suite runs on SQLite, MySQL and
 PostgreSQL.

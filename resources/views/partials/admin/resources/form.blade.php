@@ -13,6 +13,10 @@
     (partials/admin/resources/publication-card), the record's state beside the chips, and Save labelled by what it
     will do (Publish, Schedule, Save draft; `saveLabel()` of `adminForm`).
 
+    A record in the trash (a resource with a trash): read-only, with the "In the trash" badge, a callout of the day it
+    is deleted for good, and Restore and Delete for good in the header (the Trash tab's row actions `restore` and
+    `force-delete`, each where it allows the record; Delete for good asks first).
+
     On a translatable resource of a multilingual site: the translation chips under the title, the callout of a new
     translation, the language card first in the side column (partials/admin/resources/language-card), and on the edit
     page the translation picker (`hata::resource-translation-picker`) and the unlink dialog.
@@ -37,7 +41,10 @@
     $locale = $this->formLocale();
     $richText = $this->richTextNames();
     $publishes = $resource->publishes();
-    $recordState = $record !== null && $publishes ? $record->state() : null;
+    $trashed = $this->trashed();
+    $recordState = $record !== null && $publishes && ! $trashed ? $record->state() : null;
+    $canRestore = $trashed && $this->canInTrash('restore');
+    $canForceDelete = $trashed && $this->canInTrash('force-delete');
     $hasSide = $sideGroups !== [] || $canDelete || $translates || $publishes || collect($formCards)->contains(fn ($formCard) => $formCard->area === 'side');
     $card = 'rounded-xl border border-zinc-200 bg-white shadow-xs dark:border-zinc-700 dark:bg-zinc-900/40';
     $config = [
@@ -76,10 +83,12 @@
             :back-url="route('admin.resources.index', ['resource' => $resource->key()])"
             :back-label="$resource->pluralModelLabel()"
         >
-            @if (($translates && $this->translationSlots !== []) || ($recordState !== null && $recordState !== Hata\Enums\EntryState::Published))
+            @if ($trashed || ($translates && $this->translationSlots !== []) || ($recordState !== null && $recordState !== Hata\Enums\EntryState::Published))
                 <x-slot:below>
                     <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
-                        @if ($recordState === Hata\Enums\EntryState::Draft)
+                        @if ($trashed)
+                            <flux:badge size="sm" color="red" icon="trash" data-test="record-state-trashed">{{ __('hata::resources.trash.badge') }}</flux:badge>
+                        @elseif ($recordState === Hata\Enums\EntryState::Draft)
                             <flux:badge size="sm" color="zinc" data-test="record-state-draft">{{ __('hata::content.list.state.draft') }}</flux:badge>
                         @elseif ($recordState === Hata\Enums\EntryState::Scheduled)
                             <flux:badge size="sm" color="sky" data-test="record-state-scheduled">{{ __('hata::content.list.state.scheduled') }}</flux:badge>
@@ -91,6 +100,16 @@
                         @endif
                     </div>
                 </x-slot:below>
+            @endif
+            @if ($canRestore || $canForceDelete)
+                <x-slot:actions>
+                    @if ($canForceDelete)
+                        <flux:button variant="danger" icon="trash" wire:click="confirmForceDelete" data-test="force-delete-record">{{ __('hata::resources.actions.force_delete') }}</flux:button>
+                    @endif
+                    @if ($canRestore)
+                        <flux:button variant="primary" icon="arrow-uturn-left" wire:click="restore" data-test="restore-record">{{ __('hata::resources.actions.restore') }}</flux:button>
+                    @endif
+                </x-slot:actions>
             @endif
             @unless ($readOnly)
                 <x-slot:actions>
@@ -113,7 +132,15 @@
             </flux:callout>
         @endif
 
-        @if ($readOnly)
+        @if ($trashed)
+            <flux:callout variant="warning" icon="trash" data-test="trashed-callout">
+                <flux:callout.heading>{{ __('hata::resources.trash.title') }}</flux:callout.heading>
+                <flux:callout.text>
+                    {{ __('hata::resources.trash.removal_text', ['date' => Illuminate\Support\Facades\Date::instance($record->getAttribute($record->getDeletedAtColumn()))->addDays((int) config('hata.content.trash_days'))->tz(config('hata.panel.timezone'))->isoFormat('LL')]) }}
+                    {{ $canRestore ? __('hata::resources.trash.restore_hint') : __('hata::resources.trash.no_restore') }}
+                </flux:callout.text>
+            </flux:callout>
+        @elseif ($readOnly)
             <flux:callout icon="eye" data-test="read-only-callout">
                 <flux:callout.text>{{ __('hata::resources.form.read_only') }}</flux:callout.text>
             </flux:callout>
@@ -168,12 +195,24 @@
     @if ($canDelete)
         <x-hata::confirm-modal
             wire:model.self="showDeleteModal"
-            :heading="__('hata::resources.actions.delete_heading')"
-            :confirm-label="__('hata::resources.actions.delete')"
+            :heading="$resource->trashes() ? __('hata::resources.trash.move_heading') : __('hata::resources.actions.delete_heading')"
+            :confirm-label="$resource->trashes() ? __('hata::resources.trash.move') : __('hata::resources.actions.delete')"
             confirm-action="delete"
             data-test="delete-record-modal"
         >
-            {{ __('hata::resources.actions.delete_confirm', ['title' => $resource->getRecordTitle($record)]) }}
+            {{ $resource->trashes() ? trans_choice('hata::resources.trash.move_confirm', (int) config('hata.content.trash_days'), ['title' => $resource->getRecordTitle($record)]) : __('hata::resources.actions.delete_confirm', ['title' => $resource->getRecordTitle($record)]) }}
+        </x-hata::confirm-modal>
+    @endif
+
+    @if ($canForceDelete)
+        <x-hata::confirm-modal
+            wire:model.self="showForceDeleteModal"
+            :heading="__('hata::resources.trash.delete_heading')"
+            :confirm-label="__('hata::resources.actions.force_delete')"
+            confirm-action="forceDelete"
+            data-test="force-delete-record-modal"
+        >
+            {{ __('hata::resources.trash.delete_record_confirm', ['title' => $resource->getRecordTitle($record)]) }}
         </x-hata::confirm-modal>
     @endif
 

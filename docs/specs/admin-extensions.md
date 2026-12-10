@@ -475,9 +475,14 @@ On the resources' lists Hata's own actions are entries, registered on `resources
 
 | Registry | Target | Key | Order | What |
 |---|---|---|---|---|
-| row actions | `resources.*` | `edit` | 10 | a link to the edit page, for a user who may `view` and `edit` the record (on a read-only resource it reads "View" and needs `view`) |
-| row actions | `resources.*` | `delete` | 20 | `DeleteRecord`, danger, confirmed in the list's dialog naming the record |
-| bulk actions | `resources.*` | `delete` | 10 | `DeleteRecord` for each selected record, danger |
+| row actions | `resources.*` | `edit` | 10 | a link to the edit page, for a user who may `view` and `edit` the record (on a read-only resource it reads "View" and needs `view`), not in a trash |
+| row actions | `resources.*` | `delete` | 20 | `DeleteRecord`, danger, confirmed in the list's dialog naming the record; on a `SoftDeletes` model it moves the record to the trash; not in a trash |
+| bulk actions | `resources.*` | `delete` | 10 | `DeleteRecord` for each selected record, danger, not in a trash |
+| columns | `resources.*` | `removal` | 60 | the day a trashed record is deleted for good (view `hata::partials.admin.resources.removal-cell`, read from the row), from `md`, in the Trash tab of a `SoftDeletes` model only |
+| row actions | `resources.*` | `restore` | 10 | `RestoreRecord`, for a user who may `edit` the record, in the Trash tab only |
+| row actions | `resources.*` | `force-delete` | 20 | `ForceDeleteRecord`, danger, asks first (`resources.trash.delete_confirm`), for a user who may `delete` the record, in the Trash tab only |
+| bulk actions | `resources.*` | `restore` | 10 | `RestoreRecord` for each selected record (one the user may not edit, or whose language is taken, is kept and counted), for a user who may `edit`, in the Trash tab only |
+| bulk actions | `resources.*` | `force-delete` | 20 | `ForceDeleteRecord` for each selected record, danger, asks first, for a user who may `delete`, in the Trash tab only |
 | columns | `resources.*` | `translations` | 15 | the translation chips of the record's group (view `hata::partials.admin.resources.translations-cell`; the list reads the groups once for its page), right after the resource's first column (its title, which keeps the row's link), shown only for a `Translatable` model on a site with more than one content language |
 | columns | `resources.*` | `status` | 30 | the record's state as a badge (view `hata::partials.admin.resources.status-cell`: Published green, Scheduled blue, Draft grey; read from the row), from `md`, shown only for a `Publishable` model, not in a trash |
 | row actions | `resources.*` | `publish` | 15 | `PublishRecord` (`SetRecordStatus`): live at once, dated now when it had no date or one ahead; for a user who may `edit` the record, offered on a draft or a scheduled record of a `Publishable` model, not in a trash |

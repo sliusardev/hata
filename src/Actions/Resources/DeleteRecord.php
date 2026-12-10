@@ -7,6 +7,7 @@ use Hata\Exceptions\ProtectedActionException;
 use Hata\Models\MediaUsage;
 use Hata\Resources\Resource;
 use Hata\Support\Admin\Lists\ListContext;
+use Hata\Support\Resources\RecordTrash;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
@@ -15,7 +16,10 @@ use Illuminate\Database\QueryException;
 /**
  * Deletes one record of a resource: the resource's `deleting()` hook, the record's media usages and the row, in one
  * transaction. A row other rows still point at (a foreign key refuses the delete) is kept, and the refusal says the
- * record is in use. Also the handler of Hata's own row and bulk Delete on every resource's list (`resources.*`).
+ * record is in use. On a resource with a trash (a `SoftDeletes` model, `Resource::trashes()`) it moves the record to
+ * the trash instead: the hook runs, the media usages and the record's translations stay (`ForceDeleteRecord` and
+ * `PruneRecordTrash` delete it for good later). Also the handler of Hata's own row and bulk Delete on every
+ * resource's list (`resources.*`).
  */
 class DeleteRecord
 {
@@ -37,7 +41,7 @@ class DeleteRecord
             $title = $resource->getRecordTitle($records);
             $this->handle($actor, $resource, $records);
 
-            return (string) __('hata::resources.messages.deleted', ['title' => $title]);
+            return (string) __($resource->trashes() ? 'hata::resources.messages.trashed' : 'hata::resources.messages.deleted', ['title' => $title]);
         }
 
         $deleted = 0;
@@ -57,19 +61,33 @@ class DeleteRecord
             throw new ProtectedActionException(trans_choice('hata::resources.messages.refused_many', $refused));
         }
 
-        $message = trans_choice('hata::resources.messages.deleted_many', $deleted);
+        $message = trans_choice($resource->trashes() ? 'hata::resources.messages.trashed_many' : 'hata::resources.messages.deleted_many', $deleted);
 
         return $refused === 0 ? $message : $message.' '.trans_choice('hata::resources.messages.refused_many', $refused);
     }
 
     /**
      * @throws AuthorizationException when the user may not delete the record, or the resource is read-only
-     * @throws ProtectedActionException when other records still refer to it
+     * @throws ProtectedActionException when other records still refer to it (a resource without a trash)
      */
     public function handle(HataUser $actor, Resource $resource, Model $record): void
     {
         if (! $resource->allows('delete', $actor, $record)) {
             throw new AuthorizationException;
+        }
+
+        if ($resource->trashes()) {
+            // Already in the trash (another tab, another user): nothing to do.
+            if (RecordTrash::isTrashed($record)) {
+                return;
+            }
+
+            RecordTransaction::run($record, function () use ($resource, $record): void {
+                $resource->deleting($record);
+                $record->delete();
+            });
+
+            return;
         }
 
         try {

@@ -3,7 +3,9 @@
 namespace Hata\Providers;
 
 use Hata\Actions\Resources\DeleteRecord;
+use Hata\Actions\Resources\ForceDeleteRecord;
 use Hata\Actions\Resources\PublishRecord;
+use Hata\Actions\Resources\RestoreRecord;
 use Hata\Actions\Resources\UnpublishRecord;
 use Hata\Contracts\HataUser;
 use Hata\Enums\EntryState;
@@ -94,6 +96,73 @@ class ResourcesServiceProvider extends ServiceProvider
         $this->registerListActions();
         $this->registerTranslationEntries();
         $this->registerPublishingEntries();
+        $this->registerTrashEntries();
+    }
+
+    /**
+     * The Trash tab of every resource with a trash (a `SoftDeletes` model): the column `removal` (order 60, the day
+     * the record is deleted for good, read from the row), Restore (`restore` 10, needs `edit`) and Delete for good
+     * (`force-delete` 20, needs `delete`, asks first) in the "⋮" menu, and the same two in the bulk bar (`restore` 10,
+     * `force-delete` 20). Shown in the Trash tab only, where Hata's own Edit, Delete, Publish and Unpublish are not.
+     */
+    private function registerTrashEntries(): void
+    {
+        $inTrash = fn (ListContext $context): bool => $context->isTrash() && ($context->resource?->trashes() ?? false);
+        $allows = fn (string $action): \Closure => fn (HataUser $user, Model $record, ListContext $context): bool => $context->resource?->allows($action, $user, $record) ?? false;
+        $mayAll = fn (string $action): \Closure => fn (HataUser $user, ListContext $context): bool => $context->resource?->allows($action, $user) ?? false;
+
+        Hata::columns('resources.*')->add(new TableColumn(
+            key: 'removal',
+            label: 'hata::resources.trash.removal',
+            value: 'hata::partials.admin.resources.removal-cell',
+            visibleIn: $inTrash,
+            order: 60,
+            visibleFrom: 'md',
+        ));
+
+        Hata::rowActions('resources.*')
+            ->add(new RowAction(
+                key: 'restore',
+                label: 'hata::resources.actions.restore',
+                icon: 'arrow-uturn-left',
+                handler: RestoreRecord::class,
+                visibleIn: $inTrash,
+                permission: $allows('edit'),
+                order: 10,
+            ))
+            ->add(new RowAction(
+                key: 'force-delete',
+                label: 'hata::resources.actions.force_delete',
+                icon: 'trash',
+                handler: ForceDeleteRecord::class,
+                visibleIn: $inTrash,
+                permission: $allows('delete'),
+                order: 20,
+                danger: true,
+                modalDescription: 'hata::resources.trash.delete_confirm',
+            ));
+
+        Hata::bulkActions('resources.*')
+            ->add(new BulkAction(
+                key: 'restore',
+                label: 'hata::resources.actions.restore',
+                icon: 'arrow-uturn-left',
+                handler: RestoreRecord::class,
+                visibleIn: $inTrash,
+                permission: $mayAll('edit'),
+                order: 10,
+            ))
+            ->add(new BulkAction(
+                key: 'force-delete',
+                label: 'hata::resources.actions.force_delete',
+                icon: 'trash',
+                handler: ForceDeleteRecord::class,
+                visibleIn: $inTrash,
+                permission: $mayAll('delete'),
+                order: 20,
+                danger: true,
+                modalDescription: 'hata::resources.trash.delete_many_confirm',
+            ));
     }
 
     /**
@@ -254,7 +323,8 @@ class ResourcesServiceProvider extends ServiceProvider
 
     /**
      * Hata's own actions of every resource's list: Edit (once the edit page exists) and Delete in the "⋮" menu, and
-     * Delete in the bulk bar, each for a user the resource allows (`Resource::allows()`); Edit asks for `view` and
+     * Delete in the bulk bar (none of them in a Trash tab; Delete moves the record to the trash on a resource with
+     * one, `DeleteRecord`), each for a user the resource allows (`Resource::allows()`); Edit asks for `view` and
      * `edit`, as its page does. On a read-only resource
      * Edit is View (relabelled by `Resources::register()`) for a user who may view, and Delete stays registered but
      * allows nothing, so a forged row delete is a 403 rather than a 404 (a forged bulk delete is a 404: the bulk bar
@@ -272,7 +342,7 @@ class ResourcesServiceProvider extends ServiceProvider
                 'hata::resources.actions.edit',
                 'pencil-square',
                 fn (Model $record, ListContext $context): string => route('admin.resources.edit', ['resource' => $context->resource?->key(), 'record' => $record->getKey()]),
-                visibleIn: fn (): bool => Route::has('admin.resources.edit'),
+                visibleIn: fn (ListContext $context): bool => ! $context->isTrash() && Route::has('admin.resources.edit'),
                 permission: fn (HataUser $user, Model $record, ListContext $context): bool => $context->resource !== null
                     && $context->resource->allows('view', $user, $record)
                     && ($context->resource->readOnly() || $context->resource->allows('edit', $user, $record)),

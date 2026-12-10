@@ -8,7 +8,8 @@
     `direction` (the active sort), `selectable` (bool), `rowUrl` (Closure(Model): ?string, the first column's link),
     `emptyHeading`, `emptyText`; optional `searchable` (a search field bound to the page's `search`), `rowLabel`
     (Closure(Model): string, names a row's checkbox), `emptyIcon` and `filtered` (the empty state offers to clear the
-    search and filters). The registered filters stand beside the search field. The card itself (header, rows,
+    search and filters), `emptyTrash` (a resource's Trash tab: "Empty the trash" at the end of the search row, calling
+    the page's `confirmEmptyTrash`). The registered filters stand beside the search field. The card itself (header, rows,
     pagination, empty state) is `partials/admin/lists/records`, which `<x-hata::admin.table>` draws too.
 --}}
 @php
@@ -22,7 +23,7 @@
         somePicked() { const ids = this.pageIds(); return ids.some((id) => $wire.selected.includes(id)) && ! this.allPicked() },
         pickAll(on) { $wire.selected = on ? this.pageIds() : [] },
     }" @endif class="space-y-4" data-test="list-table">
-    @if (($searchable ?? false) || $this->listFilters !== [])
+    @if (($searchable ?? false) || $this->listFilters !== [] || ($emptyTrash ?? false))
         <div class="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
             @if ($searchable ?? false)
                 <flux:input
@@ -38,6 +39,12 @@
             @endif
 
             @include('hata::partials.admin.lists.filters')
+
+            @if ($emptyTrash ?? false)
+                <flux:button variant="danger" size="sm" icon="trash" wire:click="confirmEmptyTrash" class="sm:ms-auto" data-test="empty-trash">
+                    {{ __('hata::resources.trash.empty') }}
+                </flux:button>
+            @endif
         </div>
     @endif
 

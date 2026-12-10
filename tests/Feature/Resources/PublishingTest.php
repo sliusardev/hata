@@ -205,16 +205,16 @@ it('counts the tabs in one query', function () {
     $queries = count(DB::getQueryLog());
     DB::disableQueryLog();
 
-    expect($counts)->toBe(['all' => 5, 'published' => 3, 'drafts' => 1, 'scheduled' => 1])
+    expect($counts)->toBe(['all' => 5, 'published' => 3, 'drafts' => 1, 'scheduled' => 1, 'trash' => 1])
         ->and($queries)->toBe(1);
 
     $list->assertSeeHtml('data-test="tab-all"')
         ->assertSeeHtml('data-test="tab-scheduled"')
-        ->assertDontSeeHtml('data-test="tab-trash"');
+        ->assertSeeHtml('data-test="tab-trash"');
 
     // The language filter narrows the counts, the search does not.
     expect(publishingList(['filter' => ['locale' => 'uk'], 'q' => 'nothing'])->instance()->counts())
-        ->toBe(['all' => 1, 'published' => 1, 'drafts' => 0, 'scheduled' => 0]);
+        ->toBe(['all' => 1, 'published' => 1, 'drafts' => 0, 'scheduled' => 0, 'trash' => 0]);
 });
 
 it('filters by tab', function () {
@@ -238,9 +238,9 @@ it('filters by tab', function () {
     // A row action reaches only the tab's records.
     publishingList(['tab' => 'drafts'])->call('runRowAction', 'unpublish', $published->id)->assertNotFound();
 
-    // An unknown tab (or the trash, which this list does not offer yet) is All.
+    // An unknown tab is All; the trash is a tab of a resource with one.
     publishingList(['tab' => 'nonsense'])->assertSet('tab', 'all')->assertSeeHtml('data-test="list-row-'.$published->id.'"');
-    publishingList()->set('tab', 'trash')->assertSet('tab', 'all');
+    publishingList()->set('tab', 'trash')->assertSet('tab', 'trash');
 });
 
 it('refuses publishing without edit', function () {

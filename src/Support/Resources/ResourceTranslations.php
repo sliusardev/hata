@@ -14,7 +14,8 @@ use ReflectionMethod;
 /**
  * The groups of translations of a translatable resource's records, for the list's chips, the form's header chips and
  * its language card: what the resource's `getEloquentQuery()` shows of a group is linked, what it hides still takes
- * its language (shown without a link or a title), and a trashed translation is struck through.
+ * its language (shown without a link or a title), and a trashed translation is struck through, linked to its
+ * read-only form.
  */
 final class ResourceTranslations
 {
@@ -133,7 +134,8 @@ final class ResourceTranslations
             $title = $hidden || $titleAttribute === null ? null : self::title($row, $titleAttribute);
 
             if (method_exists($row, 'trashed') && $row->trashed()) {
-                $slots[] = new TranslationSlot($language, 'trashed', $active, $title, key: $row->getKey());
+                // Its form opens read-only, with Restore (a hidden one has no link).
+                $slots[] = new TranslationSlot($language, 'trashed', $active, $title, $editable && ! $hidden ? route('admin.resources.edit', ['resource' => $key, 'record' => $row->getKey()]) : null, key: $row->getKey());
 
                 continue;
             }

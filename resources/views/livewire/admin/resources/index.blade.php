@@ -21,6 +21,11 @@ new #[Layout('hata::layouts.app')] class extends ResourceListPage {
     $nothingYet = $records->isEmpty() && ! $filtered && ! $this->hasAnyRecords;
     // The records are elsewhere: another tab holds them.
     $emptyTab = $records->isEmpty() && ! $filtered && ! $nothingYet && $tab !== 'all';
+    $inTrash = $tab === 'trash';
+    $trashes = $resource->trashes();
+    $trashDays = (int) config('hata.content.trash_days');
+    // The trash tab, empty without a search or filter: its own empty state.
+    $emptyTrashTab = $inTrash && $records->isEmpty() && ! $filtered;
 @endphp
 
 <x-hata::admin.content :width="$resource->contentWidth()" class="space-y-6">
@@ -58,18 +63,34 @@ new #[Layout('hata::layouts.app')] class extends ResourceListPage {
         'rowUrl' => $this->rowUrl(),
         'rowLabel' => $resource->getRecordTitle(...),
         'filtered' => $filtered,
-        'emptyIcon' => $nothingYet || $emptyTab ? $resource->navigationIcon() : 'magnifying-glass',
-        'emptyHeading' => match (true) { $nothingYet => __('hata::resources.list.empty.title'), $emptyTab => __('hata::resources.list.empty_tab.title'), default => __('hata::resources.list.no_results.title') },
-        'emptyText' => match (true) { $nothingYet => __('hata::resources.list.empty.description'), $emptyTab => __('hata::resources.list.empty_tab.description'), default => __('hata::resources.list.no_results.description') },
+        'emptyIcon' => match (true) { $emptyTrashTab => 'trash', $nothingYet || $emptyTab => $resource->navigationIcon(), default => 'magnifying-glass' },
+        'emptyHeading' => match (true) { $emptyTrashTab => __('hata::resources.trash.empty_state.title'), $nothingYet => __('hata::resources.list.empty.title'), $emptyTab => __('hata::resources.list.empty_tab.title'), default => __('hata::resources.list.no_results.title') },
+        'emptyText' => match (true) { $emptyTrashTab => trans_choice('hata::resources.trash.empty_state.description', $trashDays), $nothingYet => __('hata::resources.list.empty.description'), $emptyTab => __('hata::resources.list.empty_tab.description'), default => __('hata::resources.list.no_results.description') },
+        'emptyTrash' => $inTrash && $abilities['delete'] && ($this->counts['trash'] ?? 0) > 0,
     ])
 
+    @php($deletingTitle = $this->deletingRecord !== null ? $resource->getRecordTitle($this->deletingRecord) : '')
     <x-hata::confirm-modal
         wire:model.self="showDeleteModal"
-        :heading="__('hata::resources.actions.delete_heading')"
-        :confirm-label="__('hata::resources.actions.delete')"
+        :heading="$trashes ? __('hata::resources.trash.move_heading') : __('hata::resources.actions.delete_heading')"
+        :confirm-label="$trashes ? __('hata::resources.trash.move') : __('hata::resources.actions.delete')"
         confirm-action="deleteRecord({{ (int) $deletingId }})"
         data-test="delete-record-modal"
     >
-        {{ __('hata::resources.actions.delete_confirm', ['title' => $this->deletingRecord !== null ? $resource->getRecordTitle($this->deletingRecord) : '']) }}
+        {{ $trashes ? trans_choice('hata::resources.trash.move_confirm', $trashDays, ['title' => $deletingTitle]) : __('hata::resources.actions.delete_confirm', ['title' => $deletingTitle]) }}
     </x-hata::confirm-modal>
+
+    @if ($trashes && $abilities['delete'])
+        <x-hata::confirm-modal
+            wire:model.self="showEmptyTrashModal"
+            :heading="__('hata::resources.trash.empty_title')"
+            :confirm-label="__('hata::resources.trash.empty')"
+            confirm-action="emptyTrash"
+            data-test="empty-trash-modal"
+        >
+            @if ($showEmptyTrashModal)
+                {{ trans_choice('hata::resources.trash.empty_confirm', $this->trashCount()) }}
+            @endif
+        </x-hata::confirm-modal>
+    @endif
 </x-hata::admin.content>

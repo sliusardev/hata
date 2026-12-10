@@ -1,0 +1,22 @@
+<?php
+
+namespace Hata\Console\Commands;
+
+use Hata\Actions\Resources\PruneRecordTrash;
+use Illuminate\Console\Attributes\Description;
+use Illuminate\Console\Attributes\Signature;
+use Illuminate\Console\Command;
+
+#[Signature('hata:resources-prune-trash')]
+#[Description('Delete for good the resource records whose time in the trash is over')]
+class ResourcesPruneTrashCommand extends Command
+{
+    public function handle(PruneRecordTrash $prune): int
+    {
+        $removed = $prune->handle();
+
+        $this->components->info("Removed {$removed} trashed record(s).");
+
+        return self::SUCCESS;
+    }
+}

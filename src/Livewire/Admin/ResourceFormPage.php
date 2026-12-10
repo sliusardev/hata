@@ -28,6 +28,7 @@ use Hata\Support\Admin\Lists\TableColumn;
 use Hata\Support\Admin\Translations\TranslationSlot;
 use Hata\Support\Localization\ContentLocales;
 use Hata\Support\Localization\Language;
+use Hata\Support\Resources\RecordTrash;
 use Hata\Support\Resources\ResourceTranslations;
 use Hata\Support\Resources\TranslationGroup;
 use Hata\Support\Toast;
@@ -70,6 +71,11 @@ use Livewire\WithPagination;
  * and its translations (`translationSlots()`), with "Choose" (the picker `hata::resource-translation-picker`) and
  * "Unlink". With one content language none of it appears and nothing of it is read.
  *
+ * Trash (a `SoftDeletes` model, `Resource::trashes()`): the edit page opens a record in the trash too, read-only,
+ * with a callout of the day it is deleted for good and, in the header, Restore and Delete for good, each through the
+ * list's registered row action of the Trash tab (`restore`, `force-delete`) as the registries hold it; Delete there
+ * moves the record to the trash.
+ *
  * Publishing (a `Publishable` model, `Resource::publishes()`): the Publication card first in the side column, its
  * status and date in `publication` (the date as `datetime-local` takes it, in the site's display timezone), and Save
  * labelled by what it will do (Publish, Schedule, Save draft) in the browser. A new record starts published for a user
@@ -106,6 +112,8 @@ abstract class ResourceFormPage extends Component
     public array $children = [];
 
     public bool $showDeleteModal = false;
+
+    public bool $showForceDeleteModal = false;
 
     /**
      * The language of a new record of a translatable resource (bound to the language card's select while the page
@@ -208,7 +216,8 @@ abstract class ResourceFormPage extends Component
     }
 
     /**
-     * The saved record, within the resource's base query (what its list reaches); 404 when it is not there.
+     * The saved record, within the resource's base query (what its list reaches, its trash included on a resource
+     * with one); 404 when it is not there.
      */
     #[Computed]
     public function record(): ?Model
@@ -218,8 +227,23 @@ abstract class ResourceFormPage extends Component
         }
 
         $resource = $this->resource;
+        $query = $resource->getEloquentQuery();
 
-        return $resource->getEloquentQuery()->whereKey($this->recordId)->first() ?? abort(404);
+        if ($resource->trashes()) {
+            $query->withoutGlobalScope(SoftDeletingScope::class);
+        }
+
+        return $query->whereKey($this->recordId)->first() ?? abort(404);
+    }
+
+    /**
+     * Whether the page's record is in the trash.
+     */
+    public function trashed(): bool
+    {
+        $record = $this->record;
+
+        return $record !== null && RecordTrash::isTrashed($record);
     }
 
     /**
@@ -417,23 +441,79 @@ abstract class ResourceFormPage extends Component
     }
 
     /**
-     * Whether every control is disabled: a saved record the user may view but not edit, or any record of a
-     * read-only resource (`Resource::allows()` refuses `edit` there).
+     * Whether every control is disabled: a saved record the user may view but not edit, a record in the trash, or
+     * any record of a read-only resource (`Resource::allows()` refuses `edit` there).
      */
     public function readOnly(): bool
     {
-        return $this->record !== null && ! $this->resource->allows('edit', $this->user(), $this->record);
+        return $this->record !== null && ($this->trashed() || ! $this->resource->allows('edit', $this->user(), $this->record));
     }
 
     /**
-     * Whether the page offers Delete: the list's `delete` row action is registered and allows the record.
+     * Whether the page offers Delete: a live record the list's `delete` row action is registered for and allows.
      */
     #[Computed]
     public function canDelete(): bool
     {
         $record = $this->record;
 
-        return $record !== null && ($this->deleteAction()?->allows($this->user(), $record, $this->listContext()) ?? false);
+        return $record !== null && ! $this->trashed() && ($this->deleteAction()?->allows($this->user(), $record, $this->listContext()) ?? false);
+    }
+
+    /**
+     * Whether a record in the trash offers the Trash tab's row action of this key (`restore`, `force-delete`): it is
+     * registered and allows the record.
+     */
+    public function canInTrash(string $key): bool
+    {
+        $record = $this->record;
+
+        return $record !== null && $this->trashed() && ($this->trashAction($key)?->allows($this->user(), $record, $this->listContext('trash')) ?? false);
+    }
+
+    /**
+     * Restores the record in the trash through the Trash tab's row action `restore` (404 when it is not offered,
+     * 403 when it does not allow the record), then opens the page again; a refusal is a danger toast.
+     */
+    public function restore(): void
+    {
+        $message = $this->runTrashAction('restore');
+
+        if ($message === null) {
+            return;
+        }
+
+        Toast::success($message !== '' ? $message : __('hata::resources.trash.restored', ['title' => $this->resource->getRecordTitle($this->record ?? abort(404))]));
+
+        $this->redirectRoute('admin.resources.edit', ['resource' => $this->resourceKey, 'record' => $this->recordId], navigate: true);
+    }
+
+    public function confirmForceDelete(): void
+    {
+        abort_unless($this->canInTrash('force-delete'), 403);
+
+        $this->showForceDeleteModal = true;
+    }
+
+    /**
+     * Deletes the record in the trash for good through the Trash tab's row action `force-delete`, then goes back to
+     * the list's trash; a refusal (the record is in use) is a danger toast.
+     */
+    public function forceDelete(): void
+    {
+        $title = $this->resource->getRecordTitle($this->record ?? abort(404));
+        $message = $this->runTrashAction('force-delete');
+        $this->showForceDeleteModal = false;
+
+        if ($message === null) {
+            return;
+        }
+
+        $this->finished = true;
+
+        Toast::success($message !== '' ? $message : __('hata::resources.trash.deleted', ['title' => $title]));
+
+        $this->redirectRoute('admin.resources.index', ['resource' => $this->resourceKey, 'tab' => 'trash'], navigate: true);
     }
 
     /**
@@ -841,6 +921,7 @@ abstract class ResourceFormPage extends Component
         $user = $this->user();
 
         abort_unless($this->resource->allows($record === null ? 'create' : 'edit', $user, $record), 403);
+        abort_if($record !== null && RecordTrash::isTrashed($record), 403);
 
         // Each save reports what is wrong now: errors of an earlier attempt that were fixed go away.
         $this->resetErrorBag();
@@ -955,11 +1036,59 @@ abstract class ResourceFormPage extends Component
     }
 
     /**
-     * What the list's row actions are told: the resource's list.
+     * The Trash tab's registered row action of this key, when it is a handler shown there.
      */
-    private function listContext(): ListContext
+    private function trashAction(string $key): ?RowAction
     {
-        return new ListContext($this->resource->target(), null, resource: $this->resource);
+        foreach (app(RowActions::class)->for($this->user(), $this->listContext('trash')) as $action) {
+            if ($action->key === $key && ! $action->isLink()) {
+                return $action;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Runs the Trash tab's row action on the page's record in the trash: its message ('' when it gave none), or null
+     * when it refused (shown as a danger toast).
+     */
+    private function runTrashAction(string $key): ?string
+    {
+        $record = $this->record ?? abort(404);
+        $user = $this->user();
+        $context = $this->listContext('trash');
+        $action = $this->trashed() ? $this->trashAction($key) : null;
+
+        abort_if($action === null, 404);
+        abort_unless($action->allows($user, $record, $context), 403);
+
+        $handler = (string) $action->handler;
+
+        try {
+            $message = app($handler)($record, $user, $context);
+        } catch (ProtectedActionException $exception) {
+            // A refused restore or delete left the record as it was: read it again.
+            unset($this->record);
+            Flux::toast(variant: 'danger', text: $exception->getMessage());
+
+            return null;
+        } catch (ValidationException $exception) {
+            $first = collect($exception->errors())->flatten()->first();
+            Flux::toast(variant: 'danger', text: is_string($first) ? $first : $exception->getMessage());
+
+            return null;
+        }
+
+        return is_string($message) ? $message : '';
+    }
+
+    /**
+     * What the list's row actions are told: the resource's list, in the tab (`all`, or `trash` for a record there).
+     */
+    private function listContext(string $tab = 'all'): ListContext
+    {
+        return new ListContext($this->resource->target(), null, $tab, resource: $this->resource);
     }
 
     private function user(): HataUser

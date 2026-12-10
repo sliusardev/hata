@@ -23,6 +23,7 @@ use Hata\Console\Commands\PruneContentTrash;
 use Hata\Console\Commands\PruneMediaDeletions;
 use Hata\Console\Commands\ReindexContentSearch;
 use Hata\Console\Commands\ReindexResourceSearch;
+use Hata\Console\Commands\ResourcesPruneTrashCommand;
 use Hata\Console\Commands\SyncPermissions;
 use Hata\Content\ContentType;
 use Hata\Contracts\HataUser;
@@ -324,12 +325,14 @@ class HataServiceProvider extends ServiceProvider
             OptimizeMedia::class,
             PruneContentTrash::class,
             PruneMediaDeletions::class,
+            ResourcesPruneTrashCommand::class,
             SyncPermissions::class,
         ]);
 
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
             $schedule->command('hata:media-prune-deleted')->daily();
             $schedule->command('hata:content-prune-trash')->daily();
+            $schedule->command('hata:resources-prune-trash')->daily();
         });
 
         // A Livewire component on a public page keeps the page's content language on its update requests.

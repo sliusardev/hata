@@ -603,6 +603,7 @@ Every command Hata ships is `hata:<thing>` (decision 91; no aliases).
 | `hata:content-reindex-search` | rebuilds the content records' search index |
 | `hata:resources-reindex-search {resource?}` | rebuilds the resources' search index |
 | `hata:content-prune-trash` | deletes records in the trash for longer than `content.trash_days` (scheduled daily) |
+| `hata:resources-prune-trash` | deletes for good the resources' records in the trash for longer than `content.trash_days` (scheduled daily) |
 | `hata:media-optimize [--restart]` | optimizes the existing images ([media](media.md)) |
 | `hata:media-move-disk {public\|s3} [--restart]` | moves the media files to another disk |
 | `hata:media-prune-deleted` | deletes the replaced and deleted media objects when due (scheduled daily) |
@@ -651,7 +652,7 @@ These are Hata features, not defaults a site can opt out of:
   it (`App\Policies\UserPolicy`) and the model's `#[UsePolicy]`. A site that needs its own user policy extends
   `Hata\Policies\UserPolicy` (Hata's admin calls its abilities) and registers it with `Gate::policy()` in its own
   `AppServiceProvider::boot()`, which runs after Hata's.
-- The schedule entries `hata:media-prune-deleted` and `hata:content-prune-trash` (daily).
+- The schedule entries `hata:media-prune-deleted`, `hata:content-prune-trash` and `hata:resources-prune-trash` (daily).
 - A renderer on the exception handler (`Hata\Themes\ThemeErrorPages`): on a public address, while the theme in use
   has an `errors/<status>` view, that view draws the error page, ahead of a site's own `resources/views/errors/…`; on
   every other address, and without such a view, Laravel's page is drawn as before.

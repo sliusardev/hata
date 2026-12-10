@@ -1,0 +1,350 @@
+<?php
+
+use App\Models\User;
+use Hata\Actions\Resources\ForceDeleteRecord;
+use Hata\Actions\Resources\RestoreRecord;
+use Hata\Exceptions\ProtectedActionException;
+use Hata\Models\Media;
+use Hata\Models\MediaUsage;
+use Hata\Resources\Resources;
+use Hata\Support\Settings\SiteSettings;
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
+use Livewire\Features\SupportTesting\Testable;
+use Livewire\Livewire;
+use Tests\Fixtures\Resources\Leaflet;
+use Tests\Fixtures\Resources\LeafletResource;
+use Tests\Fixtures\Resources\Machine;
+use Tests\Fixtures\Resources\Note;
+use Tests\Fixtures\Resources\NoteResource;
+use Tests\Fixtures\Resources\Product;
+use Tests\Fixtures\Resources\ProductCategoryResource;
+use Tests\Fixtures\Resources\ProductResource;
+
+beforeEach(function () {
+    seedRolesAndPermissions();
+    app(SiteSettings::class)->put([
+        'content_locales' => [['code' => 'en', 'active' => true], ['code' => 'uk', 'active' => true]],
+        'content_default_locale' => 'en',
+    ]);
+    app(Resources::class)->register(new ProductResource);
+    app(Resources::class)->register(new ProductCategoryResource);
+    app(Resources::class)->register(new NoteResource);
+    // Not the hourly prune of the list: each test decides what is in the trash.
+    Cache::put('resources.prune_trash.products', true, now()->addHour());
+    Cache::put('resources.prune_trash.notes', true, now()->addHour());
+});
+
+/**
+ * @param  list<string>  $actions
+ */
+function actingAsTrashUser(array $actions = ['view', 'edit', 'delete'], string $key = 'products'): User
+{
+    $user = User::factory()->withPermissions(['admin.access', ...array_map(fn (string $action): string => "{$key}.{$action}", $actions)])->create();
+    test()->actingAs($user);
+
+    return $user;
+}
+
+/**
+ * @param  array<string, mixed>  $more
+ */
+function trashProduct(string $name, array $more = [], string $locale = 'en', ?string $group = null): Product
+{
+    /** @var Product */
+    return Product::query()->create(['name' => $name, 'slug' => Str::slug($name).'-'.Str::lower(Str::random(4)), 'search_index' => mb_strtolower($name), 'locale' => $locale, ...($group !== null ? ['translation_group' => $group] : []), ...$more]);
+}
+
+function trashedProduct(string $name, string $when = '2026-12-01 10:00:00', string $locale = 'en', ?string $group = null): Product
+{
+    $product = trashProduct($name, [], $locale, $group);
+    $product->forceFill(['deleted_at' => Carbon::parse($when)])->save();
+
+    return $product;
+}
+
+function photoUsage(Product $product): MediaUsage
+{
+    $media = Media::factory()->image()->create();
+
+    /** @var MediaUsage */
+    return MediaUsage::query()->forceCreate(['media_id' => $media->id, 'usable_type' => $product->getMorphClass(), 'usable_id' => $product->id, 'field' => 'photo_id']);
+}
+
+/**
+ * @param  array<string, mixed>  $query
+ */
+function trashList(array $query = ['tab' => 'trash'], string $resource = 'products'): Testable
+{
+    return Livewire::withQueryParams($query)->test('hata::admin.resources.index', ['resource' => $resource]);
+}
+
+it('moves a record to the trash and keeps its media usages', function () {
+    actingAsTrashUser();
+    $product = trashProduct('Drill');
+    $usage = photoUsage($product);
+
+    trashList([])
+        ->call('confirmRowAction', 'delete', $product->id)
+        ->assertSee(trans_choice('hata::resources.trash.move_confirm', 30, ['title' => 'Drill']))
+        ->call('deleteRecord', $product->id)
+        ->assertDispatched('toast-show', fn (string $event, array $params): bool => $params['slots']['text'] === __('hata::resources.messages.trashed', ['title' => 'Drill']));
+
+    expect(Product::withTrashed()->find($product->id)?->trashed())->toBeTrue()
+        ->and(MediaUsage::query()->whereKey($usage->id)->exists())->toBeTrue();
+});
+
+it('lists the trash with the removal date', function () {
+    actingAsTrashUser();
+    Carbon::setTestNow('2026-12-10 10:00:00');
+    trashProduct('Live saw');
+    trashedProduct('Old drill', '2026-12-01 10:00:00');
+    trashedProduct('New hammer', '2026-12-05 10:00:00');
+
+    $list = trashList()
+        ->assertSeeHtml('data-test="tab-trash"')
+        ->assertSeeInOrder(['New hammer', 'Old drill'])
+        ->assertDontSee('Live saw')
+        ->assertSee(__('hata::resources.trash.removed_on', ['date' => 'January 4, 2027']))
+        ->assertSee(__('hata::resources.trash.removed_on', ['date' => 'December 31, 2026']))
+        ->assertSeeHtml('data-test="empty-trash"');
+
+    expect($list->get('counts'))->toMatchArray(['all' => 1, 'trash' => 2]);
+
+    trashList([])->assertSee('Live saw')->assertDontSee('Old drill');
+});
+
+it('restores', function () {
+    actingAsTrashUser();
+    $product = trashedProduct('Drill');
+
+    trashList()
+        ->call('confirmRowAction', 'restore', $product->id)
+        ->assertDispatched('toast-show', fn (string $event, array $params): bool => $params['slots']['text'] === __('hata::resources.trash.restored', ['title' => 'Drill']));
+
+    expect($product->fresh()?->trashed())->toBeFalse();
+
+    $other = trashedProduct('Saw');
+
+    trashList()
+        ->set('selected', [(string) $other->id])
+        ->call('confirmBulkAction', 'restore')
+        ->assertDispatched('toast-show', fn (string $event, array $params): bool => $params['slots']['text'] === trans_choice('hata::resources.trash.restored_many', 1));
+
+    expect($other->fresh()?->trashed())->toBeFalse();
+});
+
+it('refuses to restore into a taken language', function () {
+    Schema::create('fixture_leaflets', function (Blueprint $table) {
+        $table->id();
+        $table->string('title');
+        $table->string('locale', 12);
+        $table->ulid('translation_group');
+        $table->softDeletes();
+        $table->timestamps();
+    });
+    app(Resources::class)->register(new LeafletResource);
+    $user = actingAsTrashUser(key: 'leaflets');
+    $group = (string) Str::ulid();
+    $trashed = Leaflet::query()->create(['title' => 'Old', 'locale' => 'en', 'translation_group' => $group]);
+    $trashed->delete();
+    Leaflet::query()->create(['title' => 'New', 'locale' => 'en', 'translation_group' => $group]);
+
+    expect(fn () => app(RestoreRecord::class)->handle($user, app(Resources::class)->find('leaflets'), $trashed))
+        ->toThrow(ProtectedActionException::class, __('hata::resources.trash.restore_taken'));
+
+    expect($trashed->fresh()?->trashed())->toBeTrue();
+});
+
+it('deletes for good and frees the media', function () {
+    actingAsTrashUser();
+    $product = trashedProduct('Drill');
+    $usage = photoUsage($product);
+    $live = trashProduct('Saw');
+
+    trashList()
+        ->call('confirmRowAction', 'force-delete', $product->id)
+        ->assertSet('showRowActionModal', true)
+        ->call('runPendingRowAction')
+        ->assertDispatched('toast-show', fn (string $event, array $params): bool => $params['slots']['text'] === __('hata::resources.trash.deleted', ['title' => 'Drill']));
+
+    expect(Product::withTrashed()->find($product->id))->toBeNull()
+        ->and(MediaUsage::query()->whereKey($usage->id)->exists())->toBeFalse();
+
+    // Only a record in the trash is deleted for good.
+    expect(fn () => app(ForceDeleteRecord::class)->handle(User::query()->latest('id')->firstOrFail(), app(Resources::class)->find('products'), $live))
+        ->toThrow(ProtectedActionException::class, __('hata::resources.trash.not_trashed'));
+});
+
+it('reports a record in use on delete for good', function () {
+    Schema::create('fixture_note_links', function (Blueprint $table) {
+        $table->id();
+        $table->foreignId('note_id')->constrained('fixture_notes')->restrictOnDelete();
+    });
+    actingAsTrashUser(key: 'notes');
+    $note = Note::query()->create(['title' => 'Plan']);
+    DB::table('fixture_note_links')->insert(['note_id' => $note->id]);
+    $note->delete();
+
+    trashList(resource: 'notes')
+        ->call('runRowAction', 'force-delete', $note->id)
+        ->assertDispatched('toast-show', fn (string $event, array $params): bool => ($params['dataset']['variant'] ?? null) === 'danger'
+            && $params['slots']['text'] === __('hata::resources.messages.in_use', ['title' => 'Plan']));
+
+    expect(Note::onlyTrashed()->find($note->id))->not->toBeNull();
+});
+
+it('empties the trash', function () {
+    actingAsTrashUser();
+    trashedProduct('One');
+    trashedProduct('Two');
+    $usage = photoUsage(trashedProduct('Three'));
+    $live = trashProduct('Live');
+
+    trashList()
+        ->call('confirmEmptyTrash')
+        ->assertSet('showEmptyTrashModal', true)
+        ->assertSee(trans_choice('hata::resources.trash.empty_confirm', 3))
+        ->call('emptyTrash')
+        ->assertDispatched('toast-show', fn (string $event, array $params): bool => $params['slots']['text'] === trans_choice('hata::resources.trash.deleted_many', 3));
+
+    expect(Product::onlyTrashed()->count())->toBe(0)
+        ->and(MediaUsage::query()->whereKey($usage->id)->exists())->toBeFalse()
+        ->and($live->fresh())->not->toBeNull();
+
+    // Without `delete`, there is nothing to empty.
+    actingAsTrashUser(['view', 'edit']);
+    trashedProduct('Four');
+
+    trashList()->assertDontSeeHtml('data-test="empty-trash"')->call('confirmEmptyTrash')->assertForbidden();
+});
+
+it('prunes after the trash days', function () {
+    Carbon::setTestNow('2026-12-10 10:00:00');
+    $old = trashedProduct('Old', '2026-11-01 10:00:00');
+    $usage = photoUsage($old);
+    $recent = trashedProduct('Recent', '2026-12-05 10:00:00');
+    $note = Note::query()->create(['title' => 'Old note']);
+    $note->forceFill(['deleted_at' => Carbon::parse('2026-10-01')])->save();
+    $live = trashProduct('Live');
+
+    $this->artisan('hata:resources-prune-trash')
+        ->expectsOutputToContain('Removed 2 trashed record(s).')
+        ->assertSuccessful();
+
+    expect(Product::withTrashed()->find($old->id))->toBeNull()
+        ->and(MediaUsage::query()->whereKey($usage->id)->exists())->toBeFalse()
+        ->and(Note::withTrashed()->find($note->id))->toBeNull()
+        ->and($recent->fresh())->not->toBeNull()
+        ->and($live->fresh())->not->toBeNull();
+
+    $events = collect(app(Schedule::class)->events())->map(fn ($event): string => (string) $event->command);
+
+    expect($events->contains(fn (string $command): bool => str_contains($command, 'hata:resources-prune-trash')))->toBeTrue();
+});
+
+it('prunes its own resource when the list opens, at most once an hour', function () {
+    $this->withoutDefer();
+    actingAsTrashUser();
+    Carbon::setTestNow('2026-12-10 10:00:00');
+    $old = trashedProduct('Old', '2026-11-01 10:00:00');
+    Cache::forget('resources.prune_trash.products');
+
+    trashList([]);
+    expect(Product::withTrashed()->find($old->id))->toBeNull();
+
+    $again = trashedProduct('Again', '2026-11-01 10:00:00');
+    trashList([]);
+    expect(Product::withTrashed()->find($again->id))->not->toBeNull();
+});
+
+it('opens a trashed record read-only', function () {
+    actingAsTrashUser(['view', 'create', 'edit', 'delete']);
+    $group = (string) Str::ulid();
+    $english = trashProduct('Drill', [], 'en', $group);
+    $ukrainian = trashedProduct('Дриль', '2026-12-01 10:00:00', 'uk', $group);
+
+    Livewire::test('hata::admin.resources.edit', ['resource' => 'products', 'record' => $ukrainian->id])
+        ->assertOk()
+        ->assertSeeHtml('data-test="trashed-callout"')
+        ->assertSeeHtml('data-test="restore-record"')
+        ->assertSeeHtml('data-test="force-delete-record"')
+        ->assertDontSeeHtml('data-test="save-record"')
+        ->assertDontSeeHtml('data-test="delete-record"')
+        ->call('save')
+        ->assertForbidden();
+
+    // The trashed translation's chip opens it.
+    Livewire::test('hata::admin.resources.edit', ['resource' => 'products', 'record' => $english->id])
+        ->assertSeeHtml('href="'.route('admin.resources.edit', ['resource' => 'products', 'record' => $ukrainian->id]).'"');
+
+    // A new translation into a language the group holds in the trash opens that record.
+    Livewire::withQueryParams(['from' => (string) $english->id, 'locale' => 'uk'])
+        ->test('hata::admin.resources.create', ['resource' => 'products'])
+        ->assertRedirect(route('admin.resources.edit', ['resource' => 'products', 'record' => $ukrainian->id]));
+
+    Livewire::test('hata::admin.resources.edit', ['resource' => 'products', 'record' => $ukrainian->id])
+        ->call('restore')
+        ->assertRedirect(route('admin.resources.edit', ['resource' => 'products', 'record' => $ukrainian->id]));
+
+    expect($ukrainian->fresh()?->trashed())->toBeFalse();
+
+    $ukrainian->delete();
+
+    Livewire::test('hata::admin.resources.edit', ['resource' => 'products', 'record' => $ukrainian->id])
+        ->call('confirmForceDelete')
+        ->assertSet('showForceDeleteModal', true)
+        ->call('forceDelete')
+        ->assertRedirect(route('admin.resources.index', ['resource' => 'products', 'tab' => 'trash']));
+
+    expect(Product::withTrashed()->find($ukrainian->id))->toBeNull();
+});
+
+it('runs row actions in the trash through onlyTrashed()', function () {
+    actingAsTrashUser();
+    $live = trashProduct('Live');
+    $trashed = trashedProduct('Trashed');
+
+    // A live record is not in the trash's query.
+    trashList()->call('runRowAction', 'restore', $live->id)->assertNotFound();
+    trashList()->call('runRowAction', 'force-delete', $live->id)->assertNotFound();
+    // Nor are the trash's actions in the other tabs, nor Delete in the trash.
+    trashList([])->call('runRowAction', 'restore', $trashed->id)->assertNotFound();
+    trashList()->call('confirmRowAction', 'delete', $trashed->id)->assertNotFound();
+    // A forged bulk selection drops what is not in the trash.
+    trashList()->set('selected', [(string) $live->id])->call('runBulkAction', 'force-delete');
+
+    expect($live->fresh())->not->toBeNull()->and($live->fresh()?->trashed())->toBeFalse();
+
+    // Without `delete`, no delete for good; without `edit`, no restore.
+    actingAsTrashUser(['view', 'edit']);
+    trashList()->call('runRowAction', 'force-delete', $trashed->id)->assertForbidden();
+    actingAsTrashUser(['view', 'delete']);
+    trashList()->call('runRowAction', 'restore', $trashed->id)->assertForbidden();
+});
+
+it('deletes for good at once for a model without soft deletes', function () {
+    $user = actingAsTrashUser(['view', 'delete'], 'machines');
+    $machine = new Machine;
+    $machine->forceFill(['name' => 'Press'])->save();
+
+    Livewire::test('hata::admin.resources.index', ['resource' => 'machines'])
+        ->assertDontSeeHtml('data-test="tab-trash"')
+        ->assertSet('tab', 'all')
+        ->call('confirmRowAction', 'delete', $machine->id)
+        ->assertSee(__('hata::resources.actions.delete_confirm', ['title' => 'Press']))
+        ->call('deleteRecord', $machine->id);
+
+    $this->assertModelMissing($machine);
+
+    expect(fn () => app(RestoreRecord::class)->handle($user, app(Resources::class)->find('machines'), $machine))
+        ->toThrow(AuthorizationException::class);
+
+    Livewire::withQueryParams(['tab' => 'trash'])->test('hata::admin.resources.index', ['resource' => 'machines'])->assertSet('tab', 'all');
+});

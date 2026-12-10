@@ -3,7 +3,10 @@
 namespace Hata\Livewire\Admin;
 
 use Closure;
+use Flux\Flux;
 use Hata\Actions\Resources\DeleteRecord;
+use Hata\Actions\Resources\EmptyRecordTrash;
+use Hata\Actions\Resources\PruneRecordTrash;
 use Hata\Contracts\HataUser;
 use Hata\Enums\EntryState;
 use Hata\Livewire\Admin\Concerns\HasListExtensions;
@@ -12,18 +15,21 @@ use Hata\Resources\Resource;
 use Hata\Resources\Resources;
 use Hata\Support\Admin\Lists\ListContext;
 use Hata\Support\Content\PublicationStates;
+use Hata\Support\Resources\RecordTrash;
 use Hata\Support\Resources\ResourceTranslations;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Query\Expression;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Route;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithPagination;
+use Throwable;
 
 /**
  * The list of a resource's records: its columns and filters (compiled into the list registries under
@@ -34,8 +40,11 @@ use Livewire\WithPagination;
  * whose groups the page reads once, `ResourceTranslations::load()`) and filter `locale`, whose value the session
  * remembers (`resources.<key>.locale`) as the language a new record starts in. On a publishing resource (a
  * `Publishable` model) the tabs All, Published, Drafts and Scheduled (`tab` in the address), each with its count from
- * one query (`counts()`), Hata's column `status` and its row and bulk actions `publish` and `unpublish`; a resource
- * without it has no tabs and reads nothing of them.
+ * one query (`counts()`), Hata's column `status` and its row and bulk actions `publish` and `unpublish`. On a resource
+ * with a trash (a `SoftDeletes` model) the tab Trash at the end (`onlyTrashed()`, the newest trashed first), where
+ * Hata's column `removal`, its row and bulk `restore` and `force-delete` and "Empty the trash" (`EmptyRecordTrash`)
+ * are; Delete then moves a record to the trash, and the list prunes the resource's trash at most once an hour, after
+ * the response (`PruneRecordTrash::forResource()`). A resource without either has no tabs and reads nothing of them.
  *
  * @property-read array<string, int> $counts
  * @property-read \Hata\Resources\Resource $resource
@@ -87,6 +96,8 @@ abstract class ResourceListPage extends Component
 
     public bool $showDeleteModal = false;
 
+    public bool $showEmptyTrashModal = false;
+
     public function mount(string $resource): void
     {
         $this->resourceKey = $resource;
@@ -95,6 +106,7 @@ abstract class ResourceListPage extends Component
         $this->search = mb_substr($this->search, 0, self::SEARCH_MAX);
         $this->tab = $this->knownTab($this->tab);
         $this->rememberLocale();
+        $this->pruneTrash();
     }
 
     public function updatedTab(): void
@@ -105,14 +117,22 @@ abstract class ResourceListPage extends Component
     }
 
     /**
-     * The tabs the list offers, in order: All, Published, Drafts and Scheduled for a publishing resource; none
-     * otherwise (the list is then All alone, without a tab bar).
+     * The tabs the list offers, in order: All, Published, Drafts and Scheduled for a publishing resource, and Trash
+     * last for one with a trash (All and Trash alone without publishing); none otherwise (the list is then All alone,
+     * without a tab bar).
      *
      * @return list<string>
      */
     public function tabs(): array
     {
-        return $this->resource->publishes() ? ['all', 'published', 'drafts', 'scheduled'] : [];
+        $resource = $this->resource;
+        $tabs = $resource->publishes() ? ['all', 'published', 'drafts', 'scheduled'] : [];
+
+        if ($resource->trashes()) {
+            $tabs = [...($tabs === [] ? ['all'] : $tabs), 'trash'];
+        }
+
+        return $tabs;
     }
 
     /**
@@ -208,7 +228,11 @@ abstract class ResourceListPage extends Component
         $registered = $this->registeredSort($sort);
         $keyName = $query->getModel()->getKeyName();
 
-        if ($registered !== null) {
+        if ($sort === '') {
+            // The trash without a chosen sort: the newest trashed first.
+            $query->orderBy(RecordTrash::column($query->getModel()), 'desc');
+            $direction = 'desc';
+        } elseif ($registered !== null) {
             $registered($query, $direction);
         } else {
             $query->orderBy($query->getModel()->qualifyColumn($sort), $direction);
@@ -236,7 +260,7 @@ abstract class ResourceListPage extends Component
     {
         // The tabs' counts are read for the page anyway, and All's is every record (the filters are off here).
         if ($this->tabs() !== []) {
-            return ($this->counts['all'] ?? 0) > 0;
+            return ($this->counts['all'] ?? 0) + ($this->counts['trash'] ?? 0) > 0;
         }
 
         return $this->recordQuery()->exists();
@@ -248,7 +272,12 @@ abstract class ResourceListPage extends Component
      */
     public function sortColumn(): string
     {
-        return $this->sort !== '' && $this->registeredSort($this->sort) !== null ? $this->sort : $this->resource->defaultSort()[0];
+        if ($this->sort !== '' && $this->registeredSort($this->sort) !== null) {
+            return $this->sort;
+        }
+
+        // The trash is in the order its records were trashed, which no column shows.
+        return $this->tab === 'trash' ? '' : $this->resource->defaultSort()[0];
     }
 
     /**
@@ -381,6 +410,46 @@ abstract class ResourceListPage extends Component
         }
     }
 
+    /**
+     * How many records "Empty the trash" deletes: the whole trash of the resource, whatever the filters.
+     */
+    public function trashCount(): int
+    {
+        return $this->resource->trashes() ? RecordTrash::of($this->resource)->count() : 0;
+    }
+
+    /**
+     * Asks before the trash is emptied (403 without `delete`, 404 without a trash).
+     */
+    public function confirmEmptyTrash(): void
+    {
+        $this->authorizeList();
+
+        abort_unless($this->resource->trashes(), 404);
+        abort_unless($this->resource->allows('delete', $this->listUser()), 403);
+
+        $this->showEmptyTrashModal = true;
+    }
+
+    /**
+     * Deletes for good every record in the resource's trash (`EmptyRecordTrash`).
+     */
+    public function emptyTrash(EmptyRecordTrash $emptyTrash): void
+    {
+        $this->authorizeList();
+
+        abort_unless($this->resource->trashes(), 404);
+        abort_unless($this->resource->allows('delete', $this->listUser()), 403);
+
+        $removed = $emptyTrash->handle($this->listUser(), $this->resource);
+
+        $this->showEmptyTrashModal = false;
+        $this->selected = [];
+        $this->forgetList();
+
+        Flux::toast(variant: 'success', text: trans_choice('hata::resources.trash.deleted_many', $removed));
+    }
+
     protected function listContext(): ListContext
     {
         return new ListContext($this->resource->target(), null, $this->tab, resource: $this->resource);
@@ -406,6 +475,10 @@ abstract class ResourceListPage extends Component
      */
     protected function inTab(Builder $query, string $tab): Builder
     {
+        if ($tab === 'trash') {
+            return $this->resource->trashes() ? RecordTrash::only($query) : $query;
+        }
+
         $state = match ($tab) {
             'published' => EntryState::Published,
             'drafts' => EntryState::Draft,
@@ -488,6 +561,27 @@ abstract class ResourceListPage extends Component
 
         $locale = $this->activeListFilters()['locale'] ?? '';
         session()->put("resources.{$this->resourceKey}.locale", $locale);
+    }
+
+    /**
+     * Deletes for good what the resource's trash has kept longer than `trash_days`, at most once an hour and after
+     * the response is sent, so no cron is needed.
+     */
+    private function pruneTrash(): void
+    {
+        $resource = $this->resource;
+
+        if (! $resource->trashes() || ! Cache::add('resources.prune_trash.'.$resource->key(), true, now()->addHour())) {
+            return;
+        }
+
+        defer(function () use ($resource): void {
+            try {
+                app(PruneRecordTrash::class)->forResource($resource);
+            } catch (Throwable $exception) {
+                report($exception);
+            }
+        });
     }
 
     private function closeDeleteModal(): void
