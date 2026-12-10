@@ -411,7 +411,10 @@ A list of rows, each holding the values of the same sub-fields (the slides of a 
 - **Validates** `array|list|max:<maxItems>` (`required()` asks for one row), each row an array, and each sub-field's
   rules in every row, so an error shows under that row's input (`fields.slides.1.title`).
 - **Sub-fields** may not be shared, translatable, named `_key`, declared twice, or a field that cannot sit in a row
-  (another `Repeater`, `RichEditor`, `MenuItems`, `Placeholder`, a relationship field): `schema()` throws.
+  (another `Repeater`, `RichEditor`, `MenuItems`, `Placeholder`, a relationship field), nor use `aside()`,
+  `disabled()`, `unique()` or the search index (`searchable()`, a `Select`'s `searchableInList()`: a row's fields are
+  not searched; a `Select`'s own `searchable()`, its dropdown's search, is fine): `schema()` throws
+  (`Field::problemInRow()`; a relationship `Repeater` is refused when its resource registers).
 - **Places**: content and block types (never shared: rows belong to each translation, and a new translation gets a
   copy), and a resource (a JSON column with an `array` cast; no `Link` sub-field there). Not a theme setting.
 - **Media** in rows is recorded and cleaned like the sub-field's own. Not searched.

@@ -33,8 +33,8 @@ class Repeater extends Field
 
     /**
      * The sub-fields of every row. A sub-field may not be shared, translatable, another repeater or rich text
-     * (`canBeNested()`), aside, disabled or unique (`problemInRow()`), may not be named like the row key, and names
-     * are unique.
+     * (`canBeNested()`), aside, disabled, unique or searched (`problemInRow()`), may not be named like the row key,
+     * and names are unique.
      *
      * @param  list<Field>  $fields
      *

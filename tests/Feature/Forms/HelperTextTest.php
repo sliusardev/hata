@@ -31,13 +31,15 @@ beforeEach(function () {
 const HELPER_HINT = 'Written on the plate under the motor';
 
 /**
- * The part of the page that is the field's own element (`data-test="field-<name>"`), up to the next field's.
+ * The part of the page that is the field's own element (`data-test="field-<name>"`), up to the next field's (each
+ * field's element is keyed and marked `field-<name>`; the elements inside a field, a link's, a row's or a media
+ * picker's, are not both).
  */
 function helperFieldHtml(string $html, string $name): string
 {
     $start = strpos($html, 'data-test="field-'.$name.'"');
     expect($start)->not->toBeFalse();
-    $next = strpos($html, 'data-test="field-', $start + 1);
+    $next = preg_match('~wire:key="field-[^"]*" data-test="field-~', $html, $match, PREG_OFFSET_CAPTURE, $start + 1) === 1 ? $match[0][1] : false;
 
     return substr($html, $start, $next === false ? null : $next - $start);
 }
@@ -115,7 +117,7 @@ it('draws the helper text for every field kind of a resource form, below the inp
     'relationship repeater' => [fn () => Repeater::make('specs')->relationship()->schema([TextInput::make('name'), TextInput::make('value')])],
 ]);
 
-it('draws the helper text of a link, a menu and a repeater in a content type\'s form', function (Closure $field) {
+it('draws the helper text of a link, a menu and a repeater in a content type\'s form, below its input', function (Closure $field, string $input) {
     /** @var Field $declared */
     $declared = $field();
     $type = new class extends ContentType
@@ -159,11 +161,17 @@ it('draws the helper text of a link, a menu and a repeater in a content type\'s 
 
     $html = Livewire::withQueryParams(['locale' => 'en'])->test('hata::admin.content.create', ['type' => 'hint-notes'])->html();
 
-    expect(helperShown($html))->toBe(1);
+    $field = helperFieldHtml($html, $declared->name);
+    preg_match('~>\s*'.preg_quote(HELPER_HINT, '~').'~', $field, $match, PREG_OFFSET_CAPTURE);
+
+    expect(helperShown($html))->toBe(1)
+        ->and(helperShown($field))->toBe(1)
+        ->and(strpos($field, $input))->not->toBeFalse()
+        ->and($match[0][1])->toBeGreaterThan(strpos($field, $input));
 })->with([
-    'link' => [fn () => Link::make('cta')],
-    'menu' => [fn () => MenuItems::make('menu')],
-    'repeater' => [fn () => Repeater::make('slides')->schema([TextInput::make('title')])],
+    'link' => [fn () => Link::make('cta'), 'data-test="link-kind"'],
+    'menu' => [fn () => MenuItems::make('menu'), 'data-test="menu-items-menu"'],
+    'repeater' => [fn () => Repeater::make('slides')->schema([TextInput::make('title')]), 'data-test="repeater-slides"'],
 ]);
 
 it('draws the relationship select\'s helper text below its search button when it searches', function () {

@@ -174,6 +174,8 @@ trait InteractsWithForm
             $kept[] = $event;
         }
 
+        // Flux 2.21's Flux::toast() dispatches `toast-show` with ['duration', 'slots' => ['text', 'heading'], 'dataset' =>
+        // ['variant', 'position']]; Livewire 4.4 keeps it in the component's `dispatched` store as an Event (`params`).
         $text = data_get($toast, 'slots.text');
 
         if (! is_string($text) || $text === '') {
@@ -181,8 +183,9 @@ trait InteractsWithForm
         }
 
         $variant = data_get($toast, 'dataset.variant');
+        $heading = data_get($toast, 'slots.heading');
         store($this)->set('dispatched', $kept);
-        Toast::flash($text, is_string($variant) ? $variant : null);
+        Toast::flash($text, is_string($variant) ? $variant : null, is_string($heading) ? $heading : null);
     }
 
     /**

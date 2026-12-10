@@ -22,11 +22,15 @@ class Toast
         self::flash($text, 'danger');
     }
 
-    public static function flash(string $text, ?string $variant = null): void
+    /**
+     * @param  string|null  $heading  a heading above the text, as Flux's toast draws it (left out when null)
+     */
+    public static function flash(string $text, ?string $variant = null, ?string $heading = null): void
     {
         session()->flash(self::SESSION_KEY, [
             'text' => $text,
             'variant' => $variant,
+            ...($heading !== null && $heading !== '' ? ['heading' => $heading] : []),
         ]);
     }
 }

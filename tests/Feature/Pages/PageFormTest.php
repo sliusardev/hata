@@ -8,6 +8,7 @@ use Hata\Models\MediaUsage;
 use Hata\Pages\Page;
 use Hata\Support\Toast;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Livewire\Livewire;
@@ -228,6 +229,20 @@ it('carries the toast of the page\'s save into the session when it goes on, and 
         ->assertNotDispatched('toast-show');
 
     expect(session(Toast::SESSION_KEY))->toBe(['text' => __('hata::forms.saved'), 'variant' => 'success']);
+});
+
+it('carries the toast\'s heading too, and the next page draws it', function () {
+    actingAsCompanyUser();
+
+    Livewire::test(CompanyPage::class)
+        ->set('data.name', 'Acme')
+        ->set('toastHeading', 'Company saved')
+        ->call('saveAndGo', url('/admin'))
+        ->assertRedirect(url('/admin'))
+        ->assertNotDispatched('toast-show');
+
+    expect(session(Toast::SESSION_KEY))->toBe(['text' => __('hata::forms.saved'), 'variant' => 'success', 'heading' => 'Company saved'])
+        ->and(Blade::render('<x-hata::flash-toast />'))->toContain('Company saved');
 });
 
 it('does not tell the browser again on a later request', function () {

@@ -155,7 +155,7 @@ it('refuses translatable on a content type field', function () {
         ->toThrow(InvalidArgumentException::class, 'The field [code] of the content type [place-notes] uses translatable(): only a theme setting may (a record is already one per language). Remove translatable().');
 });
 
-it('refuses aside, disabled and unique on a repeater\'s sub-field', function (Field $sub, string $problem) {
+it('refuses aside, disabled, unique and the search index on a repeater\'s sub-field', function (Field $sub, string $problem) {
     expect(fn () => Repeater::make('slides')->schema([$sub]))
         ->toThrow(InvalidArgumentException::class, "The sub-field [title] of the repeater [slides] {$problem}.")
         ->and(Repeater::make('specs')->relationship()->schema([$sub])->problemWithSubFields())
@@ -164,7 +164,16 @@ it('refuses aside, disabled and unique on a repeater\'s sub-field', function (Fi
     'aside' => [fn () => TextInput::make('title')->aside(), 'uses aside() (a row has no side column)'],
     'disabled' => [fn () => TextInput::make('title')->disabled(), 'uses disabled() (a row\'s fields are always editable)'],
     'unique' => [fn () => TextInput::make('title')->unique(), 'uses unique() (only a resource\'s own field checks its table)'],
+    'searchable' => [fn () => TextInput::make('title')->searchable(), 'uses searchable() (a row\'s fields are not searched)'],
+    'a select\'s searchableInList' => [fn () => Select::make('title')->options(['a' => 'A'])->searchableInList(), 'uses searchableInList() (a row\'s fields are not searched)'],
 ]);
+
+it('accepts a select\'s dropdown search in a repeater\'s row', function () {
+    $sub = Select::make('size')->options(['s' => 'Small'])->searchable();
+
+    expect(Repeater::make('slides')->schema([$sub])->subFields)->toBe([$sub])
+        ->and(Repeater::make('specs')->relationship()->schema([$sub])->problemWithSubFields())->toBeNull();
+});
 
 it('marks a theme broken for aside, unique, shared, searchable or disabled', function (string $field, string $reason) {
     useThemesFolder(['places' => "<?php return ['settings' => [{$field}]];"]);
