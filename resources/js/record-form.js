@@ -113,8 +113,21 @@ export default function recordForm({ readonly, leaveModal, values }) {
  * saves, and once the form is stored the server sends `form-leave` with the address to go to (the one it checked), and
  * the browser navigates there itself: a server redirect would land on the page Livewire prefetched before the save,
  * and the save's toast, shown here, stays through the navigation in the persisted toast group.
+ *
+ * On a publishing resource's form (`publishing`: the saved state, the site's time when the page was rendered and the
+ * Save labels) its `publication` counts as a value too, and Save is labelled by what it will do (`saveLabel()`), as
+ * the entry form does: Publish or Schedule a record that is not that yet, Save draft for a new draft, else Save.
  */
-export function adminForm({ readonly, leaveModal, editorModels }) {
+export function adminForm({ readonly, leaveModal, editorModels, publishing = null }) {
+    // The site's clock runs on from the time the page was rendered, as in the entry form.
+    const clockOffset = publishing ? new Date(publishing.nowLocal).getTime() - Date.now() : 0;
+    const pad = (number) => String(number).padStart(2, '0');
+    const siteNow = () => {
+        const now = new Date(Date.now() + clockOffset);
+
+        return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
+    };
+
     return {
         ...recordForm({
             readonly,
@@ -124,13 +137,47 @@ export function adminForm({ readonly, leaveModal, editorModels }) {
 
                 editorModels.forEach((name) => delete data[name]);
 
-                return [data, wire.children ?? {}, wire.extensions ?? {}];
+                return [data, wire.children ?? {}, wire.extensions ?? {}, wire.publication ?? null];
             },
         }),
 
-        onSaved({ title } = {}) {
+        savedState: publishing?.savedState ?? null,
+
+        isScheduled() {
+            const date = String(this.$wire.publication?.published_at ?? '');
+
+            return this.$wire.publication?.status === 'published' && date !== '' && date > siteNow();
+        },
+
+        publishesNow() {
+            return this.$wire.publication?.status === 'published' && String(this.$wire.publication?.published_at ?? '') === '';
+        },
+
+        saveLabel() {
+            const labels = publishing?.saveLabels;
+
+            if (!labels) {
+                return '';
+            }
+
+            if (this.$wire.publication?.status === 'published') {
+                if (this.isScheduled()) {
+                    return this.savedState === 'scheduled' ? labels.save : labels.schedule;
+                }
+
+                return this.savedState === 'published' ? labels.save : labels.publish;
+            }
+
+            return this.savedState === null ? labels.draft : labels.save;
+        },
+
+        onSaved({ title, state } = {}) {
             if (typeof title === 'string') {
                 document.title = title;
+            }
+
+            if (typeof state === 'string') {
+                this.savedState = state;
             }
 
             this.markSaved();

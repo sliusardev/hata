@@ -9,6 +9,10 @@
     view gets $field, $model (`data.<name>`), $readOnly, $images, $locale, $fieldLabel, $record and $context (the
     FormContext, which a Placeholder's view gets too).
 
+    On a publishing resource (a Publishable model): the Publication card first in the side column
+    (partials/admin/resources/publication-card), the record's state beside the chips, and Save labelled by what it
+    will do (Publish, Schedule, Save draft; `saveLabel()` of `adminForm`).
+
     On a translatable resource of a multilingual site: the translation chips under the title, the callout of a new
     translation, the language card first in the side column (partials/admin/resources/language-card), and on the edit
     page the translation picker (`hata::resource-translation-picker`) and the unlink dialog.
@@ -32,12 +36,24 @@
     $images = $this->editorImages;
     $locale = $this->formLocale();
     $richText = $this->richTextNames();
-    $hasSide = $sideGroups !== [] || $canDelete || $translates || collect($formCards)->contains(fn ($formCard) => $formCard->area === 'side');
+    $publishes = $resource->publishes();
+    $recordState = $record !== null && $publishes ? $record->state() : null;
+    $hasSide = $sideGroups !== [] || $canDelete || $translates || $publishes || collect($formCards)->contains(fn ($formCard) => $formCard->area === 'side');
     $card = 'rounded-xl border border-zinc-200 bg-white shadow-xs dark:border-zinc-700 dark:bg-zinc-900/40';
     $config = [
         'readonly' => $readOnly,
         'leaveModal' => 'leave-record-form',
         'editorModels' => $richText,
+        'publishing' => $publishes ? [
+            'savedState' => $this->publicationState($record),
+            'nowLocal' => now()->tz((string) config('hata.panel.timezone'))->format('Y-m-d\TH:i'),
+            'saveLabels' => [
+                'save' => __('hata::forms.save'),
+                'publish' => __('hata::resources.form.save_publish'),
+                'schedule' => __('hata::resources.form.save_schedule'),
+                'draft' => __('hata::resources.form.save_draft'),
+            ],
+        ] : null,
     ];
 @endphp
 
@@ -60,16 +76,31 @@
             :back-url="route('admin.resources.index', ['resource' => $resource->key()])"
             :back-label="$resource->pluralModelLabel()"
         >
-            @if ($translates && $this->translationSlots !== [])
+            @if (($translates && $this->translationSlots !== []) || ($recordState !== null && $recordState !== Hata\Enums\EntryState::Published))
                 <x-slot:below>
-                    <div data-test="header-translations">
-                        @include('hata::partials.admin.translations.chips', ['slots' => $this->translationSlots])
+                    <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
+                        @if ($recordState === Hata\Enums\EntryState::Draft)
+                            <flux:badge size="sm" color="zinc" data-test="record-state-draft">{{ __('hata::content.list.state.draft') }}</flux:badge>
+                        @elseif ($recordState === Hata\Enums\EntryState::Scheduled)
+                            <flux:badge size="sm" color="sky" data-test="record-state-scheduled">{{ __('hata::content.list.state.scheduled') }}</flux:badge>
+                        @endif
+                        @if ($translates && $this->translationSlots !== [])
+                            <div data-test="header-translations">
+                                @include('hata::partials.admin.translations.chips', ['slots' => $this->translationSlots])
+                            </div>
+                        @endif
                     </div>
                 </x-slot:below>
             @endif
             @unless ($readOnly)
                 <x-slot:actions>
-                    <flux:button type="submit" variant="primary" data-test="save-record">{{ __('hata::forms.save') }}</flux:button>
+                    <flux:button type="submit" variant="primary" data-test="save-record">
+                        @if ($publishes)
+                            <span x-text="saveLabel()">{{ __('hata::forms.save') }}</span>
+                        @else
+                            {{ __('hata::forms.save') }}
+                        @endif
+                    </flux:button>
                 </x-slot:actions>
             @endunless
         </x-hata::admin.page-header>
@@ -92,6 +123,10 @@
             @foreach (['main' => $mainGroups, 'side' => $sideGroups] as $column => $groups)
                 @continue($column === 'side' && ! $hasSide)
                 <div class="min-w-0 space-y-6" data-test="form-{{ $column }}">
+                    @if ($column === 'side' && $publishes)
+                        @include('hata::partials.admin.resources.publication-card', ['card' => $card, 'readOnly' => $readOnly])
+                    @endif
+
                     @if ($column === 'side' && $translates)
                         @include('hata::partials.admin.resources.language-card', ['card' => $card, 'record' => $record, 'source' => $source, 'readOnly' => $readOnly])
                     @endif

@@ -2,8 +2,10 @@
 
 namespace Hata\Actions\Resources;
 
+use Carbon\CarbonImmutable;
 use Closure;
 use Hata\Contracts\HataUser;
+use Hata\Enums\EntryStatus;
 use Hata\Exceptions\FormCardFailed;
 use Hata\Forms\Components\Field;
 use Hata\Forms\Components\Relationships\HasManyRepeater;
@@ -14,13 +16,16 @@ use Hata\Resources\NewTranslation;
 use Hata\Resources\Resource;
 use Hata\Resources\ResourceForm;
 use Hata\Support\Admin\Forms\FormContext;
+use Hata\Support\Content\EntryInput;
 use Hata\Support\Localization\ContentLocales;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\QueryException;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 
@@ -49,17 +54,24 @@ class SaveRecord
      * usages and search index) by a user who may `edit`; a translation saved by one who may not takes the group's
      * values on its own row and leaves the others alone.
      *
+     * On a `Publishable` model, `$publication` (`status`: `draft` or `published`; `published_at`: a `Y-m-d\TH:i` date
+     * in the site's display timezone, or empty) is the record's status and date, validated with the fields (errors
+     * keyed `publication.<key>`): publishing or scheduling needs `edit` (a creator saves a draft), and a record
+     * published without a date is dated now. Left out (null), the status and date stay as they are (a new record:
+     * the column's default, a draft). Publication is per record: a translation has its own.
+     *
      * @param  array<string, mixed>  $data  field name → form value
      * @param  (Closure(Model): void)|null  $alsoSave
      * @param  array<string, mixed>  $children  relation → list of rows (`id` and the sub-fields' form values); a
      *                                          relation left out keeps its rows as they are
+     * @param  array{status?: mixed, published_at?: mixed}|null  $publication
      *
      * @throws AuthorizationException when the user may not create or edit the record, the resource is read-only, or the
      *                                translation's source is not a record of the resource the user may see
-     * @throws ValidationException when the data breaks a field's rules, or the language may not be taken
+     * @throws ValidationException when the data breaks a field's rules, the language may not be taken, or a user who may not edit publishes
      * @throws FormCardFailed when `$alsoSave` throws
      */
-    public function handle(HataUser $actor, Resource $resource, ?Model $record, array $data, ?Closure $alsoSave = null, array $children = [], ?NewTranslation $translation = null): Model
+    public function handle(HataUser $actor, Resource $resource, ?Model $record, array $data, ?Closure $alsoSave = null, array $children = [], ?NewTranslation $translation = null, ?array $publication = null): Model
     {
         if ($record !== null && ! $record instanceof $resource::$model) {
             throw new InvalidArgumentException('The record ['.$record::class."] is not a [{$resource::$model}] of the resource [{$resource->key()}].");
@@ -91,9 +103,16 @@ class SaveRecord
         $context = new FormContext($resource->target(), null, $actor, $isNew, $resource);
         // A new translatable record is validated in its language (`unique()`, the relationships' choices).
         $validatedFor = $record ?? ($translatable ? $resource->newModel()->setAttribute('locale', $locale) : null);
-        $validated = Validator::make(['data' => $data, 'children' => $children], $form->rules($validatedFor, $context), [], $form->attributeLabels())->validate();
+        $publishes = $resource->publishes() && $publication !== null;
+        $validated = Validator::make(
+            ['data' => $data, 'children' => $children, ...($publishes ? ['publication' => $publication] : [])],
+            [...$form->rules($validatedFor, $context), ...($publishes ? self::publicationRules() : [])],
+            [],
+            [...$form->attributeLabels(), 'publication.status' => __('hata::resources.form.publication.status'), 'publication.published_at' => __('hata::resources.form.publication.date')],
+        )->validate();
         $values = is_array($validated['data'] ?? null) ? $validated['data'] : [];
         $rows = is_array($validated['children'] ?? null) ? $validated['children'] : [];
+        $published = $publishes ? $this->publication($resource, $actor, $record, $validated['publication'] ?? []) : null;
 
         $record ??= $resource->newModel();
 
@@ -107,10 +126,14 @@ class SaveRecord
         $takesShared = $shared !== [] && $source !== null && ! $resource->allows('edit', $actor, $source);
         $writesShared = $shared !== [] && ! $takesShared && ($isNew ? $source !== null : true);
 
-        return RecordTransaction::run($record, function () use ($resource, $form, $context, $record, $isNew, $values, $rows, $alsoSave, $shared, $source, $takesShared, $writesShared): Model {
+        return RecordTransaction::run($record, function () use ($resource, $form, $context, $record, $isNew, $values, $rows, $alsoSave, $shared, $source, $takesShared, $writesShared, $published): Model {
             $resource->saving($record, $values);
 
             $stored = $form->dehydrate($values, $isNew ? null : $record, $context);
+
+            if ($published !== null) {
+                $stored = [...$stored, ...$published];
+            }
 
             if ($takesShared) {
                 foreach ($shared as $field) {
@@ -155,6 +178,40 @@ class SaveRecord
 
             return $record;
         });
+    }
+
+    /**
+     * @return array<string, list<mixed>>
+     */
+    private static function publicationRules(): array
+    {
+        return [
+            'publication' => ['array'],
+            'publication.status' => ['required', Rule::enum(EntryStatus::class)],
+            'publication.published_at' => ['nullable', 'string', 'date'],
+        ];
+    }
+
+    /**
+     * The status and date to store from the validated publication: published (or scheduled) only by a user who may
+     * edit; published without a date, dated now; the date read in the site's display timezone.
+     *
+     * @param  array<array-key, mixed>  $publication
+     * @return array{status: EntryStatus, published_at: CarbonImmutable|Carbon|null}
+     *
+     * @throws ValidationException
+     */
+    private function publication(Resource $resource, HataUser $actor, ?Model $record, array $publication): array
+    {
+        $status = EntryStatus::from((string) ($publication['status'] ?? EntryStatus::Draft->value));
+
+        if ($status === EntryStatus::Published && ! $resource->allows('edit', $actor, $record)) {
+            throw ValidationException::withMessages(['publication.status' => __('hata::resources.form.publication.forbidden')]);
+        }
+
+        $date = EntryInput::publishedAt($publication['published_at'] ?? null);
+
+        return ['status' => $status, 'published_at' => $date ?? ($status === EntryStatus::Published ? now() : null)];
     }
 
     /**

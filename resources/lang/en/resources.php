@@ -22,6 +22,17 @@ return [
         'translations' => 'Languages',
         'language' => 'Language',
         'all_languages' => 'All languages',
+        'status' => 'Status',
+        'tabs' => [
+            'all' => 'All',
+            'published' => 'Published',
+            'drafts' => 'Drafts',
+            'scheduled' => 'Scheduled',
+        ],
+        'empty_tab' => [
+            'title' => 'Nothing in this tab',
+            'description' => 'Records appear here when their state matches it.',
+        ],
     ],
 
     'table' => [
@@ -35,6 +46,21 @@ return [
         'new' => 'New :label',
         'created' => '“:title” created.',
         'read_only' => 'You can view this record but not change it.',
+        'save_publish' => 'Publish',
+        'save_schedule' => 'Schedule',
+        'save_draft' => 'Save draft',
+        'publication' => [
+            'title' => 'Publication',
+            'status' => 'Status',
+            'draft' => 'Draft',
+            'published' => 'Published',
+            'draft_only' => 'Publishing needs the right to edit, so this is saved as a draft. An editor can publish it.',
+            'forbidden' => 'Publishing or scheduling needs the right to edit these records. Save it as a draft.',
+            'date' => 'Publication date',
+            'timezone' => 'Time zone: :timezone',
+            'scheduled_hint' => 'The date is in the future: the record is published then.',
+            'now_hint' => 'Without a date, the record is dated the moment you save it.',
+        ],
         'language' => [
             'title' => 'Language and translations',
             'choose' => 'Language of the record',
@@ -54,6 +80,8 @@ return [
         'delete' => 'Delete',
         'delete_heading' => 'Delete the record?',
         'delete_confirm' => '“:title” will be deleted for good. This cannot be undone.',
+        'publish' => 'Publish',
+        'unpublish' => 'Unpublish',
     ],
 
     'messages' => [
@@ -61,6 +89,11 @@ return [
         'deleted_many' => ':count record deleted.|:count records deleted.',
         'in_use' => '“:title” is in use by other records, so it was not deleted.',
         'refused_many' => ':count picked record was not deleted: it is in use, or your role may not delete it.|:count picked records were not deleted: they are in use, or your role may not delete them.',
+        'published' => '“:title” is published.',
+        'unpublished' => '“:title” is unpublished.',
+        'published_many' => ':count record published.|:count records published.',
+        'unpublished_many' => ':count record unpublished.|:count records unpublished.',
+        'status_refused_many' => ':count picked record was not changed: it is in the trash, or your role may not edit it.|:count picked records were not changed: they are in the trash, or your role may not edit them.',
         'rows_in_use' => 'A removed row of “:label” is in use by other records, so it cannot be removed. Put it back, or remove what uses it first.',
     ],
 

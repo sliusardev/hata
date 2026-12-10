@@ -110,13 +110,14 @@ function machinesListContext(): ListContext
 
 test('a resource\'s columns are compiled under its target in order, and a module\'s column with a lower order comes first', function () {
     expect(array_map(fn (TableColumn $column): string => $column->key, app(TableColumns::class)->resolve('resources.machines')->all()))
-        ->toBe(['name', 'translations', 'maker.name', 'featured', 'updated_at']);
+        ->toBe(['name', 'translations', 'maker.name', 'status', 'featured', 'updated_at']);
 
     Hata::columns('resources.machines')->add(new TableColumn('power', 'Power', fn (): string => '', order: 5));
 
-    // Hata's translation chips (order 15, shown only for a translatable model) sit after the title.
+    // Hata's translation chips (order 15, shown only for a translatable model) sit after the title, its status
+    // (order 30, shown only for a publishing model) after the resource's second column.
     expect(array_map(fn (TableColumn $column): string => $column->key, app(TableColumns::class)->resolve('resources.machines')->all()))
-        ->toBe(['power', 'name', 'translations', 'maker.name', 'featured', 'updated_at']);
+        ->toBe(['power', 'name', 'translations', 'maker.name', 'status', 'featured', 'updated_at']);
 });
 
 test('a column is labelled by the site\'s field line, a related one by its relation', function () {

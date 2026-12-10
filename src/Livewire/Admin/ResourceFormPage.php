@@ -7,6 +7,8 @@ use Flux\Flux;
 use Hata\Actions\Resources\SaveRecord;
 use Hata\Actions\Resources\UnlinkTranslation;
 use Hata\Contracts\HataUser;
+use Hata\Enums\EntryState;
+use Hata\Enums\EntryStatus;
 use Hata\Exceptions\FormCardFailed;
 use Hata\Exceptions\ProtectedActionException;
 use Hata\Forms\Components\Relationships\BelongsToSelect;
@@ -33,6 +35,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletingScope;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Computed;
@@ -66,6 +69,12 @@ use Livewire\WithPagination;
  * group that already holds the language redirects to that record. The edit page shows the record's language, fixed,
  * and its translations (`translationSlots()`), with "Choose" (the picker `hata::resource-translation-picker`) and
  * "Unlink". With one content language none of it appears and nothing of it is read.
+ *
+ * Publishing (a `Publishable` model, `Resource::publishes()`): the Publication card first in the side column, its
+ * status and date in `publication` (the date as `datetime-local` takes it, in the site's display timezone), and Save
+ * labelled by what it will do (Publish, Schedule, Save draft) in the browser. A new record starts published for a user
+ * who may `edit` (it goes live on Save, dated then; decision 64) and as a draft for one who may only `create`, who
+ * cannot change it; a new translation starts as a draft without a date.
  *
  * @property-read \Hata\Resources\Resource $resource
  * @property-read Model|null $record
@@ -117,6 +126,14 @@ abstract class ResourceFormPage extends Component
     public bool $copy = false;
 
     public bool $showUnlinkModal = false;
+
+    /**
+     * The status and date of a publishing resource's record: `status` (`draft` or `published`) and `published_at`
+     * (`Y-m-d\TH:i` in the site's display timezone, or empty). Empty without publishing.
+     *
+     * @var array{status?: string, published_at?: string}
+     */
+    public array $publication = [];
 
     /**
      * The record the unlink dialog asks about: this one or one of its translations.
@@ -179,6 +196,7 @@ abstract class ResourceFormPage extends Component
             $this->prefillRelations();
         }
 
+        $this->fillPublication($saved);
         $this->decideRelatedModes();
         $this->mountExtensions($saved);
     }
@@ -441,12 +459,13 @@ abstract class ResourceFormPage extends Component
 
         $this->form->fill($saved);
         $this->children = $this->form->fillChildren($saved);
+        $this->fillPublication($saved);
         unset($this->editorImages, $this->readOnlyMedia);
         $this->storedChoices = [];
 
         Flux::toast(variant: 'success', text: __('hata::forms.saved'));
 
-        $this->dispatch('record-saved', title: $this->resource->getRecordTitle($saved).' - '.config('app.name'));
+        $this->dispatch('record-saved', title: $this->resource->getRecordTitle($saved).' - '.config('app.name'), state: $this->publicationState($saved));
     }
 
     /**
@@ -835,7 +854,7 @@ abstract class ResourceFormPage extends Component
         }
 
         try {
-            return app(SaveRecord::class)->handle($user, $this->resource, $record, $this->data, fn (Model $saved) => $this->saveExtensions($saved), $this->children, $this->newTranslation($record));
+            return app(SaveRecord::class)->handle($user, $this->resource, $record, $this->data, fn (Model $saved) => $this->saveExtensions($saved), $this->children, $this->newTranslation($record), $this->resource->publishes() ? $this->publication : null);
         } catch (ValidationException $exception) {
             $this->showErrors($exception->errors());
         } catch (FormCardFailed $failure) {
@@ -846,6 +865,43 @@ abstract class ResourceFormPage extends Component
         }
 
         return null;
+    }
+
+    /**
+     * The publication of the page's record (see the class): a saved record's status and date; for a new one, published
+     * for a user who may edit, unless it is a translation, else a draft, without a date.
+     */
+    private function fillPublication(?Model $saved): void
+    {
+        if (! $this->resource->publishes()) {
+            return;
+        }
+
+        if ($saved === null) {
+            $publishes = $this->fromId === null && $this->resource->allows('edit', $this->user());
+            $this->publication = ['status' => ($publishes ? EntryStatus::Published : EntryStatus::Draft)->value, 'published_at' => ''];
+
+            return;
+        }
+
+        $status = $saved->getAttribute('status');
+        $date = $saved->getAttribute('published_at');
+
+        $this->publication = [
+            'status' => ($status instanceof EntryStatus ? $status : EntryStatus::Draft)->value,
+            'published_at' => $date instanceof \DateTimeInterface ? Date::instance($date)->tz((string) config('hata.panel.timezone'))->format('Y-m-d\TH:i') : '',
+        ];
+    }
+
+    /**
+     * The saved record's state as the browser's Save label reads it (`draft`, `scheduled`, `published`), or null
+     * without publishing.
+     */
+    public function publicationState(?Model $record): ?string
+    {
+        $state = $record !== null && $this->resource->publishes() && method_exists($record, 'state') ? $record->state() : null;
+
+        return $state instanceof EntryState ? strtolower($state->name) : null;
     }
 
     /**

@@ -787,7 +787,8 @@ then Media; the group shows when any of them or `media.view` holds.
 `Hata\Livewire\Admin\EntryListPage`, which the page extends, so PHPStan analyses it, decision 32; what it shares with
 the Blocks list, the tabs, search, language, sort, row and bulk actions and trash, is the trait
 `Hata\Livewire\Admin\Concerns\ListsEntries`, and the markup of the tabs, table and dialogs is in the partials
-`hata::partials.admin.content.list-tabs`, `list-table` and `list-dialogs`):
+`hata::partials.admin.content.list-tabs`, `list-table` and `list-dialogs`; `list-tabs` draws the tab bar shared with a
+publishing resource's list, `hata::partials.admin.lists.tabs`):
 
 - Header: the type's plural label and description; "Create page" (`create`) links to `admin.content.create` (no
   `locale`: the new form takes the list's remembered language, else the default).

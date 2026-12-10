@@ -5,14 +5,17 @@ namespace Hata\Livewire\Admin;
 use Closure;
 use Hata\Actions\Resources\DeleteRecord;
 use Hata\Contracts\HataUser;
+use Hata\Enums\EntryState;
 use Hata\Livewire\Admin\Concerns\HasListExtensions;
 use Hata\Resources\Concerns\Searchable;
 use Hata\Resources\Resource;
 use Hata\Resources\Resources;
 use Hata\Support\Admin\Lists\ListContext;
+use Hata\Support\Content\PublicationStates;
 use Hata\Support\Resources\ResourceTranslations;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Query\Expression;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
@@ -29,8 +32,12 @@ use Livewire\WithPagination;
  * in the page's dialog, which names the record. The page `hata::admin.resources.index` extends it and holds the
  * markup (decision 32). On a translatable resource of a multilingual site, Hata's column `translations` (the chips,
  * whose groups the page reads once, `ResourceTranslations::load()`) and filter `locale`, whose value the session
- * remembers (`resources.<key>.locale`) as the language a new record starts in.
+ * remembers (`resources.<key>.locale`) as the language a new record starts in. On a publishing resource (a
+ * `Publishable` model) the tabs All, Published, Drafts and Scheduled (`tab` in the address), each with its count from
+ * one query (`counts()`), Hata's column `status` and its row and bulk actions `publish` and `unpublish`; a resource
+ * without it has no tabs and reads nothing of them.
  *
+ * @property-read array<string, int> $counts
  * @property-read \Hata\Resources\Resource $resource
  * @property-read LengthAwarePaginator<int, Model> $records
  * @property-read bool $searchable
@@ -67,6 +74,12 @@ abstract class ResourceListPage extends Component
     public string $dir = '';
 
     /**
+     * The tab the list shows: one of `tabs()`, else All.
+     */
+    #[Url(except: 'all')]
+    public string $tab = 'all';
+
+    /**
      * The record the delete dialog asks about.
      */
     #[Locked]
@@ -80,7 +93,60 @@ abstract class ResourceListPage extends Component
 
         $this->authorizeList();
         $this->search = mb_substr($this->search, 0, self::SEARCH_MAX);
+        $this->tab = $this->knownTab($this->tab);
         $this->rememberLocale();
+    }
+
+    public function updatedTab(): void
+    {
+        $this->tab = $this->knownTab($this->tab);
+        $this->selected = [];
+        $this->resetPage();
+    }
+
+    /**
+     * The tabs the list offers, in order: All, Published, Drafts and Scheduled for a publishing resource; none
+     * otherwise (the list is then All alone, without a tab bar).
+     *
+     * @return list<string>
+     */
+    public function tabs(): array
+    {
+        return $this->resource->publishes() ? ['all', 'published', 'drafts', 'scheduled'] : [];
+    }
+
+    /**
+     * How many records each tab holds, by tab, in the language and filters the list shows, whatever the search: one
+     * query of a scalar subquery per tab, each over the resource's `getEloquentQuery()`. Empty (and no query) for a
+     * list without tabs.
+     *
+     * @return array<string, int>
+     */
+    #[Computed]
+    public function counts(): array
+    {
+        $tabs = $this->tabs();
+
+        if ($tabs === []) {
+            return [];
+        }
+
+        $model = $this->resource->newModel();
+        $counts = $model->getConnection()->query();
+
+        // `select()` replaces whatever columns the resource's query selects (a `withCount()`), so each is one value.
+        foreach ($tabs as $tab) {
+            $counts->selectSub($this->applyFilters($this->inTab($this->resource->getEloquentQuery(), $tab))->reorder()->toBase()->select(new Expression('count(*)')), $tab.'_count');
+        }
+
+        $row = (array) $counts->first();
+        $result = [];
+
+        foreach ($tabs as $tab) {
+            $result[$tab] = (int) ($row[$tab.'_count'] ?? 0);
+        }
+
+        return $result;
     }
 
     public function updatedFilters(): void
@@ -168,6 +234,11 @@ abstract class ResourceListPage extends Component
     #[Computed]
     public function hasAnyRecords(): bool
     {
+        // The tabs' counts are read for the page anyway, and All's is every record (the filters are off here).
+        if ($this->tabs() !== []) {
+            return ($this->counts['all'] ?? 0) > 0;
+        }
+
         return $this->recordQuery()->exists();
     }
 
@@ -312,11 +383,11 @@ abstract class ResourceListPage extends Component
 
     protected function listContext(): ListContext
     {
-        return new ListContext($this->resource->target(), null, resource: $this->resource);
+        return new ListContext($this->resource->target(), null, $this->tab, resource: $this->resource);
     }
 
     /**
-     * The resource's base query (its scopes): what the list and its actions may reach.
+     * The resource's base query (its scopes) in the list's tab: what the list and its actions may reach.
      *
      * @return Builder<Model>
      */
@@ -324,12 +395,38 @@ abstract class ResourceListPage extends Component
     {
         $resource = $this->resource;
 
-        return $resource->getEloquentQuery();
+        return $this->inTab($resource->getEloquentQuery(), $this->tab);
+    }
+
+    /**
+     * The query narrowed to the records of a tab (All: as it is).
+     *
+     * @param  Builder<Model>  $query
+     * @return Builder<Model>
+     */
+    protected function inTab(Builder $query, string $tab): Builder
+    {
+        $state = match ($tab) {
+            'published' => EntryState::Published,
+            'drafts' => EntryState::Draft,
+            'scheduled' => EntryState::Scheduled,
+            default => null,
+        };
+
+        return $state === null || ! $this->resource->publishes() ? $query : PublicationStates::apply($query, $state, $query->getModel()->getTable());
+    }
+
+    /**
+     * The tab, when the list offers it; else All.
+     */
+    private function knownTab(string $tab): string
+    {
+        return in_array($tab, $this->tabs(), true) ? $tab : 'all';
     }
 
     protected function forgetList(): void
     {
-        unset($this->records, $this->hasAnyRecords, $this->deletingRecord);
+        unset($this->records, $this->hasAnyRecords, $this->deletingRecord, $this->counts);
 
         // The action emptied the page the list was on: show the last one that still has rows.
         if ($this->getPage() > 1 && $this->records->isEmpty()) {

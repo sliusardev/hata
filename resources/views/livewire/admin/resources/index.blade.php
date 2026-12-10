@@ -16,8 +16,11 @@ new #[Layout('hata::layouts.app')] class extends ResourceListPage {
     $records = $this->records;
     $filtered = $this->isFiltered();
     $canCreate = $abilities['create'] && \Illuminate\Support\Facades\Route::has('admin.resources.create');
+    $tabs = $this->tabs();
     // Asked only for an empty page: whether the resource has no record at all, or the search and filters hide them.
     $nothingYet = $records->isEmpty() && ! $filtered && ! $this->hasAnyRecords;
+    // The records are elsewhere: another tab holds them.
+    $emptyTab = $records->isEmpty() && ! $filtered && ! $nothingYet && $tab !== 'all';
 @endphp
 
 <x-hata::admin.content :width="$resource->contentWidth()" class="space-y-6">
@@ -34,6 +37,16 @@ new #[Layout('hata::layouts.app')] class extends ResourceListPage {
         @endif
     </x-hata::admin.page-header>
 
+    @if ($tabs !== [])
+        @include('hata::partials.admin.lists.tabs', [
+            'tabs' => $tabs,
+            'counts' => $this->counts,
+            'tab' => $tab,
+            'label' => $resource->pluralModelLabel(),
+            'labelPrefix' => 'hata::resources.list.tabs.',
+        ])
+    @endif
+
     @include('hata::partials.admin.lists.table', [
         'columns' => $this->listColumns,
         'records' => $records,
@@ -45,9 +58,9 @@ new #[Layout('hata::layouts.app')] class extends ResourceListPage {
         'rowUrl' => $this->rowUrl(),
         'rowLabel' => $resource->getRecordTitle(...),
         'filtered' => $filtered,
-        'emptyIcon' => $nothingYet ? $resource->navigationIcon() : 'magnifying-glass',
-        'emptyHeading' => $nothingYet ? __('hata::resources.list.empty.title') : __('hata::resources.list.no_results.title'),
-        'emptyText' => $nothingYet ? __('hata::resources.list.empty.description') : __('hata::resources.list.no_results.description'),
+        'emptyIcon' => $nothingYet || $emptyTab ? $resource->navigationIcon() : 'magnifying-glass',
+        'emptyHeading' => match (true) { $nothingYet => __('hata::resources.list.empty.title'), $emptyTab => __('hata::resources.list.empty_tab.title'), default => __('hata::resources.list.no_results.title') },
+        'emptyText' => match (true) { $nothingYet => __('hata::resources.list.empty.description'), $emptyTab => __('hata::resources.list.empty_tab.description'), default => __('hata::resources.list.no_results.description') },
     ])
 
     <x-hata::confirm-modal

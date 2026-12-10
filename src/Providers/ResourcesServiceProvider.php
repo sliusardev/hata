@@ -3,7 +3,10 @@
 namespace Hata\Providers;
 
 use Hata\Actions\Resources\DeleteRecord;
+use Hata\Actions\Resources\PublishRecord;
+use Hata\Actions\Resources\UnpublishRecord;
 use Hata\Contracts\HataUser;
+use Hata\Enums\EntryState;
 use Hata\Enums\EntryStatus;
 use Hata\Hata;
 use Hata\Pages\PageEntry;
@@ -90,6 +93,78 @@ class ResourcesServiceProvider extends ServiceProvider
         $this->registerAdminMenu();
         $this->registerListActions();
         $this->registerTranslationEntries();
+        $this->registerPublishingEntries();
+    }
+
+    /**
+     * The status badge (column `status`, order 30) and Publish and Unpublish in the "⋮" menu (`publish` 15, `unpublish`
+     * 16) and the bulk bar (`publish` 20, `unpublish` 21) of every publishing resource's list (a `Publishable` model),
+     * none of them in a trash. They need `edit`; in the "⋮" menu Publish is offered for a record that is not published
+     * yet (a draft, or one scheduled for later: publishing dates it now), Unpublish for one that is published or
+     * scheduled. The badge reads the row's own columns: no query.
+     */
+    private function registerPublishingEntries(): void
+    {
+        $publishes = fn (ListContext $context): bool => ! $context->isTrash() && ($context->resource?->publishes() ?? false);
+        $edits = fn (HataUser $user, Model $record, ListContext $context): bool => $context->resource?->allows('edit', $user, $record) ?? false;
+        $state = function (Model $record): ?EntryState {
+            $state = method_exists($record, 'state') ? $record->state() : null;
+
+            return $state instanceof EntryState ? $state : null;
+        };
+
+        Hata::columns('resources.*')->add(new TableColumn(
+            key: 'status',
+            label: 'hata::resources.list.status',
+            value: 'hata::partials.admin.resources.status-cell',
+            visibleIn: $publishes,
+            order: 30,
+            visibleFrom: 'md',
+        ));
+
+        Hata::rowActions('resources.*')
+            ->add(new RowAction(
+                key: 'publish',
+                label: 'hata::resources.actions.publish',
+                icon: 'eye',
+                handler: PublishRecord::class,
+                visibleIn: $publishes,
+                permission: fn (HataUser $user, Model $record, ListContext $context): bool => $edits($user, $record, $context)
+                    && ! in_array($state($record), [null, EntryState::Published], true),
+                order: 15,
+            ))
+            ->add(new RowAction(
+                key: 'unpublish',
+                label: 'hata::resources.actions.unpublish',
+                icon: 'eye-slash',
+                handler: UnpublishRecord::class,
+                visibleIn: $publishes,
+                permission: fn (HataUser $user, Model $record, ListContext $context): bool => $edits($user, $record, $context)
+                    && in_array($state($record), [EntryState::Published, EntryState::Scheduled], true),
+                order: 16,
+            ));
+
+        $mayEdit = fn (HataUser $user, ListContext $context): bool => $context->resource?->allows('edit', $user) ?? false;
+
+        Hata::bulkActions('resources.*')
+            ->add(new BulkAction(
+                key: 'publish',
+                label: 'hata::resources.actions.publish',
+                icon: 'eye',
+                handler: PublishRecord::class,
+                visibleIn: $publishes,
+                permission: $mayEdit,
+                order: 20,
+            ))
+            ->add(new BulkAction(
+                key: 'unpublish',
+                label: 'hata::resources.actions.unpublish',
+                icon: 'eye-slash',
+                handler: UnpublishRecord::class,
+                visibleIn: $publishes,
+                permission: $mayEdit,
+                order: 21,
+            ));
     }
 
     /**

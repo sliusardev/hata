@@ -630,8 +630,8 @@ Schema::table('products', function (Blueprint $table) {
   `Translations::fill(string $table, ?string $locale = null)` gives each row without a `translation_group` a new ULID
   and, where it has none, the language: 500 rows per chunk by `id`, a transaction per chunk; rows that have a group
   are left alone, so it may run again.
-- The admin's language card, chips, status and trash screens are not part of this step yet: the list and form treat
-  such a model as any other.
+- The admin's trash screens are not part of this step yet: the list and form treat a `SoftDeletes` model as any other
+  (translations and publishing in the admin: below).
 
 ### Saving translations
 
@@ -722,6 +722,44 @@ of it is read, and a new record still gets the default language.
   `published_at` and `deleted_at` where the model has them), so a `can()` that reads other attributes sees them
   empty there; `UnlinkTranslation` checks again on the full record, loaded through `getEloquentQuery()`.
 
+### Publishing in the admin
+
+Everything here needs a `Publishable` model (`Resource::publishes()`); a resource without it shows no tab, status,
+Publication card or publish action and reads nothing of them. Publication is per record, so per language: a
+translation has its own status and date.
+
+- **The form**: the Publication card (`partials/admin/resources/publication-card`), first in the side column: the
+  status (Draft, Published) and the publication date (`datetime-local`, in the site's display timezone
+  `hata.panel.timezone`, stored in UTC), the page's `publication` (`['status' => 'draft'|'published', 'published_at'
+  => 'Y-m-d\TH:i'|'']`). A new record starts **Published** for a user who may `edit` (it goes live on Save, dated
+  then; decision 64) and as a **Draft** for one who may only `create`, whose card is disabled with a note
+  (`data-test="status-locked"`); a new translation (an empty form or a copy) starts as a draft without a date. The
+  header shows a Draft or Scheduled badge beside the chips. Save is labelled by what it will do, in the browser
+  (`adminForm`'s `saveLabel()`, as content's): Publish or Schedule a record that is not that yet, Save draft for a new
+  draft, else Save; under the date, a hint that a future date schedules the record and that an empty one is dated on
+  save.
+- **Saving** (`SaveRecord::handle(..., ?array $publication = null)`): `status` (`EntryStatus`) and `published_at` (a
+  date in the display timezone, or empty) are validated with the fields, errors keyed `publication.status` and
+  `publication.published_at`. Publishing or scheduling needs `edit` (`resources.form.publication.forbidden`; a creator
+  saves a draft); a record published without a date is dated now; a draft keeps the date it is given. Without
+  `$publication` the status and date stay as they are (a new record gets the column's default, a draft).
+- **The list**: tabs All, Published, Drafts and Scheduled (the shared `partials/admin/lists/tabs`, `tab` in the
+  address, `ResourceListPage::tabs()`), each with its count (`counts()`: one query of a scalar subquery per tab, over
+  `getEloquentQuery()` with the registered filters, the language included, and not the search). A tab narrows
+  `recordQuery()`, so a row or bulk action reaches only the tab's records (another id is a 404); an unknown tab is
+  All; an empty tab says "Nothing in this tab". Hata's column `status` (order 30, from `md`): Published green,
+  Scheduled blue, Draft grey, read from the row. "Publish" and "Unpublish" in the "⋮" menu (`publish` 15, offered for
+  a draft or a scheduled record; `unpublish` 16, for a published or scheduled one) and in the bulk bar (`publish` 20,
+  `unpublish` 21), immediate, with a toast. They need `edit` (none on a read-only resource) and are registry entries on
+  `resources.*` ([admin-extensions](admin-extensions.md)).
+- **`Hata\Actions\Resources\SetRecordStatus::handle($actor, $resource, $record, EntryStatus $status)`**: needs `edit`
+  (else `AuthorizationException`) and a record that is not trashed (`ProtectedActionException`); publishing a record
+  with no date, or with a date still ahead, dates it now (it goes live at once); unpublishing keeps the date. Only the
+  status, the date and `updated_at` are written, through the model's `save()`. As a list handler it is
+  `PublishRecord` and `UnpublishRecord` (each names its status), with `__invoke(Model|Collection $records, $actor,
+  ListContext $context): string` like `DeleteRecord`'s: a bulk run counts what it changed and what it kept
+  (`resources.messages.status_refused_many`).
+
 ## The search index
 
 `$table->searchable()` in a migration adds `search_index` (text, nullable); the trait
@@ -761,6 +799,8 @@ On a multilingual site a translatable resource's list adds one query for the gro
 overrides `getEloquentQuery()` or the model has a global scope of its own), its form the same for the record's group, a new translation one query for its source
 and one per relationship `Select` that follows the language (its translation), a copy one per relationship's rows, and
 the picker one query per search while it is open.
+A publishing resource's list adds one query for the tabs' counts (a scalar subquery per tab); the status column and the
+publish actions read the row's own columns. Its form reads nothing more.
 A list costs the queries above; a form the record, one query per relationship `Select` (its choices for a select; for a
 search dialog the chosen record's name, the choices being read only once, when the page opens), one per relationship
 `Repeater` and one for the media files. A `SelectFilter`'s options are built on every list request (the
