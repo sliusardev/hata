@@ -119,12 +119,13 @@ translation points at the record of its own language.
     reverse map of relations Hata does not build. A record in the wrong language is fixed by creating the right one.
   - a row per other language: the translation's title linking to its form with its state, or "Create" and
     "Choose" for a missing one; "Unlink" on a linked one.
-- **Create** opens the create page with `?from=<id>&locale=<code>`: the form is filled from the source
-  (`copyForTranslation($record, $locale)` on the resource or its form): every field's value, media and gallery
-  included; relationship rows (`Repeater::relationship()` rows such as specs) copied without their ids; a
-  translatable relation replaced by the related record's translation in that language, or empty when there is none;
-  `unique()` fields left empty (a slug or a code names the record in its own language; content leaves a new translation's slug empty too). Nothing is stored until Save. With publishing, the copy
-  starts as a draft with no date.
+- **Create** opens the create page with `?from=<id>&locale=<code>` as an empty form, as Joomla does (the owner's
+  choice: copying text is extra work for the translator). Only three things are filled: the language; the shared
+  fields, with the group's values; and a relationship `Select` to a translatable model, with the related record's
+  translation in that language when there is one (else empty). Texts, media, gallery and relationship rows start
+  empty; a site that wants the same photo in every language marks it `shared()`. Saving joins the record to the
+  source's group. Nothing is stored until Save. With publishing, it starts as a draft with no date. Content records
+  keep copying their source (`Entry::copyFor()`); only resources start empty.
 - **Choose** opens a picker of the resource's records in that language that are alone in their group (search by
   `getRecordTitle()` through the search index when the model is `Searchable`, else the first `TextInput` column's
   `LIKE`); linking moves only the chosen record into the group and gives it the group's shared values. Before linking,
@@ -227,8 +228,8 @@ The new row and bulk actions, columns (chips, status) and filters (language) are
 - `equipment_categories` and `equipment` become translatable, publishable and trashable through a new demo migration;
   their `slug` becomes unique per (`locale`, `slug`), each translation with its own slug (never shared); the existing rows become Ukrainian (the demo's default), published,
   each in its own group.
-- `EquipmentResource`: `model` shared (the same model number in every language); name, summary, body, photo, gallery,
-  specs per language. `EquipmentCategoryResource`: `position` and `photo` shared.
+- `EquipmentResource`: `model` and `photo` shared (the same model number and main photo in every language); name,
+  summary, body, gallery, specs per language. `EquipmentCategoryResource`: `position` and `photo` shared.
 - `QuoteRequestResource`'s equipment select shows every language with its code.
 - A few English translations are made through the admin in the browser check, not by a command.
 
