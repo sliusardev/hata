@@ -42,6 +42,7 @@ class ContentWidget extends Widget
             ->whereIn('type', array_keys($types))
             ->groupBy('type', 'status')
             ->selectRaw('type, status, count(*) as total')
+            ->toBase()
             ->get()
             ->groupBy('type');
 
@@ -49,10 +50,10 @@ class ContentWidget extends Widget
         foreach ($types as $key => $type) {
             $published = $drafts = 0;
             foreach ($counts[$key] ?? [] as $row) {
-                match ($row->status) {
+                match (EntryStatus::tryFrom((string) $row->status)) {
                     EntryStatus::Published => $published = (int) $row->total,
                     EntryStatus::Draft => $drafts = (int) $row->total,
-                    default => null,
+                    null => null,
                 };
             }
             $rows[] = [

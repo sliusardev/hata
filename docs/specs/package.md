@@ -13,7 +13,7 @@ same as a guide with examples.
   requires `sliusardev/hata:^0.12` with no `repositories` entry, token or SSH key.
 - Versions: semantic versioning from `v0.1.0` (2026-11-24). While Hata is `0.x`, a breaking change raises the minor
   version, so a site's `^0.12` takes only the fixes of `0.12.*`.
-- Requirements: PHP `^8.4` with `intl`, Laravel `^13.17`, GD or Imagick. `livewire/flux` is pinned to `~2.21.0`
+- Requirements: PHP `^8.4` with `intl`, Laravel `^13.46`, GD or Imagick. `livewire/flux` is pinned to `~2.22.0`
   because Flux's CSS is compiled into Hata's assets; a site gets a newer Flux minor only with a Hata release built on
   it. No Flux Pro.
 - Built assets are committed in `dist/` (`npm run build`, `base: /vendor/hata/`), so a site never runs npm for Hata.

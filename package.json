@@ -10,25 +10,25 @@
         "@codemirror/commands": "6.11.2",
         "@codemirror/language": "6.13.1",
         "@codemirror/state": "6.7.6",
-        "@codemirror/view": "6.44.2",
-        "@laravel/passkeys": "^0.2.0",
+        "@codemirror/view": "6.44.3",
+        "@laravel/passkeys": "^0.4.1",
         "@lezer/highlight": "1.2.5",
         "@lezer/html": "1.3.13",
         "@tailwindcss/vite": "^4.1.11",
-        "@tiptap/core": "3.34.0",
-        "@tiptap/extension-subscript": "3.34.0",
-        "@tiptap/extension-superscript": "3.34.0",
-        "@tiptap/extension-table": "3.34.0",
-        "@tiptap/extension-text-align": "3.34.0",
-        "@tiptap/extensions": "3.34.0",
-        "@tiptap/pm": "3.34.0",
-        "@tiptap/starter-kit": "3.34.0",
-        "concurrently": "^10.0.3",
+        "@tiptap/core": "3.35.2",
+        "@tiptap/extension-subscript": "3.35.2",
+        "@tiptap/extension-superscript": "3.35.2",
+        "@tiptap/extension-table": "3.35.2",
+        "@tiptap/extension-text-align": "3.35.2",
+        "@tiptap/extensions": "3.35.2",
+        "@tiptap/pm": "3.35.2",
+        "@tiptap/starter-kit": "3.35.2",
+        "concurrently": "^10.1.0",
         "cropperjs": "1.6.3",
         "laravel-vite-plugin": "^3.1",
         "tailwindcss": "^4.0.7",
-        "vite": "npm:@voidzero-dev/vite-plus-core@1.4.0",
-        "vite-plus": "1.4.0"
+        "vite": "npm:@voidzero-dev/vite-plus-core@8.4.2000",
+        "vite-plus": "1.10.0"
     },
     "optionalDependencies": {
         "@laravel/multiplex": "^0.4.1",
@@ -37,6 +37,6 @@
         "lightningcss-linux-x64-gnu": "^1.29.1"
     },
     "overrides": {
-        "vite": "npm:@voidzero-dev/vite-plus-core@1.4.0"
+        "vite": "npm:@voidzero-dev/vite-plus-core@8.4.2000"
     }
 }

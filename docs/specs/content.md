@@ -481,7 +481,7 @@ It does not sanitize again: it trusts that the body was cleaned on save.
 `<x-hata::admin.rich-text wire:model="form.body" :label="…" :images="$images" :locale="$entry->locale" :readonly="false" :buttons="$editor->allowedButtons()" :word-count="$editor->hasWordCount()" />`
 (`resources/views/components/admin/rich-text.blade.php`) is a Tiptap 3 editor (npm `@tiptap/core`, `@tiptap/pm`,
 `@tiptap/starter-kit`, `@tiptap/extensions` (CharacterCount), `@tiptap/extension-text-align`,
-`@tiptap/extension-subscript`, `@tiptap/extension-superscript`, `@tiptap/extension-table`, all pinned to 3.34.0; approved by the user) driven by
+`@tiptap/extension-subscript`, `@tiptap/extension-superscript`, `@tiptap/extension-table`, all pinned to 3.35.2; approved by the user) driven by
 the Alpine component `richText` (`resources/js/rich-text-field.js`, registered in `app.js`). The Tiptap code
 (`resources/js/rich-text.js`) is loaded with `import()` when an editor initializes, so it is a chunk of its own
 (about 449 KB, 139 KB gzipped; of the editor release, the text tools added 1.2 KB gzipped, tables 14.8 KB,

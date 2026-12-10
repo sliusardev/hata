@@ -2,27 +2,27 @@
 
 Hata is a Composer package (`sliusardev/hata`, namespace `Hata\`): a content management framework (CMF) for Laravel, with an admin panel (users, roles, permissions, site settings, media library, maintenance, content types with public pages). A client site is a fresh Laravel app that requires it and runs `php artisan hata:install`. This repository is the package; the app to look at it in a browser is the demo at `/Users/vitalii/Herd/hata-demo` (https://hata.test), which requires this checkout through a Composer path repository (symlink), so an edit here shows there at once. Laravel Boost (its guidelines, MCP server, `AGENTS.md`) is installed in the demo, not here. Install, update and the extension API: [docs/specs/package.md](docs/specs/package.md).
 
-## Stack (verified 2026-11-23)
+## Stack (verified 2026-12-11)
 
 | Package | Version |
 |---|---|
 | PHP | `^8.4` (local 8.5; CI 8.4 and 8.5) |
-| laravel/framework | `^13.17` (locked 13.43) |
-| livewire/livewire | `^4.4` (locked 4.4.9; SFC, no Volt) |
-| livewire/flux | `~2.21.0` **free** (no `livewire/flux-pro`); pinned to the minor because Flux's CSS is compiled into `dist/` |
+| laravel/framework | `^13.46` (locked 13.46) |
+| livewire/livewire | `^4.4` (locked 4.4.12; SFC, no Volt) |
+| livewire/flux | `~2.22.0` **free** (no `livewire/flux-pro`); pinned to the minor because Flux's CSS is compiled into `dist/` |
 | livewire/blaze | 1.0 |
-| spatie/laravel-permission | 8.5 (Hata supplies its config defaults; the site needs no `config/permission.php`) |
-| laravel/fortify | 1.42 (auth backend, passkeys, 2FA; configured at runtime by Hata) |
-| orchestra/testbench | 11.3 (dev: the test application; `testbench.yaml`, `workbench/`) |
-| pestphp/pest | 5.3 |
-| larastan/larastan | 3.15, level 7 (`composer types:check`) |
+| spatie/laravel-permission | 8.6 (Hata supplies its config defaults; the site needs no `config/permission.php`) |
+| laravel/fortify | 1.45 (auth backend, passkeys, 2FA; configured at runtime by Hata) |
+| orchestra/testbench | 11.3.1 (dev: the test application; `testbench.yaml`, `workbench/`) |
+| pestphp/pest | 5.4 |
+| larastan/larastan | 3.16, level 7 (`composer types:check`) |
 | laravel/pint | 1.32 |
 | intervention/image | 4.4 (image driver for `Illuminate\Image`; imagick if loaded, else gd) |
 | league/flysystem-aws-s3-v3 | 3.35 (S3 adapter for the optional cloud media disk; any S3-compatible service) |
-| symfony/html-sanitizer | 8.1 (allowlist sanitizer for record bodies, `Hata\Support\Content\BodySanitizer`; PHP's `Dom\HTMLDocument` parser) |
+| symfony/html-sanitizer | 8.2 (allowlist sanitizer for record bodies, `Hata\Support\Content\BodySanitizer`; PHP's `Dom\HTMLDocument` parser) |
 | Tailwind | 4, built by vite-plus (`npm run build` → `dist/`, committed; sites never run npm) |
-| @tiptap/core, @tiptap/pm, @tiptap/starter-kit | 3.34.0 (npm, the rich text editor; loaded with `import()` only on pages with an editor) |
-| @codemirror/state, view, commands, language; @lezer/html, @lezer/highlight | 6.7.6, 6.44.2, 6.11.2, 6.13.1; 1.3.13, 1.2.5 (npm, the editor's HTML mode; its own chunk, loaded on the first switch to HTML) |
+| @tiptap/core, @tiptap/pm, @tiptap/starter-kit | 3.35.2 (npm, the rich text editor; loaded with `import()` only on pages with an editor) |
+| @codemirror/state, view, commands, language; @lezer/html, @lezer/highlight | 6.7.6, 6.44.3, 6.11.2, 6.13.1; 1.3.13, 1.2.5 (npm, the editor's HTML mode; its own chunk, loaded on the first switch to HTML) |
 
 ## Package structure
 
@@ -62,7 +62,7 @@ Hata is a Composer package (`sliusardev/hata`, namespace `Hata\`): a content man
 
 ## Flux free vs Pro
 
-Flux 2.21 free ships `table` (with `sortable` columns, `paginate`), `pagination`, `toast`, `modal`, `select` (native), `checkbox`, `badge`, `callout`, `dropdown`. Because `flux:table` is in the free package, we use it instead of a custom table component. Pro-only components (e.g. `flux:select variant="listbox"`, date pickers, `flux:autocomplete`) must not be used.
+Flux 2.22 free ships `table` (with `sortable` columns, `paginate`), `pagination`, `toast`, `modal`, `select` (native), `checkbox`, `badge`, `callout`, `dropdown`. Because `flux:table` is in the free package, we use it instead of a custom table component. Pro-only components (e.g. `flux:select variant="listbox"`, date pickers, `flux:autocomplete`) must not be used.
 
 ## Decisions
 

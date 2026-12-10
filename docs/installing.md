@@ -20,7 +20,7 @@ decisions are in [docs/decisions.md](decisions.md).
 - No Node.js on the site: Hata's admin and site assets come prebuilt. No queue worker or cron is required either, so a
   site runs on shared hosting as well as on a VPS.
 
-Hata brings Livewire 4, Flux (free; pinned to `~2.21.0` because its CSS is built into Hata's assets), Laravel Fortify
+Hata brings Livewire 4, Flux (free; pinned to `~2.22.0` because its CSS is built into Hata's assets), Laravel Fortify
 and spatie/laravel-permission as dependencies.
 
 ## Installing
