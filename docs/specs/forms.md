@@ -16,7 +16,7 @@ introduction is the guide page "Forms and fields" on the documentation site.
 
 | Place | Declared in | Accepts | Stored in |
 |---|---|---|---|
-| A resource's form | `Resource::form()`: fields and `Section`s | every field but `Link`, `MenuItems` and a `Repeater` with a `Link` in its rows; plus `Select::relationship()` and `Repeater::relationship()`, which only a resource accepts | the model's own attributes: the field's name is the attribute (written with `forceFill` by `SaveRecord`); a relationship `Repeater`'s rows are rows of the related table |
+| A resource's form | `Resource::form()`: fields and `Section`s | every field but `Link`, `MenuItems` and a `Repeater` with a `Link` in its rows; plus `Select::relationship()` and `Repeater::relationship()`, which only a resource accepts | the model's own attributes: the field's name is the attribute (written with `forceFill` by `SaveRecord`); a relationship `Repeater`'s rows are rows of the related table; a `shared()` field (on a `Translatable` model) is a column of every row of the record's group |
 | A content type's form (and a block type's) | `ContentType::fields()`: fields only, no `Section` | every field but the relationship ones; no `translatable()` field | the record's JSON column `entries.fields`, or `entry_groups.shared` for a `shared()` field; no migration needed |
 | A theme's settings | the manifest's `settings` (a list, or tabs of lists) | `TextInput`, `Textarea`, `RichEditor`, `DatePicker`, `Toggle`, `Select`, `MediaFile`, `Gallery`, `ColorPicker` and a site's own field kind; not `Repeater`, `MenuItems`, `Link`, `Placeholder` or a relationship field | one row of the `settings` table per theme (`theme.<key>`), a JSON object of the fields' stored values; a `translatable()` field holds `locale => value` |
 | A Hata page's form | `Page::form()`: fields and `Section`s | the fields a resource accepts, without the relationship ones, `unique()` and `searchable()` (refused, see "Where each method applies") | wherever the page's `save()` puts the values `$this->form->getState()` returns (a model with `forceFill`, a settings row, …) |
@@ -30,11 +30,14 @@ of a one-line sentence naming the method and the fix, and each place refuses on 
   `Placeholder` that shows nothing: `ContentTypes::register()` throws an `InvalidArgumentException`:
   `The field [code] of the content type [notes] uses unique(): only a resource's field may (it checks the resource's table). Remove unique().`
 - **A resource** with a field `problemIn()` refuses (`Link`, `MenuItems`, a `Repeater` with a `Link` sub-field,
-  `shared()`, `translatable()`), a `searchable()` field on a model without the `Searchable` trait, a relationship
+  `translatable()`), a `shared()` field on a model without the `Translatable` trait, holding rows (a `Repeater`) or
+  choosing a `Translatable` record (a relationship `Select`), a `searchable()` field on a model without the
+  `Searchable` trait, a relationship
   `Repeater` with a row field it cannot hold, or an empty `Placeholder`: `Resources` throws a
   `ResourceRegistrationException` when the resource registers
   (`ResourceRegistrationException::methodNotApplicable()`:
-  `The field [code] of the resource [machines] uses shared(): only a content type's field may (one value for every language). Remove shared().`).
+  `The field [code] of the resource [machines] uses translatable(): only a theme setting may (a value per content language). Remove translatable().`;
+  `ResourceRegistrationException::sharedWithoutTranslations()`: `The field [code] of the resource [machines] is shared(), but its model [App\Models\Machine] has no translations: add the Translatable trait and $table->translatable(), or remove shared().`).
   A relationship `Select` named otherwise than its relation's foreign key throws the first time the form is drawn or
   saved, naming the right name.
 - **A theme** with a field `problemIn()` refuses (a relationship field, `shared()`, `aside()`, `unique()`,
@@ -56,7 +59,7 @@ of a one-line sentence naming the method and the fix, and each place refuses on 
 | Method | Resource | Content type | Theme setting | Page form |
 |---|---|---|---|---|
 | `default()`, `placeholder()`, `helperText()`, `required()`, `rules()`, `label()` | yes | yes | yes | yes |
-| `shared()` | refused | yes | refused | refused |
+| `shared()` | yes, on a `Translatable` model (not on rows or a relationship `Select` to a `Translatable` model) | yes | refused | refused |
 | `translatable()` | refused | refused | yes | refused |
 | `aside()` | yes | refused | refused | yes |
 | `unique()` | yes | refused | refused | refused |
@@ -153,7 +156,7 @@ Every field extends `Hata\Forms\Components\Field`. These methods return the fiel
 | `required(): static` | the value may not be empty (Laravel's `required`; a `Toggle` ignores it, a `Repeater` then needs one row, a `Link` a kind) | all |
 | `rules(array $rules): static` | Laravel rules checked after the field's own: `['max:5']`, `['alpha_dash']`, a rule object; may be called again to add more | all |
 | `searchable(): static` | the value is kept in the record's `search_index`, so the admin list's search finds the record by it. On every field but `Select`: a `Select`'s `searchable()` is its dropdown's search, and this meaning is `Select::searchableInList()` (decision 98) | resource (the model needs `Searchable`), content type; refused elsewhere and in a repeater's row |
-| `shared(): static` | one value for every language of a record group, stored in `entry_groups.shared` | content type only; refused elsewhere |
+| `shared(): static` | one value for every language of a record group: stored in `entry_groups.shared` for a content type, in the column of every row of the group for a resource | content type; resource whose model is `Translatable` ([resources](resources.md), "Translations, publishing and trash"), never on a `Repeater` or a relationship `Select` to a `Translatable` model; refused elsewhere |
 | `translatable(): static` | one value per content language, the default language's as the fallback | theme settings only; refused elsewhere |
 | `aside(): static` | the field goes to the side column of the form | resource and page form; refused in a content type, a theme's settings and a repeater's row; inside a `Section` it is ignored (send the section aside) |
 

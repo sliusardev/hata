@@ -166,7 +166,8 @@ abstract class Field
     }
 
     /**
-     * Same value in every language of a record group.
+     * Same value in every language of a record group: a content type's field, or a resource's whose model is
+     * `Translatable` (`Resources::register()` checks the model).
      */
     public function shared(): static
     {
@@ -270,7 +271,7 @@ abstract class Field
 
     /**
      * What is wrong with the field where it is declared, as the end of a sentence that starts with the field's name
-     * (`uses shared(): only a content type's field may (…). Remove shared().`), or null. The one rule of which methods
+     * (`uses unique(): only a resource's field may (…). Remove unique().`), or null. The one rule of which methods
      * apply where (decision 97); each place refuses on it: `Resources::register()`, `ContentTypes::register()`,
      * `ThemeRepository` (the theme is marked broken) and a Hata page's form when it is built. A kind with methods of its
      * own adds its rules (`TextInput` for `unique()`).
@@ -291,7 +292,7 @@ abstract class Field
         return match (true) {
             $this->onlyInResources() && ! $resource => 'is a relationship field ('.class_basename($this)."): Select::relationship() and Repeater::relationship() read a resource's model, so only a resource's form may hold one. Use a Select with options()".($content ? ', a taxonomy or a Link field' : '').'.',
             $this->holdsLinks() && ($resource || $page) => "links to content records (Link, MenuItems), which only a content type's form supports. Remove the field.",
-            $this->isShared && ! $content => "uses shared(): only a content type's field may (one value for every language). Remove shared().",
+            $this->isShared && ! $content && ! $resource => "uses shared(): only a content type's or a translatable resource's field may (one value for every language). Remove shared().",
             $this->isTranslatable && ! $theme => 'uses translatable(): only a theme setting may'.($content ? ' (a record is already one per language)' : ' (a value per content language)').'. Remove translatable().',
             $this->isAside && ($content || $theme) => "uses aside(): only a resource's or a page's form has a side column. Remove aside().",
             $this->isSearchable && ($theme || $page) => "uses {$this->searchIndexMethod()}: only a resource's or a content type's field is searched (a {$noun} has no search index). Remove {$this->searchIndexMethod()}.",
@@ -327,7 +328,7 @@ abstract class Field
 
     /**
      * Whether the field may be declared `shared()`. A field holding a list (a repeater's rows) belongs to each
-     * translation, so `ContentTypes::register()` refuses it shared.
+     * translation, so `ContentTypes::register()` and `Resources::register()` refuse it shared.
      */
     public function canBeShared(): bool
     {

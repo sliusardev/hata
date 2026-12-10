@@ -291,6 +291,18 @@ class BelongsToSelect extends Field
     }
 
     /**
+     * The class of the records the field chooses from (the related model of the relation on `$model`).
+     *
+     * @return class-string<Model>
+     *
+     * @throws InvalidArgumentException when the model has no `belongsTo` relation of the field's name
+     */
+    public function relatedModel(Model $model): string
+    {
+        return $this->relationOf($model)->getRelated()::class;
+    }
+
+    /**
      * @return BelongsToRelation<Model, Model>
      *
      * @throws InvalidArgumentException when the model has no `belongsTo` relation of the field's name

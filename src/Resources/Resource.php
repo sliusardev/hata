@@ -6,18 +6,22 @@ use Hata\Contracts\HataUser;
 use Hata\Forms\Components\Field;
 use Hata\Forms\Components\Section;
 use Hata\Forms\Components\TextInput;
+use Hata\Resources\Concerns\Publishable;
+use Hata\Resources\Concerns\Translatable;
 use Hata\Support\Admin\ContentWidth;
 use Hata\Tables\Columns\Column;
 use Hata\Tables\Filters\Filter;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 
 /**
  * One of the site's models in the admin: its list, its form, its menu item and its permissions. A site writes one
  * class per model (`app/Hata/Resources`) and lists it in `config/hata.php` → `resources`; the model needs an
- * auto-incrementing integer key and, for now, no `SoftDeletes`.
+ * auto-incrementing integer key. Its traits switch on translations (`Translatable`), publishing (`Publishable`) and
+ * a trash (`SoftDeletes`): `isTranslatable()`, `publishes()`, `trashes()`.
  */
 abstract class Resource
 {
@@ -27,6 +31,13 @@ abstract class Resource
      * @var class-string<Model>
      */
     public static string $model;
+
+    /**
+     * The traits of the model, read once per resource instance.
+     *
+     * @var array<string, string>|null
+     */
+    private ?array $modelTraits = null;
 
     /**
      * The resource's key in addresses, permissions and translations: the kebab plural of the class name without
@@ -255,6 +266,37 @@ abstract class Resource
     public function getPages(): array
     {
         return [];
+    }
+
+    /**
+     * Whether the model has a record per content language (the `Translatable` trait).
+     */
+    final public function isTranslatable(): bool
+    {
+        return $this->modelUses(Translatable::class);
+    }
+
+    /**
+     * Whether the model's records are drafts, scheduled or published (the `Publishable` trait).
+     */
+    final public function publishes(): bool
+    {
+        return $this->modelUses(Publishable::class);
+    }
+
+    /**
+     * Whether a deleted record goes to the trash (Laravel's `SoftDeletes` trait).
+     */
+    final public function trashes(): bool
+    {
+        return $this->modelUses(SoftDeletes::class);
+    }
+
+    private function modelUses(string $trait): bool
+    {
+        $this->modelTraits ??= class_uses_recursive(static::$model);
+
+        return isset($this->modelTraits[$trait]);
     }
 
     public function permission(string $action): string

@@ -4,6 +4,7 @@ namespace Hata\Providers;
 
 use Hata\Actions\Resources\DeleteRecord;
 use Hata\Contracts\HataUser;
+use Hata\Enums\EntryStatus;
 use Hata\Hata;
 use Hata\Pages\PageEntry;
 use Hata\Pages\Pages;
@@ -50,13 +51,33 @@ class ResourcesServiceProvider extends ServiceProvider
      * resource key equal to a content type's is refused; the list registries replay their calls when a list opens,
      * so a site's `remove()` or `modify()` of a resource's column applies whichever provider booted first.
      *
-     * `$table->searchable()` in a migration adds the `search_index` column the `Searchable` trait fills.
+     * `$table->searchable()` in a migration adds the `search_index` column the `Searchable` trait fills;
+     * `$table->translatable()` the `locale` (string 12) and `translation_group` (ULID) columns of the `Translatable`
+     * trait, unique together, with an index on `locale` (`nullable: true` for a table that already has rows: the
+     * migration then calls `Translations::fill()` and makes them not null in a second step); `$table->publishable()`
+     * the `status` (string 16, `draft` by default) and nullable `published_at` (`dateTime`, as content's) of the
+     * `Publishable` trait, with an index on both. A trash is Laravel's own `$table->softDeletes()`.
      */
     public function boot(): void
     {
         Blueprint::macro('searchable', function (): ColumnDefinition {
             /** @var Blueprint $this */
             return $this->text('search_index')->nullable();
+        });
+
+        Blueprint::macro('translatable', function (bool $nullable = false): void {
+            /** @var Blueprint $this */
+            $this->string('locale', 12)->nullable($nullable);
+            $this->ulid('translation_group')->nullable($nullable);
+            $this->unique(['translation_group', 'locale']);
+            $this->index('locale');
+        });
+
+        Blueprint::macro('publishable', function (): void {
+            /** @var Blueprint $this */
+            $this->string('status', 16)->default(EntryStatus::Draft->value);
+            $this->dateTime('published_at')->nullable();
+            $this->index(['status', 'published_at']);
         });
 
         $this->app->make(Resources::class);

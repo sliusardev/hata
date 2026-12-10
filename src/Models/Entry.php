@@ -13,6 +13,7 @@ use Hata\Models\Concerns\HasSearchIndex;
 use Hata\Support\Content\BodySanitizer;
 use Hata\Support\Content\ContentTypes;
 use Hata\Support\Content\DisplayFields;
+use Hata\Support\Content\PublicationStates;
 use Hata\Support\Content\PublicRecords;
 use Hata\Support\Localization\ContentLocales;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -311,19 +312,13 @@ class Entry extends Model implements UsesMedia
     }
 
     /**
-     * The records `state()` gives that state: the one definition of draft, scheduled and published in SQL.
+     * The records `state()` gives that state, as `PublicationStates` defines them (shared with resources).
      *
      * @param  Builder<static>  $query
      */
     public function scopeInState(Builder $query, EntryState $state): void
     {
-        match ($state) {
-            EntryState::Published => $query->where('status', EntryStatus::Published->value)->where('published_at', '<=', now()),
-            EntryState::Scheduled => $query->where('status', EntryStatus::Published->value)->where('published_at', '>', now()),
-            EntryState::Draft => $query->where(fn (Builder $drafts) => $drafts
-                ->where('status', '<>', EntryStatus::Published->value)
-                ->orWhereNull('published_at')),
-        };
+        PublicationStates::apply($query, $state, $this->getTable());
     }
 
     /**
@@ -344,11 +339,7 @@ class Entry extends Model implements UsesMedia
 
     public function state(): EntryState
     {
-        if ($this->status !== EntryStatus::Published || $this->published_at === null) {
-            return EntryState::Draft;
-        }
-
-        return $this->published_at->isFuture() ? EntryState::Scheduled : EntryState::Published;
+        return PublicationStates::of($this->status, $this->published_at);
     }
 
     public function isPublic(): bool

@@ -10,7 +10,6 @@ use Hata\Support\Admin\AdminMenu;
 use Hata\Support\Permissions\PermissionRegistry;
 use Illuminate\Container\Container;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Facade;
@@ -116,10 +115,6 @@ test('a mistake in a resource is refused at registration', function (Closure $re
     {
         protected $keyType = 'string';
     })::class), 'auto-incrementing integer'],
-    'a model with soft deletes' => [fn () => resourceOf((new class extends Model
-    {
-        use SoftDeletes;
-    })::class), 'SoftDeletes'],
 ]);
 
 test('a resource registers its permissions, labelled by the site', function () {

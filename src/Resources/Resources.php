@@ -3,15 +3,17 @@
 namespace Hata\Resources;
 
 use Hata\Exceptions\ResourceRegistrationException;
+use Hata\Forms\Components\Field;
 use Hata\Forms\Components\Placeholder;
+use Hata\Forms\Components\Relationships\BelongsToSelect;
 use Hata\Forms\Components\Relationships\HasManyRepeater;
 use Hata\Forms\FormPlace;
 use Hata\Hata;
 use Hata\Resources\Concerns\Searchable;
+use Hata\Resources\Concerns\Translatable;
 use Hata\Support\Admin\Lists\RowAction;
 use Hata\Support\Permissions\PermissionRegistry;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\SoftDeletes;
 use InvalidArgumentException;
 
 /**
@@ -49,17 +51,18 @@ class Resources
      * its columns and filters into the list registries under its target (`resources.<key>`, orders 10, 20, …), so a
      * module's entries sit beside them whichever provider registers the resource. Refuses a key that is not
      * lowercase letters, digits and hyphens, a model that is not an Eloquent model, a model without an
-     * auto-incrementing integer key (the list actions and media usages hold integer ids), a model using
-     * `SoftDeletes` (no trash for resources yet), a key another resource or a permission group (`users`, a content
-     * type) already has, a `searchable()` column or field on a model without the `Searchable` trait, a related column
-     * (`maker.name`) marked `sortable()`, and a field that links to content records (`Link`, `MenuItems`, a repeater
-     * with a link in its rows), whose editors need a content record's form, and a `HasManyRepeater` whose rows hold a kind
-     * other than the scalar ones (`HasManyRepeater::SUB_FIELDS`), a name twice, or a sub-field named `id` or like its order
-     * column (checked on the declared fields, without reading the relation), and a replaced page (`getPages()`) other
-     * than `index`, `create` and `edit` or without a component name (the component itself is found when its page
-     * opens). A related list (`HasManyRepeater::asList()`) is checked when the resource is first found (`find()`), once every
-     * resource has had the chance to register. A read-only resource registers only its `view` permission, and Hata's
-     * `edit` row action reads "View" on its list.
+     * auto-incrementing integer key (the list actions and media usages hold integer ids), a key another resource or a
+     * permission group (`users`, a content type) already has, a `searchable()` column or field on a model without the
+     * `Searchable` trait, a related column (`maker.name`) marked `sortable()`, a field that links to content records
+     * (`Link`, `MenuItems`, a repeater with a link in its rows), whose editors need a content record's form, a
+     * `shared()` field on a model without the `Translatable` trait, holding rows or choosing a `Translatable` record
+     * (`ensureMayShare()`), and a `HasManyRepeater` whose rows hold a kind other than the scalar ones
+     * (`HasManyRepeater::SUB_FIELDS`), a name twice, or a sub-field named `id` or like its order column (checked on the
+     * declared fields, without reading the relation), and a replaced page (`getPages()`) other than `index`, `create`
+     * and `edit` or without a component name (the component itself is found when its page opens). A related list
+     * (`HasManyRepeater::asList()`) is checked when the resource is first found (`find()`), once every resource has had
+     * the chance to register. A read-only resource registers only its `view` permission, and Hata's `edit` row action
+     * reads "View" on its list.
      *
      * @throws ResourceRegistrationException
      */
@@ -81,10 +84,6 @@ class Resources
 
         if (! $instance->getIncrementing() || ! in_array($instance->getKeyType(), ['int', 'integer'], true)) {
             throw ResourceRegistrationException::keyNotInteger($key, $model);
-        }
-
-        if (in_array(SoftDeletes::class, class_uses_recursive($model), true)) {
-            throw ResourceRegistrationException::softDeletes($key, $model);
         }
 
         if (isset($this->resources[$key]) || array_key_exists($key, $this->permissions->groups())) {
@@ -113,6 +112,10 @@ class Resources
 
             if ($problem !== null) {
                 throw ResourceRegistrationException::methodNotApplicable($resource, $field->name, $problem);
+            }
+
+            if ($field->isShared) {
+                $this->ensureMayShare($resource, $instance, $field);
             }
 
             if ($field->isSearchable && ! $searchable) {
@@ -152,6 +155,39 @@ class Resources
 
         foreach ($resource->filters() as $index => $filter) {
             Hata::filters($resource->target())->add($filter->toTableFilter($resource, ($index + 1) * 10));
+        }
+    }
+
+    /**
+     * A `shared()` field writes its value to every translation of the record, so the model must be `Translatable`,
+     * the field must hold one value rather than rows, and a relationship `Select` must not choose a `Translatable`
+     * record (each translation points at the record of its own language). A relationship the model does not have is
+     * left to the form, which names it when it is first drawn.
+     *
+     * @throws ResourceRegistrationException
+     */
+    private function ensureMayShare(Resource $resource, Model $model, Field $field): void
+    {
+        if (! $resource->isTranslatable()) {
+            throw ResourceRegistrationException::sharedWithoutTranslations($resource, $field->name);
+        }
+
+        if (! $field->canBeShared()) {
+            throw ResourceRegistrationException::sharedRows($resource, $field->name);
+        }
+
+        if (! $field instanceof BelongsToSelect) {
+            return;
+        }
+
+        try {
+            $related = $field->relatedModel($model);
+        } catch (InvalidArgumentException) {
+            return;
+        }
+
+        if (in_array(Translatable::class, class_uses_recursive($related), true)) {
+            throw ResourceRegistrationException::sharedTranslatableRelation($resource, $field->name, $related);
         }
     }
 

@@ -33,9 +33,30 @@ class ResourceRegistrationException extends InvalidArgumentException
         return new self("The model [{$model}] of the resource [{$key}] must have an auto-incrementing integer key.");
     }
 
-    public static function softDeletes(string $key, string $model): self
+    /**
+     * A `shared()` field on a resource whose model has no record per language.
+     */
+    public static function sharedWithoutTranslations(Resource $resource, string $field): self
     {
-        return new self("The model [{$model}] of the resource [{$key}] uses SoftDeletes, which resources do not support yet.");
+        return new self("The field [{$field}] of the resource [{$resource->key()}] is shared(), but its model [{$resource::$model}] has no translations: add the Translatable trait and \$table->translatable(), or remove shared().");
+    }
+
+    /**
+     * A `shared()` relationship `Select` whose related model has a record per language.
+     *
+     * @param  class-string  $related
+     */
+    public static function sharedTranslatableRelation(Resource $resource, string $field, string $related): self
+    {
+        return new self("The field [{$field}] of the resource [{$resource->key()}] is shared(), but it chooses a record of [{$related}], which has a record per language: each translation points at the record of its own language. Remove shared().");
+    }
+
+    /**
+     * A `shared()` field that holds rows (a `Repeater`, with or without `relationship()`).
+     */
+    public static function sharedRows(Resource $resource, string $field): self
+    {
+        return new self("The field [{$field}] of the resource [{$resource->key()}] is shared(), but its rows belong to each translation. Remove shared().");
     }
 
     public static function notSearchable(Resource $resource, string $hint): self

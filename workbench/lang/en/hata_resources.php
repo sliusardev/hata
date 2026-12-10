@@ -46,4 +46,53 @@ return [
             'phone' => 'Phone',
         ],
     ],
+
+    'products' => [
+        'label' => 'Product',
+        'plural' => 'Products',
+        'fields' => [
+            'name' => 'Name',
+            'slug' => 'Slug',
+            'code' => 'Code',
+            'category' => 'Category',
+            'photo_id' => 'Photo',
+            'summary' => 'Summary',
+            'specs' => 'Specifications',
+        ],
+        'rows' => [
+            'specs' => [
+                'name' => 'Name',
+                'value' => 'Value',
+            ],
+        ],
+    ],
+
+    'product-categories' => [
+        'label' => 'Product category',
+        'plural' => 'Product categories',
+        'fields' => [
+            'name' => 'Name',
+            'parent' => 'Parent category',
+            'position' => 'Position',
+        ],
+    ],
+
+    'inquiries' => [
+        'label' => 'Inquiry',
+        'plural' => 'Inquiries',
+        'fields' => [
+            'name' => 'Name',
+            'product' => 'Product',
+            'message' => 'Message',
+        ],
+    ],
+
+    'notes' => [
+        'label' => 'Note',
+        'plural' => 'Notes',
+        'fields' => [
+            'title' => 'Title',
+            'body' => 'Text',
+        ],
+    ],
 ];

@@ -70,8 +70,8 @@ class EquipmentResource extends Resource
 }
 ```
 
-The model needs an **auto-incrementing integer key** and, in this release, **no `SoftDeletes`**. Nothing else is
-required of it. Searching needs the `Searchable` trait and a `search_index` column; media fields need two more lines
+The model needs an **auto-incrementing integer key**. Nothing else is required of it; translations, publishing and a
+trash are switched on by its traits (below). Searching needs the `Searchable` trait and a `search_index` column; media fields need two more lines
 on the model (below).
 
 ## `Hata\Resources\Resource`
@@ -98,6 +98,7 @@ on the model (below).
 | `getPages()` | Livewire components that replace Hata's `index`, `create` or `edit` page (below) |
 | `maxContentWidth()`, `contentAlignment()` | the width (`'full'`, `'3xl'` … `'7xl'`, `'screen-2xl'`) and the alignment (`'left'`, `'center'`) of the resource's list and forms, replaced ones too; null (the default) takes the panel's `hata.panel.max_content_width`/`content_alignment`, else the page's own: the list full, a form with a side column `7xl`, one without `3xl` ([admin-extensions](admin-extensions.md), "Content width and alignment") |
 | `contentWidth(string $natural = 'full')` (final) | the resolved width for `<x-hata::admin.content :width>`; a replaced page passes its own width (`'7xl'`) |
+| `isTranslatable()`, `publishes()`, `trashes()` (final) | whether the model uses `Translatable`, `Publishable`, `SoftDeletes` (read once per resource instance; "Translations, publishing and trash") |
 | `permission(string $action)` | `"<key>.<action>"` |
 | `target()` | `resources.<key>`, the resource's target in the list and form registries |
 
@@ -112,16 +113,20 @@ on the model (below).
 - `register()` refuses, with a `ResourceRegistrationException` that names the resource:
   - a key that is not lowercase letters, digits and hyphens;
   - a model that does not exist or is not an Eloquent model;
-  - a model whose key is not an auto-incrementing integer (ULID and UUID keys are a known limit), or that uses
-    `SoftDeletes`;
+  - a model whose key is not an auto-incrementing integer (ULID and UUID keys are a known limit);
   - a key another resource has, or that is already a permission group (a content type's, a page's, Hata's own such
     as `users`);
   - a searchable column or field on a model without `Searchable` (the message names the migration line);
   - a sortable column that reads a related row (`category.name`);
   - a field with a method that does not apply to a resource (`Field::problemIn(FormPlace::Resource)`, decision 97):
-    a `Link`, `MenuItems` or a `Repeater` with a `Link` (their editors resolve content records), `shared()`,
-    `translatable()` (`ResourceRegistrationException::methodNotApplicable()`: `The field [code] of the resource
-    [machines] uses shared(): only a content type's field may (one value for every language). Remove shared().`);
+    a `Link`, `MenuItems` or a `Repeater` with a `Link` (their editors resolve content records), `translatable()`
+    (`ResourceRegistrationException::methodNotApplicable()`: `The field [code] of the resource [machines] uses
+    translatable(): only a theme setting may (a value per content language). Remove translatable().`);
+  - a `shared()` field on a model without the `Translatable` trait (`The field [code] of the resource [machines] is
+    shared(), but its model [App\Models\Machine] has no translations: add the Translatable trait and
+    $table->translatable(), or remove shared().`), on a `Repeater` (with or without `relationship()`: its rows belong to
+    each translation), or on a relationship `Select` whose related model is `Translatable` (each translation points at
+    the record of its own language);
   - a relationship `Repeater` whose rows hold a kind that is not a scalar one, or a `Placeholder`, or a row field with
     `aside()`, `disabled()` or `unique()`;
   - a `Placeholder` with neither `content()` nor `blade()` (an `InvalidArgumentException`);
@@ -569,6 +574,52 @@ edits its name. It refuses on a cached config, changes nothing when a step fails
 and ends by naming `php artisan hata:permissions-sync`. A config or language file of another shape is left alone and
 its lines are printed to add by hand.
 
+## Translations, publishing and trash
+
+Each is switched on by a line in the model's migration and a trait on the model; a resource reads the traits once
+(`isTranslatable()`, `publishes()`, `trashes()`), so a resource without them costs nothing more.
+
+| Migration | Model | Gives |
+|---|---|---|
+| `$table->translatable()` | `Hata\Resources\Concerns\Translatable` | `locale` (string 12, not null) and `translation_group` (ULID, not null), unique together, and an index on `locale`: a record per content language, linked by the group |
+| `$table->publishable()` | `Hata\Resources\Concerns\Publishable` | `status` (string 16, `draft` by default) and `published_at` (nullable `dateTime`, as content's), with an index on both |
+| `$table->softDeletes()` | Laravel's `SoftDeletes` | a trash |
+
+- **`Translatable`**: a record created without a `translation_group` starts a group of its own (a new ULID), and one
+  created without a `locale` (a seeder, an import, a single-language site) gets the site's default content language.
+  `scopeInLocale($locale)`; `groupRecords()` (a `hasMany` on the same table by `translation_group`: every record of the
+  group, this one included, trashed ones left out; a list eager-loads it); `translations()` (the others, from the
+  loaded `groupRecords`, never a query per record); `translationIn($locale)`. A trashed translation still holds its
+  language (the unique index counts it), as in content.
+- **`Publishable`**: casts `status` to `Hata\Enums\EntryStatus` (`Draft`, `Published`) and `published_at` to a date;
+  `state()` (`EntryState`: `Draft`, `Scheduled`, `Published`), `scopeInState($state)`, `scopePublic()` (published,
+  the date reached, not trashed) and `isPublic()`. The states have one definition, shared with content records:
+  `Hata\Support\Content\PublicationStates` (`apply()` in SQL, `of()` for one record). A `published` status without a
+  date is a draft.
+- **`SoftDeletes`**: registering accepts it. Delete is then Laravel's `delete()` (the record goes to the trash).
+- **`shared()`** (on a `Translatable` model only): one value for every translation, a real column in every row of the
+  group, so filters and sorts work in any language. Never on rows (`Repeater`) or on a relationship `Select` to a
+  `Translatable` model (Registering).
+- **An existing table with rows** becomes translatable in a migration of the site: add the columns nullable, give every
+  row a language and a group of its own, then make them not null:
+
+```php
+Schema::table('products', fn (Blueprint $table) => $table->translatable(nullable: true));
+
+\Hata\Resources\Translations::fill('products'); // the default content language; or fill('products', 'uk')
+
+Schema::table('products', function (Blueprint $table) {
+    $table->string('locale', 12)->nullable(false)->change();
+    $table->ulid('translation_group')->nullable(false)->change();
+});
+```
+
+  `Translations::fill(string $table, ?string $locale = null)` gives each row without a `translation_group` a new ULID
+  and, where it has none, the language: 500 rows per chunk by `id`, a transaction per chunk; rows that have a group
+  are left alone, so it may run again.
+- The admin's language card, chips, status and trash screens are not part of this step yet: the list and form treat
+  such a model as any other.
+
 ## The search index
 
 `$table->searchable()` in a migration adds `search_index` (text, nullable); the trait
@@ -610,7 +661,7 @@ query.
 
 ## Known limits
 
-- The model needs an auto-incrementing integer key; no `SoftDeletes`.
+- The model needs an auto-incrementing integer key.
 - No date-time field: a date-time column is left out by the generator, and a `DatePicker` written by hand on a
   date-time attribute keeps the time while the day is unchanged. Such a `date()` column shows the day in the admin's
   timezone in the list, and the form shows the stored day.

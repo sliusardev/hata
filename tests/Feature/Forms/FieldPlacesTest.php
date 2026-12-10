@@ -125,9 +125,9 @@ class FieldPlacesPage extends Page
     public function save(): void {}
 }
 
-it('refuses shared on a resource field', function () {
+it('refuses shared on a resource field whose model has no translations', function () {
     expect(fn () => app(Resources::class)->register(placesResource([TextInput::make('name')->shared()])))
-        ->toThrow(ResourceRegistrationException::class, "The field [name] of the resource [place-machines] uses shared(): only a content type's field may (one value for every language). Remove shared().");
+        ->toThrow(ResourceRegistrationException::class, 'The field [name] of the resource [place-machines] is shared(), but its model ['.Machine::class.'] has no translations: add the Translatable trait and $table->translatable(), or remove shared().');
 });
 
 it('refuses translatable on a resource field', function () {
@@ -186,7 +186,7 @@ it('marks a theme broken for aside, unique, shared, searchable or disabled', fun
 })->with([
     'aside' => ['Hata\Forms\Components\TextInput::make("phone")->aside()', "uses aside(): only a resource's or a page's form has a side column. Remove aside()."],
     'unique' => ['Hata\Forms\Components\TextInput::make("phone")->unique()', "uses unique(): only a resource's field may (it checks the resource's table). Remove unique()."],
-    'shared' => ['Hata\Forms\Components\TextInput::make("phone")->shared()', "uses shared(): only a content type's field may (one value for every language). Remove shared()."],
+    'shared' => ['Hata\Forms\Components\TextInput::make("phone")->shared()', "uses shared(): only a content type's or a translatable resource's field may (one value for every language). Remove shared()."],
     'searchable' => ['Hata\Forms\Components\TextInput::make("phone")->searchable()', "uses searchable(): only a resource's or a content type's field is searched (a theme setting has no search index). Remove searchable()."],
     'disabled' => ['Hata\Forms\Components\TextInput::make("phone")->disabled()', "uses disabled(): only a resource's or a page's field may (a theme setting has no rule yet for keeping a disabled field's stored value). Remove disabled()."],
 ]);
@@ -195,7 +195,7 @@ it('refuses shared, translatable, unique, searchable, a relationship field or a 
     expect(fn () => Form::make([$field()], FormPlace::Page, 'the page [company]'))
         ->toThrow(InvalidArgumentException::class, $reason);
 })->with([
-    'shared' => [fn () => TextInput::make('name')->shared(), "The field [name] of the page [company] uses shared(): only a content type's field may (one value for every language). Remove shared()."],
+    'shared' => [fn () => TextInput::make('name')->shared(), "The field [name] of the page [company] uses shared(): only a content type's or a translatable resource's field may (one value for every language). Remove shared()."],
     'translatable' => [fn () => TextInput::make('name')->translatable(), 'The field [name] of the page [company] uses translatable(): only a theme setting may (a value per content language). Remove translatable().'],
     'unique' => [fn () => TextInput::make('name')->unique(), "The field [name] of the page [company] uses unique(): only a resource's field may (it checks the resource's table). Remove unique()."],
     'searchable' => [fn () => TextInput::make('name')->searchable(), "The field [name] of the page [company] uses searchable(): only a resource's or a content type's field is searched (a page form has no search index). Remove searchable()."],
