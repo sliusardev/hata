@@ -5,8 +5,7 @@
     empty state when there is no record. Needs the HasListExtensions trait.
 
     Variables: `columns` (list of TableColumn), `records` (a paginator), `context` (the ListContext), `sortBy` and
-    `direction` (the active sort), `selectable` (bool), `rowUrl` (Closure(Model): ?string, the first column's link, or
-    the `linkColumn`'s when given),
+    `direction` (the active sort), `selectable` (bool), `rowUrl` (Closure(Model): ?string, the first column's link),
     `emptyHeading`, `emptyText`; optional `searchable` (a search field bound to the page's `search`), `rowLabel`
     (Closure(Model): string, names a row's checkbox), `emptyIcon` and `filtered` (the empty state offers to clear the
     search and filters). The registered filters stand beside the search field. The card itself (header, rows,

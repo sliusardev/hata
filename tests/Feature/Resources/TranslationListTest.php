@@ -14,6 +14,17 @@ use Tests\Fixtures\Resources\ProductResource;
 
 uses(AssertsListQueries::class);
 
+/**
+ * A product model with a tenant-like global scope of its own: what it hides is not shown, nor linked, by the chips.
+ */
+class ScopedListProduct extends Product
+{
+    protected static function booted(): void
+    {
+        static::addGlobalScope('tenant', fn (Builder $query) => $query->where('name', '!=', 'Hidden'));
+    }
+}
+
 beforeEach(function () {
     seedRolesAndPermissions();
     translationListLanguages(['en' => true, 'uk' => true, 'de' => false]);
@@ -172,4 +183,25 @@ it('shows nothing of translations for a one-language site', function () {
         ->assertDontSeeHtml('data-test="translation-chips"')
         ->assertDontSeeHtml('data-test="list-filter-locale"')
         ->assertDontSee('Languages');
+});
+
+it('shows a translation a global scope of the model hides as taken, without a link', function () {
+    app(Resources::class)->register(new class extends ProductResource
+    {
+        public static string $model = ScopedListProduct::class;
+
+        public function key(): string
+        {
+            return 'scoped-products';
+        }
+    });
+    actingAsProductLister(key: 'scoped-products');
+    $drill = listedProduct('Drill');
+    $hidden = listedProduct('Hidden', 'uk', $drill->translation_group);
+
+    productList(resource: 'scoped-products')
+        ->assertSee('Drill')
+        ->assertDontSeeHtml('href="'.e(route('admin.resources.edit', ['resource' => 'scoped-products', 'record' => $hidden->id])).'"')
+        ->assertSeeHtml('data-test="chip-uk" data-state="draft"')
+        ->assertDontSeeHtml('locale=uk');
 });

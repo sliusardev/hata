@@ -43,7 +43,6 @@ new #[Layout('hata::layouts.app')] class extends ResourceListPage {
         'selectable' => $this->listBulkActions !== [],
         'searchable' => $this->searchable,
         'rowUrl' => $this->rowUrl(),
-        'linkColumn' => $this->linkColumn(),
         'rowLabel' => $resource->getRecordTitle(...),
         'filtered' => $filtered,
         'emptyIcon' => $nothingYet ? $resource->navigationIcon() : 'magnifying-glass',

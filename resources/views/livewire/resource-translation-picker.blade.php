@@ -118,15 +118,9 @@ new class extends Component {
             return collect();
         }
 
-        $resource = $this->resource;
-        $model = $resource->newModel();
-        $table = $model->getTable();
-        $title = $resource->recordTitleAttribute();
-        $query = $resource->getEloquentQuery()
-            ->where($model->qualifyColumn('locale'), $this->locale)
-            ->whereNotExists(fn ($others) => $others->from($table, 'hata_others')
-                ->whereColumn('hata_others.translation_group', $model->qualifyColumn('translation_group'))
-                ->whereColumn('hata_others.'.$model->getKeyName(), '!=', $model->getQualifiedKeyName()));
+        $model = $this->resource->newModel();
+        $title = $this->resource->recordTitleAttribute();
+        $query = $this->candidateQuery();
         $term = trim($this->search);
 
         if ($term !== '') {
@@ -157,8 +151,11 @@ new class extends Component {
     {
         $this->authorizeLink();
 
+        // Only a candidate of the open dialog: in its switched-on language, alone in its group, within the base query.
+        abort_if(! $this->open || $this->locale === '' || ! app(ContentLocales::class)->isActive($this->locale), 404);
+
         $resource = $this->resource;
-        $other = $resource->getEloquentQuery()->whereKey($id)->first() ?? abort(404);
+        $other = $this->candidateQuery()->whereKey($id)->first() ?? abort(404);
 
         if ($this->confirmingId !== $id && $resource->sharedDifferences($this->record, $other) !== []) {
             $this->confirmingId = $id;
@@ -195,6 +192,23 @@ new class extends Component {
             is_scalar($value) => (string) $value,
             default => (string) json_encode($value, JSON_UNESCAPED_UNICODE),
         };
+    }
+
+    /**
+     * The records the dialog may link: the resource's base query, in the chosen language, each alone in its group (a
+     * trashed translation counted).
+     *
+     * @return Builder<Model>
+     */
+    private function candidateQuery(): Builder
+    {
+        $model = $this->resource->newModel();
+
+        return $this->resource->getEloquentQuery()
+            ->where($model->qualifyColumn('locale'), $this->locale)
+            ->whereNotExists(fn ($others) => $others->from($model->getTable(), 'hata_others')
+                ->whereColumn('hata_others.translation_group', $model->qualifyColumn('translation_group'))
+                ->whereColumn('hata_others.'.$model->getKeyName(), '!=', $model->getQualifiedKeyName()));
     }
 
     /**

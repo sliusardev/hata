@@ -35,8 +35,8 @@ final class ResourceTranslations
     /**
      * Reads the groups of the records, every row of them (trashed ones and those the resource's scope hides too):
      * the key, the group, the language, the title column, and the state and trash columns where the model has them.
-     * One query for every record together; one more, for the rows the resource's own `getEloquentQuery()` shows,
-     * when the resource overrides it. Sets the `RELATION` relation on each record.
+     * One query for every record together; one more, for the rows `getEloquentQuery()` shows, when the resource
+     * overrides it or the model has a global scope of its own (`scoped()`). Sets the `RELATION` relation on each record.
      *
      * @param  iterable<Model>  $records
      */
@@ -63,7 +63,7 @@ final class ResourceTranslations
                 ->orderBy($model->getQualifiedKeyName())
                 ->get(array_map($model->qualifyColumn(...), array_unique($columns)));
 
-            if (self::scoped($resource) && $rows->isNotEmpty()) {
+            if (self::scoped($resource, $model) && $rows->isNotEmpty()) {
                 $query = $resource->getEloquentQuery()->withoutGlobalScope(SoftDeletingScope::class);
                 $visible = array_flip(array_map(strval(...), $query->whereKey($rows->modelKeys())->pluck($model->getQualifiedKeyName())->all()));
 
@@ -160,11 +160,16 @@ final class ResourceTranslations
     }
 
     /**
-     * Whether the resource narrows its records with a `getEloquentQuery()` of its own, so some rows of a group may be
-     * hidden from its list.
+     * Whether some rows of a group may be hidden from the resource's list: it narrows its records with a
+     * `getEloquentQuery()` of its own, or the model has a global scope other than `SoftDeletingScope` (a tenant
+     * scope), which the group's unscoped read ignores.
      */
-    private static function scoped(Resource $resource): bool
+    private static function scoped(Resource $resource, Model $model): bool
     {
-        return new ReflectionMethod($resource, 'getEloquentQuery')->getDeclaringClass()->getName() !== Resource::class;
+        if (new ReflectionMethod($resource, 'getEloquentQuery')->getDeclaringClass()->getName() !== Resource::class) {
+            return true;
+        }
+
+        return array_diff_key($model->getGlobalScopes(), [SoftDeletingScope::class => true]) !== [];
     }
 }

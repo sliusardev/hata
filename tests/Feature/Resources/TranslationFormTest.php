@@ -402,3 +402,36 @@ it('marks a stored related record that is in the trash', function () {
 
     expect($inquiry->fresh()->product_id)->toBe($drill->id);
 });
+
+it('links only a candidate of the open dialog', function () {
+    actingAsProductEditor();
+    $drill = formProduct('Drill');
+    $bohrer = formProduct('Bohrer', 'de');
+    $saw = formProduct('Saw');
+    $pilka = formProduct('Пилка', 'uk', $saw->translation_group);
+    $alone = formProduct('Дриль', 'uk');
+
+    $picker = fn () => Livewire::test('hata::resource-translation-picker', ['resourceKey' => 'products', 'recordId' => $drill->id]);
+
+    // Not opened through choose(): nothing to link.
+    $picker()->call('pick', $alone->id)->assertNotFound();
+
+    // A record in a switched-off language, and one with translations of its own, are not candidates.
+    $picker()->call('choose', 'uk')->call('pick', $bohrer->id)->assertNotFound();
+    $picker()->call('choose', 'uk')->call('pick', $pilka->id)->assertNotFound();
+    $picker()->call('choose', 'de')->assertNotFound();
+
+    expect($bohrer->fresh()->translation_group)->not->toBe($drill->translation_group)
+        ->and($pilka->fresh()->translation_group)->toBe($saw->translation_group)
+        ->and($alone->fresh()->translation_group)->not->toBe($drill->translation_group);
+});
+
+it('refuses a language change on a translation\'s or a saved record\'s form', function () {
+    actingAsProductEditor();
+    $drill = formProduct('Drill');
+
+    productCreateForm(['from' => (string) $drill->id, 'locale' => 'uk'])->set('locale', 'en')->assertForbidden();
+    productEditForm($drill)->set('locale', 'uk')->assertForbidden();
+
+    expect($drill->fresh()->locale)->toBe('en');
+});

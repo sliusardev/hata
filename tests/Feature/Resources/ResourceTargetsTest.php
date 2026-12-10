@@ -24,8 +24,8 @@ test('an entry under resources.* and one under resources.machines are both on th
     Hata::columns('resources.*')->add(new TableColumn('origin', 'Origin', fn () => 'UA'));
 
     expect(app(TableColumns::class)->chain('resources.machines'))->toBe(['resources.*', 'resources.machines'])
-        ->and(resourceColumnKeys('resources.machines'))->toBe(['translations', 'name', 'maker.name', 'featured', 'updated_at', 'origin', 'power'])
-        ->and(resourceColumnKeys('resources.makers'))->toBe(['translations', 'name', 'country', 'machines_count', 'origin'])
+        ->and(resourceColumnKeys('resources.machines'))->toBe(['name', 'translations', 'maker.name', 'featured', 'updated_at', 'origin', 'power'])
+        ->and(resourceColumnKeys('resources.makers'))->toBe(['name', 'translations', 'country', 'machines_count', 'origin'])
         ->and(resourceColumnKeys('users'))->not->toContain('origin', 'power')
         ->and(resourceColumnKeys('content.pages'))->not->toContain('origin', 'power');
 });

@@ -702,12 +702,12 @@ of it is read, and a new record still gets the default language.
   not check it), so a record outside it cannot be linked (404).
 - **Group reads.** The chips and the card read the group with `ResourceTranslations::load()`: every row of the
   group, trashed ones and those `getEloquentQuery()` hides too (the key, group, language, title column, and the state
-  and trash columns where the model has them), one query; one more for the rows the resource's own
-  `getEloquentQuery()` shows, only when the resource overrides it. A translation the query hides keeps its language
+  and trash columns where the model has them), one query; one more for the rows `getEloquentQuery()` shows, only
+  when the resource overrides it or the model has a global scope other than `SoftDeletingScope` (a tenant scope). A translation the query hides keeps its language
   as taken, without a link or a title; a trashed one is struck through (without a link until its form opens trashed
   records). An existing translation of a resource that is not publishable is green.
-- **The list**: Hata's column `translations` (order 5, before the resource's own columns; the row's link stays on
-  the first column after it) with the chips: the record's own language filled, a translation green (published, or any
+- **The list**: Hata's column `translations` (order 15, right after the resource's first column, the title, which
+  keeps the row's link) with the chips: the record's own language filled, a translation green (published, or any
   when the model is not `Publishable`) or amber (draft or scheduled), a missing switched-on language a dashed "+"
   linking to its empty form for a user who may `create`. The page reads the groups once for its page, never per row.
   Hata's filter `locale` (order 5): "All languages" (the default; every record is a row) or one language (switched-off
@@ -717,7 +717,10 @@ of it is read, and a new record still gets the default language.
   new record or translation is offered only in a switched-on language (the select, the create and copy links,
   "Choose"; `?locale=` of a switched-off language is a 404).
 - **Rights**: "Create" needs `<key>.create`, "Choose" and "Unlink" `<key>.edit` (the actions check it on every record
-  they change); a read-only form offers neither.
+  they change); a read-only form offers neither. The card's "Unlink" button on a translation's row is decided by
+  `allows('edit', $user, $row)` on the partly loaded sibling (its key, group, language, title column, `status`,
+  `published_at` and `deleted_at` where the model has them), so a `can()` that reads other attributes sees them
+  empty there; `UnlinkTranslation` checks again on the full record, loaded through `getEloquentQuery()`.
 
 ## The search index
 
@@ -755,7 +758,7 @@ A save of a translatable record adds, for a new one, a read of its source and a 
 each), and, when a shared value changed, one `UPDATE` of the group (plus one read of the group and its usages per
 record when a shared field holds media or is searched). A resource without the traits saves exactly as before.
 On a multilingual site a translatable resource's list adds one query for the groups of its page (two when the resource
-overrides `getEloquentQuery()`), its form the same for the record's group, a new translation one query for its source
+overrides `getEloquentQuery()` or the model has a global scope of its own), its form the same for the record's group, a new translation one query for its source
 and one per relationship `Select` that follows the language (its translation), a copy one per relationship's rows, and
 the picker one query per search while it is open.
 A list costs the queries above; a form the record, one query per relationship `Select` (its choices for a select; for a

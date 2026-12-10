@@ -89,20 +89,6 @@ abstract class ResourceListPage extends Component
         $this->rememberLocale();
     }
 
-    /**
-     * The column the first link of a row goes on: the first one other than the translation chips.
-     */
-    public function linkColumn(): ?string
-    {
-        foreach ($this->listColumns as $column) {
-            if ($column->key !== 'translations') {
-                return $column->key;
-            }
-        }
-
-        return null;
-    }
-
     #[Computed]
     public function resource(): Resource
     {

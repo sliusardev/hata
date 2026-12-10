@@ -93,9 +93,9 @@ class ResourcesServiceProvider extends ServiceProvider
     }
 
     /**
-     * The translation chips (column `translations`, order 5, before the resource's own columns) and the language filter
-     * (`locale`, in the address as `filter[locale]`) of every resource's list, shown only for a `Translatable` model on
-     * a site with more than one content language. The list reads the chips' groups once for its page
+     * The translation chips (column `translations`, order 15: after the resource's first column, its title) and the
+     * language filter (`locale`, in the address as `filter[locale]`) of every resource's list, shown only for a
+     * `Translatable` model on a site with more than one content language. The list reads the chips' groups once for its page
      * (`ResourceTranslations::load()`), never per row.
      */
     private function registerTranslationEntries(): void
@@ -107,7 +107,7 @@ class ResourcesServiceProvider extends ServiceProvider
             label: 'hata::resources.list.translations',
             value: 'hata::partials.admin.resources.translations-cell',
             visibleIn: $shown,
-            order: 5,
+            order: 15,
         ));
 
         Hata::filters('resources.*')->add(new TableFilter(

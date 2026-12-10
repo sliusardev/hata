@@ -141,6 +141,14 @@ abstract class ResourceFormPage extends Component
      */
     private array $relatedOptions = [];
 
+    /**
+     * The name of the related record each `BelongsToSelect` field stores when it is not among its choices (in the
+     * trash), by field name, read once per request (null: none to add).
+     *
+     * @var array<string, string|null>
+     */
+    private array $storedChoices = [];
+
     public function mount(string $resource, ?int $record = null): void
     {
         $this->resourceKey = $resource;
@@ -434,6 +442,7 @@ abstract class ResourceFormPage extends Component
         $this->form->fill($saved);
         $this->children = $this->form->fillChildren($saved);
         unset($this->editorImages, $this->readOnlyMedia);
+        $this->storedChoices = [];
 
         Flux::toast(variant: 'success', text: __('hata::forms.saved'));
 
@@ -604,7 +613,11 @@ abstract class ResourceFormPage extends Component
         // The record keeps a related record that can no longer be chosen (in the trash): offer it, marked, so the
         // select still shows it.
         if (is_numeric($stored) && ! array_key_exists((int) $stored, $options)) {
-            $label = $field->chosenLabel($this->resource, $this->record, $stored);
+            if (! array_key_exists($field->name, $this->storedChoices)) {
+                $this->storedChoices[$field->name] = $field->chosenLabel($this->resource, $this->record, $stored);
+            }
+
+            $label = $this->storedChoices[$field->name];
 
             if ($label !== null) {
                 $options = [(int) $stored => $label] + $options;
