@@ -14,6 +14,7 @@ use Hata\Forms\Components\TextInput;
 use Hata\Forms\Form;
 use Hata\Forms\FormPlace;
 use Hata\Support\Admin\Forms\FormContext;
+use Hata\Support\Localization\ContentLocales;
 use Hata\Support\Translation\VendorTranslations;
 use Hata\Tables\Columns\Column;
 use Illuminate\Database\Eloquent\Model;
@@ -168,23 +169,29 @@ class ResourceForm extends Form
     /**
      * The rules of the value fields that are not disabled (`Form::rules()`), keyed `data.<name>` (and deeper for a field holding rows), and of the rows of the
      * `HasManyRepeater` fields, keyed `children.<relation>…`. A `unique()` field may not hold a value another record of the
-     * model holds, within the resource's `scopeFor()`; a `BelongsToSelect` holds the key of a record its choices offer
-     * (`exists` through its `modifyQueryUsing()` and `scopeFor()`); a row's `id` names a child of the record (none for a new
-     * record), read in one query per relation the first time a row carries an id.
+     * model holds, within the resource's `scopeFor()` (and, for a `Translatable` model, within the record's language,
+     * trashed rows counted); a `BelongsToSelect` holds the key of a record its choices offer (`exists` through its
+     * `modifyQueryUsing()` and `scopeFor()`, in the record's language between translatable models); a row's `id` names
+     * a child of the record (none for a new record), read in one query per relation the first time a row carries an id.
+     *
+     * The record may be an unsaved model with its `locale` set: a new record of a translatable resource, whose language
+     * limits `unique()` and the relationships; everything else treats it as no record (a create form).
      *
      * @return array<string, list<mixed>>
      */
     public function rules(?Model $record = null, ?FormContext $context = null): array
     {
+        $language = $record;
+        $record = $record !== null && $record->exists ? $record : null;
         $rules = parent::rules($record, $context);
 
         foreach ($this->enabledValueFields($record, $context) as $field) {
             if ($field instanceof TextInput && $field->isUnique) {
-                $rules[self::STATE_PATH.".{$field->name}"][] = $this->uniqueRule($field, $record);
+                $rules[self::STATE_PATH.".{$field->name}"][] = $this->uniqueRule($field, $language);
             }
 
             if ($field instanceof BelongsToSelect) {
-                $rules[self::STATE_PATH.".{$field->name}"][] = $field->existsRule($this->resource, $record);
+                $rules[self::STATE_PATH.".{$field->name}"][] = $field->existsRule($this->resource, $language);
             }
         }
 
@@ -373,12 +380,30 @@ class ResourceForm extends Form
         };
     }
 
+    /**
+     * The rule that no other record holds the value, within `scopeFor()`; on a `Translatable` model within the record's
+     * language (an unsaved record carries the language of the new one; without one, the site's default), trashed rows
+     * counted as a database unique index would.
+     */
     private function uniqueRule(Field $field, ?Model $record): mixed
     {
         $model = $this->resource->newModel();
+        $saved = $record !== null && $record->exists ? $record : null;
+        $locale = null;
+
+        if ($this->resource->isTranslatable()) {
+            $locale = $record?->getAttribute('locale');
+            $locale = is_string($locale) && $locale !== '' ? $locale : app(ContentLocales::class)->defaultCode();
+        }
 
         return Rule::unique($model::class, $field->name)
-            ->ignore($record?->getKey(), $model->getKeyName())
-            ->where(fn (Builder $query) => $this->resource->scopeFor($model->newModelQuery()->setQuery($query), $record));
+            ->ignore($saved?->getKey(), $model->getKeyName())
+            ->where(function (Builder $query) use ($model, $saved, $locale): void {
+                if ($locale !== null) {
+                    $query->where($model->qualifyColumn('locale'), $locale);
+                }
+
+                $this->resource->scopeFor($model->newModelQuery()->setQuery($query), $saved);
+            });
     }
 }

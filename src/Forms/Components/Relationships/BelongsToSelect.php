@@ -8,12 +8,15 @@ use Hata\Forms\Components\Concerns\HasSearchableOptions;
 use Hata\Forms\Components\Field;
 use Hata\Forms\Components\Select;
 use Hata\Resources\Concerns\Searchable;
+use Hata\Resources\Concerns\Translatable;
 use Hata\Resources\Resource;
+use Hata\Support\Localization\ContentLocales;
 use Hata\Support\Search\ContainsTerm;
 use Illuminate\Contracts\Database\Query\Expression as ExpressionContract;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo as BelongsToRelation;
+use Illuminate\Database\Eloquent\SoftDeletingScope;
 use Illuminate\Database\Grammar;
 use InvalidArgumentException;
 
@@ -23,7 +26,13 @@ use InvalidArgumentException;
  * record): a native select of the related records ordered by that attribute, or, when there are more than
  * `SELECT_LIMIT` of them, a dialog that searches them. Nullable unless `required()`. The choices, the search and the
  * `exists` check all run through `modifyQueryUsing()` and the resource's `scopeFor()`, and a record never belongs to
- * itself. Made by `Select::relationship()`, never by a site directly: an internal class, so that a content type's
+ * itself. Trashed related records are never offered, but the `exists` check accepts the key the record already stores
+ * even when that record is in the trash (only a new choice must be a live record).
+ *
+ * Translations: from a `Translatable` record to a `Translatable` model, Hata itself (not `scopeFor()`)
+ * limits the choices, the search and `exists` to the record's language; the record may be an unsaved model with its
+ * `locale` set (a new record's form), and without a record the site's default language applies. From a model without
+ * translations to a `Translatable` one every language is offered, each label followed by its code (`Drill (EN)`). Made by `Select::relationship()`, never by a site directly: an internal class, so that a content type's
  * `Select` (fixed options) and this one never share code paths.
  *
  * Nothing here touches the database or reads the relation until the form renders or saves; the form checks once
@@ -125,7 +134,7 @@ class BelongsToSelect extends Field
     {
         [$query, $key] = $this->choosable($resource, $record);
 
-        return $this->choices($query, $key, self::SELECT_LIMIT + 1);
+        return $this->choices($query, $key, self::SELECT_LIMIT + 1, $this->labelsWithCode($resource));
     }
 
     /**
@@ -147,11 +156,12 @@ class BelongsToSelect extends Field
             }
         }
 
-        return $this->choices($query, $key, self::SEARCH_LIMIT);
+        return $this->choices($query, $key, self::SEARCH_LIMIT, $this->labelsWithCode($resource));
     }
 
     /**
-     * The display value of the record with the key, if it may be chosen; one query (none for an empty key).
+     * The display value of the record with the key, if it may be chosen or is the one the record stores (in the trash
+     * too); one query (none for an empty key).
      */
     public function chosenLabel(Resource $resource, ?Model $record, mixed $key): ?string
     {
@@ -162,11 +172,21 @@ class BelongsToSelect extends Field
         }
 
         [$query, $ownerKey] = $this->choosable($resource, $record);
-        $value = $query->where($ownerKey, $key)->toBase()
-            ->select([$query->qualifyColumn($this->titleAttribute).' as choice_label'])
-            ->value('choice_label');
 
-        return is_scalar($value) ? (string) $value : null;
+        if ($this->isStoredKey($record, $key)) {
+            $query->withoutGlobalScope(SoftDeletingScope::class);
+        }
+
+        $columns = [$query->qualifyColumn($this->titleAttribute).' as choice_label'];
+        $withCode = $this->labelsWithCode($resource);
+
+        if ($withCode) {
+            $columns[] = $query->qualifyColumn('locale').' as choice_locale';
+        }
+
+        $row = $query->where($ownerKey, $key)->toBase()->select($columns)->first();
+
+        return $row === null || ! is_scalar($row->choice_label ?? null) ? null : self::choiceLabel($row, $withCode);
     }
 
     /**
@@ -191,8 +211,10 @@ class BelongsToSelect extends Field
     public function existsRule(Resource $resource, ?Model $record): Closure
     {
         return function (string $attribute, mixed $value, Closure $fail) use ($resource, $record): void {
-            // A value that is not a key is the `integer` rule's error.
-            if (self::key($value) !== null && ! $this->allows($resource, $record, $value)) {
+            $key = self::key($value);
+
+            // A value that is not a key is the `integer` rule's error; the key the record already stores stays valid.
+            if ($key !== null && ! $this->isStoredKey($record, $key) && ! $this->allows($resource, $record, $value)) {
                 $fail(__('validation.exists'));
             }
         };
@@ -256,37 +278,78 @@ class BelongsToSelect extends Field
         $relation = $this->relationOf($resource->newModel());
         $related = $relation->getRelated();
         $query = $related->newQuery();
+        // The site's callbacks get null on a create form, also when a new record's language is passed.
+        $saved = $record !== null && $record->exists ? $record : null;
 
         if ($this->modifyQuery !== null) {
-            ($this->modifyQuery)($query, $record);
+            ($this->modifyQuery)($query, $saved);
         }
 
-        $query = $resource->scopeFor($query, $record);
+        $query = $resource->scopeFor($query, $saved);
 
-        if ($record !== null && $record->exists && $record::class === $related::class) {
-            $query->whereKeyNot($record->getKey());
+        if ($saved !== null && $saved::class === $related::class) {
+            $query->whereKeyNot($saved->getKey());
+        }
+
+        if ($resource->isTranslatable() && self::isTranslatable($related)) {
+            $locale = $record?->getAttribute('locale');
+            $query->where($related->qualifyColumn('locale'), is_string($locale) && $locale !== '' ? $locale : app(ContentLocales::class)->defaultCode());
         }
 
         return [$query, $related->qualifyColumn($relation->getOwnerKeyName())];
     }
 
     /**
+     * Whether the labels carry the related record's language: a `Translatable` related model chosen from a model
+     * without translations, which is offered every language.
+     */
+    private function labelsWithCode(Resource $resource): bool
+    {
+        return ! $resource->isTranslatable() && self::isTranslatable($this->relationOf($resource->newModel())->getRelated());
+    }
+
+    /**
+     * Whether the key is the one the saved record stores (as loaded, before this save's changes).
+     */
+    private function isStoredKey(?Model $record, int $key): bool
+    {
+        return $record !== null && $record->exists && self::key($record->getOriginal($this->name)) === $key;
+    }
+
+    private static function isTranslatable(Model $model): bool
+    {
+        return in_array(Translatable::class, class_uses_recursive($model), true);
+    }
+
+    private static function choiceLabel(object $row, bool $withCode): string
+    {
+        $label = is_scalar($row->choice_label ?? null) ? (string) $row->choice_label : '';
+
+        return $withCode && is_scalar($row->choice_locale ?? null) ? $label.' ('.mb_strtoupper((string) $row->choice_locale).')' : $label;
+    }
+
+    /**
      * @param  Builder<Model>  $query
      * @return array<int, string>
      */
-    private function choices(Builder $query, string $key, int $limit): array
+    private function choices(Builder $query, string $key, int $limit, bool $withCode = false): array
     {
         $display = $query->qualifyColumn($this->titleAttribute);
+        $columns = [$key.' as choice_key', $display.' as choice_label'];
+
+        if ($withCode) {
+            $columns[] = $query->qualifyColumn('locale').' as choice_locale';
+        }
 
         // `select()`, not `get($columns)`: a scope that selects its own columns would keep them, without these.
         return $query->toBase()
-            ->select([$key.' as choice_key', $display.' as choice_label'])
+            ->select($columns)
             ->reorder()
             ->orderBy($display)
             ->orderBy($key)
             ->limit($limit)
             ->get()
-            ->mapWithKeys(fn (object $row): array => [(int) $row->choice_key => (string) $row->choice_label])
+            ->mapWithKeys(fn (object $row): array => [(int) $row->choice_key => self::choiceLabel($row, $withCode)])
             ->all();
     }
 

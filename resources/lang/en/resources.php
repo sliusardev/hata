@@ -78,6 +78,14 @@ return [
         ],
     ],
 
+    'translations' => [
+        'taken' => 'This record already has a translation in this language (perhaps in the trash).',
+        'inactive' => 'New records can only be added in a switched-on language.',
+        'cannot_link' => 'These records cannot be linked: one of them is in the trash, they are already linked, or it belongs elsewhere.',
+        'alone' => 'This record has no translations to unlink from.',
+        'trashed' => 'A record in the trash cannot be changed. Restore it first.',
+    ],
+
     'usage' => [
         'record' => ':type: :title',
     ],

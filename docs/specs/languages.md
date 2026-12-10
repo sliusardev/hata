@@ -242,6 +242,8 @@ its actions are in the section's view and class.
 - **Remove**: after a confirmation. A language that has content records (those in the trash count too) is
   refused with a danger toast that says how many (`site_settings.languages.errors.has_content`): delete them
   for good first, or switch the language off to hide it.
+  Records of a translatable resource (a registered resource whose model is `Translatable`) count the same way: the
+  toast names the resource and how many (`site_settings.languages.errors.resource_has_records`).
 - Every change is stored at once and reloads the section with a toast; a refusal is a danger toast. An unsaved
   choice in the field below is dropped by that reload (so the leave-page warning does not fire).
 - **Language of the admin and sign-in pages**: the field `default_locale` (moved here from the former General tab),
@@ -251,7 +253,9 @@ Actions (`Hata\Actions\Settings`, each `handle(HataUser $actor, …)`, authorizi
 `Hata\Exceptions\ContentLocaleException`): `AddContentLocale` (unknown, already added),
 `SetContentLocaleActive` (not added, the default), `SetDefaultContentLocale` (not added, off;
 `$alsoInterface`), `RemoveContentLocale` (not added, the default, has records: `Entry::withTrashed()` counted by `locale`,
-`ContentLocaleException::hasContent($count)`), `SetDefaultLocalePrefixed($actor, bool $on)` (stores
+`ContentLocaleException::hasContent($count)`; then, for each registered `Translatable` resource, its rows in the
+language counted with the trashed ones, one query per such resource, `ContentLocaleException::resourceHasRecords($label,
+$count)`), `SetDefaultLocalePrefixed($actor, bool $on)` (stores
 `content_prefix_default`; no refusal), `SetContentLocalePrefix($actor, string $code, string $prefix)` (not added, not
 the code nor one of the language's variants: `ContentLocaleException::notAVariant()`; choosing the code again
 removes the stored prefix). They always store the whole list with its default, so the first change also stores what

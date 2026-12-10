@@ -151,6 +151,7 @@ return [
             'inactive' => 'Turn the language on before making it the default.',
             'not_a_variant' => 'This prefix is not one this language may use.',
             'has_content' => 'The site has :count record in this language (those in the trash count too). Delete them for good first, or turn the language off to hide it.|The site has :count records in this language (those in the trash count too). Delete them for good first, or turn the language off to hide it.',
+            'resource_has_records' => '“:label” has :count record in this language (those in the trash count too). Delete them for good first, or turn the language off to hide it.|“:label” has :count records in this language (those in the trash count too). Delete them for good first, or turn the language off to hide it.',
         ],
     ],
 

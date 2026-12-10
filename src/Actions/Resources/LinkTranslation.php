@@ -1,0 +1,114 @@
+<?php
+
+namespace Hata\Actions\Resources;
+
+use Hata\Contracts\HataUser;
+use Hata\Exceptions\ProtectedActionException;
+use Hata\Forms\Components\Field;
+use Hata\Forms\Form;
+use Hata\Models\MediaUsage;
+use Hata\Resources\Concerns\Searchable;
+use Hata\Resources\Resource;
+use Hata\Resources\ResourceForm;
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\UniqueConstraintViolationException;
+
+/**
+ * The language card's "Choose" for a translatable resource: makes `$other` the translation of `$record` in its own
+ * language, as content's `LinkTranslations` does.
+ */
+class LinkTranslation
+{
+    /**
+     * Moves `$other` alone into the group of `$record` (its former translations stay linked to each other), giving it
+     * the group's shared values, their media usages and its search index; `$record` and its group do not move.
+     * Linking is not an edit: no `updated_at` changes. Both records are read again under a lock, the rows of both
+     * groups in id order, and the decision is taken from what the lock shows.
+     *
+     * @throws AuthorizationException when the user may not edit either record
+     * @throws ProtectedActionException when the resource has no translations, `$other` is not a record of it, either
+     *                                  is in the trash, they are already linked (`cannot_link`), or the group already
+     *                                  has a record in `$other`'s language, a trashed one too (`taken`)
+     */
+    public function handle(HataUser $actor, Resource $resource, Model $record, Model $other): void
+    {
+        if (! $resource->allows('edit', $actor, $record) || ! $resource->allows('edit', $actor, $other)) {
+            throw new AuthorizationException;
+        }
+
+        if (! $resource->isTranslatable() || ! $record instanceof $resource::$model || ! $other instanceof $resource::$model
+            || ! $record->exists || ! $other->exists || self::trashed($record) || self::trashed($other)
+            || $record->getAttribute('translation_group') === $other->getAttribute('translation_group')) {
+            throw ProtectedActionException::because('hata::resources.translations.cannot_link');
+        }
+
+        try {
+            RecordTransaction::run($record, fn () => $this->link($resource, $record, $other));
+        } catch (UniqueConstraintViolationException) {
+            throw ProtectedActionException::because('hata::resources.translations.taken');
+        }
+
+        $record->unsetRelation('groupRecords');
+        $other->unsetRelation('groupRecords');
+    }
+
+    private function link(Resource $resource, Model $record, Model $other): void
+    {
+        $rows = $record->newQueryWithoutScopes()
+            ->whereIn('translation_group', [$record->getAttribute('translation_group'), $other->getAttribute('translation_group')])
+            ->orderBy($record->getKeyName())
+            ->lockForUpdate()
+            ->get();
+
+        $mine = $rows->first(fn (Model $row): bool => $row->is($record));
+        $theirs = $rows->first(fn (Model $row): bool => $row->is($other));
+
+        // Either was linked, unlinked or trashed meanwhile.
+        if ($mine === null || $theirs === null || self::trashed($mine) || self::trashed($theirs)
+            || $mine->getAttribute('translation_group') !== $record->getAttribute('translation_group')
+            || $theirs->getAttribute('translation_group') !== $other->getAttribute('translation_group')) {
+            throw ProtectedActionException::because('hata::resources.translations.cannot_link');
+        }
+
+        $group = $mine->getAttribute('translation_group');
+
+        if ($rows->contains(fn (Model $row): bool => $row->getAttribute('translation_group') === $group && $row->getAttribute('locale') === $theirs->getAttribute('locale'))) {
+            throw ProtectedActionException::because('hata::resources.translations.taken');
+        }
+
+        $form = ResourceForm::for($resource);
+        $shared = array_values(array_filter($form->valueFields(), fn (Field $field): bool => $field->isShared));
+        $values = ['translation_group' => $group];
+
+        foreach ($shared as $field) {
+            if (array_key_exists($field->name, $mine->getAttributes())) {
+                $values[$field->name] = $mine->getAttributes()[$field->name];
+            }
+        }
+
+        // Not through the model: linking is not an edit, so `updated_at` stays.
+        $theirs->newQueryWithoutScopes()->whereKey($theirs->getKey())->toBase()->update($values);
+
+        $theirs->setRawAttributes(array_merge($theirs->getAttributes(), $values), true);
+
+        foreach ($shared as $field) {
+            if ($field->holdsMedia()) {
+                MediaUsage::sync($theirs, $field->name, $field->mediaIds(Form::storedValue($theirs->getAttribute($field->name))));
+            }
+        }
+
+        if (in_array(Searchable::class, class_uses_recursive($theirs), true) && method_exists($theirs, 'fillSearchIndex')
+            && array_filter($shared, fn (Field $field): bool => $field->isSearchable) !== []) {
+            $theirs->fillSearchIndex($form->searchTexts($theirs));
+            $theirs->newQueryWithoutScopes()->whereKey($theirs->getKey())->toBase()->update(['search_index' => $theirs->getAttribute('search_index')]);
+        }
+
+        $other->setRawAttributes(array_merge($other->getAttributes(), $values), true);
+    }
+
+    private static function trashed(Model $model): bool
+    {
+        return method_exists($model, 'trashed') && $model->trashed();
+    }
+}

@@ -37,6 +37,15 @@ class ContentLocaleException extends RuntimeException
         return new self(trans_choice('hata::site_settings.languages.errors.has_content', $count));
     }
 
+    /**
+     * A translatable resource still has records in the language (those in the trash included); the message names the
+     * resource and says how many.
+     */
+    public static function resourceHasRecords(string $label, int $count): self
+    {
+        return new self(trans_choice('hata::site_settings.languages.errors.resource_has_records', $count, ['label' => $label]));
+    }
+
     public static function inactive(): self
     {
         return new self(__('hata::site_settings.languages.errors.inactive'));

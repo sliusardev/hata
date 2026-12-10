@@ -6,6 +6,7 @@ use Hata\Contracts\HataUser;
 use Hata\Forms\Components\Field;
 use Hata\Forms\Components\Section;
 use Hata\Forms\Components\TextInput;
+use Hata\Forms\Form;
 use Hata\Resources\Concerns\Publishable;
 use Hata\Resources\Concerns\Translatable;
 use Hata\Support\Admin\ContentWidth;
@@ -290,6 +291,34 @@ abstract class Resource
     final public function trashes(): bool
     {
         return $this->modelUses(SoftDeletes::class);
+    }
+
+    /**
+     * The `shared()` fields whose value `$other` would change if it were linked to `$record` (it takes the group's),
+     * keyed by the field's label: `from` is `$other`'s value, `to` the group's, each as the field stores it. For the
+     * link dialog; no query.
+     *
+     * @return array<string, array{from: mixed, to: mixed}>
+     */
+    public function sharedDifferences(Model $record, Model $other): array
+    {
+        $form = ResourceForm::for($this);
+        $differences = [];
+
+        foreach ($form->valueFields() as $field) {
+            if (! $field->isShared) {
+                continue;
+            }
+
+            $from = Form::storedValue($other->getAttribute($field->name));
+            $to = Form::storedValue($record->getAttribute($field->name));
+
+            if ($from != $to) {
+                $differences[$form->labelFor($field)] = ['from' => $from, 'to' => $to];
+            }
+        }
+
+        return $differences;
     }
 
     private function modelUses(string $trait): bool

@@ -5,16 +5,22 @@ namespace Hata\Actions\Resources;
 use Closure;
 use Hata\Contracts\HataUser;
 use Hata\Exceptions\FormCardFailed;
+use Hata\Forms\Components\Field;
 use Hata\Forms\Components\Relationships\HasManyRepeater;
+use Hata\Forms\Form;
 use Hata\Models\MediaUsage;
 use Hata\Resources\Concerns\Searchable;
+use Hata\Resources\NewTranslation;
 use Hata\Resources\Resource;
 use Hata\Resources\ResourceForm;
 use Hata\Support\Admin\Forms\FormContext;
+use Hata\Support\Localization\ContentLocales;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\QueryException;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 
@@ -35,16 +41,25 @@ class SaveRecord
      * media, `$alsoSave` (the form cards, a failure comes out as `FormCardFailed`) and `saved()`. Anything thrown
      * rolls the whole save back.
      *
+     * On a `Translatable` model, a new record takes its language from `$translation` (else the site's default), which
+     * must be a switched-on content language, and joins the group of `$translation->source` (a record of the resource
+     * that `getEloquentQuery()` shows), else starts its own; a group that already holds the language (a trashed
+     * translation too) is a `locale` error. Its language limits `unique()` and the relationships' choices. The
+     * `shared()` fields are written to every record of the group (trashed ones too, one `UPDATE`, with their media
+     * usages and search index) by a user who may `edit`; a translation saved by one who may not takes the group's
+     * values on its own row and leaves the others alone.
+     *
      * @param  array<string, mixed>  $data  field name → form value
      * @param  (Closure(Model): void)|null  $alsoSave
      * @param  array<string, mixed>  $children  relation → list of rows (`id` and the sub-fields' form values); a
      *                                          relation left out keeps its rows as they are
      *
-     * @throws AuthorizationException when the user may not create or edit the record, or the resource is read-only
-     * @throws ValidationException when the data breaks a field's rules
+     * @throws AuthorizationException when the user may not create or edit the record, the resource is read-only, or the
+     *                                translation's source is not a record of the resource the user may see
+     * @throws ValidationException when the data breaks a field's rules, or the language may not be taken
      * @throws FormCardFailed when `$alsoSave` throws
      */
-    public function handle(HataUser $actor, Resource $resource, ?Model $record, array $data, ?Closure $alsoSave = null, array $children = []): Model
+    public function handle(HataUser $actor, Resource $resource, ?Model $record, array $data, ?Closure $alsoSave = null, array $children = [], ?NewTranslation $translation = null): Model
     {
         if ($record !== null && ! $record instanceof $resource::$model) {
             throw new InvalidArgumentException('The record ['.$record::class."] is not a [{$resource::$model}] of the resource [{$resource->key()}].");
@@ -54,19 +69,54 @@ class SaveRecord
             throw new AuthorizationException;
         }
 
+        $isNew = $record === null;
+        $translatable = $resource->isTranslatable();
+        $source = null;
+        $locale = null;
+
+        if ($isNew && $translatable) {
+            $source = $translation?->source !== null ? $this->source($resource, $translation->source) : null;
+            $locale = $translation !== null ? $translation->locale : app(ContentLocales::class)->defaultCode();
+
+            if (! app(ContentLocales::class)->isActive($locale)) {
+                throw ValidationException::withMessages(['locale' => __('hata::resources.translations.inactive')]);
+            }
+
+            if ($source !== null && $this->groupHolds($resource, (string) $source->getAttribute('translation_group'), $locale)) {
+                throw ValidationException::withMessages(['locale' => __('hata::resources.translations.taken')]);
+            }
+        }
+
         $form = ResourceForm::for($resource);
-        $context = new FormContext($resource->target(), null, $actor, $record === null, $resource);
-        $validated = Validator::make(['data' => $data, 'children' => $children], $form->rules($record, $context), [], $form->attributeLabels())->validate();
+        $context = new FormContext($resource->target(), null, $actor, $isNew, $resource);
+        // A new translatable record is validated in its language (`unique()`, the relationships' choices).
+        $validatedFor = $record ?? ($translatable ? $resource->newModel()->setAttribute('locale', $locale) : null);
+        $validated = Validator::make(['data' => $data, 'children' => $children], $form->rules($validatedFor, $context), [], $form->attributeLabels())->validate();
         $values = is_array($validated['data'] ?? null) ? $validated['data'] : [];
         $rows = is_array($validated['children'] ?? null) ? $validated['children'] : [];
 
-        $isNew = $record === null;
         $record ??= $resource->newModel();
 
-        return RecordTransaction::run($record, function () use ($resource, $form, $context, $record, $isNew, $values, $rows, $alsoSave): Model {
+        if ($isNew && $translatable) {
+            $record->setAttribute('locale', $locale);
+            $record->setAttribute('translation_group', $source?->getAttribute('translation_group') ?? (string) Str::ulid());
+        }
+
+        $shared = $translatable ? array_values(array_filter($form->valueFields(), fn (Field $field): bool => $field->isShared)) : [];
+        // A translation saved by a user who may not edit the group takes its shared values; an editor's writes them.
+        $takesShared = $shared !== [] && $source !== null && ! $resource->allows('edit', $actor, $source);
+        $writesShared = $shared !== [] && ! $takesShared && ($isNew ? $source !== null : true);
+
+        return RecordTransaction::run($record, function () use ($resource, $form, $context, $record, $isNew, $values, $rows, $alsoSave, $shared, $source, $takesShared, $writesShared): Model {
             $resource->saving($record, $values);
 
             $stored = $form->dehydrate($values, $isNew ? null : $record, $context);
+
+            if ($takesShared) {
+                foreach ($shared as $field) {
+                    $stored[$field->name] = Form::storedValue($source->getAttribute($field->name));
+                }
+            }
 
             // A disabled field never takes the request's value: a saved record keeps its own, a new one gets the default.
             if ($isNew) {
@@ -79,7 +129,7 @@ class SaveRecord
 
             $record->forceFill($stored);
             $this->fillSearchIndex($form, $record, $stored);
-            $record->save();
+            $this->insertOrSave($resource, $record, $isNew);
 
             foreach ($form->inlineChildren() as $field) {
                 if (is_array($rows[$field->relation] ?? null) && ! $form->isFieldDisabled($field, $isNew ? null : $record, $context)) {
@@ -93,6 +143,10 @@ class SaveRecord
                 }
             }
 
+            if ($writesShared && ($isNew || $record->wasChanged(array_map(fn (Field $field): string => $field->name, $shared)))) {
+                $this->writeShared($form, $record, $shared);
+            }
+
             if ($alsoSave !== null) {
                 FormCardFailed::guard(fn () => $alsoSave($record));
             }
@@ -101,6 +155,103 @@ class SaveRecord
 
             return $record;
         });
+    }
+
+    /**
+     * The translation's source as the resource's query shows it to the user (read fresh: its group and shared values).
+     *
+     * @throws AuthorizationException when it is not a saved record of the resource the user may see
+     */
+    private function source(Resource $resource, Model $source): Model
+    {
+        $found = $source instanceof $resource::$model && $source->exists
+            ? $resource->getEloquentQuery()->whereKey($source->getKey())->first()
+            : null;
+
+        if (! $found instanceof Model) {
+            throw new AuthorizationException;
+        }
+
+        return $found;
+    }
+
+    /**
+     * Whether the group has a record in the language, trashed ones counted (locked inside a save).
+     */
+    private function groupHolds(Resource $resource, string $group, string $locale, bool $lock = false): bool
+    {
+        $query = $resource->newModel()->newQueryWithoutScopes()->where('translation_group', $group)->where('locale', $locale);
+
+        return ($lock ? $query->lockForUpdate() : $query)->first([$resource->newModel()->getKeyName()]) !== null;
+    }
+
+    /**
+     * Saves the record; a new translatable one inside a savepoint, so that a translation of its language that another
+     * save stored after the check (the unique index refusing the insert) is a `locale` error, not a failure. Another
+     * unique index refusing (a column's own) is thrown on.
+     *
+     * @throws ValidationException
+     */
+    private function insertOrSave(Resource $resource, Model $record, bool $isNew): void
+    {
+        if (! $isNew || ! $resource->isTranslatable()) {
+            $record->save();
+
+            return;
+        }
+
+        try {
+            $record->getConnection()->transaction(fn (): bool => $record->save());
+        } catch (UniqueConstraintViolationException $exception) {
+            if ($this->groupHolds($resource, (string) $record->getAttribute('translation_group'), (string) $record->getAttribute('locale'), lock: true)) {
+                throw ValidationException::withMessages(['locale' => __('hata::resources.translations.taken')]);
+            }
+
+            throw $exception;
+        }
+    }
+
+    /**
+     * Writes the record's shared values to the other records of its group, trashed ones too, in one `UPDATE` (their
+     * `updated_at` moves: their values changed), whatever the resource's scope: shared means one value for the group.
+     * Where a shared field holds media or is searched, each other record's usages and index follow (one query to read
+     * them, then theirs per record).
+     *
+     * @param  list<Field>  $shared
+     */
+    private function writeShared(ResourceForm $form, Model $record, array $shared): void
+    {
+        $names = array_map(fn (Field $field): string => $field->name, $shared);
+        $values = array_intersect_key($record->getAttributes(), array_flip($names));
+
+        if ($values === []) {
+            return;
+        }
+
+        $siblings = fn () => $record->newQueryWithoutScopes()
+            ->where('translation_group', $record->getAttribute('translation_group'))
+            ->whereKeyNot($record->getKey());
+
+        $siblings()->update($values);
+
+        $media = array_values(array_filter($shared, fn (Field $field): bool => $field->holdsMedia()));
+        $searched = array_filter($shared, fn (Field $field): bool => $field->isSearchable) !== []
+            && in_array(Searchable::class, class_uses_recursive($record), true);
+
+        if ($media === [] && ! $searched) {
+            return;
+        }
+
+        foreach ($siblings()->get() as $sibling) {
+            foreach ($media as $field) {
+                MediaUsage::sync($sibling, $field->name, $field->mediaIds(Form::storedValue($sibling->getAttribute($field->name))));
+            }
+
+            if ($searched) {
+                $this->fillSearchIndex($form, $sibling, []);
+                $sibling->saveQuietly();
+            }
+        }
     }
 
     /**

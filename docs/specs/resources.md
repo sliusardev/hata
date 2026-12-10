@@ -218,6 +218,13 @@ repeater's rows refuse them.
   of up to 201 rows), and kept locked in the page's state (`relatedSearch`): a later render of a select reads its
   choices again (one query), a dialog's reads only the chosen record's name (one query, none while it holds nothing).
 - The value is checked on save with an `exists` rule under the same scopes, and a record never belongs to itself.
+  Trashed related records are never offered; the key the record already stores passes `exists` even when that record
+  is in the trash (only a new choice must be a live record), and its name is still shown.
+- Between translatable models (both `Translatable`) the choices, the search and `exists` keep to the record's language,
+  applied by Hata itself, not through `scopeFor()`; for a new record the language chosen on the form (the record given
+  may be an unsaved model with its `locale` set; `modifyQueryUsing()` and `scopeFor()` still get null for it). From a
+  model without translations to a `Translatable` one, every language is offered and each label ends with its code
+  (`Drill (EN)`).
 - The create page takes its first value from the query string (`?category_id=5`) when that record is one of the
   choices and the field is not `disabled()` (a disabled field shows only what is saved: its default on create). A
   related list's Add button uses this.
@@ -620,6 +627,40 @@ Schema::table('products', function (Blueprint $table) {
 - The admin's language card, chips, status and trash screens are not part of this step yet: the list and form treat
   such a model as any other.
 
+### Saving translations
+
+- **A new record**: `SaveRecord::handle(..., ?NewTranslation $translation = null)`; `Hata\Resources\NewTranslation($locale,
+  $source = null)` names its language and, for a translation, the record whose group it joins. The language must be a
+  switched-on content language (else a `locale` error, `resources.translations.inactive`); without a `NewTranslation`
+  it is the default one. The source must be a record of the resource that `getEloquentQuery()` shows the user (else
+  `AuthorizationException`); without one the record starts a group of its own. A group that already has the language
+  (a trashed translation too) is a `locale` error (`resources.translations.taken`), also when another save stored it
+  after the check: the unique index refuses the insert inside a savepoint and the save answers with the same error.
+  A saved record keeps its language (no move in this release) and stays editable in a switched-off language.
+- **`unique()`** on a `Translatable` resource checks within the record's language (a new one's from `NewTranslation`),
+  trashed rows counted, as a database unique index would.
+- **Shared values**: a save by a user who may `edit` writes the `shared()` fields to every other record of the group,
+  trashed ones too, in the save's transaction: one `UPDATE … WHERE translation_group = ?` (their `updated_at` moves),
+  whatever the resource's scope (shared means one value for the group), run when a shared value changed or a
+  translation joined. A shared media field's usages and, when a shared field is `searchable()`, the search index
+  follow on each record (one query reads them). A translation saved by a user who may only `create` takes the group's
+  shared values (read from the source) on its own row; what the form posted for them is ignored and the others are
+  left alone. A relationship value is never synced across a group.
+- **Link and unlink** (`Hata\Actions\Resources`; both need `edit` on every record they change and refuse with a
+  `ProtectedActionException`): `LinkTranslation::handle($actor, $resource, $record, $other)` moves `$other` alone into
+  `$record`'s group (its former translations stay linked) and gives it the group's shared values, their media usages
+  and its search index; it refuses another resource's record, a trashed one, one already in the group
+  (`resources.translations.cannot_link`) and a language the group holds, trashed counted (`resources.translations.taken`,
+  also when the unique index refuses). The rows of both groups are locked in id order and the decision is taken from
+  what the lock shows. `UnlinkTranslation::handle($actor, $resource, $record)` gives the record a new group (a new ULID),
+  keeping its shared values (they are its own columns); it refuses a trashed record (`resources.translations.trashed`)
+  and one alone in its group, a trashed translation counted (`resources.translations.alone`). Neither is an edit:
+  `updated_at` stays.
+- **`Resource::sharedDifferences($record, $other)`**: the shared fields whose value `$other` would change on linking,
+  keyed by label, `['from' => …, 'to' => …]` (for the link dialog; no query).
+- **Removing a content language** is refused while a registered `Translatable` resource has records in it, trashed
+  ones counted (`ContentLocaleException::resourceHasRecords($label, $count)`; see the languages spec).
+
 ## The search index
 
 `$table->searchable()` in a migration adds `search_index` (text, nullable); the trait
@@ -652,6 +693,9 @@ with `getPages()`, while the permissions, the routes and the menu stay the resou
 
 Every resource listed in the config is instantiated, and its columns and filters are compiled, on every request that
 builds the registry (every admin request, and any that reads permissions). It is code only: no query, no file read.
+A save of a translatable record adds, for a new one, a read of its source and a check of the language (one query
+each), and, when a shared value changed, one `UPDATE` of the group (plus one read of the group and its usages per
+record when a shared field holds media or is searched). A resource without the traits saves exactly as before.
 A list costs the queries above; a form the record, one query per relationship `Select` (its choices for a select; for a
 search dialog the chosen record's name, the choices being read only once, when the page opens), one per relationship
 `Repeater` and one for the media files. A `SelectFilter`'s options are built on every list request (the
@@ -666,8 +710,8 @@ query.
   date-time attribute keeps the time while the day is unchanged. Such a `date()` column shows the day in the admin's
   timezone in the list, and the form shows the stored day.
 - A relation filter lists at most 200 records; a relationship `Select` with more opens the search dialog.
-- A `modifyQueryUsing()` or `scopeFor()` that hides the record's current related value makes the save fail on that field, since
-  the value is no longer one of the choices.
+- A `modifyQueryUsing()` or `scopeFor()` that hides the record's current related value no longer fails the save (the
+  stored key passes `exists`), but a native select does not list it among its choices.
 - A relationship `Repeater`'s row deletes skip the child model's events and `deleting()`.
 - The search index is filled by the form and the reindex command only; related columns are not indexed.
 - No `BelongsToMany` field, no sorting by a related column, no inline editing, no import or export.
