@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\User;
+use Dom\HTMLDocument;
 use Hata\Content\ContentType;
 use Hata\Enums\SystemRole;
 use Hata\Exceptions\ResourceRegistrationException;
@@ -166,17 +167,31 @@ it('keeps wire:model on the native select', function () {
     expect($html)->toMatch('~<select[^>]*wire:model="data\.size"~');
 });
 
+/**
+ * The `data-searchable` mode of the wrapper around the select marked `data-test="<test>"`, or null when that select
+ * is not the one select of a searchable wrapper.
+ */
+function searchableModeAround(string $html, string $test): ?string
+{
+    $document = HTMLDocument::createFromString('<!DOCTYPE html><html><body>'.$html.'</body></html>', LIBXML_NOERROR);
+    $select = $document->querySelector('select[data-test="'.$test.'"]');
+    $wrapper = $select?->closest('[data-searchable]');
+
+    if ($wrapper === null || $wrapper->querySelectorAll('select')->length !== 1) {
+        return null;
+    }
+
+    return $wrapper->getAttribute('data-searchable');
+}
+
 it('wraps the long selects of the admin', function () {
     seedRolesAndPermissions();
     $this->actingAs(User::factory()->withRole(SystemRole::SuperAdmin->value)->create());
 
     $entry = Livewire::test('hata::admin.content.create', ['type' => 'pages'])->html();
-    $parent = strpos($entry, 'data-test="entry-parent"');
     $list = Livewire::test('hata::admin.resources.index', ['resource' => 'machines'])->html();
-    $filter = strpos($list, 'data-test="list-filter-maker"');
 
-    expect($parent)->not->toBeFalse()
-        ->and(strrpos(substr($entry, 0, $parent), 'data-searchable="auto"'))->not->toBeFalse()
-        ->and($filter)->not->toBeFalse()
-        ->and(strrpos(substr($list, 0, $filter), 'data-searchable="auto"'))->not->toBeFalse();
+    expect(searchableModeAround($entry, 'entry-parent'))->toBe('auto')
+        ->and(searchableModeAround($list, 'list-filter-maker'))->toBe('auto')
+        ->and(searchableModeAround($list, 'list-filter-featured'))->toBe('auto');
 });

@@ -39,10 +39,12 @@
                         x-bind:aria-expanded="open"
                         x-bind:aria-controls="$id('hata-searchable-list')"
                         x-bind:aria-label="[name, chosenLabel].filter(Boolean).join(': ')"
+                        x-bind:aria-invalid="invalid ? 'true' : null"
+                        x-bind:aria-describedby="describedBy"
                         x-on:click="open ? close() : show()"
                         x-on:keydown="onTriggerKey($event)"
                         aria-haspopup="listbox"
-                        class="absolute cursor-pointer bg-transparent disabled:cursor-default"
+                        class="absolute cursor-pointer bg-transparent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-default"
                         data-test="searchable-trigger"
                     ></button>
 
@@ -50,6 +52,7 @@
                         x-ref="panel"
                         popover="manual"
                         x-bind:style="panel"
+                        x-on:mousedown="$event.target === $refs.search || $event.preventDefault()"
                         class="fixed m-0 overflow-hidden rounded-lg border border-zinc-200 bg-white p-0 text-zinc-800 shadow-lg [inset:auto] dark:border-zinc-600 dark:bg-zinc-700 dark:text-white"
                     >
                         <div class="border-b border-zinc-200 p-1.5 dark:border-zinc-600">
@@ -76,7 +79,6 @@
                         <ul
                             x-ref="list"
                             x-bind:id="$id('hata-searchable-list')"
-                            x-on:mousedown.prevent
                             role="listbox"
                             class="max-h-(--list-max) overflow-y-auto overscroll-contain p-1"
                         >

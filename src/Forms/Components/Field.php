@@ -301,16 +301,17 @@ abstract class Field
     }
 
     /**
-     * What is wrong with the field as a sub-field of a repeater's rows, as the end of a sentence, or null: a row has
+     * What is wrong with the field as a sub-field of a repeater's rows, as the end of a sentence that names the fix
+     * (`uses aside() (a row has no side column). Remove aside()`; the caller adds the full stop), or null: a row has
      * no side column, its fields are always editable and never searched, and only a resource's own field checks its
      * table for `unique()`.
      */
     public function problemInRow(): ?string
     {
         return match (true) {
-            $this->isAside => 'uses aside() (a row has no side column)',
-            $this->isSearchable => "uses {$this->searchIndexMethod()} (a row's fields are not searched)",
-            $this->declaresDisabled() => 'uses disabled() (a row\'s fields are always editable)',
+            $this->isAside => 'uses aside() (a row has no side column). Remove aside()',
+            $this->isSearchable => "uses {$this->searchIndexMethod()} (a row's fields are not searched). Remove {$this->searchIndexMethod()}",
+            $this->declaresDisabled() => 'uses disabled() (a row\'s fields are always editable). Remove disabled()',
             default => null,
         };
     }

@@ -48,7 +48,7 @@ of a one-line sentence naming the method and the fix, and each place refuses on 
   (`The field [name] of the page [company] uses unique(): …`); a page's `form()` is never read when the page registers
   ([hata-pages](hata-pages.md), "A page with a form").
 - **A repeater's sub-field** (a `Repeater`'s or a relationship `Repeater`'s) with `aside()`, `disabled()` or `unique()`:
-  `schema()` throws at once (`The sub-field [title] of the repeater [slides] uses aside() (a row has no side column).`),
+  `schema()` throws at once (`The sub-field [title] of the repeater [slides] uses aside() (a row has no side column). Remove aside().`),
   a relationship `Repeater` when its resource registers.
 
 ### Where each method applies

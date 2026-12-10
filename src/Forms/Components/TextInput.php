@@ -140,7 +140,7 @@ class TextInput extends Field
 
     public function problemInRow(): ?string
     {
-        return $this->isUnique ? 'uses unique() (only a resource\'s own field checks its table)' : parent::problemInRow();
+        return $this->isUnique ? 'uses unique() (only a resource\'s own field checks its table). Remove unique()' : parent::problemInRow();
     }
 
     public function view(): string

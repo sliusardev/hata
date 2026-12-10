@@ -25,6 +25,8 @@ export default function searchableSelect({ searchable = null, threshold = 7, tex
         options: [],
         value: '',
         name: '',
+        invalid: false,
+        describedBy: null,
         term: '',
         highlighted: 0,
         box: {},
@@ -32,9 +34,24 @@ export default function searchableSelect({ searchable = null, threshold = 7, tex
         watcher: null,
         resizer: null,
         reposition: null,
+        outside: null,
+        forwardFocus: null,
+        syncValue: null,
+        unhook: null,
 
         init() {
             this.reposition = () => this.placePanel();
+            // A press outside closes the list; one inside (its padding, "Nothing found", the button) does not.
+            this.outside = (event) => this.$root.contains(event.target) || this.close(false);
+            this.forwardFocus = () => this.active && this.$refs.trigger?.focus();
+            this.syncValue = () => {
+                if (this.select) {
+                    this.value = this.select.value;
+                }
+            };
+            // Livewire sets a value from the server without an event: read it again after each morph.
+            const off = window.Livewire?.hook?.('morphed', () => this.syncValue());
+            this.unhook = typeof off === 'function' ? off : null;
             this.watcher = new MutationObserver((mutations) => {
                 if (mutations.some((mutation) => ! this.$root.contains(mutation.target))) {
                     this.read();
@@ -45,7 +62,7 @@ export default function searchableSelect({ searchable = null, threshold = 7, tex
                 subtree: true,
                 characterData: true,
                 attributes: true,
-                attributeFilter: ['disabled', 'tabindex', 'aria-hidden', 'value'],
+                attributeFilter: ['disabled', 'tabindex', 'aria-hidden', 'value', 'aria-invalid', 'aria-describedby'],
             });
             this.read();
         },
@@ -53,6 +70,9 @@ export default function searchableSelect({ searchable = null, threshold = 7, tex
         destroy() {
             this.watcher?.disconnect();
             this.resizer?.disconnect();
+            this.unhook?.();
+            this.select?.removeEventListener('focus', this.forwardFocus);
+            this.select?.removeEventListener('change', this.syncValue);
             this.close(false);
         },
 
@@ -62,9 +82,10 @@ export default function searchableSelect({ searchable = null, threshold = 7, tex
 
             if (select !== this.select) {
                 this.select?.removeEventListener('focus', this.forwardFocus);
+                this.select?.removeEventListener('change', this.syncValue);
                 this.select = select;
-                this.forwardFocus = () => this.active && this.$refs.trigger?.focus();
                 select?.addEventListener('focus', this.forwardFocus);
+                select?.addEventListener('change', this.syncValue);
 
                 if (this.resizer && select) {
                     this.resizer.disconnect();
@@ -85,6 +106,10 @@ export default function searchableSelect({ searchable = null, threshold = 7, tex
             this.disabled = select.disabled;
             this.name = select.labels?.[0]?.textContent.trim() || select.getAttribute('aria-label') || '';
             this.value = select.value;
+            // The select is hidden from assistive technology while the button stands in for it: the button says
+            // what the select would (its error and its hint).
+            this.invalid = select.getAttribute('aria-invalid') === 'true';
+            this.describedBy = select.getAttribute('aria-describedby');
 
             const count = this.options.filter((option) => option.value !== '').length;
             const active = searchable === true || (searchable === null && count > threshold);
@@ -138,7 +163,10 @@ export default function searchableSelect({ searchable = null, threshold = 7, tex
         /** Puts the list under the button, or above it when the room below is short; never past the window. */
         placePanel() {
             const rect = this.$refs.trigger.getBoundingClientRect();
-            const below = window.innerHeight - rect.bottom - EDGE;
+            // On a phone the keyboard shrinks the visual viewport, not the window: measure the room in what is seen.
+            const viewport = window.visualViewport;
+            const bottom = viewport ? viewport.offsetTop + viewport.height : window.innerHeight;
+            const below = bottom - rect.bottom - EDGE;
             const above = rect.top - EDGE;
             const up = below < 200 && above > below;
             const width = Math.min(Math.max(rect.width, 224), window.innerWidth - EDGE * 2);
@@ -175,6 +203,8 @@ export default function searchableSelect({ searchable = null, threshold = 7, tex
             this.$refs.panel.showPopover();
             window.addEventListener('scroll', this.reposition, true);
             window.addEventListener('resize', this.reposition);
+            window.visualViewport?.addEventListener('resize', this.reposition);
+            document.addEventListener('pointerdown', this.outside, true);
             this.$nextTick(() => {
                 this.$refs.search.focus();
                 this.reveal();
@@ -190,6 +220,8 @@ export default function searchableSelect({ searchable = null, threshold = 7, tex
             this.$refs.panel?.hidePopover();
             window.removeEventListener('scroll', this.reposition, true);
             window.removeEventListener('resize', this.reposition);
+            window.visualViewport?.removeEventListener('resize', this.reposition);
+            document.removeEventListener('pointerdown', this.outside, true);
 
             if (focusTrigger) {
                 this.$refs.trigger.focus();
@@ -249,7 +281,9 @@ export default function searchableSelect({ searchable = null, threshold = 7, tex
         },
 
         onFocusOut(event) {
-            if (! this.$root.contains(event.relatedTarget)) {
+            // Only focus moving to another element closes the list (Tab, a click on another field); a press that
+            // leaves focus nowhere (Safari on a button) is the pointerdown handler's to judge.
+            if (event.relatedTarget && ! this.$root.contains(event.relatedTarget)) {
                 this.close(false);
             }
         },
