@@ -1,0 +1,170 @@
+<?php
+
+namespace Hata\Support\Resources;
+
+use Hata\Contracts\HataUser;
+use Hata\Resources\Resource;
+use Hata\Support\Admin\Translations\TranslationSlot;
+use Hata\Support\Localization\ContentLocales;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\SoftDeletingScope;
+use Illuminate\Support\Facades\Route;
+use ReflectionMethod;
+
+/**
+ * The groups of translations of a translatable resource's records, for the list's chips, the form's header chips and
+ * its language card: what the resource's `getEloquentQuery()` shows of a group is linked, what it hides still takes
+ * its language (shown without a link or a title), and a trashed translation is struck through.
+ */
+final class ResourceTranslations
+{
+    /**
+     * The relation `load()` sets on each record: its `TranslationGroup`.
+     */
+    public const string RELATION = 'hataTranslationGroup';
+
+    /**
+     * Whether a resource shows translations here: a `Translatable` model on a site with more than one content
+     * language. No query.
+     */
+    public static function shown(Resource $resource): bool
+    {
+        return $resource->isTranslatable() && count(app(ContentLocales::class)->all()) > 1;
+    }
+
+    /**
+     * Reads the groups of the records, every row of them (trashed ones and those the resource's scope hides too):
+     * the key, the group, the language, the title column, and the state and trash columns where the model has them.
+     * One query for every record together; one more, for the rows the resource's own `getEloquentQuery()` shows,
+     * when the resource overrides it. Sets the `RELATION` relation on each record.
+     *
+     * @param  iterable<Model>  $records
+     */
+    public static function load(Resource $resource, iterable $records): void
+    {
+        $model = $resource->newModel();
+        $records = collect($records);
+        $groups = $records->map(fn (Model $record): mixed => $record->getAttribute('translation_group'))->filter()->unique()->values();
+        $rows = collect();
+        $hidden = [];
+
+        if ($groups->isNotEmpty()) {
+            $columns = array_values(array_filter([
+                $model->getKeyName(),
+                'translation_group',
+                'locale',
+                $resource->recordTitleAttribute(),
+                ...($resource->publishes() ? ['status', 'published_at'] : []),
+                ...($resource->trashes() && method_exists($model, 'getDeletedAtColumn') ? [$model->getDeletedAtColumn()] : []),
+            ]));
+
+            $rows = $model->newQueryWithoutScopes()
+                ->whereIn($model->qualifyColumn('translation_group'), $groups->all())
+                ->orderBy($model->getQualifiedKeyName())
+                ->get(array_map($model->qualifyColumn(...), array_unique($columns)));
+
+            if (self::scoped($resource) && $rows->isNotEmpty()) {
+                $query = $resource->getEloquentQuery()->withoutGlobalScope(SoftDeletingScope::class);
+                $visible = array_flip(array_map(strval(...), $query->whereKey($rows->modelKeys())->pluck($model->getQualifiedKeyName())->all()));
+
+                foreach ($rows as $row) {
+                    if (! isset($visible[(string) $row->getKey()])) {
+                        $hidden[(string) $row->getKey()] = true;
+                    }
+                }
+            }
+        }
+
+        $byGroup = $rows->groupBy(fn (Model $row): string => (string) $row->getAttribute('translation_group'));
+
+        foreach ($records as $record) {
+            $record->setRelation(self::RELATION, new TranslationGroup(
+                array_values(($byGroup->get((string) $record->getAttribute('translation_group')) ?? collect())->all()),
+                $hidden,
+            ));
+        }
+    }
+
+    /**
+     * A slot per language of the site for the record's group (`load()` first; no query here). `$current` is the
+     * language shown as `this` (the record's own, or a new translation's); `$from` the record a missing language is
+     * created from (null: no create links); `$canLink` offers "Choose" and "Unlink". A missing language that is
+     * switched off offers neither "Create" nor "Choose": new records are added in the switched-on languages only.
+     *
+     * @return list<TranslationSlot>
+     */
+    public static function slots(Resource $resource, Model $record, HataUser $user, ?string $current, ?Model $from, bool $canLink = false): array
+    {
+        $group = $record->getRelation(self::RELATION);
+        $group = $group instanceof TranslationGroup ? $group : new TranslationGroup([], []);
+        $locales = app(ContentLocales::class);
+        $key = $resource->key();
+        $editable = Route::has('admin.resources.edit');
+        $canCreate = $from !== null && $resource->allows('create', $user) && Route::has('admin.resources.create');
+        $titleAttribute = $resource->recordTitleAttribute();
+        $slots = [];
+
+        foreach ($locales->all() as $language) {
+            $code = $language->code;
+            $active = $locales->isActive($code);
+            $row = $group->in($code);
+
+            if ($code === $current) {
+                $slots[] = new TranslationSlot($language, 'this', $active, $row !== null && $titleAttribute !== null ? self::title($row, $titleAttribute) : null, key: $row?->getKey());
+
+                continue;
+            }
+
+            if ($row === null) {
+                $create = $canCreate && $active;
+                $slots[] = new TranslationSlot(
+                    $language,
+                    'missing',
+                    $active,
+                    createUrl: $create ? route('admin.resources.create', ['resource' => $key, 'from' => $from->getKey(), 'locale' => $code]) : null,
+                    copyUrl: $create ? route('admin.resources.create', ['resource' => $key, 'from' => $from->getKey(), 'locale' => $code, 'copy' => 1]) : null,
+                    canChoose: $canLink && $active,
+                );
+
+                continue;
+            }
+
+            $hidden = $group->hides($row);
+            $title = $hidden || $titleAttribute === null ? null : self::title($row, $titleAttribute);
+
+            if (method_exists($row, 'trashed') && $row->trashed()) {
+                $slots[] = new TranslationSlot($language, 'trashed', $active, $title, key: $row->getKey());
+
+                continue;
+            }
+
+            $slots[] = new TranslationSlot(
+                $language,
+                $resource->publishes() && method_exists($row, 'state') ? strtolower($row->state()->name) : 'published',
+                $active,
+                $title ?? ($hidden ? null : '#'.$row->getKey()),
+                $editable && ! $hidden ? route('admin.resources.edit', ['resource' => $key, 'record' => $row->getKey()]) : null,
+                canUnlink: $canLink && ! $hidden && $resource->allows('edit', $user, $row),
+                key: $hidden ? null : $row->getKey(),
+            );
+        }
+
+        return $slots;
+    }
+
+    private static function title(Model $row, string $attribute): string
+    {
+        $value = $row->getAttribute($attribute);
+
+        return is_scalar($value) && trim((string) $value) !== '' ? (string) $value : '#'.$row->getKey();
+    }
+
+    /**
+     * Whether the resource narrows its records with a `getEloquentQuery()` of its own, so some rows of a group may be
+     * hidden from its list.
+     */
+    private static function scoped(Resource $resource): bool
+    {
+        return new ReflectionMethod($resource, 'getEloquentQuery')->getDeclaringClass()->getName() !== Resource::class;
+    }
+}

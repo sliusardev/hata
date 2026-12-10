@@ -138,8 +138,9 @@ registered (a `modify()` of its entry applies).
 
 A page that draws more than a table overrides `render()`. The shared pieces are there for it:
 
-- `<x-hata::admin.page-header heading="…" description="…" back-url="…" back-label="…">` with an `actions` slot: the
-  same header as a resource's list and form;
+- `<x-hata::admin.page-header heading="…" description="…" back-url="…" back-label="…">` with an `actions` slot (and a
+  `below` slot under the title, where a resource's form puts its translation chips): the same header as a resource's
+  list and form;
 - `<x-hata::admin.table :columns :records :sort-by :direction :filtered>` with a `toolbar` slot: the same card,
   header, rows, pagination and empty state as a resource's list, without the checkboxes and the "⋮" menu. It takes
   column definitions (`TextColumn`, …) and a paginator, and optional `empty-heading`, `empty-text` and `empty-icon`;

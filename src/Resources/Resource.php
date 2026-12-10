@@ -194,19 +194,27 @@ abstract class Resource
      */
     public function getRecordTitle(Model $record): string
     {
+        $attribute = $this->recordTitleAttribute();
+        $value = $attribute !== null ? $record->getAttribute($attribute) : null;
+
+        return is_scalar($value) && trim((string) $value) !== '' ? (string) $value : '#'.$record->getKey();
+    }
+
+    /**
+     * The column that holds a record's title (Filament's `$recordTitleAttribute`): the form's first `TextInput` that is
+     * not `numeric()` (in a section too), else null. What `getRecordTitle()` reads, what the translation chips and
+     * the language card load of a record's translations, and what the translation picker searches without a search
+     * index.
+     */
+    public function recordTitleAttribute(): ?string
+    {
         foreach (ResourceForm::for($this)->fields() as $field) {
             if ($field instanceof TextInput && ! $field->isNumeric) {
-                $value = $record->getAttribute($field->name);
-
-                if (is_scalar($value) && trim((string) $value) !== '') {
-                    return (string) $value;
-                }
-
-                break;
+                return $field->name;
             }
         }
 
-        return '#'.$record->getKey();
+        return null;
     }
 
     /**

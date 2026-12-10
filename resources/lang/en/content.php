@@ -124,6 +124,7 @@ return [
         'edit' => 'Edit the translation',
         'create_empty' => 'Empty form',
         'create_copy' => 'Copy from :language',
+        'hidden' => 'A translation you cannot open',
     ],
     'list' => [
         'home_page' => 'Home page',

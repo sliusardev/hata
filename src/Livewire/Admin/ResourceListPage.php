@@ -10,6 +10,7 @@ use Hata\Resources\Concerns\Searchable;
 use Hata\Resources\Resource;
 use Hata\Resources\Resources;
 use Hata\Support\Admin\Lists\ListContext;
+use Hata\Support\Resources\ResourceTranslations;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -26,7 +27,9 @@ use Livewire\WithPagination;
  * `resources.<key>`), search when the model is `Searchable`, sorting by a sortable column, and the row and bulk
  * actions registered under `resources.*` (Hata's own Edit and Delete) and `resources.<key>`. Hata's own Delete asks
  * in the page's dialog, which names the record. The page `hata::admin.resources.index` extends it and holds the
- * markup (decision 32).
+ * markup (decision 32). On a translatable resource of a multilingual site, Hata's column `translations` (the chips,
+ * whose groups the page reads once, `ResourceTranslations::load()`) and filter `locale`, whose value the session
+ * remembers (`resources.<key>.locale`) as the language a new record starts in.
  *
  * @property-read \Hata\Resources\Resource $resource
  * @property-read LengthAwarePaginator<int, Model> $records
@@ -39,6 +42,7 @@ abstract class ResourceListPage extends Component
 {
     use HasListExtensions {
         confirmRowAction as protected confirmRegisteredRowAction;
+        updatedFilters as protected updatedRegisteredFilters;
     }
     use WithPagination;
 
@@ -76,6 +80,27 @@ abstract class ResourceListPage extends Component
 
         $this->authorizeList();
         $this->search = mb_substr($this->search, 0, self::SEARCH_MAX);
+        $this->rememberLocale();
+    }
+
+    public function updatedFilters(): void
+    {
+        $this->updatedRegisteredFilters();
+        $this->rememberLocale();
+    }
+
+    /**
+     * The column the first link of a row goes on: the first one other than the translation chips.
+     */
+    public function linkColumn(): ?string
+    {
+        foreach ($this->listColumns as $column) {
+            if ($column->key !== 'translations') {
+                return $column->key;
+            }
+        }
+
+        return null;
     }
 
     #[Computed]
@@ -141,8 +166,14 @@ abstract class ResourceListPage extends Component
             $query->orderBy($query->getModel()->getQualifiedKeyName(), $direction);
         }
 
-        /** @var LengthAwarePaginator<int, Model> */
-        return $query->paginate($this->resource->perPage());
+        /** @var LengthAwarePaginator<int, Model> $records */
+        $records = $query->paginate($this->resource->perPage());
+
+        if (array_any($this->listColumns, fn ($column): bool => $column->key === 'translations') && ResourceTranslations::shown($this->resource)) {
+            ResourceTranslations::load($this->resource, $records->getCollection());
+        }
+
+        return $records;
     }
 
     /**
@@ -361,6 +392,19 @@ abstract class ResourceListPage extends Component
         }
 
         return false;
+    }
+
+    /**
+     * Keeps the language filter's value (empty for every language) in the session, so a new record starts in it.
+     */
+    private function rememberLocale(): void
+    {
+        if (! ResourceTranslations::shown($this->resource)) {
+            return;
+        }
+
+        $locale = $this->activeListFilters()['locale'] ?? '';
+        session()->put("resources.{$this->resourceKey}.locale", $locale);
     }
 
     private function closeDeleteModal(): void

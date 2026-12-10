@@ -5,6 +5,7 @@ namespace Hata\Livewire\Admin;
 use Closure;
 use Flux\Flux;
 use Hata\Actions\Resources\SaveRecord;
+use Hata\Actions\Resources\UnlinkTranslation;
 use Hata\Contracts\HataUser;
 use Hata\Exceptions\FormCardFailed;
 use Hata\Exceptions\ProtectedActionException;
@@ -12,22 +13,31 @@ use Hata\Forms\Components\Relationships\BelongsToSelect;
 use Hata\Forms\Components\Relationships\HasManyRepeater;
 use Hata\Forms\Concerns\InteractsWithForm;
 use Hata\Livewire\Admin\Concerns\HasFormExtensions;
+use Hata\Resources\NewTranslation;
 use Hata\Resources\Resource;
 use Hata\Resources\ResourceForm;
 use Hata\Resources\Resources;
+use Hata\Resources\TranslationState;
 use Hata\Support\Admin\Forms\FormContext;
 use Hata\Support\Admin\Lists\ListContext;
 use Hata\Support\Admin\Lists\RowAction;
 use Hata\Support\Admin\Lists\RowActions;
 use Hata\Support\Admin\Lists\TableColumn;
+use Hata\Support\Admin\Translations\TranslationSlot;
+use Hata\Support\Localization\ContentLocales;
+use Hata\Support\Localization\Language;
+use Hata\Support\Resources\ResourceTranslations;
+use Hata\Support\Resources\TranslationGroup;
 use Hata\Support\Toast;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\SoftDeletingScope;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Locked;
+use Livewire\Attributes\On;
 use Livewire\Attributes\Renderless;
 use Livewire\Component;
 use Livewire\WithPagination;
@@ -48,10 +58,21 @@ use Livewire\WithPagination;
  * `hata::admin.resources.create|edit` extend it and hold the markup (decision 32). The form itself (`data`, `$this->form`,
  * media, editor images, repeater rows) is `InteractsWithForm`'s, over the resource's `ResourceForm`.
  *
+ * Translations (a `Translatable` model on a site with more than one content language, `translates()`): the create page
+ * takes the new record's language from `?locale=<code>` (a switched-on language, else 404), else the list's language
+ * filter remembered in the session (`resources.<key>.locale`), else the site's default, and offers a select of the
+ * switched-on languages; `?from=<id>` (a record of `getEloquentQuery()`, else 404) makes it a translation of that
+ * record, in a language fixed by the address, as an empty form or, with `?copy=1`, a copy (`TranslationState`); a
+ * group that already holds the language redirects to that record. The edit page shows the record's language, fixed,
+ * and its translations (`translationSlots()`), with "Choose" (the picker `hata::resource-translation-picker`) and
+ * "Unlink". With one content language none of it appears and nothing of it is read.
+ *
  * @property-read \Hata\Resources\Resource $resource
  * @property-read Model|null $record
+ * @property-read Model|null $source
  * @property-read ResourceForm $form
  * @property-read bool $canDelete
+ * @property-read list<TranslationSlot> $translationSlots
  */
 abstract class ResourceFormPage extends Component
 {
@@ -76,6 +97,32 @@ abstract class ResourceFormPage extends Component
     public array $children = [];
 
     public bool $showDeleteModal = false;
+
+    /**
+     * The language of a new record of a translatable resource (bound to the language card's select while the page
+     * creates a record of its own); the record's own on the edit page. Empty without translations.
+     */
+    public string $locale = '';
+
+    /**
+     * The record a new translation is made of (`?from=`), or null.
+     */
+    #[Locked]
+    public ?int $fromId = null;
+
+    /**
+     * Whether the new translation opened as a copy of its source (`?copy=1`).
+     */
+    #[Locked]
+    public bool $copy = false;
+
+    public bool $showUnlinkModal = false;
+
+    /**
+     * The record the unlink dialog asks about: this one or one of its translations.
+     */
+    #[Locked]
+    public ?int $unlinkId = null;
 
     /**
      * Whether each `BelongsToSelect` field searches its records in a dialog (more than `BelongsToSelect::SELECT_LIMIT`
@@ -103,8 +150,22 @@ abstract class ResourceFormPage extends Component
 
         abort_unless($this->resource->allows($saved === null ? 'create' : 'view', $this->user(), $saved), 403);
 
+        if ($this->resource->isTranslatable()) {
+            $this->locale = $saved !== null ? (string) $saved->getAttribute('locale') : app(ContentLocales::class)->defaultCode();
+
+            if ($saved === null && $this->translates() && ! $this->mountTranslation()) {
+                return;
+            }
+        }
+
         $this->form->fill($saved);
         $this->children = $this->form->fillChildren($saved);
+
+        if ($saved === null && $this->source !== null) {
+            $state = TranslationState::for($this->resource, $this->source, $this->locale, $this->copy);
+            $this->data = [...$this->data, ...$state['data']];
+            $this->children = [...$this->children, ...$state['children']];
+        }
 
         if ($saved === null) {
             $this->prefillRelations();
@@ -133,6 +194,185 @@ abstract class ResourceFormPage extends Component
         $resource = $this->resource;
 
         return $resource->getEloquentQuery()->whereKey($this->recordId)->first() ?? abort(404);
+    }
+
+    /**
+     * The record a new translation is made of (`?from=`), within the resource's base query; null on any other page.
+     */
+    #[Computed]
+    public function source(): ?Model
+    {
+        if ($this->fromId === null || $this->recordId !== null) {
+            return null;
+        }
+
+        return $this->resource->getEloquentQuery()->whereKey($this->fromId)->first() ?? abort(404);
+    }
+
+    /**
+     * Whether the page shows the record's language and translations: a `Translatable` model on a site with more than
+     * one content language.
+     */
+    public function translates(): bool
+    {
+        return ResourceTranslations::shown($this->resource);
+    }
+
+    /**
+     * The languages a new record may take in the language card's select: the switched-on ones.
+     *
+     * @return list<Language>
+     */
+    public function localeChoices(): array
+    {
+        return app(ContentLocales::class)->active();
+    }
+
+    /**
+     * The language of the page's record (or of the new one), as a `Language`.
+     */
+    public function language(): Language
+    {
+        return app(ContentLocales::class)->language($this->locale !== '' ? $this->locale : app(ContentLocales::class)->defaultCode());
+    }
+
+    /**
+     * The languages of the record's group, a slot per language of the site, for the header chips and the language
+     * card: on the edit page the record's group, on a new translation its source's (this page's language `this`),
+     * none for a new record of its own. One query (two when the resource narrows `getEloquentQuery()`), read once per
+     * render.
+     *
+     * @return list<TranslationSlot>
+     */
+    #[Computed]
+    public function translationSlots(): array
+    {
+        $record = $this->record ?? $this->source;
+
+        if ($record === null || ! $this->translates()) {
+            return [];
+        }
+
+        $resource = $this->resource;
+        ResourceTranslations::load($resource, [$record]);
+        $trashed = method_exists($record, 'trashed') && $record->trashed();
+
+        return ResourceTranslations::slots(
+            $resource,
+            $record,
+            $this->user(),
+            $this->locale,
+            $trashed ? null : $record,
+            $this->record !== null && ! $trashed && ! $this->readOnly(),
+        );
+    }
+
+    /**
+     * Whether "Unlink this record" is offered: a saved record the user may edit, with another record in its group.
+     */
+    public function canUnlinkSelf(): bool
+    {
+        $record = $this->record;
+
+        if ($record === null || $this->readOnly() || $this->translationSlots === []) {
+            return false;
+        }
+
+        $group = $record->getRelation(ResourceTranslations::RELATION);
+
+        return $group instanceof TranslationGroup && $group->count() > 1;
+    }
+
+    /**
+     * A new record's language changed in the card's select: a language that is not switched on is refused (the
+     * default comes back), and the relationships that follow the language lose their value, since the choices are
+     * now another language's.
+     */
+    public function updatedLocale(): void
+    {
+        abort_if($this->recordId !== null || $this->fromId !== null || ! $this->resource->isTranslatable(), 403);
+
+        if (! app(ContentLocales::class)->isActive($this->locale)) {
+            $this->locale = app(ContentLocales::class)->defaultCode();
+        }
+
+        $this->resetErrorBag('locale');
+
+        foreach ($this->form->valueFields() as $field) {
+            if ($field instanceof BelongsToSelect && $field->followsLanguage($this->resource) && ! $this->fieldReadOnly($field)) {
+                $this->data[$field->name] = '';
+            }
+        }
+
+        $this->relatedOptions = [];
+        $this->decideRelatedModes();
+    }
+
+    /**
+     * The picker linked a record: show the group as it is now.
+     */
+    #[On('translations-changed')]
+    public function translationsChanged(): void
+    {
+        unset($this->record, $this->translationSlots);
+    }
+
+    /**
+     * Asks before a record leaves the translations: this one, or a live translation of it the user may open.
+     */
+    public function confirmUnlink(int $id): void
+    {
+        abort_if($this->unlinkTarget($id) === null, 404);
+
+        $this->unlinkId = $id;
+        $this->showUnlinkModal = true;
+    }
+
+    /**
+     * Unlinks the record the dialog asked about (`UnlinkTranslation`, which checks `edit` on it); a refusal is a
+     * danger toast.
+     */
+    public function unlink(UnlinkTranslation $unlinkTranslation): void
+    {
+        $this->showUnlinkModal = false;
+        $target = $this->unlinkId !== null ? $this->unlinkTarget($this->unlinkId) : null;
+
+        abort_if($target === null, 404);
+
+        try {
+            $unlinkTranslation->handle($this->user(), $this->resource, $target);
+        } catch (ProtectedActionException $exception) {
+            Flux::toast(variant: 'danger', text: $exception->getMessage());
+
+            return;
+        }
+
+        $this->unlinkId = null;
+        unset($this->record, $this->translationSlots);
+
+        Flux::toast(variant: 'success', text: __('hata::resources.translations.unlinked', ['title' => $this->resource->getRecordTitle($target)]));
+    }
+
+    /**
+     * The record itself, or a live translation of it within the resource's base query, by key; null for anything
+     * else (and on a read-only form).
+     */
+    public function unlinkTarget(int $id): ?Model
+    {
+        $record = $this->record;
+
+        if ($record === null || $this->readOnly() || ! $this->translates()) {
+            return null;
+        }
+
+        if ($id === (int) $record->getKey()) {
+            return $record;
+        }
+
+        return $this->resource->getEloquentQuery()
+            ->where($record->qualifyColumn('translation_group'), $record->getAttribute('translation_group'))
+            ->whereKey($id)
+            ->first();
     }
 
     protected function makeForm(): ResourceForm
@@ -325,7 +565,7 @@ abstract class ResourceFormPage extends Component
 
         $found = [];
 
-        foreach ($relation->search($this->resource, $this->record, mb_substr($term, 0, 100)) as $id => $label) {
+        foreach ($relation->search($this->resource, $this->choosingRecord(), mb_substr($term, 0, 100)) as $id => $label) {
             $found[] = ['id' => $id, 'label' => $label];
         }
 
@@ -357,9 +597,21 @@ abstract class ResourceFormPage extends Component
             return [];
         }
 
-        $options = $this->relatedOptions[$field->name] ??= $field->options($this->resource, $this->record);
+        $options = $this->relatedOptions[$field->name] ??= $field->options($this->resource, $this->choosingRecord());
+        $options = array_slice($options, 0, BelongsToSelect::SELECT_LIMIT, true);
+        $stored = $this->record?->getOriginal($field->name);
 
-        return array_slice($options, 0, BelongsToSelect::SELECT_LIMIT, true);
+        // The record keeps a related record that can no longer be chosen (in the trash): offer it, marked, so the
+        // select still shows it.
+        if (is_numeric($stored) && ! array_key_exists((int) $stored, $options)) {
+            $label = $field->chosenLabel($this->resource, $this->record, $stored);
+
+            if ($label !== null) {
+                $options = [(int) $stored => $label] + $options;
+            }
+        }
+
+        return $options;
     }
 
     /**
@@ -368,7 +620,7 @@ abstract class ResourceFormPage extends Component
      */
     public function relatedLabel(BelongsToSelect $field): ?string
     {
-        return $field->chosenLabel($this->resource, $this->record, $this->data[$field->name] ?? null);
+        return $field->chosenLabel($this->resource, $this->choosingRecord(), $this->data[$field->name] ?? null);
     }
 
     /**
@@ -406,9 +658,77 @@ abstract class ResourceFormPage extends Component
             'context' => new ListContext($related->target(), null, resource: $related),
             'rowUrl' => fn (Model $child): string => route('admin.resources.edit', ['resource' => $key, 'record' => $child->getKey()]),
             'createUrl' => $related->allows('create', $user)
-                ? route('admin.resources.create', ['resource' => $key, $relation->getForeignKeyName() => $record->getKey()])
+                ? route('admin.resources.create', ['resource' => $key, $relation->getForeignKeyName() => $record->getKey(), ...$this->childLocale($related, $record)])
                 : null,
         ];
+    }
+
+    /**
+     * The language a related list's Add opens the child's form in: the parent's, when the child is translatable, the
+     * site has more than one language and the parent's is switched on (else the child's form takes its default).
+     *
+     * @return array{locale?: string}
+     */
+    private function childLocale(Resource $related, Model $record): array
+    {
+        $locale = $record->getAttribute('locale');
+
+        return ResourceTranslations::shown($related) && is_string($locale) && app(ContentLocales::class)->isActive($locale) ? ['locale' => $locale] : [];
+    }
+
+    /**
+     * What a relationship's choices are read for: the saved record, or on the create page a new model in the chosen
+     * language (a translatable resource), whose choices follow that language.
+     */
+    private function choosingRecord(): ?Model
+    {
+        if ($this->recordId !== null) {
+            return $this->record;
+        }
+
+        return $this->resource->isTranslatable() && $this->locale !== '' ? $this->resource->newModel()->setAttribute('locale', $this->locale) : null;
+    }
+
+    /**
+     * Reads the create page's translation from the address (see the class): its language, its source and whether it
+     * is a copy. False when the page redirects to the translation the group already has.
+     */
+    private function mountTranslation(): bool
+    {
+        $locales = app(ContentLocales::class);
+        $requested = request()->query('locale');
+        $from = request()->query('from');
+
+        if (is_string($requested) && $requested !== '') {
+            abort_unless($locales->isActive($requested), 404);
+            $this->locale = $requested;
+        } else {
+            $remembered = session("resources.{$this->resourceKey}.locale");
+            $this->locale = is_string($remembered) && $locales->isActive($remembered) ? $remembered : $locales->defaultCode();
+        }
+
+        if ($from === null) {
+            return true;
+        }
+
+        abort_unless(is_string($from) && ctype_digit($from), 404);
+
+        $this->fromId = (int) $from;
+        $this->copy = request()->query('copy') === '1';
+        $source = $this->source ?? abort(404);
+        $existing = $this->resource->getEloquentQuery()
+            ->withoutGlobalScope(SoftDeletingScope::class)
+            ->where($source->qualifyColumn('translation_group'), $source->getAttribute('translation_group'))
+            ->where($source->qualifyColumn('locale'), $this->locale)
+            ->first();
+
+        if ($existing !== null) {
+            $this->redirectRoute('admin.resources.edit', ['resource' => $this->resourceKey, 'record' => $existing->getKey()], navigate: true);
+
+            return false;
+        }
+
+        return true;
     }
 
     /**
@@ -426,7 +746,7 @@ abstract class ResourceFormPage extends Component
 
     private function decideRelatedMode(BelongsToSelect $field): void
     {
-        $options = $field->options($this->resource, $this->record);
+        $options = $field->options($this->resource, $this->choosingRecord());
         $this->relatedSearch[$field->name] = count($options) > BelongsToSelect::SELECT_LIMIT;
 
         if (! $this->relatedSearch[$field->name]) {
@@ -443,7 +763,7 @@ abstract class ResourceFormPage extends Component
         foreach ($this->form->valueFields() as $field) {
             $value = request()->query($field->name);
 
-            if ($field instanceof BelongsToSelect && is_string($value) && ! $this->fieldReadOnly($field) && $field->allows($this->resource, null, $value)) {
+            if ($field instanceof BelongsToSelect && is_string($value) && ! $this->fieldReadOnly($field) && $field->allows($this->resource, $this->choosingRecord(), $value)) {
                 $this->data[$field->name] = $field->toForm($value);
             }
         }
@@ -502,7 +822,7 @@ abstract class ResourceFormPage extends Component
         }
 
         try {
-            return app(SaveRecord::class)->handle($user, $this->resource, $record, $this->data, fn (Model $saved) => $this->saveExtensions($saved), $this->children);
+            return app(SaveRecord::class)->handle($user, $this->resource, $record, $this->data, fn (Model $saved) => $this->saveExtensions($saved), $this->children, $this->newTranslation($record));
         } catch (ValidationException $exception) {
             $this->showErrors($exception->errors());
         } catch (FormCardFailed $failure) {
@@ -516,6 +836,18 @@ abstract class ResourceFormPage extends Component
     }
 
     /**
+     * What a new record of a translatable resource is saved as: its language and, for a translation, its source.
+     */
+    private function newTranslation(?Model $record): ?NewTranslation
+    {
+        if ($record !== null || ! $this->resource->isTranslatable() || $this->locale === '') {
+            return null;
+        }
+
+        return new NewTranslation($this->locale, $this->source);
+    }
+
+    /**
      * The form's own validation errors, keyed `data.<name>` and `children.<relation>…`, without writing anything.
      *
      * @return array<string, list<string>>
@@ -523,7 +855,7 @@ abstract class ResourceFormPage extends Component
     private function formErrors(?Model $record): array
     {
         /** @var array<string, list<string>> */
-        return Validator::make(['data' => $this->data, 'children' => $this->children], $this->form->rules($record), [], $this->form->attributeLabels())->errors()->toArray();
+        return Validator::make(['data' => $this->data, 'children' => $this->children], $this->form->rules($record ?? $this->choosingRecord()), [], $this->form->attributeLabels())->errors()->toArray();
     }
 
     /**

@@ -11,7 +11,8 @@
     the page's `confirmUnlink(<key>)`). A language without one offers "Choose" (`canChoose`: the browser event
     `choose-translation` with the `locale`, which opens the page's picker) and "Create": a small menu of "Empty form"
     (`createUrl`) and "Copy from <language>" (`copyUrl`) when both exist, a plain link when only one does. A record
-    in the trash is struck through and only links to its form.
+    in the trash is struck through and only links to its form. A translation without an `editUrl` (one the user may
+    not open, or a trashed one without a form to open) is plain text, its title or "a translation you cannot open".
 --}}
 @php
     $badge = 'mt-0.5 w-8 shrink-0 rounded bg-zinc-100 py-0.5 text-center text-[11px] font-semibold text-zinc-700 uppercase dark:bg-white/10 dark:text-zinc-200';
@@ -40,12 +41,21 @@
                     @endif
                 </div>
 
-                @if ($slot->isLive())
+                @if ($slot->isLive() && $slot->editUrl === null)
+                    <span class="block truncate text-sm text-zinc-500 dark:text-zinc-400" data-test="translation-hidden-{{ $code }}">{{ $slot->title ?? __('hata::content.translations.hidden') }}</span>
+                    <span class="mt-0.5 flex items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400">
+                        <span @class(['size-2 rounded-full', 'bg-green-500' => $slot->state === 'published', 'bg-amber-400' => $slot->state !== 'published'])></span>
+                        {{ __('hata::content.list.state.'.$slot->state) }}
+                    </span>
+                @elseif ($slot->isLive())
                     <a href="{{ $slot->editUrl }}" wire:navigate class="block truncate text-sm font-medium text-zinc-900 hover:underline dark:text-white" title="{{ $slot->title }}" data-test="translation-edit-{{ $code }}">{{ $slot->title }}</a>
                     <span class="mt-0.5 flex items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400">
                         <span @class(['size-2 rounded-full', 'bg-green-500' => $slot->state === 'published', 'bg-amber-400' => $slot->state !== 'published'])></span>
                         {{ __('hata::content.list.state.'.$slot->state) }}
                     </span>
+                @elseif ($slot->state === 'trashed' && $slot->editUrl === null)
+                    <span class="block truncate text-sm text-zinc-500 line-through dark:text-zinc-400" title="{{ $slot->title }}" data-test="translation-hidden-{{ $code }}">{{ $slot->title ?? __('hata::content.translations.hidden') }}</span>
+                    <span class="mt-0.5 flex items-center gap-1 text-xs text-zinc-500 dark:text-zinc-400"><flux:icon.trash variant="micro" class="size-3" />{{ __('hata::content.grid.legend.trashed') }}</span>
                 @elseif ($slot->state === 'trashed')
                     <a href="{{ $slot->editUrl }}" wire:navigate class="block truncate text-sm text-zinc-500 line-through hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-white" title="{{ $slot->title }}" data-test="translation-edit-{{ $code }}">{{ $slot->title }}</a>
                     <span class="mt-0.5 flex items-center gap-1 text-xs text-zinc-500 dark:text-zinc-400"><flux:icon.trash variant="micro" class="size-3" />{{ __('hata::content.grid.legend.trashed') }}</span>
@@ -75,7 +85,7 @@
                 @endif
             </div>
 
-            @if ($slot->isLive())
+            @if ($slot->isLive() && $slot->editUrl !== null)
                 <div class="flex shrink-0 items-center">
                     <flux:button size="xs" variant="ghost" icon="pencil-square" :href="$slot->editUrl" wire:navigate :title="__('hata::content.translations.edit')" :aria-label="__('hata::content.translations.edit')" />
                     @if ($slot->canUnlink && $slot->key !== null)

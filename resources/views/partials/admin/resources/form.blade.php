@@ -9,6 +9,10 @@
     view gets $field, $model (`data.<name>`), $readOnly, $images, $locale, $fieldLabel, $record and $context (the
     FormContext, which a Placeholder's view gets too).
 
+    On a translatable resource of a multilingual site: the translation chips under the title, the callout of a new
+    translation, the language card first in the side column (partials/admin/resources/language-card), and on the edit
+    page the translation picker (`hata::resource-translation-picker`) and the unlink dialog.
+
     What the browser does without a request (the leave-page warning, Ctrl/Cmd+S, scrolling to the first error) is the
     Alpine component `adminForm` (resources/js/record-form.js), shared with a Hata page's form.
 --}}
@@ -23,10 +27,12 @@
     $formContext = $this->formCardContext;
     $relatedLists = $record !== null ? $resourceForm->relatedLists() : [];
     $canDelete = $this->canDelete;
+    $translates = $this->translates();
+    $source = $this->source;
     $images = $this->editorImages;
     $locale = $this->formLocale();
     $richText = $this->richTextNames();
-    $hasSide = $sideGroups !== [] || $canDelete || collect($formCards)->contains(fn ($formCard) => $formCard->area === 'side');
+    $hasSide = $sideGroups !== [] || $canDelete || $translates || collect($formCards)->contains(fn ($formCard) => $formCard->area === 'side');
     $card = 'rounded-xl border border-zinc-200 bg-white shadow-xs dark:border-zinc-700 dark:bg-zinc-900/40';
     $config = [
         'readonly' => $readOnly,
@@ -54,12 +60,27 @@
             :back-url="route('admin.resources.index', ['resource' => $resource->key()])"
             :back-label="$resource->pluralModelLabel()"
         >
+            @if ($translates && $this->translationSlots !== [])
+                <x-slot:below>
+                    <div data-test="header-translations">
+                        @include('hata::partials.admin.translations.chips', ['slots' => $this->translationSlots])
+                    </div>
+                </x-slot:below>
+            @endif
             @unless ($readOnly)
                 <x-slot:actions>
                     <flux:button type="submit" variant="primary" data-test="save-record">{{ __('hata::forms.save') }}</flux:button>
                 </x-slot:actions>
             @endunless
         </x-hata::admin.page-header>
+
+        @if ($translates && $source !== null)
+            {{-- A new translation of a record (an empty form, or a copy of it): nothing is stored until Save. --}}
+            <flux:callout icon="language" data-test="translation-callout">
+                <flux:callout.heading>{{ __($copy ? 'hata::resources.form.translation.title_copy' : 'hata::resources.form.translation.title_empty', ['title' => $resource->getRecordTitle($source), 'language' => mb_strtoupper((string) $source->getAttribute('locale'))]) }}</flux:callout.heading>
+                <flux:callout.text>{{ __('hata::resources.form.translation.text') }}</flux:callout.text>
+            </flux:callout>
+        @endif
 
         @if ($readOnly)
             <flux:callout icon="eye" data-test="read-only-callout">
@@ -71,6 +92,10 @@
             @foreach (['main' => $mainGroups, 'side' => $sideGroups] as $column => $groups)
                 @continue($column === 'side' && ! $hasSide)
                 <div class="min-w-0 space-y-6" data-test="form-{{ $column }}">
+                    @if ($column === 'side' && $translates)
+                        @include('hata::partials.admin.resources.language-card', ['card' => $card, 'record' => $record, 'source' => $source, 'readOnly' => $readOnly])
+                    @endif
+
                     @if ($column === 'main' && $formCards !== [])
                         @include('hata::partials.admin.forms.cards', ['cards' => $formCards, 'area' => 'top', 'frame' => $card, 'values' => $this->extensions, 'livewire' => true, 'readOnly' => $readOnly, 'record' => $record, 'context' => $formContext])
                     @endif
@@ -114,6 +139,22 @@
             data-test="delete-record-modal"
         >
             {{ __('hata::resources.actions.delete_confirm', ['title' => $resource->getRecordTitle($record)]) }}
+        </x-hata::confirm-modal>
+    @endif
+
+    @if ($translates && $record !== null && ! $readOnly)
+        @php($unlinkTarget = $unlinkId !== null ? $this->unlinkTarget($unlinkId) : null)
+
+        <livewire:hata::resource-translation-picker :resource-key="$resource->key()" :record-id="(int) $record->getKey()" key="resource-translation-picker" />
+
+        <x-hata::confirm-modal
+            wire:model.self="showUnlinkModal"
+            :heading="__('hata::resources.translations.unlink_title')"
+            :confirm-label="__('hata::resources.translations.unlink')"
+            confirm-action="unlink"
+            data-test="unlink-modal"
+        >
+            {{ __('hata::resources.translations.unlink_confirm', ['title' => $unlinkTarget !== null ? $resource->getRecordTitle($unlinkTarget) : '']) }}
         </x-hata::confirm-modal>
     @endif
 

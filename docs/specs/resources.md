@@ -90,7 +90,8 @@ on the model (below).
 | `scopeFor(Builder $query, ?Model $record)` | narrows the queries that choose or check related rows for the record: a relationship `Select`'s choices, its `exists` check and `unique()`. Untouched by default |
 | `defaultSort()` | the list's order while the user has chosen none: `[key, 'desc']` by default |
 | `perPage()` | 25 |
-| `getRecordTitle(Model $record)` | what names a record in headers, confirmations and toasts: the value of the form's first `TextInput` that is not `numeric()` (in a section too), else `#<key>` |
+| `getRecordTitle(Model $record)` | what names a record in headers, confirmations and toasts: the value of `recordTitleAttribute()`, else `#<key>` |
+| `recordTitleAttribute()` | the column of a record's title (Filament's `$recordTitleAttribute`): the form's first `TextInput` that is not `numeric()` (in a section too), else null; what the translation chips and the language card read of the other translations, and what the translation picker searches without a search index |
 | `saving(Model $record, array $data)`, `saved(Model $record)`, `deleting(Model $record)` | hooks, inside the save's or the delete's transaction |
 | `readOnly()` | the resource only shows its records (below); false by default |
 | `can(string $action, HataUser $user, ?Model $record = null)` | whether the user may `view`, `create`, `edit` or `delete`: the permission `<key>.<action>` by default; a site narrows it here |
@@ -219,15 +220,19 @@ repeater's rows refuse them.
   choices again (one query), a dialog's reads only the chosen record's name (one query, none while it holds nothing).
 - The value is checked on save with an `exists` rule under the same scopes, and a record never belongs to itself.
   Trashed related records are never offered; the key the record already stores passes `exists` even when that record
-  is in the trash (only a new choice must be a live record), and its name is still shown.
+  is in the trash (only a new choice must be a live record), and its name is still shown, marked "in the trash"
+  (`resources.belongs_to.trashed`): a select offers it as an extra choice (one more query, only when the stored value
+  is not among the choices), a search dialog's closed field reads it with the name.
 - Between translatable models (both `Translatable`) the choices, the search and `exists` keep to the record's language,
   applied by Hata itself, not through `scopeFor()`; for a new record the language chosen on the form (the record given
   may be an unsaved model with its `locale` set; `modifyQueryUsing()` and `scopeFor()` still get null for it). From a
   model without translations to a `Translatable` one, every language is offered and each label ends with its code
   (`Drill (EN)`).
 - The create page takes its first value from the query string (`?category_id=5`) when that record is one of the
-  choices and the field is not `disabled()` (a disabled field shows only what is saved: its default on create). A
-  related list's Add button uses this.
+  choices (in the new record's language, for a field that follows it) and the field is not `disabled()` (a disabled
+  field shows only what is saved: its default on create). A related list's Add button uses this, and adds the
+  parent's `locale` when the child is translatable, the site has more than one language and that language is switched
+  on, so a Ukrainian category's Add opens a Ukrainian product.
 
 ### A relationship `Repeater`: rows
 
@@ -595,7 +600,8 @@ Each is switched on by a line in the model's migration and a trait on the model;
 - **`Translatable`**: a record created without a `translation_group` starts a group of its own (a new ULID), and one
   created without a `locale` (a seeder, an import, a single-language site) gets the site's default content language.
   `scopeInLocale($locale)`; `groupRecords()` (a `hasMany` on the same table by `translation_group`: every record of the
-  group, this one included, trashed ones left out; a list eager-loads it); `translations()` (the others, from the
+  group, this one included, trashed ones left out; a site's own code eager-loads it for many records, while Hata's
+  chips and card read the group with `ResourceTranslations::load()`, below); `translations()` (the others, from the
   loaded `groupRecords`, never a query per record); `translationIn($locale)`. A trashed translation still holds its
   language (the unique index counts it), as in content.
 - **`Publishable`**: casts `status` to `Hata\Enums\EntryStatus` (`Draft`, `Published`) and `published_at` to a date;
@@ -661,6 +667,58 @@ Schema::table('products', function (Blueprint $table) {
 - **Removing a content language** is refused while a registered `Translatable` resource has records in it, trashed
   ones counted (`ContentLocaleException::resourceHasRecords($label, $count)`; see the languages spec).
 
+### Translations in the admin
+
+Everything here needs a `Translatable` model **and** a site with more than one content language
+(`ResourceTranslations::shown()`); with one language there is no card, chip, filter or `locale` in an address, nothing
+of it is read, and a new record still gets the default language.
+
+- **The language card** (`partials/admin/resources/language-card`), first in the form's side column (the form then
+  has one): a new record of its own chooses its language in a select of the switched-on languages (`locale`, bound
+  live: changing it empties the relationship `Select`s that follow the language, whose choices are now another
+  language's); a new translation and a saved record show theirs, fixed (a saved record does not change language in
+  this release; a switched-off one is marked "off"). Then a row per other language (the shared
+  `partials/admin/translations/rows`): the translation's title linking to its form, with its state; "Unlink" (the
+  page's `confirmUnlink(<key>)`, confirmed in a dialog, then `UnlinkTranslation`); for a missing language "Choose" and
+  "Create" (a menu of "Empty form" and "Copy from <language>"). "Unlink this record from its translations" when its
+  group has another record. A save's `locale` error (the language was just taken or switched off) is shown in the card.
+- **The header chips**: under the title, the group's languages (`partials/admin/translations/chips`), each a link.
+- **The create page** reads the address: `?locale=<code>` (a switched-on language, else 404; without it the list's
+  language filter remembered in the session `resources.<key>.locale`, else the site's default); `?from=<id>` (a record
+  of `getEloquentQuery()`, else 404; when its group already holds the language, trashed or not, the page redirects to
+  that record) makes it a translation of that record, in the language fixed by the address, with a callout naming
+  the source; `?copy=1` opens it as a copy. The form state is `Hata\Resources\TranslationState::for($resource,
+  $source, $locale, $copy)` (`['data' => …, 'children' => …]`): the `shared()` fields hold the group's values, a
+  relationship `Select` to a `Translatable` model the translation in that language of the record the source points
+  at (else nothing), everything else its default; a copy also takes every other value of the source, media and
+  relationship rows included (the rows without their ids); a `unique()` field starts empty in both. Saving passes
+  `new NewTranslation($locale, $source)`. Nothing is stored until Save.
+- **"Choose"** opens `hata::resource-translation-picker` (a component of its own, opened by the browser event
+  `choose-translation` with the `locale`): the resource's records in that switched-on language that are alone in
+  their group (a trashed translation counted), within `getEloquentQuery()`, found through the search index when the
+  model is `Searchable`, else by a `LIKE` on `recordTitleAttribute()`; 20 shown, one more read to say there are more.
+  When linking would change the chosen record's shared values (`sharedDifferences()`), the first click names them
+  (from → to) and a second click links. Both records are loaded through `getEloquentQuery()` (`LinkTranslation` does
+  not check it), so a record outside it cannot be linked (404).
+- **Group reads.** The chips and the card read the group with `ResourceTranslations::load()`: every row of the
+  group, trashed ones and those `getEloquentQuery()` hides too (the key, group, language, title column, and the state
+  and trash columns where the model has them), one query; one more for the rows the resource's own
+  `getEloquentQuery()` shows, only when the resource overrides it. A translation the query hides keeps its language
+  as taken, without a link or a title; a trashed one is struck through (without a link until its form opens trashed
+  records). An existing translation of a resource that is not publishable is green.
+- **The list**: Hata's column `translations` (order 5, before the resource's own columns; the row's link stays on
+  the first column after it) with the chips: the record's own language filled, a translation green (published, or any
+  when the model is not `Publishable`) or amber (draft or scheduled), a missing switched-on language a dashed "+"
+  linking to its empty form for a user who may `create`. The page reads the groups once for its page, never per row.
+  Hata's filter `locale` (order 5): "All languages" (the default; every record is a row) or one language (switched-off
+  ones marked "off"), in the address as `filter[locale]`; its value is remembered in the session as the language a
+  new record starts in. Both are registry entries on `resources.*` ([admin-extensions](admin-extensions.md)).
+- **Switched-off languages** (decision 69): their records stay listed, filtered and editable, their chips dimmed; a
+  new record or translation is offered only in a switched-on language (the select, the create and copy links,
+  "Choose"; `?locale=` of a switched-off language is a 404).
+- **Rights**: "Create" needs `<key>.create`, "Choose" and "Unlink" `<key>.edit` (the actions check it on every record
+  they change); a read-only form offers neither.
+
 ## The search index
 
 `$table->searchable()` in a migration adds `search_index` (text, nullable); the trait
@@ -696,6 +754,10 @@ builds the registry (every admin request, and any that reads permissions). It is
 A save of a translatable record adds, for a new one, a read of its source and a check of the language (one query
 each), and, when a shared value changed, one `UPDATE` of the group (plus one read of the group and its usages per
 record when a shared field holds media or is searched). A resource without the traits saves exactly as before.
+On a multilingual site a translatable resource's list adds one query for the groups of its page (two when the resource
+overrides `getEloquentQuery()`), its form the same for the record's group, a new translation one query for its source
+and one per relationship `Select` that follows the language (its translation), a copy one per relationship's rows, and
+the picker one query per search while it is open.
 A list costs the queries above; a form the record, one query per relationship `Select` (its choices for a select; for a
 search dialog the chosen record's name, the choices being read only once, when the page opens), one per relationship
 `Repeater` and one for the media files. A `SelectFilter`'s options are built on every list request (the

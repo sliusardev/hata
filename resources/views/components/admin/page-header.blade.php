@@ -2,7 +2,8 @@
     The header of an admin page: the title (h1), an optional description under it, an optional link back (to the
     list a form belongs to) above it, and the page's actions on the right (`<x-slot:actions>`). Shared by the resource
     list, create and edit pages and the pages (`Hata\Pages\Page`), so they read as one admin. Before the actions, the
-    content width toggle of the page's <x-hata::admin.content> (`:width-toggle="false"` leaves it out).
+    content width toggle of the page's <x-hata::admin.content> (`:width-toggle="false"` leaves it out). Under the
+    title, `<x-slot:below>` holds anything that belongs to it (a record's translation chips).
 
     `heading`, `description`, `back-url` with `back-label`, `width-toggle`.
 --}}
@@ -25,6 +26,9 @@
         <flux:heading size="xl" level="1" :class="$backUrl !== null ? 'mt-1 min-w-0 break-words' : 'min-w-0 break-words'">{{ $heading }}</flux:heading>
         @if (filled($description))
             <flux:subheading>{{ $description }}</flux:subheading>
+        @endif
+        @if (isset($below) && $below->isNotEmpty())
+            <div class="mt-2">{{ $below }}</div>
         @endif
     </div>
 

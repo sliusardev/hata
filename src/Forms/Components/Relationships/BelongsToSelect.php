@@ -161,7 +161,7 @@ class BelongsToSelect extends Field
 
     /**
      * The display value of the record with the key, if it may be chosen or is the one the record stores (in the trash
-     * too); one query (none for an empty key).
+     * too, then marked "in the trash": `hata::resources.belongs_to.trashed`); one query (none for an empty key).
      */
     public function chosenLabel(Resource $resource, ?Model $record, mixed $key): ?string
     {
@@ -173,12 +173,17 @@ class BelongsToSelect extends Field
 
         [$query, $ownerKey] = $this->choosable($resource, $record);
 
-        if ($this->isStoredKey($record, $key)) {
-            $query->withoutGlobalScope(SoftDeletingScope::class);
-        }
-
         $columns = [$query->qualifyColumn($this->titleAttribute).' as choice_label'];
         $withCode = $this->labelsWithCode($resource);
+
+        if ($this->isStoredKey($record, $key)) {
+            $query->withoutGlobalScope(SoftDeletingScope::class);
+            $related = $query->getModel();
+
+            if (method_exists($related, 'getQualifiedDeletedAtColumn')) {
+                $columns[] = $related->getQualifiedDeletedAtColumn().' as choice_deleted';
+            }
+        }
 
         if ($withCode) {
             $columns[] = $query->qualifyColumn('locale').' as choice_locale';
@@ -186,7 +191,47 @@ class BelongsToSelect extends Field
 
         $row = $query->where($ownerKey, $key)->toBase()->select($columns)->first();
 
-        return $row === null || ! is_scalar($row->choice_label ?? null) ? null : self::choiceLabel($row, $withCode);
+        if ($row === null || ! is_scalar($row->choice_label ?? null)) {
+            return null;
+        }
+
+        $label = self::choiceLabel($row, $withCode);
+
+        return ($row->choice_deleted ?? null) !== null ? (string) __('hata::resources.belongs_to.trashed', ['label' => $label]) : $label;
+    }
+
+    /**
+     * Whether the field chooses records of a `Translatable` model for a `Translatable` resource: its choices then
+     * follow the record's language.
+     */
+    public function followsLanguage(Resource $resource): bool
+    {
+        return $resource->isTranslatable() && self::isTranslatable($this->relationOf($resource->newModel())->getRelated());
+    }
+
+    /**
+     * For a new translation of `$source` in `$locale`: the key of the translation, in that language, of the record
+     * the source points at, when the new record may choose it (live, within `modifyQueryUsing()` and `scopeFor()`);
+     * null when the source points at nothing, the related record has no such translation, or the field does not
+     * follow the language. One query, none when the source holds nothing.
+     */
+    public function translationKeyFor(Resource $resource, Model $source, string $locale): ?int
+    {
+        $key = self::key($source->getAttribute($this->name));
+
+        if ($key === null || ! $this->followsLanguage($resource)) {
+            return null;
+        }
+
+        $relation = $this->relationOf($resource->newModel());
+        $related = $relation->getRelated();
+        [$query, $ownerKey] = $this->choosable($resource, $resource->newModel()->setAttribute('locale', $locale));
+
+        $group = $related->newQueryWithoutScopes()
+            ->select($related->qualifyColumn('translation_group'))
+            ->where($related->qualifyColumn($relation->getOwnerKeyName()), $key);
+
+        return self::key($query->whereIn($related->qualifyColumn('translation_group'), $group)->toBase()->value($ownerKey));
     }
 
     /**

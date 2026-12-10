@@ -19,6 +19,9 @@ return [
             'description' => 'Try another search or clear the filters.',
             'clear' => 'Clear filters',
         ],
+        'translations' => 'Languages',
+        'language' => 'Language',
+        'all_languages' => 'All languages',
     ],
 
     'table' => [
@@ -32,6 +35,17 @@ return [
         'new' => 'New :label',
         'created' => '“:title” created.',
         'read_only' => 'You can view this record but not change it.',
+        'language' => [
+            'title' => 'Language and translations',
+            'choose' => 'Language of the record',
+            'this' => 'language of this record',
+            'after_save' => 'Translations into other languages can be added once the record is saved.',
+        ],
+        'translation' => [
+            'title_empty' => 'A new translation of “:title” (:language)',
+            'title_copy' => 'A copy of “:title” (:language)',
+            'text' => 'Nothing is stored until you save. The values shared by every language are already those of the other translations.',
+        ],
     ],
 
     'actions' => [
@@ -58,6 +72,7 @@ return [
         'search' => 'Search',
         'not_found' => 'Nothing found.',
         'more' => 'The first :count matches are shown. Type more to narrow them.',
+        'trashed' => ':label (in the trash)',
     ],
 
     'related' => [
@@ -84,6 +99,22 @@ return [
         'cannot_link' => 'These records cannot be linked: one of them is in the trash, they are already linked, or it belongs elsewhere.',
         'alone' => 'This record has no translations to unlink from.',
         'trashed' => 'A record in the trash cannot be changed. Restore it first.',
+        'unlink' => 'Unlink',
+        'unlink_self' => 'Unlink this record from its translations',
+        'unlink_title' => 'Unlink from translations?',
+        'unlink_confirm' => '“:title” will stop being a translation. Nothing is deleted: the record stays on its own, and the other translations stay linked to each other.',
+        'unlinked' => '“:title” is no longer linked to translations.',
+        'linked' => '“:title” is now a translation of this record.',
+        'choose_title' => 'Choose a translation: :language',
+        'choose_description' => 'Records in this language that have no translations yet. The one you choose becomes the translation of this record.',
+        'choose_empty' => 'There are no records in this language without translations.',
+        'search' => 'Search by title',
+        'not_found' => 'Nothing found.',
+        'more' => 'The first :count are shown. Narrow the search to find the others.',
+        'differences' => 'Linking gives this record the values every translation shares:',
+        'link' => 'Link',
+        'value_yes' => 'yes',
+        'value_no' => 'no',
     ],
 
     'usage' => [

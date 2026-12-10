@@ -12,7 +12,8 @@ use Hata\Support\Admin\Registry\HasChanges;
  * plain string. `$options` is a `Closure(ListContext): array<string, string>` (value => label), called once per
  * render. `$apply` is a `Closure(Builder, string): void`, called only for a value that is one of the options.
  * `$visibleIn` is a `Closure(ListContext): bool` (null: every tab). `$permission` is a string ability or a
- * `Closure(HataUser, ListContext): bool`.
+ * `Closure(HataUser, ListContext): bool`. `$placeholder` names the choice of no value (a translation key or plain
+ * text; by default "<label>: all").
  *
  * The options after `apply` are best given as named arguments.
  */
@@ -33,5 +34,6 @@ final readonly class TableFilter implements Entry
         public ?Closure $visibleIn = null,
         public string|Closure|null $permission = null,
         public int $order = 100,
+        public ?string $placeholder = null,
     ) {}
 }

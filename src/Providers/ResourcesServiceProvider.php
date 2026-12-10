@@ -15,7 +15,12 @@ use Hata\Support\Admin\AdminMenuItem;
 use Hata\Support\Admin\Lists\BulkAction;
 use Hata\Support\Admin\Lists\ListContext;
 use Hata\Support\Admin\Lists\RowAction;
+use Hata\Support\Admin\Lists\TableColumn;
+use Hata\Support\Admin\Lists\TableFilter;
+use Hata\Support\Localization\ContentLocales;
 use Hata\Support\Permissions\PermissionRegistry;
+use Hata\Support\Resources\ResourceTranslations;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Database\Schema\ColumnDefinition;
@@ -84,6 +89,45 @@ class ResourcesServiceProvider extends ServiceProvider
 
         $this->registerAdminMenu();
         $this->registerListActions();
+        $this->registerTranslationEntries();
+    }
+
+    /**
+     * The translation chips (column `translations`, order 5, before the resource's own columns) and the language filter
+     * (`locale`, in the address as `filter[locale]`) of every resource's list, shown only for a `Translatable` model on
+     * a site with more than one content language. The list reads the chips' groups once for its page
+     * (`ResourceTranslations::load()`), never per row.
+     */
+    private function registerTranslationEntries(): void
+    {
+        $shown = fn (ListContext $context): bool => $context->resource !== null && ResourceTranslations::shown($context->resource);
+
+        Hata::columns('resources.*')->add(new TableColumn(
+            key: 'translations',
+            label: 'hata::resources.list.translations',
+            value: 'hata::partials.admin.resources.translations-cell',
+            visibleIn: $shown,
+            order: 5,
+        ));
+
+        Hata::filters('resources.*')->add(new TableFilter(
+            key: 'locale',
+            label: 'hata::resources.list.language',
+            options: function (): array {
+                $locales = $this->app->make(ContentLocales::class);
+                $options = [];
+
+                foreach ($locales->all() as $language) {
+                    $options[$language->code] = $language->native.($locales->isActive($language->code) ? '' : ' · '.__('hata::content.grid.off'));
+                }
+
+                return $options;
+            },
+            apply: fn (Builder $query, string $locale) => $query->where($query->qualifyColumn('locale'), $locale),
+            visibleIn: $shown,
+            order: 5,
+            placeholder: 'hata::resources.list.all_languages',
+        ));
     }
 
     /**
