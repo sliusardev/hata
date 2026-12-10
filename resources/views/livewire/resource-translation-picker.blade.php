@@ -22,7 +22,8 @@ use Livewire\Component;
 /**
  * The dialog of a resource record's edit form that chooses an existing record as its translation in one language: the
  * resource's records in that language that are alone in their group (no translation, a trashed one counted), within
- * its `getEloquentQuery()`, found by the search index when the model is `Searchable`, else by the title column. A
+ * its `getEloquentQuery()`, newest first, found by the search index when the model is `Searchable`, else by the title
+ * column. A
  * component of its own, so typing in its search renders only the dialog. Opened by the `choose-translation` event
  * (`locale`); when linking would change the chosen record's shared values the dialog names them before a second
  * click; after linking it tells the page with `translations-changed`.
@@ -102,8 +103,9 @@ new class extends Component {
     }
 
     /**
-     * Records of the resource in the chosen language, alone in their group, within its base query. One query while
-     * the dialog is open.
+     * Records of the resource in the chosen language, alone in their group, within its base query, newest first (by
+     * the creation date where the model keeps timestamps, then by the key), a search narrowing them in the same
+     * order. One query while the dialog is open.
      *
      * @return Collection<int, Model>
      */
@@ -115,19 +117,41 @@ new class extends Component {
         }
 
         $model = $this->resource->newModel();
-        $title = $this->resource->recordTitleAttribute();
         $query = $this->candidateQuery();
         $term = trim($this->search);
 
         if ($term !== '') {
-            $this->narrow($query, $term, $title);
+            $this->narrow($query, $term, $this->resource->recordTitleAttribute());
         }
 
-        if ($title !== null) {
-            $query->orderBy($model->qualifyColumn($title));
+        if ($this->createdAtColumn !== null) {
+            $query->orderByDesc($model->qualifyColumn($this->createdAtColumn));
         }
 
-        return $query->orderBy($model->getQualifiedKeyName())->limit(self::LIMIT + 1)->get();
+        return $query->orderByDesc($model->getQualifiedKeyName())->limit(self::LIMIT + 1)->get();
+    }
+
+    /**
+     * Whether the chosen language has records of the resource at all (within its base query), asked only when no
+     * candidate is left without a search, to tell "every record already has translations" from "none yet".
+     */
+    #[Computed]
+    public function languageHasRecords(): bool
+    {
+        $model = $this->resource->newModel();
+
+        return $this->resource->getEloquentQuery()->where($model->qualifyColumn('locale'), $this->locale)->exists();
+    }
+
+    /**
+     * The creation date column the candidates are ordered and dated by, or null when the model keeps no timestamps.
+     */
+    #[Computed]
+    public function createdAtColumn(): ?string
+    {
+        $model = $this->resource->newModel();
+
+        return $model->usesTimestamps() ? $model->getCreatedAtColumn() : null;
     }
 
     /**
@@ -236,6 +260,8 @@ new class extends Component {
 @php
     $resource = $this->resource;
     $chosenLanguage = $locale !== '' ? app(Hata\Support\Localization\ContentLocales::class)->language($locale) : null;
+    $createdAt = $this->createdAtColumn;
+    $timezone = (string) config('hata.panel.timezone');
 @endphp
 
 <div>
@@ -253,6 +279,7 @@ new class extends Component {
                     @php
                         $candidateKey = $candidate->getKey();
                         $published = ! $resource->publishes() || $candidate->state() === Hata\Enums\EntryState::Published;
+                        $created = $createdAt !== null ? $candidate->getAttribute($createdAt) : null;
                     @endphp
                     <div wire:key="link-candidate-{{ $candidateKey }}">
                         <button type="button" wire:click="pick({{ $candidateKey }})" class="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-start hover:bg-zinc-100 dark:hover:bg-white/10" data-test="link-candidate-{{ $candidateKey }}">
@@ -260,6 +287,9 @@ new class extends Component {
                                 <span @class(['size-2 shrink-0 rounded-full', 'bg-green-500' => $published, 'bg-amber-400' => ! $published]) title="{{ __('hata::content.list.state.'.strtolower($candidate->state()->name)) }}"></span>
                             @endif
                             <span class="min-w-0 flex-1 truncate text-sm font-medium text-zinc-900 dark:text-white">{{ $resource->getRecordTitle($candidate) }}</span>
+                            @if ($created instanceof DateTimeInterface)
+                                <time datetime="{{ $created->format(DATE_ATOM) }}" class="shrink-0 text-xs text-zinc-500 tabular-nums dark:text-zinc-400" data-test="link-candidate-date">{{ Illuminate\Support\Facades\Date::instance($created)->tz($timezone)->locale(app()->getLocale())->isoFormat('ll') }}</time>
+                            @endif
                             <flux:icon.link variant="micro" class="shrink-0 text-zinc-400" />
                         </button>
 
@@ -291,7 +321,14 @@ new class extends Component {
                         @endif
                     </div>
                 @empty
-                    <flux:text class="px-3 py-6 text-center text-sm">{{ $search === '' ? __('hata::resources.translations.choose_empty') : __('hata::resources.translations.not_found') }}</flux:text>
+                    @if ($search !== '')
+                        <flux:text class="px-3 py-6 text-center text-sm" data-test="link-empty">{{ __('hata::resources.translations.not_found') }}</flux:text>
+                    @else
+                        <div class="flex flex-col items-center gap-2 px-3 py-6 text-center" data-test="link-empty">
+                            <flux:icon.language class="size-6 text-zinc-400 dark:text-zinc-500" />
+                            <flux:text class="text-sm">{{ $this->languageHasRecords ? __('hata::resources.translations.choose_all_linked', ['language' => $chosenLanguage?->native ?? '']) : __('hata::resources.translations.choose_none', ['language' => $chosenLanguage?->native ?? '']) }}</flux:text>
+                        </div>
+                    @endif
                 @endforelse
             </div>
 
