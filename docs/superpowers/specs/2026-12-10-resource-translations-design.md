@@ -130,7 +130,7 @@ translation points at the record of its own language.
   `LIKE`); linking moves only the chosen record into the group and gives it the group's shared values.
 - Actions, each authorized (`edit` on every record it changes) and in one transaction with the rows locked:
   `Hata\Actions\Resources\LinkTranslation`, `UnlinkTranslation` (into a new group of its own; refuses a record alone
-  in its group), `ChangeRecordLocale`. Their rules follow content's `LinkTranslations`/`UnlinkTranslation`: refuse a
+  in its group). Their rules follow content's `LinkTranslations`/`UnlinkTranslation`: refuse a
   trashed record, another resource's record, a language the group already holds (trashed counted); a unique-index
   refusal is the same overlap error. Linking is not an edit (`updated_at` stays).
 
