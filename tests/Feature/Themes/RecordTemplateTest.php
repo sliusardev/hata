@@ -191,6 +191,7 @@ it('keeps a translation\'s template when the theme in use lacks it', function ()
 
     Livewire::withQueryParams(['locale' => 'uk', 'from' => (string) $page->id])->test('hata::admin.content.create', ['type' => 'pages'])
         ->assertSet('form.template', 'landing')
+        ->set('form.title', 'Промо')
         ->set('form.slug', 'promo-uk')
         ->call('save')
         ->assertHasNoErrors();

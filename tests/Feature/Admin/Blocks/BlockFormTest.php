@@ -35,11 +35,11 @@ beforeEach(function () {
 });
 
 /**
- * The create form of a type, in English or as a Ukrainian translation of a record.
+ * The create form of a type, in English or as a Ukrainian translation of a record (a copy).
  */
 function placementCreateForm(string $type, ?Entry $from = null): Testable
 {
-    $query = $from === null ? ['locale' => 'en'] : ['locale' => 'uk', 'from' => (string) $from->id];
+    $query = $from === null ? ['locale' => 'en'] : ['locale' => 'uk', 'from' => (string) $from->id, 'copy' => '1'];
 
     return Livewire::withQueryParams($query)->test('hata::admin.content.create', ['type' => $type]);
 }

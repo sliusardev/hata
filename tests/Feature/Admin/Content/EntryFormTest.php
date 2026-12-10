@@ -220,7 +220,7 @@ test('a translation is filled from its source and saved into the same group', fu
         'title' => 'Our history', 'slug' => 'history', 'path' => 'company/history', 'excerpt' => 'Since 1990',
     ]);
 
-    createForm(['from' => (string) $source->id, 'locale' => 'uk'])
+    createForm(['from' => (string) $source->id, 'locale' => 'uk', 'copy' => '1'])
         ->assertSet('locale', 'uk')
         ->assertSet('form.title', 'Our history')
         ->assertSet('form.excerpt', 'Since 1990')
@@ -623,8 +623,9 @@ test('a translation whose copied author can no longer be one is the actor\'s', f
     $source = Entry::factory()->create(['author_id' => $former->id]);
     $kept = Entry::factory()->create(['author_id' => ($other = formEditor())->id]);
 
-    createForm(['from' => (string) $source->id, 'locale' => 'uk'])->assertSet('form.author_id', (string) $editor->id);
-    createForm(['from' => (string) $kept->id, 'locale' => 'uk'])->assertSet('form.author_id', (string) $other->id);
+    createForm(['from' => (string) $source->id, 'locale' => 'uk', 'copy' => '1'])->assertSet('form.author_id', (string) $editor->id);
+    createForm(['from' => (string) $kept->id, 'locale' => 'uk', 'copy' => '1'])->assertSet('form.author_id', (string) $other->id);
+    createForm(['from' => (string) $kept->id, 'locale' => 'uk'])->assertSet('form.author_id', (string) $editor->id);
 });
 
 test('moving a record that is already in the trash reports nothing', function () {
@@ -757,7 +758,7 @@ test('a translation offers only the languages its group lacks and takes the pare
     $about = Entry::factory()->childOf($company)->create(['title' => 'About', 'slug' => 'about', 'path' => 'company/about']);
     Entry::factory()->translationOf($about, 'pl')->create();
 
-    $form = createForm(['locale' => 'uk', 'from' => (string) $about->id])
+    $form = createForm(['locale' => 'uk', 'from' => (string) $about->id, 'copy' => '1'])
         ->assertSeeHtml(['data-test="locale-choice-uk" data-taken="false"', 'data-test="locale-choice-de" data-taken="false"'])
         ->assertSeeHtml(['data-test="locale-choice-en" data-taken="true"', 'data-test="locale-choice-pl" data-taken="true"'])
         ->assertSet('form.parent_id', '');
@@ -817,7 +818,7 @@ test('the header lists the languages of the page as links, and a translation say
 
     createForm()->assertDontSeeHtml('data-test="header-translations"')->assertDontSeeHtml('data-test="translation-callout"');
 
-    createForm(['from' => (string) $page->id, 'locale' => 'pl'])
+    createForm(['from' => (string) $page->id, 'locale' => 'pl', 'copy' => '1'])
         ->assertSeeHtml('data-test="translation-callout"')
         ->assertSee(__('hata::content.form.translation.title', ['title' => 'Home', 'language' => 'EN']))
         ->assertSeeHtml('data-test="chip-en" data-state="published"');

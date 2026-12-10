@@ -34,14 +34,8 @@
         <div class="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-zinc-500 dark:text-zinc-400">
             @if (count($languages) > 1)
                 @if ($row['typeActive'])
-                    @include('hata::partials.admin.content.translation-chips', [
-                        'type' => $row['type'],
-                        'languages' => $languages,
-                        'current' => null,
-                        'records' => $row['records'],
-                        'canCreate' => false,
-                        'fromId' => null,
-                        'activeCodes' => $activeCodes,
+                    @include('hata::partials.admin.translations.chips', [
+                        'slots' => Hata\Support\Content\EntryTranslationSlots::for($row['type'], $languages, $row['records'], [], $activeCodes, null, null, false),
                     ])
                 @else
                     {{-- a type that is off has no admin pages: the codes are not links --}}

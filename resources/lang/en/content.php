@@ -122,6 +122,8 @@ return [
         'choose' => 'Choose',
         'create' => 'Create',
         'edit' => 'Edit the translation',
+        'create_empty' => 'Empty form',
+        'create_copy' => 'Copy from :language',
     ],
     'list' => [
         'home_page' => 'Home page',
@@ -227,6 +229,7 @@ return [
         'save_draft' => 'Save draft',
         'translation' => [
             'title' => 'This is a copy of ":title" (:language)',
+            'title_empty' => 'A new translation of ":title" (:language)',
             'text' => 'Translate the text before saving: with the status "Published" the page appears on the site at once. To work on the translation longer, choose the status "Draft".',
             'text_draft' => 'Translate the text and save: the translation stays a draft until an editor publishes it.',
         ],

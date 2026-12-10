@@ -723,9 +723,12 @@ same from every other; only the shared fields the validated input carries, none 
 the media usages: `image`, `body` (only ids of existing files) and `fields.<name>` on the
 record, `shared.<name>` on the group (a rich text field's images only when the file exists). A new record with no files makes no usage query.
 
-`Entry::copyFor($locale)` is the form data of a new translation: title, body, excerpt, SEO, image, author, the theme
-`template` and every field (shared ones carry the group's values), `parent_id` = the parent's translation in that language or null, an
-empty slug, `draft` and no date. Nothing is stored.
+`Entry::blankFor($locale)` is the form data of a new translation as an empty form (the default): the shared fields with
+the group's values, every other field at its default, `parent_id` = the parent's translation in that language or null,
+`terms` = the terms' translations in that language, the theme `template`, and an empty title, slug, body, excerpt, SEO
+and image, `draft` and no date; the author is left to the create page (the actor). `Entry::copyFor($locale)` is the
+same as a copy of the source (`copy=1`): title, body, excerpt, SEO, image, author and every field (shared ones carry the
+group's values) copied, the slug still empty. Neither stores anything.
 
 `Entry` and `EntryGroup` implement `UsesMedia`. `Entry::mediaUsageLabel()` is "Page: <title>" (the type's label);
 `mediaUsageUrl()` is the edit page for a viewer who may view the type (also for a trashed record, whose form opens
@@ -774,7 +777,7 @@ Routes in `routes/admin.php` (prefix `admin`, `auth`, `verified`, `can:admin.acc
 | Route | Name | Page |
 |---|---|---|
 | `admin/content/{type}` | `admin.content.index` | `hata::admin.content.index`, the list; authorizes `viewAny` (`view`, `edit` or `create`). For a block type it redirects (302) to the Blocks page narrowed to the type, `admin.blocks?type=<key>` (keeping `tab`, `q`, `locale`, `sort` and `dir`), which checks the permissions ([blocks](blocks.md), "The Blocks page"); a link to a type's list is built with `ContentType::adminListUrl()`, which makes that choice |
-| `admin/content/{type}/create` | `admin.content.create` | `hata::admin.content.create`, the form for a new record; authorizes `create`, and `view` of the `from` record. Takes `locale` and `from` |
+| `admin/content/{type}/create` | `admin.content.create` | `hata::admin.content.create`, the form for a new record; authorizes `create`, and `view` of the `from` record. Takes `locale`, `from` and `copy` (`1`: a copy of the `from` record instead of an empty form) |
 | `admin/content/{type}/{entry}/edit` | `admin.content.edit` | `hata::admin.content.edit`, the form of a saved record: a record of another type is 404, authorizes `view`; trashed records resolve (`withTrashed()`) and open read-only |
 
 **Sidebar.** The "Content" group lists every registered type the actor may view (`viewAny`: `view`, `edit` or `create`; its plural label and icon),
@@ -869,25 +872,36 @@ defined once for the rows and for their count). It selects only the columns a ro
 count does not depend on the number of rows (asserted with 5 and 20 rows). Permissions are checked once per render,
 not per row.
 
-**Translation chips** (`partials/admin/content/translation-chips.blade.php`, the list's row and the form's header):
-receives `$type`, `$languages` (`ContentLocales::all()`), `$current` (the record's own code), `$records` (the loaded
-group records), `$canCreate`, `$fromId` (what the create links copy), `$activeCodes` and optionally `$trashed` (the
-group's trashed records keyed by language; only the form passes them). One code per language of the site in a line
+**Translation slots.** The chips and the language card are neutral partials (`partials/admin/translations/chips` and
+`rows`, shared with resources) drawn from a list of `Hata\Support\Admin\Translations\TranslationSlot`, one per language of
+the site: the `Language`, its `state` (`this`, `published`, `draft`, `scheduled`, `trashed`, `missing`), whether it is
+switched on, the translation's title and form address, the addresses of a new translation as an empty form
+(`createUrl`) and as a copy (`copyUrl`), `canChoose`, `canUnlink` and the translation's key (for `confirmUnlink()`).
+They know nothing of content: content builds them with `Hata\Support\Content\EntryTranslationSlots::for($type,
+$languages, $records, $trashed, $activeCodes, $current, $fromId, $canCreate, $canLink)` from the records the page
+already loaded (no query): the list's rows, the form's header and card and the Positions page's rows.
+
+**Translation chips** (`partials/admin/translations/chips.blade.php`, the list's row and the form's header; receives
+`$slots`; the trashed records are passed by the form only). One code per language of the site in a line
 that wraps: the record's own filled dark, an existing translation green (published) or amber (draft or scheduled)
 linking to its edit page, a trashed one (form only) struck through linking to its read-only page, a missing one dashed
-with "+" linking to the create page with `from` and `locale` (a plain dashed code without `create`); a switched-off
+with "+" linking to the create page's empty form (`from` and `locale`; a plain dashed code without `create`); a switched-off
 language is dimmed. Each carries `data-test="chip-<code>"` and `data-state` (`this`, `published`, `draft`, `trashed`,
 `missing`) and a title naming the language, the state and the record. It makes no query, is always visible (no hover,
 so it works on a phone) and replaced the hover grid and the "Add translation" submenu. In the list a trashed
 translation counts as missing, as for `CreateEntry`: its create link opens the trashed record.
 
-**Translations list** (`partials/admin/content/translations-list.blade.php`, the form's language card; the user asked
-for the language box of WordPress and Joomla): a row per other language of the site, `data-test="translation-row-<code>"`
+**Translations list** (`partials/admin/translations/rows.blade.php`, the form's language card; receives `$slots` and
+`$copyFrom`, the language a copy is made from; the user asked for the language box of WordPress and Joomla): a row per
+other language of the site, `data-test="translation-row-<code>"`
 with `data-state` (`Published`, `Draft`, `Scheduled`, `trashed`, `missing`). A language with a record shows its title
 linking to its edit page, its state, an edit button and, for an editable saved record, "Unlink"
 (`confirmUnlink(<id>)`). A trashed one is struck through and only links to its read-only page. A language without one
-offers "Choose" (the `choose-translation` browser event with the code, an editable saved record) and "Create" (`create`; the create page with
-`from` and `locale`). A switched-off language is marked. It makes no query.
+offers "Choose" (the `choose-translation` browser event with the code, an editable saved record) and "Create" (`create`):
+a small menu (`flux:dropdown`, `data-test="translation-create-<code>"`) of "Empty form" (the create page with `from` and
+`locale`, `data-test="translation-create-empty-<code>"`) and "Copy from <language>" (with `copy=1` too,
+`data-test="translation-create-copy-<code>"`); with only one of the two it is a plain button. A switched-off language
+is marked. It makes no query.
 
 **Form** (`hata::admin.content.create` and `hata::admin.content.edit`, both on `Hata\Livewire\Admin\EntryFormPage`
 (decision 32; the edit page's own logic is `Hata\Livewire\Admin\EntryEditPage`, which extends it), the markup in `partials/admin/content/entry-form.blade.php`, the values in
@@ -908,8 +922,9 @@ offers "Choose" (the `choose-translation` browser event with the code, an editab
   (the user's request, decision 64: it goes live on Save, with the saving time as its date) and Draft, the only one
   they can save, for a creator without it; a translation too. With `from` (a live record of the type, else 404): when the group
   already has that language, trashed or not, the page redirects to that record's edit page (a trashed one opens
-  read-only with Restore); otherwise the form is filled from `copyFor()` and the slug suggested from the copied title
-  under the mapped parent. The copied author is kept only while they can still be one (`EntryAuthors`); otherwise the
+  read-only with Restore); otherwise the form is filled from `blankFor()` (an empty form, the default: the callout says
+  "A new translation of …" and the slug follows the title as it is typed) or, with `copy=1`, from `copyFor()` (the
+  callout says "This is a copy of …"; the slug suggested from the copied title under the mapped parent). The copied author is kept only while they can still be one (`EntryAuthors`); otherwise the
 author is the actor, so the select shows a valid choice. Nothing is stored before Save. Without `from` the author is
 the actor. If the source went to the trash or was deleted after the form opened, Save refuses with a `form.source`
 error instead of creating a record outside the group. Save calls

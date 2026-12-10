@@ -479,6 +479,40 @@ class Entry extends Model implements UsesMedia
     }
 
     /**
+     * The form data of a new translation of this record into a language as an empty form: the shared fields with the
+     * group's values, every other field at its default, the parent's and the terms' translations in that language,
+     * the record's theme template, and empty texts, image, SEO and slug as a draft. The author is left to the page
+     * (the actor). Nothing is stored. `copyFor()` is the same with this record's texts copied.
+     *
+     * @return array<string, mixed>
+     */
+    public function blankFor(string $locale): array
+    {
+        $fields = [];
+
+        foreach ($this->type()->valueFields() as $field) {
+            $fields[$field->name] = $field->isShared ? $field->toForm($this->fieldValue($field->name)) : $field->formValueOf(null, false);
+        }
+
+        return [
+            'title' => '',
+            'slug' => '',
+            'parent_id' => $this->parentTranslation($locale)?->id,
+            'terms' => app(ContentTypes::class)->taxonomiesOf($this->type) === [] ? [] : $this->termIdsIn($locale),
+            'author_id' => null,
+            'image_id' => null,
+            'status' => EntryStatus::Draft->value,
+            'published_at' => null,
+            'excerpt' => '',
+            'seo_title' => '',
+            'seo_description' => '',
+            'body' => '',
+            'fields' => $fields,
+            'template' => $this->template,
+        ];
+    }
+
+    /**
      * The form data of a new translation of this record into a language: a copy of its texts, image, author, SEO,
      * fields (shared ones carry the group's values) and theme template, the parent's translation in that language
      * (or none), an empty slug and the draft status. Nothing is stored.

@@ -71,14 +71,8 @@
                                 @endif
                                 @if ($showTranslations)
                                     <div class="mt-1.5" data-test="translations-{{ $entry->id }}">
-                                        @include('hata::partials.admin.content.translation-chips', [
-                                            'type' => $entry->type,
-                                            'languages' => $this->languages,
-                                            'current' => $entry->locale,
-                                            'records' => $entry->groupEntries,
-                                            'canCreate' => $rowAbilities['create'],
-                                            'fromId' => $entry->id,
-                                            'activeCodes' => $activeCodes,
+                                        @include('hata::partials.admin.translations.chips', [
+                                            'slots' => Hata\Support\Content\EntryTranslationSlots::for($entry->type, $this->languages, $entry->groupEntries, [], $activeCodes, $entry->locale, $entry->id, $rowAbilities['create']),
                                         ])
                                     </div>
                                 @endif

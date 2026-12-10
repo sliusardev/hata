@@ -15,13 +15,18 @@ use Livewire\Attributes\Layout;
 use Livewire\Attributes\Locked;
 
 /**
- * A new record in the language of the query (`locale`), optionally a translation of another record (`from`), which
- * fills the form with its copy. Nothing is stored before Save. The language can still be changed in place
+ * A new record in the language of the query (`locale`), optionally a translation of another record (`from`): an
+ * empty form with the group's shared values (`Entry::blankFor()`), or with `copy=1` a copy of the source
+ * (`Entry::copyFor()`). Nothing is stored before Save. The language can still be changed in place
  * (`changeLocale()`), with no reload and nothing typed lost.
  */
 new #[Layout('hata::layouts.app')] class extends EntryFormPage {
     #[Locked]
     public ?int $sourceId = null;
+
+    /** Whether the translation opened as a copy of its source (`copy=1`), not as an empty form. */
+    #[Locked]
+    public bool $copy = false;
 
 
     public function mount(string $type, ContentLocales $locales): void
@@ -68,7 +73,10 @@ new #[Layout('hata::layouts.app')] class extends EntryFormPage {
         }
 
         $this->sourceId = $source->id;
-        $this->form->fillFromData($source->copyFor($locale));
+        // An empty form by default (only what the group shares, and the parent's and terms' translations); `copy=1`
+        // starts from a copy of the source's texts.
+        $this->copy = request()->boolean('copy');
+        $this->form->fillFromData($this->copy ? $source->copyFor($locale) : $source->blankFor($locale));
         // The placement is the group's: a translation shows and edits the same one.
         $this->mountPlacement($source->group);
         $this->publishByDefault();
@@ -204,5 +212,6 @@ new #[Layout('hata::layouts.app')] class extends EntryFormPage {
     'groupEntries' => $this->groupEntries,
     'trashedEntries' => collect(),
     'fromId' => $sourceId,
+    'copy' => $copy,
     'localeChoices' => $this->localeChoices,
 ])

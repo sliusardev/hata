@@ -6,6 +6,8 @@
     - $groupEntries    the live records of the group (with id, locale, title, status, published_at), for the
                        language card; on the create page the source's group, or empty;
     - $trashedEntries  the group's trashed records keyed by language (the record itself left out);
+    - $copy            optional, on the create page: whether a translation opened as a copy of its source (else an
+                       empty form);
     - $localeChoices   the languages the language select offers (EntryFormPage::localeChoices()); with fewer than
                        two the language is shown as fixed.
 
@@ -104,15 +106,8 @@
                 @if ($multilingual && ($entry !== null || $present->isNotEmpty()))
                     {{-- The languages of the page at a glance, each a link to that translation. --}}
                     <div class="mt-2" data-test="header-translations">
-                        @include('hata::partials.admin.content.translation-chips', [
-                            'type' => $type,
-                            'languages' => $languages,
-                            'current' => $entry?->locale,
-                            'records' => $groupEntries,
-                            'trashed' => $trashedEntries,
-                            'canCreate' => $abilities['create'] && ! $trashed,
-                            'fromId' => $fromId,
-                            'activeCodes' => $activeCodes,
+                        @include('hata::partials.admin.translations.chips', [
+                            'slots' => Hata\Support\Content\EntryTranslationSlots::for($type, $languages, $groupEntries, $trashedEntries, $activeCodes, $entry?->locale, $fromId, $abilities['create'] && ! $trashed),
                         ])
                     </div>
                 @endif
@@ -149,9 +144,9 @@
         @endforeach
 
         @if ($source !== null && ! $contentType->isTaxonomy())
-            {{-- A translation opens as a copy of its source: say so, since Save may put it on the site. --}}
+            {{-- A new translation of a record (an empty form, or a copy of it): say so, since Save may put it on the site. --}}
             <flux:callout icon="language" data-test="translation-callout">
-                <flux:callout.heading>{{ __('hata::content.form.translation.title', ['title' => $source->title, 'language' => mb_strtoupper($source->locale)]) }}</flux:callout.heading>
+                <flux:callout.heading>{{ __(($copy ?? false) ? 'hata::content.form.translation.title' : 'hata::content.form.translation.title_empty', ['title' => $source->title, 'language' => mb_strtoupper($source->locale)]) }}</flux:callout.heading>
                 <flux:callout.text>{{ $abilities['edit'] ? __('hata::content.form.translation.text') : __('hata::content.form.translation.text_draft') }}</flux:callout.text>
             </flux:callout>
         @endif
@@ -339,16 +334,9 @@
                             <div class="border-t border-zinc-200 pt-4 dark:border-zinc-700">
                                 <flux:heading class="mb-3 text-xs font-medium tracking-wide text-zinc-500 uppercase dark:text-zinc-400">{{ __('hata::content.translations.title') }}</flux:heading>
 
-                                @include('hata::partials.admin.content.translations-list', [
-                                    'entry' => $entry,
-                                    'type' => $type,
-                                    'locale' => $entry?->locale ?? $locale,
-                                    'languages' => $languages,
-                                    'groupEntries' => $groupEntries,
-                                    'trashedEntries' => $trashedEntries,
-                                    'canCreate' => $abilities['create'] && ! $trashed,
-                                    'canLink' => $entry !== null && ! $readOnly,
-                                    'fromId' => $fromId,
+                                @include('hata::partials.admin.translations.rows', [
+                                    'slots' => Hata\Support\Content\EntryTranslationSlots::for($type, $languages, $groupEntries, $trashedEntries, $activeCodes, $entry?->locale ?? $locale, $fromId, $abilities['create'] && ! $trashed, $entry !== null && ! $readOnly),
+                                    'copyFrom' => collect($languages)->firstWhere('code', $entry?->locale ?? $source?->locale),
                                 ])
 
                                 @if ($entry !== null && ! $readOnly && collect($groupEntries)->count() + collect($trashedEntries)->count() > 2)
