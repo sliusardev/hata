@@ -9,8 +9,9 @@ and blocks stay on `entries`; a resource is for data with real columns and relat
 a form, orders). Design: `docs/superpowers/specs/2026-12-07-resources-design.md`; the reasons are decision 89 in
 `docs/decisions.md`; the site-facing names are Filament's where they mean the same (decision 94). A page that only shows data (a report, a tool) is a Hata page: [hata-pages](hata-pages.md).
 
-Release 1 (v0.9.0) is the core described here. Translations, publishing and a trash for a resource's records come
-in a later release.
+Release 1 (v0.9.0) is the core. Translations, publishing and a trash for a resource's records came in v0.12.0
+("Translations, publishing and trash"; design `docs/superpowers/specs/2026-12-10-resource-translations-design.md`,
+decision 99). Public pages of resources come in a later release.
 
 ## Writing a resource
 
@@ -893,6 +894,8 @@ query.
 - The search index is filled by the form and the reindex command only; related columns are not indexed.
 - No `BelongsToMany` field, no sorting by a related column, no inline editing, no import or export.
 - A host catch-all route under the admin path, registered first, shadows the resource routes.
+- A saved translatable record keeps its language (no move to another language, unlike content's), and a resource's
+  records have no public pages yet.
 
 ## Tests
 

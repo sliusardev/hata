@@ -95,6 +95,69 @@ listed by `php artisan hata:content-check`. `content.prefix_default` (default fa
 (`content_prefix_default`): whether the default language's addresses carry its prefix. Which variant a language uses
 is chosen in Site settings → Languages and stored in `content.locales`. See `docs/specs/languages.md`.
 
+### What changed for v0.12.0 (resource translations, publishing and trash)
+
+A site's own models get what content records have: a record per language with the language card and chips, draft,
+scheduled and published records, and a trash. Each is switched on per model by a migration line and a trait, and a
+resource without them works and costs as before (decision 99; [resources](resources.md), "Translations, publishing
+and trash"). No Hata migration and no new permission: run `composer update` as usual.
+
+**New.**
+
+- **Translations** (`$table->translatable()` + `Hata\Resources\Concerns\Translatable`): `locale` and
+  `translation_group` on the model's own table, a record per content language. The form's language card (the
+  language, the other translations with their state, Choose, Create as an empty form or a copy, Unlink), the chips
+  under the title in the form's header and under each row's title in the list, and Hata's language filter `locale`
+  (remembered as the language a new record starts in). `shared()` fields (one value for the group, a real column in
+  every row), relationship `Select`s between translatable models kept to the record's language, `unique()` within the
+  language. The actions `LinkTranslation` and `UnlinkTranslation`; `SaveRecord::handle()` takes a `NewTranslation`.
+  Removing a content language is refused while a translatable resource has records in it.
+- **An existing table with rows becomes translatable** in a migration of the site: `$table->translatable(nullable:
+  true)`, then `Hata\Resources\Translations::fill('products')` (the default content language, a group per row; safe to
+  rerun), then the columns made not null ([resources](resources.md) has the three lines).
+- **Publishing** (`$table->publishable()` + `Publishable`): `status` and `published_at`, the Publication card, Save
+  labelled by what it does (Publish, Schedule, Save draft, Save), the tabs All, Published, Drafts and Scheduled with
+  their counts, the column `status`, and Publish and Unpublish in the "⋮" menu and the bulk bar (`SetRecordStatus`,
+  `PublishRecord`, `UnpublishRecord`). A user who may only `create` saves drafts. `scopePublic()` and `isPublic()` on
+  the model for a site's own pages.
+- **A trash** (`$table->softDeletes()` + Laravel's `SoftDeletes`; the refusal of such a model at registration is gone):
+  Delete moves a record to the trash, the Trash tab lists it with the day it is deleted for good (`trash_days`,
+  content's setting), Restore and Delete for good per row and in bulk, "Empty the trash" (what the tab shows with its
+  filters), a trashed record's read-only form with Restore and Delete for good. The actions `RestoreRecord`,
+  `ForceDeleteRecord`, `EmptyRecordTrash` and `PruneRecordTrash`; the command `hata:resources-prune-trash`, scheduled
+  daily, and a resource's list prunes its own at most once an hour, so no cron is required.
+- **A relationship `Select` keeps a value whose record is in the trash**: the stored key passes `exists`, and the name
+  is shown marked "in the trash". When it has no record in the form's language, a note says so with a link to create
+  one.
+- **`Resource::recordTitleAttribute()`** (Filament's `$recordTitleAttribute`): the column of a record's title, which
+  `getRecordTitle()`, the chips, the language card and the translation picker read.
+- **For a site's own admin views:** `TableFilter` takes a `placeholder` (the empty choice's text);
+  `<x-hata::admin.page-header>` has a `below` slot under the title; a list page may override `bulkActionTexts()`, and a
+  row action's confirmation may name the record with `:title`; the tab bar is the shared
+  `hata::partials.admin.lists.tabs`.
+
+**Changed for content.**
+
+- **A new translation opens as an empty form**: the "+" chip and the language card's Create open the create page
+  with the shared values, the parent's and the terms' translations and everything else empty (`Entry::blankFor()`);
+  Create is a menu of "Empty form" and "Copy from <language>" (`copy=1`, the former behaviour, `Entry::copyFor()`).
+- **A saved draft's Save reads "Save draft"** (it read "Save"), as a new draft's always did, on the header and the bar.
+- **The translation picker has one Cancel**, in its footer (the inline one beside a confirmation is gone).
+- **The content prune skips a `trash_days` below 1** instead of emptying the trash.
+
+**Changes that may stop a site's code.**
+
+- **The translation partials moved:** `partials/admin/content/translation-chips` and `translations-list` are gone;
+  their markup is `partials/admin/translations/chips` and `rows`, drawn from `Hata\Support\Admin\Translations\TranslationSlot`
+  lists (`$slots`; content builds them with `Hata\Support\Content\EntryTranslationSlots::for()`). A site that
+  overrode the old views in `resources/views/vendor/hata/partials/admin/content/` moves its override to the new names
+  and reads `$slots`.
+- **`Resource` reserves the final methods `isTranslatable()`, `publishes()` and `trashes()`**, and the method
+  `recordTitleAttribute()`: a site's resource that declared a method of one of those names renames it (an override of
+  `recordTitleAttribute()` is allowed and changes what names a record).
+- **`getRecordTitle()` reads `recordTitleAttribute()`**: the result is the same as before (the form's first text
+  field that is not numeric, else `#<key>`) unless a resource overrides the new method.
+
 ### What changed for v0.11.0 (forms on Hata pages, searchable selects)
 
 Forms on Hata pages, three field methods, and a long select that searches. Without a real site yet, the renames below

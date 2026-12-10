@@ -279,7 +279,8 @@ it('labels a translatable related record with its language for a model without t
     $dryl = storedProduct('Дриль', 'uk', $drill->translation_group);
     $field = ResourceForm::for(new InquiryResource)->belongsTo('product');
 
-    expect($field?->options(new InquiryResource, null))->toBe([$drill->id => 'Drill (EN)', $dryl->id => 'Дриль (UK)'])
+    // Sorted by name in the database's collation, which may put Cyrillic first (PostgreSQL), so the order is not checked.
+    expect($field?->options(new InquiryResource, null))->toEqual([$drill->id => 'Drill (EN)', $dryl->id => 'Дриль (UK)'])
         ->and($field?->search(new InquiryResource, null, 'дри'))->toBe([$dryl->id => 'Дриль (UK)'])
         ->and($field?->chosenLabel(new InquiryResource, null, $dryl->id))->toBe('Дриль (UK)');
 });

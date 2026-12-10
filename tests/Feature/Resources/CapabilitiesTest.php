@@ -85,12 +85,12 @@ it('adds the publishing columns', function () {
 
 it('fills a group and the default language on create', function () {
     $category = ProductCategory::query()->create(['name' => 'Tools']);
-    $other = ProductCategory::query()->create(['name' => 'Garden', 'locale' => 'uk', 'translation_group' => '01JFAKEGROUP000000000000000']);
+    $other = ProductCategory::query()->create(['name' => 'Garden', 'locale' => 'uk', 'translation_group' => '01JFAKEGR0UP00000000000000']);
 
     expect($category->locale)->toBe('en')
         ->and(Str::isUlid($category->translation_group))->toBeTrue()
         ->and($other->locale)->toBe('uk')
-        ->and($other->translation_group)->toBe('01JFAKEGROUP000000000000000');
+        ->and($other->translation_group)->toBe('01JFAKEGR0UP00000000000000');
 });
 
 it('lists a record\'s translations without a query per record', function () {

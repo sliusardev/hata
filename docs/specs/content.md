@@ -98,7 +98,7 @@ only live records of the type's taxonomies in the record's language (else a `ter
 `content.entry.terms_invalid`) and names for flat taxonomies only. `EntryWriter` syncs the links and, for each name,
 takes the live term with that name in the language (whatever the case) or makes one: published, in a group of its
 own, with a free slug. Names are dropped for an actor without that taxonomy's `create`. No query for a type without
-taxonomies. A new translation (`copyFor()`) and a record moved to another language (`changeLocale()`) take the
+taxonomies. A new translation (`blankFor()` or `copyFor()`) and a record moved to another language (`changeLocale()`) take the
 translations of the record's terms in that language (`Entry::translationIds()`, two queries); terms without one are
 left behind. The form remembers what was chosen in each language it has been in (`termsByLocale`), so switching the
 language and back loses nothing; after a save on the edit page the form's terms are the stored ones and the typed
@@ -226,8 +226,8 @@ default; `required()` asks for at least one), every row is an `array`, and each 
 (`fields.slides.*.title`), so an error is keyed by the row (`fields.slides.1.title`) and shows under that row's input.
 `mediaIds()` collects the sub-fields' files of every row (usages recorded as `fields.<name>`); `withoutMedia()` lets
 each media sub-field drop a deleted file in every row (a file emptied, a gallery item taken out), the other values
-kept. A repeater is never shared: its rows belong to each translation, and `copyFor()` gives a new translation a copy
-of them that it then edits on its own; `ContentTypes::register()` throws for a shared one (generally: for any field
+kept. A repeater is never shared: its rows belong to each translation; a new translation starts at the field's
+default (`blankFor()`) or, as a copy, with a copy of them (`copyFor()`) that it then edits on its own; `ContentTypes::register()` throws for a shared one (generally: for any field
 whose `canBeShared()` is false). `schema()` throws for a sub-field that is shared, translatable, named `_key`, declared
 twice or not nestable (`canBeNested()`: another repeater, one level only; rich text, whose editor reads its property once
 inside `wire:ignore` and would keep writing to a row's old place after a move). `searchable()` adds nothing to the
@@ -281,7 +281,8 @@ shows the target's title). Rules (`rulesAt()`): the tree is an `array`/`list` wi
 255, its `link` required with the link rules above, its `children` a list; a third-level item with children is refused
 (`content.form.menu.too_deep`, keyed `….children` of that item). The items belong to each translation: the field is
 never shared (`ContentTypes::register()` throws), never a repeater's sub-field and never a theme setting, and
-`copyFor()` gives a new translation a copy of the tree (labels, links, ids) that it then edits on its own. Nothing is
+a new translation starts at the field's default (`blankFor()`) or, as a copy, with a copy of the tree (labels, links,
+ids; `copyFor()`) that it then edits on its own. Nothing is
 searchable; the JSON is never queried.
 
 In the form the partial `fields/menu-items.blade.php` draws the tree as one flat list of rows (`MenuItems::rows()`),
@@ -752,7 +753,7 @@ parent).
 | `RestoreEntry::handle($actor, $entry): Entry` | `restore` (`edit`) | restores the record and the descendants carrying exactly its `deleted_at` (trashed with it); a child trashed earlier on its own keeps its own time and stays. Two trash actions within the same second share a timestamp, so they restore together. A record below the top level whose parent is still in the trash (or gone) becomes top level: the slug gets a suffix when that path is taken or reserved (`suggest()`), and `move(..., keepOldPaths: false)` carries its descendants' paths along without redirects; the parent restored later comes back without it. When another request takes the suggested path before the write (the unique index refuses it), the writes roll back to their savepoint and a fresh suggestion is tried once; a second refusal is a `ProtectedActionException` (`content.entry.restore_conflict`) and nothing is restored. A live record is returned unchanged |
 | `DeleteEntry::handle($actor, $entry): void` | `forceDelete` (`delete`) | only a trashed record (`ProtectedActionException`, `content.entry.not_trashed`); removes it and every trashed record under its path (same type and language), whenever each was trashed. Only trashed rows are touched |
 | `EmptyEntryTrash::handle($actor, $type, $locales): int` | the type's `delete` | deletes for good every trashed record of the type in those languages, 200 per chunk, a transaction per chunk (`purge()`); the list's "Empty the trash" |
-| `PruneEntryTrash::handle(): int` | none (decision 16) | deletes for good what was trashed more than `hata.content.trash_days` days ago, with every trashed record under it (even one trashed after the cut-off), 200 records per chunk, a transaction per chunk |
+| `PruneEntryTrash::handle(): int` | none (decision 16) | deletes for good what was trashed more than `hata.content.trash_days` days ago, with every trashed record under it (even one trashed after the cut-off), 200 records per chunk, a transaction per chunk; a `trash_days` below 1 prunes nothing |
 
 `DeleteEntry::purge($records)` (trashed records loaded with `id`, `type`, `locale` and `path`) is the removal both
 share, without authorization: it loads the records with every trashed record under their paths with
@@ -914,7 +915,7 @@ is marked. It makes no query.
   the record" instead of the fixed language row: every language of the site (a switched-off one marked), or for a
   translation those its group lacks (trashed records counted). Choosing one calls `changeLocale()` and changes the record in place, with no
   reload and no redirect: the typed values stay, the parent becomes the one that language has (none, or for a
-  translation the source's parent in that language, `copyFor()`), the slug is made free in the language
+  translation the source's parent in that language, as `blankFor()` and `copyFor()` map it), the slug is made free in the language
   (`EntryPaths::suggest()` on the slug, else the title), and the action returns the new address prefix, which the form's
   script keeps (the parents' paths are `data-path` on the parent select's options, re-rendered with them, so the form
   carries each path once); the editors take the language from the `entry-locale:changed` event, and the
@@ -965,8 +966,8 @@ error instead of creating a record outside the group. Save calls
   site, the translation chips of the record's group (`data-test="header-translations"`; a new record has them only
   as a translation). Then Save, labelled by what it will do (the form's script, from the status, the date and the
   saved state): "Publish" or "Schedule" for a record that is not that yet, "Save draft" for a draft (new or
-  saved), else "Save"; the bar at the bottom carries the same button. A new translation shows a callout that the form is a copy
-  of its source and, for those who may publish, that saving it as Published puts it on the site at once
+  saved), else "Save"; the bar at the bottom carries the same button. A new translation shows a callout naming its source (a
+  new translation of it, or a copy of it with `copy=1`) and, for those who may publish, that saving it as Published puts it on the site at once
   (`data-test="translation-callout"`). Page title:
   `content.form.page_title` (":type: :title") through `->title()`.
 - **Left column**: a card with the title, the address (the prefix as text, the path from the root without the scheme

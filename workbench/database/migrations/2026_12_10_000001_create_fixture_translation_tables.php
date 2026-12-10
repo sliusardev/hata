@@ -62,10 +62,28 @@ return new class extends Migration
             $table->softDeletes();
             $table->timestamps();
         });
+
+        // A row that refuses its note's delete for good (TrashTest, "in use").
+        Schema::create('fixture_note_links', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('note_id')->constrained('fixture_notes')->restrictOnDelete();
+        });
+
+        // Translatable columns made by hand, without the unique index (TrashTest, a taken language on restore).
+        Schema::create('fixture_leaflets', function (Blueprint $table) {
+            $table->id();
+            $table->string('title');
+            $table->string('locale', 12);
+            $table->ulid('translation_group');
+            $table->softDeletes();
+            $table->timestamps();
+        });
     }
 
     public function down(): void
     {
+        Schema::dropIfExists('fixture_leaflets');
+        Schema::dropIfExists('fixture_note_links');
         Schema::dropIfExists('fixture_notes');
         Schema::dropIfExists('fixture_inquiries');
         Schema::dropIfExists('fixture_product_specs');

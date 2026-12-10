@@ -11,11 +11,9 @@ use Hata\Resources\Resources;
 use Hata\Support\Settings\SiteSettings;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Console\Scheduling\Schedule;
-use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
@@ -142,14 +140,6 @@ it('restores', function () {
 });
 
 it('refuses to restore into a taken language', function () {
-    Schema::create('fixture_leaflets', function (Blueprint $table) {
-        $table->id();
-        $table->string('title');
-        $table->string('locale', 12);
-        $table->ulid('translation_group');
-        $table->softDeletes();
-        $table->timestamps();
-    });
     app(Resources::class)->register(new LeafletResource);
     $user = actingAsTrashUser(key: 'leaflets');
     $group = (string) Str::ulid();
@@ -186,10 +176,6 @@ it('deletes for good and frees the media', function () {
 });
 
 it('reports a record in use on delete for good', function () {
-    Schema::create('fixture_note_links', function (Blueprint $table) {
-        $table->id();
-        $table->foreignId('note_id')->constrained('fixture_notes')->restrictOnDelete();
-    });
     actingAsTrashUser(key: 'notes');
     $note = Note::query()->create(['title' => 'Plan']);
     DB::table('fixture_note_links')->insert(['note_id' => $note->id]);

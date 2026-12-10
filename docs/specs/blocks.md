@@ -87,8 +87,8 @@ markup. Text keeps every button:
 | Menu (`menu`) | `MenuBlock` | `bars-3` | the menu items | `items` (`MenuItems`, the default 200 items, three levels) |
 
 The shared fields (`phones`, `email`, `map_url`) are kept once per group of translations (`entry_groups.shared`); the
-address and the hours, the slides and the menu items belong to each translation, and a new translation starts from a
-copy of them (`Entry::copyFor()`).
+address and the hours, the slides and the menu items belong to each translation: a new translation starts with them
+empty (`Entry::blankFor()`) or, as a copy, from a copy of them (`Entry::copyFor()`).
 
 A site that published `config/hata.php` before v0.7.0 keeps its own `content.types` list, which replaces the default
 as a whole, so it does not get the four until it adds them ([package](package.md), "What changed for v0.7.0"); nothing

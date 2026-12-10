@@ -519,7 +519,7 @@ particular theme (theme independence):
   (`content.entry.template_invalid` on `form.template`); the stored value (for a new translation, its source's,
   always of the same type: `CreateEntry` refuses a source of another type) may be sent back unchanged whatever the
   theme. Without a theme only the stored value or "Default" passes.
-- **Translations.** `Entry::copyFor()` carries the value; linking, unlinking and a language change leave it alone.
+- **Translations.** `Entry::blankFor()` and `copyFor()` carry the value; linking, unlinking and a language change leave it alone.
 
 ## Assets
 
