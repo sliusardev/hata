@@ -12,6 +12,7 @@ import mediaUploader from './media-uploader.js';
 import menuItems from './menu-items.js';
 import { adminForm } from './record-form.js';
 import richText from './rich-text-field.js';
+import searchableSelect from './searchable-select.js';
 
 window.copyText = copyText;
 window.mediaDragStart = mediaDragStart;
@@ -31,4 +32,5 @@ document.addEventListener('alpine:init', () => {
     window.Alpine.data('menuItems', menuItems);
     window.Alpine.data('adminForm', adminForm);
     window.Alpine.data('richText', richText);
+    window.Alpine.data('searchableSelect', searchableSelect);
 });

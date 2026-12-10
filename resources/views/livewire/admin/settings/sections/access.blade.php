@@ -80,14 +80,16 @@ new class extends SettingsSectionPage {
 <x-hata::admin.settings-section>
     <flux:switch wire:model="values.registration_enabled" :label="__('hata::site_settings.access.registration')" :description="__('hata::site_settings.access.registration_description')" align="left" />
 
-    <flux:select wire:model.live="values.default_role" :label="__('hata::site_settings.access.default_role')" :description="__('hata::site_settings.access.default_role_description')">
-        <flux:select.option value="">{{ __('hata::site_settings.access.no_role') }}</flux:select.option>
-        @foreach ($this->roleOptions as $option)
-            <flux:select.option :value="$option['role']->name" :disabled="! $option['assignable']" wire:key="role-{{ $option['role']->id }}">
-                {{ $option['role']->displayName() }}{{ $option['assignable'] ? '' : ' — '.__('hata::site_settings.access.role_unavailable') }}
-            </flux:select.option>
-        @endforeach
-    </flux:select>
+    <x-hata::admin.searchable-select>
+        <flux:select wire:model.live="values.default_role" :label="__('hata::site_settings.access.default_role')" :description="__('hata::site_settings.access.default_role_description')">
+            <flux:select.option value="">{{ __('hata::site_settings.access.no_role') }}</flux:select.option>
+            @foreach ($this->roleOptions as $option)
+                <flux:select.option :value="$option['role']->name" :disabled="! $option['assignable']" wire:key="role-{{ $option['role']->id }}">
+                    {{ $option['role']->displayName() }}{{ $option['assignable'] ? '' : ' — '.__('hata::site_settings.access.role_unavailable') }}
+                </flux:select.option>
+            @endforeach
+        </flux:select>
+    </x-hata::admin.searchable-select>
 
     @if ($this->defaultRoleGrantsAdminAccess)
         <flux:callout icon="exclamation-triangle" color="amber" :heading="__('hata::site_settings.access.admin_access_warning')" />

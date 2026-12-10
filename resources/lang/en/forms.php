@@ -5,6 +5,8 @@ return [
     'saved' => 'Changes saved.',
     'unsaved' => 'Unsaved changes',
     'shortcut' => ':key+S to save',
+    'search' => 'Search',
+    'nothing_found' => 'Nothing found',
     'leave' => [
         'title' => 'Leave without saving?',
         'body' => 'The changes you made on this page will be lost.',

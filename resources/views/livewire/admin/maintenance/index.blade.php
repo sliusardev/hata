@@ -474,11 +474,13 @@ new #[Layout('hata::layouts.app')] #[Title('hata::maintenance.title')] class ext
             @else
                 <div class="mt-auto flex flex-wrap items-end gap-3">
                     <div class="min-w-48 flex-1">
-                        <flux:select wire:model="seeder" :label="__('hata::maintenance.actions.seed.select')" data-test="maintenance-seeder">
-                            @foreach ($seeders as $name)
-                                <flux:select.option :value="$name" wire:key="seeder-{{ $name }}">{{ $name }}</flux:select.option>
-                            @endforeach
-                        </flux:select>
+                        <x-hata::admin.searchable-select>
+                            <flux:select wire:model="seeder" :label="__('hata::maintenance.actions.seed.select')" data-test="maintenance-seeder">
+                                @foreach ($seeders as $name)
+                                    <flux:select.option :value="$name" wire:key="seeder-{{ $name }}">{{ $name }}</flux:select.option>
+                                @endforeach
+                            </flux:select>
+                        </x-hata::admin.searchable-select>
                     </div>
                     <flux:button variant="primary" icon="play" wire:click="confirm('seed')" data-test="maintenance-run-seed">
                         {{ __('hata::maintenance.actions.seed.button') }}

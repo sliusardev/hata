@@ -74,30 +74,36 @@ new #[Layout('hata::layouts.app')] class extends BlockListPage {
         />
 
         @if (count($blockTypes) > 1)
-            <flux:select wire:model.live="type" :aria-label="__('hata::blocks.list.columns.type')" class="sm:max-w-52" data-test="list-type">
-                <flux:select.option value="">{{ __('hata::blocks.list.type_all') }}</flux:select.option>
-                @foreach ($blockTypes as $typeKey => $blockType)
-                    <flux:select.option :value="$typeKey" wire:key="type-{{ $typeKey }}">{{ $blockType->pluralLabel() }}</flux:select.option>
-                @endforeach
-            </flux:select>
+            <x-hata::admin.searchable-select class="w-full sm:max-w-52">
+                <flux:select wire:model.live="type" :aria-label="__('hata::blocks.list.columns.type')" data-test="list-type">
+                    <flux:select.option value="">{{ __('hata::blocks.list.type_all') }}</flux:select.option>
+                    @foreach ($blockTypes as $typeKey => $blockType)
+                        <flux:select.option :value="$typeKey" wire:key="type-{{ $typeKey }}">{{ $blockType->pluralLabel() }}</flux:select.option>
+                    @endforeach
+                </flux:select>
+            </x-hata::admin.searchable-select>
         @endif
 
-        <flux:select wire:model.live="position" :aria-label="__('hata::blocks.placement.position')" class="sm:max-w-52" data-test="list-position">
-            <flux:select.option value="">{{ __('hata::blocks.list.position_all') }}</flux:select.option>
-            @foreach ($this->positionOptions as $positionKey => $positionLabel)
-                <flux:select.option :value="(string) $positionKey" wire:key="position-{{ $positionKey }}">{{ $positionLabel }}</flux:select.option>
-            @endforeach
-        </flux:select>
-
-        @if ($this->multilingual)
-            <flux:select wire:model.live="locale" :aria-label="__('hata::content.list.locale')" class="sm:max-w-52" data-test="list-locale">
-                <flux:select.option value="">{{ __('hata::content.list.locale_all') }}</flux:select.option>
-                @foreach ($this->languages as $language)
-                    <flux:select.option :value="$language->code" wire:key="locale-{{ $language->code }}">
-                        {{ $language->native }}{{ in_array($language->code, $activeCodes, true) ? '' : ' ('.__('hata::content.list.off').')' }}
-                    </flux:select.option>
+        <x-hata::admin.searchable-select class="w-full sm:max-w-52">
+            <flux:select wire:model.live="position" :aria-label="__('hata::blocks.placement.position')" data-test="list-position">
+                <flux:select.option value="">{{ __('hata::blocks.list.position_all') }}</flux:select.option>
+                @foreach ($this->positionOptions as $positionKey => $positionLabel)
+                    <flux:select.option :value="(string) $positionKey" wire:key="position-{{ $positionKey }}">{{ $positionLabel }}</flux:select.option>
                 @endforeach
             </flux:select>
+        </x-hata::admin.searchable-select>
+
+        @if ($this->multilingual)
+            <x-hata::admin.searchable-select class="w-full sm:max-w-52">
+                <flux:select wire:model.live="locale" :aria-label="__('hata::content.list.locale')" data-test="list-locale">
+                    <flux:select.option value="">{{ __('hata::content.list.locale_all') }}</flux:select.option>
+                    @foreach ($this->languages as $language)
+                        <flux:select.option :value="$language->code" wire:key="locale-{{ $language->code }}">
+                            {{ $language->native }}{{ in_array($language->code, $activeCodes, true) ? '' : ' ('.__('hata::content.list.off').')' }}
+                        </flux:select.option>
+                    @endforeach
+                </flux:select>
+            </x-hata::admin.searchable-select>
         @endif
 
         @include('hata::partials.admin.lists.filters')

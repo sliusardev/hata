@@ -178,7 +178,8 @@ abstract class Field
     /**
      * The admin list's search also finds a record by this field's value: it is kept in the record's `search_index`
      * with the title and the slug, so searching costs no more than before. Records stored earlier get it on their
-     * next save, or all at once with `php artisan hata:content-reindex-search`.
+     * next save, or all at once with `php artisan hata:content-reindex-search`. On a `Select` it means the dropdown's
+     * search instead, and this one is `searchableInList()` (decision 98).
      */
     public function searchable(): static
     {
@@ -293,7 +294,7 @@ abstract class Field
             $this->isShared && ! $content => "uses shared(): only a content type's field may (one value for every language). Remove shared().",
             $this->isTranslatable && ! $theme => 'uses translatable(): only a theme setting may'.($content ? ' (a record is already one per language)' : ' (a value per content language)').'. Remove translatable().',
             $this->isAside && ($content || $theme) => "uses aside(): only a resource's or a page's form has a side column. Remove aside().",
-            $this->isSearchable && ($theme || $page) => "uses searchable(): only a resource's or a content type's field is searched (a {$noun} has no search index). Remove searchable().",
+            $this->isSearchable && ($theme || $page) => "uses {$this->searchIndexMethod()}: only a resource's or a content type's field is searched (a {$noun} has no search index). Remove {$this->searchIndexMethod()}.",
             $this->declaresDisabled() && ($content || $theme) => "uses disabled(): only a resource's or a page's field may (a {$noun} has no rule yet for keeping a disabled field's stored value). Remove disabled().",
             default => null,
         };
@@ -310,6 +311,15 @@ abstract class Field
             $this->declaresDisabled() => 'uses disabled() (a row\'s fields are always editable)',
             default => null,
         };
+    }
+
+    /**
+     * The method that keeps the field's value in the search index, as messages name it (`searchableInList()` on a
+     * select, whose `searchable()` is the dropdown's search).
+     */
+    protected function searchIndexMethod(): string
+    {
+        return 'searchable()';
     }
 
     /**

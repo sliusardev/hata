@@ -4,6 +4,7 @@ namespace Hata\Forms\Components\Relationships;
 
 use Closure;
 use Hata\Forms\Components\Concerns\HasPlaceholder;
+use Hata\Forms\Components\Concerns\HasSearchableOptions;
 use Hata\Forms\Components\Field;
 use Hata\Forms\Components\Select;
 use Hata\Resources\Concerns\Searchable;
@@ -33,6 +34,7 @@ use InvalidArgumentException;
 class BelongsToSelect extends Field
 {
     use HasPlaceholder;
+    use HasSearchableOptions;
 
     /**
      * The most records a select offers; with more the field searches them in a dialog.
@@ -61,7 +63,7 @@ class BelongsToSelect extends Field
 
     /**
      * The select as the choice of the model's `belongsTo` relation, carrying what was set on it (label, helper text,
-     * placeholder, default, disabled, rules, side column).
+     * placeholder, default, disabled, the dropdown's search, rules, side column).
      */
     public static function from(Select $select, string $relation, string $titleAttribute): static
     {

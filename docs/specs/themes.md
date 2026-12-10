@@ -238,9 +238,10 @@ the browser's colour picker beside the hex value, both bound to the same propert
 such a field is refused on registration (`ContentTypes::register()` throws `InvalidArgumentException` naming the
 field and the type), since a record is already one per language. `default()`, `placeholder()` and `helperText()`
 apply as in every form ([forms](forms.md), "The common field API"); a field with `shared()`, `aside()`, `unique()`,
-`searchable()` or `disabled()` marks the manifest broken (`Field::problemIn(FormPlace::ThemeSettings)`, decision 97:
+`searchable()` (the search index; a `Select`'s `searchableInList()`) or `disabled()` marks the manifest broken
+(`Field::problemIn(FormPlace::ThemeSettings)`, decision 97:
 `settings: the field "phone" uses aside(): only a resource's or a page's form has a side column. Remove aside().`),
-never a failure on a public page.
+never a failure on a public page. A `Select`'s own `searchable()`, its dropdown's search (decision 98), applies.
 A field the settings page cannot edit (`Field::usableInThemeSettings()` false: `Repeater`, `MenuItems` and `Link`, which
 need row or tree actions or a record picker, and `Placeholder`, which holds no value) marks the manifest broken, naming it
 (`settings: the field "slides" cannot be a theme setting (Repeater holds rows, links or no value, which the settings

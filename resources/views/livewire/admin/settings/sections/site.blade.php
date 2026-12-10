@@ -246,11 +246,13 @@ new class extends SettingsSectionPage {
         <flux:input wire:model="values.site_name" :label="__('hata::site_settings.site.site_name')" :description="__('hata::site_settings.site.site_name_description')" required />
 
         <div class="grid gap-6 sm:grid-cols-2">
-            <flux:select wire:model="values.timezone" :label="__('hata::site_settings.site.timezone')" :description="__('hata::site_settings.site.timezone_description')">
-                @foreach ($this->timezones as $timezone)
-                    <flux:select.option :value="$timezone" wire:key="tz-{{ $timezone }}">{{ str_replace('_', ' ', $timezone) }}</flux:select.option>
-                @endforeach
-            </flux:select>
+            <x-hata::admin.searchable-select>
+                <flux:select wire:model="values.timezone" :label="__('hata::site_settings.site.timezone')" :description="__('hata::site_settings.site.timezone_description')">
+                    @foreach ($this->timezones as $timezone)
+                        <flux:select.option :value="$timezone" wire:key="tz-{{ $timezone }}">{{ str_replace('_', ' ', $timezone) }}</flux:select.option>
+                    @endforeach
+                </flux:select>
+            </x-hata::admin.searchable-select>
         </div>
     </div>
 

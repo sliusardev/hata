@@ -3,12 +3,20 @@
 namespace Hata\Forms\Components;
 
 use Hata\Forms\Components\Concerns\HasPlaceholder;
+use Hata\Forms\Components\Concerns\HasSearchableOptions;
 use Hata\Forms\Components\Relationships\BelongsToSelect;
 use Illuminate\Validation\Rule;
 
 class Select extends Field
 {
     use HasPlaceholder;
+    use HasSearchableOptions;
+
+    /**
+     * Above this many options (the empty choice not counted) a select's dropdown searches on its own, unless
+     * `searchable(false)`.
+     */
+    public const int SEARCH_THRESHOLD = 7;
 
     /**
      * @var array<string, string>

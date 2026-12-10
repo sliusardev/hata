@@ -263,12 +263,14 @@ new #[Layout('hata::layouts.app')] #[Title('hata::users.index.title')] class ext
             class="sm:max-w-sm"
         />
 
-        <flux:select wire:model.live="role" :aria-label="__('hata::users.index.filter_by_role')" class="sm:max-w-56">
-            <flux:select.option value="">{{ __('hata::users.index.all_roles') }}</flux:select.option>
-            @foreach ($this->roles as $roleOption)
-                <flux:select.option :value="$roleOption->id" wire:key="role-filter-{{ $roleOption->id }}">{{ $roleOption->displayName() }}</flux:select.option>
-            @endforeach
-        </flux:select>
+        <x-hata::admin.searchable-select class="w-full sm:max-w-56">
+            <flux:select wire:model.live="role" :aria-label="__('hata::users.index.filter_by_role')">
+                <flux:select.option value="">{{ __('hata::users.index.all_roles') }}</flux:select.option>
+                @foreach ($this->roles as $roleOption)
+                    <flux:select.option :value="$roleOption->id" wire:key="role-filter-{{ $roleOption->id }}">{{ $roleOption->displayName() }}</flux:select.option>
+                @endforeach
+            </flux:select>
+        </x-hata::admin.searchable-select>
 
         @include('hata::partials.admin.lists.filters')
     </div>

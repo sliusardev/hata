@@ -181,12 +181,13 @@ uses aside(): only a resource's or a page's form has a side column. Remove aside
 **Defaults.** A field's `default()` fills a new record's form (`EntryForm::fillEmpty()`) and a repeater's new row; a new
 translation copies its source instead, and an existing record shows what it stores.
 
-**Searchable fields.** `searchable()` on a field makes the admin list's search find a record by that field's value:
+**Searchable fields.** `searchable()` on a field (on a `Select`: `searchableInList()`) makes the admin list's search find a record by that field's value:
 `TextInput::make('sku')->searchable()`. The value is kept in the record's `search_index` next to the title and the slug
 (`Entry::searchIndexSource()`), so the search stays one `LIKE` on one column whatever a type adds, works the same on
 SQLite, MySQL and PostgreSQL, and never queries the JSON `fields` column (decision 57). What a field adds is
 `Field::searchText()`: text and numbers as they are, a `RichEditor` by its text without the markup, nothing for the
-other kinds (toggle, file, gallery; a `Select` by its stored value, not its label); at most 1000 characters per
+other kinds (toggle, file, gallery; a `Select` by its stored value, not its label, and only with
+`searchableInList()`: a `Select`'s `searchable()` is its dropdown's search, decision 98); at most 1000 characters per
 field (`Entry::SEARCH_TEXT_LIMIT`). A type also searches the excerpt by returning `['excerpt']` from its protected
 `searchable()` (the body is never indexed: it is too large). A shared field is in the index of every translation:
 saving it in one refreshes the others (`Entry::refreshSearchIndex()`, which writes only the column and leaves

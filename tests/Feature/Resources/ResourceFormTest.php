@@ -97,14 +97,16 @@ function registerRatedMachines(): Resource
 
 /**
  * The form controls of the page's HTML that a user could change: every input (but hidden ones), textarea, select
- * and button inside the form that is not disabled.
+ * and button inside the form that is not disabled. What sits inside a `<template>` is not on the page: the browser
+ * draws it (a searchable select's search field, while its select is enabled).
  *
  * @return list<string>
  */
 function enabledFormControls(string $html): array
 {
     preg_match('/<form\b.*<\/form>/s', $html, $form);
-    preg_match_all('/<(input|textarea|select)\b[^>]*>/', $form[0] ?? '', $tags);
+    $drawn = preg_replace('/<template\b(?:[^<]|<(?!\/?template\b)|(?R))*<\/template>/s', '', $form[0] ?? '');
+    preg_match_all('/<(input|textarea|select)\b[^>]*>/', (string) $drawn, $tags);
 
     return array_values(array_filter($tags[0], fn (string $tag): bool => ! str_contains($tag, 'type="hidden"') && ! preg_match('/\sdisabled(=|\s|>)/', $tag)));
 }

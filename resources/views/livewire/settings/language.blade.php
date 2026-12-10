@@ -44,11 +44,13 @@ new #[Layout('hata::layouts.app')] #[Title('hata::settings.language.title')] cla
 
     <x-hata::settings.layout :heading="__('hata::settings.language.heading')" :subheading="__('hata::settings.language.description')">
         <form wire:submit="updateLocale" class="my-6 w-full space-y-6">
-            <flux:select wire:model="locale" :label="__('hata::settings.language.label')">
-                @foreach (config('hata.panel.interface_locales') as $code => $name)
-                    <flux:select.option :value="$code" wire:key="locale-{{ $code }}">{{ $name }}</flux:select.option>
-                @endforeach
-            </flux:select>
+            <x-hata::admin.searchable-select>
+                <flux:select wire:model="locale" :label="__('hata::settings.language.label')">
+                    @foreach (config('hata.panel.interface_locales') as $code => $name)
+                        <flux:select.option :value="$code" wire:key="locale-{{ $code }}">{{ $name }}</flux:select.option>
+                    @endforeach
+                </flux:select>
+            </x-hata::admin.searchable-select>
 
             <flux:button variant="primary" type="submit" data-test="update-locale-button">
                 {{ __('hata::common.actions.save') }}

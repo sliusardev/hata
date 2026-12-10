@@ -271,7 +271,8 @@ class CompanyProfilePage extends Page
 - **Labels**: a field's label is the site's `hata_pages.<key>.fields.<name>` unless it sets one with `label()`; a
   `Section`'s heading is its key, translated; a `Placeholder` has a heading only when that line exists.
 - **What a page form accepts**: the fields a resource takes, without the relationship ones (`Select::relationship()`,
-  `Repeater::relationship()`), `unique()` and `searchable()`, which need a resource's model; not `Link`, `MenuItems`,
+  `Repeater::relationship()`), `unique()` and `searchable()` (a `Select`'s `searchableInList()`; its `searchable()`,
+  the dropdown's search, applies, decision 98), which need a resource's model; not `Link`, `MenuItems`,
   a `Repeater` with a `Link`, `shared()` or `translatable()`. Each of these is refused when the form is built
   (`Form::make()` through `Field::problemIn(FormPlace::Page)`, decision 97), with an `InvalidArgumentException`
   naming the field and the page: `The field [vat] of the page [company-profile] uses unique(): only a resource's field

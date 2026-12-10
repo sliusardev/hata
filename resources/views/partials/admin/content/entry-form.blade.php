@@ -308,16 +308,18 @@
                                  language is locked); the form's script asks the server and keeps the prefix and the
                                  editors in step. --}}
                             <div class="mb-4">
-                                <flux:select :label="__('hata::content.form.language.choose')" x-on:change="changeLocale($event.target)" data-test="entry-locale">
-                                    @php $offered = array_map(fn ($choice) => $choice->code, $localeChoices); @endphp
-                                    {{-- A language the group already has stays in the list, disabled, with the reason. --}}
-                                    @foreach ($languages as $choice)
-                                        @php $taken = ! in_array($choice->code, $offered, true); @endphp
-                                        <flux:select.option :value="$choice->code" :selected="$choice->code === $locale" :disabled="$taken" wire:key="locale-choice-{{ $choice->code }}" data-test="locale-choice-{{ $choice->code }}" data-taken="{{ $taken ? 'true' : 'false' }}">
-                                            {{ $choice->native }} ({{ strtoupper($choice->code) }}){{ in_array($choice->code, $activeCodes, true) ? '' : ' · '.__('hata::content.list.off') }}{{ $taken ? ' · '.__('hata::content.form.language.taken') : '' }}
-                                        </flux:select.option>
-                                    @endforeach
-                                </flux:select>
+                                <x-hata::admin.searchable-select>
+                                    <flux:select :label="__('hata::content.form.language.choose')" x-on:change="changeLocale($event.target)" data-test="entry-locale">
+                                        @php $offered = array_map(fn ($choice) => $choice->code, $localeChoices); @endphp
+                                        {{-- A language the group already has stays in the list, disabled, with the reason. --}}
+                                        @foreach ($languages as $choice)
+                                            @php $taken = ! in_array($choice->code, $offered, true); @endphp
+                                            <flux:select.option :value="$choice->code" :selected="$choice->code === $locale" :disabled="$taken" wire:key="locale-choice-{{ $choice->code }}" data-test="locale-choice-{{ $choice->code }}" data-taken="{{ $taken ? 'true' : 'false' }}">
+                                                {{ $choice->native }} ({{ strtoupper($choice->code) }}){{ in_array($choice->code, $activeCodes, true) ? '' : ' · '.__('hata::content.list.off') }}{{ $taken ? ' · '.__('hata::content.form.language.taken') : '' }}
+                                            </flux:select.option>
+                                        @endforeach
+                                    </flux:select>
+                                </x-hata::admin.searchable-select>
                                 @if ($entry !== null)
                                     <flux:text class="mt-2 text-xs" data-test="entry-locale-hint">{{ __('hata::content.form.language.choose_hint') }}</flux:text>
                                 @endif
@@ -407,22 +409,26 @@
                     <flux:heading level="2">{{ __('hata::content.form.attributes') }}</flux:heading>
 
                     @if ($contentType->hierarchical())
-                        <flux:select wire:model="form.parent_id" :label="__('hata::content.form.parent')" x-on:change="onParentChange()" :disabled="$readOnly" data-test="entry-parent">
-                            <flux:select.option value="">{{ __('hata::content.form.no_parent') }}</flux:select.option>
-                            @foreach ($parentOptions as $option)
-                                <flux:select.option :value="(string) $option['id']" wire:key="parent-{{ $option['id'] }}" data-path="{{ $option['path'] }}" data-test="parent-option-{{ $option['id'] }}">{{ str_repeat("\u{00A0}\u{00A0}\u{00A0}", min($option['depth'], 8)) }}{{ $option['depth'] > 0 ? '└ ' : '' }}{{ $option['title'] }}</flux:select.option>
-                            @endforeach
-                        </flux:select>
+                        <x-hata::admin.searchable-select>
+                            <flux:select wire:model="form.parent_id" :label="__('hata::content.form.parent')" x-on:change="onParentChange()" :disabled="$readOnly" data-test="entry-parent">
+                                <flux:select.option value="">{{ __('hata::content.form.no_parent') }}</flux:select.option>
+                                @foreach ($parentOptions as $option)
+                                    <flux:select.option :value="(string) $option['id']" wire:key="parent-{{ $option['id'] }}" data-path="{{ $option['path'] }}" data-test="parent-option-{{ $option['id'] }}">{{ str_repeat("\u{00A0}\u{00A0}\u{00A0}", min($option['depth'], 8)) }}{{ $option['depth'] > 0 ? '└ ' : '' }}{{ $option['title'] }}</flux:select.option>
+                                @endforeach
+                            </flux:select>
+                        </x-hata::admin.searchable-select>
                     @endif
 
                     @if (! $contentType->supports('author'))
                     @elseif ($abilities['edit'] && ! $readOnly)
-                        <flux:select wire:model="form.author_id" :label="__('hata::content.form.author')">
-                            <flux:select.option value="">{{ __('hata::content.form.no_author') }}</flux:select.option>
-                            @foreach ($this->authorOptions as $id => $name)
-                                <flux:select.option :value="(string) $id" wire:key="author-{{ $id }}">{{ $name }}</flux:select.option>
-                            @endforeach
-                        </flux:select>
+                        <x-hata::admin.searchable-select>
+                            <flux:select wire:model="form.author_id" :label="__('hata::content.form.author')">
+                                <flux:select.option value="">{{ __('hata::content.form.no_author') }}</flux:select.option>
+                                @foreach ($this->authorOptions as $id => $name)
+                                    <flux:select.option :value="(string) $id" wire:key="author-{{ $id }}">{{ $name }}</flux:select.option>
+                                @endforeach
+                            </flux:select>
+                        </x-hata::admin.searchable-select>
                     @else
                         <div data-test="author-readonly">
                             <flux:label>{{ __('hata::content.form.author') }}</flux:label>
@@ -433,12 +439,14 @@
 
                     @if ($templateOptions !== [])
                         <div>
-                            <flux:select wire:model="form.template" :label="__('hata::content.form.template')" :disabled="$readOnly" data-test="entry-template">
-                                <flux:select.option value="">{{ __('hata::content.form.template_default') }}</flux:select.option>
-                                @foreach ($templateOptions as $key => $label)
-                                    <flux:select.option :value="(string) $key" wire:key="template-{{ $key }}" data-test="template-option-{{ $key }}">{{ $label }}</flux:select.option>
-                                @endforeach
-                            </flux:select>
+                            <x-hata::admin.searchable-select>
+                                <flux:select wire:model="form.template" :label="__('hata::content.form.template')" :disabled="$readOnly" data-test="entry-template">
+                                    <flux:select.option value="">{{ __('hata::content.form.template_default') }}</flux:select.option>
+                                    @foreach ($templateOptions as $key => $label)
+                                        <flux:select.option :value="(string) $key" wire:key="template-{{ $key }}" data-test="template-option-{{ $key }}">{{ $label }}</flux:select.option>
+                                    @endforeach
+                                </flux:select>
+                            </x-hata::admin.searchable-select>
                             <flux:text class="mt-2 text-xs">{{ __('hata::content.form.template_hint') }}</flux:text>
                         </div>
                     @endif

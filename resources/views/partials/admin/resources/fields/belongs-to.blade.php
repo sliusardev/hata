@@ -2,29 +2,31 @@
     A resource's belongs-to field (Hata\Forms\Components\Relationships\BelongsToSelect). Receives $field, $model (`data.<foreign key>`),
     $readOnly and $fieldLabel; the hint is drawn below the input, and the field's placeholder names the empty choice. Select or dialog is decided once when the page opens ($this->relatedSearches()). Up to
     BelongsToSelect::SELECT_LIMIT choices: a native select ordered by the title attribute,
-    with an empty choice unless the field is required. With more: the chosen record's name on a button that opens a
+    with an empty choice unless the field is required, its dropdown searching as the field's searchable() says. With more: the chosen record's name on a button that opens a
     dialog searching them ($wire.searchRelated, 300 ms after the last key), and a clear button unless required.
 --}}
 @if (! $this->relatedSearches($field))
     @php
         $relatedChoices = $this->relatedOptions($field);
     @endphp
-    <flux:select
-        wire:model="{{ $model }}"
-        :label="$fieldLabel"
-        :description:trailing="$field->getHelperText()"
-        :disabled="$readOnly"
-        :placeholder="$field->isRequired ? ($field->getPlaceholder() ?? __('hata::resources.belongs_to.choose')) : null"
-        class="max-w-sm"
-        data-test="belongs-to-select"
-    >
-        @unless ($field->isRequired)
-            <flux:select.option value="">{{ $field->getPlaceholder() ?? __('hata::resources.belongs_to.none') }}</flux:select.option>
-        @endunless
-        @foreach ($relatedChoices as $choiceKey => $choiceLabel)
-            <flux:select.option :value="$choiceKey" wire:key="{{ $model }}-{{ $choiceKey }}">{{ $choiceLabel }}</flux:select.option>
-        @endforeach
-    </flux:select>
+    <x-hata::admin.searchable-select :searchable="$field->searchableOptions">
+        <flux:select
+            wire:model="{{ $model }}"
+            :label="$fieldLabel"
+            :description:trailing="$field->getHelperText()"
+            :disabled="$readOnly"
+            :placeholder="$field->isRequired ? ($field->getPlaceholder() ?? __('hata::resources.belongs_to.choose')) : null"
+            class="max-w-sm"
+            data-test="belongs-to-select"
+        >
+            @unless ($field->isRequired)
+                <flux:select.option value="">{{ $field->getPlaceholder() ?? __('hata::resources.belongs_to.none') }}</flux:select.option>
+            @endunless
+            @foreach ($relatedChoices as $choiceKey => $choiceLabel)
+                <flux:select.option :value="$choiceKey" wire:key="{{ $model }}-{{ $choiceKey }}">{{ $choiceLabel }}</flux:select.option>
+            @endforeach
+        </flux:select>
+    </x-hata::admin.searchable-select>
 @else
     @php
         $chosenLabel = $this->relatedLabel($field);

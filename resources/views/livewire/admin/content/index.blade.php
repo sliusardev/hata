@@ -74,24 +74,28 @@ new #[Layout('hata::layouts.app')] class extends EntryListPage {
         />
 
         @if ($this->multilingual)
-            <flux:select wire:model.live="locale" :aria-label="__('hata::content.list.locale')" class="sm:max-w-52" data-test="list-locale">
-                <flux:select.option value="">{{ __('hata::content.list.locale_all') }}</flux:select.option>
-                @foreach ($this->languages as $language)
-                    <flux:select.option :value="$language->code" wire:key="locale-{{ $language->code }}">
-                        {{ $language->native }}{{ in_array($language->code, $activeCodes, true) ? '' : ' ('.__('hata::content.list.off').')' }}
-                    </flux:select.option>
-                @endforeach
-            </flux:select>
+            <x-hata::admin.searchable-select class="w-full sm:max-w-52">
+                <flux:select wire:model.live="locale" :aria-label="__('hata::content.list.locale')" data-test="list-locale">
+                    <flux:select.option value="">{{ __('hata::content.list.locale_all') }}</flux:select.option>
+                    @foreach ($this->languages as $language)
+                        <flux:select.option :value="$language->code" wire:key="locale-{{ $language->code }}">
+                            {{ $language->native }}{{ in_array($language->code, $activeCodes, true) ? '' : ' ('.__('hata::content.list.off').')' }}
+                        </flux:select.option>
+                    @endforeach
+                </flux:select>
+            </x-hata::admin.searchable-select>
         @endif
 
         {{-- A filter per taxonomy of the type; chosen together they narrow the list to records under all of them. --}}
         @foreach ($this->termFilterOptions as $taxonomyKey => $options)
-            <flux:select wire:model.live="termFilter.{{ $taxonomyKey }}" :aria-label="$taxonomies[$taxonomyKey]->pluralLabel()" class="sm:max-w-52" wire:key="term-filter-{{ $taxonomyKey }}" data-test="list-term-{{ $taxonomyKey }}">
-                <flux:select.option value="">{{ __('hata::content.list.term_all', ['taxonomy' => $taxonomies[$taxonomyKey]->pluralLabel()]) }}</flux:select.option>
-                @foreach ($options as $option)
-                    <flux:select.option :value="(string) $option['id']" wire:key="term-option-{{ $option['id'] }}">{{ $option['label'] }}</flux:select.option>
-                @endforeach
-            </flux:select>
+            <x-hata::admin.searchable-select class="w-full sm:max-w-52" wire:key="term-filter-{{ $taxonomyKey }}">
+                <flux:select wire:model.live="termFilter.{{ $taxonomyKey }}" :aria-label="$taxonomies[$taxonomyKey]->pluralLabel()" data-test="list-term-{{ $taxonomyKey }}">
+                    <flux:select.option value="">{{ __('hata::content.list.term_all', ['taxonomy' => $taxonomies[$taxonomyKey]->pluralLabel()]) }}</flux:select.option>
+                    @foreach ($options as $option)
+                        <flux:select.option :value="(string) $option['id']" wire:key="term-option-{{ $option['id'] }}">{{ $option['label'] }}</flux:select.option>
+                    @endforeach
+                </flux:select>
+            </x-hata::admin.searchable-select>
         @endforeach
 
         @include('hata::partials.admin.lists.filters')

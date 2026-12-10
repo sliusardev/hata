@@ -410,11 +410,13 @@ new class extends SettingsSectionPage {
             </div>
 
             <div class="max-w-sm">
-                <flux:select wire:model="values.default_locale" :label="__('hata::site_settings.languages.default_locale')">
-                    @foreach (config('hata.panel.interface_locales') as $code => $languageName)
-                        <flux:select.option :value="$code" wire:key="locale-{{ $code }}">{{ $languageName }}</flux:select.option>
-                    @endforeach
-                </flux:select>
+                <x-hata::admin.searchable-select>
+                    <flux:select wire:model="values.default_locale" :label="__('hata::site_settings.languages.default_locale')">
+                        @foreach (config('hata.panel.interface_locales') as $code => $languageName)
+                            <flux:select.option :value="$code" wire:key="locale-{{ $code }}">{{ $languageName }}</flux:select.option>
+                        @endforeach
+                    </flux:select>
+                </x-hata::admin.searchable-select>
             </div>
 
             @unless ($defaultLanguage->hasInterface())

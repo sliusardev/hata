@@ -64,12 +64,14 @@
                 @break
 
             @case ('list')
-                <flux:select wire:model="{{ $model }}.type" :aria-label="__('hata::content.form.link.type')" :disabled="$readOnly" size="sm" data-test="link-type">
-                    <flux:select.option value="">{{ __('hata::content.form.select_none') }}</flux:select.option>
-                    @foreach ($listTypes as $key => $listType)
-                        <flux:select.option :value="$key" wire:key="{{ $model }}-type-{{ $key }}">{{ $listType->pluralLabel() }}</flux:select.option>
-                    @endforeach
-                </flux:select>
+                <x-hata::admin.searchable-select>
+                    <flux:select wire:model="{{ $model }}.type" :aria-label="__('hata::content.form.link.type')" :disabled="$readOnly" size="sm" data-test="link-type">
+                        <flux:select.option value="">{{ __('hata::content.form.select_none') }}</flux:select.option>
+                        @foreach ($listTypes as $key => $listType)
+                            <flux:select.option :value="$key" wire:key="{{ $model }}-type-{{ $key }}">{{ $listType->pluralLabel() }}</flux:select.option>
+                        @endforeach
+                    </flux:select>
+                </x-hata::admin.searchable-select>
                 <flux:error :name="$model.'.type'" />
                 @break
 

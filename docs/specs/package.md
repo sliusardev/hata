@@ -95,6 +95,16 @@ listed by `php artisan hata:content-check`. `content.prefix_default` (default fa
 (`content_prefix_default`): whether the default language's addresses carry its prefix. Which variant a language uses
 is chosen in Site settings → Languages and stored in `content.locales`. See `docs/specs/languages.md`.
 
+### What changed for v0.11.0 (forms on Hata pages, searchable selects)
+
+- **`Select::searchable()` now means the dropdown search; use `searchableInList()` for the list's search.** A
+  `Select` of more than 7 options searches in its dropdown on its own (in the browser: no request, no query);
+  `searchable()` forces the search on a shorter one and `searchable(false)` keeps a long one native. The old meaning,
+  the select's value kept in the record's search index so the admin list's search finds it, is
+  `Select::searchableInList()`; every other field keeps `searchable()` for the index. A site that had
+  `Select::make(…)->searchable()` in a resource or a content type for the list's search renames the call to
+  `searchableInList()` (decision 98). No alias: there was no real site yet.
+
 ### What changed for v0.9.0 (resources, Hata pages, names under hata)
 
 Two new features and one rename of everything a site sees. Hata had no real site yet, so the rename comes **without

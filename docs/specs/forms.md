@@ -60,7 +60,8 @@ of a one-line sentence naming the method and the fix, and each place refuses on 
 | `translatable()` | refused | refused | yes | refused |
 | `aside()` | yes | refused | refused | yes |
 | `unique()` | yes | refused | refused | refused |
-| `searchable()` | yes (the model needs `Searchable`) | yes | refused | refused |
+| `searchable()` (the index; on a `Select`: `searchableInList()`) | yes (the model needs `Searchable`) | yes | refused | refused |
+| `Select::searchable()` (the dropdown's search) | yes | yes | yes | yes |
 | `disabled()` | yes | refused | refused | yes |
 | relationship `Select`/`Repeater` | yes | refused | refused | refused |
 | `Link`, `MenuItems`, a `Repeater` with a `Link` | refused | yes | refused (the settings page cannot edit them) | refused |
@@ -119,7 +120,7 @@ Every field extends `Hata\Forms\Components\Field`. These methods return the fiel
 | `disabled(bool\|Closure $condition = true): static` | the field is drawn disabled (a media field as its read-only list), is never validated and never takes its value from the request: a page form's `getState()` leaves it out, a resource keeps the record's stored value (a new record gets the field's `default()`, else nothing). A `Closure(?Model $record, ?FormContext $context): bool` decides per form: `->disabled(fn (?Model $record) => $record !== null)` is editable on create only (`$context->creating` says the same) | resource, page form; refused elsewhere |
 | `required(): static` | the value may not be empty (Laravel's `required`; a `Toggle` ignores it, a `Repeater` then needs one row, a `Link` a kind) | all |
 | `rules(array $rules): static` | Laravel rules checked after the field's own: `['max:5']`, `['alpha_dash']`, a rule object; may be called again to add more | all |
-| `searchable(): static` | the value is kept in the record's `search_index`, so the admin list's search finds the record by it | resource (the model needs `Searchable`), content type; refused elsewhere |
+| `searchable(): static` | the value is kept in the record's `search_index`, so the admin list's search finds the record by it. On every field but `Select`: a `Select`'s `searchable()` is its dropdown's search, and this meaning is `Select::searchableInList()` (decision 98) | resource (the model needs `Searchable`), content type; refused elsewhere and in a repeater's row |
 | `shared(): static` | one value for every language of a record group, stored in `entry_groups.shared` | content type only; refused elsewhere |
 | `translatable(): static` | one value per content language, the default language's as the fallback | theme settings only; refused elsewhere |
 | `aside(): static` | the field goes to the side column of the form | resource and page form; refused in a content type, a theme's settings and a repeater's row; inside a `Section` it is ignored (send the section aside) |
@@ -193,13 +194,24 @@ A choice among fixed options.
 | Method | Meaning |
 |---|---|
 | `options(array $options)` | `value => label`; a label is a translation key or a plain string |
+| `searchable(bool $condition = true)` | a search field in the dropdown that filters the options as one types; `false` keeps the plain native select; unset, a select of more than 7 options gets one on its own (below) |
+| `searchableInList()` | the value is kept in the record's search index, so the admin list's search finds the record by it (what `searchable()` means on other fields) |
 | `relationship(string $name, string $titleAttribute = 'name')` | resource only: the record the model belongs to (below) |
 
 - **Stores** the chosen value as a string, null for none ("None" is always the first option; `placeholder()` renames
   it). **Validates**
   `Rule::in()` of the option values. On a resource, an enum cast attribute is shown by its value.
-- **Searched** by its stored value, not its label.
+- **Searched** in the list (`searchableInList()`) by its stored value, not its label.
 - **Everywhere**; a relationship `Select` only in a resource's form.
+- **The dropdown's search** (decision 98). A select of more than `Select::SEARCH_THRESHOLD` (7) options, the empty
+  choice not counted, gets a search field on its own; `searchable()` forces it on a shorter one, `searchable(false)`
+  keeps a long one native. Typing filters the options by their labels, ignoring case in any alphabet
+  (`toLocaleLowerCase()`, so "укр" finds "Україна") and matching anywhere in the label; ↑/↓, Home, End, Enter and Esc
+  work, the chosen option is checked, and "Nothing found" shows when nothing matches. It runs in the browser on the
+  options already in the page: no request and no query. The native select stays underneath with its `wire:model`
+  (the Blade wrapper `<x-hata::admin.searchable-select :searchable>` and the Alpine `searchableSelect`; the same
+  wrapper serves Hata's own long selects: parent, author, language, time zone, list filters, link and block
+  positions). A short select stays native, with the phone's own picker.
 
 ```php
 Select::make('status')->options([
@@ -213,7 +225,7 @@ Select::make('status')->options([
 `Select::make('category_id')->relationship('category', 'name')` sets the model's `belongsTo` relation `category`.
 The field is named by the relation's foreign key; `name` is the related attribute that names a record (`name` by
 default). It returns the internal `Hata\Forms\Components\Relationships\BelongsToSelect`, carrying what was set on the
-select before it (label, helper text, placeholder, default, disabled, rules, side column). Its `placeholder()` names the
+select before it (label, helper text, placeholder, default, disabled, the dropdown's search, rules, side column). Its `placeholder()` names the
 empty choice ("None", or "Choose…" on a required one) in the select and on the dialog's button.
 
 | Method | Meaning |
@@ -221,7 +233,7 @@ empty choice ("None", or "Choose…" on a required one) in the select and on the
 | `modifyQueryUsing(fn (Builder $query, ?Model $record) => …)` | narrows the records that may be chosen; `$record` is the record being edited, null on the create page; the resource's `scopeFor()` applies too |
 
 - **Select or dialog.** Up to 200 related records (`BelongsToSelect::SELECT_LIMIT`): a native select ordered by the
-  title attribute. With more, a button opens a dialog that searches them (20 rows a search, `SEARCH_LIMIT`; the
+  title attribute, searching in its dropdown as `searchable()` says (above). With more, a button opens a dialog that searches them (20 rows a search, `SEARCH_LIMIT`; the
   related model's `search` scope when it is `Searchable`, else a case-insensitive `LIKE` on the title attribute). Which
   of the two is decided once, when the page opens.
 - **Stores** the related key (an int), null for none; nullable unless `required()`.
@@ -613,7 +625,6 @@ details are not fixed yet.
 | `TextInput` | `TextInput` (with `numeric()`/`integer()`, `email()`, `url()`) |
 | `Textarea`, `Toggle`, `Select`, `DatePicker`, `ColorPicker`, `RichEditor`, `Repeater`, `Section`, `Placeholder` | the same names |
 | `FileUpload` | `MediaFile` (one file) and `Gallery` (images): files are chosen from, or uploaded into, the media library; no upload straight into a column |
-| `Select::searchable()` (filtering the options as you type) | planned; today a relationship `Select` with more than 200 records opens a search dialog |
 | `Select::multiple()` | planned |
 | `Checkbox` | `Toggle`; planned |
 | `CheckboxList` | planned |
@@ -632,7 +643,8 @@ details are not fixed yet.
 | `DatePicker::placeholder()` | not in Hata: the native date input shows no placeholder |
 
 Hata's own, with no Filament counterpart: `MediaFile`, `Gallery`, `Link`, `MenuItems`, `shared()`, `translatable()`,
-`aside()`, `Placeholder::blade()`, `Repeater::relationship()->asList()`.
+`aside()`, `Placeholder::blade()`, `Repeater::relationship()->asList()`, `Select::searchableInList()` and the
+automatic search of a long `Select`.
 
 ## Cost per request
 
@@ -652,7 +664,8 @@ Declaring fields is code only: no query, no file read. What a form costs when it
 - **A relationship `Repeater`**: one query for the rows when the form opens; on save one query for the children's
   ids the first time a row carries one, then the writes. `asList()`: the count and the page, one per eager load.
 - **`unique()`**: one query on save.
-- **`searchable()`**: nothing more on save (the index is written with the record) and one `LIKE` on one column in the
+- **A `Select`'s dropdown search**: none (the options already in the page, filtered in the browser).
+- **`searchable()`** (a `Select`'s `searchableInList()`): nothing more on save (the index is written with the record) and one `LIKE` on one column in the
   list's search, whatever the number of searchable fields.
 - **A `Placeholder`**: none, unless its closure or view makes one.
 - **`default()`, `placeholder()`, `helperText()`, `disabled()`**: code only; a `default()` or `disabled()` closure runs

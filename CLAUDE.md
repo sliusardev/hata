@@ -167,6 +167,7 @@ name to this index, in the same commit.
 95. The editor's tools are per-field buttons with Filament's names, enforced by the server's sanitizer
 96. Hata pages may declare a form, on one form core shared with resources
 97. Field methods refuse where they do not apply; default(), placeholder(), disabled()
+98. `Select::searchable()` is the dropdown search, automatic above seven options; the search index is `searchableInList()`
 
 ## Conventions
 

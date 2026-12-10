@@ -184,8 +184,10 @@ the resources' own:
 - `aside()` draws a field in the side column; inside a `Section` it is ignored (send the section aside).
   `Section::make($labelKey)->schema([...])` only arranges the form: its fields are the resource's fields as if they
   were listed one by one.
-- `searchable()` needs the `Searchable` trait on the model (else the resource is refused) and writes the value into
-  `search_index` ("The search index", below).
+- `searchable()` (on a `Select`: `searchableInList()`, since a `Select`'s `searchable()` is its dropdown's search,
+  decision 98) needs the `Searchable` trait on the model (else the resource is refused) and writes the value into
+  `search_index` ("The search index", below). A `Select` (a relationship one in select mode too) of more than 7
+  options searches in its dropdown on its own, in the browser: no request, no query ([forms](forms.md), "Select").
 - A field's view gets `$field`, `$model` (`data.<name>`), `$readOnly`, `$images`, `$locale`, `$fieldLabel`, `$record`
   (null on the create page) and `$context` (the form's `FormContext`).
 - A `RichEditor`'s buttons also decide what it stores: markup of a button the field lacks is stripped on save
@@ -327,7 +329,7 @@ The first column links to the record's edit page, for a user that page opens for
 Only a value that is one of a filter's options narrows the list; anything else in the address is ignored.
 
 **Search.** The search box shows when the model uses `Searchable`. The match is one `LIKE` on the `search_index`
-column, which holds the lowercased text of the fields and columns marked `searchable()`. So it ignores case the same
+column, which holds the lowercased text of the fields and columns marked `searchable()` (a `Select`: `searchableInList()`). So it ignores case the same
 way on SQLite, MySQL and PostgreSQL, Cyrillic included (decisions 20 and 84). See "The search index" below.
 
 **Sorting.** Only a sortable column of the table sorts; anything else in the address falls back to `defaultSort()`.

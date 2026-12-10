@@ -42,15 +42,17 @@
         <div class="space-y-4">
             @if ($offered !== [])
                 <div>
-                    <flux:select wire:model="placement.position" :label="__('hata::blocks.placement.position')" :disabled="! $editable" data-test="placement-position">
-                        <flux:select.option value="">{{ __('hata::blocks.placement.not_placed') }}</flux:select.option>
-                        @foreach ($offered as $key => $label)
-                            <flux:select.option :value="$key" wire:key="placement-position-{{ $key }}">{{ $label }}</flux:select.option>
-                        @endforeach
-                        @if ($stored !== '' && ! array_key_exists($stored, $offered))
-                            <flux:select.option :value="$stored" wire:key="placement-position-kept">{{ $positions->missing($stored) }}</flux:select.option>
-                        @endif
-                    </flux:select>
+                    <x-hata::admin.searchable-select>
+                        <flux:select wire:model="placement.position" :label="__('hata::blocks.placement.position')" :disabled="! $editable" data-test="placement-position">
+                            <flux:select.option value="">{{ __('hata::blocks.placement.not_placed') }}</flux:select.option>
+                            @foreach ($offered as $key => $label)
+                                <flux:select.option :value="$key" wire:key="placement-position-{{ $key }}">{{ $label }}</flux:select.option>
+                            @endforeach
+                            @if ($stored !== '' && ! array_key_exists($stored, $offered))
+                                <flux:select.option :value="$stored" wire:key="placement-position-kept">{{ $positions->missing($stored) }}</flux:select.option>
+                            @endif
+                        </flux:select>
+                    </x-hata::admin.searchable-select>
                     <flux:text class="mt-2 text-xs">{{ __('hata::blocks.placement.position_hint') }}</flux:text>
                 </div>
             @else
