@@ -113,3 +113,36 @@ it('refuses a resource without public pages, whose records are the admin\'s', fu
 
     expect(fn () => resource_records('makers'))->toThrow(InvalidArgumentException::class, 'resource [makers] has none');
 });
+
+it('gives the newest first with latest, by published_at then by key, in two queries, and keeps the default order without it', function () {
+    $pumps = helperSection('pumps');
+    $photo = Media::factory()->image()->create();
+    $moment = now()->subHour()->startOfSecond()->toImmutable();
+    helperItem('a-pump', $pumps, ['published_at' => $moment, 'photo_id' => $photo->id]);
+    helperItem('b-pump', $pumps, ['published_at' => $moment->subHours(2)]);
+    helperItem('c-pump', $pumps, ['published_at' => $moment->subHour()]);
+    helperItem('d-pump', $pumps, ['published_at' => $moment]);
+
+    DB::flushQueryLog();
+    DB::enableQueryLog();
+    $latest = resource_records('catalog-items', 3, latest: true);
+    $queries = count(DB::getQueryLog());
+    DB::disableQueryLog();
+
+    expect($latest->pluck('name')->all())->toBe(['D-pump', 'A-pump', 'C-pump'])
+        ->and($latest->firstWhere('name', 'A-pump')->publicImage?->is($photo))->toBeTrue()
+        ->and($queries)->toBe(2)
+        ->and(resource_records('catalog-items', 3)->pluck('name')->all())->toBe(['D-pump', 'C-pump', 'B-pump']);
+});
+
+it('gives the newest first by created_at for a model with timestamps that does not publish', function () {
+    app(Resources::class)->register(new DealerResource);
+    $north = Dealer::create(['name' => 'North', 'slug' => 'north']);
+    $south = Dealer::create(['name' => 'South', 'slug' => 'south']);
+    $west = Dealer::create(['name' => 'West', 'slug' => 'west']);
+    $north->forceFill(['created_at' => now()->addMinute()])->saveQuietly();
+    $west->forceFill(['created_at' => $south->created_at])->saveQuietly();
+
+    expect(resource_records('dealers', latest: true)->pluck('name')->all())->toBe(['North', 'West', 'South'])
+        ->and(resource_records('dealers')->pluck('name')->all())->toBe(['West', 'South', 'North']);
+});

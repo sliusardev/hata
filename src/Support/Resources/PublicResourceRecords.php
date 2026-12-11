@@ -5,9 +5,11 @@ namespace Hata\Support\Resources;
 use Hata\Resources\Resource;
 use Hata\Resources\Resources;
 use Hata\Support\Localization\ContentLocales;
+use Illuminate\Contracts\Database\Query\Expression;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Grammar;
 use InvalidArgumentException;
 
 /**
@@ -40,13 +42,14 @@ final class PublicResourceRecords
      * those filed under that record: a record of the same resource gives its tree children
      * (`getPublicChildrenQuery()`), a record of the resource it sits `under()` the records its resource files there
      * (`getPublicRecordsQuery()`, when that is this resource's; else those filed through this resource's own
-     * relation). Empty for a key no resource has, a record it is not filed under, or a limit below 1.
+     * relation). Empty for a key no resource has, a record it is not filed under, or a limit below 1. `$latest` orders
+     * them newest first instead of in `defaultSort()` (`latest()`).
      *
      * @return Collection<int, Model>
      *
      * @throws InvalidArgumentException for a resource without public pages, whose records are the admin's only
      */
-    public function list(string $key, ?int $limit = null, ?Model $under = null): Collection
+    public function list(string $key, ?int $limit = null, ?Model $under = null, bool $latest = false): Collection
     {
         $resource = $this->resources->find($key);
 
@@ -62,10 +65,10 @@ final class PublicResourceRecords
 
         $locale = $this->locales->current()->code;
         $limit = max(1, min($limit ?? self::MAX, self::MAX));
-        $cacheKey = implode('|', [$key, $locale, $limit, $under === null ? '' : $under::class.':'.$under->getKey()]);
+        $cacheKey = implode('|', [$key, $locale, $limit, $under === null ? '' : $under::class.':'.$under->getKey(), $latest ? 'latest' : '']);
 
         if (! isset($this->lists[$cacheKey])) {
-            $records = self::inLanguage($resource, $query, $locale)->limit($limit)->get();
+            $records = self::inLanguage($resource, $query, $locale, $latest)->limit($limit)->get();
             $this->images->load([[$resource, $records]]);
             $this->lists[$cacheKey] = $records;
         }
@@ -76,16 +79,16 @@ final class PublicResourceRecords
     /**
      * The query narrowed to the language (a resource with translations), to the records with an address (a resource
      * with public pages: a row written before its path, by an import or an `insert()`, has none) and ordered
-     * (`ordered()`).
+     * (`ordered()`, or `latest()` with `$latest`).
      *
      * @param  Builder<Model>  $query
      * @return Builder<Model>
      */
-    public static function inLanguage(Resource $resource, Builder $query, string $locale): Builder
+    public static function inLanguage(Resource $resource, Builder $query, string $locale, bool $latest = false): Builder
     {
         $model = $query->getModel();
 
-        return self::ordered($resource, $query)
+        return ($latest ? self::latest($resource, $query) : self::ordered($resource, $query))
             ->when($resource->isTranslatable(), fn (Builder $query) => $query->where($model->qualifyColumn('locale'), $locale))
             ->when($resource->hasPublicPages(), fn (Builder $query) => self::withAddress($query));
     }
@@ -115,6 +118,37 @@ final class PublicResourceRecords
         $query->orderBy(str_contains($column, '.') ? $column : $model->qualifyColumn($column), $direction);
 
         return $column === $model->getKeyName() ? $query : $query->orderBy($model->getQualifiedKeyName());
+    }
+
+    /**
+     * Newest first: by `published_at` for a `Publishable` model, else by the creation date for a model with
+     * timestamps (rows without one last, on every database), then by the key, descending.
+     *
+     * @param  Builder<Model>  $query
+     * @return Builder<Model>
+     */
+    public static function latest(Resource $resource, Builder $query): Builder
+    {
+        $model = $query->getModel();
+        $column = match (true) {
+            $resource->publishes() => 'published_at',
+            $model->usesTimestamps() && $model->getCreatedAtColumn() !== null => $model->getCreatedAtColumn(),
+            default => null,
+        };
+
+        if ($column !== null) {
+            $query->orderBy(new readonly class($model->qualifyColumn($column)) implements Expression
+            {
+                public function __construct(private string $column) {}
+
+                public function getValue(Grammar $grammar): string
+                {
+                    return 'case when '.$grammar->wrap($this->column).' is null then 1 else 0 end';
+                }
+            })->orderByDesc($model->qualifyColumn($column));
+        }
+
+        return $query->orderByDesc($model->getQualifiedKeyName());
     }
 
     /**

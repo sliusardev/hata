@@ -119,15 +119,16 @@ if (! function_exists('resource_records')) {
     /**
      * The public records of a resource in the page's language, their image loaded (`$record->publicImage`):
      * `resource_records('equipment', 6)` the first six in the resource's `defaultSort()`, `resource_records('equipment',
-     * under: $category)` those filed under a record. Only a resource with public pages (another one throws an
+     * 6, latest: true)` the six newest (by `published_at` for a `Publishable` model, else `created_at`, the key
+     * breaking ties), `resource_records('equipment', under: $category)` those filed under a record. Only a resource with public pages (another one throws an
      * `InvalidArgumentException`), and only its records with an address; empty for a key no resource has. One query and one for the images, remembered for the request
      * (`PublicResourceRecords`).
      *
      * @return Collection<int, Model>
      */
-    function resource_records(string $key, ?int $limit = null, ?Model $under = null): Collection
+    function resource_records(string $key, ?int $limit = null, ?Model $under = null, bool $latest = false): Collection
     {
-        return app(PublicResourceRecords::class)->list($key, $limit, $under);
+        return app(PublicResourceRecords::class)->list($key, $limit, $under, $latest);
     }
 }
 

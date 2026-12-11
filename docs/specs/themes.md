@@ -862,7 +862,7 @@ positions (`@hataBlocks('key')`). It does not validate, parse, query or build ar
 | data only this theme has | `$theme->method()`, a public method of its `src/Theme.php` |
 | the CSS and JS built by Vite | `theme_vite('resources/css/theme.css', 'resources/js/theme.js')` |
 | the latest records of a type, the records of a template | `records('posts', limit: 3)`, `records('pages', template: 'section', top: true)` |
-| a resource's records, those under a record | `resource_records('equipment', 6)`, `resource_records('equipment', under: $category)` ([resources](resources.md), "Public pages: the sitemap and `resource_records()`") |
+| a resource's records, the newest, those under a record | `resource_records('equipment', 6)`, `resource_records('equipment', 6, latest: true)`, `resource_records('equipment', under: $category)` ([resources](resources.md), "Public pages: the sitemap and `resource_records()`") |
 | the pages under a record, the page above it | `$entry->subpages()`, `$entry->parentPage()` |
 | a type's label and the address of its list, the home page | `content_type('posts')?->pluralLabel()`, `list_url('posts')`, `home_url()` |
 
@@ -890,10 +890,12 @@ pays once; a page that calls none of them pays nothing. `content_type('posts')` 
 null), `list_url('posts')` the address of its list in the page's language (null without one) and `home_url()` the home
 page's. Tests: `tests/Feature/Content/PublicRecordsTest.php`.
 
-`resource_records(string $key, ?int $limit = null, ?Model $under = null)` gives a resource's public records in the
+`resource_records(string $key, ?int $limit = null, ?Model $under = null, bool $latest = false)` gives a resource's public records in the
 page's language (`getPublicEloquentQuery()`, those with an address, in the resource's `defaultSort()`, at most 200),
 each with its picture as `$record->publicImage`, and `$record->publicUrl()` its address (no query); `under:` keeps those
-filed under a record (a category's items, a section's subsections). Two queries (the records and the pictures),
+filed under a record (a category's items, a section's subsections); `latest: true` the newest first
+(`resource_records('equipment', 6, latest: true)`: by `published_at` for a `Publishable` model, else `created_at`, the
+key breaking ties). Two queries (the records and the pictures),
 remembered for the request (`Hata\Support\Resources\PublicResourceRecords`). Tests:
 `tests/Feature/Themes/ResourceRecordsHelperTest.php`.
 

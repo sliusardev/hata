@@ -1264,14 +1264,18 @@ the sitemap, the newest `updated_at` of its table (trashed rows too: a trash set
 latest `published_at` that has come (a scheduled record goes live without a write): one query per table, run only for
 `/sitemap.xml` (`Sitemap::latest()` takes the newest of every source's).
 
-**`resource_records(string $key, ?int $limit = null, ?Model $under = null)`**, the theme helper
+**`resource_records(string $key, ?int $limit = null, ?Model $under = null, bool $latest = false)`**, the theme helper
 (`Hata\Support\Resources\PublicResourceRecords`, scoped): a resource's public records (`getPublicEloquentQuery()`) in
 the page's language (a resource without translations: all of them), with a path when it has public pages, in its
 `defaultSort()` with the key breaking ties, at most `$limit` (200 at most; below 1, none), each with its picture as
 `publicImage` (`ResourceImages`). `$under` keeps those filed under a record: a record of the same resource gives its
 tree children (`getPublicChildrenQuery()`), a record of the resource it sits `under()` the records that resource files
 there (`getPublicRecordsQuery()` when its model is this resource's, else this resource's own relation). Empty for a key
-no resource has, or a record it is not filed under. Only a resource with public pages: another one's records are the
+no resource has, or a record it is not filed under. `latest: true` orders them newest first instead
+(`PublicResourceRecords::latest()`): by `published_at` for a `Publishable` model, else by the creation date for a model
+with timestamps (rows without one last), the key descending breaking ties (and alone for a model with neither);
+`resource_records('equipment', 6, latest: true)` the six newest items, at the same two queries. Without it nothing
+changes. Only a resource with public pages: another one's records are the
 admin's, and the helper throws an `InvalidArgumentException` naming it. Two queries (the records, the pictures; none for the pictures when none has one), remembered for the
 request, so a view may call it twice. The lists of `ResourcePage` share its ordering and narrowing
 (`PublicResourceRecords::inLanguage()`, `ordered()`, `withAddress()`).
