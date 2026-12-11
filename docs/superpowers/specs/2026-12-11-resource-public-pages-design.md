@@ -243,6 +243,29 @@ new addresses.
 `docs/theme-guide.md`, `docs/specs/content.md` (the router asks resources too), `docs/specs/package.md` (the new
 command), decision 100 in `docs/decisions.md` and its line in `CLAUDE.md`.
 
+### Extending the public side from modules
+
+Owner (2026-12-11, approving the design): "everything must be flexible and open to additions: we will write our own
+plugins or components later, and must be able to extend and add to all of it". Besides the per-resource hooks,
+the public side gets the same extension style as the admin (decision 81: one registry base, reached through
+`Hata`):
+
+- **Address sources** (`Hata::publicSources()`, a `Registry` of `PublicSource` entries). `ContentRouter` stops
+  knowing entries and resources by name: it asks the registered sources in order, each claiming its bases in memory
+  and answering a lookup, a redirect lookup, a list, its sitemap lines and its alternates. Hata registers
+  `content` (entries) and `resources`; a module (the future shop, a plugin) adds its own source with its own bases
+  and records, and gets the router, `LookUpContent`, previews, redirects, `hreflang`, the switcher and the sitemap
+  without touching Hata. The base clash check runs across every source.
+- **View data** (`Hata::publicViewData()`, a targeted registry like the admin's, targets `content.*`,
+  `content.<type>`, `resources.*`, `resources.<key>` and a source's own): a module adds variables to any public
+  page without replacing its view (e.g. a "related products" list). Hata's own variable names cannot be replaced.
+- **Head** (`Hata::publicMeta()`, same targets): a module adjusts `PageMeta` (structured data, robots) after the
+  page's own hook.
+- **Events** for what a module only listens to: `PublicPageResolved` (the record or list, before render) and
+  `ResourcePathsMoved` (old and new paths, e.g. to purge a CDN).
+- `PublicAddress` is `Macroable`; every Hata class on the public side is resolved from the container, so a module
+  may bind its own subclass.
+
 ### Settled after the builder check (my calls)
 
 - **Which fields are public: none unless named.** A resource form is an admin form and may hold internal fields
