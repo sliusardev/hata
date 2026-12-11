@@ -452,7 +452,7 @@ abstract class EntryFormPage extends Component
      */
     public function addressHost(): string
     {
-        return (string) preg_replace('#^https?://#', '', rtrim(url('/'), '/'));
+        return app(ContentLocales::class)->host();
     }
 
     /**

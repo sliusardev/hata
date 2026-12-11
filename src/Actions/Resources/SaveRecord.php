@@ -15,9 +15,13 @@ use Hata\Resources\Concerns\Searchable;
 use Hata\Resources\NewTranslation;
 use Hata\Resources\Resource;
 use Hata\Resources\ResourceForm;
+use Hata\Resources\Resources;
+use Hata\Rules\PublicSlug;
+use Hata\Rules\ResourceSlug;
 use Hata\Support\Admin\Forms\FormContext;
 use Hata\Support\Content\EntryInput;
 use Hata\Support\Localization\ContentLocales;
+use Hata\Support\Resources\ResourcePaths;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\QueryException;
@@ -60,18 +64,28 @@ class SaveRecord
      * published without a date is dated now. Left out (null), the status and date stay as they are (a new record:
      * the column's default, a draft). Publication is per record: a translation has its own.
      *
+     * On a resource with public pages (`Resource::publicAddress()`), inside the transaction, before anything is
+     * written: the parent's row and the record's own are locked and read fresh (`ResourcePaths::lockForSave()`: the
+     * record unchanged since it was loaded, the parent still there, in the record's language and not below the
+     * record), then `$address['slug']` is checked against the locked parent (`ResourceSlug`: the format, not reserved
+     * at the base, not held in the address space) and stored. An empty slug is made from the title, with `-2`, `-3`…
+     * on a clash (the `HasPublicAddress` trait). Errors are keyed `address.slug`, and a parent's by its field
+     * (`data.<foreign key>`, else `address.slug`). The trait then builds the path and moves the records below.
+     *
      * @param  array<string, mixed>  $data  field name → form value
      * @param  (Closure(Model): void)|null  $alsoSave
      * @param  array<string, mixed>  $children  relation → list of rows (`id` and the sub-fields' form values); a
      *                                          relation left out keeps its rows as they are
      * @param  array{status?: mixed, published_at?: mixed}|null  $publication
+     * @param  array{slug?: mixed}|null  $address  the Address card of a resource with public pages (null: the
+     *                                             record's slug stays as it is)
      *
      * @throws AuthorizationException when the user may not create or edit the record, the resource is read-only, or the
      *                                translation's source is not a record of the resource the user may see
      * @throws ValidationException when the data breaks a field's rules, the language may not be taken, or a user who may not edit publishes
      * @throws FormCardFailed when `$alsoSave` throws
      */
-    public function handle(HataUser $actor, Resource $resource, ?Model $record, array $data, ?Closure $alsoSave = null, array $children = [], ?NewTranslation $translation = null, ?array $publication = null): Model
+    public function handle(HataUser $actor, Resource $resource, ?Model $record, array $data, ?Closure $alsoSave = null, array $children = [], ?NewTranslation $translation = null, ?array $publication = null, ?array $address = null): Model
     {
         if ($record !== null && ! $record instanceof $resource::$model) {
             throw new InvalidArgumentException('The record ['.$record::class."] is not a [{$resource::$model}] of the resource [{$resource->key()}].");
@@ -104,11 +118,13 @@ class SaveRecord
         // A new translatable record is validated in its language (`unique()`, the relationships' choices).
         $validatedFor = $record ?? ($translatable ? $resource->newModel()->setAttribute('locale', $locale) : null);
         $publishes = $resource->publishes() && $publication !== null;
+        $public = app(Resources::class)->address($resource) !== null;
+        $addressed = $public && $address !== null;
         $validated = Validator::make(
-            ['data' => $data, 'children' => $children, ...($publishes ? ['publication' => $publication] : [])],
-            [...$form->rules($validatedFor, $context), ...($publishes ? self::publicationRules() : [])],
-            [],
-            [...$form->attributeLabels(), 'publication.status' => __('hata::resources.form.publication.status'), 'publication.published_at' => __('hata::resources.form.publication.date')],
+            ['data' => $data, 'children' => $children, ...($publishes ? ['publication' => $publication] : []), ...($addressed ? ['address' => $address] : [])],
+            [...$form->rules($validatedFor, $context), ...($publishes ? self::publicationRules() : []), ...($addressed ? self::addressRules() : [])],
+            ['address.slug.regex' => __('hata::resources.form.slug.format')],
+            [...$form->attributeLabels(), 'publication.status' => __('hata::resources.form.publication.status'), 'publication.published_at' => __('hata::resources.form.publication.date'), 'address.slug' => __('hata::resources.form.address.slug')],
         )->validate();
         $values = is_array($validated['data'] ?? null) ? $validated['data'] : [];
         $rows = is_array($validated['children'] ?? null) ? $validated['children'] : [];
@@ -126,7 +142,9 @@ class SaveRecord
         $takesShared = $shared !== [] && $source !== null && ! $resource->allows('edit', $actor, $source);
         $writesShared = $shared !== [] && ! $takesShared && ($isNew ? $source !== null : true);
 
-        return RecordTransaction::run($record, function () use ($resource, $form, $context, $record, $isNew, $values, $rows, $alsoSave, $shared, $source, $takesShared, $writesShared, $published): Model {
+        $slug = $addressed ? trim(is_string($address['slug'] ?? null) ? $address['slug'] : '') : null;
+
+        return RecordTransaction::run($record, function () use ($resource, $form, $context, $record, $isNew, $values, $rows, $alsoSave, $shared, $source, $takesShared, $writesShared, $published, $public, $slug): Model {
             if ($writesShared) {
                 $this->lockGroup($record);
             }
@@ -155,6 +173,11 @@ class SaveRecord
             }
 
             $record->forceFill($stored);
+
+            if ($public) {
+                $this->address($resource, $form, $record, $slug);
+            }
+
             $this->fillSearchIndex($form, $record, $stored);
             $this->insertOrSave($resource, $record, $isNew);
 
@@ -194,6 +217,52 @@ class SaveRecord
             'publication.status' => ['required', Rule::enum(EntryStatus::class)],
             'publication.published_at' => ['nullable', 'string', 'date'],
         ];
+    }
+
+    /**
+     * The Address card's rules before anything is read: the slug's format (an empty slug is made from the title).
+     *
+     * @return array<string, list<mixed>>
+     */
+    private static function addressRules(): array
+    {
+        return [
+            'address' => ['array'],
+            'address.slug' => ['nullable', 'string', 'regex:'.PublicSlug::FORMAT],
+        ];
+    }
+
+    /**
+     * Locks and checks the record's parent (`ResourcePaths::lockForSave()`), then checks the typed slug under it
+     * (`ResourceSlug`) and puts it on the record; an empty one is left for the trait to make from the title. Null
+     * `$slug`: no Address card, the record's slug stays. Errors keyed as the card and the form show them.
+     *
+     * @throws ValidationException
+     */
+    private function address(Resource $resource, ResourceForm $form, Model $record, ?string $slug): void
+    {
+        try {
+            app(ResourcePaths::class)->lockForSave($resource, $record);
+
+            if ($slug === null) {
+                return;
+            }
+
+            if ($slug !== '') {
+                Validator::make(['slug' => $slug], ['slug' => [new ResourceSlug($resource, $record)]])->validate();
+            }
+
+            $record->setAttribute('slug', $slug);
+        } catch (ValidationException $exception) {
+            $fields = array_map(fn (Field $field): string => $field->name, $form->valueFields());
+            $errors = [];
+
+            foreach ($exception->errors() as $key => $messages) {
+                $errors[in_array($key, $fields, true) ? "data.{$key}" : 'address.slug'] = $messages;
+            }
+
+            throw ValidationException::withMessages($errors);
+        }
     }
 
     /**

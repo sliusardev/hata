@@ -8,12 +8,15 @@ use Hata\Models\ResourceRedirect;
 use Hata\Resources\Resource;
 use Hata\Resources\Resources;
 use Hata\Support\Localization\ContentLocales;
+use Hata\Support\Localization\ReservedSlugs;
 use Hata\Support\PublicSite\PathPrefix;
+use Hata\Support\PublicSite\SaveLock;
 use Hata\Support\PublicSite\Slugs;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 
 /**
@@ -52,18 +55,43 @@ class ResourcePaths
      */
     public function isTaken(Resource $resource, string $path, ?string $locale, ?Model $ignore = null): bool
     {
+        return $this->holder($resource, $path, $locale, $ignore) !== null;
+    }
+
+    /**
+     * The record of a resource that shares the base (trashed or not, `$ignore` left out) that holds the path in the
+     * language (null: a resource without translations), read with its key and, on a model with a trash, its deletion
+     * time; null when the path is free. One query per resource sharing the base, at most.
+     */
+    public function holder(Resource $resource, string $path, ?string $locale, ?Model $ignore = null): ?Model
+    {
         foreach ($this->resources->sharingBase($resource) as $sharing) {
-            if ($this->scope($sharing, $locale, $ignore)->where('path', $path)->exists()) {
-                return true;
+            $model = $sharing->newModel();
+            $columns = [$model->getKeyName(), ...(method_exists($model, 'getDeletedAtColumn') ? [$model->getDeletedAtColumn()] : [])];
+            $holder = $this->scope($sharing, $locale, $ignore)->where('path', $path)->first($columns);
+
+            if ($holder !== null) {
+                return $holder;
             }
         }
 
-        return false;
+        return null;
+    }
+
+    /**
+     * Whether a slug may not be used where it sits: at the first level below the base, a reserved name
+     * (`ReservedSlugs`), as content's records at the top of the address. Below a parent nothing is reserved. In
+     * memory.
+     */
+    public function isReserved(?string $parentPath, string $slug): bool
+    {
+        return $parentPath === null && app(ReservedSlugs::class)->contains($slug);
     }
 
     /**
      * The slug with `-2`, `-3` and so on added while the path it gives the record is taken (`isTaken()`; the record
-     * itself does not take its own path). One query per resource sharing the base, whatever the number of tries.
+     * itself does not take its own path) or reserved (`isReserved()`). One query per resource sharing the base,
+     * whatever the number of tries.
      */
     public function uniqueSlug(Resource $resource, Model $record, string $slug): string
     {
@@ -77,7 +105,7 @@ class ResourcePaths
             }
         }
 
-        return Slugs::firstFree($slug, fn (string $candidate): bool => isset($taken[$this->join($parentPath, $candidate)]));
+        return Slugs::firstFree($slug, fn (string $candidate): bool => isset($taken[$this->join($parentPath, $candidate)]) || $this->isReserved($parentPath, $candidate));
     }
 
     /**
@@ -132,7 +160,9 @@ class ResourcePaths
 
         foreach ($this->atOrBelow($resource) as $below) {
             $model = $below->newModel();
-            $rows = $this->scope($below, $locale)->where('path', 'like', $oldPath.'/%')->pluck('path', $model->getKeyName());
+            // The record itself is left out: moved under a parent of another language, its new path may start with its old one.
+            $self = $below->key() === $resource->key();
+            $rows = $this->scope($below, $locale, $self ? $record : null)->where('path', 'like', $oldPath.'/%')->pluck('path', $model->getKeyName());
 
             if ($rows->isEmpty()) {
                 continue;
@@ -145,6 +175,7 @@ class ResourcePaths
                 $newPath,
                 $locale === null ? [] : ['locale' => $locale],
                 $model->usesTimestamps() ? $model->getUpdatedAtColumn() : null,
+                $self ? [$model->getKeyName() => $record->getKey()] : [],
             );
 
             foreach ($rows as $key => $path) {
@@ -207,11 +238,102 @@ class ResourcePaths
     }
 
     /**
+     * For `SaveRecord`'s transaction, before the record is written: locks the row of the record's parent (the one its
+     * foreign keys name now, `parentRelation()`) and the record's own (the parent's table first, then the record's;
+     * in key order within one table, as `SaveLock` does) and reads them fresh. The record must still have the
+     * language and path it was loaded with (else a `slug` error: another save changed it meanwhile); the parent must
+     * still exist (in the trash too), be in the record's language, and not be the record or a record below it (an
+     * error on the foreign key, the field that chose it). The fresh parent is kept on the record, so its path is built
+     * from the locked row. One query per table (one in all for a tree), none for a new record at the base.
+     *
+     * @throws ValidationException keyed `slug` or by the parent's foreign key
+     */
+    public function lockForSave(Resource $resource, Model $record): void
+    {
+        $relation = $this->parentRelation($resource, $record);
+        $belongsTo = $relation !== null ? $this->belongsTo($record, $relation) : null;
+        $parentKey = $belongsTo !== null ? self::rowKey($record->getAttribute($belongsTo->getForeignKeyName())) : null;
+        $ownKey = $record->exists ? self::rowKey($record->getKey()) : null;
+        $sameTable = $belongsTo !== null && $belongsTo->getRelated()->getTable() === $record->getTable() && $belongsTo->getOwnerKeyName() === $record->getKeyName();
+        $parent = null;
+
+        if ($belongsTo !== null && $parentKey !== null && ! $sameTable) {
+            $parent = SaveLock::rows($belongsTo->getRelated()->newQueryWithoutScopes(), $belongsTo->getOwnerKeyName(), [$parentKey])->first();
+        }
+
+        $own = null;
+        $keys = array_values(array_filter([$ownKey, $sameTable ? $parentKey : null], fn (int|string|null $key): bool => $key !== null));
+
+        if ($keys !== []) {
+            $rows = SaveLock::rows($record->newQueryWithoutScopes(), $record->getKeyName(), $keys);
+            $own = $ownKey !== null ? $rows->get($ownKey) : null;
+            $parent = $sameTable && $parentKey !== null ? $rows->get($parentKey) : $parent;
+        }
+
+        if ($ownKey !== null && ($own === null
+            || ($resource->isTranslatable() && $own->getAttribute('locale') !== $record->getOriginal('locale'))
+            || (string) $own->getAttribute('path') !== (string) $record->getOriginal('path'))) {
+            throw ValidationException::withMessages(['slug' => __('hata::resources.form.address.changed_meanwhile')]);
+        }
+
+        if ($belongsTo === null) {
+            return;
+        }
+
+        $locale = $this->localeOf($resource, $record);
+        $foreignKey = $belongsTo->getForeignKeyName();
+        $parentResource = $this->resourceFiledBy($resource, $relation);
+
+        if (! $parent instanceof Model || $parentResource === null) {
+            throw ValidationException::withMessages([$foreignKey => __('hata::resources.form.address.parent_gone')]);
+        }
+
+        if ($locale !== null && $parentResource->isTranslatable() && $parent->getAttribute('locale') !== $locale) {
+            throw ValidationException::withMessages([$foreignKey => __('hata::resources.form.address.parent_language')]);
+        }
+
+        $ownPath = $own?->getAttribute('path');
+
+        if ($parentResource->key() === $resource->key() && is_string($ownPath) && $ownPath !== '' && SaveLock::isAtOrBelow((string) $parent->getAttribute('path'), $ownPath)) {
+            throw ValidationException::withMessages([$foreignKey => __('hata::resources.form.address.parent_below')]);
+        }
+
+        $record->setRelation($relation, $parent);
+    }
+
+    /**
+     * A row's key as a lock reads it: an integer or a string, else null.
+     */
+    private static function rowKey(mixed $key): int|string|null
+    {
+        return is_int($key) || (is_string($key) && $key !== '') ? $key : null;
+    }
+
+    /**
+     * Whether any record is filed under the record (its tree's children and the records of each resource `under()`
+     * it), trashed ones included. One query per such relation, at most.
+     */
+    private function hasChildren(Resource $resource, Model $record): bool
+    {
+        foreach ($this->childRelations($resource) as [$child, $relation]) {
+            $model = $child->newModel();
+
+            if ($model->newQueryWithoutScopes()->where($model->qualifyColumn($this->belongsTo($model, $relation)->getForeignKeyName()), $record->getKey())->exists()) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
      * The `saving` event of a record with public pages: makes its slug (`Resource::slugFor()` when empty, then
      * `Slugs::from()`, content's rule; the resource's key when nothing is left), builds its path and, when the path is new, changed or
-     * the record leaves the trash or changes language, suffixes the slug while the path is taken (the admin validates
-     * first, so it never sees the suffix). A save that changes neither the slug, the parent nor the language costs no
-     * query.
+     * the record leaves the trash or changes language, suffixes the slug while the path is taken or reserved (the
+     * admin validates first, so it never sees the suffix). A saved record does not change language while records are
+     * filed under it (a `locale` validation error: they would stay in the old one); a record is never filed under
+     * itself or a record below it in its language. A save that changes neither the slug, the parent nor the language
+     * costs no query.
      */
     public function saving(Model $record): void
     {
@@ -228,12 +350,19 @@ class ResourcePaths
             return;
         }
 
+        if ($record->exists && $record->isDirty('locale') && $this->hasChildren($resource, $record)) {
+            throw ValidationException::withMessages(['locale' => __('hata::resources.form.address.locale_has_children')]);
+        }
+
         $slug = Slugs::from((string) $record->getAttribute('slug'));
         $slug = $slug !== '' ? $slug : Slugs::from($resource->slugFor($record));
         $slug = $slug !== '' ? $slug : $resource->key();
-        $parentPath = $this->parentPath($resource, $record);
+        [$parent, $parentResource] = $this->parentOf($resource, $record);
+        $parentPath = $this->pathOfParent($parent, $parentResource);
 
-        if (is_string($stored) && $stored !== '' && $parentPath !== null && ($parentPath === $stored || str_starts_with($parentPath, $stored.'/'))) {
+        // Only a parent of the record's own tree, in its language, can be the record or below it: paths are per language.
+        if (is_string($stored) && $stored !== '' && $parent !== null && $parentPath !== null && $parentResource?->key() === $resource->key()
+            && $this->localeOf($resource, $parent) === $this->localeOf($resource, $record) && SaveLock::isAtOrBelow($parentPath, $stored)) {
             throw new InvalidArgumentException("A record of the resource [{$resource->key()}] cannot be filed under itself or a record below it.");
         }
 
@@ -410,20 +539,16 @@ class ResourcePaths
 
     /**
      * The path of the record's parent (the tree's, else the `under()` one), or null at the base. A parent without a
-     * path yet (a record from before the columns) gives the path built from its own slug.
+     * path yet (a record from before the columns) gives the path built from its own slug. One query when the parent
+     * is not loaded (`related()`), none at the base.
      */
-    private function parentPath(Resource $resource, Model $record): ?string
+    public function parentPath(Resource $resource, Model $record): ?string
     {
-        $address = $this->resources->address($resource);
-        $tree = $address?->treeRelation();
-        $parent = $tree === null ? null : $this->related($record, $tree);
-        $parentResource = $resource;
+        return $this->pathOfParent(...$this->parentOf($resource, $record));
+    }
 
-        if ($parent === null && $address?->parentRelation() !== null) {
-            $parent = $this->related($record, $address->parentRelation());
-            $parentResource = $this->parentResource($resource);
-        }
-
+    private function pathOfParent(?Model $parent, ?Resource $parentResource): ?string
+    {
         if ($parent === null || $parentResource === null) {
             return null;
         }
@@ -431,6 +556,49 @@ class ResourcePaths
         $path = $parent->getAttribute('path');
 
         return is_string($path) && $path !== '' ? $path : $this->pathFor($parentResource, $parent);
+    }
+
+    /**
+     * The relation that files the record under a parent now (its tree's when its foreign key holds one, else the
+     * `under()` one when its key holds one), or null at the base. In memory.
+     */
+    public function parentRelation(Resource $resource, Model $record): ?string
+    {
+        $address = $this->resources->address($resource);
+
+        foreach ([$address?->treeRelation(), $address?->parentRelation()] as $relation) {
+            if ($relation !== null && $record->getAttribute($this->belongsTo($record, $relation)->getForeignKeyName()) !== null) {
+                return $relation;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * The record's parent and its resource (`parentRelation()`), the parent read through `related()`; nulls at the
+     * base.
+     *
+     * @return array{Model|null, resource|null}
+     */
+    private function parentOf(Resource $resource, Model $record): array
+    {
+        $relation = $this->parentRelation($resource, $record);
+
+        if ($relation === null) {
+            return [null, null];
+        }
+
+        return [$this->related($record, $relation), $this->resourceFiledBy($resource, $relation)];
+    }
+
+    /**
+     * The resource of the parents the relation files the resource's records under: itself for its tree's, else the
+     * `under()` one.
+     */
+    private function resourceFiledBy(Resource $resource, string $relation): ?Resource
+    {
+        return $relation === $this->resources->address($resource)?->treeRelation() ? $resource : $this->parentResource($resource);
     }
 
     /**
@@ -459,11 +627,11 @@ class ResourcePaths
     }
 
     /**
-     * The foreign keys that file the record under a parent.
+     * The foreign keys that file the record under a parent (its tree's, the `under()` one's). In memory.
      *
      * @return list<string>
      */
-    private function parentKeys(Resource $resource, Model $record): array
+    public function parentKeys(Resource $resource, Model $record): array
     {
         $address = $this->resources->address($resource);
 

@@ -17,6 +17,9 @@
     is deleted for good, and Restore and Delete for good in the header (the Trash tab's row actions `restore` and
     `force-delete`, each where it allows the record; Delete for good asks first).
 
+    On a resource with public pages (`Resource::publicAddress()`): the Address card in the side column after the
+    Publication and language cards (partials/admin/resources/address-card), its slug in `address.slug`.
+
     On a translatable resource of a multilingual site: the translation chips under the title, the callout of a new
     translation, the language card first in the side column (partials/admin/resources/language-card), and on the edit
     page the translation picker (`hata::resource-translation-picker`) and the unlink dialog.
@@ -45,7 +48,8 @@
     $recordState = $record !== null && $publishes && ! $trashed ? $record->state() : null;
     $canRestore = $trashed && $this->canInTrash('restore');
     $canForceDelete = $trashed && $this->canInTrash('force-delete');
-    $hasSide = $sideGroups !== [] || $canDelete || $translates || $publishes || collect($formCards)->contains(fn ($formCard) => $formCard->area === 'side');
+    $addressCard = $this->addressCard;
+    $hasSide = $sideGroups !== [] || $canDelete || $translates || $publishes || $addressCard !== null || collect($formCards)->contains(fn ($formCard) => $formCard->area === 'side');
     $card = 'rounded-xl border border-zinc-200 bg-white shadow-xs dark:border-zinc-700 dark:bg-zinc-900/40';
     $config = [
         'readonly' => $readOnly,
@@ -160,6 +164,10 @@
 
                     @if ($column === 'side' && $translates)
                         @include('hata::partials.admin.resources.language-card', ['card' => $card, 'record' => $record, 'source' => $source, 'readOnly' => $readOnly])
+                    @endif
+
+                    @if ($column === 'side' && $addressCard !== null)
+                        @include('hata::partials.admin.resources.address-card', ['card' => $card, 'readOnly' => $readOnly, 'address' => $addressCard])
                     @endif
 
                     @if ($column === 'main' && $formCards !== [])

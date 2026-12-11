@@ -14,11 +14,13 @@ final class PathPrefix
      * Gives every row of the table whose `path` starts with `$oldPath/` the prefix `$newPath` instead (and `$updatedAt`
      * the time, when given), in one `UPDATE` whatever the number of rows. `$where` narrows by equality, a null value
      * meaning `IS NULL`. The table and the columns go through the connection's grammar, so a table prefix applies as
-     * to every other query. Returns the number of rows moved.
+     * to every other query. `$whereNot` leaves out the rows whose column holds the value (a record whose own new path
+     * already starts with its old one). Returns the number of rows moved.
      *
      * @param  array<string, string|int|null>  $where
+     * @param  array<string, string|int>  $whereNot
      */
-    public static function replace(Connection $connection, string $table, string $oldPath, string $newPath, array $where = [], ?string $updatedAt = 'updated_at'): int
+    public static function replace(Connection $connection, string $table, string $oldPath, string $newPath, array $where = [], ?string $updatedAt = 'updated_at', array $whereNot = []): int
     {
         $grammar = $connection->getQueryGrammar();
         $set = [$grammar->wrap('path').' = '.self::swap($connection, $oldPath)];
@@ -38,6 +40,11 @@ final class PathPrefix
                 $conditions[] = $grammar->wrap($column).' = ?';
                 $bindings[] = $value;
             }
+        }
+
+        foreach ($whereNot as $column => $value) {
+            $conditions[] = $grammar->wrap($column).' <> ?';
+            $bindings[] = $value;
         }
 
         $conditions[] = $grammar->wrap('path').' LIKE ?';

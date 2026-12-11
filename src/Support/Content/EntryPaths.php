@@ -8,6 +8,7 @@ use Hata\Models\EntryRedirect;
 use Hata\Resources\Resources;
 use Hata\Support\Localization\ReservedSlugs;
 use Hata\Support\PublicSite\PathPrefix;
+use Hata\Support\PublicSite\SaveLock;
 use Hata\Support\PublicSite\Slugs;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Validation\ValidationException;
@@ -194,7 +195,7 @@ class EntryPaths
             return;
         }
 
-        $rows = Entry::query()->whereKey($ids)->orderBy('id')->lockForUpdate()->get(['id', 'locale', 'path'])->keyBy('id');
+        $rows = SaveLock::rows(Entry::query(), 'id', $ids, ['id', 'locale', 'path']);
         $ownPath = null;
 
         if ($entry?->exists) {
@@ -217,7 +218,7 @@ class EntryPaths
         if ($fresh === null
             || $fresh->locale !== $locale
             || $fresh->path !== $parent->path
-            || ($ownPath !== null && ($fresh->path === $ownPath || str_starts_with($fresh->path, $ownPath.'/')))) {
+            || ($ownPath !== null && SaveLock::isAtOrBelow($fresh->path, $ownPath))) {
             throw ValidationException::withMessages(['parent_id' => __('hata::content.entry.parent_invalid')]);
         }
     }

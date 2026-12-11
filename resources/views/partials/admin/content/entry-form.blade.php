@@ -191,12 +191,7 @@
                     <flux:field>
                         @if ($contentType->routable())
                             <flux:label>{{ __('hata::content.form.address') }}</flux:label>
-                            <flux:input.group>
-                                <flux:input.group.prefix class="shrink-0 max-w-[55%] sm:max-w-[65%]">
-                                    <span class="block truncate [direction:rtl]" title="{{ $addressHost.$fullPrefix }}" x-bind:title="host + addressPrefix()"><bdi dir="ltr" x-text="addressPrefix()">{{ $fullPrefix }}</bdi></span>
-                                </flux:input.group.prefix>
-                                <flux:input wire:model="form.slug" x-on:input="onSlugInput($event)" :disabled="$readOnly" :aria-label="__('hata::content.form.slug')" maxlength="255" autocomplete="off" spellcheck="false" data-test="entry-slug" />
-                            </flux:input.group>
+                            <x-hata::admin.address-input :prefix="$fullPrefix" :host="$addressHost" live="addressPrefix()" wire:model="form.slug" x-on:input="onSlugInput($event)" :disabled="$readOnly" :aria-label="__('hata::content.form.slug')" data-test="entry-slug" />
                         @else
                             {{-- A block's slug names it inside the admin only: no address is built from it. --}}
                             <flux:label>{{ __('hata::content.form.slug_internal') }}</flux:label>

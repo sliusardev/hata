@@ -30,6 +30,7 @@ use Hata\Support\Admin\Translations\TranslationSlot;
 use Hata\Support\Localization\ContentLocales;
 use Hata\Support\Localization\Language;
 use Hata\Support\Resources\RecordTrash;
+use Hata\Support\Resources\ResourcePaths;
 use Hata\Support\Resources\ResourceTranslations;
 use Hata\Support\Resources\TranslationGroup;
 use Hata\Support\Toast;
@@ -91,6 +92,7 @@ use Livewire\WithPagination;
  * @property-read bool $canDelete
  * @property-read bool $sharedFieldsLocked
  * @property-read list<TranslationSlot> $translationSlots
+ * @property-read array{prefix: string, host: string, hasBase: bool, url: string|null, open: bool, public: bool}|null $addressCard
  */
 abstract class ResourceFormPage extends Component
 {
@@ -147,6 +149,14 @@ abstract class ResourceFormPage extends Component
      * @var array{status?: string, published_at?: string}
      */
     public array $publication = [];
+
+    /**
+     * The Address card of a resource with public pages: `slug` (the record's, empty for a new record, a new
+     * translation and a copy, which make it from the title on Save). Empty without public pages.
+     *
+     * @var array{slug?: string}
+     */
+    public array $address = [];
 
     /**
      * The record the unlink dialog asks about: this one or one of its translations.
@@ -210,6 +220,7 @@ abstract class ResourceFormPage extends Component
         }
 
         $this->fillPublication($saved);
+        $this->fillAddress($saved);
         $this->decideRelatedModes();
         $this->mountExtensions($saved);
     }
@@ -589,7 +600,8 @@ abstract class ResourceFormPage extends Component
         $this->form->fill($saved);
         $this->children = $this->form->fillChildren($saved);
         $this->fillPublication($saved);
-        unset($this->editorImages, $this->readOnlyMedia);
+        $this->fillAddress($saved);
+        unset($this->editorImages, $this->readOnlyMedia, $this->addressCard);
         $this->storedChoices = [];
 
         Flux::toast(variant: 'success', text: __('hata::forms.saved'));
@@ -1011,7 +1023,7 @@ abstract class ResourceFormPage extends Component
         }
 
         try {
-            return app(SaveRecord::class)->handle($user, $this->resource, $record, $this->data, fn (Model $saved) => $this->saveExtensions($saved), $this->children, $this->newTranslation($record), $this->resource->publishes() ? $this->publication : null);
+            return app(SaveRecord::class)->handle($user, $this->resource, $record, $this->data, fn (Model $saved) => $this->saveExtensions($saved), $this->children, $this->newTranslation($record), $this->resource->publishes() ? $this->publication : null, $this->addressCard !== null ? $this->address : null);
         } catch (ValidationException $exception) {
             $this->showErrors($exception->errors());
         } catch (FormCardFailed $failure) {
@@ -1047,6 +1059,74 @@ abstract class ResourceFormPage extends Component
         $this->publication = [
             'status' => ($status instanceof EntryStatus ? $status : EntryStatus::Draft)->value,
             'published_at' => $date instanceof \DateTimeInterface ? Date::instance($date)->tz((string) config('hata.panel.timezone'))->format('Y-m-d\TH:i') : '',
+        ];
+    }
+
+    /**
+     * The Address card's slug: the saved record's, else empty (see `$address`). Nothing without public pages.
+     */
+    private function fillAddress(?Model $saved): void
+    {
+        if (app(Resources::class)->address($this->resource) === null) {
+            return;
+        }
+
+        $this->address = ['slug' => (string) $saved?->getAttribute('slug')];
+    }
+
+    /**
+     * What the Address card draws, or null for a resource without public pages (no query then): `prefix`, the path
+     * in front of the slug (the language's prefix, the base, the parent's path); `host`; `hasBase`, whether the
+     * resource has pages in the record's language; `url`, the saved record's address when it has one and is not in
+     * the trash, and `open` whether "Open on site" is offered (a public record in a switched-on language, or a user
+     * who may edit, who gets the preview), labelled `public`ly or as a preview. The parent's path comes from the
+     * record's own stored path while the form keeps its parent (no query), else from the parent the form names (one
+     * query).
+     *
+     * @return array{prefix: string, host: string, hasBase: bool, url: string|null, open: bool, public: bool}|null
+     */
+    #[Computed]
+    public function addressCard(): ?array
+    {
+        $resources = app(Resources::class);
+        $resource = $this->resource;
+
+        if ($resources->address($resource) === null) {
+            return null;
+        }
+
+        $locales = app(ContentLocales::class);
+        $paths = app(ResourcePaths::class);
+        $record = $this->record;
+        $locale = $resource->isTranslatable() ? $this->locale : $locales->defaultCode();
+        $locale = $locale !== '' ? $locale : $locales->defaultCode();
+        $base = $resources->address($resources->baseOwner($resource))?->baseFor($locale);
+
+        $probe = $record !== null ? clone $record : $resource->newModel()->setAttribute('locale', $locale);
+        $fields = collect($this->form->valueFields())->keyBy('name');
+
+        foreach ($paths->parentKeys($resource, $probe) as $foreignKey) {
+            if ($fields->has($foreignKey) && array_key_exists($foreignKey, $this->data)) {
+                $probe->setAttribute($foreignKey, $fields->get($foreignKey)->toStorage($this->data[$foreignKey]));
+            }
+        }
+
+        $stored = $record?->getAttribute('path');
+        $parentPath = $record !== null && is_string($stored) && $stored !== '' && ! $probe->isDirty($paths->parentKeys($resource, $probe))
+            ? (str_contains($stored, '/') ? substr($stored, 0, (int) strrpos($stored, '/')) : null)
+            : $paths->parentPath($resource, $probe);
+
+        $prefix = '/'.implode('/', array_filter([$locales->canonicalPrefix($locale), $base, $parentPath], fn (?string $segment): bool => $segment !== null && $segment !== '')).'/';
+        $url = $record !== null && ! $this->trashed() ? $resources->urlOf($resource, $record, $locale) : null;
+        $public = $url !== null && (! method_exists($record, 'isPublic') || $record->isPublic()) && $locales->isActive($locale);
+
+        return [
+            'prefix' => $prefix === '//' ? '/' : $prefix,
+            'host' => $locales->host(),
+            'hasBase' => $base !== null,
+            'url' => $url,
+            'open' => $url !== null && ($public || $resource->allows('edit', $this->user(), $record)),
+            'public' => $public,
         ];
     }
 

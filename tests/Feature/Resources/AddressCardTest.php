@@ -1,0 +1,310 @@
+<?php
+
+use App\Models\User;
+use Hata\Actions\Resources\SaveRecord;
+use Hata\Enums\EntryStatus;
+use Hata\Models\ResourceRedirect;
+use Hata\Resources\Resources;
+use Hata\Support\Settings\SiteSettings;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+use Livewire\Features\SupportTesting\Testable;
+use Livewire\Livewire;
+use Tests\Fixtures\Resources\CatalogItem;
+use Tests\Fixtures\Resources\CatalogItemResource;
+use Tests\Fixtures\Resources\CatalogSection;
+use Tests\Fixtures\Resources\CatalogSectionResource;
+use Tests\Fixtures\Resources\DealerResource;
+
+beforeEach(function () {
+    app(SiteSettings::class)->put([
+        'content_locales' => [['code' => 'en', 'active' => true], ['code' => 'uk', 'active' => true, 'prefix' => 'ua']],
+        'content_default_locale' => 'en',
+    ]);
+    seedRolesAndPermissions();
+    app(Resources::class)->register(new CatalogSectionResource);
+    app(Resources::class)->register(new CatalogItemResource);
+    app(Resources::class)->register(new DealerResource);
+});
+
+function addressEditor(): User
+{
+    $user = User::factory()->withPermissions([
+        'admin.access',
+        'catalog-sections.view', 'catalog-sections.create', 'catalog-sections.edit',
+        'catalog-items.view', 'catalog-items.create', 'catalog-items.edit',
+        'dealers.view', 'dealers.create', 'dealers.edit',
+        'makers.view', 'makers.create', 'makers.edit',
+    ])->create();
+    test()->actingAs($user);
+
+    return $user;
+}
+
+/**
+ * A published section at `$slug` under `$parent`, in `$locale`.
+ */
+function addressSection(string $slug, ?CatalogSection $parent = null, string $locale = 'en'): CatalogSection
+{
+    return CatalogSection::create([
+        'name' => ucfirst($slug),
+        'slug' => $slug,
+        'parent_id' => $parent?->id,
+        'locale' => $locale,
+        'status' => EntryStatus::Published,
+        'published_at' => now()->subMinute(),
+    ]);
+}
+
+/**
+ * @param  array<string, mixed>  $query
+ */
+function addressCreateForm(string $resource, array $query = []): Testable
+{
+    return Livewire::withQueryParams($query)->test('hata::admin.resources.create', ['resource' => $resource]);
+}
+
+function addressEditForm(string $resource, int $id): Testable
+{
+    return Livewire::test('hata::admin.resources.edit', ['resource' => $resource, 'record' => $id]);
+}
+
+it('shows the Address card for a resource with public pages, and not for one without', function () {
+    addressEditor();
+
+    addressCreateForm('catalog-sections')->assertSeeHtml('data-test="resource-address"');
+    addressCreateForm('makers')->assertDontSeeHtml('data-test="resource-address"');
+});
+
+it('shows the full address and "Open on site" for a saved record', function () {
+    addressEditor();
+    $pumps = addressSection('pumps');
+    $deep = addressSection('deep', $pumps);
+
+    addressEditForm('catalog-sections', $deep->id)
+        ->assertSet('address.slug', 'deep')
+        ->assertSeeHtml('data-test="resource-address-url"')
+        ->assertSee('/catalog/pumps/deep')
+        ->assertSeeHtml('target="_blank"')
+        ->assertSeeHtml('rel="noopener"')
+        ->assertSee(__('hata::resources.form.address.open'));
+
+    // A new record has no address to open yet; its prefix is shown before the slug.
+    addressCreateForm('catalog-sections')
+        ->assertSee('/catalog/')
+        ->assertDontSeeHtml('data-test="resource-address-url"');
+
+    // In Ukrainian: the language's prefix and the base in that language.
+    addressCreateForm('catalog-sections', ['locale' => 'uk'])->assertSeeHtml('>/ua/kataloh/</bdi>');
+});
+
+it('saves an empty slug as the slug of the title', function () {
+    addressEditor();
+
+    addressCreateForm('catalog-sections')
+        ->set('data.name', 'Насоси для води')
+        ->set('data.position', '0')
+        ->set('address.slug', '')
+        ->call('save')
+        ->assertHasNoErrors();
+
+    expect(CatalogSection::query()->sole()->only(['slug', 'path']))->toBe(['slug' => 'nasosi-dlia-vodi', 'path' => 'nasosi-dlia-vodi']);
+});
+
+it('refuses a slug that is not in the slug format', function () {
+    addressEditor();
+
+    addressCreateForm('catalog-sections')
+        ->set('data.name', 'Pumps')
+        ->set('address.slug', 'Bad Slug')
+        ->call('save')
+        ->assertHasErrors(['address.slug' => [__('hata::resources.form.slug.format')]]);
+
+    expect(CatalogSection::query()->count())->toBe(0);
+});
+
+it('refuses an item slug that gives a path a section holds, instead of a silent suffix', function () {
+    addressEditor();
+    $pumps = addressSection('pumps');
+    addressSection('a', $pumps);
+
+    addressCreateForm('catalog-items')
+        ->set('data.name', 'A')
+        ->set('data.section_id', (string) $pumps->id)
+        ->set('address.slug', 'a')
+        ->call('save')
+        ->assertHasErrors(['address.slug' => [__('hata::resources.form.slug.taken')]]);
+
+    expect(CatalogItem::query()->count())->toBe(0);
+});
+
+it('refuses a reserved slug at the base', function () {
+    addressEditor();
+
+    addressCreateForm('catalog-sections')
+        ->set('data.name', 'Admin')
+        ->set('address.slug', 'admin')
+        ->call('save')
+        ->assertHasErrors(['address.slug' => [__('hata::resources.form.slug.reserved')]]);
+
+    // Below a section the same slug is free: only the base's first level is reserved.
+    $pumps = addressSection('pumps');
+
+    addressCreateForm('catalog-sections')
+        ->set('data.name', 'Admin')
+        ->set('data.position', '0')
+        ->set('data.parent_id', (string) $pumps->id)
+        ->set('address.slug', 'admin')
+        ->call('save')
+        ->assertHasNoErrors();
+});
+
+it('starts a copy of a translation with an empty slug', function () {
+    addressEditor();
+    $pumps = addressSection('pumps');
+
+    addressCreateForm('catalog-sections', ['from' => (string) $pumps->id, 'locale' => 'uk', 'copy' => '1'])
+        ->assertSet('data.name', 'Pumps')
+        ->assertSet('address.slug', '')
+        ->set('data.name', 'Насоси')
+        ->call('save')
+        ->assertHasNoErrors();
+
+    expect(CatalogSection::query()->where('locale', 'uk')->sole()->slug)->toBe('nasosi');
+});
+
+it('moves the record when its slug is renamed in the form, the old address answering 301', function () {
+    addressEditor();
+    $pumps = addressSection('pumps');
+    $deep = addressSection('deep', $pumps);
+
+    addressEditForm('catalog-sections', $pumps->id)
+        ->set('address.slug', 'water-pumps')
+        ->call('save')
+        ->assertHasNoErrors()
+        ->assertSet('address.slug', 'water-pumps');
+
+    expect($deep->fresh()?->path)->toBe('water-pumps/deep');
+
+    $this->get('/catalog/pumps')->assertMovedPermanently()->assertRedirect('/catalog/water-pumps');
+    $this->get('/catalog/pumps/deep')->assertMovedPermanently()->assertRedirect('/catalog/water-pumps/deep');
+});
+
+it('saves a flat resource without translations through its Address card', function () {
+    addressEditor();
+
+    addressCreateForm('dealers')
+        ->set('data.name', 'Acme')
+        ->set('address.slug', 'acme-north')
+        ->call('save')
+        ->assertHasNoErrors();
+
+    $this->get('/dealers/acme-north')->assertOk();
+});
+
+it('refuses a parent in another language on the parent field', function () {
+    $user = addressEditor();
+    $ukPumps = addressSection('nasosi', locale: 'uk');
+    // A plain save may file a record under another language's parent; the admin does not keep it.
+    $deep = addressSection('deep', $ukPumps);
+
+    expect(fn () => app(SaveRecord::class)->handle($user, app(Resources::class)->get('catalog-sections'), $deep, ['name' => 'Deep', 'parent_id' => (string) $ukPumps->id], address: ['slug' => 'deep']))
+        ->toThrow(function (ValidationException $exception) {
+            expect($exception->errors())->toHaveKey('data.parent_id')
+                ->and($exception->errors()['data.parent_id'])->toBe([__('hata::resources.form.address.parent_language')]);
+        });
+});
+
+it('refuses a change of language while records are filed under the record', function () {
+    $pumps = addressSection('pumps');
+    addressSection('deep', $pumps);
+
+    expect(fn () => $pumps->forceFill(['locale' => 'uk'])->save())
+        ->toThrow(function (ValidationException $exception) {
+            expect($exception->errors())->toBe(['locale' => [__('hata::resources.form.address.locale_has_children')]]);
+        });
+
+    expect($pumps->fresh()?->locale)->toBe('en');
+
+    // Without children the language may change.
+    $lonely = addressSection('lonely');
+    $lonely->forceFill(['locale' => 'uk'])->save();
+
+    expect($lonely->fresh()?->locale)->toBe('uk');
+});
+
+it('compares the filed-under-itself check within one language only', function () {
+    // An English section `pumps` and a Ukrainian one at `pumps/x`, whose path starts with the English one's.
+    $pumps = addressSection('pumps');
+    $ukPumps = addressSection('pumps', locale: 'uk');
+    $ukX = addressSection('x', $ukPumps, 'uk');
+
+    $pumps->forceFill(['parent_id' => $ukX->id])->save();
+
+    expect($pumps->fresh()?->path)->toBe('pumps/x/pumps');
+});
+
+it('refuses, under the lock, a parent that the record itself is above', function () {
+    $user = addressEditor();
+    $pumps = addressSection('pumps');
+    $deep = addressSection('deep', $pumps);
+
+    expect(fn () => app(SaveRecord::class)->handle($user, app(Resources::class)->get('catalog-sections'), $pumps, ['name' => 'Pumps', 'parent_id' => (string) $deep->id], address: ['slug' => 'pumps']))
+        ->toThrow(function (ValidationException $exception) {
+            expect($exception->errors())->toBe(['data.parent_id' => [__('hata::resources.form.address.parent_below')]]);
+        });
+
+    expect($pumps->fresh()?->path)->toBe('pumps');
+});
+
+it('builds the path from the parent row read under the lock, not the loaded one', function () {
+    $user = addressEditor();
+    $other = addressSection('other');
+    $pumps = addressSection('pumps');
+    $item = CatalogItem::create(['name' => 'Blue', 'slug' => 'blue', 'section_id' => $other->id, 'locale' => 'en']);
+
+    // The item is moved to a section that another request renamed after this one loaded it.
+    $stale = CatalogSection::query()->findOrFail($pumps->id);
+    DB::table('fixture_catalog_sections')->where('id', $pumps->id)->update(['slug' => 'water', 'path' => 'water']);
+    $item->section_id = $pumps->id;
+    $item->setRelation('section', $stale);
+
+    app(SaveRecord::class)->handle($user, app(Resources::class)->get('catalog-items'), $item, ['name' => 'Blue', 'section_id' => (string) $pumps->id], address: ['slug' => 'blue']);
+
+    expect($item->fresh()?->path)->toBe('water/blue');
+});
+
+it('refuses a save of a record whose path another save changed meanwhile', function () {
+    $user = addressEditor();
+    $pumps = addressSection('pumps');
+    $loaded = CatalogSection::query()->findOrFail($pumps->id);
+    DB::table('fixture_catalog_sections')->where('id', $pumps->id)->update(['path' => 'moved']);
+
+    expect(fn () => app(SaveRecord::class)->handle($user, app(Resources::class)->get('catalog-sections'), $loaded, ['name' => 'Pumps'], address: ['slug' => 'pumps']))
+        ->toThrow(function (ValidationException $exception) {
+            expect($exception->errors())->toHaveKey('address.slug');
+        });
+
+    expect(ResourceRedirect::query()->count())->toBe(0);
+});
+
+it('draws the card of a saved record without a query, and reads nothing for a resource without public pages', function () {
+    addressEditor();
+    $deep = addressSection('deep', addressSection('pumps'));
+    $page = addressEditForm('catalog-sections', $deep->id)->instance();
+    unset($page->addressCard);
+
+    DB::enableQueryLog();
+    $card = $page->addressCard;
+
+    expect(DB::getQueryLog())->toBe([])
+        ->and($card['prefix'] ?? null)->toBe('/catalog/pumps/')
+        ->and($card['url'] ?? null)->toEndWith('/catalog/pumps/deep');
+
+    $maker = addressCreateForm('makers')->instance();
+    unset($maker->addressCard);
+    DB::flushQueryLog();
+
+    expect($maker->addressCard)->toBeNull()
+        ->and(DB::getQueryLog())->toBe([]);
+});

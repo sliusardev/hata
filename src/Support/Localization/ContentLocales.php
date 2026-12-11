@@ -212,6 +212,15 @@ class ContentLocales
     }
 
     /**
+     * The site's host as the admin shows it in front of an address (`example.com`, `example.com/site`): the root
+     * address without its scheme.
+     */
+    public function host(): string
+    {
+        return (string) preg_replace('#^https?://#', '', rtrim(url('/'), '/'));
+    }
+
+    /**
      * The first segment an address in the language codeForPrefix() names should have: null for the default language
      * while its prefix is off, else that language's prefix. A segment that names no site language is returned as it
      * is: nothing to redirect to, the address answers 404 later.

@@ -403,7 +403,11 @@ and in a type with no base: `ReservedSlugs`, or the base of any registered type 
 at most 255 characters; not taken by another record of the type and language, trashed ones included, the record
 being edited excepted (one query; when the holder is in the trash the message says so, `content.slug.taken_trashed`:
 restore it or delete it for good). Messages are `content.slug.*`. An empty value is left to `required`. The format is
-anchored with `\A` and `\z` (`EntrySlug::FORMAT`), so `"about\n"` is refused.
+anchored with `\A` and `\z` (`EntrySlug::FORMAT`), so `"about\n"` is refused. The order of the checks and the format
+are `Hata\Rules\PublicSlug`'s, which `EntrySlug` and a public resource's `ResourceSlug` both extend; the row locks of
+`lockForSave()` are `Hata\Support\PublicSite\SaveLock`'s, shared with `ResourcePaths::lockForSave()`. The address
+field (the prefix shown read-only, then the slug) is the component `<x-hata::admin.address-input>`, which a public
+resource's Address card draws too.
 
 ## Body
 

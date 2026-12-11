@@ -421,7 +421,19 @@ are `hata::forms.*`.
 - **Layout.** The shared page header (the record's title, a link back to the list, Save), then two columns, like the
   entry form. The main column: the form cards of the area `top`, the fields in order (in their sections), the related
   lists (edit page only), then the form cards of the area `main`. The side column, drawn only when it has something:
-  the fields and sections sent there with `aside()`, the form cards of the area `side`, and Delete.
+  the Publication card, the language card, the Address card (each below), the fields and sections sent there with
+  `aside()`, the form cards of the area `side`, and Delete.
+- **The Address card** (a resource with `publicAddress()`; `partials/admin/resources/address-card`,
+  `ResourceFormPage::addressCard()`, `data-test="resource-address"`), in the look of content's address: the part in
+  front of the slug shown read-only (the language's prefix, the base in the record's language, the parent's path;
+  the shared `<x-hata::admin.address-input>`, which content's form draws too), the slug's input (`address.slug`,
+  labelled "Address part"; empty, it is made from the title on Save), and for a saved record with an address that is
+  not in the trash the full address and "Open on site" (`target="_blank" rel="noopener"`; "Preview on site" for an
+  editor while the record is not public or its language is switched off). A language missing from the base says the
+  record has no page in it. A new record, a new translation and a copy start with an empty slug (`slug` and `path`
+  are never form fields, so `TranslationState` never copies them). Cost: none for a resource without public pages
+  (the registry is read in memory) and none for a saved record whose parent the form keeps (the prefix comes from
+  its stored path); one query for the parent's path on a new record with a parent or after the parent changed.
 - **Saving.** Save in the header and in a sticky bar at the bottom (which marks unsaved changes), Ctrl/Cmd+S, a
   warning before leaving with unsaved changes, and "Save and go" from that warning, as on the entry form. A new
   record opens on its edit page after Save; a saved one stays. "Save and go" (`saveAndGo($url)`) stores the form,
@@ -429,15 +441,32 @@ are `hata::forms.*`.
   else the resource's list); `adminForm` navigates there itself, so the toast stays through the navigation (a server
   redirect would land on the page Livewire prefetched before the save; [Hata pages](hata-pages.md), "In the
   browser").
-- **`SaveRecord::handle(HataUser $actor, Resource $resource, ?Model $record, array $data, ?Closure $alsoSave = null, array $children = [])`**
+- **`SaveRecord::handle(HataUser $actor, Resource $resource, ?Model $record, array $data, ?Closure $alsoSave = null, array $children = [], ?NewTranslation $translation = null, ?array $publication = null, ?array $address = null)`**
   (`Hata\Actions\Resources`) is the only way the form writes. It authorizes `create` or `edit`, validates the data
   and the rows again on the server (so a forged request is a field error), then in one transaction: `saving()`, the
-  declared fields written with `forceFill` (nothing else from the request reaches the model), the search index,
+  declared fields written with `forceFill` (nothing else from the request reaches the model), on a resource with
+  public pages the address (below), the search index,
   `save()`, the relationship `Repeater`'s rows, the media usages, the form cards (`$alsoSave`) and `saved()`. Anything thrown rolls
   the whole save back. A `disabled()` field is left out of the rules and the written values (a new record gets its
   default). The transaction is the model's own connection's, so a model on another database is written
   atomically too; Hata's media usages (on the default connection) then run in a transaction of their own nested inside
   it (`RecordTransaction`).
+- **The address in `SaveRecord`** (a resource with `publicAddress()`; `$address = ['slug' => …]` from the Address card,
+  null to leave the slug as it is). The slug's format is checked with the fields (`PublicSlug::FORMAT`, content's).
+  Then, inside the transaction before anything is written, as content's `EntryPaths::lockForSave()` (both through
+  `Hata\Support\PublicSite\SaveLock`): `ResourcePaths::lockForSave()` locks the parent's row (the tree's, else the
+  `under()` one's, whichever the foreign keys name) and the record's own, the parent's table first and keys in order
+  within a table, and reads them fresh. The record must still have the language and path it was loaded with
+  (`resources.form.address.changed_meanwhile` on `address.slug`); the parent must still exist
+  (`parent_gone`), be in the record's language (`parent_language`) and not be the record or below it in that
+  language (`parent_below`), each on the parent's field (`data.<foreign key>`, else `address.slug`). The path is
+  then built from the locked parent row, never a stale one the page loaded. A typed slug is checked under it by
+  `Hata\Rules\ResourceSlug` (the shared `Hata\Rules\PublicSlug` checks, which content's `EntrySlug` runs too:
+  `resources.form.slug.format`, `reserved` (a `ReservedSlugs` name at the first level below the base), `too_long`
+  (a path over 255 characters), `taken`, `taken_trashed` (held in the language by any record of a resource that
+  shares the base)), so in the admin a clash is an error, never a silent `-2`; an empty slug is made from the title
+  by the trait, with `-2`, `-3`… on a clash. One query per locked table and one per resource sharing the base for a
+  typed slug.
 - **A `DatePicker` on the record's day keeps the stored value.** When a `DatePicker` submits the day the record already
   holds, the attribute is left as it is, so a time it holds is not cut to midnight.
 - **`DeleteRecord::handle(HataUser $actor, Resource $resource, Model $record)`** authorizes `delete`, then in one
@@ -889,8 +918,14 @@ an import, a seeder, a site's own code) keeps them, not only `SaveRecord`:
   (`isTaken()`, `uniqueSlug()`; the candidates query and the `-2`, `-3`… loop are `Slugs::candidates()` and
   `Slugs::firstFree()`, shared with content's `EntryPaths::suggest()`). A save that changes none of those costs no query; one that does reads the parent
   (one query when the relation is not loaded, a trashed parent included) and one query per resource sharing the
-  base. A record filed under itself or a record below it is refused (`InvalidArgumentException`). A resource without
-  translations has one address space for every language (the redirects' `locale` is null).
+  base. A reserved name (`ReservedSlugs`) at the first level below the base counts as taken. A record filed under
+  itself or a record below it in its own tree and language is refused (`InvalidArgumentException`; a parent of
+  another language is compared with nothing: paths are per language, and the admin refuses such a parent). A saved
+  record does not change language while records are filed under it (its tree's children or an `under()` resource's
+  records, trashed ones included: they would stay in the old language): a `locale` validation error
+  (`resources.form.address.locale_has_children`), checked only when the language changes (one query per child
+  relation). A resource without translations has one address space for every language (the redirects' `locale` is
+  null).
 - **Renaming or moving** (`saved`): when the path changed, `moveDescendants()` gives every record below the old path
   (this resource's table and each resource under it at any depth, same language, trashed ones included) the new
   prefix in one `UPDATE` per table (`Hata\Support\PublicSite\PathPrefix::replace()`, the statement content's
