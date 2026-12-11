@@ -53,7 +53,7 @@ class ResourceSource extends PublicSource
      *
      * @var array<class-string<\Hata\Resources\Resource>, bool>
      */
-    private array $narrows = [];
+    private static array $narrows = [];
 
     public function __construct(private readonly Resources $resources)
     {
@@ -358,7 +358,7 @@ class ResourceSource extends PublicSource
     public function isPublic(Resource $resource, Model $record): bool
     {
         return self::isPublicByColumns($resource, $record)
-            && (! $this->narrows($resource) || $resource->getPublicEloquentQuery()->whereKey($record->getKey())->exists());
+            && (! self::narrows($resource) || $resource->getPublicEloquentQuery()->whereKey($record->getKey())->exists());
     }
 
     /**
@@ -464,7 +464,7 @@ class ResourceSource extends PublicSource
      */
     private function publicOnly(Resource $resource, Builder $query): void
     {
-        if ($this->narrows($resource)) {
+        if (self::narrows($resource)) {
             $key = $query->getModel()->getQualifiedKeyName();
             $query->whereIn($key, $resource->getPublicEloquentQuery()->select($key));
         } elseif ($resource->publishes()) {
@@ -519,11 +519,12 @@ class ResourceSource extends PublicSource
     }
 
     /**
-     * Whether the resource overrides `getPublicEloquentQuery()`, read by reflection once per class.
+     * Whether the resource overrides `getPublicEloquentQuery()` (a class fact), read by reflection once per class. No
+     * query: the admin list's "View on site" asks it per row.
      */
-    private function narrows(Resource $resource): bool
+    public static function narrows(Resource $resource): bool
     {
-        return $this->narrows[$resource::class] ??= (new ReflectionMethod($resource, 'getPublicEloquentQuery'))->class !== Resource::class;
+        return self::$narrows[$resource::class] ??= (new ReflectionMethod($resource, 'getPublicEloquentQuery'))->class !== Resource::class;
     }
 
     private function locales(): ContentLocales

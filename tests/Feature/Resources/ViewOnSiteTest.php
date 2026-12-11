@@ -3,14 +3,20 @@
 use App\Models\User;
 use Hata\Enums\EntryStatus;
 use Hata\Hata;
+use Hata\Livewire\Admin\ResourceFormPage;
 use Hata\Resources\Resources;
+use Hata\Support\Admin\Lists\RowAction;
 use Hata\Support\Settings\SiteSettings;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 use Tests\Fixtures\Resources\CatalogSection;
 use Tests\Fixtures\Resources\CatalogSectionResource;
+use Tests\Fixtures\Resources\Dealer;
+use Tests\Fixtures\Resources\DealerResource;
 use Tests\Fixtures\Resources\Leaflet;
 use Tests\Fixtures\Resources\LeafletResource;
 use Tests\Fixtures\Resources\RoutedLeafletResource;
@@ -215,4 +221,104 @@ it('draws the header button and the Address card of the default public query wit
     $page->addressCard;
 
     expect(DB::getQueryLog())->toBe([]);
+});
+
+it('draws the row item with the label, icon, new tab and url a site modified', function () {
+    viewOnSiteUser('catalog-sections');
+    $pumps = viewOnSiteSection('pumps');
+    Hata::rowActions('resources.*')->modify('view', fn (RowAction $action): RowAction => $action->with(
+        label: 'Open the page',
+        icon: 'globe-alt',
+        newTab: false,
+        url: fn ($record): string => 'https://example.test/sections/'.$record->getKey(),
+    ));
+
+    $html = viewOnSiteList('catalog-sections')->html();
+    $item = Str::between($html, 'data-test="view-record-'.$pumps->id.'"', '</a>');
+    $tag = Str::afterLast(Str::before($html, 'data-test="view-record-'.$pumps->id.'"'), '<a ');
+
+    expect($item)->toContain('Open the page')->not->toContain(__('hata::content.list.actions.view'))
+        ->and($tag)->toContain('href="https://example.test/sections/'.$pumps->id.'"')->not->toContain('target="_blank"')
+        ->and($html)->toContain('wire:key="row-action-view-'.$pumps->id.'"')
+        // Flux draws the named icon (globe-alt has a meridian path the arrow has not).
+        ->and($item.$tag)->toContain(viewOnSiteIconMarkup('globe-alt'))->not->toContain(viewOnSiteIconMarkup('arrow-top-right-on-square'));
+});
+
+/**
+ * The SVG Flux draws for an icon in a menu item, to tell icons apart in a page's HTML.
+ */
+function viewOnSiteIconMarkup(string $icon): string
+{
+    $svg = Blade::render('<flux:icon :icon="$icon" variant="mini" />', ['icon' => $icon]);
+
+    return Str::between($svg, '<path', '/>');
+}
+
+/**
+ * The dealers, their public query narrowed to leave out the one named "hidden".
+ */
+function narrowedDealers(): DealerResource
+{
+    $resource = new class extends DealerResource
+    {
+        public function key(): string
+        {
+            return 'dealers';
+        }
+
+        public function getPublicEloquentQuery(): Builder
+        {
+            return parent::getPublicEloquentQuery()->where('name', '!=', 'hidden');
+        }
+    };
+    app(Resources::class)->register($resource);
+
+    return $resource;
+}
+
+it('previews a record a narrowed public query hides, with one query shared by the header and the Address card', function () {
+    narrowedDealers();
+    $hidden = Dealer::create(['name' => 'hidden', 'slug' => 'hidden']);
+    $shown = Dealer::create(['name' => 'Acme', 'slug' => 'acme']);
+
+    viewOnSiteUser('dealers');
+    viewOnSiteEdit('dealers', $hidden->id)
+        ->assertSeeHtml('data-test="view-record"')
+        ->assertSee(__('hata::content.form.preview'));
+    viewOnSiteEdit('dealers', $shown->id)->assertSee(__('hata::content.form.view'));
+
+    $page = viewOnSiteEdit('dealers', $hidden->id)->instance();
+    unset($page->viewOnSite, $page->addressCard);
+    Closure::bind(fn () => $this->recordPublic = null, $page, ResourceFormPage::class)(); // a new request: the first render's memo is gone
+    DB::flushQueryLog();
+    DB::enableQueryLog();
+    $page->viewOnSite;
+    $page->addressCard;
+
+    expect(DB::getQueryLog())->toHaveCount(1)
+        ->and(DB::getQueryLog()[0]['query'])->toContain('exists');
+
+    // The list does not ask the narrowed query per row: an editor gets the item (a preview for the hidden one)...
+    viewOnSiteList('dealers')
+        ->assertSeeHtml('data-test="view-record-'.$hidden->id.'"')
+        ->assertSeeHtml('data-test="view-record-'.$shown->id.'"');
+
+    // ...a user who may only view gets none, as the Address card shows such a user no address.
+    viewOnSiteUser('dealers', ['view']);
+    viewOnSiteEdit('dealers', $hidden->id)->assertDontSeeHtml('data-test="view-record"');
+    viewOnSiteList('dealers')
+        ->assertDontSeeHtml('data-test="view-record-'.$hidden->id.'"')
+        ->assertDontSeeHtml('data-test="view-record-'.$shown->id.'"');
+});
+
+it('treats every record as not public once a site removed the resources source', function () {
+    viewOnSiteUser('catalog-sections');
+    $pumps = viewOnSiteSection('pumps');
+    Hata::publicSources()->remove('resources');
+
+    viewOnSiteEdit('catalog-sections', $pumps->id)
+        ->assertSeeHtml('data-test="view-record"')
+        ->assertSee(__('hata::content.form.preview'))
+        ->assertDontSee(__('hata::content.form.view'));
+    viewOnSiteList('catalog-sections')->assertDontSeeHtml('data-test="view-record-'.$pumps->id.'"');
 });

@@ -59,6 +59,10 @@ final class RowActionRegistry extends Registry
             return "its handler [{$entry->handler}] has no __invoke method";
         }
 
+        if ($entry->view !== null && ! view()->exists($entry->view)) {
+            return "its view [{$entry->view}] does not exist";
+        }
+
         return null;
     }
 }

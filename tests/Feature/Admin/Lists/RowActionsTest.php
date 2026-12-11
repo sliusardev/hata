@@ -10,6 +10,7 @@ use Hata\Support\Admin\Lists\RowAction;
 use Hata\Support\Admin\Lists\TableColumn;
 use Hata\Support\Admin\Lists\TableFilter;
 use Hata\Testing\AssertsListQueries;
+use Illuminate\Support\Facades\View;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\ViewException;
 use Livewire\Livewire;
@@ -399,4 +400,23 @@ test('a description given without requiresConfirmation() still asks first', func
         ->and($component->html())->toContain('Archive it for good?')
         ->and(RowAction::handler('x', 'X', 'bolt', ArchiveHandler::class)->isConfirmationRequired())->toBeFalse()
         ->and((new RowAction(key: 'x', label: 'X', icon: 'bolt', handler: ArchiveHandler::class, modalDescription: 'Sure?'))->isConfirmationRequired())->toBeTrue();
+});
+
+test('a row action with a view of its own is drawn by it, with the record, the action and a wire:key', function () {
+    View::addNamespace('fixtures', dirname(__DIR__, 3).'/fixtures/views');
+    Hata::rowActions('users')->add(RowAction::link('stamp', 'Stamp', 'star', fn ($user): string => 'https://example.test/stamp/'.$user->id)->view('fixtures::lists.stamp-item'));
+    $chief = auth()->user();
+
+    $html = Livewire::test('hata::admin.users.index')->html();
+
+    expect($html)->toContain('data-test="stamp-'.$chief->id.'"')
+        ->toContain('Stamp of Chief')
+        ->toContain('https://example.test/stamp/'.$chief->id)
+        ->toContain('wire:key="row-action-stamp-'.$chief->id.'"');
+});
+
+test('a row action whose view does not exist is a registration mistake', function () {
+    Hata::rowActions('users')->add(RowAction::link('stamp', 'Stamp', 'star', fn (): string => '#')->view('nowhere::missing'));
+
+    expect(fn () => Livewire::test('hata::admin.users.index'))->toThrow(ViewException::class, 'its view [nowhere::missing] does not exist');
 });

@@ -350,7 +350,8 @@ class ResourcesServiceProvider extends ServiceProvider
     /**
      * Hata's own actions of every resource's list: Edit (once the edit page exists), View on site (`view`, order 18,
      * for a resource with public pages or its own `getPublicUrl()`: a public record's address in a new tab, or the
-     * language-off note, ViewOnSite::forRow(), from the row's columns) and Delete in the "⋮" menu, and
+     * language-off note, ViewOnSite::rowAllows(), from the row's columns; drawn by its view with its own label, icon,
+     * new tab and url, so a site's modify() of them applies) and Delete in the "⋮" menu, and
      * Delete in the bulk bar (none of them in a Trash tab; Delete moves the record to the trash on a resource with
      * one, `DeleteRecord`), each for a user the resource allows (`Resource::allows()`); Edit asks for `view` and
      * `edit`, as its page does. On a read-only resource
@@ -383,7 +384,7 @@ class ResourcesServiceProvider extends ServiceProvider
                 fn (Model $record, ListContext $context): string => (string) $context->resource?->getPublicUrl($record),
                 visibleIn: fn (ListContext $context): bool => ! $context->isTrash() && $context->resource !== null && ViewOnSite::offeredBy($context->resource),
                 permission: fn (HataUser $user, Model $record, ListContext $context): bool => $context->resource !== null
-                    && ViewOnSite::forRow($context->resource, $record) !== null,
+                    && ViewOnSite::rowAllows($context->resource, $record, $user),
                 order: 18,
                 newTab: true,
             )->view('hata::partials.admin.resources.view-on-site-item'))

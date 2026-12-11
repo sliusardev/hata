@@ -398,7 +398,7 @@ way on SQLite, MySQL and PostgreSQL, Cyrillic included (decisions 20 and 84). Se
 | Registry | Key | Order | What |
 |---|---|---|---|
 | row actions | `edit` | 10 | the edit page, for a user who may `view` and `edit` (on a read-only resource: "View", for `view`) |
-| row actions | `view` | 18 | "View on site", in a new tab: a public record's `getPublicUrl()` (or the language-off note), for a resource with public pages or its own `getPublicUrl()` only ("View on site" below) |
+| row actions | `view` | 18 | "View on site", in a new tab: a public record's `getPublicUrl()` (or the language-off note), for a resource with public pages or its own `getPublicUrl()` only; on a resource that narrows its public query, for a user who may `edit` ("View on site" below) |
 | row actions | `delete` | 20 | confirmed in a dialog that names the record |
 | bulk actions | `delete` | 10 | deletes each selected record the user may delete and that is free; the toast counts the deleted and the kept ones |
 
@@ -427,17 +427,28 @@ too (`<x-hata::admin.view-on-site>` in the header, `<x-hata::admin.view-on-site-
   answers 404 to visitors); a record in a switched-off language also shows the muted note
   (`data-test="language-off-note"`), to a view-only user alone. With the site's own `getPublicUrl()`: "View on site"
   whenever it returns an address. **Hata cannot tell whether a page of the site's own route is public**, so the
-  override returns null for a record that has no page.
-- **The list's "⋮" menu**: the registered row action `view` (order 18, `data-test="view-record-<key>"`, in a new tab;
-  drawn by `partials/admin/resources/view-on-site-item` through the row action's `view`), for a public record only,
-  decided from the row's own columns (`ResourceSource::isPublicByColumns()`: published with its date come on a
-  `Publishable` model, else not trashed); in a switched-off language the muted note in its place
+  override returns null for a record that has no page. **Any override takes the publicness rule over**, even one that
+  only decorates Hata's address (`return parent::getPublicUrl($record).'?ref=admin';`): Hata then offers "View on
+  site" for every record it gives an address, drafts included, to every user who opens the record; such an override
+  returns null for what is not public itself. A site that removed the `resources` public source
+  (`Hata::publicSources()->remove('resources')`) has no public resource pages: the header offers editors a
+  "Preview" and the list no item.
+- **The list's "⋮" menu**: the registered row action `view` (order 18, `data-test="view-record-<key>"`,
+  `wire:key="row-action-view-<key>"`, in a new tab; drawn by `partials/admin/resources/view-on-site-item` through the
+  row action's `view`), for a public record only, decided from the row's own columns
+  (`ViewOnSite::rowAllows()`, `ResourceSource::isPublicByColumns()`: published with its date come on a `Publishable`
+  model, else not trashed); in a switched-off language the muted note in its place
   (`data-test="language-off-note-<key>"`). A narrowed `getPublicEloquentQuery()` is not asked per row (it is on the
-  edit page), so the item may show for a record the narrowed query hides; it opens as a preview for an editor. With
-  the site's own `getPublicUrl()`, every row it gives an address. Not in the trash. A site removes or changes it by
-  key (`Hata::rowActions('resources.<key>')->remove('view')`).
+  edit page), so on a resource that narrows it the item is offered only to a user who may `edit` the record (it may
+  be a record the narrowed query hides, which opens as a preview), as the Address card shows such an address to
+  editors only. With the site's own `getPublicUrl()`, every row it gives an address. Not in the trash, and not when
+  the `resources` public source is removed. The item draws the action's own label, icon, new tab and url (the url
+  closure calls `getPublicUrl()`, once per row), so a site removes it or changes any of them by key:
+  `Hata::rowActions('resources.<key>')->remove('view')`, or `->modify('view', fn (RowAction $action) =>
+  $action->with(label: 'Open the page', icon: 'globe-alt'))`.
 - **Cost.** None for a resource without public pages and without its own `getPublicUrl()`: the row action is not
-  visible in its list (decided once per list, in memory, `ViewOnSite::offeredBy()`) and the header asks nothing. In a
+  visible in its list (decided once per list, in memory, with one look at `Hata::publicSources()`,
+  `ViewOnSite::offeredBy()`) and the header asks nothing. In a
   list, no query per row (asserted for 2 and 10 rows). On the edit page, one `exists` query only for a resource that
   narrows `getPublicEloquentQuery()`, shared with the Address card.
 

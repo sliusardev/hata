@@ -4,6 +4,7 @@ namespace Hata\Support\Resources;
 
 use Closure;
 use Hata\Contracts\HataUser;
+use Hata\Hata;
 use Hata\Resources\Resource;
 use Hata\Resources\Resources;
 use Hata\Support\Localization\ContentLocales;
@@ -13,12 +14,14 @@ use ReflectionMethod;
 /**
  * "View on site" of a resource's record in the admin, by content's rule: the edit page's header button
  * (`<x-hata::admin.view-on-site>`) and the list's "⋮" item (`<x-hata::admin.view-on-site-item>`, the row action
- * `view`). The address is `Resource::getPublicUrl()`; without one nothing shows.
+ * `view`, whose label, icon, new tab and url a site may modify). The address is `Resource::getPublicUrl()`; without
+ * one nothing shows.
  *
  * With Hata's own address (the default hook) a record public in a switched-on language is "View on site"; any other
  * record is a "Preview" for a user who may edit it (the header only), with the language-off note when its language is
  * switched off. A site's own `getPublicUrl()` is "View on site" whenever it returns an address: Hata cannot tell
- * whether that page is public.
+ * whether that page is public, so an override takes the publicness rule over, even one that only decorates
+ * `parent::getPublicUrl()`.
  */
 final class ViewOnSite
 {
@@ -41,12 +44,14 @@ final class ViewOnSite
     ) {}
 
     /**
-     * Whether the resource's records may be viewed on the site at all: it has public pages or its own
-     * `getPublicUrl()`. In memory; a list without either pays nothing for its rows.
+     * Whether the resource's records may be viewed on the site at all: it has its own `getPublicUrl()`, or public
+     * pages answered by the `resources` public source (`Hata::publicSources()`; none when a site removed it, as the
+     * edit page decides too). Once per list, in memory: a list without either pays nothing for its rows.
      */
     public static function offeredBy(Resource $resource): bool
     {
-        return app(Resources::class)->address($resource) !== null || self::overrides($resource);
+        return self::overrides($resource)
+            || (app(Resources::class)->address($resource) !== null && Hata::publicSources()->find(ResourceSource::KEY) instanceof ResourceSource);
     }
 
     /**
@@ -78,27 +83,29 @@ final class ViewOnSite
     }
 
     /**
-     * A list row's "⋮" item, from the row's own columns (no query): a public record (by its columns,
-     * `ResourceSource::isPublicByColumns()`; a narrowed `getPublicEloquentQuery()` is checked on the edit page only),
-     * with the language-off note instead of the item when its language is switched off. Null when nothing shows.
+     * Whether a list row offers its "⋮" item (the row action `view`), from the row's own columns, without its address
+     * (the item reads that once, through the action's url): with the site's own `getPublicUrl()` always (the item
+     * shows when it returns an address); else for a public record (`ResourceSource::isPublicByColumns()`), and, when
+     * the resource narrows `getPublicEloquentQuery()` (not asked per row), only to a user who may edit it, who opens
+     * a record the narrowed query hides as a preview, as the Address card does. No query.
      */
-    public static function forRow(Resource $resource, Model $record): ?self
+    public static function rowAllows(Resource $resource, Model $record, HataUser $user): bool
     {
-        $url = $resource->getPublicUrl($record);
-
-        if ($url === null) {
-            return null;
-        }
-
         if (self::overrides($resource)) {
-            return new self($url, true, true);
+            return true;
         }
 
-        if (! ResourceSource::isPublicByColumns($resource, $record)) {
-            return null;
-        }
+        return ResourceSource::isPublicByColumns($resource, $record)
+            && (! ResourceSource::narrows($resource) || $resource->allows('edit', $user, $record));
+    }
 
-        return new self($url, true, self::languageOn($resource, $record));
+    /**
+     * Whether a row's item is drawn rather than the language-off note: always with the site's own `getPublicUrl()`,
+     * else when the record's language is switched on.
+     */
+    public static function rowLanguageOn(Resource $resource, Model $record): bool
+    {
+        return self::overrides($resource) || self::languageOn($resource, $record);
     }
 
     private static function overrides(Resource $resource): bool
