@@ -115,7 +115,7 @@ Every resource base becomes a reserved slug (pages cannot take it), in each of i
   resource stores its parent's path as its prefix, so two resources that share a base share one address space.
 - A non-translatable resource's record has the same path in every language; its pages answer under every active
   language that has a base (alternates: every such language).
-- Redirects: a new Hata table `resource_redirects` (`resource` key, `locale` nullable, `path`, `record_key` string,
+- Redirects: a new Hata table `resource_redirects` (`resource` key, `locale` nullable, `path`, `record_key` unsigned big integer (resource keys are integers),
   timestamps; unique `(resource, locale, path)`), the counterpart of `entry_redirects`. A migration, never an edit
   of a shipped one (decision 71).
 
