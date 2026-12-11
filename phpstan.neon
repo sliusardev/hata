@@ -36,3 +36,7 @@ parameters:
             # A trait for the site's models (resources), which are not analysed.
             identifier: trait.unused
             path: src/Resources/Concerns/Publishable.php
+        -
+            # A trait for the site's models (resources), which are not analysed.
+            identifier: trait.unused
+            path: src/Resources/Concerns/HasPublicAddress.php

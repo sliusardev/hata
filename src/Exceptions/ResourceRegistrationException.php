@@ -87,6 +87,14 @@ class ResourceRegistrationException extends InvalidArgumentException
         return new self("The resource [{$resource->key()}] replaces its [{$page}] page without a component: getPages() must name a Livewire component for it.");
     }
 
+    /**
+     * A mistake in the resource's public pages (`publicAddress()`, `getPublicPages()`), told as the rest of the sentence.
+     */
+    public static function publicPages(Resource $resource, string $problem): self
+    {
+        return new self("The public pages of the resource [{$resource->key()}] cannot be registered: {$problem}");
+    }
+
     public static function rowsNotSupported(Resource $resource, string $relation, string $problem): self
     {
         return new self("The rows of [{$relation}] in the resource [{$resource->key()}] cannot be edited: {$problem}.");

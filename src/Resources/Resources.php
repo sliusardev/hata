@@ -9,12 +9,17 @@ use Hata\Forms\Components\Relationships\BelongsToSelect;
 use Hata\Forms\Components\Relationships\HasManyRepeater;
 use Hata\Forms\FormPlace;
 use Hata\Hata;
+use Hata\Resources\Concerns\HasPublicAddress;
 use Hata\Resources\Concerns\Searchable;
 use Hata\Resources\Concerns\Translatable;
+use Hata\Rules\EntrySlug;
 use Hata\Support\Admin\Lists\RowAction;
 use Hata\Support\Permissions\PermissionRegistry;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use InvalidArgumentException;
+use Livewire\Component;
+use LogicException;
 
 /**
  * The site's resources (its own models with an admin list and form), registered from `config/hata.php` →
@@ -33,6 +38,17 @@ class Resources
     public const array PAGES = ['index', 'create', 'edit'];
 
     /**
+     * The public pages a resource may replace with an invokable controller or a Livewire component
+     * (`Resource::getPublicPages()`).
+     */
+    public const array PUBLIC_PAGES = ['show', 'list'];
+
+    /**
+     * The columns of `$table->sluggable()`, which Hata fills: a public resource's form may not declare them.
+     */
+    public const array ADDRESS_COLUMNS = ['slug', 'path'];
+
+    /**
      * @var array<string, \Hata\Resources\Resource>
      */
     private array $resources = [];
@@ -43,6 +59,22 @@ class Resources
      * @var array<string, true>
      */
     private array $checked = [];
+
+    /**
+     * The addresses of the resources with public pages, by key, in the order they registered (a parent before the
+     * resources under it).
+     *
+     * @var array<string, PublicAddress>
+     */
+    private array $addresses = [];
+
+    /**
+     * The key of the resource whose base each public resource's addresses sit at (its own, or the top of its
+     * `under()` chain), by key.
+     *
+     * @var array<string, string>
+     */
+    private array $baseOwners = [];
 
     public function __construct(private readonly PermissionRegistry $permissions) {}
 
@@ -62,7 +94,8 @@ class Resources
      * and `edit` or without a component name (the component itself is found when its page opens). A related list
      * (`HasManyRepeater::asList()`) is checked when the resource is first found (`find()`), once every resource has had
      * the chance to register. A read-only resource registers only its `view` permission, and Hata's `edit` row action
-     * reads "View" on its list.
+     * reads "View" on its list. Replaced public pages (`getPublicPages()`) and a public address (`publicAddress()`) are
+     * checked too (`checkPublicPages()`, `checkPublicAddress()`); a public resource's address is kept, built once.
      *
      * @throws ResourceRegistrationException
      */
@@ -142,6 +175,14 @@ class Resources
             }
         }
 
+        $this->checkPublicPages($resource);
+        $address = $resource->publicAddress();
+
+        if ($address !== null) {
+            $this->baseOwners[$key] = $this->checkPublicAddress($resource, $address, $instance);
+            $this->addresses[$key] = $address;
+        }
+
         $this->resources[$key] = $resource;
         $this->permissions->register($key, $resource->readOnly() ? ['view'] : self::ACTIONS, 'hata_permissions');
 
@@ -156,6 +197,237 @@ class Resources
         foreach ($resource->filters() as $index => $filter) {
             Hata::filters($resource->target())->add($filter->toTableFilter($resource, ($index + 1) * 10));
         }
+    }
+
+    /**
+     * Refuses a public address that cannot work, and gives the key of the resource whose base it sits at: a base
+     * that is not one slug, or that is reserved or held by a public source (a content type's) or another resource, in
+     * any language; an `under()` naming a class that is not a resource, one without public pages, one not registered
+     * yet, or forming a cycle; a translatable resource under one that is not, or the other way round; a tree
+     * (`nestedIn()`) or a parent (`under()`) relation that is not a `BelongsTo` to the same model or to the parent's;
+     * a model without `HasPublicAddress`; a form that declares `slug` or `path`, which Hata fills, and a public field
+     * (`fields()`) the form does not declare. Builds models and relations, runs no query; the reserved names and the
+     * claims are read once.
+     *
+     * @throws ResourceRegistrationException
+     */
+    private function checkPublicAddress(Resource $resource, PublicAddress $address, Model $model): string
+    {
+        $parent = $address->parentResource() === null ? null : $this->publicParent($resource, $address);
+
+        if ($parent === null) {
+            $this->checkPublicBases($resource, $address);
+        } else {
+            if ($parent->isTranslatable() !== $resource->isTranslatable()) {
+                throw ResourceRegistrationException::publicPages($resource, $resource->isTranslatable()
+                    ? "it is translatable, under [{$parent->key()}], which is not: both or neither must have a record per language."
+                    : "it is not translatable, under [{$parent->key()}], which is: both or neither must have a record per language.");
+            }
+
+            $this->checkBelongsTo($resource, $model, (string) $address->parentRelation(), $parent::$model, 'under()');
+        }
+
+        if ($address->treeRelation() !== null) {
+            $this->checkBelongsTo($resource, $model, $address->treeRelation(), $model::class, 'nestedIn()');
+        }
+
+        if (! in_array(HasPublicAddress::class, class_uses_recursive($model), true)) {
+            throw ResourceRegistrationException::publicPages($resource, 'its model ['.$model::class.'] must use the HasPublicAddress trait, and its table $table->sluggable().');
+        }
+
+        $names = array_map(fn (Field $field): string => $field->name, ResourceForm::for($resource)->declared());
+
+        foreach (self::ADDRESS_COLUMNS as $column) {
+            if (in_array($column, $names, true)) {
+                throw ResourceRegistrationException::publicPages($resource, "its form declares the field [{$column}], which Hata fills: remove it.");
+            }
+        }
+
+        foreach ($address->publicFields() as $name) {
+            if (! in_array($name, $names, true)) {
+                throw ResourceRegistrationException::publicPages($resource, "fields() names [{$name}], which its form does not declare.");
+            }
+        }
+
+        return $parent === null ? $resource->key() : $this->baseOwners[$parent->key()];
+    }
+
+    /**
+     * The registered resource an `under()` address names, after walking its chain up for a cycle (building the
+     * resources of the chain that are not registered, no query).
+     *
+     * @throws ResourceRegistrationException
+     */
+    private function publicParent(Resource $resource, PublicAddress $address): Resource
+    {
+        $seen = [$resource::class => true];
+        $class = $address->parentResource();
+        $direct = $class === null ? null : $this->byClass($class);
+
+        while ($class !== null) {
+            if (isset($seen[$class])) {
+                throw ResourceRegistrationException::publicPages($resource, "its under() chain forms a cycle through [{$class}].");
+            }
+
+            $seen[$class] = true;
+
+            if (! class_exists($class) || ! is_a($class, Resource::class, true)) {
+                throw ResourceRegistrationException::publicPages($resource, "under() names [{$class}], which is not a resource.");
+            }
+
+            $parentAddress = ($this->byClass($class) ?? app()->make($class))->publicAddress();
+
+            if ($parentAddress === null) {
+                throw ResourceRegistrationException::publicPages($resource, "under() names [{$class}], which has no public address.");
+            }
+
+            $class = $parentAddress->parentResource();
+        }
+
+        return $direct ?? throw ResourceRegistrationException::publicPages($resource, "under() names [{$address->parentResource()}], which is not registered: register it first.");
+    }
+
+    /**
+     * Refuses a base that is not one slug, or that is reserved or claimed, in any language, by a public source or
+     * another resource.
+     *
+     * @throws ResourceRegistrationException
+     */
+    private function checkPublicBases(Resource $resource, PublicAddress $address): void
+    {
+        $bases = array_values(array_unique((array) $address->bases()));
+
+        if ($bases === []) {
+            throw ResourceRegistrationException::publicPages($resource, 'its address has no base: use PublicAddress::base() or under().');
+        }
+
+        foreach ($bases as $base) {
+            if (preg_match(EntrySlug::FORMAT, $base) !== 1) {
+                throw ResourceRegistrationException::publicPages($resource, "its base [{$base}] is not a slug (lowercase letters, digits and hyphens, one segment).");
+            }
+
+            foreach ($this->addresses as $key => $other) {
+                if (in_array($base, (array) $other->bases(), true)) {
+                    throw ResourceRegistrationException::publicPages($resource, "its base [{$base}] is already the base of the resource [{$key}].");
+                }
+            }
+        }
+
+        try {
+            Hata::publicSources()->assertBasesFree($bases, $resource->target());
+        } catch (LogicException $exception) {
+            throw ResourceRegistrationException::publicPages($resource, $exception->getMessage());
+        }
+    }
+
+    /**
+     * Refuses a relation that is not the model's `BelongsTo` to `$related`.
+     *
+     * @param  class-string<Model>  $related
+     *
+     * @throws ResourceRegistrationException
+     */
+    private function checkBelongsTo(Resource $resource, Model $model, string $relation, string $related, string $method): void
+    {
+        $built = method_exists($model, $relation) ? $model->{$relation}() : null;
+
+        if (! $built instanceof BelongsTo || $built->getRelated()::class !== $related) {
+            throw ResourceRegistrationException::publicPages($resource, "{$method} names [{$relation}], which must be a BelongsTo relation of [".$model::class."] to [{$related}].");
+        }
+    }
+
+    /**
+     * Refuses a replaced public page other than `show` and `list`, or one that is not an invokable class or a
+     * Livewire component.
+     *
+     * @throws ResourceRegistrationException
+     */
+    private function checkPublicPages(Resource $resource): void
+    {
+        /** @var array<mixed> $pages what a site's `getPublicPages()` may hold, whatever its declared type */
+        $pages = $resource->getPublicPages();
+
+        foreach ($pages as $page => $class) {
+            if (! in_array($page, self::PUBLIC_PAGES, true)) {
+                throw ResourceRegistrationException::publicPages($resource, "getPublicPages() replaces [{$page}]: only show and list may be replaced.");
+            }
+
+            if (! is_string($class) || ! class_exists($class) || (! method_exists($class, '__invoke') && ! is_subclass_of($class, Component::class))) {
+                throw ResourceRegistrationException::publicPages($resource, "getPublicPages() replaces [{$page}] with what is not an invokable class or a Livewire component.");
+            }
+        }
+    }
+
+    /**
+     * The registered resource of the class, if any.
+     */
+    private function byClass(string $class): ?Resource
+    {
+        foreach ($this->resources as $resource) {
+            if ($resource::class === $class) {
+                return $resource;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * The resources with public pages, in the order they registered: a resource before those under it.
+     *
+     * @return list<\Hata\Resources\Resource>
+     */
+    public function publicResources(): array
+    {
+        return array_values(array_intersect_key($this->resources, $this->addresses));
+    }
+
+    /**
+     * The resources whose addresses share the resource's base: the one that holds the base first, then each resource
+     * under it (at any depth) in the order they registered. One address space: a path is unique across them.
+     *
+     * @return list<\Hata\Resources\Resource>
+     *
+     * @throws InvalidArgumentException when the resource has no public pages
+     */
+    public function sharingBase(Resource $resource): array
+    {
+        $owner = $this->baseOwner($resource)->key();
+
+        return array_values(array_filter($this->publicResources(), fn (Resource $public): bool => $this->baseOwners[$public->key()] === $owner));
+    }
+
+    /**
+     * The resource that holds the base the resource's addresses sit at: itself, or the top of its `under()` chain.
+     *
+     * @throws InvalidArgumentException when the resource has no public pages
+     */
+    public function baseOwner(Resource $resource): Resource
+    {
+        $owner = $this->baseOwners[$resource->key()] ?? throw new InvalidArgumentException("The resource [{$resource->key()}] has no public pages.");
+
+        return $this->resources[$owner];
+    }
+
+    /**
+     * The bases the public resources hold in the language (a language missing from a base's array has none), in the
+     * order they registered. In memory.
+     *
+     * @return list<string>
+     */
+    public function publicBases(string $locale): array
+    {
+        $bases = [];
+
+        foreach ($this->addresses as $address) {
+            $base = $address->baseFor($locale);
+
+            if ($base !== null) {
+                $bases[] = $base;
+            }
+        }
+
+        return $bases;
     }
 
     /**

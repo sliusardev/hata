@@ -103,6 +103,17 @@ on the model (below).
 | `isTranslatable()`, `publishes()`, `trashes()` (final) | whether the model uses `Translatable`, `Publishable`, `SoftDeletes` (read once per resource instance; "Translations, publishing and trash") |
 | `permission(string $action)` | `"<key>.<action>"` |
 | `target()` | `resources.<key>`, the resource's target in the list and form registries |
+| `publicAddress()` | how the records are addressed on the public site (`Hata\Resources\PublicAddress`), or null: no public pages (the default) |
+| `hasPublicPages()` (final) | whether `publicAddress()` gives one |
+| `getPublicEloquentQuery()` | the base of everything public (the router, the lists, the sitemap): the model's query, `public()` when `Publishable`, without trashed; not `getEloquentQuery()`, which may depend on the signed-in user |
+| `getPublicListQuery()`, `getPublicChildrenQuery($record)`, `getPublicRecordsQuery($record)` | what the bare base lists (the roots of a tree, else every public record), a record's tree children (none without a tree) and the records of the first resource `under()` it filed directly under the record (null without one) |
+| `publicPerPage()` | 24, the page size of the public lists |
+| `template($record)`, `listTemplate()` | a view chained before Hata's for a record's page and for the list; null by default |
+| `publicViewData($record)`, `publicListViewData()` | extra variables for those views (`[]`) |
+| `publicMeta($record, PageMeta $meta)` | changes the record page's head after Hata filled it (nothing by default) |
+| `slugFor($record)` | the slug of a record saved without one: `Str::slug(getRecordTitle())` |
+| `inSitemap()` | true: the public records are in `sitemap.xml` |
+| `getPublicPages()` | invokable controllers or full-page Livewire components that replace the `show` or `list` public page (none) |
 
 ## Registering
 
@@ -132,7 +143,23 @@ on the model (below).
   - a relationship `Repeater` whose rows hold a kind that is not a scalar one, or a `Placeholder`, or a row field with
     `aside()`, `disabled()` or `unique()`;
   - a `Placeholder` with neither `content()` nor `blade()` (an `InvalidArgumentException`);
-  - a `getPages()` entry other than `index`, `create` and `edit`, or one without a component.
+  - a `getPages()` entry other than `index`, `create` and `edit`, or one without a component;
+  - a `getPublicPages()` entry other than `show` and `list`, or one that is not an invokable class or a Livewire
+    component;
+  - a public address (`ResourceRegistrationException::publicPages()`: `The public pages of the resource [gadgets]
+    cannot be registered: …`) whose base is not one slug, or is reserved (`ReservedSlugs`: a route's first segment, a
+    language code or variant) or held by a public source (a content type's base) or another resource, in any language
+    (checked through `PublicSources::assertBasesFree()`, once for all of the base's languages); an `under()` naming a
+    class that is not a resource, a resource without public pages, one not registered yet (register the parent
+    first), or forming a cycle; a translatable resource under one that is not, or the other way round; an `under()` or
+    `nestedIn()` relation that is not a `BelongsTo` to the parent resource's model or to the same model; a model
+    without `HasPublicAddress`; a form that declares a field `slug` or `path` (Hata fills them); a `fields()` name the
+    form does not declare.
+- The registry's public readers, in memory: `publicResources()` (with an address, in registration order, so a parent
+  before the resources under it), `baseOwner($resource)` (itself, or the top of its `under()` chain, whose base its
+  addresses share), `sharingBase($resource)` (the owner first, then every resource under it in registration order: one
+  address space) and `publicBases($locale)` (the bases held in the language). Every base is reserved for content at
+  the root in its own languages (`EntryPaths::isReserved()`), so no page can take it.
 - A related list (`Repeater::make('machines')->relationship()->asList()`) is checked when its resource is first used, not at registration: its relation
   must be a `hasMany` of the model, and the related model must have a resource. So the related resource may register
   later, from another provider.
@@ -600,6 +627,7 @@ Each is switched on by a line in the model's migration and a trait on the model;
 | `$table->translatable()` | `Hata\Resources\Concerns\Translatable` | `locale` (string 12, not null) and `translation_group` (ULID, not null), unique together, and an index on `locale`: a record per content language, linked by the group |
 | `$table->publishable()` | `Hata\Resources\Concerns\Publishable` | `status` (string 16, `draft` by default) and `published_at` (nullable `dateTime`, as content's), with an index on both |
 | `$table->softDeletes()` | Laravel's `SoftDeletes` | a trash |
+| `$table->sluggable()` | `Hata\Resources\Concerns\HasPublicAddress` | `slug` and `path` (nullable `string`s, as `entries`': a record without a path has no page yet), indexed `(locale, path)` when the table has a `locale` (call it after `translatable()`), else `(path)`; `sluggable(existingSlug: true)` keeps a table's own `slug`. Old paths are rows of Hata's `resource_redirects` (`resource` key, `locale` nullable, `path`, `record_key`; unique `(resource, locale, path)`) |
 
 - **`Translatable`**: a record created without a `translation_group` starts a group of its own (a new ULID), and one
   created without a `locale` (a seeder, an import, a single-language site) gets the site's default content language.

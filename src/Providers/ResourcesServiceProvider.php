@@ -66,7 +66,10 @@ class ResourcesServiceProvider extends ServiceProvider
      * trait, unique together, with an index on `locale` (`nullable: true` for a table that already has rows: the
      * migration then calls `Translations::fill()` and makes them not null in a second step); `$table->publishable()`
      * the `status` (string 16, `draft` by default) and nullable `published_at` (`dateTime`, as content's) of the
-     * `Publishable` trait, with an index on both. A trash is Laravel's own `$table->softDeletes()`.
+     * `Publishable` trait, with an index on both. A trash is Laravel's own `$table->softDeletes()`. `$table->sluggable()`
+     * adds the `slug` and `path` of the `HasPublicAddress` trait (nullable `string`s, as `entries`': a record without a
+     * path has no page yet) with an index on `(locale, path)` when the table has a `locale` (call it after
+     * `translatable()`), else on `path`; `sluggable(existingSlug: true)` keeps a table's own `slug` column.
      */
     public function boot(): void
     {
@@ -88,6 +91,19 @@ class ResourcesServiceProvider extends ServiceProvider
             $this->string('status', 16)->default(EntryStatus::Draft->value);
             $this->dateTime('published_at')->nullable();
             $this->index(['status', 'published_at']);
+        });
+
+        Blueprint::macro('sluggable', function (bool $existingSlug = false): void {
+            /** @var Blueprint $this */
+            $translatable = array_any($this->getColumns(), fn (ColumnDefinition $column): bool => $column->get('name') === 'locale')
+                || (! $this->creating() && $this->connection->getSchemaBuilder()->hasColumn($this->getTable(), 'locale'));
+
+            if (! $existingSlug) {
+                $this->string('slug')->nullable();
+            }
+
+            $this->string('path')->nullable();
+            $this->index($translatable ? ['locale', 'path'] : ['path']);
         });
 
         $this->app->make(Resources::class);

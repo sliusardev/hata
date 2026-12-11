@@ -10,10 +10,12 @@ use Hata\Resources\Concerns\Publishable;
 use Hata\Resources\Concerns\Translatable;
 use Hata\Support\Admin\ContentWidth;
 use Hata\Support\Resources\SharedDifferences;
+use Hata\Support\Seo\PageMeta;
 use Hata\Tables\Columns\Column;
 use Hata\Tables\Filters\Filter;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
@@ -275,6 +277,169 @@ abstract class Resource
     public function getPages(): array
     {
         return [];
+    }
+
+    /**
+     * How the records are addressed on the public site, or null (no public pages, the default). The model then uses
+     * `HasPublicAddress` and its table `$table->sluggable()`.
+     */
+    public function publicAddress(): ?PublicAddress
+    {
+        return null;
+    }
+
+    /**
+     * Whether the resource has public pages (an address).
+     */
+    final public function hasPublicPages(): bool
+    {
+        return $this->publicAddress() !== null;
+    }
+
+    /**
+     * The base query of everything public: the router, the lists, the sitemap and `resource_records()` start from it.
+     * The model's query, published only when it publishes, without trashed records. Not `getEloquentQuery()`, which
+     * may depend on the signed-in user: the public lookup runs before the session.
+     *
+     * @return Builder<Model>
+     */
+    public function getPublicEloquentQuery(): Builder
+    {
+        $query = $this->newModel()->newQuery();
+
+        return $this->publishes() ? $query->scopes(['public']) : $query;
+    }
+
+    /**
+     * What the bare base lists: the public records, the roots of a tree.
+     *
+     * @return Builder<Model>
+     */
+    public function getPublicListQuery(): Builder
+    {
+        $query = $this->getPublicEloquentQuery();
+        $tree = $this->publicAddress()?->treeRelation();
+
+        return $tree === null ? $query : $query->whereNull($this->belongsTo($tree)->getQualifiedForeignKeyName());
+    }
+
+    /**
+     * The children in the tree shown on a record's page; none when the resource is no tree.
+     *
+     * @return Builder<Model>
+     */
+    public function getPublicChildrenQuery(Model $record): Builder
+    {
+        $query = $this->getPublicEloquentQuery();
+        $tree = $this->publicAddress()?->treeRelation();
+
+        return $tree === null ? $query->whereKey([]) : $query->whereBelongsTo($record, $tree);
+    }
+
+    /**
+     * The records of the resource filed under this one (the first registered `under()` it), filed directly under
+     * the record, shown on its page a page at a time; null shows none.
+     *
+     * @return Builder<Model>|null
+     */
+    public function getPublicRecordsQuery(Model $record): ?Builder
+    {
+        foreach (app(Resources::class)->publicResources() as $child) {
+            $address = $child->publicAddress();
+
+            if ($address?->parentResource() === static::class && $address->parentRelation() !== null) {
+                return $child->getPublicEloquentQuery()->whereBelongsTo($record, $address->parentRelation());
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * The page size of the public lists (the bare base's and a record's records).
+     */
+    public function publicPerPage(): int
+    {
+        return 24;
+    }
+
+    /**
+     * The view of the record's page, chained before Hata's; null for the default chain.
+     */
+    public function template(Model $record): ?string
+    {
+        return null;
+    }
+
+    /**
+     * The view of the bare base's list, chained before Hata's; null for the default chain.
+     */
+    public function listTemplate(): ?string
+    {
+        return null;
+    }
+
+    /**
+     * Extra variables for the record's view, merged over Hata's (whose names they cannot replace).
+     *
+     * @return array<string, mixed>
+     */
+    public function publicViewData(Model $record): array
+    {
+        return [];
+    }
+
+    /**
+     * Extra variables for the list's view.
+     *
+     * @return array<string, mixed>
+     */
+    public function publicListViewData(): array
+    {
+        return [];
+    }
+
+    /**
+     * Changes the head of the record's page after Hata filled it.
+     */
+    public function publicMeta(Model $record, PageMeta $meta): void {}
+
+    /**
+     * The slug of a record saved without one: the slug of its title.
+     */
+    public function slugFor(Model $record): string
+    {
+        return Str::slug($this->getRecordTitle($record));
+    }
+
+    /**
+     * Whether the public records are listed in `sitemap.xml`.
+     */
+    public function inSitemap(): bool
+    {
+        return true;
+    }
+
+    /**
+     * Invokable controllers (or full-page Livewire components) that replace a public page whole: `show` (a record's)
+     * and `list` (the bare base's). Hata still does the lookup, the 404s, the preview gate and the redirects.
+     *
+     * @return array{show?: class-string, list?: class-string}
+     */
+    public function getPublicPages(): array
+    {
+        return [];
+    }
+
+    /**
+     * The model's `BelongsTo` relation, built on a new model: no query.
+     *
+     * @return BelongsTo<Model, Model>
+     */
+    private function belongsTo(string $relation): BelongsTo
+    {
+        /** @var BelongsTo<Model, Model> */
+        return $this->newModel()->{$relation}();
     }
 
     /**

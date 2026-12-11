@@ -5,6 +5,7 @@ namespace Hata\Support\Content;
 use Hata\Content\ContentType;
 use Hata\Models\Entry;
 use Hata\Models\EntryRedirect;
+use Hata\Resources\Resources;
 use Hata\Support\Localization\ReservedSlugs;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
@@ -17,7 +18,11 @@ use Illuminate\Validation\ValidationException;
  */
 class EntryPaths
 {
-    public function __construct(private readonly ReservedSlugs $reserved, private readonly ContentTypes $types) {}
+    public function __construct(
+        private readonly ReservedSlugs $reserved,
+        private readonly ContentTypes $types,
+        private readonly Resources $resources,
+    ) {}
 
     /**
      * The slug a title gives; empty when the title has nothing to make one from.
@@ -58,8 +63,8 @@ class EntryPaths
 
     /**
      * Whether a slug may not be used because it would sit at the top of the address (no parent, and a type with
-     * no base) and means something else: a reserved name, or the base of any registered type in that language. A
-     * block type's slug is an internal name, never an address, so nothing is reserved for it.
+     * no base) and means something else: a reserved name, or the base of any registered type or resource with public
+     * pages in that language. A block type's slug is an internal name, never an address, so nothing is reserved for it.
      */
     public function isReserved(ContentType $type, string $locale, ?Entry $parent, string $slug): bool
     {
@@ -77,7 +82,7 @@ class EntryPaths
             }
         }
 
-        return false;
+        return in_array($slug, $this->resources->publicBases($locale), true);
     }
 
     public function pathFor(ContentType $type, ?Entry $parent, string $slug): string

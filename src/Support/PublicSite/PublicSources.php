@@ -46,12 +46,7 @@ final class PublicSources extends Registry
     public function add(Entry $entry): static
     {
         if (! $entry instanceof ContentSource) {
-            $reserved = app(ReservedSlugs::class)->all();
-            $claims = $this->claims(except: $entry->key);
-
-            foreach (self::basesAcross($entry->bases(...)) as $base) {
-                $this->refuseTaken($base, $entry->key, $reserved, $claims);
-            }
+            $this->assertBasesFree(self::basesAcross($entry->bases(...)), $entry->key);
         }
 
         return parent::add($entry);
@@ -109,7 +104,29 @@ final class PublicSources extends Registry
      */
     public function assertBaseFree(string $base, string $owner): void
     {
-        $this->refuseTaken($base, $owner, app(ReservedSlugs::class)->all(), $this->claims(except: $owner));
+        $this->assertBasesFree([$base], $owner);
+    }
+
+    /**
+     * Refuses the first of the bases that is reserved or that a source other than `$owner` claims, reading the
+     * reserved names and the claims once, whatever the number of bases.
+     *
+     * @param  list<string>  $bases
+     *
+     * @throws LogicException naming both owners
+     */
+    public function assertBasesFree(array $bases, string $owner): void
+    {
+        if ($bases === []) {
+            return;
+        }
+
+        $reserved = app(ReservedSlugs::class)->all();
+        $claims = $this->claims(except: $owner);
+
+        foreach ($bases as $base) {
+            $this->refuseTaken($base, $owner, $reserved, $claims);
+        }
     }
 
     /**

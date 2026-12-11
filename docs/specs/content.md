@@ -394,7 +394,7 @@ group and type).
 | `move($entry, $newPath, $keepOldPaths = true)` | for the caller's transaction: sets the record's path, rewrites the path of every descendant (same type and language, trashed included, matched by the old path followed by `/`) with one `UPDATE`, deletes the redirect rows whose path a record now holds, and stores every old path in `entry_redirects` with one upsert (an existing row for that path is pointed at the record). Five queries whatever the number of descendants. With `$keepOldPaths = false` no redirect is stored (a record restored from the trash). The SQL concat is the one driver-specific part (`||` on SQLite, `CONCAT` on MySQL) |
 | `relocate($entry, $locale, $path)` | for the caller's transaction, when a record without descendants takes another language: stores the old (type, language, path) in `entry_redirects` pointing at the record (upsert), deletes a redirect row holding the new language and path, and sets the record's `locale` and `path` without saving. `move()` is not used for it: it matches descendants by the path prefix, which in the new language would be unrelated records |
 | `lockForSave($entry, $parent, $locale)` | for the caller's transaction, before it writes: locks the record's row and the parent's in id order (two saves never wait on each other) and checks what validation saw still holds: the record is live with the language and path the caller loaded (else a `slug` error, `content.entry.changed_meanwhile`), the parent is a live record of the language at the same path and not the record or anything under it (else `parent_id`, `content.entry.parent_invalid`). `CreateEntry` and `UpdateEntry` call it, so a page cannot land under a parent that has just left the language, and two pages cannot be moved under each other |
-| `isReserved($type, $locale, $parent, $slug)` | the one answer to "reserved at the top of the address": no parent, a type with no base, and the slug is in `ReservedSlugs` or is the base of any registered type in that language. Used by both `suggest()` and `EntrySlug` |
+| `isReserved($type, $locale, $parent, $slug)` | the one answer to "reserved at the top of the address": no parent, a type with no base, and the slug is in `ReservedSlugs` or is the base of any registered type or of a resource with public pages (`Resources::publicBases()`) in that language. Used by both `suggest()` and `EntrySlug` |
 
 `Hata\Rules\EntrySlug($type, $locale, $parent, $ignore)` checks, in this order: the format
 `^[a-z0-9]+(-[a-z0-9]+)*$`; not reserved (only for a record at the top of the address, that is without a parent
@@ -1107,7 +1107,8 @@ rest of the path, else the source claiming the root (`''`: content, while a type
 an address no source claims is null with no query. The source then answers `lookup()` (before the session),
 `resolve()` (for the viewer), `respond()` (the page) and `sitemap()`. Two sources never share a base in any language
 of the catalogue: adding a source refuses a base another one claims or a reserved name
-(`PublicSources::assertBaseFree()`, a `LogicException` naming both owners), and `ContentTypes::register()` refuses a
+(`PublicSources::assertBaseFree()`, or `assertBasesFree()` for several bases with the reserved names and the claims read
+once, a `LogicException` naming both owners), and `ContentTypes::register()` refuses a
 type whose base a source other than content claims. Records implement `Hata\Support\PublicSite\PublicRecord`
 (`isPublic()`, `publicUrl()`, `publicLocale()`; `Entry` does). Content's rules below are `ContentSource`'s.
 

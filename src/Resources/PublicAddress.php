@@ -1,0 +1,155 @@
+<?php
+
+namespace Hata\Resources;
+
+use Illuminate\Support\Traits\Macroable;
+
+/**
+ * How a resource's records are addressed on the public site, returned by `Resource::publicAddress()`: flat at a base
+ * (`base('dealers')` → `/dealers/<slug>`), a tree in itself (`->nestedIn('parent')` → `/<base>/<parent…>/<slug>`), or
+ * under another resource's records, sharing its base (`under(CategoryResource::class, 'category')` →
+ * `/<category's base>/<category's path>/<slug>`). A base is one slug per language (`base(['en' => 'catalog', 'uk' =>
+ * 'kataloh'])`, or one string for every language); a language missing from the array has no pages. An `under()`
+ * address has no base of its own: `Resources` resolves it to the parent's.
+ *
+ * Immutable: every method returns a new address. Checked when the resource registers (`Resources::register()`).
+ */
+final class PublicAddress
+{
+    use Macroable;
+
+    /**
+     * @param  string|array<string, string>|null  $base
+     * @param  class-string<\Hata\Resources\Resource>|null  $parentResource
+     * @param  list<string>  $fields
+     */
+    private function __construct(
+        private readonly string|array|null $base = null,
+        private readonly ?string $parentResource = null,
+        private readonly ?string $parentRelation = null,
+        private readonly ?string $treeRelation = null,
+        private readonly array $fields = [],
+        private readonly ?string $description = null,
+        private readonly ?string $image = null,
+    ) {}
+
+    /**
+     * Records at their own base: one slug for every language, or `locale => slug`.
+     *
+     * @param  string|array<string, string>  $base
+     */
+    public static function base(string|array $base): self
+    {
+        return new self(base: $base);
+    }
+
+    /**
+     * Records filed under the records of another resource (through `$relation`, a `BelongsTo` to its model), at
+     * their parent's address and sharing its base.
+     *
+     * @param  class-string<\Hata\Resources\Resource>  $resourceClass
+     */
+    public static function under(string $resourceClass, string $relation): self
+    {
+        return new self(parentResource: $resourceClass, parentRelation: $relation);
+    }
+
+    /**
+     * Records in a tree of their own, through `$relation`, a `BelongsTo` to the same model: a record without a
+     * parent is a root.
+     */
+    public function nestedIn(string $relation): self
+    {
+        return $this->with(['treeRelation' => $relation]);
+    }
+
+    /**
+     * The form's fields a record's page prints (`fields`), in this order; none unless named, since an admin form
+     * may hold internal ones.
+     *
+     * @param  list<string>  $names
+     */
+    public function fields(array $names): self
+    {
+        return $this->with(['fields' => $names]);
+    }
+
+    /**
+     * The column that gives the head's description.
+     */
+    public function description(string $column): self
+    {
+        return $this->with(['description' => $column]);
+    }
+
+    /**
+     * The media column that gives the head's image and the list's picture.
+     */
+    public function image(string $mediaColumn): self
+    {
+        return $this->with(['image' => $mediaColumn]);
+    }
+
+    /**
+     * The base in the language, or null: an `under()` address has none of its own, and a language missing from the
+     * array has no pages.
+     */
+    public function baseFor(string $locale): ?string
+    {
+        return is_array($this->base) ? ($this->base[$locale] ?? null) : $this->base;
+    }
+
+    /**
+     * The base as declared: one slug, `locale => slug`, or null for an `under()` address.
+     *
+     * @return array<string, string>|string|null
+     */
+    public function bases(): array|string|null
+    {
+        return $this->base;
+    }
+
+    /**
+     * @return class-string<\Hata\Resources\Resource>|null
+     */
+    public function parentResource(): ?string
+    {
+        return $this->parentResource;
+    }
+
+    public function parentRelation(): ?string
+    {
+        return $this->parentRelation;
+    }
+
+    public function treeRelation(): ?string
+    {
+        return $this->treeRelation;
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function publicFields(): array
+    {
+        return $this->fields;
+    }
+
+    public function descriptionColumn(): ?string
+    {
+        return $this->description;
+    }
+
+    public function imageColumn(): ?string
+    {
+        return $this->image;
+    }
+
+    /**
+     * @param  array<string, mixed>  $changes
+     */
+    private function with(array $changes): self
+    {
+        return new self(...[...get_object_vars($this), ...$changes]);
+    }
+}
