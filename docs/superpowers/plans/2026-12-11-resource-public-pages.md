@@ -153,6 +153,7 @@ No behaviour change: today's entry routing, lists, previews, redirects and sitem
   - `it lists hreflang alternates of the public translations`.
   - `it serves a non-translatable flat record in every language` — `/dealers/acme` and `/ua/dealers/acme` 200 (base string applies to all).
   - `it runs one query for an item when the base owner misses and the item hits, and none extra for /about` (`pages` record at `about`).
+  - `it lets a site's own route win inside a resource base` — a test route `Route::localized(fn () => Route::get('catalog/special', fn () => 'site route'))` answers `/catalog/special` and `/ua/kataloh`… stays the resource's (the content route is a `fallback()`; the owner relies on sites having fully their own routes).
   - `it runs the resource's own public query only when the hook is overridden` — a subclass narrowing on `name != 'hidden'` 404s that record for a guest.
 - [ ] **Step 2: Run** — FAIL. **Step 3: Implement.** **Step 4: Run** `vendor/bin/pest tests/Feature/Resources/PublicRoutingTest.php tests/Feature/Public tests/Feature/Content` — PASS.
 - [ ] **Step 5: Commit** — `"Resources: the resources public source"`
