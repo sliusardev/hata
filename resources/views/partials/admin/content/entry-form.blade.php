@@ -119,15 +119,11 @@
                 @if ($entry !== null && ! $trashed && $contentType->routable())
                     {{-- A record that is hidden, or in a language that is switched off, opens only as a preview for
                          those who may edit the type; visitors get 404 there. --}}
-                    @php $languageOn = app(Hata\Support\Localization\ContentLocales::class)->isActive($entry->locale); @endphp
-                    @unless ($languageOn)
-                        <flux:text class="max-w-64 text-xs" data-test="language-off-note">{{ __('hata::content.form.language_off') }}</flux:text>
-                    @endunless
-                    @if (($languageOn && $entry->isPublic()) || $abilities['edit'])
-                        <flux:button :href="$entry->url()" target="_blank" icon:trailing="arrow-top-right-on-square" data-test="view-entry">
-                            {{ $languageOn && $entry->isPublic() ? __('hata::content.form.view') : __('hata::content.form.preview') }}
-                        </flux:button>
-                    @endif
+                    @php
+                        $languageOn = app(Hata\Support\Localization\ContentLocales::class)->isActive($entry->locale);
+                        $viewPublic = $languageOn && $entry->isPublic();
+                    @endphp
+                    <x-hata::admin.view-on-site :url="$viewPublic || $abilities['edit'] ? $entry->url() : null" :public="$viewPublic" :language-on="$languageOn" test="view-entry" />
                 @endif
                 @unless ($readOnly)
                     <flux:button type="submit" variant="primary" data-test="save-entry"><span x-text="saveLabel()">{{ __('hata::content.form.save') }}</span></flux:button>

@@ -844,7 +844,7 @@ publishing resource's list, `hata::partials.admin.lists.tabs`):
   `edit`, at once with a toast and no confirmation since each undoes the other (`setStatus()`,
   `Hata\Actions\Content\SetEntryStatus`: publishing a record with no date or a date ahead dates it now, unpublishing
   keeps the date; nothing else changes), View on site (public records; in a switched-off language a muted note instead,
-  `content.form.language_off`, since that address answers 404), Move to trash (`delete`). Translations are added from the
+  `content.form.language_off`, since that address answers 404; the component `<x-hata::admin.view-on-site-item>`, shared with a resource's list), Move to trash (`delete`). Translations are added from the
   row's language codes.
 - Trash tab: a flat list by `deleted_at`, newest first, with "Removed on <date>" (`deleted_at` + `trash_days`). Menu:
   Restore (`edit`, `RestoreEntry`) and Delete for good (`delete`, `DeleteEntry`).
@@ -967,7 +967,7 @@ error instead of creating a record outside the group. Save calls
   for a viewer with the type's `edit`, who may preview it; a view-only user gets no link), both opening `Entry::url()`
   in a new tab and only for a saved record outside the trash, never for a type without addresses (a block); a record in a switched-off language shows the muted note
   "This language is switched off, so the page is not on the site yet" (`content.form.language_off`) and, for a
-  viewer with the type's `edit`, "Preview" (its address answers 404 for visitors and opens as a preview for editors). Under the title, on a multilingual
+  viewer with the type's `edit`, "Preview" (its address answers 404 for visitors and opens as a preview for editors); the button and the note are the component `<x-hata::admin.view-on-site>`, shared with a resource's edit page. Under the title, on a multilingual
   site, the translation chips of the record's group (`data-test="header-translations"`; a new record has them only
   as a translation). Then Save, labelled by what it will do (the form's script, from the status, the date and the
   saved state): "Publish" or "Schedule" for a record that is not that yet, "Save draft" for a draft (new or

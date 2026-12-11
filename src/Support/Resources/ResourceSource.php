@@ -357,11 +357,20 @@ class ResourceSource extends PublicSource
      */
     public function isPublic(Resource $resource, Model $record): bool
     {
-        $public = $resource->publishes() && method_exists($record, 'isPublic')
+        return self::isPublicByColumns($resource, $record)
+            && (! $this->narrows($resource) || $resource->getPublicEloquentQuery()->whereKey($record->getKey())->exists());
+    }
+
+    /**
+     * isPublic() from the record's loaded columns alone, without a narrowed `getPublicEloquentQuery()`: published
+     * with its date come when the model is `Publishable`, else not trashed. No query: the admin list's "View on site"
+     * decides each row with it.
+     */
+    public static function isPublicByColumns(Resource $resource, Model $record): bool
+    {
+        return $resource->publishes() && method_exists($record, 'isPublic')
             ? (bool) $record->isPublic()
             : ! (method_exists($record, 'trashed') && $record->trashed());
-
-        return $public && (! $this->narrows($resource) || $resource->getPublicEloquentQuery()->whereKey($record->getKey())->exists());
     }
 
     private function record(Resource $resource, Model $model): ResourceRecord

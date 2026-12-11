@@ -115,6 +115,7 @@ on the model (below).
 | `slugFor($record)` | the slug of a record saved without one: `Str::slug(getRecordTitle())` |
 | `inSitemap()` | true: the base's list and the public records are in `sitemap.xml` ("Public pages: the sitemap") |
 | `getPublicPages()` | invokable controllers or full-page Livewire components that replace the `show` or `list` public page (none) |
+| `getPublicUrl($record)` | the address "View on site" opens in the admin (the edit page's header, the list's "⋮" menu), or null for none: by default the record's public address (`Resources::urlOf()`, in its language, else the default one) when the resource has public pages, else null; a site whose pages come from its own route returns it (`route('equipment.show', $record)`), shown as "View on site" whenever it returns one ("View on site" below). Called once per list row: no query |
 
 ## Registering
 
@@ -397,6 +398,7 @@ way on SQLite, MySQL and PostgreSQL, Cyrillic included (decisions 20 and 84). Se
 | Registry | Key | Order | What |
 |---|---|---|---|
 | row actions | `edit` | 10 | the edit page, for a user who may `view` and `edit` (on a read-only resource: "View", for `view`) |
+| row actions | `view` | 18 | "View on site", in a new tab: a public record's `getPublicUrl()` (or the language-off note), for a resource with public pages or its own `getPublicUrl()` only ("View on site" below) |
 | row actions | `delete` | 20 | confirmed in a dialog that names the record |
 | bulk actions | `delete` | 10 | deletes each selected record the user may delete and that is free; the toast counts the deleted and the kept ones |
 
@@ -406,6 +408,38 @@ A record that other rows still point at is kept, and the toast says it is in use
 **Cost.** The page query, the count, and one query per eager-loaded relation, whatever the number of rows; a
 relation filter's options add one query, an image column one query for the page's files. Hata's own tests assert it
 with `AssertsListQueries`.
+
+## View on site
+
+A resource's records open on the site from the admin as content's do, through one hook, `getPublicUrl(Model $record):
+?string`, and one rule (`Hata\Support\Resources\ViewOnSite`), drawn by the components content's form and list draw
+too (`<x-hata::admin.view-on-site>` in the header, `<x-hata::admin.view-on-site-item>` in the "⋮" menu; texts
+`hata::content.form.view|preview|language_off` and `hata::content.list.actions.view`).
+
+- **The address.** `getPublicUrl()` returns, by default, the record's public address when the resource has public
+  pages (`Resources::urlOf()`: in the record's language on a translatable resource, else in the default one; null
+  while the record has no path), else null. A site whose record pages come from its own route overrides it:
+  `return route('equipment.show', $record);`. Null shows nothing, anywhere.
+- **The edit page's header** (`data-test="view-record"`, `ResourceFormPage::viewOnSite()`), for a saved record
+  outside the trash, between the width toggle and Save (also on a read-only form). With Hata's address: "View on site"
+  for a record public in a switched-on language (the lookup's rule, `ResourceSource::isPublic()`, shared with the
+  Address card), else "Preview" for a user the resource allows `edit` (the address opens as a preview for editors and
+  answers 404 to visitors); a record in a switched-off language also shows the muted note
+  (`data-test="language-off-note"`), to a view-only user alone. With the site's own `getPublicUrl()`: "View on site"
+  whenever it returns an address. **Hata cannot tell whether a page of the site's own route is public**, so the
+  override returns null for a record that has no page.
+- **The list's "⋮" menu**: the registered row action `view` (order 18, `data-test="view-record-<key>"`, in a new tab;
+  drawn by `partials/admin/resources/view-on-site-item` through the row action's `view`), for a public record only,
+  decided from the row's own columns (`ResourceSource::isPublicByColumns()`: published with its date come on a
+  `Publishable` model, else not trashed); in a switched-off language the muted note in its place
+  (`data-test="language-off-note-<key>"`). A narrowed `getPublicEloquentQuery()` is not asked per row (it is on the
+  edit page), so the item may show for a record the narrowed query hides; it opens as a preview for an editor. With
+  the site's own `getPublicUrl()`, every row it gives an address. Not in the trash. A site removes or changes it by
+  key (`Hata::rowActions('resources.<key>')->remove('view')`).
+- **Cost.** None for a resource without public pages and without its own `getPublicUrl()`: the row action is not
+  visible in its list (decided once per list, in memory, `ViewOnSite::offeredBy()`) and the header asks nothing. In a
+  list, no query per row (asserted for 2 and 10 rows). On the edit page, one `exists` query only for a resource that
+  narrows `getPublicEloquentQuery()`, shared with the Address card.
 
 ## The form
 
@@ -420,7 +454,7 @@ relationship `Select`'s `exists`, the relationship `Repeater`'s rows, the search
 repeater rows) and draws the shared partials `partials/admin/forms/fields`, `save-bar` and `leave-modal`, whose texts
 are `hata::forms.*`.
 
-- **Layout.** The shared page header (the record's title, a link back to the list, Save), then two columns, like the
+- **Layout.** The shared page header (the record's title, a link back to the list, "View on site" (below), Save), then two columns, like the
   entry form. The main column: the form cards of the area `top`, the fields in order (in their sections), the related
   lists (edit page only), then the form cards of the area `main`. The side column, drawn only when it has something:
   the Publication card, the language card, the Address card (each below), the fields and sections sent there with
@@ -431,9 +465,11 @@ are `hata::forms.*`.
   the shared `<x-hata::admin.address-input>`, which content's form draws too), the slug's input (`address.slug`,
   labelled "Address part"; empty, it is made from the title on Save), and for a saved record with an address that is
   not in the trash the full address and "Open on site" (`target="_blank" rel="noopener"`; "Preview on site" for an
-  editor while the record is not public or its language is switched off; public is the lookup's rule,
-  `ResourceSource::isPublic()`, so a record a narrowed `getPublicEloquentQuery()` leaves out is a preview too: one
-  `exists` query, on the edit page only, and only for a resource that overrides the hook). A language missing from the base says the
+  editor while the record is not public or its language is switched off; public is the lookup's rule, the
+  `resources` public source's `ResourceSource::isPublic()` (found through `Hata::publicSources()->find('resources')`;
+  not public when a site removed the source), so a record a narrowed `getPublicEloquentQuery()` leaves out is a
+  preview too: one `exists` query, on the edit page only, only for a resource that overrides the hook, and shared
+  with the header's "View on site"). A language missing from the base says the
   record has no page in it. A new record, a new translation and a copy start with an empty slug (`slug` and `path`
   are never form fields, so `TranslationState` never copies them). Cost: none for a resource without public pages
   (the registry is read in memory) and none for a saved record whose parent the form keeps (the prefix comes from
@@ -1135,6 +1171,7 @@ a base. Every step is a method of the resource with Hata's behaviour as its defa
 | `publicViewData($record)` / `publicListViewData()` | `[]` | extra variables, merged over Hata's |
 | `publicMeta($record, $meta)` | nothing | the head, after Hata filled it |
 | `getPublicPages()` | `[]` | replacing the page whole |
+| `getPublicUrl($record)` | the record's public address | "View on site" in the admin ("View on site" above) |
 
 **A record's page.** The view gets (Hata's names, which no extra variable may take):
 

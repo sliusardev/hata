@@ -109,11 +109,7 @@
                                     @endif
                                 @endif
                                 @if ($routable && $entry->isPublic())
-                                    @if (in_array($entry->locale, $activeCodes, true))
-                                        <flux:menu.item icon="arrow-top-right-on-square" :href="$entry->url()" target="_blank" data-test="view-entry-{{ $entry->id }}">{{ __('hata::content.list.actions.view') }}</flux:menu.item>
-                                    @else
-                                        <p class="max-w-60 px-2 py-1.5 text-xs text-zinc-500 dark:text-zinc-400" data-test="language-off-note-{{ $entry->id }}">{{ __('hata::content.form.language_off') }}</p>
-                                    @endif
+                                    <x-hata::admin.view-on-site-item :url="$entry->url()" :language-on="in_array($entry->locale, $activeCodes, true)" :test="'view-entry-'.$entry->id" :note-test="'language-off-note-'.$entry->id" />
                                 @endif
                                 @if ($rowAbilities['delete'])
                                     <flux:menu.separator />

@@ -9,6 +9,7 @@ use Hata\Forms\Components\TextInput;
 use Hata\Resources\Concerns\Publishable;
 use Hata\Resources\Concerns\Translatable;
 use Hata\Support\Admin\ContentWidth;
+use Hata\Support\Localization\ContentLocales;
 use Hata\Support\PublicSite\Slugs;
 use Hata\Support\Resources\SharedDifferences;
 use Hata\Support\Seo\PageMeta;
@@ -435,6 +436,26 @@ abstract class Resource
     public function getPublicPages(): array
     {
         return [];
+    }
+
+    /**
+     * The address "View on site" opens for the record in the admin (the edit page's header and the list's "⋮" menu),
+     * or null for none: then neither shows, and nothing is asked. By default the record's public address
+     * (`Resources::urlOf()`, in its own language when the resource is translatable, else in the default one) when the
+     * resource has public pages, else null. A site whose record pages come from its own route returns that:
+     * `return route('equipment.show', $record);`. Hata cannot tell whether such a page is public, so it offers "View
+     * on site" whenever an address is returned (return null for a record that has no page). Called once per row of
+     * the list: it must not query.
+     */
+    public function getPublicUrl(Model $record): ?string
+    {
+        $resources = app(Resources::class);
+
+        if ($resources->address($this) === null) {
+            return null;
+        }
+
+        return $resources->urlOf($this, $record, app(ContentLocales::class)->defaultCode());
     }
 
     /**

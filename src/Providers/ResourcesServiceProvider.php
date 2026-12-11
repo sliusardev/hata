@@ -29,6 +29,7 @@ use Hata\Support\Resources\PublicResourceRecords;
 use Hata\Support\Resources\ResourcePaths;
 use Hata\Support\Resources\ResourceSource;
 use Hata\Support\Resources\ResourceTranslations;
+use Hata\Support\Resources\ViewOnSite;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Schema\Blueprint;
@@ -347,7 +348,9 @@ class ResourcesServiceProvider extends ServiceProvider
     }
 
     /**
-     * Hata's own actions of every resource's list: Edit (once the edit page exists) and Delete in the "⋮" menu, and
+     * Hata's own actions of every resource's list: Edit (once the edit page exists), View on site (`view`, order 18,
+     * for a resource with public pages or its own `getPublicUrl()`: a public record's address in a new tab, or the
+     * language-off note, ViewOnSite::forRow(), from the row's columns) and Delete in the "⋮" menu, and
      * Delete in the bulk bar (none of them in a Trash tab; Delete moves the record to the trash on a resource with
      * one, `DeleteRecord`), each for a user the resource allows (`Resource::allows()`); Edit asks for `view` and
      * `edit`, as its page does. On a read-only resource
@@ -373,6 +376,17 @@ class ResourcesServiceProvider extends ServiceProvider
                     && ($context->resource->readOnly() || $context->resource->allows('edit', $user, $record)),
                 order: 10,
             ))
+            ->add(RowAction::link(
+                'view',
+                'hata::content.list.actions.view',
+                'arrow-top-right-on-square',
+                fn (Model $record, ListContext $context): string => (string) $context->resource?->getPublicUrl($record),
+                visibleIn: fn (ListContext $context): bool => ! $context->isTrash() && $context->resource !== null && ViewOnSite::offeredBy($context->resource),
+                permission: fn (HataUser $user, Model $record, ListContext $context): bool => $context->resource !== null
+                    && ViewOnSite::forRow($context->resource, $record) !== null,
+                order: 18,
+                newTab: true,
+            )->view('hata::partials.admin.resources.view-on-site-item'))
             ->add(new RowAction(
                 key: 'delete',
                 label: 'hata::resources.actions.delete',

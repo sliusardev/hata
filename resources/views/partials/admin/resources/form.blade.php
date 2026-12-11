@@ -17,6 +17,10 @@
     is deleted for good, and Restore and Delete for good in the header (the Trash tab's row actions `restore` and
     `force-delete`, each where it allows the record; Delete for good asks first).
 
+    "View on site" in the header (`<x-hata::admin.view-on-site>`, ResourceFormPage::viewOnSite()) when the resource's
+    `getPublicUrl()` gives the saved record an address, by content's rule: "View on site" for a public record in a
+    switched-on language, else "Preview" for a user who may edit, with the language-off note.
+
     On a resource with public pages (`Resource::publicAddress()`): the Address card in the side column after the
     Publication and language cards (partials/admin/resources/address-card), its slug in `address.slug`.
 
@@ -49,6 +53,7 @@
     $canRestore = $trashed && $this->canInTrash('restore');
     $canForceDelete = $trashed && $this->canInTrash('force-delete');
     $addressCard = $this->addressCard;
+    $viewOnSite = $this->viewOnSite;
     $hasSide = $sideGroups !== [] || $canDelete || $translates || $publishes || $addressCard !== null || collect($formCards)->contains(fn ($formCard) => $formCard->area === 'side');
     $card = 'rounded-xl border border-zinc-200 bg-white shadow-xs dark:border-zinc-700 dark:bg-zinc-900/40';
     $config = [
@@ -107,27 +112,28 @@
                     </div>
                 </x-slot:below>
             @endif
-            @if ($canRestore || $canForceDelete)
+            @if ($viewOnSite !== null || $canRestore || $canForceDelete || ! $readOnly)
                 <x-slot:actions>
+                    @if ($viewOnSite !== null)
+                        <x-hata::admin.view-on-site :url="$viewOnSite->url" :public="$viewOnSite->public" :language-on="$viewOnSite->languageOn" test="view-record" />
+                    @endif
                     @if ($canForceDelete)
                         <flux:button variant="danger" icon="trash" wire:click="confirmForceDelete" data-test="force-delete-record">{{ __('hata::resources.actions.force_delete') }}</flux:button>
                     @endif
                     @if ($canRestore)
                         <flux:button variant="primary" icon="arrow-uturn-left" wire:click="restore" data-test="restore-record">{{ __('hata::resources.actions.restore') }}</flux:button>
                     @endif
+                    @unless ($readOnly)
+                        <flux:button type="submit" variant="primary" data-test="save-record">
+                            @if ($publishes)
+                                <span x-text="saveLabel()">{{ __('hata::forms.save') }}</span>
+                            @else
+                                {{ __('hata::forms.save') }}
+                            @endif
+                        </flux:button>
+                    @endunless
                 </x-slot:actions>
             @endif
-            @unless ($readOnly)
-                <x-slot:actions>
-                    <flux:button type="submit" variant="primary" data-test="save-record">
-                        @if ($publishes)
-                            <span x-text="saveLabel()">{{ __('hata::forms.save') }}</span>
-                        @else
-                            {{ __('hata::forms.save') }}
-                        @endif
-                    </flux:button>
-                </x-slot:actions>
-            @endunless
         </x-hata::admin.page-header>
 
         @if ($translates && $source !== null)

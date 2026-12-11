@@ -15,6 +15,7 @@ use Hata\Forms\Components\Field;
 use Hata\Forms\Components\Relationships\BelongsToSelect;
 use Hata\Forms\Components\Relationships\HasManyRepeater;
 use Hata\Forms\Concerns\InteractsWithForm;
+use Hata\Hata;
 use Hata\Livewire\Admin\Concerns\HasFormExtensions;
 use Hata\Resources\NewTranslation;
 use Hata\Resources\Resource;
@@ -34,6 +35,7 @@ use Hata\Support\Resources\ResourcePaths;
 use Hata\Support\Resources\ResourceSource;
 use Hata\Support\Resources\ResourceTranslations;
 use Hata\Support\Resources\TranslationGroup;
+use Hata\Support\Resources\ViewOnSite;
 use Hata\Support\Toast;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletingScope;
@@ -93,6 +95,7 @@ use Livewire\WithPagination;
  * @property-read bool $canDelete
  * @property-read bool $sharedFieldsLocked
  * @property-read list<TranslationSlot> $translationSlots
+ * @property-read ViewOnSite|null $viewOnSite
  * @property-read array{prefix: string, root: string, parents: list<string>, known: array<string, array<string, string>>, host: string, hasBase: bool, url: string|null, open: bool, public: bool}|null $addressCard
  */
 abstract class ResourceFormPage extends Component
@@ -198,6 +201,11 @@ abstract class ResourceFormPage extends Component
      * @var array<string, array<int, string>>
      */
     private array $relatedPaths = [];
+
+    /**
+     * Whether the saved record is public, once asked in a request (recordIsPublic()).
+     */
+    private ?bool $recordPublic = null;
 
     public function mount(string $resource, ?int $record = null): void
     {
@@ -611,7 +619,8 @@ abstract class ResourceFormPage extends Component
         $this->children = $this->form->fillChildren($saved);
         $this->fillPublication($saved);
         $this->fillAddress($saved);
-        unset($this->editorImages, $this->readOnlyMedia, $this->addressCard);
+        unset($this->editorImages, $this->readOnlyMedia, $this->addressCard, $this->viewOnSite);
+        $this->recordPublic = null;
         $this->storedChoices = [];
 
         Flux::toast(variant: 'success', text: __('hata::forms.saved'));
@@ -1189,7 +1198,7 @@ abstract class ResourceFormPage extends Component
         $activeKey = $relation !== null ? $probe->{$relation}()->getForeignKeyName() : null;
         $url = $record !== null && ! $this->trashed() ? $resources->urlOf($resource, $record, $locale) : null;
         // The lookup's own rule (a narrowed public query is one query, by the key): a record it hides opens as a preview.
-        $public = $url !== null && $locales->isActive($locale) && app(ResourceSource::class)->isPublic($resource, $record);
+        $public = $url !== null && $locales->isActive($locale) && $this->recordIsPublic($record);
 
         return [
             'prefix' => $root.($parentPath !== null && $parentPath !== '' ? $parentPath.'/' : ''),
@@ -1202,6 +1211,40 @@ abstract class ResourceFormPage extends Component
             'open' => $url !== null && ($public || $resource->allows('edit', $this->user(), $record)),
             'public' => $public,
         ];
+    }
+
+    /**
+     * The header's "View on site" (`<x-hata::admin.view-on-site>`), or null for none: a new record, one in the trash,
+     * or a resource whose `getPublicUrl()` gives no address (no query then). The rule is content's
+     * (ViewOnSite::forForm()); publicness is the lookup's, shared with the Address card (recordIsPublic()).
+     */
+    #[Computed]
+    public function viewOnSite(): ?ViewOnSite
+    {
+        $record = $this->record;
+
+        if ($record === null || $this->trashed()) {
+            return null;
+        }
+
+        return ViewOnSite::forForm($this->resource, $record, $this->user(), fn (): bool => $this->recordIsPublic($record));
+    }
+
+    /**
+     * Whether everyone may see the saved record, by the rule of the public lookup: the `resources` public source's
+     * (`Hata::publicSources()`, ResourceSource::isPublic(); one query, by the key, only for a resource that narrows its
+     * public query), not public when a site removed the source. Asked once per render, for the header and the
+     * Address card together.
+     */
+    private function recordIsPublic(Model $record): bool
+    {
+        if ($this->recordPublic !== null) {
+            return $this->recordPublic;
+        }
+
+        $source = Hata::publicSources()->find(ResourceSource::KEY);
+
+        return $this->recordPublic = $source instanceof ResourceSource && $source->isPublic($this->resource, $record);
     }
 
     /**

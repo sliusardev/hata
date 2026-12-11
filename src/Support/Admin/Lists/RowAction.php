@@ -21,7 +21,9 @@ use Illuminate\Support\Facades\Gate;
  * else a general one. `$visibleIn` is a `Closure(ListContext): bool`; without it the
  * action is not shown in the trash. `$permission` is checked per record: a string ability goes through
  * `Gate::forUser($user)->allows($ability, $record)`, a `Closure(HataUser, Model, ListContext): bool` is called once
- * per row, so it must not query (use eager-loaded data).
+ * per row, so it must not query (use eager-loaded data). `$view` (or `view()`, Filament's name) draws the item with a
+ * view of the site's instead of Hata's menu item, given `record`, `context` and `action`; it is drawn only where
+ * `allows()` lets the action through, and may draw nothing.
  *
  * The tail options (`visibleIn`, `permission`, `order`, …) are best given as named arguments.
  */
@@ -48,6 +50,7 @@ final readonly class RowAction implements Entry
         public bool $danger = false,
         public bool $requiresConfirmation = false,
         public ?string $modalDescription = null,
+        public ?string $view = null,
     ) {}
 
     /**
@@ -99,6 +102,14 @@ final readonly class RowAction implements Entry
     public function isConfirmationRequired(): bool
     {
         return $this->requiresConfirmation || $this->modalDescription !== null;
+    }
+
+    /**
+     * A copy drawn by the view (with `record`, `context` and `action`) instead of Hata's menu item.
+     */
+    public function view(string $view): self
+    {
+        return $this->with(view: $view);
     }
 
     public function isLink(): bool

@@ -54,7 +54,7 @@ test('hata:admin lists each resource with what its target resolves', function ()
 
 test('hata:admin lists a resource\'s own columns and Hata\'s actions, and names a resource that nothing targets', function () {
     app(Resources::class)->register(new QuoteRequestResource);
-    Hata::rowActions('resources.quote-requests')->remove('edit')->remove('delete')->remove('publish')->remove('unpublish')->remove('restore')->remove('force-delete');
+    Hata::rowActions('resources.quote-requests')->remove('edit')->remove('view')->remove('delete')->remove('publish')->remove('unpublish')->remove('restore')->remove('force-delete');
     Hata::bulkActions('resources.quote-requests')->remove('delete')->remove('publish')->remove('unpublish')->remove('restore')->remove('force-delete');
     Hata::columns('resources.quote-requests')->remove('status')->remove('removal');
     Hata::filters('resources.quote-requests')->remove('locale');
