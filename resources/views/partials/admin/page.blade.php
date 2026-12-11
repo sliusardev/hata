@@ -1,14 +1,14 @@
 {{--
     The view of a page (Hata\Pages\Page) that has no render() of its own: the shared page header (with Save when the
     page has a form), the page's form when form() has fields (`{{ $this->form }}`, partials/admin/forms/form), and,
-    when the page declares table() columns, the shared table of its records with its filters, as a resource's list
-    draws them. With a form the central area is 7xl when the form has a side column, else 3xl, as a resource's form;
+    when the page's target (`pages.<key>`) has columns (its table(), compiled when it registered, and a module's), the
+    shared table of its records with its filters, as a resource's list draws them. With a form the central area is 7xl when the form has a side column, else 3xl, as a resource's form;
     the page's maxContentWidth() decides first.
 --}}
 @php
     $hasForm = $this->hasForm();
-    $columns = $this->tableColumns();
-    $records = $columns !== [] ? $this->records : null;
+    $columns = $this->listColumns;
+    $records = $columns !== [] ? $this->getTableRecords() : null;
     [$sortBy, $direction] = $columns !== [] ? $this->tableSort($columns, $this->defaultSort()) : ['', 'asc'];
     $width = $hasForm ? $this->contentWidth($this->form->groups('side') !== [] ? '7xl' : '3xl') : $this->contentWidth();
 @endphp

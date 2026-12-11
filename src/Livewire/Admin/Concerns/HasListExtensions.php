@@ -54,7 +54,7 @@ trait HasListExtensions
     public ?string $rowActionKey = null;
 
     #[Locked]
-    public ?int $rowActionId = null;
+    public int|string|null $rowActionId = null;
 
     public bool $showRowActionModal = false;
 
@@ -253,7 +253,7 @@ trait HasListExtensions
      * Opens the shared dialog when the action asks for a confirmation, else runs it. The record is checked first
      * either way, so the dialog never opens for a record outside the view or one the user may not act on.
      */
-    public function confirmRowAction(string $key, int $id): void
+    public function confirmRowAction(string $key, int|string $id): void
     {
         $this->authorizeList();
         $action = $this->rowActionNamed($key);
@@ -287,7 +287,7 @@ trait HasListExtensions
             return ['heading' => '', 'description' => '', 'confirm' => ''];
         }
 
-        $record = $this->recordQuery()->whereKey($this->rowActionId)->first();
+        $record = $this->findListRecord($this->rowActionId);
         $label = (string) __($action->label);
 
         return [
@@ -360,7 +360,7 @@ trait HasListExtensions
      * Runs a handler action on one record: the action must be visible in this list for this user, the record must be
      * in `recordQuery()` (404), and the action must allow it (403), all before the handler is resolved.
      */
-    public function runRowAction(string $key, int $id): void
+    public function runRowAction(string $key, int|string $id): void
     {
         $this->authorizeList();
         $action = $this->rowActionNamed($key);
@@ -542,9 +542,20 @@ trait HasListExtensions
         abort(404);
     }
 
-    private function recordFor(RowAction $action, int $id): Model
+    /**
+     * One record of the list by its key (an int, or a string: a code, a ULID), within `recordQuery()`; null when it is
+     * not there.
+     */
+    protected function findListRecord(int|string $key): ?Model
     {
-        $record = $this->recordQuery()->whereKey($id)->firstOrFail();
+        return $this->recordQuery()->whereKey($key)->first();
+    }
+
+    private function recordFor(RowAction $action, int|string $id): Model
+    {
+        $record = $this->findListRecord($id);
+
+        abort_if($record === null, 404);
 
         abort_unless($action->allows($this->rowActionUser(), $record, $this->listContext()), 403);
 

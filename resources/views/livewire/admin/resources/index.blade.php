@@ -75,7 +75,7 @@ new #[Layout('hata::layouts.app')] class extends ResourceListPage {
         wire:model.self="showDeleteModal"
         :heading="$trashes ? __('hata::resources.trash.move_heading') : __('hata::resources.actions.delete_heading')"
         :confirm-label="$trashes ? __('hata::resources.trash.move') : __('hata::resources.actions.delete')"
-        confirm-action="deleteRecord({{ (int) $deletingId }})"
+        confirm-action="deleteRecord({{ \Illuminate\Support\Js::from($deletingId ?? 0) }})"
         data-test="delete-record-modal"
     >
         {{ $trashes ? trans_choice('hata::resources.trash.move_confirm', $trashDays, ['title' => $deletingTitle]) : __('hata::resources.actions.delete_confirm', ['title' => $deletingTitle]) }}

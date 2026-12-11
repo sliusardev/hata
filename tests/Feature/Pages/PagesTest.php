@@ -7,6 +7,10 @@ use Hata\Pages\Page;
 use Hata\Pages\Pages;
 use Hata\Support\Admin\AdminMenu;
 use Hata\Support\Admin\Lists\SortColumn;
+use Hata\Support\Admin\Lists\TableColumn;
+use Hata\Support\Admin\Lists\TableColumns;
+use Hata\Support\Admin\Lists\TableFilter;
+use Hata\Support\Admin\Lists\TableFilters;
 use Hata\Support\Content\ContentTypes;
 use Hata\Support\Permissions\PermissionRegistry;
 use Hata\Tables\Columns\Column;
@@ -353,6 +357,23 @@ test('the registry holds the page by its key', function () {
         ->and(array_map(fn ($entry) => $entry->key, $pages->all()))->toContain('reports');
 });
 
+test('compiles a page\'s columns and filters under pages.<key>', function () {
+    $keys = fn (array $entries): array => array_map(fn (TableColumn|TableFilter $entry): string => $entry->key, $entries);
+
+    expect($keys(app(TableColumns::class)->resolve('pages.reports')->all()))->toBe(['name', 'maker.name', 'power', 'featured'])
+        ->and($keys(app(TableFilters::class)->resolve('pages.reports')->all()))->toBe(['featured', 'maker']);
+});
+
+test('lets a module add a column to a page table', function () {
+    actingAsPageUser(['reports.view']);
+    reportedMachine('Lathe');
+    Hata::columns('pages.reports')->add(new TableColumn('origin', 'Origin of it', fn (): string => 'Made in UA', order: 15));
+
+    Livewire::test(ReportsPage::class)
+        ->assertSeeInOrder(['Machine', 'Origin of it', 'Maker'])
+        ->assertSee('Made in UA');
+});
+
 test('the table draws its columns over the page\'s query, labelled by the site', function () {
     actingAsPageUser(['reports.view']);
     $maker = reportedMaker('Acme');
@@ -488,6 +509,7 @@ class PagesTestPowerByMakerPage extends Page
 
 test('a page whose query is grouped draws its table, in both directions of its sort', function () {
     actingAsPageUser([]);
+    Hata::pages()->add(PagesTestPowerByMakerPage::class);
     $acme = reportedMaker('Acme');
     $bolt = reportedMaker('Bolt');
     reportedMachine('Lathe', ['maker_id' => $acme->id, 'power' => 7]);
@@ -560,6 +582,7 @@ function pagesTestMonthly(string $month, string $status, int $count): void
 
 test('a page over a grouped query sorts by its aliases, by default and on a click', function () {
     actingAsPageUser([]);
+    Hata::pages()->add(PagesTestMonthlyPage::class);
     PagesTestMonthlyPage::$defaultOrder = ['month', 'desc'];
     pagesTestMonthly('2026-09', 'new', 1);
     pagesTestMonthly('2026-10', 'new', 3);
@@ -580,6 +603,7 @@ test('a page over a grouped query sorts by its aliases, by default and on a clic
 
 test('a page over a grouped query leaves out a default sort it does not select', function () {
     actingAsPageUser([]);
+    Hata::pages()->add(PagesTestMonthlyPage::class);
     PagesTestMonthlyPage::$defaultOrder = null;
     pagesTestMonthly('2026-09', 'new', 1);
     pagesTestMonthly('2026-10', 'done', 2);

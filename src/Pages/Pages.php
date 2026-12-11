@@ -2,6 +2,7 @@
 
 namespace Hata\Pages;
 
+use Hata\Hata;
 use Hata\Support\Admin\Registry\Entry;
 use Hata\Support\Admin\Registry\Registry;
 use Hata\Support\Permissions\PermissionRegistry;
@@ -14,6 +15,9 @@ use InvalidArgumentException;
  * `Hata::pages()->add(ReportsPage::class)` in its provider's `boot()`. Each page gets the route `<admin>/<key>`
  * (registered by routes/admin.php once every provider has booted), a menu item and, with the default
  * `permission()`, the permission group `<key>` with the action `view`, labelled by the site's `hata_permissions` lines.
+ * Its `table()` columns and `filters()` are compiled into the list registries under `pages.<key>` (as a resource's are
+ * under `resources.<key>`), so a module adds, changes or removes them with `Hata::columns('pages.<key>')` and
+ * `Hata::filters('pages.<key>')`, and the page's table reads them from there.
  *
  * The declaration is read from an instance made once per page, as `Resources` keeps its resources. Unlike the other
  * registries, a page that cannot be registered is refused at once, since its route and permission would otherwise be
@@ -88,10 +92,30 @@ final class Pages extends Registry
             throw new InvalidArgumentException("The page [{$class}] cannot be registered: its permission [{$permission}] belongs to the permission group [{$key}] of another part of the admin. Give the page another key.");
         }
 
+        // compiled before the page is added, so a column or filter that cannot be drawn refuses the page whole
+        $columns = [];
+        $filters = [];
+
+        foreach (array_values($instance->table()) as $index => $column) {
+            $columns[] = $column->toTableColumn($instance, ($index + 1) * 10);
+        }
+
+        foreach (array_values($instance->filters()) as $index => $filter) {
+            $filters[] = $filter->toTableFilter($instance, ($index + 1) * 10);
+        }
+
         parent::add($page instanceof PageEntry ? $page : new PageEntry($key, $class, $instance, $permission, $instance->navigationSort()));
 
         if ($ownsPermission) {
             $this->permissions->register($key, ['view'], 'hata_permissions');
+        }
+
+        foreach ($columns as $column) {
+            Hata::columns($instance->target())->add($column);
+        }
+
+        foreach ($filters as $filter) {
+            Hata::filters($instance->target())->add($filter);
         }
 
         return $this;

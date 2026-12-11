@@ -97,8 +97,15 @@ home; both use Filament's names (decision 94). Where a resource names one record
 A column's and a filter's label is `hata_pages.<key>.fields.<name>` unless it sets one. The columns and filters are
 the resource's (`Hata\Tables\Columns\*` and `Hata\Tables\Filters\*`) with the same modifiers ([resources](resources.md), "The
 list"). A page's column never takes a `Select`'s option labels from the page's form: give `labels()` or
-`formatStateUsing()`, or the stored value is drawn. Unlike a resource's, a page's columns and filters are not registry entries: a module cannot add a column to a
-site's page.
+`formatStateUsing()`, or the stored value is drawn. As a resource's are, a page's `table()` and `filters()` are
+compiled into the list registries when the page registers, under the target `pages.<key>` (`Page::target()`; the
+chain is `pages.*`, then `pages.<key>`), keyed by the column's or filter's name with the orders 10, 20, … in the order
+the page declares them. The page's table reads them from there (the trait `HasListExtensions`, as a resource's list),
+so a module adds a column between them, changes or removes one, with `Hata::columns('pages.reports')` and
+`Hata::filters('pages.reports')`, or for every page's table with `pages.*` ([admin-extensions](admin-extensions.md),
+"Targets"). A page drawn without being registered (a test's `Livewire::test()` of a class not in the registry) has no
+columns. Row actions registered on `pages.<key>` run on the page (`runRowAction()`, `confirmRowAction()`, the record
+found in `getEloquentQuery()`, a 404 outside it, the page's guard checked again), with an int or a string record key.
 
 `allows(HataUser $user)` answers whether the user may open the page: `admin.access` and the page's permission as
 registered (a `modify()` of its entry applies).
@@ -121,6 +128,10 @@ registered (a `modify()` of its entry applies).
   once more when the routes register.
 - With the default `permission()` Hata registers the group `<key>` with the action `view`, labelled by the site's
   `hata_permissions.php`. Another ability is registered by its owner; null opens the page to every user of the admin.
+- Its `table()` columns and `filters()` are compiled (`toTableColumn()`, `toTableFilter()`) before the page is added,
+  so one that cannot be drawn (a `ViewColumn` without a view, a `SelectFilter` without options) refuses the page
+  whole, and then added to `Hata::columns('pages.<key>')` and `Hata::filters('pages.<key>')`. A removed page's
+  entries stay there, unread.
 
 ## Route, menu and permission
 
@@ -362,7 +373,8 @@ The demo's `App\Hata\Pages\CompanyProfilePage` (`/admin/company-profile`) is a f
   there. Such a query should order by something unique itself (a grouped report's aliases are usually unique
   together: sort by one, and let the query's own `orderBy` follow).
 - **Cost.** The page query, the count, one query per eager-loaded relation, whatever the number of rows; a relation
-  filter's options add one query. `tableDefaultSort()` calls `table()` up to three times a request (code only).
+  filter's options add one query. The page of records is read once a request (`getTableRecords()`, read again after
+  a row action) and the columns and filters once (`listColumns`, `listFilters`, resolved from the registries).
 
 ## The generator: `hata:page`
 
@@ -381,7 +393,8 @@ another shape, and ends by naming `php artisan hata:permissions-sync`.
 ## Cost per request
 
 Every page listed in the config or added by a module is instantiated once a request, when the registry is built
-(every admin request), to read its declaration. Code only: no query; `form()` is not read there. A page's own queries
+(every admin request), to read its declaration and compile its `table()` and `filters()` into the list registries.
+Code only: no query; `form()` is not read there. A page's own queries
 are its own.
 
 - **A page without a form**: nothing more. `data` is an empty array in its state; `form()` returns `[]`, read once on

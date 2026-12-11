@@ -5,7 +5,10 @@ use Hata\Forms\Components\Select;
 use Hata\Forms\Components\TextInput;
 use Hata\Hata;
 use Hata\Pages\Page;
+use Hata\Pages\Pages;
 use Hata\Resources\Resources;
+use Hata\Support\Admin\Lists\TableColumns;
+use Hata\Support\Permissions\PermissionRegistry;
 use Hata\Tables\Columns\Column;
 use Hata\Tables\Columns\IconColumn;
 use Hata\Tables\Columns\ImageColumn;
@@ -103,6 +106,10 @@ class ColumnFormatTestPage extends Page
 function columnFormatPage(array $columns): string
 {
     ColumnFormatTestPage::$columns = $columns;
+    // a page's columns are compiled when it registers: a fresh registry for each set of columns
+    app()->instance(TableColumns::class, new TableColumns);
+    app()->instance(Pages::class, new Pages(app(PermissionRegistry::class)));
+    Hata::pages()->add(ColumnFormatTestPage::class);
 
     return Livewire::test(ColumnFormatTestPage::class)->html();
 }

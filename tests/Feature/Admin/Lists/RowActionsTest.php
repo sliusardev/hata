@@ -4,12 +4,17 @@ use App\Models\User;
 use Hata\Exceptions\ProtectedActionException;
 use Hata\Hata;
 use Hata\Models\Entry;
+use Hata\Pages\Page;
 use Hata\Support\Admin\Lists\BulkAction;
 use Hata\Support\Admin\Lists\ListContext;
 use Hata\Support\Admin\Lists\RowAction;
 use Hata\Support\Admin\Lists\TableColumn;
 use Hata\Support\Admin\Lists\TableFilter;
+use Hata\Tables\Columns\TextColumn;
 use Hata\Testing\AssertsListQueries;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\View;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\ViewException;
@@ -419,4 +424,60 @@ test('a row action whose view does not exist is a registration mistake', functio
     Hata::rowActions('users')->add(RowAction::link('stamp', 'Stamp', 'star', fn (): string => '#')->view('nowhere::missing'));
 
     expect(fn () => Livewire::test('hata::admin.users.index'))->toThrow(ViewException::class, 'its view [nowhere::missing] does not exist');
+});
+
+/**
+ * A record with a string key, as a code list or a record of an array table has.
+ */
+class RowActionsTestCode extends Model
+{
+    protected $table = 'row_actions_test_codes';
+
+    protected $primaryKey = 'code';
+
+    protected $keyType = 'string';
+
+    public $incrementing = false;
+
+    public $timestamps = false;
+
+    protected $guarded = [];
+}
+
+class RowActionsTestCodesPage extends Page
+{
+    public static string $model = RowActionsTestCode::class;
+
+    public function permission(): ?string
+    {
+        return null;
+    }
+
+    public function table(): array
+    {
+        return [TextColumn::make('name')];
+    }
+}
+
+test('runs a row action on a record with a string key', function () {
+    Schema::create('row_actions_test_codes', function (Blueprint $table) {
+        $table->string('code')->primary();
+        $table->string('name');
+    });
+    RowActionsTestCode::query()->create(['code' => 'abc', 'name' => 'Alpha']);
+    Hata::pages()->add(RowActionsTestCodesPage::class);
+    Hata::rowActions('pages.row-actions-test-codes')->add(archiveAction(['key' => 'touch']));
+
+    Livewire::test(RowActionsTestCodesPage::class)
+        ->assertSee('Alpha')
+        ->call('runRowAction', 'touch', 'abc')
+        ->assertDispatched('toast-show');
+
+    expect(ArchiveHandler::$calls)->toBe([[RowActionsTestCode::class, 'abc', false]]);
+
+    Livewire::test(RowActionsTestCodesPage::class)->call('runRowAction', 'touch', 'nope')->assertNotFound();
+    Livewire::test(RowActionsTestCodesPage::class)
+        ->call('confirmRowAction', 'touch', 'abc')
+        ->assertSet('rowActionId', null);
+    expect(ArchiveHandler::$calls)->toHaveCount(2);
 });

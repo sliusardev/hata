@@ -94,7 +94,7 @@ abstract class ResourceListPage extends Component
      * The record the delete dialog asks about.
      */
     #[Locked]
-    public ?int $deletingId = null;
+    public int|string|null $deletingId = null;
 
     public bool $showDeleteModal = false;
 
@@ -361,7 +361,7 @@ abstract class ResourceListPage extends Component
     /**
      * Hata's own Delete opens the page's dialog, which names the record; any other action is the registry's.
      */
-    public function confirmRowAction(string $key, int $id): void
+    public function confirmRowAction(string $key, int|string $id): void
     {
         if (! $this->isOwnDelete($key)) {
             $this->confirmRegisteredRowAction($key, $id);
@@ -370,8 +370,9 @@ abstract class ResourceListPage extends Component
         }
 
         $this->authorizeList();
-        $record = $this->recordQuery()->whereKey($id)->firstOrFail();
+        $record = $this->findListRecord($id);
 
+        abort_if($record === null, 404);
         abort_unless($this->resource->allows('delete', $this->listUser(), $record), 403);
 
         $this->deletingId = $id;
@@ -410,7 +411,7 @@ abstract class ResourceListPage extends Component
      * registries hold it: 404 when it is removed, 403 when it (or the resource) does not allow the record, a danger
      * toast when other records still refer to it.
      */
-    public function deleteRecord(int $id): void
+    public function deleteRecord(int|string $id): void
     {
         $this->authorizeList();
         $action = $this->rowActionNamed('delete');

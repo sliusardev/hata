@@ -3,8 +3,11 @@
 use App\Models\User;
 use Hata\Hata;
 use Hata\Pages\Page;
+use Hata\Pages\Pages;
 use Hata\Resources\Resources;
 use Hata\Support\Admin\Lists\ListContext;
+use Hata\Support\Admin\Lists\TableColumns;
+use Hata\Support\Permissions\PermissionRegistry;
 use Hata\Tables\Columns\Column;
 use Hata\Tables\Columns\IconColumn;
 use Hata\Tables\Columns\ImageColumn;
@@ -70,6 +73,10 @@ function columnTextList(Column $column, array $query = []): string
 function columnTextPage(array $columns): string
 {
     ColumnTextTestPage::$columns = $columns;
+    // a page's columns are compiled when it registers: a fresh registry for each set of columns
+    app()->instance(TableColumns::class, new TableColumns);
+    app()->instance(Pages::class, new Pages(app(PermissionRegistry::class)));
+    Hata::pages()->add(ColumnTextTestPage::class);
 
     return Livewire::test(ColumnTextTestPage::class)->html();
 }

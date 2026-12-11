@@ -112,3 +112,20 @@ test('a remove on a wide target also hides the key a narrower target adds again'
     expect(targetedKeys($registry, 'content.posts'))->toBe([])
         ->and($registry->resolve('content.posts')->unmatched())->toBe([]);
 });
+
+test('accepts pages.* and pages.<key> as targets', function () {
+    $registry = new FakeTargetedRegistry;
+    $registry->on('pages.*')->add(new FakeEntry('a'));
+    $registry->on('pages.reports')->add(new FakeEntry('b'));
+    $registry->on('pages.sales-summary')->add(new FakeEntry('c'));
+
+    expect($registry->chain('pages.reports'))->toBe(['pages.*', 'pages.reports'])
+        ->and($registry->chain('pages.*'))->toBe(['pages.*'])
+        ->and(targetedKeys($registry, 'pages.reports'))->toBe(['a', 'b'])
+        ->and(targetedKeys($registry, 'pages.sales-summary'))->toBe(['a', 'c']);
+});
+
+test('the unknown-target message lists the page targets', function () {
+    expect(fn () => (new FakeTargetedRegistry)->on('pages.Reports'))
+        ->toThrow(LogicException::class, 'pages.*, pages.<page key>');
+});
