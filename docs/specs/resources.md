@@ -971,8 +971,9 @@ preview and the redirects are content's ([content](content.md), Public side); on
   for a resource without translations; drafts and scheduled records included, trashed ones left out by `SoftDeletes`'
   own scope): one query for a record of the base's owner, two for one of the resource under it. On a miss, one query
   on `resource_redirects` (`resource` among those sharing the base, `locale`, `path`), then the record by its key: a
-  record that no longer exists (deleted by the database with its parent, which runs no model event) answers 404 and
-  that redirect row is deleted; a trashed one answers 404 and the row is kept.
+  record that no longer exists (deleted by the database with its parent, which runs no model event; asked without any
+  global scope, one more query on that path only) answers 404 and that redirect row is deleted; a trashed one, or one
+  a global scope of the site's hides, answers 404 and the row is kept. Of two rows for one path the newest wins.
 - **Public** (`ResourceSource::isPublic()`, decided with the lookup, so a guest's hidden record is the same 404 as a
   miss before the session): published with its date come for a `Publishable` model, else not trashed; and, only when
   the resource overrides `getPublicEloquentQuery()` (read by reflection once per class), within that query (one
@@ -988,8 +989,8 @@ preview and the redirects are content's ([content](content.md), Public side); on
   content type or a public resource; `SetContentLocale`).
 - **Alternates** (`hreflang`, the switcher): for a translatable resource one query for the record's translations
   (`groupRecords`, only `id`, `locale`, `translation_group`, `path`; in the active languages with a base; the public
-  ones, through the resource's own public query when it overrides the hook, unless the viewer may preview; none on a
-  one-language site); a resource without translations has the same path under every active language with a base.
+  ones, through the resource's own public query when it overrides the hook, unless the viewer may preview; none when
+  at most one active language has a base, a one-language site among them); a resource without translations has the same path under every active language with a base.
 - **The page**: for now the record's title (`getRecordTitle()`) in `hata::site.resource` and the resource's label in
   `hata::site.resource-list`, with the head's title, canonical and alternates (`PageMeta`).
 - **A site's own route** inside a base (`/catalog/special`) wins: the content route is a fallback, tried last.

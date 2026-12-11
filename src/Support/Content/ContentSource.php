@@ -132,8 +132,8 @@ class ContentSource extends PublicSource
     }
 
     /**
-     * What the viewer gets at the address: the record (a preview when it is not public and the viewer may edit its
-     * type), the address a redirect leads to (only to a record the viewer may see), or null. Then one query for the
+     * What the viewer gets at the address: the record (a preview when it is not public, or in a language that is
+     * switched off, and the viewer may edit its type), the address a redirect leads to (only to a record the viewer may see), or null. Then one query for the
      * record's translations (the public ones, or all of them for a viewer who may edit the type; none on a
      * one-language site) and one for its image when it has one and its type shows images.
      */
@@ -149,7 +149,14 @@ class ContentSource extends PublicSource
             return null;
         }
 
-        $match = $this->admit($lookup, fn (): bool => $this->mayPreview($entry, $viewer));
+        $allowed = null;
+        // asked at most once: by the gate for a hidden record or a language that is off, and for the translations
+        $mayPreview = function () use (&$allowed, $entry, $viewer): bool {
+            return $allowed ??= $this->mayPreview($entry, $viewer);
+        };
+
+        // In a language that is switched off every page is a preview, for those who may preview its type only.
+        $match = $this->admit($lookup, $mayPreview, previewOnly: ! $this->locales()->isActive($locale));
 
         if ($match?->record === null) {
             return $match;
@@ -163,7 +170,7 @@ class ContentSource extends PublicSource
         } else {
             // A viewer who may edit the type gets the drafts and scheduled translations too (they open as previews),
             // so the switcher leads an editor from one language of a page to the other before it is published.
-            $withHidden = $this->mayPreview($entry, $viewer);
+            $withHidden = $mayPreview();
 
             $entry->load(['groupEntries' => fn (HasMany $query) => $query
                 ->select(['id', 'entry_group_id', 'type', 'locale', 'path'])
@@ -178,8 +185,8 @@ class ContentSource extends PublicSource
     }
 
     /**
-     * A type's list, or a record: in a language that is switched off only those who may preview its type see it, as a
-     * preview, and the chosen home page lives at its language's home. The scoped services (PageMeta, HomePage,
+     * A type's list, or a record (a preview in a language that is switched off, as resolve() decided), and the chosen
+     * home page lives at its language's home. The scoped services (PageMeta, HomePage,
      * EntryPage) are resolved per call, never held.
      */
     public function respond(PublicMatch $match, Request $request): Response|RedirectResponse
@@ -195,12 +202,10 @@ class ContentSource extends PublicSource
         }
 
         $locales = $this->locales();
+        // resolve() let a page of a language that is switched off through only as a preview, for those who may
+        // preview its type (PublicSource::admit()); the page says why
         $languageOff = ! $locales->isActive($locales->current()->code);
-
-        // In a language that is switched off every page is a preview, for those who may preview its type only.
-        abort_if($languageOff && ! ($request->user()?->can('preview', $entry) ?? false), 404);
-
-        $preview = $match->preview || $languageOff;
+        $preview = $match->preview;
 
         $locales->useAlternates($this->alternates($entry));
 

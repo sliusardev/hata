@@ -16,6 +16,8 @@ use Tests\Fixtures\Resources\CatalogSection;
 use Tests\Fixtures\Resources\CatalogSectionResource;
 use Tests\Fixtures\Resources\Dealer;
 use Tests\Fixtures\Resources\DealerResource;
+use Tests\Fixtures\Resources\ScopedDealer;
+use Tests\Fixtures\Resources\ScopedDealerResource;
 
 /**
  * The site's languages: English (the default, unprefixed) and Ukrainian at `/ua`, both on, plus `$more`.
@@ -205,6 +207,16 @@ it('answers 404 for a redirect whose record is gone and deletes that redirect', 
     expect(ResourceRedirect::query()->where('path', 'pumps/gone')->exists())->toBeFalse();
 });
 
+it('keeps a redirect to a record a global scope hides, and answers it 404', function () {
+    app(Resources::class)->register(new ScopedDealerResource);
+    $closed = ScopedDealer::create(['name' => 'Closed', 'slug' => 'closed-shop', 'city' => 'closed']);
+    ResourceRedirect::query()->create(['resource' => 'dealers', 'locale' => null, 'path' => 'old-shop', 'record_key' => $closed->id]);
+
+    $this->get('/dealers/old-shop')->assertNotFound();
+
+    expect(ResourceRedirect::query()->where('path', 'old-shop')->exists())->toBeTrue();
+});
+
 it('keeps a redirect to a trashed record and answers it 404', function () {
     $pumps = routedSection('pumps');
     $pumps->update(['slug' => 'water-pumps']);
@@ -249,7 +261,7 @@ it('lists the base owner at the bare base', function () {
     $this->get('/ua/kataloh')->assertOk();
 });
 
-it('runs one query for an item when the base owner misses and the item hits, and none extra for /about', function () {
+it('runs one lookup query for a section and two for an item (the section misses, the item hits), and none for /about', function () {
     $pumps = routedSection('pumps');
     routedItem('blue-pump', $pumps);
     Entry::factory()->page()->published()->inLocale('en')->create(['slug' => 'about', 'path' => 'about']);

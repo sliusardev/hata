@@ -1161,8 +1161,10 @@ without (`LookUpContent`, above); either way the hidden record's 404 cannot be t
 **A language that is switched off** (decision 69) opens only as a preview. `SetContentLocale` lets the request through
 when the address is a public record's (`content` route), the language is added, and the signed-in user may preview
 something of some public source (`PublicSource::maySomePreview()`: edit some active content type, or some resource
-with public pages, whose records then follow the same rule with `<key>.edit`); the language's home page, any other route and a Livewire update stay 404. The controller
-then requires `preview` on the record's own type (else 404) and renders every page there as a preview, published
+with public pages, whose records then follow the same rule with `<key>.edit`); the language's home page, any other route and a Livewire update stay 404. The source's
+`resolve()` then requires `preview` on the record's own type (else 404; the shared gate `PublicSource::admit()` with
+`previewOnly`, which resources use too, so an old path there redirects only for such a viewer) and every page there
+is a preview, published
 ones too: the strip says "The language is switched off" (`content.public.language_off`) for a published record,
 with `noindex` and `no-store`. The switcher lists only the active languages. A visitor, a session without a user and
 a user without `edit` get 404; for a request with a session cookie that 404 comes after the session (for a language
@@ -1171,7 +1173,7 @@ added, which reveals nothing about its pages.
 
 **Controller** (`Hata\Http\Controllers\ContentController`): null → 404; a redirect → 301 with `Cache-Control: no-cache`
 (the old path may be taken by a new record later, so a browser must not keep it for good); a list in a language that
-is switched off → 404; else the match's source draws it (`respond()`; content's: the language-off preview rule, the
+is switched off → 404; else the match's source draws it (`respond()`; content's: the
 home page's redirect, then the view `site.entry`
 with the record, the body through `BodyRenderer::render()`, `galleries` (the images of the type's `Gallery`
 fields by field name, in the picked order; one query, made only for a record whose gallery holds something; the view

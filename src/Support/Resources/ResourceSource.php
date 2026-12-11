@@ -2,6 +2,7 @@
 
 namespace Hata\Support\Resources;
 
+use Closure;
 use Generator;
 use Hata\Contracts\HataUser;
 use Hata\Models\ResourceRedirect;
@@ -46,7 +47,7 @@ class ResourceSource extends PublicSource
     /**
      * Whether a resource class overrides `getPublicEloquentQuery()`, by class.
      *
-     * @var array<class-string<resource>, bool>
+     * @var array<class-string<\Hata\Resources\Resource>, bool>
      */
     private array $narrows = [];
 
@@ -107,7 +108,10 @@ class ResourceSource extends PublicSource
 
         foreach ($sharing as $resource) {
             $model = $resource->newModel();
-            $record = $this->inLanguage($resource, $locale)->where($model->qualifyColumn('path'), $rest)->first();
+            $record = $model->newQuery()
+                ->when($resource->isTranslatable(), fn (Builder $query) => $query->where($model->qualifyColumn('locale'), $locale))
+                ->where($model->qualifyColumn('path'), $rest)
+                ->first();
 
             if ($record !== null) {
                 return new PublicLookup($this, $this->record($resource, $record), redirect: false);
@@ -131,12 +135,16 @@ class ResourceSource extends PublicSource
 
         $record = $lookup->record;
 
-        if (! $record instanceof ResourceRecord || ! $this->hasBase($record->resource, $locale)) {
+        if (! $record instanceof ResourceRecord) {
             return null;
         }
 
         $resource = $record->resource;
-        $mayPreview = fn (): bool => $viewer !== null && $resource->allows('edit', $viewer, $record->model);
+        $allowed = null;
+        // asked at most once: by the gate for a record that is not public, and for the translations
+        $mayPreview = function () use (&$allowed, $viewer, $resource, $record): bool {
+            return $allowed ??= $viewer !== null && $resource->allows('edit', $viewer, $record->model);
+        };
         $match = $this->admit($lookup, $mayPreview, previewOnly: ! $this->locales()->isActive($locale));
 
         if ($match?->record === null) {
@@ -212,11 +220,12 @@ class ResourceSource extends PublicSource
     }
 
     /**
-     * The record an old path in the language points to, in the resources sharing the base. A redirect whose record is
-     * gone (deleted by the database with a parent, which runs no model event) is deleted and answers nothing; one to a
-     * trashed record is kept (the record may come back) and answers nothing.
+     * The record an old path in the language points to, in the resources sharing the base (the newest redirect when
+     * two resources hold the path). A redirect whose record is gone (deleted by the database with a parent, which runs
+     * no model event) is deleted and answers nothing; one to a trashed record, or to one a global scope of the site's
+     * hides, is kept and answers nothing.
      *
-     * @param  list<resource>  $sharing
+     * @param  list<\Hata\Resources\Resource>  $sharing
      */
     private function redirectAt(array $sharing, string $locale, string $path): ?PublicLookup
     {
@@ -224,6 +233,7 @@ class ResourceSource extends PublicSource
             ->whereIn('resource', array_map(fn (Resource $resource): string => $resource->key(), $sharing))
             ->where('locale', $sharing[0]->isTranslatable() ? $locale : null)
             ->where('path', $path)
+            ->latest('id')
             ->first();
 
         $resource = $redirect === null ? null : $this->resources->find($redirect->resource);
@@ -232,14 +242,20 @@ class ResourceSource extends PublicSource
             return null;
         }
 
-        $record = $resource->newModel()->newQuery()->withoutGlobalScope(SoftDeletingScope::class)->find($redirect->record_key);
+        $model = $resource->newModel();
+        $record = $model->newQuery()->withoutGlobalScope(SoftDeletingScope::class)->find($redirect->record_key);
 
         if ($record === null) {
-            $redirect->delete();
+            // Hidden by a scope of the site's own (a tenant, "active") or gone: only a row that no longer exists loses
+            // its redirect, asked without any scope (one more query, on this rare path only).
+            if (! $model->newQueryWithoutScopes()->whereKey($redirect->record_key)->exists()) {
+                $redirect->delete();
+            }
 
             return null;
         }
 
+        // A trashed record may come back: its redirect stays and answers nothing.
         if (method_exists($record, 'trashed') && $record->trashed()) {
             return null;
         }
@@ -248,26 +264,13 @@ class ResourceSource extends PublicSource
     }
 
     /**
-     * The resource's records in the language (every record for a resource without translations), trashed ones left
-     * out by the model's own scope.
-     *
-     * @return Builder<Model>
-     */
-    private function inLanguage(Resource $resource, string $locale): Builder
-    {
-        $model = $resource->newModel();
-
-        return $model->newQuery()->when($resource->isTranslatable(), fn (Builder $query) => $query->where($model->qualifyColumn('locale'), $locale));
-    }
-
-    /**
      * Loads the record's translations in the active languages where the resource has a base (`groupRecords`, only the
      * columns an address needs), the public ones unless the viewer may preview the record. No query for a resource
      * without translations or on a one-language site.
      *
-     * @param  \Closure(): bool  $mayPreview
+     * @param  Closure(): bool  $mayPreview
      */
-    private function loadTranslations(ResourceRecord $record, \Closure $mayPreview): void
+    private function loadTranslations(ResourceRecord $record, Closure $mayPreview): void
     {
         $resource = $record->resource;
 
@@ -277,7 +280,8 @@ class ResourceSource extends PublicSource
 
         $locales = array_values(array_filter($this->locales()->activeCodes(), fn (string $code): bool => $this->hasBase($resource, $code)));
 
-        if (count($this->locales()->activeCodes()) === 1) {
+        if (count($locales) <= 1) {
+            // One language with an address (a one-language site, or a base in one language): no alternates to look up.
             $record->model->setRelation('groupRecords', new Collection);
 
             return;
