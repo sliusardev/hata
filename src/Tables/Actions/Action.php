@@ -1,0 +1,268 @@
+<?php
+
+namespace Hata\Tables\Actions;
+
+use Closure;
+use Hata\Contracts\HataUser;
+use Hata\Pages\Page;
+use Hata\Resources\Resource;
+use Hata\Support\Admin\Lists\ListContext;
+use Hata\Support\Admin\Lists\RowAction;
+use Illuminate\Database\Eloquent\Model;
+use InvalidArgumentException;
+
+/**
+ * An action on one record of a page's or a resource's table, declared in its `recordActions()` with Filament's names:
+ * `Action::make('activate')->button()->color('primary')->requiresConfirmation()->action(fn (Model $record) => …)`.
+ *
+ * It either links (`url()`, `openUrlInNewTab()`) or runs (`action()`): the closure gets the record (and the user and
+ * the list's context after it) and may return a text (a success toast) or a redirect, or throw
+ * `ProtectedActionException`/`ValidationException` (a danger toast). On a page, its closures run with `$this` the
+ * live page serving the request. `visible()`/`hidden()` take `Closure(Model): bool`, `authorize()` an ability checked
+ * against the record (`Gate`) or a `Closure(Model, HataUser): bool`. It goes into the "⋮" menu (decision 35) unless
+ * it is drawn inline with `button()`, `link()` or `iconButton()`.
+ *
+ * The registries compile it once, when the page or resource registers (`toRowAction()`), into the row actions of the
+ * owner's target, so a module changes or removes it with `Hata::rowActions('pages.<key>')` by its name.
+ */
+final class Action
+{
+    private ?string $label = null;
+
+    private ?string $icon = null;
+
+    /**
+     * @var 'primary'|'danger'|null
+     */
+    private ?string $color = null;
+
+    private ?Closure $url = null;
+
+    private bool $newTab = false;
+
+    private ?Closure $action = null;
+
+    private bool $requiresConfirmation = false;
+
+    private ?string $modalHeading = null;
+
+    private string|Closure|null $modalDescription = null;
+
+    private ?string $modalSubmitActionLabel = null;
+
+    private ?Closure $visible = null;
+
+    private ?Closure $hidden = null;
+
+    private string|Closure|null $authorize = null;
+
+    /**
+     * @var 'menu'|'button'|'link'|'icon'
+     */
+    private string $display = 'menu';
+
+    private function __construct(public readonly string $name) {}
+
+    public static function make(string $name): self
+    {
+        return new self($name);
+    }
+
+    /**
+     * A translation key or a plain string; by default the site's `hata_pages.<key>.actions.<name>` (on a resource's
+     * table `hata_resources.<key>.actions.<name>`).
+     */
+    public function label(string $label): self
+    {
+        $this->label = $label;
+
+        return $this;
+    }
+
+    public function icon(string $icon): self
+    {
+        $this->icon = $icon;
+
+        return $this;
+    }
+
+    /**
+     * `primary` or `danger`; null (the default) is neutral.
+     */
+    public function color(?string $color): self
+    {
+        if (! in_array($color, [null, 'primary', 'danger'], true)) {
+            throw new InvalidArgumentException("The record action [{$this->name}] takes the color primary or danger, [{$color}] given.");
+        }
+
+        $this->color = $color;
+
+        return $this;
+    }
+
+    /**
+     * @param  Closure(Model): ?string  $url
+     */
+    public function url(Closure $url): self
+    {
+        $this->url = $url;
+
+        return $this;
+    }
+
+    public function openUrlInNewTab(bool $condition = true): self
+    {
+        $this->newTab = $condition;
+
+        return $this;
+    }
+
+    /**
+     * @param  Closure(Model, HataUser, ListContext): mixed  $action
+     */
+    public function action(Closure $action): self
+    {
+        $this->action = $action;
+
+        return $this;
+    }
+
+    public function requiresConfirmation(bool $condition = true): self
+    {
+        $this->requiresConfirmation = $condition;
+
+        return $this;
+    }
+
+    public function modalHeading(string $heading): self
+    {
+        $this->modalHeading = $heading;
+
+        return $this;
+    }
+
+    /**
+     * The dialog's question: a translation key or text (with `:title`, the record's), or a `Closure(Model): string`.
+     *
+     * @param  string|Closure(Model): string  $description
+     */
+    public function modalDescription(string|Closure $description): self
+    {
+        $this->modalDescription = $description;
+
+        return $this;
+    }
+
+    public function modalSubmitActionLabel(string $label): self
+    {
+        $this->modalSubmitActionLabel = $label;
+
+        return $this;
+    }
+
+    /**
+     * @param  Closure(Model): bool  $condition
+     */
+    public function visible(Closure $condition): self
+    {
+        $this->visible = $condition;
+
+        return $this;
+    }
+
+    /**
+     * @param  Closure(Model): bool  $condition
+     */
+    public function hidden(Closure $condition): self
+    {
+        $this->hidden = $condition;
+
+        return $this;
+    }
+
+    /**
+     * An ability checked against the record (`Gate::allows($ability, $record)`), or a `Closure(Model, HataUser): bool`.
+     *
+     * @param  string|Closure(Model, HataUser): bool  $ability
+     */
+    public function authorize(string|Closure $ability): self
+    {
+        $this->authorize = $ability;
+
+        return $this;
+    }
+
+    /**
+     * Drawn inline as a small button, before the "⋮" menu.
+     */
+    public function button(): self
+    {
+        $this->display = 'button';
+
+        return $this;
+    }
+
+    /**
+     * Drawn inline as a quiet text button.
+     */
+    public function link(): self
+    {
+        $this->display = 'link';
+
+        return $this;
+    }
+
+    /**
+     * Drawn inline as an icon alone (it needs `icon()`), labelled for screen readers.
+     */
+    public function iconButton(): self
+    {
+        $this->display = 'icon';
+
+        return $this;
+    }
+
+    /**
+     * The action as the row action registry holds it, under the owner's target, at this order.
+     *
+     * @throws InvalidArgumentException when it neither links nor runs, does both, or is an icon button without an icon
+     */
+    public function toRowAction(Page|Resource $owner, int $order): RowAction
+    {
+        $where = 'The record action ['.$this->name.'] of ['.$owner::class.']';
+
+        if (($this->url === null) === ($this->action === null)) {
+            throw new InvalidArgumentException("{$where} needs either url() or action(), not both or neither.");
+        }
+
+        if ($this->display === 'icon' && $this->icon === null) {
+            throw new InvalidArgumentException("{$where} is an iconButton() without an icon().");
+        }
+
+        $prefix = $owner instanceof Page ? 'hata_pages' : 'hata_resources';
+        $authorize = $this->authorize;
+
+        return new RowAction(
+            key: $this->name,
+            label: $this->label ?? "{$prefix}.{$owner->key()}.actions.{$this->name}",
+            icon: $this->icon ?? '',
+            url: $this->url,
+            permission: $authorize instanceof Closure
+                ? fn (HataUser $user, Model $record): bool => (bool) $authorize($record, $user)
+                : $authorize,
+            order: $order,
+            newTab: $this->newTab,
+            danger: $this->color === 'danger',
+            requiresConfirmation: $this->requiresConfirmation,
+            modalDescription: $this->modalDescription,
+            action: $this->action,
+            visible: $this->visible,
+            hidden: $this->hidden,
+            display: $this->display,
+            color: $this->color,
+            modalHeading: $this->modalHeading,
+            modalSubmitActionLabel: $this->modalSubmitActionLabel,
+            ownerClass: $owner instanceof Page ? $owner::class : null,
+        );
+    }
+}

@@ -20,7 +20,13 @@ final class RowActionRegistry extends Registry
 
     public function describe(Entry $entry): string
     {
-        return ($entry->isLink() ? 'link' : "handler [{$entry->handler}]").($entry->isConfirmationRequired() ? ', confirmed' : '');
+        $kind = match (true) {
+            $entry->isLink() => 'link',
+            $entry->action !== null => 'action'.($entry->ownerClass !== null ? " of [{$entry->ownerClass}]" : ''),
+            default => "handler [{$entry->handler}]",
+        };
+
+        return $kind.($entry->isInline() ? ", {$entry->display}" : '').($entry->isConfirmationRequired() ? ', confirmed' : '');
     }
 
     /**
@@ -47,8 +53,16 @@ final class RowActionRegistry extends Registry
 
     protected function validate(Entry $entry): ?string
     {
-        if ($entry->isLink() === ($entry->handler !== null)) {
-            return 'it needs either a url or a handler, not both or neither';
+        if (count(array_filter([$entry->isLink(), $entry->handler !== null, $entry->action !== null])) !== 1) {
+            return 'it needs one of a url, a handler or an action closure, not several or none';
+        }
+
+        if (! in_array($entry->display, ['menu', 'button', 'link', 'icon'], true)) {
+            return "its display [{$entry->display}] is not menu, button, link or icon";
+        }
+
+        if (! in_array($entry->color, [null, 'primary', 'danger'], true)) {
+            return "its color [{$entry->color}] is not primary or danger";
         }
 
         if ($entry->handler !== null && ! class_exists($entry->handler)) {

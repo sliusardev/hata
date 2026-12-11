@@ -238,7 +238,8 @@ it('filters by tab', function () {
         ->assertDontSeeHtml('data-test="list-row-'.$scheduled->id.'"');
 
     // A row action reaches only the tab's records.
-    publishingList(['tab' => 'drafts'])->call('runRowAction', 'unpublish', $published->id)->assertNotFound();
+    publishingList(['tab' => 'drafts'])->call('runRowAction', 'unpublish', $published->id)->assertOk()->assertDispatched('toast-show', recordGoneToast());
+    expect($published->fresh()?->state())->toBe(EntryState::Published);
 
     // An unknown tab is All; the trash is a tab of a resource with one.
     publishingList(['tab' => 'nonsense'])->assertSet('tab', 'all')->assertSeeHtml('data-test="list-row-'.$published->id.'"');

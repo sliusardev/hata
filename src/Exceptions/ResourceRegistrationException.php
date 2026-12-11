@@ -3,6 +3,7 @@
 namespace Hata\Exceptions;
 
 use Hata\Resources\Resource;
+use Hata\Resources\Resources;
 use InvalidArgumentException;
 
 /**
@@ -125,5 +126,10 @@ class ResourceRegistrationException extends InvalidArgumentException
     public static function relatedListWithoutRelation(Resource $resource, string $relation, string $problem): self
     {
         return new self("The related list [{$relation}] of the resource [{$resource->key()}] cannot be drawn: {$problem}");
+    }
+
+    public static function ownRowAction(Resource $resource, string $name): self
+    {
+        return new self("The record action [{$name}] of the resource [{$resource->key()}] has the name of one of Hata's own row actions (".implode(', ', Resources::OWN_ROW_ACTIONS)."): give it another name, or change Hata's with Hata::rowActions('{$resource->target()}')->modify().");
     }
 }

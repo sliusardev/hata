@@ -300,9 +300,9 @@ it('runs row actions in the trash through onlyTrashed()', function () {
     $live = trashProduct('Live');
     $trashed = trashedProduct('Trashed');
 
-    // A live record is not in the trash's query.
-    trashList()->call('runRowAction', 'restore', $live->id)->assertNotFound();
-    trashList()->call('runRowAction', 'force-delete', $live->id)->assertNotFound();
+    // A live record is not in the trash's query: the trash answers that it is gone.
+    trashList()->call('runRowAction', 'restore', $live->id)->assertOk()->assertDispatched('toast-show', recordGoneToast());
+    trashList()->call('runRowAction', 'force-delete', $live->id)->assertOk()->assertDispatched('toast-show', recordGoneToast());
     // Nor are the trash's actions in the other tabs, nor Delete in the trash.
     trashList([])->call('runRowAction', 'restore', $trashed->id)->assertNotFound();
     trashList()->call('confirmRowAction', 'delete', $trashed->id)->assertNotFound();

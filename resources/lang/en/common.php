@@ -8,6 +8,7 @@ return [
         'close' => 'Close',
         'confirm' => 'Confirm',
         'confirm_run' => 'Run this action?',
+        'record_gone' => 'This record no longer exists.',
         'continue' => 'Continue',
         'delete' => 'Delete',
         'edit' => 'Edit',

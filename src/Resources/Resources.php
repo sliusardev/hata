@@ -52,6 +52,12 @@ class Resources
     public const array ADDRESS_COLUMNS = ['slug', 'path'];
 
     /**
+     * The keys of Hata's own row actions on every resource's list (`ResourcesServiceProvider`): a resource's
+     * `recordActions()` may not take them. A test checks the list against the registry.
+     */
+    public const array OWN_ROW_ACTIONS = ['edit', 'view', 'publish', 'unpublish', 'delete', 'restore', 'force-delete'];
+
+    /**
      * @var array<string, \Hata\Resources\Resource>
      */
     private array $resources = [];
@@ -83,8 +89,10 @@ class Resources
 
     /**
      * Adds the resource, registers its permissions under its key, labelled by the site's `hata_permissions` lines, and
-     * its columns and filters into the list registries under its target (`resources.<key>`, orders 10, 20, …), so a
-     * module's entries sit beside them whichever provider registers the resource. Refuses a key that is not
+     * its columns and filters into the list registries under its target (`resources.<key>`, orders 10, 20, …) and its
+     * `recordActions()` into the row actions (orders 200, 210, …, after Hata's own), so a module's entries sit beside
+     * them whichever provider registers the resource. A record action named like one of Hata's own row actions
+     * (`OWN_ROW_ACTIONS`) is refused. Refuses a key that is not
      * lowercase letters, digits and hyphens, a model that is not an Eloquent model, a model without an
      * auto-incrementing integer key (the list actions and media usages hold integer ids), a key another resource or a
      * permission group (`users`, a content type) already has, a `searchable()` column or field on a model without the
@@ -178,6 +186,16 @@ class Resources
             }
         }
 
+        $actions = [];
+
+        foreach ($resource->recordActions() as $index => $action) {
+            if (in_array($action->name, self::OWN_ROW_ACTIONS, true)) {
+                throw ResourceRegistrationException::ownRowAction($resource, $action->name);
+            }
+
+            $actions[] = $action->toRowAction($resource, 200 + $index * 10);
+        }
+
         $address = $resource->publicAddress();
         $this->checkPublicPages($resource, $address);
         $baseOwner = $address === null ? null : $this->checkPublicAddress($resource, $address, $instance);
@@ -201,6 +219,10 @@ class Resources
 
         foreach ($resource->filters() as $index => $filter) {
             Hata::filters($resource->target())->add($filter->toTableFilter($resource, ($index + 1) * 10));
+        }
+
+        foreach ($actions as $action) {
+            Hata::rowActions($resource->target())->add($action);
         }
     }
 

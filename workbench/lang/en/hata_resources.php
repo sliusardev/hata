@@ -94,5 +94,8 @@ return [
             'title' => 'Title',
             'body' => 'Text',
         ],
+        'actions' => [
+            'pin' => 'Pin',
+        ],
     ],
 ];

@@ -405,6 +405,31 @@ way on SQLite, MySQL and PostgreSQL, Cyrillic included (decisions 20 and 84). Se
 A record that other rows still point at is kept, and the toast says it is in use. A site adds its own actions with
 `Hata::rowActions('resources.<key>')` and `Hata::bulkActions(...)` ([admin-extensions](admin-extensions.md)).
 
+**Record actions.** A resource declares its own actions on one record in `recordActions()`, as a Hata page does
+(`Hata\Tables\Actions\Action`, Filament's names; the builder, the inline display, running and the gone record are in
+[hata-pages](hata-pages.md) → Record actions):
+
+```php
+public function recordActions(): array
+{
+    return [
+        Action::make('duplicate')->icon('document-duplicate')->authorize('machines.create')
+            ->action(fn (Model $record): string => app(DuplicateMachine::class)($record)),
+        Action::make('manual')->link()->url(fn (Model $record): ?string => $record->manual_url)
+            ->visible(fn (Model $record): bool => $record->manual_url !== null)->openUrlInNewTab(),
+    ];
+}
+```
+
+They are compiled when the resource registers into `Hata::rowActions('resources.<key>')` with the orders 200, 210, …,
+so in the "⋮" menu they come after Hata's own (Edit, View on site, Publish, Unpublish, Delete; in the trash Restore and
+Delete for good), labelled by the site's `hata_resources.<key>.actions.<name>` unless they set one. A name that is one
+of Hata's own row actions (`Resources::OWN_ROW_ACTIONS`: `edit`, `view`, `publish`, `unpublish`, `delete`, `restore`,
+`force-delete`) refuses the resource (`ResourceRegistrationException`); Hata's own are changed only through the
+registry. Their closures run with the `Resource` as `$this` (it holds no state). Like every row action they are not
+shown in the trash. A record deleted or moved out of the tab since the list was drawn answers any row action (Hata's
+Delete too) with a danger toast, "This record no longer exists.", never an error page.
+
 **Cost.** The page query, the count, and one query per eager-loaded relation, whatever the number of rows; a
 relation filter's options add one query, an image column one query for the page's files. Hata's own tests assert it
 with `AssertsListQueries`.
@@ -1114,7 +1139,8 @@ attributes only) is written there, lowercased, **when the form saves the record*
 ## Extending a resource
 
 A site or module extends a resource's list and form through the registries that exist, with the targets
-`resources.*` (every resource) and `resources.<key>` (one): `Hata::columns()`, `filters()`, `rowActions()`,
+`resources.*` (every resource) and `resources.<key>` (one): `Hata::columns()`, `filters()`, `rowActions()` (the
+resource's own `recordActions()` among them, by name),
 `bulkActions()` and `formCards()` ([admin-extensions](admin-extensions.md)). A form card's context has the resource.
 An information card (`FormCard::info()`) draws a view of its own in the area `top`, `main` or `side`:
 

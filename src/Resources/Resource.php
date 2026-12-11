@@ -13,6 +13,7 @@ use Hata\Support\Localization\ContentLocales;
 use Hata\Support\PublicSite\Slugs;
 use Hata\Support\Resources\SharedDifferences;
 use Hata\Support\Seo\PageMeta;
+use Hata\Tables\Actions\Action;
 use Hata\Tables\Columns\Column;
 use Hata\Tables\Filters\Filter;
 use Illuminate\Database\Eloquent\Builder;
@@ -121,6 +122,19 @@ abstract class Resource
      * @return list<Filter>
      */
     public function filters(): array
+    {
+        return [];
+    }
+
+    /**
+     * The actions on one record of the list (Filament's `recordActions()`), in the "⋮" menu after Hata's own (Edit,
+     * View on site, Publish, Delete, …) unless drawn inline (`button()`, `link()`, `iconButton()`). Labelled by the
+     * site's `hata_resources.<key>.actions.<name>` unless they set one; a name that is one of Hata's own actions is
+     * refused when the resource registers. Their closures run with the resource as `$this`.
+     *
+     * @return list<Action>
+     */
+    public function recordActions(): array
     {
         return [];
     }

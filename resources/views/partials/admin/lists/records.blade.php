@@ -1,15 +1,21 @@
 {{--
     The records of a list or a table in their card: the header from the columns (a sortable one calls the page's
     `sortBy`), a row per record, pagination, or the empty state when there is none. Shared by the lists of records
-    (`partials/admin/lists/table`, with the checkbox column and the "⋮" menu) and the tables of pages
-    (`<x-hata::admin.table>`, without them), so the two cannot drift apart.
+    (`partials/admin/lists/table`, with the checkbox column and the row actions: a resource's list and a Hata page's
+    default view) and the tables of a page's own view (`<x-hata::admin.table>`, without them), so they cannot drift
+    apart.
 
     Variables: `columns` (list of TableColumn), `records` (a paginator), `context` (the ListContext or null),
     `sortBy`, `direction`, `selectable`, `hasRowActions`, `checkbox` (the checkboxes' classes, when selectable),
     `rowUrl` (Closure(Model): ?string or null), `emptyHeading`, `emptyText`; optional `emptyIcon`, `filtered`,
     `rowLabel`, `rowBelow` (a view drawn under the first column's value with `record` and `context`: a translatable
-    resource's chips). The checkboxes and the "⋮" menu read the Livewire page (`$this`), so they are drawn only in a list.
+    resource's chips). The checkboxes, the inline row actions (`partials/admin/lists/inline-actions`, before the "⋮") and
+    the "⋮" menu read the Livewire page (`$this`), so they are drawn only in a list.
 --}}
+@php
+    $inlineRowActions = $hasRowActions ? array_values(array_filter($this->listRowActions, fn ($action): bool => $action->isInline())) : [];
+    $hasMenuRowActions = $hasRowActions && count($inlineRowActions) < count($this->listRowActions);
+@endphp
 @if ($records->isEmpty())
     <x-hata::admin.empty-state :icon="$emptyIcon ?? 'inbox'" :heading="$emptyHeading" :description="$emptyText" data-test="list-empty">
         @if ($filtered ?? false)
@@ -46,9 +52,16 @@
                         @endforeach
                         @if ($hasRowActions)
                             <flux:table.cell align="end">
-                                <x-hata::admin.row-actions data-test="record-actions-{{ $record->getKey() }}">
-                                    @include('hata::partials.admin.lists.row-actions', ['record' => $record, 'context' => $context, 'hasOwn' => false])
-                                </x-hata::admin.row-actions>
+                                <div class="flex items-center justify-end gap-1">
+                                    @if ($inlineRowActions !== [])
+                                        @include('hata::partials.admin.lists.inline-actions', ['record' => $record, 'context' => $context, 'actions' => $inlineRowActions])
+                                    @endif
+                                    @if ($hasMenuRowActions)
+                                        <x-hata::admin.row-actions data-test="record-actions-{{ $record->getKey() }}">
+                                            @include('hata::partials.admin.lists.row-actions', ['record' => $record, 'context' => $context, 'hasOwn' => false, 'inlineDrawn' => true])
+                                        </x-hata::admin.row-actions>
+                                    @endif
+                                </div>
                             </flux:table.cell>
                         @endif
                     </flux:table.row>

@@ -121,7 +121,7 @@ test('an action without a confirmation runs at once', function () {
     expect(ArchiveHandler::$calls)->toHaveCount(1);
 });
 
-test('a record outside the view is a 404 and the handler never runs', function (string $case) {
+test('a record outside the view runs nothing and answers that it is gone', function (string $case) {
     Hata::rowActions('content.*')->add(archiveAction());
     $target = match ($case) {
         'other type' => Entry::factory()->published()->create(['type' => 'products', 'title' => 'Shoe', 'slug' => 'shoe', 'path' => 'shoe']),
@@ -135,22 +135,23 @@ test('a record outside the view is a 404 and the handler never runs', function (
         $component->set('locale', 'en');
     }
 
-    $component->call('runRowAction', 'archive', $target->id)->assertNotFound();
+    $component->call('runRowAction', 'archive', $target->id)->assertOk()->assertDispatched('toast-show', recordGoneToast());
 
     $second = Livewire::test('hata::admin.content.index', ['type' => 'pages']);
     $other = $case === 'other language' ? $second->set('locale', 'en') : $second;
-    $other->call('confirmRowAction', 'archive', $target->id)->assertNotFound();
+    $other->call('confirmRowAction', 'archive', $target->id)->assertOk()->assertSet('showRowActionModal', false)->assertDispatched('toast-show', recordGoneToast());
 
     expect(ArchiveHandler::$calls)->toBe([]);
 })->with(['other type', 'trashed on all', 'other language']);
 
-test('runRowAction answers 404 for a record outside the view', function () {
+test('runRowAction answers a record outside the view with a danger toast', function () {
     Hata::rowActions('content.pages')->add(archiveAction());
     $trashed = tap(pageEntry('Gone'))->delete();
 
     Livewire::test('hata::admin.content.index', ['type' => 'pages'])
         ->call('runRowAction', 'archive', $trashed->id)
-        ->assertNotFound();
+        ->assertOk()
+        ->assertDispatched('toast-show', recordGoneToast());
 
     expect(ArchiveHandler::$calls)->toBe([]);
 });
@@ -255,11 +256,11 @@ test('the users list renders and runs row actions', function () {
     expect(ArchiveHandler::$calls)->toBe([[User::class, $other->id, false]]);
 });
 
-test('the users list answers 404 for an id that is not a user and 403 for a refused record', function () {
+test('the users list answers an id that is not a user with a danger toast and a refused record with 403', function () {
     Hata::rowActions('users')->add(archiveAction(['permission' => fn ($user, User $record): bool => $record->name !== 'Locked']));
     $locked = User::factory()->create(['name' => 'Locked']);
 
-    Livewire::test('hata::admin.users.index')->call('runRowAction', 'archive', 999999)->assertNotFound();
+    Livewire::test('hata::admin.users.index')->call('runRowAction', 'archive', 999999)->assertOk()->assertDispatched('toast-show', recordGoneToast());
     Livewire::test('hata::admin.users.index')->call('runRowAction', 'archive', $locked->id)->assertForbidden();
 
     expect(ArchiveHandler::$calls)->toBe([]);
@@ -475,7 +476,8 @@ test('runs a row action on a record with a string key', function () {
 
     expect(ArchiveHandler::$calls)->toBe([[RowActionsTestCode::class, 'abc', false]]);
 
-    Livewire::test(RowActionsTestCodesPage::class)->call('runRowAction', 'touch', 'nope')->assertNotFound();
+    Livewire::test(RowActionsTestCodesPage::class)->call('runRowAction', 'touch', 'nope')->assertOk()->assertDispatched('toast-show', recordGoneToast());
+    Livewire::test(RowActionsTestCodesPage::class)->call('runRowAction', 'forged', 'abc')->assertNotFound();
     Livewire::test(RowActionsTestCodesPage::class)
         ->call('confirmRowAction', 'touch', 'abc')
         ->assertSet('rowActionId', null);

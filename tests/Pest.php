@@ -239,3 +239,12 @@ function keysSorted(array $value): array
 
     return array_map(fn (mixed $item): mixed => is_array($item) ? keysSorted($item) : $item, $value);
 }
+
+/**
+ * For `assertDispatched('toast-show', …)`: the danger toast of a row action whose record is no longer in the list.
+ */
+function recordGoneToast(): Closure
+{
+    return fn (string $event, array $params): bool => ($params['dataset']['variant'] ?? null) === 'danger'
+        && $params['slots']['text'] === __('hata::common.actions.record_gone');
+}

@@ -2,7 +2,8 @@
     The view of a page (Hata\Pages\Page) that has no render() of its own: the shared page header (with Save when the
     page has a form), the page's form when form() has fields (`{{ $this->form }}`, partials/admin/forms/form), and,
     when the page's target (`pages.<key>`) has columns (its table(), compiled when it registered, and a module's), the
-    shared table of its records with its filters, as a resource's list draws them. With a form the central area is 7xl when the form has a side column, else 3xl, as a resource's form;
+    shared table of its records with its filters, its row actions (recordActions() and a module's: inline ones and the
+    "⋮" menu) and their confirmation dialog, as a resource's list draws them (`partials/admin/lists/table`). With a form the central area is 7xl when the form has a side column, else 3xl, as a resource's form;
     the page's maxContentWidth() decides first.
 --}}
 @php
@@ -30,12 +31,19 @@
     @endif
 
     @if ($records !== null)
-        <x-hata::admin.table :columns="$columns" :records="$records" :sort-by="$sortBy" :direction="$direction" :filtered="$this->isFiltered()">
-            @if ($this->listFilters !== [])
-                <x-slot:toolbar>
-                    @include('hata::partials.admin.lists.filters')
-                </x-slot:toolbar>
-            @endif
-        </x-hata::admin.table>
+        @php($filtered = $this->isFiltered())
+        @include('hata::partials.admin.lists.table', [
+            'columns' => $columns,
+            'records' => $records,
+            'context' => $this->listContext(),
+            'sortBy' => $sortBy,
+            'direction' => $direction === 'desc' ? 'desc' : 'asc',
+            'selectable' => false,
+            'rowUrl' => null,
+            'filtered' => $filtered,
+            'emptyIcon' => $filtered ? 'magnifying-glass' : 'inbox',
+            'emptyHeading' => $filtered ? __('hata::resources.list.no_results.title') : __('hata::resources.table.empty.title'),
+            'emptyText' => $filtered ? __('hata::resources.list.no_results.description') : __('hata::resources.table.empty.description'),
+        ])
     @endif
 </x-hata::admin.content>

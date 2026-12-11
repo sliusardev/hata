@@ -16,6 +16,7 @@ use Hata\Support\Admin\ContentWidth;
 use Hata\Support\Admin\Forms\FormContext;
 use Hata\Support\Admin\Lists\ListContext;
 use Hata\Support\Translation\VendorTranslations;
+use Hata\Tables\Actions\Action;
 use Hata\Tables\Columns\Column;
 use Hata\Tables\Filters\Filter;
 use Hata\Tables\Record;
@@ -187,6 +188,19 @@ abstract class Page extends Component
      * @return list<Filter>
      */
     public function filters(): array
+    {
+        return [];
+    }
+
+    /**
+     * The actions on one record of the table (Filament's `recordActions()`), in the "⋮" menu unless drawn inline
+     * (`button()`, `link()`, `iconButton()`). Labelled by the site's `hata_pages.<key>.actions.<name>` unless they set
+     * one. Their closures (`action()`, `visible()`, `hidden()`, `url()`, a closure `modalDescription()`) run with
+     * `$this` the live page serving the request, so an action reads and sets the page's state and redirects from it.
+     *
+     * @return list<Action>
+     */
+    public function recordActions(): array
     {
         return [];
     }

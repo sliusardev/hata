@@ -308,7 +308,7 @@ class ArrayRecordsTestRememberAction
     }
 }
 
-it('finds a row action record by key in the whole array, wrapped, and 404s outside it', function () {
+it('finds a row action record by key in the whole array, wrapped, and answers a key outside it as gone', function () {
     ArrayRecordsTestRememberAction::$record = null;
     Hata::rowActions('pages.array-report')->add(RowAction::handler('remember', 'Remember', 'star', ArrayRecordsTestRememberAction::class));
 
@@ -322,7 +322,7 @@ it('finds a row action record by key in the whole array, wrapped, and 404s outsi
         ->and(ArrayRecordsTestRememberAction::$record->getKey())->toBe('birch')
         ->and(ArrayRecordsTestRememberAction::$record->stars)->toBe(1);
 
-    Livewire::test(ArrayReportPage::class)->call('runRowAction', 'remember', 'nope')->assertNotFound();
+    Livewire::test(ArrayReportPage::class)->call('runRowAction', 'remember', 'nope')->assertOk()->assertDispatched('toast-show', recordGoneToast());
 });
 
 it('refuses every query of a record, so nothing reaches a table named after its class', function () {

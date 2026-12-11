@@ -8,6 +8,7 @@ use Hata\Support\Admin\Registry\Entry;
 use Hata\Support\Admin\Registry\HasChanges;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Gate;
+use ReflectionFunction;
 
 /**
  * One item of a list's "⋮" menu, after Hata's own, behind a separator. Made with `link()` or `handler()`.
@@ -25,6 +26,15 @@ use Illuminate\Support\Facades\Gate;
  * view of the site's instead of Hata's menu item, given `record`, `context` and `action`; it is drawn only where
  * `allows()` lets the action through, and may draw nothing.
  *
+ * A record action declared in code (`Hata\Tables\Actions\Action`, a page's or a resource's `recordActions()`) adds
+ * what Filament's actions have: `$action`, an in-process handler `Closure(Model, HataUser, ListContext): mixed` beside
+ * the handler class; `$visible`/`$hidden`, `Closure(Model): bool` checked per record after the permission; `$display`,
+ * `menu` (the "⋮" menu, decision 35) or drawn inline in the row's last cell (`button`, `link`, `icon`); `$color`
+ * (`primary`, `danger`); the dialog's `$modalHeading` and `$modalSubmitActionLabel` (translation keys or text) and a
+ * `$modalDescription` that may be a `Closure(Model): string`. `$ownerClass` names the page class the action was
+ * declared on: its non-static closures (`action`, `visible`, `hidden`, `url`, `modalDescription`) are rebound to the
+ * live page serving the request (`bound()`), so `$this` is that component and not the instance the registry keeps.
+ *
  * The tail options (`visibleIn`, `permission`, `order`, …) are best given as named arguments.
  */
 final readonly class RowAction implements Entry
@@ -36,6 +46,13 @@ final readonly class RowAction implements Entry
      * @param  class-string|null  $handler
      * @param  (Closure(ListContext): bool)|null  $visibleIn
      * @param  string|Closure(HataUser, Model, ListContext): bool|null  $permission
+     * @param  string|(Closure(Model): string)|null  $modalDescription
+     * @param  (Closure(Model, HataUser, ListContext): mixed)|null  $action
+     * @param  (Closure(Model): bool)|null  $visible
+     * @param  (Closure(Model): bool)|null  $hidden
+     * @param  string  $display  `menu`, `button`, `link` or `icon` (checked when the action registers)
+     * @param  string|null  $color  `primary` or `danger` (checked when the action registers)
+     * @param  class-string|null  $ownerClass
      */
     public function __construct(
         public string $key,
@@ -49,8 +66,16 @@ final readonly class RowAction implements Entry
         public bool $newTab = false,
         public bool $danger = false,
         public bool $requiresConfirmation = false,
-        public ?string $modalDescription = null,
+        public string|Closure|null $modalDescription = null,
         public ?string $view = null,
+        public ?Closure $action = null,
+        public ?Closure $visible = null,
+        public ?Closure $hidden = null,
+        public string $display = 'menu',
+        public ?string $color = null,
+        public ?string $modalHeading = null,
+        public ?string $modalSubmitActionLabel = null,
+        public ?string $ownerClass = null,
     ) {}
 
     /**
@@ -118,19 +143,60 @@ final readonly class RowAction implements Entry
     }
 
     /**
-     * Whether the user may take this action on this record, in the list the context names (passed to a permission
-     * closure as its last argument).
+     * Whether the action is drawn in the row itself (`button`, `link`, `icon`) rather than in the "⋮" menu.
      */
-    public function allows(HataUser $user, Model $record, ListContext $context): bool
+    public function isInline(): bool
     {
-        if ($this->permission === null) {
-            return true;
-        }
+        return $this->display !== 'menu';
+    }
 
+    /**
+     * Whether the user may take this action on this record, in the list the context names (passed to a permission
+     * closure as its last argument): the permission, then `visible` and `hidden`, evaluated for the live page `$live`
+     * serving the request (`bound()`).
+     */
+    public function allows(HataUser $user, Model $record, ListContext $context, ?object $live = null): bool
+    {
         if ($this->permission instanceof Closure) {
-            return (bool) ($this->permission)($user, $record, $context);
+            if (! ($this->permission)($user, $record, $context)) {
+                return false;
+            }
+        } elseif ($this->permission !== null && ! Gate::forUser($user)->allows($this->permission, $record)) {
+            return false;
         }
 
-        return Gate::forUser($user)->allows($this->permission, $record);
+        if ($this->visible !== null && ! $this->bound($this->visible, $live)($record)) {
+            return false;
+        }
+
+        return $this->hidden === null || ! $this->bound($this->hidden, $live)($record);
+    }
+
+    /**
+     * The address of a link action for this record (its closure bound to the live page).
+     */
+    public function urlFor(Model $record, ListContext $context, ?object $live = null): string
+    {
+        return $this->url === null ? '' : (string) $this->bound($this->url, $live)($record, $context);
+    }
+
+    /**
+     * The closure with `$this` rebound to the live page serving the request, when the action was declared on that
+     * page's class (`$ownerClass`) and the closure is not static; else as it is (a resource's closures keep the
+     * `Resource`, a module's its own `$this`).
+     *
+     * @template TClosure of Closure
+     *
+     * @param  TClosure  $closure
+     * @return TClosure
+     */
+    public function bound(Closure $closure, ?object $live): Closure
+    {
+        if ($this->ownerClass === null || ! $live instanceof $this->ownerClass || (new ReflectionFunction($closure))->getClosureThis() === null) {
+            return $closure;
+        }
+
+        /** @var TClosure */
+        return Closure::bind($closure, $live, $live::class);
     }
 }

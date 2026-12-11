@@ -444,12 +444,73 @@ final class PluginsPage extends Page
   wraps its items, keeping its total (the header's count), page size and current page. The page reads what it needs
   from its own state: `$this->sort`, `$this->dir`, `$this->filters`, `$this->getPage()`, `$this->perPage()`.
 - **Row actions** find the record by key in the whole `records()` array (not only the filtered page), or in the
-  current page of a returned paginator; a key outside it is a 404.
+  current page of a returned paginator; a key outside it runs nothing and answers with the danger toast
+  `hata::common.actions.record_gone` ("Record actions").
 - **Refused** when the page registers: a `$model` that is not a `Record`, a relation filter, a `counts()` column, a
   related column ("Registering"). A page with `table()` columns and neither `$model` nor `records()` is refused too;
   `Record` is the records' class only on a page that declares `records()`.
 - **Cost.** No query from Hata; `records()` is called once per request for the table (and once more for a row
   action's lookup), and only the shown page's rows are wrapped.
+
+## Record actions
+
+A page's table (and a resource's list, [resources.md](resources.md)) takes actions on one record, declared in
+`recordActions()` with Filament's names (`Hata\Tables\Actions\Action`):
+
+```php
+public function recordActions(): array
+{
+    return [
+        Action::make('settings')->icon('adjustments-horizontal')->iconButton()
+            ->url(fn (Model $record): string => route('admin.pages.themes.settings', $record->getKey())),
+        Action::make('preview')->icon('eye')
+            ->action(fn (Model $record) => $this->preview($record->getKey())),
+        Action::make('activate')->button()->color('primary')
+            ->requiresConfirmation()->modalHeading('hata::themes.activate.heading')
+            ->modalDescription(fn (Model $record): string => __('hata::themes.activate.confirm', ['name' => $record->name]))
+            ->action(fn (Model $record): string => $this->activate($record->getKey()))
+            ->hidden(fn (Model $record): bool => $record->active),
+    ];
+}
+```
+
+- **The builder.** `make($name)` (lowercase letters and digits joined by `-` or `_`: it travels in `wire:click`),
+  `label()` (default: the site's `hata_pages.<key>.actions.<name>`; Hata's own pages give their `hata::` lines),
+  `icon()`, `color()` (`primary`, `danger`; anything else throws `InvalidArgumentException`), `url(Closure)` with
+  `openUrlInNewTab()`, `action(Closure)`, `requiresConfirmation()`, `modalHeading()`, `modalDescription()` (a
+  translation key or text with `:title`, or a `Closure(Model): string`), `modalSubmitActionLabel()`,
+  `visible(Closure)`/`hidden(Closure)` (`Closure(Model): bool`), `authorize()` (an ability checked with
+  `Gate::allows($ability, $record)`, or a `Closure(Model, HataUser): bool`), and the display `button()`, `link()`,
+  `iconButton()` (needs `icon()`). An action either links or runs: both or neither, or an icon button without an
+  icon, refuses the page when it registers.
+- **Where it is drawn (decision 35).** Without `button()`/`link()`/`iconButton()` an action goes into the row's "⋮"
+  menu (a `danger` one in red). With them it is drawn inline in the row's last cell, before the "⋮"
+  (`partials/admin/lists/inline-actions`): `button` a small button (primary or danger by its color), `link` a quiet
+  ghost button, `icon` the icon alone with its label as `aria-label`. A url action is a link (`wire:navigate`, unless it
+  opens a new tab). The "⋮" is drawn only while some action is in the menu.
+- **Compiled into the row action registry.** `Pages::add()` compiles `recordActions()` once, from the instance the
+  registry keeps, into `Hata::rowActions('pages.<key>')` (a `RowAction` with an in-process closure, orders 200, 210,
+  … in declaration order), so a module adds, reorders (`modify()`), or removes (`remove('preview')`) a page's actions
+  as it does a list's, and adds its own `RowAction` beside them.
+- **`$this` is the live page.** The registry's instance is never the one serving the request: when an action runs,
+  and when its `visible()`, `hidden()`, `url()` or closure `modalDescription()` is evaluated for drawing, the
+  closure is rebound (`Closure::bind`) to the live Livewire page, when it is not `static` and that page is an
+  instance of the class that declared it (`RowAction::$ownerClass`, `RowAction::bound()`). So an action reads and sets
+  the page's state, calls its methods and `redirectRoute()`s from it. The closure never enters Livewire's state.
+- **Running one.** The client sends the action's name and the record's key only. The server checks the page's guard
+  (`GuardsPage`), finds the action among those the list shows (a forged name, a link's name: 404), finds the record
+  (`findListRecord()`: the page's `getEloquentQuery()` by key, or the `records()` array), checks `authorize()`,
+  `visible()` and `hidden()` again (403), then opens the shared confirmation dialog (`requiresConfirmation()` or a
+  description) or runs it. The closure gets the record, the user and the list's context. It may return a text (a
+  success toast) or a `RedirectResponse` (followed with `wire:navigate`), or throw
+  `ProtectedActionException`/`ValidationException` (a danger toast). The table is read again after it
+  (`forgetList()`; an array table calls `records()` again).
+- **A record that is gone** (a row deleted, a theme folder removed, by someone else since the table was drawn) runs
+  nothing: a danger toast "This record no longer exists." (`hata::common.actions.record_gone`), the dialog closed and
+  the table read again, never an error page. This holds for every list (users, content, resources, pages).
+- **Cost.** Compiling is code only, once per registry build. Drawing evaluates each action's closures once per row
+  (keep them free of queries; use the row's own data); rebinding is one reflection per closure call. Running one: the
+  record lookup (one query, or one `records()` call) and what the closure does.
 
 ## The generator: `hata:page`
 
@@ -468,7 +529,8 @@ another shape, and ends by naming `php artisan hata:permissions-sync`.
 ## Cost per request
 
 Every page listed in the config or added by a module is instantiated once a request, when the registry is built
-(every admin request), to read its declaration and compile its `table()` and `filters()` into the list registries.
+(every admin request), to read its declaration and compile its `table()`, `filters()` and `recordActions()` into the
+list registries.
 Code only: no query; `form()` is not read there. A page's own queries
 are its own.
 

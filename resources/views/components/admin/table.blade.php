@@ -1,6 +1,7 @@
 {{--
-    A table of records outside a resource's list: a page's `table()` (`Hata\Pages\Page`) or any query a page reads with
-    `WithRecordTable::tableRecords()`. The same card, header, rows, pagination and empty state as a resource's list
+    A table of records outside a list: any query a page with a view of its own reads with
+    `WithRecordTable::tableRecords()` (a page's default view draws its `table()` with `partials/admin/lists/table`, for
+    its row actions). The same card, header, rows, pagination and empty state as a resource's list
     (`partials/admin/lists/records`, which both draw), without the checkbox column and the "⋮" menu; the `toolbar`
     slot (a page's filters) stands above it where a list has its search and filters.
 

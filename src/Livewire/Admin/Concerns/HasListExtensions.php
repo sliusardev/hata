@@ -15,8 +15,10 @@ use Hata\Support\Admin\Lists\TableColumn;
 use Hata\Support\Admin\Lists\TableColumns;
 use Hata\Support\Admin\Lists\TableFilter;
 use Hata\Support\Admin\Lists\TableFilters;
+use Hata\Support\Translation\VendorTranslations;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Computed;
@@ -79,7 +81,7 @@ trait HasListExtensions
     /**
      * The list's own query for one record: everything that scopes the list for the current view (the type, the
      * language filter, the tab; the users list, all users), and nothing that only narrows it (search, filters). It is
-     * the security boundary of `runRowAction()`: an id outside it is a 404.
+     * the security boundary of `runRowAction()`: an id outside it runs nothing (a danger toast, `recordGone()`).
      *
      * @return Builder<*>
      */
@@ -251,7 +253,8 @@ trait HasListExtensions
 
     /**
      * Opens the shared dialog when the action asks for a confirmation, else runs it. The record is checked first
-     * either way, so the dialog never opens for a record outside the view or one the user may not act on.
+     * either way, so the dialog never opens for a record outside the view (a danger toast) or one the user may not
+     * act on (403).
      */
     public function confirmRowAction(string $key, int|string $id): void
     {
@@ -264,7 +267,9 @@ trait HasListExtensions
             return;
         }
 
-        $this->recordFor($action, $id);
+        if ($this->recordFor($action, $id) === null) {
+            return;
+        }
 
         $this->rowActionKey = $key;
         $this->rowActionId = $id;
@@ -272,9 +277,10 @@ trait HasListExtensions
     }
 
     /**
-     * The texts of the open row action's dialog: the action's label as heading and button, and its question
-     * (`modalDescription`, else a general one) with `:title`, the record's (`listRecordTitle()`). One query, only
-     * while the dialog is open.
+     * The texts of the open row action's dialog: `modalHeading` (else the action's label) as heading,
+     * `modalSubmitActionLabel` (else the label) as button, and its question (`modalDescription`: a closure given the
+     * record, or a text with `:title`, the record's `listRecordTitle()`; else a general one). One query, only while
+     * the dialog is open.
      *
      * @return array{heading: string, description: string, confirm: string}
      */
@@ -288,12 +294,15 @@ trait HasListExtensions
         }
 
         $record = $this->findListRecord($this->rowActionId);
-        $label = (string) __($action->label);
+        $label = VendorTranslations::label($action->label);
+        $description = $action->modalDescription;
 
         return [
-            'heading' => $label,
-            'description' => (string) __($action->modalDescription ?? 'hata::common.actions.confirm_run', ['title' => $record !== null ? $this->listRecordTitle($record) : '']),
-            'confirm' => $label,
+            'heading' => $action->modalHeading !== null ? VendorTranslations::label($action->modalHeading) : $label,
+            'description' => $description instanceof Closure
+                ? ($record !== null ? (string) $action->bound($description, $this)($record) : '')
+                : VendorTranslations::label($description ?? 'hata::common.actions.confirm_run', ['title' => $record !== null ? $this->listRecordTitle($record) : '']),
+            'confirm' => $action->modalSubmitActionLabel !== null ? VendorTranslations::label($action->modalSubmitActionLabel) : $label,
         ];
     }
 
@@ -357,8 +366,10 @@ trait HasListExtensions
     }
 
     /**
-     * Runs a handler action on one record: the action must be visible in this list for this user, the record must be
-     * in `recordQuery()` (404), and the action must allow it (403), all before the handler is resolved.
+     * Runs a handler or closure action on one record: the action must be visible in this list for this user (404),
+     * the record must be in `recordQuery()` (else a danger toast: it is gone), and the action must allow it (403),
+     * all before the handler is resolved. A closure declared on a page runs with `$this` this live page
+     * (`RowAction::bound()`).
      */
     public function runRowAction(string $key, int|string $id): void
     {
@@ -367,13 +378,39 @@ trait HasListExtensions
         $user = $this->rowActionUser();
         $record = $this->recordFor($action, $id);
 
-        $this->runHandler(fn (): mixed => app($action->handler)($record, $user, $this->listContext()));
+        if ($record === null) {
+            return;
+        }
 
+        $context = $this->listContext();
+        $closure = $action->action;
+
+        $this->runHandler($closure !== null
+            ? fn (): mixed => $action->bound($closure, $this)($record, $user, $context)
+            : fn (): mixed => app((string) $action->handler)($record, $user, $context));
+
+        $this->closeRowAction();
+        $this->forgetList();
+    }
+
+    /**
+     * The record an action was asked for is no longer in the list (deleted, moved out of the view by someone else):
+     * a danger toast, the dialog closed and the list read again, never an error page.
+     */
+    protected function recordGone(): void
+    {
+        Flux::toast(variant: 'danger', text: __('hata::common.actions.record_gone'));
+
+        $this->closeRowAction();
+        $this->forgetList();
+    }
+
+    private function closeRowAction(): void
+    {
         $this->showRowActionModal = false;
         $this->rowActionKey = null;
         $this->rowActionId = null;
         unset($this->pendingRowAction);
-        $this->forgetList();
     }
 
     /**
@@ -382,9 +419,7 @@ trait HasListExtensions
     public function updatedShowRowActionModal(bool $open): void
     {
         if (! $open) {
-            $this->rowActionKey = null;
-            $this->rowActionId = null;
-            unset($this->pendingRowAction);
+            $this->closeRowAction();
         }
     }
 
@@ -487,8 +522,9 @@ trait HasListExtensions
     }
 
     /**
-     * Calls a row or bulk handler: the text it returns is a success toast; a refusal (`ProtectedActionException`)
-     * or a `ValidationException` it throws is a danger toast with its message, as Hata's own list actions show one.
+     * Calls a row or bulk handler: the text it returns is a success toast, a `RedirectResponse` is followed (with
+     * `wire:navigate`); a refusal (`ProtectedActionException`) or a `ValidationException` it throws is a danger toast
+     * with its message, as Hata's own list actions show one.
      *
      * @param  Closure(): mixed  $handler
      */
@@ -504,6 +540,12 @@ trait HasListExtensions
             $first = collect($exception->errors())->flatten()->first();
 
             Flux::toast(variant: 'danger', text: is_string($first) ? $first : $exception->getMessage());
+
+            return;
+        }
+
+        if ($message instanceof RedirectResponse) {
+            $this->redirect($message->getTargetUrl(), navigate: true);
 
             return;
         }
@@ -551,13 +593,21 @@ trait HasListExtensions
         return $this->recordQuery()->whereKey($key)->first();
     }
 
-    private function recordFor(RowAction $action, int|string $id): Model
+    /**
+     * The record an action runs on, checked: null (after `recordGone()`) when it is not in the list, 403 when the
+     * action does not allow it.
+     */
+    private function recordFor(RowAction $action, int|string $id): ?Model
     {
         $record = $this->findListRecord($id);
 
-        abort_if($record === null, 404);
+        if ($record === null) {
+            $this->recordGone();
 
-        abort_unless($action->allows($this->rowActionUser(), $record, $this->listContext()), 403);
+            return null;
+        }
+
+        abort_unless($action->allows($this->rowActionUser(), $record, $this->listContext(), $this), 403);
 
         return $record;
     }

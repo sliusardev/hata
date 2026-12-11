@@ -372,7 +372,12 @@ abstract class ResourceListPage extends Component
         $this->authorizeList();
         $record = $this->findListRecord($id);
 
-        abort_if($record === null, 404);
+        if ($record === null) {
+            $this->recordGone();
+
+            return;
+        }
+
         abort_unless($this->resource->allows('delete', $this->listUser(), $record), 403);
 
         $this->deletingId = $id;
@@ -409,13 +414,20 @@ abstract class ResourceListPage extends Component
     /**
      * Deletes one record of the list, as the delete dialog confirms it, through the row action `delete` as the
      * registries hold it: 404 when it is removed, 403 when it (or the resource) does not allow the record, a danger
-     * toast when other records still refer to it.
+     * toast when the record is gone or other records still refer to it.
      */
     public function deleteRecord(int|string $id): void
     {
         $this->authorizeList();
         $action = $this->rowActionNamed('delete');
         $record = $this->recordFor($action, $id);
+
+        if ($record === null) {
+            $this->closeDeleteModal();
+
+            return;
+        }
+
         $context = $this->listContext();
         $user = $this->listUser();
         $handler = (string) $action->handler;
