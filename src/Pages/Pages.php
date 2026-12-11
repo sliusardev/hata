@@ -6,6 +6,9 @@ use Hata\Hata;
 use Hata\Support\Admin\Registry\Entry;
 use Hata\Support\Admin\Registry\Registry;
 use Hata\Support\Permissions\PermissionRegistry;
+use Hata\Tables\Columns\Column;
+use Hata\Tables\Filters\Filter;
+use Hata\Tables\Record;
 use Illuminate\Support\Facades\Route;
 use InvalidArgumentException;
 
@@ -17,7 +20,9 @@ use InvalidArgumentException;
  * `permission()`, the permission group `<key>` with the action `view`, labelled by the site's `hata_permissions` lines.
  * Its `table()` columns and `filters()` are compiled into the list registries under `pages.<key>` (as a resource's are
  * under `resources.<key>`), so a module adds, changes or removes them with `Hata::columns('pages.<key>')` and
- * `Hata::filters('pages.<key>')`, and the page's table reads them from there.
+ * `Hata::filters('pages.<key>')`, and the page's table reads them from there. A page whose table shows array records
+ * (`records()` declared) is refused when its `$model` is not a `Hata\Tables\Record`, or it has a relation filter, a
+ * count or a related column: each needs a query.
  *
  * The declaration is read from an instance made once per page, as `Resources` keeps its resources. Unlike the other
  * registries, a page that cannot be registered is refused at once, since its route and permission would otherwise be
@@ -92,15 +97,22 @@ final class Pages extends Registry
             throw new InvalidArgumentException("The page [{$class}] cannot be registered: its permission [{$permission}] belongs to the permission group [{$key}] of another part of the admin. Give the page another key.");
         }
 
+        $table = array_values($instance->table());
+        $declaredFilters = array_values($instance->filters());
+
+        if ($instance->declaresRecords()) {
+            self::ensureArrayTableFits($class, $instance, $table, $declaredFilters);
+        }
+
         // compiled before the page is added, so a column or filter that cannot be drawn refuses the page whole
         $columns = [];
         $filters = [];
 
-        foreach (array_values($instance->table()) as $index => $column) {
+        foreach ($table as $index => $column) {
             $columns[] = $column->toTableColumn($instance, ($index + 1) * 10);
         }
 
-        foreach (array_values($instance->filters()) as $index => $filter) {
+        foreach ($declaredFilters as $index => $filter) {
             $filters[] = $filter->toTableFilter($instance, ($index + 1) * 10);
         }
 
@@ -119,6 +131,41 @@ final class Pages extends Registry
         }
 
         return $this;
+    }
+
+    /**
+     * A page whose table shows array records (`records()`) has no query: its `$model`, when set, is a `Record`
+     * subclass, and it takes no relation filter, no count and no related column.
+     *
+     * @param  class-string<Page>  $class
+     * @param  list<Column>  $columns
+     * @param  list<Filter>  $filters
+     *
+     * @throws InvalidArgumentException
+     */
+    private static function ensureArrayTableFits(string $class, Page $page, array $columns, array $filters): void
+    {
+        $refuse = fn (string $part): InvalidArgumentException => new InvalidArgumentException("The page [{$class}] cannot be registered: its table shows records(), which has no query, so it cannot take {$part}.");
+
+        if (isset($page::$model) && ! is_a($page::$model, Record::class, true)) {
+            throw $refuse('the model ['.$page::$model.'] (an array table\'s $model is a subclass of '.Record::class.')');
+        }
+
+        foreach ($filters as $filter) {
+            if ($filter->isRelation()) {
+                throw $refuse("the relation filter [{$filter->name}]");
+            }
+        }
+
+        foreach ($columns as $column) {
+            if ($column->isCount()) {
+                throw $refuse("the count column [{$column->name}]");
+            }
+
+            if ($column->isRelated()) {
+                throw $refuse("the related column [{$column->name}]");
+            }
+        }
     }
 
     /**

@@ -5,12 +5,17 @@ namespace Hata\Livewire\Admin\Concerns;
 use Closure;
 use Hata\Support\Admin\Lists\SortColumn;
 use Hata\Support\Admin\Lists\TableColumn;
+use Hata\Support\Admin\Lists\TableFilter;
 use Hata\Tables\Columns\Column;
+use Hata\Tables\Record;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Pagination\LengthAwarePaginator as Paginator;
+use Illuminate\Support\Collection;
 use Livewire\Attributes\Url;
 use Livewire\WithPagination;
+use LogicException;
 
 /**
  * A table of records on a Livewire page, drawn with `<x-hata::admin.table>`: the sort kept in the address, a page of
@@ -21,6 +26,7 @@ use Livewire\WithPagination;
  *     $records = $this->tableRecords(Order::query()->where('status', 'new'), $columns);
  *
  * The cost is the query's page, its count and one query per eager-loaded relation, whatever the number of rows.
+ * Records from an array (`Page::records()`) go through `tableRecordsFrom()`: no query, only the page's rows wrapped.
  */
 trait WithRecordTable
 {
@@ -130,6 +136,79 @@ trait WithRecordTable
         $this->breakTiesByKey($query, $chosen !== null ? $this->dir : ($defaultSort[1] ?? 'asc'));
 
         return $query->paginate($perPage);
+    }
+
+    /**
+     * A page of records from an array (`Hata\Pages\Page::records()`), keyed by the record's key: the rows each active
+     * filter keeps (`TableFilter::$applyToCollection`, with its value), sorted by the chosen sortable column's raw
+     * value, else by `$defaultSort`'s, else left in the array's order (nulls last, ties broken by the key in the
+     * sort's direction, as the database tie-breaker does), then the current page sliced; only that page's rows are
+     * wrapped in `$recordClass` (`Record::fromArrays()`). No query; the page past the last is empty, as a query's is.
+     *
+     * @param  array<array-key, array<string, mixed>>|Collection<array-key, array<string, mixed>>  $rows
+     * @param  list<Column|TableColumn>  $columns
+     * @param  array{0: string, 1: string}|null  $defaultSort
+     * @param  list<array{0: TableFilter, 1: string}>  $activeFilters
+     * @param  class-string<Record>  $recordClass
+     * @return LengthAwarePaginator<int, Model>
+     *
+     * @throws LogicException when an active filter cannot narrow an array (a relation filter, a module's own query filter)
+     */
+    public function tableRecordsFrom(array|Collection $rows, array $columns, int $perPage, ?array $defaultSort, array $activeFilters, string $recordClass = Record::class): LengthAwarePaginator
+    {
+        $rows = $rows instanceof Collection ? $rows->all() : $rows;
+
+        foreach ($activeFilters as [$filter, $value]) {
+            $keeps = $filter->applyToCollection ?? throw new LogicException("The filter [{$filter->key}] cannot narrow a table of array records: it has no applyToCollection.");
+            $rows = array_filter($rows, fn (array $row): bool => $keeps($row, $value));
+        }
+
+        $sortBy = null;
+
+        foreach (Column::forTable($columns) as $column) {
+            if ($column->sort !== null && $column->key === $this->sort) {
+                $sortBy = [$column->key, $this->dir === 'desc' ? 'desc' : 'asc'];
+            }
+        }
+
+        $this->tableDefaultApplied = $sortBy === null && $defaultSort !== null;
+        $sortBy ??= $defaultSort;
+        $keys = array_keys($rows);
+
+        if ($sortBy !== null) {
+            [$attribute, $direction] = $sortBy;
+            $sign = $direction === 'desc' ? -1 : 1;
+
+            usort($keys, function (int|string $a, int|string $b) use ($rows, $attribute, $sign): int {
+                $left = data_get($rows[$a], $attribute);
+                $right = data_get($rows[$b], $attribute);
+
+                if ($left === null || $right === null) {
+                    $nulls = ($left === null) <=> ($right === null);
+
+                    if ($nulls !== 0) {
+                        return $nulls;
+                    }
+                }
+
+                return $sign * (($left <=> $right) ?: ($a <=> $b));
+            });
+        }
+
+        $page = max(1, $this->getPage());
+        $slice = [];
+
+        foreach (array_slice($keys, ($page - 1) * $perPage, $perPage) as $key) {
+            $slice[$key] = $rows[$key];
+        }
+
+        /** @var Paginator<int, Model> $paginator */
+        $paginator = new Paginator(Record::fromArrays($slice, $recordClass), count($keys), $perPage, $page, [
+            'path' => Paginator::resolveCurrentPath(),
+            'pageName' => 'page',
+        ]);
+
+        return $paginator;
     }
 
     /**

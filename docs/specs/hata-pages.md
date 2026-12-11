@@ -83,11 +83,12 @@ home; both use Filament's names (decision 94). Where a resource names one record
 | `navigationSort()` = 100 | `navigationSort()` = 100 |
 | `navigationParentItem()` = null | `navigationParentItem()` = null |
 | `permission(string $action)`: `<key>.<action>` | `permission()`: `<key>.view` by default, or null for every user of the admin |
-| `static string $model` | `static string $model` (only for a table) |
+| `static string $model` | `static string $model` (only for a table of a query; with `records()`, unset or a `Hata\Tables\Record` subclass) |
 | `table(): list<Column>` (`TextColumn`, `IconColumn`, …) | `table(): list<Column>` (none: no table) |
 | `filters(): list<Filter>` (`SelectFilter`, …) | `filters(): list<Filter>` |
 | `getEloquentQuery(): Builder` (the model's query by default) | `getEloquentQuery(): Builder` (the model's query by default) |
-| `defaultSort()` = `[key, 'desc']` | `defaultSort()` = `[key, 'desc']` |
+| none | `records(): array\|Collection\|LengthAwarePaginator\|null` (null: the query; "A table of an array") |
+| `defaultSort()` = `[key, 'desc']` | `defaultSort(): ?array` = `[key, 'desc']`; with `records()`, null (the array's order) |
 | `perPage()` = 25 | `perPage()` = 25 |
 | `maxContentWidth()`, `contentAlignment()` = null (the panel's, else the list full, aligned left) | `maxContentWidth()`, `contentAlignment()` = null (the panel's, else full, aligned left) |
 | `newModel()` | `newModel()` |
@@ -131,7 +132,13 @@ registered (a `modify()` of its entry applies).
 - Its `table()` columns and `filters()` are compiled (`toTableColumn()`, `toTableFilter()`) before the page is added,
   so one that cannot be drawn (a `ViewColumn` without a view, a `SelectFilter` without options) refuses the page
   whole, and then added to `Hata::columns('pages.<key>')` and `Hata::filters('pages.<key>')`. A removed page's
-  entries stay there, unread.
+  entries stay there, unread. `table()` and `filters()` are read **once, when the page registers, on the registry's
+  instance**, not per request on the live page: what they return cannot depend on the page's state (its filters,
+  its properties after `mount()`); a filter's options that need a query or the request stay lazy (a closure, as a
+  relation filter's are), read only when the page's own table is drawn.
+- A page that declares `records()` (its class overrides it) is refused, the page and the part named, when its
+  `$model` is set and is not a `Hata\Tables\Record` subclass, or it has a relation filter
+  (`SelectFilter::relationship()`), a `counts()` column or a related column (`maker.name`): each needs a query.
 
 ## Route, menu and permission
 
@@ -374,7 +381,67 @@ The demo's `App\Hata\Pages\CompanyProfilePage` (`/admin/company-profile`) is a f
   together: sort by one, and let the query's own `orderBy` follow).
 - **Cost.** The page query, the count, one query per eager-loaded relation, whatever the number of rows; a relation
   filter's options add one query. The page of records is read once a request (`getTableRecords()`, read again after
-  a row action) and the columns and filters once (`listColumns`, `listFilters`, resolved from the registries).
+  a row action) and the columns and filters once (`listColumns`, `listFilters`, resolved from the registries). A
+  filter's options must stay lazy (a closure, as Hata's relation filter's are): the registry, and with it every
+  page's `filters()`, is built on every admin request, so options read eagerly in `filters()` would cost a query on
+  requests that are not the page's.
+
+## A table of an array
+
+A page whose records do not come from a query (files on disk, a manifest, an external API) declares `records()`, as
+Filament 5's custom data, instead of `$model` and `getEloquentQuery()`:
+
+```php
+final class PluginsPage extends Page
+{
+    public static string $model = PluginRecord::class; // optional: a Record subclass with $casts and accessors
+
+    public function table(): array
+    {
+        return [TextColumn::make('name')->sortable(), TextColumn::make('released')->date(), IconColumn::make('active')->boolean()];
+    }
+
+    public function filters(): array
+    {
+        return [SelectFilter::make('kind')->options(['theme' => 'Theme', 'module' => 'Module']), TernaryFilter::make('active')];
+    }
+
+    /** @return array<string, array<string, mixed>> */
+    public function records(): array
+    {
+        return ['aurora' => ['name' => 'Aurora', 'released' => '2026-03-01', 'active' => true, 'kind' => 'theme'], ...];
+    }
+}
+```
+
+- **Keys and records.** The array's keys are the records' keys (strings or ints), each value the record's attributes;
+  a `Collection` works the same. Only the rows of the page shown are wrapped, each in `$model` (by default
+  `Hata\Tables\Record`): an Eloquent model that is never saved (no table, `$guarded = []`, no timestamps, `exists`
+  false), its key the array key under the name `key` (an `int` key type when every key of the array is an int, else
+  `string`), its raw attributes the row's. So columns, filters and row actions are written once, `fn (Model $record)`,
+  for a query or an array, `$record['name']` works too, and a page moves from one to the other without touching its
+  columns. `save()`, `update()`, `delete()`, `push()` and `forceDelete()` throw a `LogicException` ("A record of an
+  array table cannot be saved: save it where its data comes from."). `Record::fromArrays($rows, $class)` wraps rows
+  by cloning one prototype per call (~0.5 ms per 1000 rows). Code copied from Filament's docs typed `array $record`
+  fails with a `TypeError`: Hata's records are models.
+- **Hata filters, sorts and pages an array** (Filament leaves it to the closure): the active filters (each kind's
+  `TableFilter::$applyToCollection` on the raw row: a select keeps the rows equal to the chosen option, a ternary the
+  truthy or the falsy ones, a date filter those in the range, a `Y-m-d` value compared as a calendar day of the
+  admin's timezone, anything else parsed by `Date::parse`), then the chosen sortable column's raw value (`data_get`)
+  or `defaultSort()`, which defaults to null here, the array's own order; nulls last, ties broken by the key in the
+  sort's direction. Then the page is sliced (`perPage()`); a page past the last is empty, as a query's. All in
+  `WithRecordTable::tableRecordsFrom(array|Collection $rows, $columns, $perPage, ?$defaultSort, $activeFilters,
+  $recordClass)`, which a page with a view of its own may call too. A module's filter without `applyToCollection` on
+  an array page throws a `LogicException` once a value of it is chosen.
+- **A paginator** returned by `records()` means the page did it all itself (an external API that pages): Hata only
+  wraps its items, keeping its total (the header's count), page size and current page. The page reads what it needs
+  from its own state: `$this->sort`, `$this->dir`, `$this->filters`, `$this->getPage()`, `$this->perPage()`.
+- **Row actions** find the record by key in the whole `records()` array (not only the filtered page), or in the
+  current page of a returned paginator; a key outside it is a 404.
+- **Refused** when the page registers: a `$model` that is not a `Record`, a relation filter, a `counts()` column, a
+  related column ("Registering").
+- **Cost.** No query from Hata; `records()` is called once per request for the table (and once more for a row
+  action's lookup), and only the shown page's rows are wrapped.
 
 ## The generator: `hata:page`
 
@@ -408,8 +475,9 @@ are its own.
 
 ## Tests
 
-`tests/Feature/Pages/PagesTest.php`, `PageFormTest.php` and `MakePageTest.php`, with the fixtures
-`tests/fixtures/Pages/ReportsPage.php`, `CompanyPage.php` (a form with a field of each kind, a side column, a repeater
+`tests/Feature/Pages/PagesTest.php`, `PageFormTest.php`, `ArrayRecordsTest.php` and `MakePageTest.php`, with the
+fixtures `tests/fixtures/Pages/ArrayReportPage.php` (a table of an array, its `ArrayReportRecord` with casts; added by
+its test, not listed in the suite), `ReportsPage.php`, `CompanyPage.php` (a form with a field of each kind, a side column, a repeater
 and placeholders) and `OwnViewFormPage.php` (a form in a view of its own), listed in the suite's `hata.pages`, their
 labels in `workbench/lang/{en,uk}/hata_pages.php` and `hata_permissions.php`, and the views in
 `tests/fixtures/views/pages`. `tests/AdminPath` serves a page under a custom admin path. A test compares the page

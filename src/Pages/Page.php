@@ -18,10 +18,13 @@ use Hata\Support\Admin\Lists\ListContext;
 use Hata\Support\Translation\VendorTranslations;
 use Hata\Tables\Columns\Column;
 use Hata\Tables\Filters\Filter;
+use Hata\Tables\Record;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Pagination\LengthAwarePaginator as Paginator;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Lang;
@@ -40,7 +43,8 @@ use ReflectionMethod;
  *
  * It is declared as a resource is (`Hata\Resources\Resource`), with the same methods and meanings: `key()`,
  * `navigationIcon()`, `navigationGroup()`, `navigationSort()`, `navigationParentItem()`, `permission()`, and for a
- * table of a model's records `$model`, `table()`, `filters()`, `getEloquentQuery()`, `defaultSort()` and `perPage()`;
+ * table of a model's records `$model`, `table()`, `filters()`, `getEloquentQuery()`, `defaultSort()` and `perPage()`
+ * (or, for records that are not rows, `records()`: an array Hata filters, sorts, pages and wraps in `Hata\Tables\Record`);
  * its name is `title()` (Filament's page `$title`), where a resource has `modelLabel()`. Without a `render()` of its
  * own the page draws the shared page header, its form when `form()` has fields, and, when `table()` has columns, the
  * shared table with its filters, as a resource's list does. The registry compiles `table()` and `filters()` into the
@@ -72,7 +76,8 @@ abstract class Page extends Component
     use WithRecordTable;
 
     /**
-     * The model whose records `table()` shows, when the page has a table.
+     * The model whose records `table()` shows, when the page has a table of a query; for a table of `records()`,
+     * unset (a plain `Hata\Tables\Record`) or a `Record` subclass with `$casts` and accessors.
      *
      * @var class-string<Model>
      */
@@ -187,6 +192,30 @@ abstract class Page extends Component
     }
 
     /**
+     * The records of the page's table when they do not come from a query (files on disk, a manifest, an external
+     * API), as in Filament: an array (or a `Collection`) keyed by the record's key, each value the record's attributes.
+     * Hata filters it (`filters()`), sorts it (the chosen sortable column, else `defaultSort()`, else the array's own
+     * order; nulls last, ties by key) and slices the page (`perPage()`), then wraps only that page's rows in `$model`
+     * (`Hata\Tables\Record` by default), so columns, filters and actions read a `Model` as they do from a query. A
+     * paginator means the page did it all itself (it reads `$this->sort`, `$this->dir`, `$this->filters`,
+     * `$this->getPage()`): its items are only wrapped. Null (the default) reads `getEloquentQuery()`.
+     *
+     * @return array<array-key, array<string, mixed>>|Collection<array-key, array<string, mixed>>|LengthAwarePaginator<array-key, array<string, mixed>>|null
+     */
+    public function records(): array|Collection|LengthAwarePaginator|null
+    {
+        return null;
+    }
+
+    /**
+     * Whether the page's class declares `records()`, so its table shows records that do not come from a query.
+     */
+    final public function declaresRecords(): bool
+    {
+        return (new ReflectionMethod($this, 'records'))->getDeclaringClass()->getName() !== self::class;
+    }
+
+    /**
      * The table's base query: the model's query by default; a page adds scopes, conditions and eager loads with
      * `parent::getEloquentQuery()->where(...)`.
      *
@@ -198,13 +227,14 @@ abstract class Page extends Component
     }
 
     /**
-     * The table's order while no sortable column is chosen: [column, direction].
+     * The table's order while no sortable column is chosen: [column, direction], by default the newest first; null
+     * keeps the query's own order, and on a page with `records()` (the default there) the array's own order.
      *
-     * @return array{0: string, 1: 'asc'|'desc'}
+     * @return array{0: string, 1: 'asc'|'desc'}|null
      */
-    public function defaultSort(): array
+    public function defaultSort(): ?array
     {
-        return [$this->newModel()->getKeyName(), 'desc'];
+        return $this->declaresRecords() ? null : [$this->newModel()->getKeyName(), 'desc'];
     }
 
     /**
@@ -251,7 +281,19 @@ abstract class Page extends Component
 
     public function newModel(): Model
     {
-        return new static::$model;
+        $class = $this->recordClass();
+
+        return new $class;
+    }
+
+    /**
+     * The class of the table's records: `$model`, else (a page with `records()` that sets none) `Hata\Tables\Record`.
+     *
+     * @return class-string<Model>
+     */
+    public function recordClass(): string
+    {
+        return isset(static::$model) ? static::$model : Record::class;
     }
 
     /**
@@ -277,22 +319,48 @@ abstract class Page extends Component
     }
 
     /**
-     * A page of `$model`'s records for the table: `getEloquentQuery()`, the filters that hold one of their options, the
-     * columns' eager loads and the chosen sort or `defaultSort()`, read once per request (until `forgetList()`). The
-     * page query, the count and one query per eager load, whatever the number of rows; a relation filter's options
-     * add one query.
+     * A page of the table's records, read once per request (until `forgetList()`). Of `$model`: `getEloquentQuery()`,
+     * the filters that hold one of their options, the columns' eager loads and the chosen sort or `defaultSort()`;
+     * the page query, the count and one query per eager load, whatever the number of rows; a relation filter's
+     * options add one query. Of `records()`: its array filtered, sorted and sliced (`tableRecordsFrom()`), or its
+     * paginator, and only the page's rows wrapped in `recordClass()`; no query.
      *
      * @return LengthAwarePaginator<int, Model>
      */
     public function getTableRecords(): LengthAwarePaginator
     {
-        if ($this->tableRecordsPage === null) {
-            $query = $this->getEloquentQuery();
-            $this->applyFilters($query);
-            $this->tableRecordsPage = $this->tableRecords($query, $this->listColumns, $this->perPage(), $this->defaultSort());
+        if ($this->tableRecordsPage !== null) {
+            return $this->tableRecordsPage;
         }
 
-        return $this->tableRecordsPage;
+        $records = $this->records();
+
+        if ($records === null) {
+            $query = $this->getEloquentQuery();
+            $this->applyFilters($query);
+
+            return $this->tableRecordsPage = $this->tableRecords($query, $this->listColumns, $this->perPage(), $this->defaultSort());
+        }
+
+        $class = $this->arrayRecordClass();
+
+        if ($records instanceof LengthAwarePaginator) {
+            return $this->tableRecordsPage = $this->wrapPaginator($records, $class);
+        }
+
+        $filters = [];
+
+        foreach ($this->listFilters as $filter) {
+            $filters[$filter->key] = $filter;
+        }
+
+        $active = [];
+
+        foreach ($this->activeListFilters() as $key => $value) {
+            $active[] = [$filters[$key], $value];
+        }
+
+        return $this->tableRecordsPage = $this->tableRecordsFrom($records, $this->listColumns, $this->perPage(), $this->defaultSort(), $active, $class);
     }
 
     /**
@@ -387,6 +455,68 @@ abstract class Page extends Component
     protected function recordQuery(): Builder
     {
         return $this->getEloquentQuery();
+    }
+
+    /**
+     * One record of the table by its key. Of `records()`: the row of that key in the whole array (not only the
+     * filtered page), or in the current page of a paginator it returns, wrapped; null when it is not there.
+     */
+    protected function findListRecord(int|string $key): ?Model
+    {
+        $records = $this->records();
+
+        if ($records === null) {
+            return $this->recordQuery()->whereKey($key)->first();
+        }
+
+        $rows = match (true) {
+            $records instanceof LengthAwarePaginator => $records->items(),
+            $records instanceof Collection => $records->all(),
+            default => $records,
+        };
+
+        if (! array_key_exists($key, $rows) || ! is_array($rows[$key])) {
+            return null;
+        }
+
+        return Record::fromArrays([$key => $rows[$key]], $this->arrayRecordClass())->first();
+    }
+
+    /**
+     * The class an array page wraps its rows in: `recordClass()`, which `Pages` checks is a `Record`.
+     *
+     * @return class-string<Record>
+     */
+    private function arrayRecordClass(): string
+    {
+        $class = $this->recordClass();
+
+        if (! is_a($class, Record::class, true)) {
+            throw new LogicException("The page [{$this->key()}] shows records(), so its \$model must be a subclass of ".Record::class.", [{$class}] given.");
+        }
+
+        return $class;
+    }
+
+    /**
+     * A paginator `records()` returned, its items wrapped: its total, page size and page kept.
+     *
+     * @param  LengthAwarePaginator<array-key, array<string, mixed>>  $records
+     * @param  class-string<Record>  $class
+     * @return LengthAwarePaginator<int, Model>
+     */
+    private function wrapPaginator(LengthAwarePaginator $records, string $class): LengthAwarePaginator
+    {
+        /** @var array<array-key, array<string, mixed>> $items */
+        $items = $records->items();
+
+        /** @var Paginator<int, Model> $paginator */
+        $paginator = new Paginator(Record::fromArrays($items, $class), $records->total(), $records->perPage(), $records->currentPage(), [
+            'path' => Paginator::resolveCurrentPath(),
+            'pageName' => 'page',
+        ]);
+
+        return $paginator;
     }
 
     protected function forgetList(): void

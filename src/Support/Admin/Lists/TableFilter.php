@@ -13,7 +13,9 @@ use Hata\Support\Admin\Registry\HasChanges;
  * render. `$apply` is a `Closure(Builder, string): void`, called only for a value that is one of the options.
  * `$visibleIn` is a `Closure(ListContext): bool` (null: every tab). `$permission` is a string ability or a
  * `Closure(HataUser, ListContext): bool`. `$placeholder` names the choice of no value (a translation key or plain
- * text; by default "<label>: all").
+ * text; by default "<label>: all"). `$applyToCollection` narrows a table of array records (`Page::records()`): a
+ * `Closure(array<string, mixed> $row, string $value): bool` that keeps a row, called only for a value that is one of
+ * the options; a filter without one cannot narrow such a table.
  *
  * The options after `apply` are best given as named arguments.
  */
@@ -25,6 +27,7 @@ final readonly class TableFilter implements Entry
      * @param  Closure(ListContext): array<array-key, string>  $options
      * @param  Closure(\Illuminate\Database\Eloquent\Builder<*>, string): mixed  $apply
      * @param  string|Closure(HataUser, ListContext): bool|null  $permission
+     * @param  (Closure(array<string, mixed>, string): bool)|null  $applyToCollection
      */
     public function __construct(
         public string $key,
@@ -35,5 +38,6 @@ final readonly class TableFilter implements Entry
         public string|Closure|null $permission = null,
         public int $order = 100,
         public ?string $placeholder = null,
+        public ?Closure $applyToCollection = null,
     ) {}
 }

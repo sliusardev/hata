@@ -2,7 +2,11 @@
 
 namespace Hata\Tables\Filters;
 
+use BackedEnum;
+use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
 use Closure;
+use Exception;
 use Hata\Pages\Page;
 use Hata\Resources\Resource;
 use Hata\Support\Admin\Lists\TableFilter;
@@ -11,13 +15,16 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Facades\Date;
 use InvalidArgumentException;
+use Stringable;
+use UnitEnum;
 
 /**
  * One filter of a resource's list, described in `Resource::filters()` and compiled to a `TableFilter` (a select)
  * under the resource's target. A filter is one of the kinds, named as in Filament: `SelectFilter` (a fixed list of
  * values with `options()`, or a `belongsTo` relation's records with `relationship()`), `TernaryFilter` (a yes/no
  * attribute) and Hata's own `DateFilter` (a preset range of dates). The same definitions filter a page's table
- * (`Hata\Pages\Page::filters()`).
+ * (`Hata\Pages\Page::filters()`), of a model's records or of an array's (each kind but the relation filter has an
+ * applier for each).
  */
 abstract class Filter
 {
@@ -87,7 +94,85 @@ abstract class Filter
             options: $this->optionsReader($owner),
             apply: $this->applier($owner),
             order: $order,
+            applyToCollection: $this->collectionApplier(),
         );
+    }
+
+    /**
+     * Whether the filter reads a relation's records (`SelectFilter::relationship()`): it needs a query, so a table of
+     * array records refuses it.
+     */
+    public function isRelation(): bool
+    {
+        return $this->kind === 'relation';
+    }
+
+    /**
+     * How the filter narrows a table of array records, on each row's raw value: a select keeps the rows equal to the
+     * option, a ternary the truthy or the falsy ones, a date filter those in the range (a date without a time compared
+     * as a calendar day of the admin's timezone). A relation filter has none.
+     *
+     * @return (Closure(array<string, mixed>, string): bool)|null
+     */
+    private function collectionApplier(): ?Closure
+    {
+        return match ($this->kind) {
+            'select' => fn (array $row, string $value): bool => self::scalarText(data_get($row, $this->name)) === $value,
+            'toggle' => fn (array $row, string $value): bool => (bool) data_get($row, $this->name) === ($value === '1'),
+            'date' => function (array $row, string $value): bool {
+                $state = data_get($row, $this->name);
+                [$start, $now] = self::dateRange($value);
+
+                if ($state instanceof CarbonInterface) {
+                    return $state->betweenIncluded($start, $now->endOfDay());
+                }
+
+                $text = self::scalarText($state);
+
+                if ($text === null || $text === '') {
+                    return false;
+                }
+
+                if (preg_match('/\A\d{4}-\d{2}-\d{2}\z/', $text) === 1) {
+                    return $text >= $start->toDateString() && $text <= $now->toDateString();
+                }
+
+                try {
+                    return Date::parse($text)->betweenIncluded($start, $now->endOfDay());
+                } catch (Exception) {
+                    return false; // not a date: outside every range
+                }
+            },
+            default => null,
+        };
+    }
+
+    /**
+     * The start of a date range and now, in the admin's timezone.
+     *
+     * @return array{0: CarbonImmutable, 1: CarbonImmutable}
+     */
+    private static function dateRange(string $range): array
+    {
+        $now = Date::now((string) config('hata.panel.timezone'))->toImmutable();
+
+        return [match ($range) {
+            '7d' => $now->subDays(7)->startOfDay(),
+            '30d' => $now->subDays(30)->startOfDay(),
+            'year' => $now->startOfYear(),
+            default => $now->startOfDay(),
+        }, $now];
+    }
+
+    private static function scalarText(mixed $value): ?string
+    {
+        return match (true) {
+            $value instanceof BackedEnum => (string) $value->value,
+            $value instanceof UnitEnum => $value->name,
+            is_bool($value) => $value ? '1' : '0',
+            is_scalar($value), $value instanceof Stringable => (string) $value,
+            default => null,
+        };
     }
 
     /**
@@ -130,13 +215,7 @@ abstract class Filter
                 $query->where($query->qualifyColumn($this->belongsTo($owner)->getForeignKeyName()), $value);
             },
             default => function (Builder $query, string $value): void {
-                $now = Date::now((string) config('hata.panel.timezone'))->toImmutable();
-                $start = match ($value) {
-                    '7d' => $now->subDays(7)->startOfDay(),
-                    '30d' => $now->subDays(30)->startOfDay(),
-                    'year' => $now->startOfYear(),
-                    default => $now->startOfDay(),
-                };
+                [$start, $now] = self::dateRange($value);
 
                 $column = $query->qualifyColumn($this->name);
 

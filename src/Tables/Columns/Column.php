@@ -159,6 +159,14 @@ abstract class Column
     }
 
     /**
+     * Whether the column shows a relation's count (`TextColumn::counts()`).
+     */
+    public function isCount(): bool
+    {
+        return $this->countOf !== null;
+    }
+
+    /**
      * The column as the list registries hold it, labelled by default by the site's `hata_resources.<key>.fields.<name>`
      * (on a page's table: `hata_pages.<key>.fields.<name>`).
      */
