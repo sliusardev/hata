@@ -2,6 +2,7 @@
 
 namespace Hata\Support\PublicSite;
 
+use Closure;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
@@ -16,25 +17,39 @@ use Illuminate\Database\Eloquent\Model;
 final class SaveLock
 {
     /**
-     * Locks the rows of the query whose `$column` holds one of `$keys` (`FOR UPDATE`, in the column's order) and
-     * returns them read fresh, keyed by the column. One query; none without keys.
+     * Locks the rows of the query whose `$column` holds one of `$keys`, and those `$also` adds (a translation group's
+     * rows), in one statement (`FOR UPDATE`, in the column's order, so every save takes one table's rows in the same
+     * order and two saves never hold one row each while waiting for the other's), and returns them read fresh, keyed
+     * by the column. One query; none without keys or `$also`.
      *
      * @template TModel of Model
      *
      * @param  Builder<TModel>  $query
      * @param  list<int|string>  $keys
      * @param  list<string>  $columns
+     * @param  (Closure(Builder<TModel>): void)|null  $also
      * @return Collection<array-key, TModel>
      */
-    public static function rows(Builder $query, string $column, array $keys, array $columns = ['*']): Collection
+    public static function rows(Builder $query, string $column, array $keys, array $columns = ['*'], ?Closure $also = null): Collection
     {
-        if ($keys === []) {
+        if ($keys === [] && $also === null) {
             return $query->getModel()->newCollection();
         }
 
         $qualified = $query->getModel()->qualifyColumn($column);
 
-        return $query->whereIn($qualified, $keys)->orderBy($qualified)->lockForUpdate()->get($columns)->keyBy($column);
+        return $query
+            ->where(function (Builder $query) use ($qualified, $keys, $also): void {
+                $query->whereIn($qualified, $keys);
+
+                if ($also !== null) {
+                    $query->orWhere($also);
+                }
+            })
+            ->orderBy($qualified)
+            ->lockForUpdate()
+            ->get($columns)
+            ->keyBy($column);
     }
 
     /**

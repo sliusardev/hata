@@ -466,7 +466,10 @@ are `hata::forms.*`.
   (`parent_gone`), be in the record's language when a parent is being chosen or the language changes
   (`parent_language`; a record that keeps both stays saveable) and not be the record or below it in that language
   (`parent_below`), each on the parent's field (`data.<foreign key>`, else `address.slug`). The locks are always
-  taken in one order: the parent's row, the record's own, then its translation group's (`shared()` fields). Slug
+  taken in one order: an `under()` parent's row in its own table first, then in the record's table one key-ordered
+  `SaveLock::rows()` statement for every row the save needs there (the translation group's rows when the save writes
+  `shared()` values to them, the record, a parent of its own tree), so two editors saving the translations of one
+  group, or a record and its parent, never hold a row each while waiting for the other's. Slug
   errors are always keyed `address.slug`. The path is
   then built from the locked parent row, never a stale one the page loaded. A typed slug is checked under it by
   `Hata\Rules\ResourceSlug` (the shared `Hata\Rules\PublicSlug` checks, which content's `EntrySlug` runs too:

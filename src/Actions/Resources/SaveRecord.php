@@ -170,12 +170,11 @@ class SaveRecord
 
             $record->forceFill($stored);
 
-            // Locks in one order for every save: the parent's row, the record's own (`lockForSave()`), then its group.
+            // Locks in one order for every save: an `under()` parent's row, then the record's table in key order (the
+            // group's rows, the record, a parent of its own tree), all through `lockForSave()` on a public resource.
             if ($public) {
-                $this->addressErrors($resource, $form, $record, fn () => $this->address($resource, $record, $slug));
-            }
-
-            if ($writesShared) {
+                $this->addressErrors($resource, $form, $record, fn () => $this->address($resource, $record, $slug, $writesShared));
+            } elseif ($writesShared) {
                 $this->lockGroup($record);
             }
 
@@ -237,15 +236,16 @@ class SaveRecord
     }
 
     /**
-     * Locks and checks the record's parent (`ResourcePaths::lockForSave()`), then checks the typed slug under it
+     * Locks and checks the record's parent (`ResourcePaths::lockForSave()`, with the group's rows when the save writes
+     * shared values to them), then checks the typed slug under it
      * (`ResourceSlug`) and puts it on the record; an empty one is left for the trait to make from the title. Null
      * `$slug`: no Address card, the record's slug stays.
      *
      * @throws ValidationException
      */
-    private function address(Resource $resource, Model $record, ?string $slug): void
+    private function address(Resource $resource, Model $record, ?string $slug, bool $lockGroup): void
     {
-        app(ResourcePaths::class)->lockForSave($resource, $record);
+        app(ResourcePaths::class)->lockForSave($resource, $record, $lockGroup);
 
         if ($slug === null) {
             return;

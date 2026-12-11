@@ -390,3 +390,61 @@ it('draws the card of a saved record without a query, and reads nothing for a re
     expect($maker->addressCard)->toBeNull()
         ->and(DB::getQueryLog())->toBe([]);
 });
+
+/**
+ * The locking selects a save ran (`SaveLock::rows()`: ordered by the key), in order, as [table, sql, bindings].
+ *
+ * @param  list<array{query: string, bindings: array<int, mixed>}>  $log
+ * @return list<array{string, string, array<int, mixed>}>
+ */
+function addressLocks(array $log): array
+{
+    $locks = [];
+
+    foreach ($log as $entry) {
+        $sql = strtolower($entry['query']);
+
+        if (str_starts_with($sql, 'select') && preg_match('/order by [`"]?(fixture_catalog_\w+)[`"]?\.[`"]?id[`"]?/', $sql, $match) === 1) {
+            $locks[] = [$match[1], $sql, $entry['bindings']];
+        }
+    }
+
+    return $locks;
+}
+
+it('locks the rows of a save in one key-ordered statement per table: the group, the record and its tree parent together', function () {
+    $user = addressEditor();
+    $pumps = addressSection('pumps');
+    $deep = addressSection('deep', $pumps);
+    $ukDeep = CatalogSection::create(['name' => 'Glyboko', 'slug' => 'glyboko', 'locale' => 'uk', 'translation_group' => $deep->translation_group]);
+
+    DB::enableQueryLog();
+    // `position` is shared: the save writes it to the Ukrainian record too, so the group's rows are locked.
+    app(SaveRecord::class)->handle($user, app(Resources::class)->get('catalog-sections'), $deep, ['name' => 'Deep', 'parent_id' => (string) $pumps->id, 'position' => '3'], address: ['slug' => 'deep']);
+    $locks = addressLocks(DB::getQueryLog());
+
+    expect($locks)->toHaveCount(1)
+        ->and($locks[0][0])->toBe('fixture_catalog_sections')
+        ->and($locks[0][1])->toContain('translation_group')
+        ->and($locks[0][2])->toContain($deep->id, $pumps->id, $deep->translation_group);
+
+    if (DB::getDriverName() !== 'sqlite') {
+        expect($locks[0][1])->toContain('for update');
+    }
+
+    expect($ukDeep->fresh()?->position)->toBe(3);
+});
+
+it('locks an under() parent\'s table before the record\'s', function () {
+    $user = addressEditor();
+    $pumps = addressSection('pumps');
+    $item = CatalogItem::create(['name' => 'Blue', 'slug' => 'blue', 'section_id' => $pumps->id, 'locale' => 'en']);
+
+    DB::enableQueryLog();
+    app(SaveRecord::class)->handle($user, app(Resources::class)->get('catalog-items'), $item, ['name' => 'Blue', 'section_id' => (string) $pumps->id], address: ['slug' => 'blue']);
+    $locks = addressLocks(DB::getQueryLog());
+
+    expect(array_column($locks, 0))->toBe(['fixture_catalog_sections', 'fixture_catalog_items'])
+        ->and($locks[0][2])->toBe([$pumps->id])
+        ->and($locks[1][2])->toBe([$item->id]);
+});

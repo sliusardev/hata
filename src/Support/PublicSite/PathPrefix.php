@@ -2,10 +2,11 @@
 
 namespace Hata\Support\PublicSite;
 
+use Illuminate\Contracts\Database\Query\Expression as ExpressionContract;
 use Illuminate\Database\Connection;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Database\Grammar;
 
 /**
  * The one statement that moves the rows below a path to a new one: content's records (`EntryPaths::move()`) and the
@@ -74,7 +75,7 @@ final class PathPrefix
         }
 
         foreach ($queries as $query) {
-            $longest = (int) $query->where($query->qualifyColumn('path'), 'like', $oldPath.'/%')->max(DB::raw('LENGTH(path)'));
+            $longest = (int) $query->where($query->qualifyColumn('path'), 'like', $oldPath.'/%')->max(self::lengthOf($query->qualifyColumn('path')));
 
             if ($longest > 0 && $longest - strlen($oldPath) + strlen($newPath) > $max) {
                 return true;
@@ -82,6 +83,22 @@ final class PathPrefix
         }
 
         return false;
+    }
+
+    /**
+     * `LENGTH(<column>)`, the column (qualified with its table) wrapped by the query's grammar.
+     */
+    private static function lengthOf(string $column): ExpressionContract
+    {
+        return new readonly class($column) implements ExpressionContract
+        {
+            public function __construct(private string $column) {}
+
+            public function getValue(Grammar $grammar): string
+            {
+                return 'LENGTH('.$grammar->wrap($this->column).')';
+            }
+        };
     }
 
     /**

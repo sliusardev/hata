@@ -240,17 +240,21 @@ class ResourcePaths
 
     /**
      * For `SaveRecord`'s transaction, before the record is written: locks the row of the record's parent (the one its
-     * foreign keys name now, `parentRelation()`) and the record's own (the parent's table first, then the record's;
-     * in key order within one table, as `SaveLock` does) and reads them fresh. The record must still have the
+     * foreign keys name now, `parentRelation()`) and the record's own, and with `$withGroup` every row of its
+     * translation group (a save that writes `shared()` values to them), and reads them fresh. One order for every
+     * save: an `under()` parent's table first (its row), then the record's table in one key-ordered statement
+     * (`SaveLock::rows()`: the group's rows, the record, a parent of its own tree), so two saves of one group, or of a
+     * record and its parent, never hold a row each while waiting for the other's. The record must still have the
      * language and path it was loaded with (else a `slug` error: another save changed it meanwhile); the parent must
      * still exist (in the trash too), be in the record's language when it is being chosen or the language changes
      * (a record that keeps both stays saveable), and not be the record or a record below it (an error on the foreign
      * key, the field that chose it). The fresh parent is kept on the record, so its path is built
-     * from the locked row. One query per table (one in all for a tree), none for a new record at the base.
+     * from the locked row. One query per table (one in all for a tree), none for a new record at the base without a
+     * group to lock.
      *
      * @throws ValidationException keyed `slug` or by the parent's foreign key
      */
-    public function lockForSave(Resource $resource, Model $record): void
+    public function lockForSave(Resource $resource, Model $record, bool $withGroup = false): void
     {
         $relation = $this->parentRelation($resource, $record);
         $belongsTo = $relation !== null ? $this->belongsTo($record, $relation) : null;
@@ -265,9 +269,13 @@ class ResourcePaths
 
         $own = null;
         $keys = array_values(array_filter([$ownKey, $sameTable ? $parentKey : null], fn (int|string|null $key): bool => $key !== null));
+        $group = $withGroup ? $record->getAttribute('translation_group') : null;
+        $also = is_string($group) && $group !== '' ? function (Builder $query) use ($record, $group): void {
+            $query->where($record->qualifyColumn('translation_group'), $group);
+        } : null;
 
-        if ($keys !== []) {
-            $rows = SaveLock::rows($record->newQueryWithoutScopes(), $record->getKeyName(), $keys);
+        if ($keys !== [] || $also !== null) {
+            $rows = SaveLock::rows($record->newQueryWithoutScopes(), $record->getKeyName(), $keys, ['*'], $also);
             $own = $ownKey !== null ? $rows->get($ownKey) : null;
             $parent = $sameTable && $parentKey !== null ? $rows->get($parentKey) : $parent;
         }
