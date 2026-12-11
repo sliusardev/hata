@@ -44,4 +44,19 @@ trait HasPublicAddress
 
         return RecordTransaction::run($this, fn (): bool => parent::save($options));
     }
+
+    /**
+     * Eloquent's delete (`forceDelete()` runs it too), inside a transaction when none is open and the model's
+     * resource has public pages: the children detached before a delete for good go back when the delete fails.
+     *
+     * @return bool|null
+     */
+    public function delete()
+    {
+        if ($this->getConnection()->transactionLevel() > 0 || app(ResourcePaths::class)->publicResourceOf($this) === null) {
+            return parent::delete();
+        }
+
+        return RecordTransaction::run($this, fn (): ?bool => parent::delete());
+    }
 }

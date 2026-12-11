@@ -5,7 +5,9 @@ use Hata\Actions\Resources\EmptyRecordTrash;
 use Hata\Actions\Resources\ForceDeleteRecord;
 use Hata\Actions\Resources\RestoreRecord;
 use Hata\Events\ResourcePathsMoved;
+use Hata\Exceptions\ProtectedActionException;
 use Hata\Models\ResourceRedirect;
+use Hata\Resources\PublicAddress;
 use Hata\Resources\Resources;
 use Hata\Support\Resources\ResourcePaths;
 use Hata\Support\Settings\SiteSettings;
@@ -13,6 +15,10 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Tests\Fixtures\Resources\CatalogItem;
 use Tests\Fixtures\Resources\CatalogItemResource;
+use Tests\Fixtures\Resources\CatalogKit;
+use Tests\Fixtures\Resources\CatalogKitResource;
+use Tests\Fixtures\Resources\CatalogPart;
+use Tests\Fixtures\Resources\CatalogPartResource;
 use Tests\Fixtures\Resources\CatalogSection;
 use Tests\Fixtures\Resources\CatalogSectionResource;
 use Tests\Fixtures\Resources\Dealer;
@@ -168,6 +174,59 @@ it('detaches children before a delete for good', function () {
         ->and($item?->path)->toBe('blue-pump')
         ->and(ResourceRedirect::query()->where('path', 'pumps/blue-pump')->value('record_key'))->toBe($item?->id)
         ->and(ResourceRedirect::query()->where('resource', 'catalog-sections')->where('record_key', $pumps->id)->exists())->toBeFalse();
+});
+
+it('leaves the children of a cascading foreign key to the database on a delete for good', function () {
+    app(Resources::class)->register(new CatalogPartResource);
+    $pumps = catalogSection('pumps');
+    $part = CatalogPart::create(['name' => 'Gear', 'section_id' => $pumps->id, 'locale' => 'en']);
+    $item = catalogItem('blue-pump', $pumps);
+    $pumps->delete();
+
+    app(ForceDeleteRecord::class)->handle(catalogAdmin(), app(Resources::class)->get('catalog-sections'), $pumps);
+
+    expect(CatalogPart::query()->find($part->id))->toBeNull()
+        ->and(ResourceRedirect::query()->where('resource', 'catalog-parts')->exists())->toBeFalse()
+        ->and($item->fresh()?->path)->toBe('blue-pump');
+});
+
+it('refuses a delete for good that a restricting foreign key holds, and detaches nothing', function () {
+    app(Resources::class)->register(new CatalogKitResource);
+    $pumps = catalogSection('pumps');
+    $kit = CatalogKit::create(['name' => 'Starter', 'section_id' => $pumps->id, 'locale' => 'en']);
+    $item = catalogItem('blue-pump', $pumps);
+    $pumps->delete();
+
+    expect(fn () => app(ForceDeleteRecord::class)->handle(catalogAdmin(), app(Resources::class)->get('catalog-sections'), $pumps))
+        ->toThrow(ProtectedActionException::class);
+
+    expect(CatalogSection::withTrashed()->find($pumps->id))->not->toBeNull()
+        ->and($kit->fresh()?->path)->toBe('pumps/starter')
+        ->and($kit->fresh()?->section_id)->toBe($pumps->id)
+        ->and($item->fresh()?->path)->toBe('pumps/blue-pump')
+        ->and($item->fresh()?->section_id)->toBe($pumps->id)
+        ->and(ResourceRedirect::query()->count())->toBe(0);
+});
+
+it('finds the public resource of a model that an admin-only resource registered first', function () {
+    $resources = app(Resources::class);
+    $admin = new class extends CatalogKitResource
+    {
+        public function key(): string
+        {
+            return 'kits-admin';
+        }
+
+        public function publicAddress(): ?PublicAddress
+        {
+            return null;
+        }
+    };
+    $resources->register($admin);
+    $resources->register($public = new CatalogKitResource);
+
+    expect(app(ResourcePaths::class)->publicResourceOf(new CatalogKit))->toBe($public)
+        ->and(CatalogKit::create(['name' => 'Starter', 'locale' => 'en'])->path)->toBe('starter');
 });
 
 it('detaches children before the trash is emptied, and those deleted with them stay out', function () {

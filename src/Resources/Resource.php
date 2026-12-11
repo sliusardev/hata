@@ -9,6 +9,7 @@ use Hata\Forms\Components\TextInput;
 use Hata\Resources\Concerns\Publishable;
 use Hata\Resources\Concerns\Translatable;
 use Hata\Support\Admin\ContentWidth;
+use Hata\Support\PublicSite\Slugs;
 use Hata\Support\Resources\SharedDifferences;
 use Hata\Support\Seo\PageMeta;
 use Hata\Tables\Columns\Column;
@@ -410,11 +411,11 @@ abstract class Resource
     public function publicMeta(Model $record, PageMeta $meta): void {}
 
     /**
-     * The slug of a record saved without one: the slug of its title.
+     * The slug of a record saved without one: the slug of its title (`Slugs::from()`, content's rule).
      */
     public function slugFor(Model $record): string
     {
-        return Str::slug($this->getRecordTitle($record));
+        return Slugs::from($this->getRecordTitle($record));
     }
 
     /**

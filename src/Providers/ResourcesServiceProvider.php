@@ -24,6 +24,7 @@ use Hata\Support\Admin\Lists\TableColumn;
 use Hata\Support\Admin\Lists\TableFilter;
 use Hata\Support\Localization\ContentLocales;
 use Hata\Support\Permissions\PermissionRegistry;
+use Hata\Support\Resources\ResourcePaths;
 use Hata\Support\Resources\ResourceTranslations;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -37,7 +38,7 @@ class ResourcesServiceProvider extends ServiceProvider
 {
     /**
      * Binds the registry with the resources listed in `config/hata.php` → `resources`, in that order. A config cache
-     * built before the list existed has no such key; the site then has no resources.
+     * built before the list existed has no such key; the site then has no resources. `ResourcePaths` is scoped.
      */
     public function register(): void
     {
@@ -53,6 +54,10 @@ class ResourcesServiceProvider extends ServiceProvider
 
             return $resources;
         });
+
+        // One per request (or queued job): the model hooks of every save share it, and it keeps the schema reads of
+        // a delete for good (`ResourcePaths::detaches()`) for the rest of the request.
+        $this->app->scoped(ResourcePaths::class);
     }
 
     /**

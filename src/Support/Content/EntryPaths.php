@@ -8,8 +8,8 @@ use Hata\Models\EntryRedirect;
 use Hata\Resources\Resources;
 use Hata\Support\Localization\ReservedSlugs;
 use Hata\Support\PublicSite\PathPrefix;
+use Hata\Support\PublicSite\Slugs;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -29,7 +29,7 @@ class EntryPaths
      */
     public function slugFrom(string $title): string
     {
-        return Str::slug($title);
+        return Slugs::from($title);
     }
 
     /**
@@ -45,20 +45,11 @@ class EntryPaths
             return '';
         }
 
-        $prefix = $this->pathFor($type, $parent, $base);
-
-        $taken = $this->scope($type, $locale, $ignore)
-            ->where(fn (Builder $query) => $query->where('path', $prefix)->orWhere('path', 'like', $prefix.'-%'))
+        $taken = Slugs::candidates($this->scope($type, $locale, $ignore), $this->pathFor($type, $parent, $base))
             ->pluck('path')
             ->flip();
 
-        $slug = $base;
-
-        for ($number = 2; $this->isReserved($type, $locale, $parent, $slug) || isset($taken[$this->pathFor($type, $parent, $slug)]); $number++) {
-            $slug = $base.'-'.$number;
-        }
-
-        return $slug;
+        return Slugs::firstFree($base, fn (string $slug): bool => $this->isReserved($type, $locale, $parent, $slug) || isset($taken[$this->pathFor($type, $parent, $slug)]));
     }
 
     /**

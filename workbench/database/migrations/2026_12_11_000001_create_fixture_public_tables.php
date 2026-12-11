@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\Schema;
 /**
  * The tables of the fixture resources with public pages (`Tests\Fixtures\Resources`): catalogue sections (a tree,
  * translatable, publishable, trashed), the catalogue's items filed under a section (the same) and dealers (flat, none
- * of the three).
+ * of the three), with parts and kits filed under a section whose foreign keys cascade and restrict a delete.
  */
 return new class extends Migration
 {
@@ -39,6 +39,18 @@ return new class extends Migration
             $table->timestamps();
         });
 
+        // Filed under a section like the items, but deleted with it (a cascade) or keeping it (a restriction).
+        foreach (['fixture_catalog_parts' => 'cascade', 'fixture_catalog_kits' => 'restrict'] as $name => $onDelete) {
+            Schema::create($name, function (Blueprint $table) use ($onDelete) {
+                $table->id();
+                $table->string('name');
+                $table->foreignId('section_id')->nullable()->constrained('fixture_catalog_sections')->onDelete($onDelete);
+                $table->translatable();
+                $table->sluggable();
+                $table->timestamps();
+            });
+        }
+
         Schema::create('fixture_dealers', function (Blueprint $table) {
             $table->id();
             $table->string('name');
@@ -51,6 +63,8 @@ return new class extends Migration
     public function down(): void
     {
         Schema::dropIfExists('fixture_dealers');
+        Schema::dropIfExists('fixture_catalog_kits');
+        Schema::dropIfExists('fixture_catalog_parts');
         Schema::dropIfExists('fixture_catalog_items');
         Schema::dropIfExists('fixture_catalog_sections');
     }

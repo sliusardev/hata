@@ -9,10 +9,11 @@ use Hata\Resources\Resource;
 use Hata\Resources\Resources;
 use Hata\Support\Localization\ContentLocales;
 use Hata\Support\PublicSite\PathPrefix;
+use Hata\Support\PublicSite\Slugs;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Support\Str;
+use Illuminate\Support\Facades\Schema;
 use InvalidArgumentException;
 
 /**
@@ -26,6 +27,13 @@ use InvalidArgumentException;
  */
 class ResourcePaths
 {
+    /**
+     * Whether the children of a foreign key are detached before a delete for good, by `connection|table|column`.
+     *
+     * @var array<string, bool>
+     */
+    private array $detaching = [];
+
     public function __construct(private readonly Resources $resources) {}
 
     /**
@@ -61,27 +69,22 @@ class ResourcePaths
     {
         $parentPath = $this->parentPath($resource, $record);
         $locale = $this->localeOf($resource, $record);
-        $prefix = $this->join($parentPath, $slug);
         $taken = [];
 
         foreach ($this->resources->sharingBase($resource) as $sharing) {
-            foreach ($this->scope($sharing, $locale, $record)->where(fn (Builder $query) => $query->where('path', $prefix)->orWhere('path', 'like', $prefix.'-%'))->pluck('path') as $path) {
+            foreach (Slugs::candidates($this->scope($sharing, $locale, $record), $this->join($parentPath, $slug))->pluck('path') as $path) {
                 $taken[$path] = true;
             }
         }
 
-        $candidate = $slug;
-
-        for ($number = 2; isset($taken[$this->join($parentPath, $candidate)]); $number++) {
-            $candidate = $slug.'-'.$number;
-        }
-
-        return $candidate;
+        return Slugs::firstFree($slug, fn (string $candidate): bool => isset($taken[$this->join($parentPath, $candidate)]));
     }
 
     /**
      * Gives the saved record a new path, without its model events (which would build the path from its slug again),
-     * and moves everything below it (`moveDescendants()`). In a transaction (a savepoint inside the caller's).
+     * and moves everything below it (`moveDescendants()`). In a transaction (a savepoint inside the caller's). A path
+     * the slug does not give lasts until the next save that changes the slug, the parent or the language, which builds
+     * the path from the slug again (and moves the record there).
      */
     public function move(Resource $resource, Model $record, string $newPath, bool $keepOldPaths = true): void
     {
@@ -174,8 +177,10 @@ class ResourcePaths
     /**
      * Before the parent is deleted for good: each of its direct children (its tree's, and the records of each resource
      * `under()` it), trashed ones included, leaves it for the base, at its slug (suffixed when taken), with the
-     * records below it and a redirect from every old path. The database's `nullOnDelete` would run no model event and
-     * leave the paths behind.
+     * records below it and a redirect from every old path, wherever the database would orphan them anyway: the
+     * child's foreign key column is nullable and has no constraint or one `ON DELETE SET NULL`, which runs no model
+     * event and would leave the paths behind (`detaches()`). Any other constraint is the site's to apply: a cascade
+     * deletes the children with the parent, a restriction refuses the delete.
      */
     public function detachChildren(Resource $resource, Model $parent): void
     {
@@ -203,7 +208,7 @@ class ResourcePaths
 
     /**
      * The `saving` event of a record with public pages: makes its slug (`Resource::slugFor()` when empty, then
-     * `Str::slug()`; the resource's key when nothing is left), builds its path and, when the path is new, changed or
+     * `Slugs::from()`, content's rule; the resource's key when nothing is left), builds its path and, when the path is new, changed or
      * the record leaves the trash or changes language, suffixes the slug while the path is taken (the admin validates
      * first, so it never sees the suffix). A save that changes neither the slug, the parent nor the language costs no
      * query.
@@ -223,8 +228,8 @@ class ResourcePaths
             return;
         }
 
-        $slug = Str::slug((string) $record->getAttribute('slug'));
-        $slug = $slug !== '' ? $slug : Str::slug($resource->slugFor($record));
+        $slug = Slugs::from((string) $record->getAttribute('slug'));
+        $slug = $slug !== '' ? $slug : Slugs::from($resource->slugFor($record));
         $slug = $slug !== '' ? $slug : $resource->key();
         $parentPath = $this->parentPath($resource, $record);
 
@@ -278,13 +283,18 @@ class ResourcePaths
     }
 
     /**
-     * The registered resource with public pages of the record's model, if any. In memory.
+     * The registered resource with public pages of the record's model (exactly its class), if any, whatever other
+     * resource the model has in the admin. In memory.
      */
     public function publicResourceOf(Model $record): ?Resource
     {
-        $resource = $this->resources->forModel($record);
+        foreach ($this->resources->publicResources() as $resource) {
+            if ($resource::$model === $record::class) {
+                return $resource;
+            }
+        }
 
-        return $resource !== null && $this->resources->address($resource) !== null ? $resource : null;
+        return null;
     }
 
     /**
@@ -311,6 +321,10 @@ class ResourcePaths
             $model = $child->newModel();
             $foreignKey = $this->belongsTo($model, $relation)->getForeignKeyName();
 
+            if (! $this->detaches($model, $foreignKey)) {
+                continue;
+            }
+
             $model->newQueryWithoutScopes()
                 ->whereIn($model->qualifyColumn($foreignKey), $keys)
                 ->when($child->key() === $resource->key(), fn (Builder $query) => $query->whereKeyNot($keys))
@@ -321,6 +335,26 @@ class ResourcePaths
                     $record->save();
                 });
         }
+    }
+
+    /**
+     * Whether a delete for good of the parent would leave the children of this foreign key orphaned without Hata: the
+     * column is nullable, and no constraint covers it or one sets it to null on delete. Read from the schema once per
+     * table and column in a request (two queries, paid only by a delete for good).
+     */
+    private function detaches(Model $model, string $foreignKey): bool
+    {
+        $id = $model->getConnectionName().'|'.$model->getTable().'|'.$foreignKey;
+
+        if (isset($this->detaching[$id])) {
+            return $this->detaching[$id];
+        }
+
+        $schema = Schema::connection($model->getConnectionName());
+        $nullable = array_any($schema->getColumns($model->getTable()), fn (array $column): bool => $column['name'] === $foreignKey && $column['nullable']);
+        $constraint = array_find($schema->getForeignKeys($model->getTable()), fn (array $key): bool => $key['columns'] === [$foreignKey]);
+
+        return $this->detaching[$id] = $nullable && ($constraint === null || $constraint['on_delete'] === 'set null');
     }
 
     /**

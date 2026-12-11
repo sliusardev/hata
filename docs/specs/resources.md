@@ -879,11 +879,13 @@ one), or the slug alone at the base (a root, a flat resource, a record `under()`
 an import, a seeder, a site's own code) keeps them, not only `SaveRecord`:
 
 - **Saving** (`saving`): an empty slug is made by `Resource::slugFor()` (the slug of `getRecordTitle()`,
-  transliterated), every slug goes through `Str::slug()`, and one with nothing left takes the resource's key. When the
+  transliterated), every slug goes through `Hata\Support\PublicSite\Slugs::from()` (content's rule, which
+  `EntryPaths::slugFrom()` reads too), and one with nothing left takes the resource's key. When the
   path is new or changes (the slug, the parent's foreign key or the language changed), or the record leaves the
   trash, the slug gets `-2`, `-3`… while the path is taken in its language by a record of any resource that shares
   the base (`Resources::sharingBase()`: one address space), trashed records included
-  (`isTaken()`, `uniqueSlug()`). A save that changes none of those costs no query; one that does reads the parent
+  (`isTaken()`, `uniqueSlug()`; the candidates query and the `-2`, `-3`… loop are `Slugs::candidates()` and
+  `Slugs::firstFree()`, shared with content's `EntryPaths::suggest()`). A save that changes none of those costs no query; one that does reads the parent
   (one query when the relation is not loaded, a trashed parent included) and one query per resource sharing the
   base. A record filed under itself or a record below it is refused (`InvalidArgumentException`). A resource without
   translations has one address space for every language (the redirects' `locale` is null).
@@ -894,15 +896,26 @@ an import, a seeder, a site's own code) keeps them, not only `SaveRecord`:
   key, and removes the redirects whose path a record now holds (the new paths, and the old ones being replaced). A
   fixed number of queries whatever the number of records below: a select and an update per table, one delete and one
   insert. A new record frees its path of any redirect (one delete). `ResourcePaths::move($resource, $record,
-  $newPath)` does the same for a path given in code.
-- **Transaction**: a save outside a transaction runs in one (the trait's `save()`, through the model's connection),
-  so the record and everything it moved are written together; inside the admin's save it is that transaction.
+  $newPath)` does the same for a path given in code; a path the slug does not give lasts until the next save that
+  changes the slug, the parent or the language, which builds the path from the slug again and moves the record
+  there.
+- **Transaction**: a save or a delete outside a transaction runs in one (the trait's `save()` and `delete()`, which
+  `forceDelete()` runs too, through the model's connection), so the record and everything it moved or detached are
+  written together, or nothing when the delete fails; inside the admin's actions it is theirs.
+- **The hooks find the resource** among the registered resources with public pages whose model is exactly the
+  record's class (`ResourcePaths::publicResourceOf()`), so an admin-only resource of the same model registered first
+  does not hide it. `ResourcePaths` is bound scoped (one per request or queued job).
 - **Event**: each move dispatches `Hata\Events\ResourcePathsMoved` (`resourceKey`, `locale`, `oldPath`, `newPath`)
   after the commit, for a module's cache or search engine.
 - **Deleting for good**: before a record is deleted for good (`ForceDeleteRecord`, or any `forceDelete()`/`delete()`
-  without a trash, through the `deleting` event) its direct children (its tree's and each `under()` resource's
-  records, trashed ones included) leave it for the base, at their slug (suffixed when taken), with redirects from
-  their old paths, and the redirects to it are removed; the database's `nullOnDelete` would run no model event.
+  without a trash, through the `deleting` event) the redirects to it are removed, and its direct children (its tree's
+  and each `under()` resource's records, trashed ones included) leave it for the base, at their slug (suffixed when
+  taken), with redirects from their old paths, **only where the database would orphan them anyway**: the child's
+  foreign key column is nullable and has no constraint, or one `ON DELETE SET NULL` (`nullOnDelete()`), which runs no
+  model event and would leave the paths behind. Any other constraint stays the site's: a cascade (`cascadeOnDelete()`)
+  deletes the children with the record, a restriction (`restrictOnDelete()`, `NO ACTION`) refuses the delete, which
+  `ForceDeleteRecord` reports as "in use" and nothing is detached. The rule reads `Schema::getColumns()` and
+  `Schema::getForeignKeys()` of the child's table once per request, only on a delete for good.
   `EmptyRecordTrash` and `PruneRecordTrash`, which delete without model events, do the same through
   `ResourcePaths::purging()` (a child deleted in the same batch stays put). Moving a record to the trash changes no
   path: a trashed record keeps its own, and its children stay below it.
