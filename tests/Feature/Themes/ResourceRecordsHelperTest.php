@@ -107,3 +107,9 @@ it('gives a resource without translations its records in every language', functi
 
     expect(resource_records('dealers')->pluck('name')->all())->toBe(['South', 'North']);
 });
+
+it('refuses a resource without public pages, whose records are the admin\'s', function () {
+    expect(app(Resources::class)->find('makers'))->not->toBeNull();
+
+    expect(fn () => resource_records('makers'))->toThrow(InvalidArgumentException::class, 'resource [makers] has none');
+});

@@ -84,8 +84,9 @@ class ResourcesServiceProvider extends ServiceProvider
      * the `status` (string 16, `draft` by default) and nullable `published_at` (`dateTime`, as content's) of the
      * `Publishable` trait, with an index on both. A trash is Laravel's own `$table->softDeletes()`. `$table->sluggable()`
      * adds the `slug` and `path` of the `HasPublicAddress` trait (nullable `string`s, as `entries`': a record without a
-     * path has no page yet) with an index on `(locale, path)` when the table has a `locale` (call it after
-     * `translatable()`), else on `path`; `sluggable(existingSlug: true)` keeps a table's own `slug` column.
+     * path has no page yet) with a unique index on `(locale, path)` when the table has a `locale` (call it after
+     * `translatable()`), else on `path`: the backstop against two saves taking one address at once (`SaveRecord` turns
+     * its refusal into the "taken" error); `sluggable(existingSlug: true)` keeps a table's own `slug` column.
      */
     public function boot(): void
     {
@@ -119,7 +120,8 @@ class ResourcesServiceProvider extends ServiceProvider
             }
 
             $this->string('path')->nullable();
-            $this->index($translatable ? ['locale', 'path'] : ['path']);
+            // The database's backstop against two records at one address (a race between two saves); NULLs stay allowed.
+            $this->unique($translatable ? ['locale', 'path'] : ['path']);
         });
 
         $this->app->make(Resources::class);

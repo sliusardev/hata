@@ -66,7 +66,7 @@
             <section class="mt-12" data-test="resource-records">
                 <h2 class="text-xl font-semibold text-zinc-900 dark:text-white">{{ $recordsResource->pluralModelLabel() }}</h2>
 
-                @include('hata::partials.site.record-cards', ['records' => $records, 'previousLabel' => __('hata::content.public.previous'), 'nextLabel' => __('hata::content.public.next')])
+                @include('hata::partials.site.record-cards', ['records' => $records, 'previousLabel' => __('hata::public.pager.previous'), 'nextLabel' => __('hata::public.pager.next')])
             </section>
         @endif
     </article>

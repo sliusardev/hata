@@ -100,7 +100,7 @@ class EntryPaths
      * Gives the record a new path and every descendant (same type and language, trashed ones included) the new
      * prefix (`PathPrefix::replace()`, one statement), stores the old paths as redirects, and removes the redirects
      * whose path a record now holds. Runs inside the caller's transaction, in a fixed number of queries whatever the
-     * number of descendants.
+     * number of descendants (the redirects' delete and upsert one per `PathPrefix::CHUNK` paths).
      * `$keepOldPaths = false` stores no redirects: for a record restored from the trash, whose old paths answered
      * nothing while it was there.
      */
@@ -123,11 +123,13 @@ class EntryPaths
 
         PathPrefix::replace($entry->getConnection(), $entry->getTable(), $oldPath, $newPath, ['type' => $entry->type, 'locale' => $entry->locale]);
 
-        EntryRedirect::query()
-            ->where('type', $entry->type)
-            ->where('locale', $entry->locale)
-            ->whereIn('path', $moved->map(fn (string $path): string => $newPath.substr($path, strlen($oldPath)))->values())
-            ->delete();
+        foreach ($moved->map(fn (string $path): string => $newPath.substr($path, strlen($oldPath)))->values()->chunk(PathPrefix::CHUNK) as $chunk) {
+            EntryRedirect::query()
+                ->where('type', $entry->type)
+                ->where('locale', $entry->locale)
+                ->whereIn('path', $chunk->values())
+                ->delete();
+        }
 
         if (! $keepOldPaths) {
             return;
@@ -135,18 +137,20 @@ class EntryPaths
 
         $now = now();
 
-        EntryRedirect::upsert(
-            $moved->map(fn (string $path, int $id): array => [
-                'type' => $entry->type,
-                'locale' => $entry->locale,
-                'path' => $path,
-                'entry_id' => $id,
-                'created_at' => $now,
-                'updated_at' => $now,
-            ])->values()->all(),
-            ['type', 'locale', 'path'],
-            ['entry_id', 'updated_at'],
-        );
+        foreach ($moved->chunk(PathPrefix::CHUNK) as $chunk) {
+            EntryRedirect::upsert(
+                $chunk->map(fn (string $path, int $id): array => [
+                    'type' => $entry->type,
+                    'locale' => $entry->locale,
+                    'path' => $path,
+                    'entry_id' => $id,
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ])->values()->all(),
+                ['type', 'locale', 'path'],
+                ['entry_id', 'updated_at'],
+            );
+        }
     }
 
     /**

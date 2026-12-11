@@ -12,7 +12,7 @@ use Hata\Hata;
 use Hata\Resources\Concerns\HasPublicAddress;
 use Hata\Resources\Concerns\Searchable;
 use Hata\Resources\Concerns\Translatable;
-use Hata\Rules\EntrySlug;
+use Hata\Rules\PublicSlug;
 use Hata\Support\Admin\Lists\RowAction;
 use Hata\Support\Localization\ContentLocales;
 use Hata\Support\Permissions\PermissionRegistry;
@@ -211,13 +211,19 @@ class Resources
      * yet, or forming a cycle; a translatable resource under one that is not, or the other way round; a tree
      * (`nestedIn()`) or a parent (`under()`) relation that is not a `BelongsTo` to the same model or to the parent's;
      * a model without `HasPublicAddress`; a form that declares `slug` or `path`, which Hata fills, and a public field
-     * (`fields()`) the form does not declare. Builds models and relations, runs no query; the reserved names and the
-     * claims are read once.
+     * (`fields()`) the form does not declare; a model that already has a resource with public pages (a record has one
+     * address). Builds models and relations, runs no query; the reserved names and the claims are read once.
      *
      * @throws ResourceRegistrationException
      */
     private function checkPublicAddress(Resource $resource, PublicAddress $address, Model $model): string
     {
+        foreach ($this->publicResources() as $public) {
+            if ($public::$model === $model::class) {
+                throw ResourceRegistrationException::modelAlreadyPublic($resource, $public);
+            }
+        }
+
         $parent = $address->parentResource() === null ? null : $this->publicParent($resource, $address);
 
         if ($parent === null) {
@@ -308,7 +314,7 @@ class Resources
         }
 
         foreach ($bases as $base) {
-            if (preg_match(EntrySlug::FORMAT, $base) !== 1) {
+            if (preg_match(PublicSlug::FORMAT, $base) !== 1) {
                 throw ResourceRegistrationException::publicPages($resource, "its base [{$base}] is not a slug (lowercase letters, digits and hyphens, one segment).");
             }
         }
@@ -418,7 +424,7 @@ class Resources
     {
         $locales = app(ContentLocales::class);
         $locale = $resource->isTranslatable() ? (string) $record->getAttribute('locale') : ($locale ?? $locales->current()->code);
-        $base = $this->address($this->baseOwner($resource))?->baseFor($locale);
+        $base = $this->baseFor($resource, $locale);
         $path = $record->getAttribute('path');
 
         if ($base === null || ! is_string($path) || $path === '') {
@@ -426,6 +432,17 @@ class Resources
         }
 
         return $locales->route('content', ['path' => $base.'/'.$path], $locale);
+    }
+
+    /**
+     * The base the public resource's addresses sit at in the language (its own, or the top of its `under()` chain's),
+     * or null when it has none there. In memory.
+     *
+     * @throws InvalidArgumentException when the resource has no public pages
+     */
+    public function baseFor(Resource $resource, string $locale): ?string
+    {
+        return $this->address($this->baseOwner($resource))?->baseFor($locale);
     }
 
     /**

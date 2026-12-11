@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Testing\TestResponse;
+use Livewire\Livewire;
 use Tests\Fixtures\Resources\CatalogItem;
 use Tests\Fixtures\Resources\CatalogItemResource;
 use Tests\Fixtures\Resources\CatalogSection;
@@ -285,6 +286,29 @@ it('lets a site\'s own route win inside a resource base', function () {
 
     $this->get('/catalog/special')->assertOk()->assertSee('site route');
     $this->get('/ua/kataloh/nasosi')->assertOk()->assertSeeText($nasosi->name);
+});
+
+it('labels the Address card\'s link by the lookup\'s rule: a record the public query narrows out opens as a preview', function () {
+    app(Resources::class)->register(new class extends DealerResource
+    {
+        public function key(): string
+        {
+            return 'dealers';
+        }
+
+        public function getPublicEloquentQuery(): Builder
+        {
+            return parent::getPublicEloquentQuery()->where('name', '!=', 'hidden');
+        }
+    });
+    $hidden = Dealer::create(['name' => 'hidden', 'slug' => 'hidden']);
+    $shown = Dealer::create(['name' => 'Acme', 'slug' => 'acme']);
+    seedRolesAndPermissions();
+    test()->actingAs(User::factory()->withPermissions(['admin.access', 'dealers.view', 'dealers.edit'])->create());
+    $card = fn (Dealer $dealer): ?array => Livewire::test('hata::admin.resources.edit', ['resource' => 'dealers', 'record' => $dealer->id])->instance()->addressCard;
+
+    expect($card($hidden))->toMatchArray(['open' => true, 'public' => false])
+        ->and($card($shown))->toMatchArray(['open' => true, 'public' => true]);
 });
 
 it('runs the resource\'s own public query only when the hook is overridden', function () {

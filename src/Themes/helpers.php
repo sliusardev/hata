@@ -119,8 +119,8 @@ if (! function_exists('resource_records')) {
     /**
      * The public records of a resource in the page's language, their image loaded (`$record->publicImage`):
      * `resource_records('equipment', 6)` the first six in the resource's `defaultSort()`, `resource_records('equipment',
-     * under: $category)` those filed under a record. Only records with an address when the resource has public pages;
-     * empty for a key no resource has. One query and one for the images, remembered for the request
+     * under: $category)` those filed under a record. Only a resource with public pages (another one throws an
+     * `InvalidArgumentException`), and only its records with an address; empty for a key no resource has. One query and one for the images, remembered for the request
      * (`PublicResourceRecords`).
      *
      * @return Collection<int, Model>

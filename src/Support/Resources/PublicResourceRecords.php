@@ -8,14 +8,16 @@ use Hata\Support\Localization\ContentLocales;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
+use InvalidArgumentException;
 
 /**
  * The public records of a resource a page shows beside its own, behind the theme helper `resource_records()` ("the
  * latest items" on the home page, a category's items in a menu): the resource's public records
- * (`getPublicEloquentQuery()`, or those filed under a record) in the page's language, with an address when the
- * resource has public pages, in its `defaultSort()`, their image loaded (`ResourceImages`). One query for the records
- * and one for the images, each answer remembered for the request, so a view may ask twice. Also the ordering and the
- * narrowing `ResourcePage`'s lists share (`inLanguage()`). Scoped: one instance per request.
+ * (`getPublicEloquentQuery()`, or those filed under a record) in the page's language, with an address (a resource
+ * with public pages only: another's records are the admin's), in its `defaultSort()`, their image loaded
+ * (`ResourceImages`). One query for the records and one for the images, each answer remembered for the request, so a
+ * view may ask twice. Also the ordering and the narrowing `ResourcePage`'s lists share (`inLanguage()`). Scoped: one
+ * instance per request.
  */
 final class PublicResourceRecords
 {
@@ -41,10 +43,17 @@ final class PublicResourceRecords
      * relation). Empty for a key no resource has, a record it is not filed under, or a limit below 1.
      *
      * @return Collection<int, Model>
+     *
+     * @throws InvalidArgumentException for a resource without public pages, whose records are the admin's only
      */
     public function list(string $key, ?int $limit = null, ?Model $under = null): Collection
     {
         $resource = $this->resources->find($key);
+
+        if ($resource !== null && $this->resources->address($resource) === null) {
+            throw new InvalidArgumentException("resource_records() lists the records of a resource with public pages, and the resource [{$key}] has none: give it a publicAddress().");
+        }
+
         $query = $resource === null ? null : ($under === null ? $resource->getPublicEloquentQuery() : $this->under($resource, $under));
 
         if ($resource === null || $query === null || ($limit !== null && $limit < 1)) {

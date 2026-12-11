@@ -15,6 +15,13 @@ use Illuminate\Database\Grammar;
 final class PathPrefix
 {
     /**
+     * The most paths one statement of a move names (the redirects it deletes and inserts), so a move of many records
+     * stays below the databases' bound-parameter limits (PostgreSQL's 65 535, SQLite's 32 766): one statement per
+     * chunk.
+     */
+    public const int CHUNK = 500;
+
+    /**
      * Gives every row of the table whose `path` starts with `$oldPath/` the prefix `$newPath` instead (and `$updatedAt`
      * the time, when given), in one `UPDATE` whatever the number of rows. `$where` narrows by equality, a null value
      * meaning `IS NULL`. The table and the columns go through the connection's grammar, so a table prefix applies as

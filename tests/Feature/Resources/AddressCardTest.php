@@ -9,6 +9,7 @@ use Hata\Support\Resources\ResourcePaths;
 use Hata\Support\Settings\SiteSettings;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
@@ -16,6 +17,7 @@ use Tests\Fixtures\Resources\CatalogItem;
 use Tests\Fixtures\Resources\CatalogItemResource;
 use Tests\Fixtures\Resources\CatalogSection;
 use Tests\Fixtures\Resources\CatalogSectionResource;
+use Tests\Fixtures\Resources\Dealer;
 use Tests\Fixtures\Resources\DealerResource;
 
 afterEach(function () {
@@ -368,6 +370,49 @@ it('refuses a save of a record whose path another save changed meanwhile', funct
         });
 
     expect(ResourceRedirect::query()->count())->toBe(0);
+});
+
+/**
+ * Inserts a row holding `$path` straight into the table once, from the model's `saving` event: after the save's checks
+ * (the lock, `ResourceSlug`, the trait's suffix), before its write, as another save would in a race.
+ */
+function addressRaceAt(string $model, string $table, string $path, array $row = []): void
+{
+    $done = false;
+
+    $model::saving(function () use (&$done, $table, $path, $row): void {
+        if ($done) {
+            return;
+        }
+
+        $done = true;
+        DB::table($table)->insert(['name' => 'Taken', 'slug' => $path, 'path' => $path, 'created_at' => now(), 'updated_at' => now(), ...$row]);
+    });
+}
+
+it('turns a path another save took after the checks into the "taken" error, through the unique index', function () {
+    $user = addressEditor();
+    addressRaceAt(CatalogSection::class, 'fixture_catalog_sections', 'pumps', ['locale' => 'en', 'translation_group' => (string) Str::ulid()]);
+
+    expect(fn () => app(SaveRecord::class)->handle($user, app(Resources::class)->get('catalog-sections'), null, ['name' => 'Pumps', 'position' => '0'], address: ['slug' => 'pumps']))
+        ->toThrow(function (ValidationException $exception) {
+            expect($exception->errors())->toBe(['address.slug' => [__('hata::resources.form.slug.taken')]]);
+        });
+
+    expect(CatalogSection::query()->withTrashed()->count())->toBe(0);
+});
+
+it('turns a rename into a path another save took into the "taken" error on a resource without translations', function () {
+    $user = addressEditor();
+    $dealer = Dealer::query()->create(['name' => 'Acme', 'slug' => 'acme']);
+    addressRaceAt(Dealer::class, 'fixture_dealers', 'north');
+
+    expect(fn () => app(SaveRecord::class)->handle($user, app(Resources::class)->get('dealers'), $dealer, ['name' => 'Acme'], address: ['slug' => 'north']))
+        ->toThrow(function (ValidationException $exception) {
+            expect($exception->errors())->toBe(['address.slug' => [__('hata::resources.form.slug.taken')]]);
+        });
+
+    expect(Dealer::query()->pluck('path')->all())->toBe(['acme']);
 });
 
 it('draws the card of a saved record without a query, and reads nothing for a resource without public pages', function () {

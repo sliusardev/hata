@@ -22,7 +22,7 @@ use Illuminate\Database\QueryException;
  * delete) is kept in the trash, and the refusal says the record is in use; what points at it otherwise follows the
  * site's own foreign keys. A record with public pages first detaches the children the database would orphan (a
  * nullable foreign key with no constraint or `ON DELETE SET NULL`) to the base, through its model's `deleting` event
- * (`HasPublicAddress`, `ResourcePaths::detachChildren()`); a cascade or a restriction applies as before. Needs
+ * (`HasPublicAddress`, `ResourcePaths::deleting()`); a cascade or a restriction applies as before. Needs
  * `delete`. Also the handler of Hata's row and bulk `force-delete` in a resource's Trash tab, and the purge
  * `EmptyRecordTrash` and `PruneRecordTrash` share (`purge()`).
  */

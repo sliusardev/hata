@@ -11,8 +11,10 @@ use Hata\Support\Content\ContentTypes;
 use Hata\Support\Content\EntryPaths;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 use Tests\Fixtures\ProductsType;
 use Tests\Fixtures\Resources\CatalogItem;
 use Tests\Fixtures\Resources\CatalogItemResource;
@@ -110,7 +112,13 @@ it('refuses a base a content type holds', function () {
 it('refuses a base another resource holds', function () {
     app(Resources::class)->register(new DealerResource);
 
-    expectRefused(publicResource(PublicAddress::base(['uk' => 'dealers'])), '[dealers]', '[dealers]');
+    expectRefused(publicResource(PublicAddress::base(['uk' => 'dealers']), Machine::class), '[dealers]', '[dealers]');
+});
+
+it('refuses a second resource with public pages on one model', function () {
+    app(Resources::class)->register(new DealerResource);
+
+    expectRefused(publicResource(PublicAddress::base('featured-dealers')), '['.Dealer::class.']', 'through the resource [dealers]', 'one address');
 });
 
 it('refuses a reserved base', function () {
@@ -236,17 +244,29 @@ it('reserves every resource base for pages at the root, in its own languages', f
         ->and($paths->isReserved($pages, 'en', null, 'about'))->toBeFalse();
 });
 
-it('stores the slug and the path, indexed by language when the table has one, and the old paths', function () {
+it('stores the slug and the path, unique by language when the table has one, and the old paths', function () {
     $indexed = fn (string $table): array => array_map(fn (array $index): array => $index['columns'], Schema::getIndexes($table));
+    $unique = fn (string $table): array => array_map(fn (array $index): array => $index['columns'], array_filter(Schema::getIndexes($table), fn (array $index): bool => $index['unique']));
 
     expect(Schema::hasColumns('fixture_catalog_items', ['slug', 'path']))->toBeTrue()
-        ->and($indexed('fixture_catalog_items'))->toContain(['locale', 'path'])
-        ->and($indexed('fixture_dealers'))->toContain(['path'])
+        ->and($unique('fixture_catalog_items'))->toContain(['locale', 'path'])
+        ->and($unique('fixture_dealers'))->toContain(['path'])
         ->and($indexed('resource_redirects'))->toContain(['resource', 'locale', 'path'], ['record_key']);
 
     $dealer = Dealer::query()->create(['name' => 'North']);
 
     expect($dealer->refresh()->slug)->toBeNull()->and($dealer->path)->toBeNull();
+});
+
+it('refuses a second row at one path in one language in the database, and allows rows without a path', function () {
+    $row = fn (string $locale, ?string $path): array => ['name' => 'Pumps', 'locale' => $locale, 'translation_group' => (string) Str::ulid(), 'slug' => $path, 'path' => $path];
+
+    DB::table('fixture_catalog_sections')->insert([$row('en', 'pumps'), $row('uk', 'pumps'), $row('en', null), $row('en', null)]);
+    DB::table('fixture_dealers')->insert([['name' => 'A', 'path' => null], ['name' => 'B', 'path' => null], ['name' => 'C', 'path' => 'north']]);
+
+    // Each in a savepoint: on PostgreSQL a refused statement aborts the transaction around it.
+    expect(fn () => DB::transaction(fn () => DB::table('fixture_catalog_sections')->insert($row('en', 'pumps'))))->toThrow(UniqueConstraintViolationException::class)
+        ->and(fn () => DB::transaction(fn () => DB::table('fixture_dealers')->insert(['name' => 'D', 'path' => 'north'])))->toThrow(UniqueConstraintViolationException::class);
 });
 
 it('indexes the path by language when an existing translatable table becomes sluggable', function () {
@@ -264,7 +284,8 @@ it('indexes the path by language when an existing translatable table becomes slu
 
     expect(Schema::hasColumn('fixture_old_catalog', 'path'))->toBeTrue()
         ->and($indexes)->toContain(['locale', 'path'])
-        ->and($indexes)->not->toContain(['path']);
+        ->and($indexes)->not->toContain(['path'])
+        ->and(collect(Schema::getIndexes('fixture_old_catalog'))->firstWhere('columns', ['locale', 'path'])['unique'] ?? null)->toBeTrue();
 });
 
 /**

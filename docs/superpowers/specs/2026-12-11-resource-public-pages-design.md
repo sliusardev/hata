@@ -107,8 +107,9 @@ Every resource base becomes a reserved slug (pages cannot take it), in each of i
 
 ### Storage
 
-- Migration macro `$table->sluggable()`: `slug` and `path` (`string`, 255, as `entries`: a longer column cannot be indexed with `locale` on MySQL), with the index
-  `(locale, path)` when the table is translatable, else `(path)`. Called after `translatable()`.
+- Migration macro `$table->sluggable()`: `slug` and `path` (`string`, 255, as `entries`: a longer column cannot be indexed with `locale` on MySQL), with the unique index
+  `(locale, path)` when the table is translatable, else `(path)` (the database's backstop against two records at one
+  address; final review I1). Called after `translatable()`.
 - Model trait `Hata\Resources\Concerns\HasPublicAddress`: `url(?string $locale = null)`, `scopeAtPath()`, and keeps
   `path` in step on save (below).
 - `path` is the record's path **below the base**: `extrusion-equipment/extruder-wz-70`. A record under another
@@ -284,7 +285,7 @@ the public side gets the same extension style as the admin (decision 81: one reg
   no model events.
 - **Public queries start from `getPublicEloquentQuery()`, not `getEloquentQuery()`.** The admin query may depend on
   the signed-in user, and the lookup runs before the session. Its default is the bare model query (with `public()`
-  and without trashed). Two resources on one model must narrow it themselves; documented, not detected.
+  and without trashed). A second resource with public pages on one model is refused at registration (final review).
 - **Saves outside the admin.** The path logic lives in the `HasPublicAddress` trait (model events inside the save's
   transaction), not in `SaveRecord`: a plain-Eloquent save, an import or a seeder that renames or moves a record
   moves its descendants and stores redirects like the admin does. A taken path gets a numeric suffix (the admin

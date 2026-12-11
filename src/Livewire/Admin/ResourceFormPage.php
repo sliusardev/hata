@@ -31,6 +31,7 @@ use Hata\Support\Localization\ContentLocales;
 use Hata\Support\Localization\Language;
 use Hata\Support\Resources\RecordTrash;
 use Hata\Support\Resources\ResourcePaths;
+use Hata\Support\Resources\ResourceSource;
 use Hata\Support\Resources\ResourceTranslations;
 use Hata\Support\Resources\TranslationGroup;
 use Hata\Support\Toast;
@@ -1139,9 +1140,10 @@ abstract class ResourceFormPage extends Component
      * in front of the slug (the language's prefix, the base, the parent's path); `host`; `hasBase`, whether the
      * resource has pages in the record's language; `url`, the saved record's address when it has one and is not in
      * the trash, and `open` whether "Open on site" is offered (a public record in a switched-on language, or a user
-     * who may edit, who gets the preview), labelled `public`ly or as a preview. The parent's path comes from the
-     * record's own stored path while the form keeps its parent (no query), else from the parent the form names (one
-     * query).
+     * who may edit, who gets the preview), labelled `public`ly or as a preview; public is the lookup's rule
+     * (`ResourceSource::isPublic()`: one query, by the key, only for a resource that narrows its public query). The
+     * parent's path comes from the record's own stored path while the form keeps its parent (no query), else from the
+     * parent the form names (one query).
      *
      * For the browser (`adminForm`'s `addressPrefix()`, which follows the parent fields without a request): `root`,
      * the prefix without a parent; `parents`, the foreign keys that may file the record, in the order they win (its
@@ -1165,7 +1167,7 @@ abstract class ResourceFormPage extends Component
         $record = $this->record;
         $locale = $resource->isTranslatable() ? $this->locale : $locales->defaultCode();
         $locale = $locale !== '' ? $locale : $locales->defaultCode();
-        $base = $resources->address($resources->baseOwner($resource))?->baseFor($locale);
+        $base = $resources->baseFor($resource, $locale);
 
         $probe = $record !== null ? clone $record : $resource->newModel()->setAttribute('locale', $locale);
         $fields = collect($this->form->valueFields())->keyBy('name');
@@ -1186,7 +1188,8 @@ abstract class ResourceFormPage extends Component
         $relation = $paths->parentRelation($resource, $probe);
         $activeKey = $relation !== null ? $probe->{$relation}()->getForeignKeyName() : null;
         $url = $record !== null && ! $this->trashed() ? $resources->urlOf($resource, $record, $locale) : null;
-        $public = $url !== null && (! method_exists($record, 'isPublic') || $record->isPublic()) && $locales->isActive($locale);
+        // The lookup's own rule (a narrowed public query is one query, by the key): a record it hides opens as a preview.
+        $public = $url !== null && $locales->isActive($locale) && app(ResourceSource::class)->isPublic($resource, $record);
 
         return [
             'prefix' => $root.($parentPath !== null && $parentPath !== '' ? $parentPath.'/' : ''),

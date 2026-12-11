@@ -18,7 +18,12 @@ use LogicException;
  * made from the title, a taken path gets a numeric suffix, and a new path moves every record below it and keeps the
  * old paths as redirects. A delete for good first detaches the record's children (`ResourcePaths::deleting()`). A
  * save outside a transaction runs in one (the model's connection's), so a move is written whole or not at all. A
- * model whose resource is not registered with public pages saves as any other, with no extra query.
+ * model whose resource is not registered with public pages saves as any other, with no extra query. Two saves that
+ * take one path at the same moment: the table's unique index refuses the second with Laravel's
+ * `UniqueConstraintViolationException` (the admin's `SaveRecord` shows it as "taken").
+ *
+ * It overrides `save()` and `delete()`: a model that also uses another trait overriding either gets PHP's trait
+ * collision error, to resolve with `insteadof` in the model.
  *
  * @phpstan-require-extends Model
  */

@@ -96,6 +96,15 @@ class ResourceRegistrationException extends InvalidArgumentException
     }
 
     /**
+     * A second resource with public pages on a model that already has one: a record has one address, and the
+     * model's hooks keep it in the first resource's address space.
+     */
+    public static function modelAlreadyPublic(Resource $resource, Resource $public): self
+    {
+        return new self("The resource [{$resource->key()}] cannot have public pages: its model [{$resource::$model}] already has them through the resource [{$public->key()}], and a record has one address. Give one of them no publicAddress().");
+    }
+
+    /**
      * Replaced public pages (`getPublicPages()`) on a resource whose records have no public address.
      */
     public static function publicPagesWithoutAddress(Resource $resource): self

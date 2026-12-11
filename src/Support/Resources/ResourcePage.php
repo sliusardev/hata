@@ -155,7 +155,7 @@ class ResourcePage
      */
     public function listUrl(Resource $resource, string $locale): ?string
     {
-        $base = $this->resources->address($this->resources->baseOwner($resource))?->baseFor($locale);
+        $base = $this->resources->baseFor($resource, $locale);
 
         return $base === null ? null : $this->locales()->route('content', ['path' => $base], $locale);
     }

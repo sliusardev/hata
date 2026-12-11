@@ -506,7 +506,7 @@ class ResourceSource extends PublicSource
      */
     private function hasBase(Resource $resource, string $locale): bool
     {
-        return $this->resources->address($this->resources->baseOwner($resource))?->baseFor($locale) !== null;
+        return $this->resources->baseFor($resource, $locale) !== null;
     }
 
     /**

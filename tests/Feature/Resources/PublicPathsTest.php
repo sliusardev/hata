@@ -9,6 +9,7 @@ use Hata\Exceptions\ProtectedActionException;
 use Hata\Models\ResourceRedirect;
 use Hata\Resources\PublicAddress;
 use Hata\Resources\Resources;
+use Hata\Support\PublicSite\PathPrefix;
 use Hata\Support\Resources\ResourcePaths;
 use Hata\Support\Settings\SiteSettings;
 use Illuminate\Support\Facades\DB;
@@ -247,8 +248,9 @@ it('suffixes a restored record whose path was taken meanwhile and stores no redi
     $pumps = catalogSection('pumps');
     $deep = catalogSection('deep', $pumps);
     $pumps->delete();
-    // Taken behind Hata's back: a trashed record's path counts for every save Hata sees.
-    DB::table('fixture_catalog_sections')->insert(['name' => 'Other', 'slug' => 'pumps', 'path' => 'pumps', 'locale' => 'en', 'translation_group' => (string) str()->ulid()]);
+    // Taken behind Hata's back: a trashed record's path counts for every save Hata sees, and the unique index holds it
+    // in its own table, so only a row of another table that shares the base (an item at the base) can take it.
+    DB::table('fixture_catalog_items')->insert(['name' => 'Other', 'slug' => 'pumps', 'path' => 'pumps', 'locale' => 'en', 'translation_group' => (string) str()->ulid()]);
 
     app(RestoreRecord::class)->handle(catalogAdmin(), app(Resources::class)->get('catalog-sections'), $pumps);
 
@@ -256,6 +258,24 @@ it('suffixes a restored record whose path was taken meanwhile and stores no redi
         ->and($pumps->fresh()?->path)->toBe('pumps-2')
         ->and($deep->fresh()?->path)->toBe('pumps-2/deep')
         ->and(ResourceRedirect::query()->count())->toBe(0);
+});
+
+it('moves more records than one statement may name, the redirects written a chunk at a time', function () {
+    $pumps = catalogSection('pumps');
+    $count = PathPrefix::CHUNK + 20;
+    DB::table('fixture_catalog_sections')->insert(array_map(fn (int $n): array => [
+        'name' => "Child {$n}", 'slug' => "c{$n}", 'path' => "pumps/c{$n}", 'parent_id' => $pumps->id,
+        'locale' => 'en', 'translation_group' => (string) str()->ulid(),
+    ], range(1, $count)));
+
+    DB::enableQueryLog();
+    $pumps->update(['slug' => 'water']);
+    $writes = array_filter(DB::getQueryLog(), fn (array $query): bool => str_contains($query['query'], 'resource_redirects') && ! str_starts_with($query['query'], 'select'));
+
+    expect(CatalogSection::query()->where('path', 'like', 'water/%')->count())->toBe($count)
+        ->and(ResourceRedirect::query()->count())->toBe($count + 1)
+        ->and(ResourceRedirect::query()->where('path', "pumps/c{$count}")->exists())->toBeTrue()
+        ->and(count($writes))->toBe(5); // two inserts; the deletes of 2 × 521 paths, three
 });
 
 it('dispatches ResourcePathsMoved with the old and new paths', function () {

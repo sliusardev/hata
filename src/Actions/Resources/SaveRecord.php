@@ -70,7 +70,9 @@ class SaveRecord
      * record), then `$address['slug']` is checked against the locked parent (`ResourceSlug`: the format, not reserved
      * at the base, not held in the address space) and stored. An empty slug is made from the title, with `-2`, `-3`…
      * on a clash (the `HasPublicAddress` trait). Errors are keyed `address.slug`, and a parent's by its field
-     * (`data.<foreign key>`, else `address.slug`). The trait then builds the path and moves the records below.
+     * (`data.<foreign key>`, else `address.slug`). The trait then builds the path and moves the records below. Two
+     * saves that take one path at once both pass the checks; `sluggable()`'s unique index refuses the second, which
+     * comes out as the `address.slug` "taken" error (`insertOrSave()`, no query).
      *
      * @param  array<string, mixed>  $data  field name → form value
      * @param  (Closure(Model): void)|null  $alsoSave
@@ -181,8 +183,8 @@ class SaveRecord
             $this->fillSearchIndex($form, $record, $stored);
             // The trait's checks on the save (a slug moving records below past 255 characters) show in the card too.
             $public
-                ? $this->addressErrors($resource, $form, $record, fn () => $this->insertOrSave($resource, $record, $isNew))
-                : $this->insertOrSave($resource, $record, $isNew);
+                ? $this->addressErrors($resource, $form, $record, fn () => $this->insertOrSave($resource, $record, $isNew, $public))
+                : $this->insertOrSave($resource, $record, $isNew, $public);
 
             foreach ($form->inlineChildren() as $field) {
                 if (is_array($rows[$field->relation] ?? null) && ! $form->isFieldDisabled($field, $isNew ? null : $record, $context)) {
@@ -344,28 +346,56 @@ class SaveRecord
 
     /**
      * Saves the record; a new translatable one inside a savepoint, so that a translation of its language that another
-     * save stored after the check (the unique index refusing the insert) is a `locale` error, not a failure. Another
-     * unique index refusing (a column's own) is thrown on.
+     * save stored after the check (the unique index refusing the insert) is a `locale` error, not a failure. On a
+     * resource with public pages, `sluggable()`'s unique index refusing the record's path (another save took it after
+     * the checks) is a `slug` error ("taken"), read from the database's message, with no query. Another unique index
+     * refusing (a column's own) is thrown on.
      *
      * @throws ValidationException
      */
-    private function insertOrSave(Resource $resource, Model $record, bool $isNew): void
+    private function insertOrSave(Resource $resource, Model $record, bool $isNew, bool $public): void
     {
-        if (! $isNew || ! $resource->isTranslatable()) {
-            $record->save();
-
-            return;
-        }
-
         try {
-            $record->getConnection()->transaction(fn (): bool => $record->save());
+            if (! $isNew || ! $resource->isTranslatable()) {
+                $record->save();
+
+                return;
+            }
+
+            try {
+                $record->getConnection()->transaction(fn (): bool => $record->save());
+            } catch (UniqueConstraintViolationException $exception) {
+                if (! ($public && self::refusesPath($resource, $record, $exception))
+                    && $this->groupHolds($resource, (string) $record->getAttribute('translation_group'), (string) $record->getAttribute('locale'), lock: true)) {
+                    throw ValidationException::withMessages(['locale' => __('hata::resources.translations.taken')]);
+                }
+
+                throw $exception;
+            }
         } catch (UniqueConstraintViolationException $exception) {
-            if ($this->groupHolds($resource, (string) $record->getAttribute('translation_group'), (string) $record->getAttribute('locale'), lock: true)) {
-                throw ValidationException::withMessages(['locale' => __('hata::resources.translations.taken')]);
+            if ($public && self::refusesPath($resource, $record, $exception)) {
+                throw ValidationException::withMessages(['slug' => __('hata::resources.form.slug.taken')]);
             }
 
             throw $exception;
         }
+    }
+
+    /**
+     * Whether the refused write broke `sluggable()`'s unique index on the record's table: `(locale, path)` for a
+     * translatable resource, else `(path)`. MySQL, MariaDB, PostgreSQL and SQL Server name the index (Laravel's own
+     * name, `<prefix><table>_locale_path_unique`), SQLite its columns (`<table>.locale, <table>.path`).
+     */
+    private static function refusesPath(Resource $resource, Model $record, UniqueConstraintViolationException $exception): bool
+    {
+        $table = $record->getConnection()->getTablePrefix().$record->getTable();
+        $columns = $resource->isTranslatable() ? ['locale', 'path'] : ['path'];
+        $index = strtolower(str_replace(['-', '.'], '_', $table.'_'.implode('_', $columns).'_unique'));
+        $sqlite = 'UNIQUE constraint failed: '.implode(', ', array_map(fn (string $column): string => $table.'.'.$column, $columns));
+        $message = $exception->getMessage();
+
+        return preg_match('/(?<![\w])'.preg_quote($index, '/').'(?![\w])/', $message) === 1
+            || preg_match('/'.preg_quote($sqlite, '/').'(?![\w,])/', $message) === 1;
     }
 
     /**

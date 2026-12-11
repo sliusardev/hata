@@ -608,7 +608,7 @@ the theme adds the file. For a content record the type's `template()` (`ContentT
 and the theme has `templates/<key>.blade.php`, drawn like `entry.blade.php`. For a resource's record
 `Resource::template($record)` returns one and the theme has `resources/<resource key>/<key>.blade.php`, drawn like
 `show.blade.php`; `Resource::listTemplate()` does the same for the list at the base, drawn like `list.blade.php`. A
-resource's key cannot be `show` or `list` (those names are the usual views, so such a key is ignored). A key the theme
+template key cannot be `show` or `list` (those names are the usual views, so such a key is ignored). A key the theme
 lacks falls back to the usual view, so the file is optional.
 
 ## Step 13. Check

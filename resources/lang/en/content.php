@@ -518,8 +518,6 @@ return [
         'pages' => 'Pages of the list',
         'newer' => 'Newer',
         'older' => 'Older',
-        'previous' => 'Previous',
-        'next' => 'Next',
         'breadcrumbs' => 'Breadcrumbs',
         'language_off' => 'The language is switched off',
         'scheduled' => 'Scheduled for :date',

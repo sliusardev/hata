@@ -51,15 +51,6 @@ class ResourcePaths
     }
 
     /**
-     * Whether a record of a resource that shares the base (trashed or not, `$ignore` left out) holds the path in the
-     * language (null: a resource without translations). One query per resource sharing the base, at most.
-     */
-    public function isTaken(Resource $resource, string $path, ?string $locale, ?Model $ignore = null): bool
-    {
-        return $this->holder($resource, $path, $locale, $ignore) !== null;
-    }
-
-    /**
      * The record of a resource that shares the base (trashed or not, `$ignore` left out) that holds the path in the
      * language (null: a resource without translations), read with its key and, on a model with a trash, its deletion
      * time; null when the path is free. One query per resource sharing the base, at most.
@@ -90,7 +81,7 @@ class ResourcePaths
     }
 
     /**
-     * The slug with `-2`, `-3` and so on added while the path it gives the record is taken (`isTaken()`; the record
+     * The slug with `-2`, `-3` and so on added while the path it gives the record is taken (`holder()`'s rule; the record
      * itself does not take its own path) or reserved (`isReserved()`). One query per resource sharing the base,
      * whatever the number of tries.
      */
@@ -147,7 +138,7 @@ class ResourcePaths
      * record's own resource (none with `$keepOldPaths = false`: a record restored from the trash, whose old addresses
      * answered nothing there); removes the redirects whose path a record now holds; and dispatches `ResourcePathsMoved`
      * after the commit. A fixed number of queries whatever the number of records below: a select and an update per
-     * table, one delete and one insert. Runs inside the caller's transaction.
+     * table, then a delete and an insert per `PathPrefix::CHUNK` (500) paths. Runs inside the caller's transaction.
      */
     public function moveDescendants(Resource $resource, Model $record, string $oldPath, string $newPath, bool $keepOldPaths = true): void
     {
@@ -193,36 +184,26 @@ class ResourcePaths
         if ($keepOldPaths) {
             $now = now();
 
-            ResourceRedirect::query()->insert(array_map(fn (array $row): array => [
-                'resource' => $row[0],
-                'locale' => $locale,
-                'path' => $row[2],
-                'record_key' => $row[1],
-                'created_at' => $now,
-                'updated_at' => $now,
-            ], $moved));
+            foreach (array_chunk($moved, PathPrefix::CHUNK) as $chunk) {
+                ResourceRedirect::query()->insert(array_map(fn (array $row): array => [
+                    'resource' => $row[0],
+                    'locale' => $locale,
+                    'path' => $row[2],
+                    'record_key' => $row[1],
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ], $chunk));
+            }
         }
 
         ResourcePathsMoved::dispatch($resource->key(), $locale, $oldPath, $newPath);
     }
 
     /**
-     * Before the parent is deleted for good: each of its direct children (its tree's, and the records of each resource
-     * `under()` it), trashed ones included, leaves it for the base, at its slug (suffixed when taken), with the
-     * records below it and a redirect from every old path, wherever the database would orphan them anyway: the
-     * child's foreign key column is nullable and has no constraint or one `ON DELETE SET NULL`, which runs no model
-     * event and would leave the paths behind (`detaches()`). Any other constraint is the site's to apply: a cascade
-     * deletes the children with the parent, a restriction refuses the delete.
-     */
-    public function detachChildren(Resource $resource, Model $parent): void
-    {
-        $this->detachChildrenOf($resource, [$parent->getKey()]);
-    }
-
-    /**
      * Before records of a resource with public pages are deleted for good without model events (the purge of a trash,
-     * `ForceDeleteRecord::purge()`): detaches their children (`detachChildren()`; a child deleted in the same batch
-     * stays) and removes the redirects to them. Nothing for a model without a registered public resource.
+     * `ForceDeleteRecord::purge()`), and before one is deleted with them (`deleting()`): detaches their direct children
+     * (`detachChildrenOf()`; a child deleted in the same batch stays) and removes the redirects to them. Nothing for a
+     * model without a registered public resource.
      *
      * @param  list<int|string>  $keys
      */
@@ -518,6 +499,14 @@ class ResourcePaths
     }
 
     /**
+     * Before the parents are deleted for good: each of their direct children (their tree's, and the records of each
+     * resource `under()` them), trashed ones included, leaves them for the base, at its slug (suffixed when taken),
+     * with the records below it and a redirect from every old path, wherever the database would orphan them anyway:
+     * the child's foreign key column is nullable and has no constraint or one `ON DELETE SET NULL`, which runs no
+     * model event and would leave the paths behind (`detaches()`). Any other constraint is the site's to apply: a
+     * cascade deletes the children with the parent, a restriction refuses the delete. One Eloquent save per child
+     * (about five queries, plus its own move): paid only by a delete for good.
+     *
      * @param  list<int|string>  $keys
      */
     private function detachChildrenOf(Resource $resource, array $keys): void
@@ -749,11 +738,15 @@ class ResourcePaths
      */
     private function forgetRedirectsAt(Resource $resource, ?string $locale, array $paths): void
     {
-        ResourceRedirect::query()
-            ->whereIn('resource', array_map(fn (Resource $sharing): string => $sharing->key(), $this->resources->sharingBase($resource)))
-            ->when($locale === null, fn (Builder $query) => $query->whereNull('locale'), fn (Builder $query) => $query->where('locale', $locale))
-            ->whereIn('path', $paths)
-            ->delete();
+        $keys = array_map(fn (Resource $sharing): string => $sharing->key(), $this->resources->sharingBase($resource));
+
+        foreach (array_chunk($paths, PathPrefix::CHUNK) as $chunk) {
+            ResourceRedirect::query()
+                ->whereIn('resource', $keys)
+                ->when($locale === null, fn (Builder $query) => $query->whereNull('locale'), fn (Builder $query) => $query->where('locale', $locale))
+                ->whereIn('path', $chunk)
+                ->delete();
+        }
     }
 
     /**
