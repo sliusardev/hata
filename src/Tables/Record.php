@@ -12,7 +12,9 @@ use LogicException;
  * attributes are the row's array, its key (`key`, also `$record->key`) the row's array key: a string, or an int when
  * every key of the array is one. A page may give its own subclass in `$model` for `$casts` and accessors.
  *
- * It has no table: saving, updating or deleting one is a mistake, refused with a `LogicException`.
+ * It has no table: saving, updating or deleting one, and any query of it (`query()`, `create()`, `destroy()`,
+ * `increment()`, `decrement()`: Eloquent would run them on a table named after the class), is a mistake, refused with
+ * a `LogicException`.
  */
 class Record extends Model
 {
@@ -74,6 +76,14 @@ class Record extends Model
     }
 
     public function forceDelete(): never
+    {
+        self::refuse();
+    }
+
+    /**
+     * Every query of a model starts here; a record has no table to query.
+     */
+    protected function newBaseQueryBuilder(): never
     {
         self::refuse();
     }

@@ -108,6 +108,19 @@ class ArrayRecordsTestRelatedPage extends Page
     }
 }
 
+class ArrayRecordsTestNoModelPage extends Page
+{
+    public function key(): string
+    {
+        return 'array-no-model';
+    }
+
+    public function table(): array
+    {
+        return [TextColumn::make('name')];
+    }
+}
+
 class ArrayRecordsTestCountingRecord extends Record
 {
     public static int $made = 0;
@@ -310,4 +323,31 @@ it('finds a row action record by key in the whole array, wrapped, and 404s outsi
         ->and(ArrayRecordsTestRememberAction::$record->stars)->toBe(1);
 
     Livewire::test(ArrayReportPage::class)->call('runRowAction', 'remember', 'nope')->assertNotFound();
+});
+
+it('refuses every query of a record, so nothing reaches a table named after its class', function () {
+    $cedar = Record::fromArrays(ArrayReportPage::defaultRows(), ArrayReportRecord::class)->first();
+    $message = 'A record of an array table cannot be saved: save it where its data comes from.';
+
+    foreach ([
+        'increment' => fn () => $cedar->increment('stars'),
+        'decrement' => fn () => $cedar->decrement('stars'),
+        'incrementEach' => fn () => $cedar->incrementEach(['stars' => 1]),
+        'decrementEach' => fn () => $cedar->decrementEach(['stars' => 1]),
+        'query' => fn () => ArrayReportRecord::query(),
+        'newQuery' => fn () => $cedar->newQuery(),
+        'create' => fn () => ArrayReportRecord::create(['name' => 'x']),
+        'destroy' => fn () => ArrayReportRecord::destroy('cedar'),
+        'saveOrFail' => fn () => $cedar->saveOrFail(),
+    ] as $call) {
+        expect($call)->toThrow(LogicException::class, $message);
+    }
+});
+
+it('refuses a page with table() and neither $model nor records()', function () {
+    expect(fn () => Hata::pages()->add(ArrayRecordsTestNoModelPage::class))
+        ->toThrow(InvalidArgumentException::class, 'The page ['.ArrayRecordsTestNoModelPage::class.'] cannot be registered: it declares table() but neither $model nor records().');
+
+    expect(fn () => (new ArrayRecordsTestNoModelPage)->newModel())
+        ->toThrow(LogicException::class, 'set $model or declare records()');
 });

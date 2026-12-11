@@ -287,13 +287,23 @@ abstract class Page extends Component
     }
 
     /**
-     * The class of the table's records: `$model`, else (a page with `records()` that sets none) `Hata\Tables\Record`.
+     * The class of the table's records: `$model`, else, on a page that declares `records()`, `Hata\Tables\Record`.
      *
      * @return class-string<Model>
+     *
+     * @throws LogicException when the page sets no `$model` and declares no `records()`
      */
     public function recordClass(): string
     {
-        return isset(static::$model) ? static::$model : Record::class;
+        if (isset(static::$model)) {
+            return static::$model;
+        }
+
+        if ($this->declaresRecords()) {
+            return Record::class;
+        }
+
+        throw new LogicException('The page ['.static::class.'] has no records: set $model or declare records().');
     }
 
     /**

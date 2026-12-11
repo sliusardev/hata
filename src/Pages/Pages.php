@@ -22,7 +22,8 @@ use InvalidArgumentException;
  * under `resources.<key>`), so a module adds, changes or removes them with `Hata::columns('pages.<key>')` and
  * `Hata::filters('pages.<key>')`, and the page's table reads them from there. A page whose table shows array records
  * (`records()` declared) is refused when its `$model` is not a `Hata\Tables\Record`, or it has a relation filter, a
- * count or a related column: each needs a query.
+ * count or a related column: each needs a query; a page with `table()` columns and neither `$model` nor `records()`
+ * is refused too.
  *
  * The declaration is read from an instance made once per page, as `Resources` keeps its resources. Unlike the other
  * registries, a page that cannot be registered is refused at once, since its route and permission would otherwise be
@@ -102,6 +103,8 @@ final class Pages extends Registry
 
         if ($instance->declaresRecords()) {
             self::ensureArrayTableFits($class, $instance, $table, $declaredFilters);
+        } elseif ($table !== [] && ! isset($instance::$model)) {
+            throw new InvalidArgumentException("The page [{$class}] cannot be registered: it declares table() but neither \$model nor records().");
         }
 
         // compiled before the page is added, so a column or filter that cannot be drawn refuses the page whole

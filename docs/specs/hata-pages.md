@@ -139,6 +139,8 @@ registered (a `modify()` of its entry applies).
 - A page that declares `records()` (its class overrides it) is refused, the page and the part named, when its
   `$model` is set and is not a `Hata\Tables\Record` subclass, or it has a relation filter
   (`SelectFilter::relationship()`), a `counts()` column or a related column (`maker.name`): each needs a query.
+- A page with `table()` columns that sets no `$model` and declares no `records()` is refused ("declares table() but
+  neither $model nor records()").
 
 ## Route, menu and permission
 
@@ -421,7 +423,10 @@ final class PluginsPage extends Page
   `string`), its raw attributes the row's. So columns, filters and row actions are written once, `fn (Model $record)`,
   for a query or an array, `$record['name']` works too, and a page moves from one to the other without touching its
   columns. `save()`, `update()`, `delete()`, `push()` and `forceDelete()` throw a `LogicException` ("A record of an
-  array table cannot be saved: save it where its data comes from."). `Record::fromArrays($rows, $class)` wraps rows
+  array table cannot be saved: save it where its data comes from."), and so does every query of one (`query()`,
+  `newQuery()`, `create()`, `destroy()`, `increment()`, `decrement()`, `incrementEach()`: Eloquent would run them,
+  unscoped, on a table named after the class). A row's own `key` attribute is replaced by the array key.
+  `Record::fromArrays($rows, $class)` wraps rows
   by cloning one prototype per call (~0.5 ms per 1000 rows). Code copied from Filament's docs typed `array $record`
   fails with a `TypeError`: Hata's records are models.
 - **Hata filters, sorts and pages an array** (Filament leaves it to the closure): the active filters (each kind's
@@ -429,7 +434,9 @@ final class PluginsPage extends Page
   truthy or the falsy ones, a date filter those in the range, a `Y-m-d` value compared as a calendar day of the
   admin's timezone, anything else parsed by `Date::parse`), then the chosen sortable column's raw value (`data_get`)
   or `defaultSort()`, which defaults to null here, the array's own order; nulls last, ties broken by the key in the
-  sort's direction. Then the page is sliced (`perPage()`); a page past the last is empty, as a query's. All in
+  sort's direction. A ternary filter compares PHP truthiness (the string `'false'` counts as true: give booleans), and
+  the sort compares the column's raw value, so a module column's own sort closure (a query's) is not used here.
+  Then the page is sliced (`perPage()`); a page past the last is empty, as a query's. All in
   `WithRecordTable::tableRecordsFrom(array|Collection $rows, $columns, $perPage, ?$defaultSort, $activeFilters,
   $recordClass)`, which a page with a view of its own may call too. A module's filter without `applyToCollection` on
   an array page throws a `LogicException` once a value of it is chosen.
@@ -439,7 +446,8 @@ final class PluginsPage extends Page
 - **Row actions** find the record by key in the whole `records()` array (not only the filtered page), or in the
   current page of a returned paginator; a key outside it is a 404.
 - **Refused** when the page registers: a `$model` that is not a `Record`, a relation filter, a `counts()` column, a
-  related column ("Registering").
+  related column ("Registering"). A page with `table()` columns and neither `$model` nor `records()` is refused too;
+  `Record` is the records' class only on a page that declares `records()`.
 - **Cost.** No query from Hata; `records()` is called once per request for the table (and once more for a row
   action's lookup), and only the shown page's rows are wrapped.
 
