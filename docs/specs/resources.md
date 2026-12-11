@@ -149,8 +149,10 @@ on the model (below).
     component;
   - a public address (`ResourceRegistrationException::publicPages()`: `The public pages of the resource [gadgets]
     cannot be registered: …`) whose base is not one slug, or is reserved (`ReservedSlugs`: a route's first segment, a
-    language code or variant) or held by a public source (a content type's base) or another resource, in any language
-    (checked through `PublicSources::assertBasesFree()`, once for all of the base's languages); an `under()` naming a
+    language code or variant) or held by a public source (a content type's base, another resource's through the
+    `resources` source, a module's), in any language (checked through `PublicSources::assertBasesFree()`, once for all
+    of the base's languages; on a production web request no base is checked, `PublicSources::checksBases()`: the code
+    has met the checks in development, in the suite and in the deployment's Artisan commands); an `under()` naming a
     class that is not a resource, a resource without public pages, one not registered yet (register the parent
     first), or forming a cycle; a translatable resource under one that is not, or the other way round; an `under()` or
     `nestedIn()` relation that is not a `BelongsTo` to the parent resource's model or to the same model (the relation
@@ -951,6 +953,47 @@ Hata::formCards('resources.equipment')->add(FormCard::info('stock', 'admin.cards
 There are three levels: describe the resource; replace a part (a column, a card, a field's view); replace a page
 with `getPages()`, while the permissions, the routes and the menu stay the resource's.
 
+## Public pages: routing
+
+The records answer at their addresses through the public source `resources` (`Hata\Support\Resources\ResourceSource`,
+order 10, after content's; added to `Hata::publicSources()` when the `Resources` registry is built, before any
+resource registers, so each public resource's bases meet the other resources', content's types and a module's in the
+sources' one shared check, `PublicSources::assertBasesFree()`; a content type or a module source added later is checked
+against the resources' bases the same way). The router, `LookUpContent` (before the session), the controller, the
+preview and the redirects are content's ([content](content.md), Public side); only what the source answers is its own:
+
+- **Bases**: the bases the resources that hold one have in the language (`Resources::publicBases()`; an `under()`
+  resource shares its parent's), matched in memory, so an address whose first segment is no resource's base adds no
+  query (asserted for `/about`). A language missing from a base's array has no addresses: `/pl/catalog/…` is content's
+  to answer (404), and no alternate or switcher entry leads there.
+- **Lookup** (no viewer): the bare base is the base owner's list (no query yet); below it, one query per resource
+  sharing the base, in the order the parent comes first, on the bare model query `where(locale, path)` (no `locale`
+  for a resource without translations; drafts and scheduled records included, trashed ones left out by `SoftDeletes`'
+  own scope): one query for a record of the base's owner, two for one of the resource under it. On a miss, one query
+  on `resource_redirects` (`resource` among those sharing the base, `locale`, `path`), then the record by its key: a
+  record that no longer exists (deleted by the database with its parent, which runs no model event) answers 404 and
+  that redirect row is deleted; a trashed one answers 404 and the row is kept.
+- **Public** (`ResourceSource::isPublic()`, decided with the lookup, so a guest's hidden record is the same 404 as a
+  miss before the session): published with its date come for a `Publishable` model, else not trashed; and, only when
+  the resource overrides `getPublicEloquentQuery()` (read by reflection once per class), within that query (one
+  `exists` query by the key). The default hook costs no query. The record is handed over as
+  `Hata\Support\Resources\ResourceRecord` (the `PublicRecord` the router needs: `resource`, `model`), so a model
+  need not implement the contract; its address is `HasPublicAddress::publicUrl(?string $locale)` (`/<base>/<path>`
+  in its language, or in `$locale` for a resource without translations; `Resources::urlOf()` gives null where it has
+  none, `Resources::publicUrl()` throws).
+- **Resolution** (the viewer): a record that is not public, or any record in a content language that is switched
+  off, is shown only to a viewer the resource `allows('edit')` (`<key>.edit`), as a preview (noindex, `no-store`);
+  an old path answers 301 with `no-cache` to the record's address only for a viewer who may see the record. A
+  language off opens at all only for a user who may preview something (`PublicSource::maySomePreview()`: edit a
+  content type or a public resource; `SetContentLocale`).
+- **Alternates** (`hreflang`, the switcher): for a translatable resource one query for the record's translations
+  (`groupRecords`, only `id`, `locale`, `translation_group`, `path`; in the active languages with a base; the public
+  ones, through the resource's own public query when it overrides the hook, unless the viewer may preview; none on a
+  one-language site); a resource without translations has the same path under every active language with a base.
+- **The page**: for now the record's title (`getRecordTitle()`) in `hata::site.resource` and the resource's label in
+  `hata::site.resource-list`, with the head's title, canonical and alternates (`PageMeta`).
+- **A site's own route** inside a base (`/catalog/special`) wins: the content route is a fallback, tried last.
+
 ## Cost per request
 
 Every resource listed in the config is instantiated, and its columns and filters are compiled, on every request that
@@ -959,7 +1002,12 @@ A save of a translatable record adds, for a new one, a read of its source and a 
 each), a save by an editor of a record with `shared()` fields one locking read of its group, and, when a shared value changed, one `UPDATE` of the group (plus one read of the group and its usages per
 record when a shared field holds media or is searched). A resource without the traits saves exactly as before.
 A record with public pages costs nothing more on a save that changes neither its slug, its parent nor its language;
-one that does pays what "Public pages: slugs, paths and redirects" states, a fixed number of queries.
+one that does pays what "Public pages: slugs, paths and redirects" states, a fixed number of queries. On the public
+site an address outside the resources' bases costs nothing (matched in memory); a record costs one query (two for one
+of a resource under another), one for its translations (none without translations or on a one-language site) and one
+more only when the resource overrides `getPublicEloquentQuery()`; a miss one per resource sharing the base and one on
+`resource_redirects` (a redirect one more for its record). Registering costs the base checks only outside a production
+web request (`PublicSources::checksBases()`).
 On a multilingual site a translatable resource's list adds one query for the groups of its page (two when the resource
 overrides `getEloquentQuery()` or the model has a global scope of its own), its form the same for the record's group, a new translation one query for its source
 and one per relationship `Select` that follows the language (its translation), a copy one per relationship's rows, and
@@ -995,7 +1043,7 @@ query.
 - No `BelongsToMany` field, no sorting by a related column, no inline editing, no import or export.
 - A host catch-all route under the admin path, registered first, shadows the resource routes.
 - A saved translatable record keeps its language (no move to another language, unlike content's), and a resource's
-  records have no public pages yet.
+  public page prints only the record's title for now.
 
 ## Tests
 

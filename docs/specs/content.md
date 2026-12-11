@@ -1102,16 +1102,26 @@ Either way a hit is looked up once.
 
 **Public sources.** `ContentRouter` names no model: it asks the public sources (`Hata::publicSources()`, a registry
 of `Hata\Support\PublicSite\PublicSource` entries; Hata registers `content`, `Hata\Support\Content\ContentSource`, in
-the application's `booting` callback, and a module adds its own). `PublicSources::claim($locale, $firstSegment)`
+the application's `booting` callback, and `resources`, `Hata\Support\Resources\ResourceSource` (order 10), when the
+resources' registry is built, for the records of resources with public pages ([resources](resources.md), Public pages:
+routing); a module adds its own). `PublicSources::claim($locale, $firstSegment)`
 matches the first segment against every source's `bases($locale)` in memory: the source whose base it is answers the
 rest of the path, else the source claiming the root (`''`: content, while a type has no base) answers the full path;
 an address no source claims is null with no query. The source then answers `lookup()` (before the session),
 `resolve()` (for the viewer), `respond()` (the page) and `sitemap()`. Two sources never share a base in any language
 of the catalogue: adding a source refuses a base another one claims or a reserved name
 (`PublicSources::assertBaseFree()`, or `assertBasesFree()` for several bases with the reserved names and the claims read
-once, a `LogicException` naming both owners), and `ContentTypes::register()` refuses a
-type whose base a source other than content claims. Records implement `Hata\Support\PublicSite\PublicRecord`
-(`isPublic()`, `publicUrl()`, `publicLocale()`; `Entry` does). Content's rules below are `ContentSource`'s.
+once, a `LogicException` naming both owners), except a source whose owners check their own as they register
+(`PublicSource::checksOwnBases()`: content's types, resources), and `ContentTypes::register()` refuses a
+type whose base a source other than content claims (a resource's among them). The checks run in development, in the
+suite and in every Artisan command, never on a web request of a production site (`PublicSources::checksBases()`), so a
+normal request pays nothing for them. Records implement `Hata\Support\PublicSite\PublicRecord`
+(`isPublic()`, `publicUrl()`, `publicLocale()`; `Entry` does, a resource's record through
+`Hata\Support\Resources\ResourceRecord`). Every source's `resolve()` shares one gate, `PublicSource::admit()` (a
+record that is not public only for a viewer who may preview it, as a preview; a redirect only to a record the viewer
+may see), and `alternatesIn()` builds the alternates over the active languages. A language that is switched off opens
+for a user any source allows to preview something (`PublicSource::maySomePreview()`). Content's rules below are
+`ContentSource`'s.
 
 **Lookup** (`ContentRouter::lookup($locale, $path): ?PublicLookup`, no viewer, no session):
 
@@ -1149,8 +1159,9 @@ without (`LookUpContent`, above); either way the hidden record's 404 cannot be t
 404 for everyone.
 
 **A language that is switched off** (decision 69) opens only as a preview. `SetContentLocale` lets the request through
-when the address is a content record's (`content` route), the language is added, and the signed-in user may edit
-some active content type; the language's home page, any other route and a Livewire update stay 404. The controller
+when the address is a public record's (`content` route), the language is added, and the signed-in user may preview
+something of some public source (`PublicSource::maySomePreview()`: edit some active content type, or some resource
+with public pages, whose records then follow the same rule with `<key>.edit`); the language's home page, any other route and a Livewire update stay 404. The controller
 then requires `preview` on the record's own type (else 404) and renders every page there as a preview, published
 ones too: the strip says "The language is switched off" (`content.public.language_off`) for a published record,
 with `noindex` and `no-store`. The switcher lists only the active languages. A visitor, a session without a user and

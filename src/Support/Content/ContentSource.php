@@ -48,6 +48,22 @@ class ContentSource extends PublicSource
     }
 
     /**
+     * The types' bases are checked as each type registers (ContentTypes::register()).
+     */
+    public function checksOwnBases(): bool
+    {
+        return true;
+    }
+
+    /**
+     * A user who may edit some routable type, which is what previewing its records asks.
+     */
+    public function maySomePreview(HataUser $user): bool
+    {
+        return array_any($this->types()->routable(), fn (ContentType $type): bool => $user->can($type->permission('edit')));
+    }
+
+    /**
      * The bases of every registered routable type in the language, switched on or off (a type that is off keeps its
      * base: its addresses stay content's, and lookup() leaves them to the types at the root, as before), with `''`
      * when a type sits at the root.
@@ -133,14 +149,10 @@ class ContentSource extends PublicSource
             return null;
         }
 
-        $preview = ! $entry->isPublic();
+        $match = $this->admit($lookup, fn (): bool => $this->mayPreview($entry, $viewer));
 
-        if ($preview && ! $this->mayPreview($entry, $viewer)) {
-            return null;
-        }
-
-        if ($lookup->redirect) {
-            return PublicMatch::redirect($entry->url());
+        if ($match?->record === null) {
+            return $match;
         }
 
         $activeLocales = $this->locales()->activeCodes();
@@ -162,7 +174,7 @@ class ContentSource extends PublicSource
 
         $entry->loadPublicImage();
 
-        return PublicMatch::record($this, $entry, $preview);
+        return $match;
     }
 
     /**
@@ -346,17 +358,8 @@ class ContentSource extends PublicSource
     private function alternates(Entry $entry): array
     {
         $byLocale = $entry->groupEntries->keyBy('locale');
-        $alternates = [];
 
-        foreach ($this->locales()->active() as $language) {
-            $translation = $byLocale->get($language->code);
-
-            if ($translation instanceof Entry) {
-                $alternates[$language->code] = $translation->url();
-            }
-        }
-
-        return $alternates;
+        return $this->alternatesIn(fn (string $code): ?string => $byLocale->get($code)?->url());
     }
 
     /**

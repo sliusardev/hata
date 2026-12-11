@@ -14,6 +14,7 @@ use Hata\Resources\Concerns\Searchable;
 use Hata\Resources\Concerns\Translatable;
 use Hata\Rules\EntrySlug;
 use Hata\Support\Admin\Lists\RowAction;
+use Hata\Support\Localization\ContentLocales;
 use Hata\Support\Permissions\PermissionRegistry;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -292,8 +293,9 @@ class Resources
     }
 
     /**
-     * Refuses a base that is not one slug, or that is reserved or claimed, in any language, by a public source or
-     * another resource.
+     * Refuses a base that is not one slug, or that is reserved or claimed, in any language, by a public source: the
+     * other resources' bases are the `resources` source's (ResourceSource), so one shared check covers them, content's
+     * types and a module's source (PublicSources::assertBasesFree(), which checks nothing on a production web request).
      *
      * @throws ResourceRegistrationException
      */
@@ -308,12 +310,6 @@ class Resources
         foreach ($bases as $base) {
             if (preg_match(EntrySlug::FORMAT, $base) !== 1) {
                 throw ResourceRegistrationException::publicPages($resource, "its base [{$base}] is not a slug (lowercase letters, digits and hyphens, one segment).");
-            }
-
-            foreach ($this->addresses as $key => $other) {
-                if (in_array($base, (array) $other->bases(), true)) {
-                    throw ResourceRegistrationException::publicPages($resource, "its base [{$base}] is already the base of the resource [{$key}].");
-                }
             }
         }
 
@@ -396,6 +392,51 @@ class Resources
     public function address(string|Resource $resource): ?PublicAddress
     {
         return $this->addresses[$resource instanceof Resource ? $resource->key() : $resource] ?? null;
+    }
+
+    /**
+     * The resource that holds the base in the language (a resource with a base of its own, not an `under()` one), if
+     * any. In memory.
+     */
+    public function atBase(string $base, string $locale): ?Resource
+    {
+        foreach ($this->addresses as $key => $address) {
+            if ($address->baseFor($locale) === $base) {
+                return $this->resources[$key];
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * The absolute public address of a record of the public resource (`/<base>/<path>` under the language's prefix):
+     * in the record's own language when the resource is translatable, else in `$locale` (the current language by
+     * default). Null when the record has no path yet or the resource no base in that language. No query.
+     */
+    public function urlOf(Resource $resource, Model $record, ?string $locale = null): ?string
+    {
+        $locales = app(ContentLocales::class);
+        $locale = $resource->isTranslatable() ? (string) $record->getAttribute('locale') : ($locale ?? $locales->current()->code);
+        $base = $this->address($this->baseOwner($resource))?->baseFor($locale);
+        $path = $record->getAttribute('path');
+
+        if ($base === null || ! is_string($path) || $path === '') {
+            return null;
+        }
+
+        return $locales->route('content', ['path' => $base.'/'.$path], $locale);
+    }
+
+    /**
+     * urlOf(), for a record that must have an address there (a page's own, a link a theme prints).
+     *
+     * @throws LogicException when it has none
+     */
+    public function publicUrl(Resource $resource, Model $record, ?string $locale = null): string
+    {
+        return $this->urlOf($resource, $record, $locale)
+            ?? throw new LogicException("The record [{$record->getKey()}] of the resource [{$resource->key()}] has no public address".($locale === null ? '.' : " in [{$locale}]."));
     }
 
     /**

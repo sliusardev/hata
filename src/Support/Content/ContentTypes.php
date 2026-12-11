@@ -84,14 +84,15 @@ class ContentTypes
 
     /**
      * Refuses a routable type whose base, in some language of the catalogue, a public source other than content
-     * claims (PublicSources::claims()). Costs nothing while content is the only source (or none is registered yet:
-     * a source added later checks content's bases itself); otherwise one base() call per catalogue language.
+     * claims (PublicSources::claims()), resources' among them. Costs nothing while content is the only source (or none
+     * is registered yet: a source added later checks content's bases itself) and on a production web request
+     * (PublicSources::checksBases()); otherwise one base() call per catalogue language.
      *
      * @throws InvalidArgumentException
      */
     private function assertBasesFree(ContentType $type): void
     {
-        if (! $type->routable() || ! app()->resolved(PublicSources::class)) {
+        if (! $type->routable() || ! app()->resolved(PublicSources::class) || ! PublicSources::checksBases()) {
             return;
         }
 

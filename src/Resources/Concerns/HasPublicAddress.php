@@ -3,8 +3,10 @@
 namespace Hata\Resources\Concerns;
 
 use Hata\Actions\Resources\RecordTransaction;
+use Hata\Resources\Resources;
 use Hata\Support\Resources\ResourcePaths;
 use Illuminate\Database\Eloquent\Model;
+use LogicException;
 
 /**
  * The model of a resource with public pages (`Resource::publicAddress()`): its table has the `slug` and `path`
@@ -27,6 +29,20 @@ trait HasPublicAddress
         static::saving(fn (Model $record) => app(ResourcePaths::class)->saving($record));
         static::saved(fn (Model $record) => app(ResourcePaths::class)->saved($record));
         static::deleting(fn (Model $record) => app(ResourcePaths::class)->deleting($record));
+    }
+
+    /**
+     * The record's absolute public address (`/<base>/<path>`): in its own language when its resource is translatable,
+     * else in `$locale` (the current language by default). No query.
+     *
+     * @throws LogicException when the model has no registered public resource, or the record no address there
+     */
+    public function publicUrl(?string $locale = null): string
+    {
+        $resource = app(ResourcePaths::class)->publicResourceOf($this)
+            ?? throw new LogicException('The model ['.static::class.'] has no registered resource with public pages.');
+
+        return app(Resources::class)->publicUrl($resource, $this, $locale);
     }
 
     /**

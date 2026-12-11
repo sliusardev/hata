@@ -4,18 +4,22 @@ use Carbon\CarbonImmutable;
 use Hata\Contracts\HataUser;
 use Hata\Hata;
 use Hata\Models\Entry;
+use Hata\Resources\PublicAddress;
+use Hata\Resources\Resources;
 use Hata\Support\Content\ContentSource;
 use Hata\Support\Content\ContentTypes;
 use Hata\Support\PublicSite\PublicLookup;
 use Hata\Support\PublicSite\PublicMatch;
 use Hata\Support\PublicSite\PublicRecord;
 use Hata\Support\PublicSite\PublicSource;
+use Hata\Support\PublicSite\PublicSources;
 use Hata\Support\Seo\Sitemap;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
 use Tests\Fixtures\ProductsType;
+use Tests\Fixtures\Resources\DealerResource;
 
 /**
  * A module's source: claims `$base` in every language and holds one public record, `blue`.
@@ -165,4 +169,53 @@ it('keeps the Last-Modified of content when a module source changed earlier', fu
     Hata::publicSources()->add(widgetSource(modified: CarbonImmutable::parse('2026-01-01', 'UTC')));
 
     expect($this->get('/sitemap.xml')->headers->get('Last-Modified'))->toBe($contentOnly);
+});
+
+it('registers the resources source after content', function () {
+    expect(array_map(fn (PublicSource $source): string => $source->key, array_values(Hata::publicSources()->all())))->toBe(['content', 'resources']);
+});
+
+it('refuses a module source whose base a public resource holds', function () {
+    app(Resources::class)->register(new DealerResource);
+
+    expect(fn () => Hata::publicSources()->add(widgetSource('dealers')))
+        ->toThrow(fn (LogicException $exception) => expect($exception->getMessage())->toContain('[widgets]')->toContain('[resources.dealers]'));
+});
+
+it('refuses a content type whose base a public resource holds', function () {
+    app(Resources::class)->register(new class extends DealerResource
+    {
+        public function key(): string
+        {
+            return 'dealers';
+        }
+
+        public function publicAddress(): ?PublicAddress
+        {
+            return PublicAddress::base('products');
+        }
+    });
+
+    expect(fn () => app(ContentTypes::class)->register(new ProductsType))
+        ->toThrow(fn (LogicException $exception) => expect($exception->getMessage())->toContain('[products]')->toContain('[resources.dealers]'));
+});
+
+it('checks no base on a web request of a production site', function () {
+    $console = new ReflectionProperty(app(), 'isRunningInConsole');
+    $was = $console->getValue(app());
+    $environment = app()->environment();
+
+    try {
+        $console->setValue(app(), false);
+        app()->detectEnvironment(fn (): string => 'production');
+
+        expect(PublicSources::checksBases())->toBeFalse();
+        Hata::publicSources()->add(widgetSource('sitemap.xml'));
+    } finally {
+        $console->setValue(app(), $was);
+        app()->detectEnvironment(fn (): string => $environment);
+    }
+
+    expect(PublicSources::checksBases())->toBeTrue()
+        ->and(fn () => Hata::publicSources()->add(widgetSource('en')))->toThrow(LogicException::class);
 });

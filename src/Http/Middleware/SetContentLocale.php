@@ -3,8 +3,10 @@
 namespace Hata\Http\Middleware;
 
 use Closure;
-use Hata\Support\Content\ContentTypes;
+use Hata\Contracts\HataUser;
 use Hata\Support\Localization\ContentLocales;
+use Hata\Support\PublicSite\PublicSource;
+use Hata\Support\PublicSite\PublicSources;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
@@ -72,15 +74,16 @@ class SetContentLocale
     }
 
     /**
-     * A language that is switched off opens only as a preview: a content record's address, for a signed-in user
-     * who may edit some content type (the controller then checks the record's own type). Everything else in that
-     * language, and a language that is not added, stays 404.
+     * A language that is switched off opens only as a preview: a public record's address, for a signed-in user who
+     * may preview some record of a public source (PublicSource::maySomePreview(): edit a content type, a resource; the
+     * source then checks the record's own). Everything else in that language, and a language that is not added, stays
+     * 404.
      */
     private function mayPreviewOffLanguage(Request $request, string $code, bool $fromLivewire): bool
     {
         $user = $request->user();
 
-        if ($fromLivewire || $user === null || ! $this->locales->has($code)) {
+        if ($fromLivewire || ! $user instanceof HataUser || ! $this->locales->has($code)) {
             return false;
         }
 
@@ -88,12 +91,6 @@ class SetContentLocale
             return false;
         }
 
-        foreach (app(ContentTypes::class)->routable() as $type) {
-            if ($user->can($type->permission('edit'))) {
-                return true;
-            }
-        }
-
-        return false;
+        return array_any(app(PublicSources::class)->all(), fn (PublicSource $source): bool => $source->maySomePreview($user));
     }
 }

@@ -7,15 +7,16 @@ use Closure;
 use Generator;
 use Hata\Contracts\HataUser;
 use Hata\Support\Admin\Registry\Entry;
+use Hata\Support\Localization\ContentLocales;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 
 /**
- * One source of public addresses (`Hata::publicSources()`): content's entries (ContentSource), later resources', a
- * module's own records. The source claims the first segments of its addresses (its bases) in memory, then answers
- * the lookup (before the session, no viewer), the resolution for the viewer, the response, its sitemap lines and the
- * time it last changed. ContentRouter asks the sources and never names a model.
+ * One source of public addresses (`Hata::publicSources()`): content's entries (ContentSource), resources' records
+ * (ResourceSource), a module's own records. The source claims the first segments of its addresses (its bases) in
+ * memory, then answers the lookup (before the session, no viewer), the resolution for the viewer, the response, its
+ * sitemap lines and the time it last changed. ContentRouter asks the sources and never names a model.
  *
  * A source is kept for the whole process (a registry entry): it never holds a request-scoped service, it resolves one
  * when it needs it.
@@ -83,5 +84,71 @@ abstract class PublicSource implements Entry
     public function baseOwner(string $base, string $locale): string
     {
         return $this->key;
+    }
+
+    /**
+     * Whether the source's owners check their bases themselves as they register (content's types, resources), so
+     * adding the source checks nothing (PublicSources::add()). A module's source answers no: its bases are checked
+     * when it is added.
+     */
+    public function checksOwnBases(): bool
+    {
+        return false;
+    }
+
+    /**
+     * Whether the user may preview some record of the source: the pages of a content language that is switched off
+     * open for such a user only (SetContentLocale), and resolve() then checks the record's own. None by default.
+     */
+    public function maySomePreview(HataUser $user): bool
+    {
+        return false;
+    }
+
+    /**
+     * The gate every source's resolve() shares for a record: a record that is not public, or any record when
+     * `$previewOnly` (its language is switched off), is shown only to a viewer who may preview it, as a preview; an
+     * old path leads to the record's address only when the viewer may see the record. Null is a 404, the same for a
+     * hidden record as for a miss. `$mayPreview` is asked only when it decides.
+     *
+     * @param  Closure(): bool  $mayPreview
+     */
+    protected function admit(PublicLookup $lookup, Closure $mayPreview, bool $previewOnly = false): ?PublicMatch
+    {
+        $record = $lookup->record;
+
+        if ($record === null) {
+            return null;
+        }
+
+        $preview = $previewOnly || ! $record->isPublic();
+
+        if ($preview && ! $mayPreview()) {
+            return null;
+        }
+
+        return $lookup->redirect ? PublicMatch::redirect($record->publicUrl()) : PublicMatch::record($this, $record, $preview);
+    }
+
+    /**
+     * A record's addresses in the active languages, in the site's order, for `hreflang` and the switcher:
+     * `$urlIn(code)` gives the address in the language, or null where the record has none. No query.
+     *
+     * @param  Closure(string): ?string  $urlIn
+     * @return array<string, string> code => address
+     */
+    protected function alternatesIn(Closure $urlIn): array
+    {
+        $alternates = [];
+
+        foreach (app(ContentLocales::class)->active() as $language) {
+            $url = $urlIn($language->code);
+
+            if ($url !== null) {
+                $alternates[$language->code] = $url;
+            }
+        }
+
+        return $alternates;
     }
 }

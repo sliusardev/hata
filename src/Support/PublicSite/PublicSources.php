@@ -5,7 +5,6 @@ namespace Hata\Support\PublicSite;
 use Closure;
 use Hata\Support\Admin\Registry\Entry;
 use Hata\Support\Admin\Registry\Registry;
-use Hata\Support\Content\ContentSource;
 use Hata\Support\Localization\ContentLocales;
 use Hata\Support\Localization\LanguageCatalog;
 use Hata\Support\Localization\ReservedSlugs;
@@ -16,8 +15,12 @@ use LogicException;
  * module adds its own. Bound as a singleton.
  *
  * Two sources never claim one base in any language: adding a source checks its bases against the others' and the
- * reserved names (assertBaseFree()); content's types are checked as they register (ContentTypes::register()), so
- * adding content checks nothing and costs nothing.
+ * reserved names (assertBaseFree()); content's types and the resources are checked as they register
+ * (ContentTypes::register(), Resources::register()), so adding their sources checks nothing and costs nothing.
+ *
+ * The bases come from code, so a clash is a developer's mistake, found by the first run in development, in the test
+ * suite or by any Artisan command (a deployment runs some): the checks run there only (checksBases()). A web request
+ * of a production site pays nothing for them.
  *
  * @extends Registry<PublicSource>
  */
@@ -36,8 +39,9 @@ final class PublicSources extends Registry
     }
 
     /**
-     * Refuses a source whose base, in any language of the catalogue, another source claims or is reserved. The
-     * reserved names and the other sources' bases are read once per call, whatever the number of bases.
+     * Refuses a source whose base, in any language of the catalogue, another source claims or is reserved, unless its
+     * owners check their own (PublicSource::checksOwnBases()). The reserved names and the other sources' bases are
+     * read once per call, whatever the number of bases; nothing on a production web request (checksBases()).
      *
      * @param  PublicSource  $entry
      *
@@ -45,7 +49,7 @@ final class PublicSources extends Registry
      */
     public function add(Entry $entry): static
     {
-        if (! $entry instanceof ContentSource) {
+        if (! $entry->checksOwnBases()) {
             $this->assertBasesFree(self::basesAcross($entry->bases(...)), $entry->key);
         }
 
@@ -117,7 +121,7 @@ final class PublicSources extends Registry
      */
     public function assertBasesFree(array $bases, string $owner): void
     {
-        if ($bases === []) {
+        if ($bases === [] || ! self::checksBases()) {
             return;
         }
 
@@ -127,6 +131,17 @@ final class PublicSources extends Registry
         foreach ($bases as $base) {
             $this->refuseTaken($base, $owner, $reserved, $claims);
         }
+    }
+
+    /**
+     * Whether the bases are checked as their owners register: everywhere but on a web request of a production site
+     * (`APP_ENV=production`), where the code has already met the checks in development, in the suite and in the
+     * deployment's Artisan commands. Keeps the boot of every production request free of the catalogue-wide reads of
+     * reserved names and claims.
+     */
+    public static function checksBases(): bool
+    {
+        return app()->runningInConsole() || ! app()->isProduction();
     }
 
     /**

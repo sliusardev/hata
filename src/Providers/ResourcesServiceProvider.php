@@ -24,7 +24,9 @@ use Hata\Support\Admin\Lists\TableColumn;
 use Hata\Support\Admin\Lists\TableFilter;
 use Hata\Support\Localization\ContentLocales;
 use Hata\Support\Permissions\PermissionRegistry;
+use Hata\Support\PublicSite\PublicSources;
 use Hata\Support\Resources\ResourcePaths;
+use Hata\Support\Resources\ResourceSource;
 use Hata\Support\Resources\ResourceTranslations;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -37,13 +39,18 @@ use Illuminate\Support\ServiceProvider;
 class ResourcesServiceProvider extends ServiceProvider
 {
     /**
-     * Binds the registry with the resources listed in `config/hata.php` → `resources`, in that order. A config cache
-     * built before the list existed has no such key; the site then has no resources. `ResourcePaths` is scoped.
+     * Binds the registry with the resources listed in `config/hata.php` → `resources`, in that order, and adds its
+     * public source (`resources`, ResourceSource, after content's) to `Hata::publicSources()`. A config cache built
+     * before the list existed has no such key; the site then has no resources. `ResourcePaths` is scoped.
      */
     public function register(): void
     {
         $this->app->singleton(Resources::class, function (): Resources {
             $resources = new Resources($this->app->make(PermissionRegistry::class));
+
+            // The `resources` public source answers the public resources' addresses; added first, so each public
+            // resource's bases meet the other resources' in the sources' shared check as it registers.
+            $this->app->make(PublicSources::class)->add(new ResourceSource($resources));
 
             /** @var list<class-string<\Hata\Resources\Resource>> $classes */
             $classes = config('hata.resources') ?? [];
