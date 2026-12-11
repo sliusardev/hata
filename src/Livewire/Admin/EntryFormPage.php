@@ -2,9 +2,12 @@
 
 namespace Hata\Livewire\Admin;
 
+use Hata\Blocks\MenuLink;
 use Hata\Content\ContentType;
 use Hata\Content\Types\PagesType;
+use Hata\Contracts\HataUser;
 use Hata\Exceptions\FormCardFailed;
+use Hata\Forms\Components\Link;
 use Hata\Forms\Components\MenuItems;
 use Hata\Forms\Components\Repeater;
 use Hata\Forms\Components\RichEditor;
@@ -15,6 +18,7 @@ use Hata\Livewire\Admin\Concerns\HasRepeaterRows;
 use Hata\Livewire\Forms\EntryForm;
 use Hata\Models\Entry;
 use Hata\Models\Media;
+use Hata\Resources\Resource;
 use Hata\Support\Admin\Forms\FormContext;
 use Hata\Support\Content\BodySanitizer;
 use Hata\Support\Content\ContentTypes;
@@ -50,7 +54,7 @@ use Livewire\Component;
  * @property-read string|null $authorName
  * @property-read array<int, string> $editorImages
  * @property-read array<int, Media> $readOnlyMedia
- * @property-read array<int, array{title: string, locale: string, type: string, hierarchical: bool, withheld: bool}> $linkTitles
+ * @property-read array<int|string, array{title: string, locale: string, type: string, hierarchical: bool, withheld: bool}> $linkTitles
  * @property-read bool $holdsLinks
  * @property-read string $addressPrefix
  * @property-read list<Language> $localeChoices
@@ -553,29 +557,41 @@ abstract class EntryFormPage extends Component
     }
 
     /**
-     * The records the form's links and the Placement card's pages lead to, by group: the translation in the form's
-     * language, else another one (its language shown), with its type's label and whether the type is a tree. One query
-     * for every link and page of the form, none without any; a group whose records are all gone or in the trash is
-     * missing, and the link editor and the card say so.
+     * The records the form's links and the Placement card's pages lead to, by `MenuLink::targetKey()`: a content
+     * record by its group, the translation in the form's language, else another one (its language shown), with its
+     * type's label and whether the type is a tree; a resource's record by `<resource>:<key>`, the record the link
+     * names, with the resource's singular label. One query for every content link and page of the form, and one per
+     * resource linked; none without any. A group whose records are all gone or in the trash, or a resource record
+     * that is gone or in the trash, is missing, and the link editor and the card say so.
      *
-     * A record of a type the actor may not list (`viewAny`) is `withheld`: its title is a neutral "a record you may
-     * not view" in the form's language, so walking group ids reads no titles; the link or page itself is kept, shown
-     * and saved back as it is (validation does not ask for `viewAny`), so an editor can save a menu that leads to a
-     * type they cannot list.
+     * A record of a type the actor may not list (`viewAny`), or of a resource they may not view, is `withheld`: its
+     * title is a neutral "a record you may not view" in the form's language, so walking ids reads no titles; the link
+     * or page itself is kept, shown and saved back as it is (validation does not ask for either), so an editor can
+     * save a menu that leads to a record they cannot list.
      *
-     * @return array<int, array{title: string, locale: string, type: string, hierarchical: bool, withheld: bool}>
+     * @return array<int|string, array{title: string, locale: string, type: string, hierarchical: bool, withheld: bool}>
      */
     #[Computed]
     public function linkTitles(): array
     {
-        $ids = $this->placementGroupIds();
+        $links = [];
 
         foreach ($this->contentType->fields() as $field) {
             if ($field->holdsLinks()) {
-                $ids = [...$ids, ...$field->linkGroups($this->form->fields[$field->name] ?? null)];
+                $links = [...$links, ...$field->links($this->form->fields[$field->name] ?? null)];
             }
         }
 
+        // a union, not a spread: a spread would renumber the groups' integer keys
+        return $this->entryLinkTitles([...$this->placementGroupIds(), ...MenuLink::groups($links)]) + $this->recordLinkTitles(MenuLink::records($links));
+    }
+
+    /**
+     * @param  list<int>  $ids
+     * @return array<int, array{title: string, locale: string, type: string, hierarchical: bool, withheld: bool}>
+     */
+    private function entryLinkTitles(array $ids): array
+    {
         $types = app(ContentTypes::class)->routable();
 
         if ($ids === [] || $types === []) {
@@ -608,6 +624,40 @@ abstract class EntryFormPage extends Component
                 $titles[$record->entry_group_id] ??= ['title' => __('hata::content.form.link.withheld'), 'locale' => $this->locale, 'type' => $labels[$record->type], 'hierarchical' => $trees[$record->type], 'withheld' => true];
             } elseif ($known === null || ($known['locale'] !== $this->locale && $record->locale === $this->locale)) {
                 $titles[$record->entry_group_id] = ['title' => $record->title, 'locale' => $record->locale, 'type' => $labels[$record->type], 'hierarchical' => $trees[$record->type], 'withheld' => false];
+            }
+        }
+
+        return $titles;
+    }
+
+    /**
+     * @param  array<string, list<int|string>>  $records  resource key => record keys
+     * @return array<string, array{title: string, locale: string, type: string, hierarchical: bool, withheld: bool}>
+     */
+    private function recordLinkTitles(array $records): array
+    {
+        $titles = [];
+        $user = Auth::user();
+        $resources = Link::linkableResources();
+
+        foreach ($records as $key => $ids) {
+            $resource = $resources[$key] ?? null;
+
+            if (! $resource instanceof Resource) {
+                continue;
+            }
+
+            $withheld = ! $user instanceof HataUser || ! $resource->allows('view', $user);
+            $translatable = $resource->isTranslatable();
+
+            foreach ($resource->getEloquentQuery()->whereKey($ids)->get() as $record) {
+                $titles[MenuLink::recordKey($key, $record->getKey())] = [
+                    'title' => $withheld ? __('hata::content.form.link.withheld') : $resource->getRecordTitle($record),
+                    'locale' => $translatable && ! $withheld ? (string) $record->getAttribute('locale') : $this->locale,
+                    'type' => $resource->modelLabel(),
+                    'hierarchical' => false,
+                    'withheld' => $withheld,
+                ];
             }
         }
 

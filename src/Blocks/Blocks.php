@@ -30,8 +30,9 @@ use Throwable;
  * Cost per request: ONE query for every position of the theme (the placements joined with their records and groups),
  * run on the first position asked for and remembered; none without a theme, a theme without positions, a page that
  * prints no position, or with every block type off. Drawing adds at most ONE query for the records the drawn blocks'
- * links lead to (`MenuResolver`), ONE for their files (only when some block uses a file), and ONE for the ancestors
- * of the record shown (only when a rule includes the pages under a target the record is not itself).
+ * links lead to (`MenuResolver`), one per resource whose records they lead to (two for a translatable one), ONE for
+ * their files (only when some block uses a file), and ONE for the ancestors of the record shown (only when a rule
+ * includes the pages under a target the record is not itself).
  */
 final class Blocks
 {
@@ -470,9 +471,9 @@ final class Blocks
 
     /**
      * Loads the files and link targets of the block and of every block shown on the page not loaded yet: at most one
-     * query for the files and one for the links.
+     * query for the files, one for the links' records and one per linked resource (two for a translatable one).
      */
-    private function batch(Entry $block, MenuResolver $links): void
+    private function batch(Entry $block, MenuResolver $resolver): void
     {
         $blocks = [$block->id => $block];
 
@@ -485,12 +486,12 @@ final class Blocks
         }
 
         $mediaIds = [];
-        $groups = [];
+        $links = [];
 
         foreach ($blocks as $id => $each) {
             $this->batched[$id] = true;
             $mediaIds = [...$mediaIds, ...BlockFields::mediaIds($each)];
-            $groups = [...$groups, ...BlockFields::linkGroups($each)];
+            $links = [...$links, ...BlockFields::links($each)];
         }
 
         $mediaIds = array_values(array_diff(array_unique($mediaIds), $this->media->keys()->all()));
@@ -499,7 +500,7 @@ final class Blocks
             $this->media = $this->media->union(Media::query()->whereKey($mediaIds)->get()->keyBy('id'));
         }
 
-        $links->load($groups);
+        $resolver->load($links);
     }
 
     /**

@@ -25,16 +25,16 @@
     foreach (Hata\Forms\Components\MenuItems::rows($items, $model) as $row) {
         $link = (array) ($row['item']['link'] ?? []);
         $kind = is_string($link['kind'] ?? null) ? $link['kind'] : '';
-        $group = is_numeric($link['group'] ?? null) ? (int) $link['group'] : null;
         $own = is_string($row['item']['label'] ?? null) ? trim($row['item']['label']) : '';
         $target = null;
         $leads = null;
         $incomplete = false;
 
-        if ($kind === 'entry') {
-            $record = $group !== null ? ($this->linkTitles[$group] ?? null) : null;
+        if ($kind === 'entry' || $kind === 'record') {
+            $chosen = Hata\Blocks\MenuLink::from($link);
+            $record = $chosen !== null ? ($this->linkTitles[$chosen->targetKey()] ?? null) : null;
             $target = $record['title'] ?? null;
-            $leads = $record !== null ? ($own === '' ? $record['type'] : $record['type'].' · '.$record['title']) : __($group !== null ? 'hata::content.form.link.missing' : 'hata::content.form.link.not_chosen');
+            $leads = $record !== null ? ($own === '' ? $record['type'] : $record['type'].' · '.$record['title']) : __($chosen !== null ? 'hata::content.form.link.missing' : 'hata::content.form.link.not_chosen');
             $incomplete = $record === null;
         } elseif ($kind === 'home') {
             $target = __('hata::content.form.link.kinds.home');

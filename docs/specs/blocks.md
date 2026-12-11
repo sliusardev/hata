@@ -196,6 +196,13 @@ visitor's language:
 - `list` leads to the type's list (`ContentLocales::route('content', ['path' => <base>])`); left out when the type is
   off, not routable, or has no list in the language (`ContentType::hasList()`).
 - `url` is printed as stored after `MenuLink::isAllowedUrl()` passes again; left out when it fails.
+- `record` leads to a resource's record (stored as the resource's key and the record's, never an address): the address
+  is the resource's `getPublicUrl($record, $locale)` in the visitor's language, worked out on each render, so a renamed
+  slug, a moved record or a new language prefix never breaks it. A translatable resource's link follows the record's
+  `translation_group` to its translation in the language. Left out, for everyone, when the resource is gone or has no
+  public pages, the record (or its translation) is not public in the language (`getPublicEloquentQuery()`, with an
+  address), or `getPublicUrl()` returns null. Its label falls back to `getRecordTitle()`; `current` when its address
+  is the page shown.
 - An empty label falls back to the record's title, the type's plural name, `hata::blocks.public.home` ("Home") or the
   URL itself. `current` is true for the item of the page shown: the record's group (the term's, the chosen home
   page's), `home` on the home page, a list at its base; never for a URL. A menu item also has `active`: it is the
@@ -290,7 +297,10 @@ positions in its layout is still drawn by the theme.
   run on the first position the page asks for and remembered for the request. None without a theme, for a theme
   without positions, for a page that prints no position, or while every block type is off.
 - **At most one more** for the records the shown blocks' links lead to (every menu and link field of every block shown
-  in any of the theme's positions on the page, together), only when some link leads to a record.
+  in any of the theme's positions on the page, together), only when some link leads to a record; and **one per
+  resource** the `record` links name (two for a translatable one: the linked records' groups, then their translations
+  in the language), whatever the number of links (asserted with 1 and 5 links of each in
+  `tests/Feature/Blocks/ResourceRecordLinksTest.php`).
 - **At most one more** for the files of the shown blocks (field files, slides' images and the bodies' images
   together; `BodyRenderer::render()` takes the loaded files), only when some block uses a file.
 - **At most one more** for the ancestors of the record shown (their groups, by its path), only when a rule in play

@@ -439,15 +439,16 @@ abstract class Resource
     }
 
     /**
-     * The address "View on site" opens for the record in the admin (the edit page's header and the list's "⋮" menu),
-     * or null for none: then neither shows, and nothing is asked. By default the record's public address
-     * (`Resources::urlOf()`, in its own language when the resource is translatable, else in the default one) when the
+     * The address "View on site" opens for the record in the admin (the edit page's header and the list's "⋮" menu)
+     * and a menu's link to the record leads to (`MenuResolver`, with the visitor's `$locale`), or null for none: then
+     * neither shows, and nothing is asked. By default the record's public address (`Resources::urlOf()`, in its own
+     * language when the resource is translatable, else in `$locale`, the default one when none is given) when the
      * resource has public pages, else null. A site whose record pages come from its own route returns that:
      * `return route('equipment.show', $record);`. Hata cannot tell whether such a page is public, so it offers "View
      * on site" whenever an address is returned (return null for a record that has no page). Called once per row of
      * the list: it must not query.
      */
-    public function getPublicUrl(Model $record): ?string
+    public function getPublicUrl(Model $record, ?string $locale = null): ?string
     {
         $resources = app(Resources::class);
 
@@ -455,7 +456,7 @@ abstract class Resource
             return null;
         }
 
-        return $resources->urlOf($this, $record, app(ContentLocales::class)->defaultCode());
+        return $resources->urlOf($this, $record, $locale ?? app(ContentLocales::class)->defaultCode());
     }
 
     /**

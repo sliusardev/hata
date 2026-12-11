@@ -3,6 +3,7 @@
 namespace Hata\Forms\Components;
 
 use Closure;
+use Hata\Blocks\MenuLink;
 use Hata\Forms\FormPlace;
 use Hata\Support\Admin\Forms\FormContext;
 use Hata\Support\Translation\VendorTranslations;
@@ -365,7 +366,7 @@ abstract class Field
 
     /**
      * Whether the field holds links (`Link`, `MenuItems`, or a repeater with a link in its rows), so the form mounts
-     * the record picker and loads the linked records' titles.
+     * the record picker and loads the titles of the records they lead to.
      */
     public function holdsLinks(): bool
     {
@@ -373,11 +374,12 @@ abstract class Field
     }
 
     /**
-     * The groups of the records a value (stored or form) links to, so the form loads their titles in one query.
+     * The links a value (stored or form) holds, so the form and the public side load what they lead to in one batch
+     * (`MenuLink::groups()`, `MenuLink::records()`).
      *
-     * @return list<int>
+     * @return list<MenuLink>
      */
-    public function linkGroups(mixed $value): array
+    public function links(mixed $value): array
     {
         return [];
     }

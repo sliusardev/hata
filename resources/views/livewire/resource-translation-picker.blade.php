@@ -4,12 +4,11 @@ use Flux\Flux;
 use Hata\Actions\Resources\LinkTranslation;
 use Hata\Contracts\HataUser;
 use Hata\Exceptions\ProtectedActionException;
-use Hata\Resources\Concerns\Searchable;
 use Hata\Resources\Resource;
 use Hata\Resources\Resources;
 use Hata\Support\Localization\ContentLocales;
+use Hata\Support\Resources\ResourceSearch;
 use Hata\Support\Resources\SharedDifferences;
-use Hata\Support\Search\ContainsTerm;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
@@ -120,7 +119,7 @@ new class extends Component {
         $term = trim($this->search);
 
         if ($term !== '') {
-            $this->narrow($query, $term, $this->resource->recordTitleAttribute());
+            ResourceSearch::narrow($query, $term, $this->resource->recordTitleAttribute());
         }
 
         if ($this->createdAtColumn !== null) {
@@ -222,29 +221,6 @@ new class extends Component {
             ->whereNotExists(fn ($others) => $others->from($model->getTable(), 'hata_others')
                 ->whereColumn('hata_others.translation_group', $model->qualifyColumn('translation_group'))
                 ->whereColumn('hata_others.'.$model->getKeyName(), '!=', $model->getQualifiedKeyName()));
-    }
-
-    /**
-     * @param  Builder<Model>  $query
-     */
-    private function narrow(Builder $query, string $term, ?string $title): void
-    {
-        $model = $query->getModel();
-
-        if (in_array(Searchable::class, class_uses_recursive($model), true)) {
-            $query->scopes(['search' => [$term]]);
-
-            return;
-        }
-
-        if ($title === null) {
-            $query->whereRaw('1 = 0');
-
-            return;
-        }
-
-        $column = $query->getQuery()->getGrammar()->wrap($model->qualifyColumn($title));
-        $query->whereRaw("lower({$column}) like ? escape '!'", [ContainsTerm::pattern($term)]);
     }
 
     private function authorizeLink(): void

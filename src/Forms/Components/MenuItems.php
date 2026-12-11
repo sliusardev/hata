@@ -4,15 +4,16 @@ namespace Hata\Forms\Components;
 
 use Closure;
 use Hata\Blocks\MenuLink;
-use Hata\Rules\LinkedEntryGroup;
+use Hata\Rules\LinkTargets;
 use Illuminate\Support\Str;
 
 /**
  * A tree of menu items, at most three levels deep: each an optional label (empty: the public side shows the target's
- * title) and a link (`MenuLink`: a record by its group, the home page, a type's list or a URL). Stored as
- * `list<array{id: string, label: ?string, link: array{kind, group?, type?, url?}, children: list<…>}>`; `id` is a short
- * random string made on the server when an item is added, for the admin's keys. The items belong to each translation:
- * the field is never shared, never a repeater's sub-field and never a theme setting.
+ * title) and a link (`MenuLink`: a record by its group, the home page, a type's list, a URL or a resource's record).
+ * Stored as `list<array{id: string, label: ?string, link: array{kind, group?, type?, url?, resource?, record?},
+ * children: list<…>}>`; `id` is a short random string made on the server when an item is added, for the admin's keys.
+ * The items belong to each translation: the field is never shared, never a repeater's sub-field and never a theme
+ * setting.
  */
 class MenuItems extends Field
 {
@@ -44,7 +45,7 @@ class MenuItems extends Field
      */
     public function rulesAt(string $attribute): array
     {
-        $groups = new LinkedEntryGroup;
+        $targets = new LinkTargets;
         $rules = [$attribute => [...$this->validationRules(), $this->countRule()]];
         $prefix = "{$attribute}.*";
 
@@ -52,7 +53,7 @@ class MenuItems extends Field
             $rules[$prefix] = ['array'];
             $rules["{$prefix}.id"] = ['nullable', 'string', 'max:32'];
             $rules["{$prefix}.label"] = ['nullable', 'string', 'max:255'];
-            $rules = [...$rules, ...Link::linkRules("{$prefix}.link", true, $groups)];
+            $rules = [...$rules, ...Link::linkRules("{$prefix}.link", true, $targets)];
 
             if ($level < self::MAX_DEPTH) {
                 $rules["{$prefix}.children"] = ['nullable', 'array', 'list'];
@@ -71,7 +72,7 @@ class MenuItems extends Field
     }
 
     /**
-     * @return list<array{id: string, label: string|null, link: array{kind: string, group?: int, type?: string, url?: string}, children: list<mixed>}>
+     * @return list<array{id: string, label: string|null, link: array{kind: string, group?: int, type?: string, url?: string, resource?: string, record?: int|string}, children: list<mixed>}>
      */
     public function toStorage(mixed $formValue): mixed
     {
@@ -94,7 +95,7 @@ class MenuItems extends Field
     /**
      * A new item of the form: a new id, no label, a link to a record not chosen yet, no children.
      *
-     * @return array{id: string, label: string, link: array{kind: string, group: int|null, type: string, url: string}, children: list<mixed>}
+     * @return array{id: string, label: string, link: array{kind: string, group: int|null, type: string, url: string, resource: string, record: int|string|null}, children: list<mixed>}
      */
     public function emptyItem(): array
     {
@@ -176,21 +177,21 @@ class MenuItems extends Field
         return true;
     }
 
-    public function linkGroups(mixed $value): array
+    public function links(mixed $value): array
     {
-        $ids = [];
+        $links = [];
 
         foreach (self::items($value) as $item) {
             $link = MenuLink::from($item['link'] ?? null);
 
-            if ($link?->kind === MenuLink::KIND_ENTRY) {
-                $ids[] = (int) $link->group;
+            if ($link !== null) {
+                $links[] = $link;
             }
 
-            $ids = [...$ids, ...$this->linkGroups($item['children'] ?? null)];
+            $links = [...$links, ...$this->links($item['children'] ?? null)];
         }
 
-        return array_values(array_unique($ids));
+        return $links;
     }
 
     /**
@@ -224,7 +225,7 @@ class MenuItems extends Field
 
     /**
      * @param  array<string, true>  $ids  the ids taken so far, so a repeated or malformed id gets a new one
-     * @return list<array{id: string, label: string|null, link: array{kind: string, group?: int, type?: string, url?: string}, children: list<mixed>}>
+     * @return list<array{id: string, label: string|null, link: array{kind: string, group?: int, type?: string, url?: string, resource?: string, record?: int|string}, children: list<mixed>}>
      */
     private function storedItems(mixed $items, int $level, array &$ids): array
     {

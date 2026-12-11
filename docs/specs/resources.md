@@ -115,7 +115,7 @@ on the model (below).
 | `slugFor($record)` | the slug of a record saved without one: `Str::slug(getRecordTitle())` |
 | `inSitemap()` | true: the base's list and the public records are in `sitemap.xml` ("Public pages: the sitemap") |
 | `getPublicPages()` | invokable controllers or full-page Livewire components that replace the `show` or `list` public page (none) |
-| `getPublicUrl($record)` | the address "View on site" opens in the admin (the edit page's header, the list's "⋮" menu), or null for none: by default the record's public address (`Resources::urlOf()`, in its language, else the default one) when the resource has public pages, else null; a site whose pages come from its own route returns it (`route('equipment.show', $record)`), shown as "View on site" whenever it returns one ("View on site" below). Called once per list row: no query |
+| `getPublicUrl($record, ?string $locale = null)` | the address "View on site" opens in the admin (the edit page's header, the list's "⋮" menu) and a menu's `record` link leads to (with the visitor's `$locale`; [blocks](blocks.md), "Menus and links"), or null for none: by default the record's public address (`Resources::urlOf()`, in its language, else `$locale`, else the default one) when the resource has public pages, else null; a site whose pages come from its own route returns it (`route('equipment.show', $record)`), shown as "View on site" whenever it returns one ("View on site" below). Called once per list row: no query |
 
 ## Registering
 
@@ -1182,7 +1182,7 @@ a base. Every step is a method of the resource with Hata's behaviour as its defa
 | `publicViewData($record)` / `publicListViewData()` | `[]` | extra variables, merged over Hata's |
 | `publicMeta($record, $meta)` | nothing | the head, after Hata filled it |
 | `getPublicPages()` | `[]` | replacing the page whole |
-| `getPublicUrl($record)` | the record's public address | "View on site" in the admin ("View on site" above) |
+| `getPublicUrl($record, $locale)` | the record's public address | "View on site" in the admin ("View on site" above), and menu links to the record |
 
 **A record's page.** The view gets (Hata's names, which no extra variable may take):
 
@@ -1271,6 +1271,12 @@ no resource has, or a record it is not filed under. Only a resource with public 
 admin's, and the helper throws an `InvalidArgumentException` naming it. Two queries (the records, the pictures; none for the pictures when none has one), remembered for the
 request, so a view may call it twice. The lists of `ResourcePage` share its ordering and narrowing
 (`PublicResourceRecords::inLanguage()`, `ordered()`, `withAddress()`).
+
+**Links to a record.** A menu item or a `Link` field may lead to a record of a resource with public pages (the kind
+`record`: the resource's key and the record's key are stored, never an address; [forms](forms.md), "Link"). The public
+side resolves it on each render through `getPublicUrl($record, $locale)` in the visitor's language, following a
+translatable record's group to its translation there, and leaves it out when the record is not public there: one query
+per linked resource for all the links of a page (two for a translatable one) ([blocks](blocks.md), "Menus and links").
 
 ## Cost per request
 

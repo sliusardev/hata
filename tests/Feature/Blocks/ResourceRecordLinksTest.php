@@ -1,0 +1,334 @@
+<?php
+
+use App\Models\User;
+use Hata\Actions\Content\CreateEntry;
+use Hata\Blocks\MenuLink;
+use Hata\Content\Types\Blocks\MenuBlock;
+use Hata\Content\Types\Blocks\SliderBlock;
+use Hata\Enums\EntryStatus;
+use Hata\Enums\SystemRole;
+use Hata\Models\BlockPlacement;
+use Hata\Models\Entry;
+use Hata\Resources\Resources;
+use Hata\Support\Content\ContentTypes;
+use Hata\Support\Settings\SiteSettings;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+use Livewire\Livewire;
+use Tests\Fixtures\Resources\CatalogItemResource;
+use Tests\Fixtures\Resources\CatalogSection;
+use Tests\Fixtures\Resources\CatalogSectionResource;
+use Tests\Fixtures\Resources\Dealer;
+use Tests\Fixtures\Resources\DealerResource;
+use Tests\Fixtures\Resources\Note;
+use Tests\Fixtures\Resources\NoteResource;
+
+beforeEach(function () {
+    seedRolesAndPermissions();
+
+    app(ContentTypes::class)->register(new MenuBlock)->register(new SliderBlock);
+    app(SiteSettings::class)->put([
+        'content_locales' => [['code' => 'en', 'active' => true], ['code' => 'uk', 'active' => true, 'prefix' => 'ua']],
+        'content_default_locale' => 'en',
+        'theme' => 'blocks',
+    ]);
+
+    $resources = app(Resources::class);
+    $resources->register(new CatalogSectionResource);
+    $resources->register(new CatalogItemResource);
+    $resources->register(new DealerResource);
+
+    $this->admin = User::factory()->withRole(SystemRole::SuperAdmin->value)->create();
+    $this->page = Entry::factory()->page()->published()->create(['title' => 'About us', 'slug' => 'about-us', 'path' => 'about-us']);
+    Entry::factory()->page()->published()->translationOf($this->page, 'uk')->create(['title' => 'Про нас', 'slug' => 'pro-nas', 'path' => 'pro-nas']);
+});
+
+/**
+ * A published section of the catalogue in a language, in the translation group of `$of` when given.
+ *
+ * @param  array<string, mixed>  $more
+ */
+function linkedSection(string $name, string $locale = 'en', ?CatalogSection $of = null, array $more = []): CatalogSection
+{
+    return CatalogSection::create([
+        'name' => $name,
+        'slug' => Str::slug($name),
+        'locale' => $locale,
+        'translation_group' => $of?->translation_group,
+        'status' => EntryStatus::Published,
+        'published_at' => now()->subMinute(),
+        ...$more,
+    ]);
+}
+
+/**
+ * A record link as stored.
+ *
+ * @return array{kind: string, resource: string, record: int}
+ */
+function recordLink(string $resource, int $record): array
+{
+    return ['kind' => 'record', 'resource' => $resource, 'record' => $record];
+}
+
+/**
+ * A placed, published menu block holding the items, in English, its Ukrainian translation sharing them.
+ *
+ * @param  list<array<string, mixed>>  $items
+ */
+function recordMenu(array $items): Entry
+{
+    $menu = Entry::factory()->published()->create(['type' => 'menu', 'title' => 'Catalogue', 'fields' => ['items' => $items]]);
+    Entry::factory()->published()->translationOf($menu, 'uk')->create(['title' => 'Каталог', 'fields' => ['items' => $items]]);
+
+    BlockPlacement::query()->create([
+        'entry_group_id' => $menu->entry_group_id,
+        'position' => 'footer',
+        'order' => 0,
+        'visibility' => 'all',
+        'targets' => null,
+        'fallback' => false,
+    ]);
+
+    return $menu;
+}
+
+/**
+ * A menu item as stored.
+ *
+ * @param  array<string, mixed>  $link
+ * @return array<string, mixed>
+ */
+function recordItem(array $link, ?string $label = null): array
+{
+    return ['id' => Str::lower(Str::random(8)), 'label' => $label, 'link' => $link, 'children' => []];
+}
+
+/**
+ * The footer position's HTML on a page.
+ */
+function recordFooter(string $html): string
+{
+    preg_match('~<footer data-test="position-footer">(.*?)</footer>~s', $html, $match);
+
+    return trim((string) preg_replace('~>\s+<~', '><', $match[1] ?? 'MISSING WRAPPER'));
+}
+
+/**
+ * Validation errors of saving a menu block with the items, by key.
+ *
+ * @param  list<array<string, mixed>>  $items
+ * @return array<string, list<string>>
+ */
+function recordMenuErrors(User $actor, array $items): array
+{
+    try {
+        app(CreateEntry::class)->handle($actor, app(ContentTypes::class)->get('menu'), 'en', [
+            'title' => 'Menu', 'slug' => 'menu-'.Str::lower(Str::random(8)), 'parent_id' => null, 'author_id' => null, 'image_id' => null,
+            'status' => 'published', 'published_at' => null, 'excerpt' => null, 'seo_title' => null,
+            'seo_description' => null, 'body' => null, 'fields' => ['items' => $items],
+        ]);
+    } catch (ValidationException $exception) {
+        return $exception->errors();
+    }
+
+    return [];
+}
+
+it('stores a record link as the resource and the record, and binds every key in the form', function () {
+    $pumps = linkedSection('Pumps');
+
+    expect(MenuLink::from(['kind' => 'record', 'resource' => 'catalog-sections', 'record' => (string) $pumps->id, 'url' => 'x'])?->toArray())
+        ->toBe(['kind' => 'record', 'resource' => 'catalog-sections', 'record' => $pumps->id])
+        ->and(MenuLink::from(['kind' => 'record', 'resource' => 'catalog-sections', 'record' => null]))->toBeNull()
+        ->and(MenuLink::from(['kind' => 'record', 'resource' => '', 'record' => 3]))->toBeNull()
+        ->and(MenuLink::from(['kind' => 'record', 'resource' => 'catalog-sections', 'record' => 'a b']))->toBeNull()
+        ->and(MenuLink::formValue(null, 'record'))->toBe(['kind' => 'record', 'group' => null, 'type' => '', 'url' => '', 'resource' => '', 'record' => null]);
+});
+
+it('accepts a record of a public resource and refuses another resource, a missing record or none', function () {
+    app(Resources::class)->register(new NoteResource);
+    $pumps = linkedSection('Pumps');
+    $trashed = linkedSection('Old');
+    $trashed->delete();
+    $note = Note::query()->forceCreate(['title' => 'Private']);
+
+    expect(recordMenuErrors($this->admin, [
+        recordItem(recordLink('catalog-sections', $pumps->id)),
+        recordItem(recordLink('catalog-sections', $trashed->id)),
+    ]))->toBe([]);
+
+    expect(array_keys(recordMenuErrors($this->admin, [
+        recordItem(recordLink('notes', $note->id)),
+        recordItem(recordLink('catalog-sections', 999999)),
+        recordItem(recordLink('nothing', 1)),
+        recordItem(['kind' => 'record', 'resource' => 'catalog-sections', 'record' => null]),
+    ])))->toEqualCanonicalizing([
+        'fields.items.0.link.resource',
+        'fields.items.1.link.record',
+        'fields.items.2.link.resource',
+        'fields.items.3.link.record',
+    ]);
+});
+
+it('checks the records a menu links in one query per resource', function () {
+    $sections = collect(range(1, 4))->map(fn (int $i): CatalogSection => linkedSection("Section {$i}"));
+    $dealer = Dealer::create(['name' => 'North', 'slug' => 'north']);
+    $items = [...$sections->map(fn (CatalogSection $section): array => recordItem(recordLink('catalog-sections', $section->id)))->all(), recordItem(recordLink('dealers', $dealer->id))];
+
+    DB::enableQueryLog();
+    $errors = recordMenuErrors($this->admin, $items);
+    $lookups = collect(DB::getQueryLog())->filter(fn (array $query): bool => preg_match('/from [`"]?fixture_(catalog_sections|dealers)[`"]?/i', $query['query']) === 1);
+    DB::disableQueryLog();
+
+    expect($errors)->toBe([])->and($lookups)->toHaveCount(2);
+});
+
+it('leads to the record in the visitor\'s language, following its translations, and to a dealer in every language', function () {
+    $pumps = linkedSection('Pumps');
+    linkedSection('Насоси', 'uk', $pumps);
+    $dealer = Dealer::create(['name' => 'North', 'slug' => 'north']);
+    recordMenu([recordItem(recordLink('catalog-sections', $pumps->id)), recordItem(recordLink('dealers', $dealer->id), 'Our dealer')]);
+
+    $en = recordFooter($this->get('/about-us')->assertOk()->getContent());
+    $uk = recordFooter($this->get('/ua/pro-nas')->assertOk()->getContent());
+
+    expect($en)->toContain('<a href="'.url('/catalog/pumps').'">Pumps</a>')
+        ->and($en)->toContain('<a href="'.url('/dealers/north').'">Our dealer</a>')
+        ->and($uk)->toContain('<a href="'.url('/ua/kataloh/nasosi').'">Насоси</a>')
+        ->and($uk)->toContain('<a href="'.url('/ua/dealers/north').'">Our dealer</a>');
+});
+
+it('follows a rename, and leaves out a target that is hidden or gone in the language', function () {
+    $pumps = linkedSection('Pumps');
+    $draft = linkedSection('Draft', more: ['status' => EntryStatus::Draft]);
+    $gone = linkedSection('Gone');
+    recordMenu([
+        recordItem(recordLink('catalog-sections', $pumps->id)),
+        recordItem(recordLink('catalog-sections', $draft->id)),
+        recordItem(recordLink('catalog-sections', $gone->id)),
+    ]);
+    $gone->delete();
+
+    $pumps->update(['slug' => 'water-pumps']);
+
+    $en = recordFooter($this->get('/about-us')->assertOk()->getContent());
+    $uk = recordFooter($this->get('/ua/pro-nas')->assertOk()->getContent());
+
+    expect($en)->toContain('<a href="'.url('/catalog/water-pumps').'">Pumps</a>')
+        ->and($en)->not->toContain('Draft')
+        ->and($en)->not->toContain('Gone')
+        ->and($uk)->not->toContain('<a');
+
+    $this->actingAs($this->admin);
+
+    expect(recordFooter($this->get('/about-us')->assertOk()->getContent()))->not->toContain('Draft');
+});
+
+it('resolves every record link of a page in one query per resource and one for the translations, whatever their number', function () {
+    $count = function (int $links): int {
+        CatalogSection::query()->forceDelete();
+        Dealer::query()->delete();
+        Entry::query()->where('type', 'menu')->forceDelete();
+        BlockPlacement::query()->delete();
+
+        $items = [];
+
+        for ($i = 1; $i <= $links; $i++) {
+            $section = linkedSection("Section {$links}-{$i}");
+            linkedSection("Розділ {$links}-{$i}", 'uk', $section);
+            $dealer = Dealer::create(['name' => "Dealer {$links}-{$i}", 'slug' => "dealer-{$links}-{$i}"]);
+            $items[] = recordItem(recordLink('catalog-sections', $section->id));
+            $items[] = recordItem(recordLink('dealers', $dealer->id));
+        }
+
+        recordMenu($items);
+        $this->get('/ua/pro-nas')->assertOk()->assertSee("Розділ {$links}-{$links}");
+
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $this->get('/ua/pro-nas')->assertOk();
+        $queries = collect(DB::getQueryLog());
+        DB::disableQueryLog();
+
+        expect($queries->filter(fn (array $query): bool => str_contains($query['query'], 'fixture_catalog_sections')))->toHaveCount(2)
+            ->and($queries->filter(fn (array $query): bool => str_contains($query['query'], 'fixture_dealers')))->toHaveCount(1);
+
+        return $queries->count();
+    };
+
+    expect($count(1))->toBe($count(5));
+});
+
+it('lists the records of a public resource in the form\'s language and hands the chosen one to the link', function () {
+    $this->actingAs($this->admin);
+    app(Resources::class)->register(new NoteResource);
+    $pumps = linkedSection('Pumps');
+    $ukrainian = linkedSection('Насоси pumps', 'uk', $pumps);
+    linkedSection('Valves');
+
+    $picker = Livewire::test('hata::entry-link-picker')
+        ->dispatch('choose-link-entry', target: 'form.fields.items.0.link', locale: 'en', kind: 'record', resource: 'catalog-sections')
+        ->assertSet('open', true)
+        ->assertSet('resourceKey', 'catalog-sections')
+        ->assertSee('Valves')
+        ->set('search', 'pump')
+        ->assertSee('Pumps')
+        ->assertDontSee('Valves')
+        ->assertDontSee($ukrainian->name);
+
+    expect(array_keys($picker->instance()->resources))->toBe(['catalog-sections', 'catalog-items', 'dealers']);
+
+    $picker->call('pickRecord', (string) $pumps->id)
+        ->assertDispatched('link-entry-chosen', target: 'form.fields.items.0.link', resource: 'catalog-sections', record: $pumps->id)
+        ->assertSet('open', false);
+
+    Livewire::test('hata::entry-link-picker')
+        ->dispatch('choose-link-entry', target: 'form.fields.items.0.link', locale: 'en', kind: 'record', resource: 'catalog-sections')
+        ->call('pickRecord', (string) $ukrainian->id)
+        ->assertNotDispatched('link-entry-chosen');
+
+    Livewire::test('hata::entry-link-picker')
+        ->dispatch('choose-link-entry', target: 'form.fields.items.0.link', locale: 'en', kind: 'record', resource: 'notes')
+        ->assertSet('resourceKey', 'catalog-sections');
+});
+
+it('names a linked record in the menu editor, loading the titles in one query per resource', function () {
+    $this->actingAs($this->admin);
+    $pumps = linkedSection('Pumps');
+    $dealer = Dealer::create(['name' => 'North', 'slug' => 'north']);
+    $menu = recordMenu([recordItem(recordLink('catalog-sections', $pumps->id)), recordItem(recordLink('dealers', $dealer->id)), recordItem(recordLink('dealers', 999999))]);
+
+    DB::enableQueryLog();
+    Livewire::test('hata::admin.content.edit', ['type' => 'menu', 'entry' => $menu])
+        ->assertSeeHtmlInOrder(['data-menu-title', 'Pumps', 'data-menu-title', 'North'])
+        ->assertSee(__('hata::content.form.link.missing'));
+    $lookups = collect(DB::getQueryLog())->filter(fn (array $query): bool => preg_match('/from [`"]?fixture_(catalog_sections|dealers)[`"]?/i', $query['query']) === 1);
+    DB::disableQueryLog();
+
+    expect($lookups)->toHaveCount(2);
+});
+
+it('asks for a resource and a record, and saves the record a link editor chose', function () {
+    $this->actingAs($this->admin);
+    $pumps = linkedSection('Pumps');
+
+    Livewire::withQueryParams(['locale' => 'en'])->test('hata::admin.content.create', ['type' => 'menu'])
+        ->set('form.title', 'Catalogue')
+        ->set('form.slug', 'catalogue')
+        ->call('addMenuItem', 'items')
+        ->set('form.fields.items.0.link.kind', 'record')
+        ->assertSee(__('hata::content.form.link.not_chosen'))
+        ->assertSeeHtml("kind: 'record'")
+        ->call('save')
+        ->assertHasErrors(['form.fields.items.0.link.resource', 'form.fields.items.0.link.record'])
+        ->set('form.fields.items.0.link.resource', 'catalog-sections')
+        ->set('form.fields.items.0.link.record', $pumps->id)
+        ->assertSee('Pumps')
+        ->call('save')
+        ->assertRedirect();
+
+    expect(Entry::query()->where('type', 'menu')->sole()->fields['items'][0]['link'])
+        ->toEqual(['kind' => 'record', 'resource' => 'catalog-sections', 'record' => $pumps->id]);
+});

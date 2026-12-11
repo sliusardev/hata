@@ -11,7 +11,7 @@ use Illuminate\Database\Grammar;
  * "The column contains the term" as a `LIKE` whose wildcards are text: the term lowercased, `%`, `_` and the escape
  * character `!` escaped, and the escape character named (SQLite has none by default), the same on SQLite, MySQL and
  * PostgreSQL. Used by the search of Hata's own models (`HasSearchIndex`), of a resource's model (`Searchable`) and of
- * a relationship `Select`'s fallback.
+ * the admin's fallback on a resource's title column (`ResourceSearch`).
  */
 final class ContainsTerm
 {
@@ -24,21 +24,24 @@ final class ContainsTerm
     }
 
     /**
-     * Narrows the query to rows whose column (already lowercase, as a search index is) contains the term.
+     * Narrows the query to rows whose column contains the term: a column already lowercase (a search index), or with
+     * `$lower` any text column, lowercased by the database (`lower(<column>)`).
      *
      * @template TModel of Model
      *
      * @param  Builder<TModel>  $query
      */
-    public static function where(Builder $query, string $column, string $term): void
+    public static function where(Builder $query, string $column, string $term, bool $lower = false): void
     {
-        $query->whereRaw(new readonly class($column) implements Expression
+        $query->whereRaw(new readonly class($column, $lower) implements Expression
         {
-            public function __construct(private string $column) {}
+            public function __construct(private string $column, private bool $lower) {}
 
             public function getValue(Grammar $grammar): string
             {
-                return $grammar->wrap($this->column)." like ? escape '!'";
+                $column = $grammar->wrap($this->column);
+
+                return ($this->lower ? "lower({$column})" : $column)." like ? escape '!'";
             }
         }, [self::pattern($term)]);
     }

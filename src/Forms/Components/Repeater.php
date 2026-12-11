@@ -164,17 +164,17 @@ class Repeater extends Field
         return array_any($this->subFields, fn (Field $field): bool => $field->holdsLinks());
     }
 
-    public function linkGroups(mixed $value): array
+    public function links(mixed $value): array
     {
-        $ids = [];
+        $links = [];
 
         foreach ($this->rows($value) as $row) {
             foreach ($this->subFields as $field) {
-                $ids = [...$ids, ...$field->linkGroups($row[$field->name] ?? null)];
+                $links = [...$links, ...$field->links($row[$field->name] ?? null)];
             }
         }
 
-        return array_values(array_unique($ids));
+        return $links;
     }
 
     public function mediaIds(mixed $stored): array

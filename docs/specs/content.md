@@ -199,7 +199,7 @@ writing only those whose index changed; safe to run again). Not built: search ru
 query (for a module's data in its own table). The maintenance page runs the reindex too ("Rebuild the search index", `MaintenanceAction::ReindexSearch`), for a hosting without a console.
 
 The methods every field answers (`validationRules()`, `rulesAt()`, `toStorage()`, `toForm()`, `view()`,
-`holdsValue()`, `canBeShared()`, `canBeNested()`, `usableInThemeSettings()`, `holdsLinks()`/`linkGroups()`,
+`holdsValue()`, `canBeShared()`, `canBeNested()`, `usableInThemeSettings()`, `holdsLinks()`/`links()`,
 `mediaIds()`/`holdsMedia()`/`withoutMedia()`) are listed in [forms](forms.md), "Making a field of your own". On a
 content type's form: `rules()` is validated with the field's own rules (`EntryInput` adds `rulesAt("fields.<name>")`
 for every field that holds a value); `aside()`, `unique()` and `disabled()` are refused (above); a field's view gets `$field`, `$model`
@@ -255,16 +255,19 @@ first picker that renders reads all of them in **one query** and the others none
 the same 4 queries with one slide image or five). A row move re-mounts the two moved rows' pickers (their key holds the
 row path), which share one query too.
 
-**Link.** `Link::make('link')` holds one link, `Hata\Blocks\MenuLink`: a record, the home page, a type's list or a
-URL. Stored as `array{kind: 'entry'|'home'|'list'|'url', group?: int, type?: string, url?: string}` holding only the
-key its kind needs (`MenuLink::toArray()`), or null when none is chosen (an optional link with no kind); the form binds
-every key (`MenuLink::formValue()`: `kind`, `group`, `type`, `url`). An `entry` link stores the record's **group**, so
+**Link.** `Link::make('link')` holds one link, `Hata\Blocks\MenuLink`: a record, the home page, a type's list, a
+URL or a record of a resource with public pages. Stored as `array{kind: 'entry'|'home'|'list'|'url'|'record', group?:
+int, type?: string, url?: string, resource?: string, record?: int|string}` holding only the keys its kind needs
+(`MenuLink::toArray()`), or null when none is chosen (an optional link with no kind); the form binds every key
+(`MenuLink::formValue()`: `kind`, `group`, `type`, `url`, `resource`, `record`). An `entry` link stores the record's **group**, so
 the public side can follow the visitor's language to the translation (resolving links to addresses is the public
-side's, not the field's). Rules (`Link::linkRules()`, shared with the menu items): `kind` one of the four (`required()`
+side's, not the field's). Rules (`Link::linkRules()`, shared with the menu items): `kind` one of the five (`required()`
 asks for one); `group` (only for `entry`, `exclude_unless`) a group holding a record of an active routable type, live
-or in the trash, never a block (`Hata\Rules\LinkedEntryGroup`: one instance per validation loads every linked group of
+or in the trash, never a block (`Hata\Rules\LinkTargets`: one instance per validation loads every linked group of
 the data in **one query**, so a menu of many items costs one query; a trashed target keeps the menu savable and is left
-out on the public side); `type` (only for `list`) a type with a list (`Link::listTypes()`: active, routable, not a
+out on the public side); `resource` and `record` (only for `record`) a resource with public pages and one of its
+records, live or in the trash, by its `getEloquentQuery()` (the same `LinkTargets`: **one query per resource** the data
+links, whatever the number of links); `type` (only for `list`) a type with a list (`Link::listTypes()`: active, routable, not a
 taxonomy, with a base in a language of the site, `ContentType::hasList($locale)`; pages, at the root, have none);
 `url` (only for `url`) at most 2048 characters and **`MenuLink::isAllowedUrl()`**, the security boundary: `http://` or
 `https://` with a host, `mailto:`, `tel:`, or a site path starting with a single `/`; anything else is refused
@@ -323,15 +326,22 @@ with the field's label, also at a repeater row's path such as `form.fields.slide
 for an optional `Link`; "A list of records" only when a type has a list), then the target: for `entry` the chosen
 record's title with its type and, when it has no translation in the form's language, another translation's title
 marked with that language; "The linked record is gone or in the trash" when its group has no live record; and
-"Choose"/"Change"; for `list` a select of `Link::listTypes($locale)`; for `url` an input; for `home` a note. The record
+"Choose"/"Change"; for `list` a select of `Link::listTypes($locale)`; for `url` an input; for `home` a note; for `record` the same box as
+`entry` (the record's title, the resource's singular label, missing when it is gone or in the trash). The record
 is chosen in the form's one `<livewire:hata::entry-link-picker>` (mounted when a field `holdsLinks()`, or on a block's
 form whose placement may be changed, for the Placement card's pages, [blocks](blocks.md)): "Choose" sends
-`choose-link-entry` (`target`: the link's form path, `locale`: the form's language); the dialog lists live records of
-the active routable types the user may list (`viewAny`), in that language, searched by title (`search_index`), 20 at
-most (one query while open), and answers with the browser event `link-entry-chosen` (`target`, `group`), which the
-editor of that target applies with `$wire.set(<target>.group, …)`; the group is validated again on save. The titles of
-every linked record of the form (and of the Placement card's pages) come from `EntryFormPage::linkTitles()`: **one
-query** for all links and pages, none without any. A record of a type the user may not list (`viewAny`) is shown with
+`choose-link-entry` (`target`: the link's form path, `locale`: the form's language, `kind`, and for `record` the
+`resource` chosen so far); for `entry` the dialog lists live records of the active routable types the user may list
+(`viewAny`), in that language, searched by title (`search_index`); for `record` the live records with an address of a
+resource with public pages the user may `view` (a "Kind of record" select above the search when there are several),
+in that language for a translatable one, searched by `ResourceSearch` (the search index of a `Searchable` model, else
+the title column), by title; 20 at most (one query while open), and answers with the browser event
+`link-entry-chosen` (`target`, and `group`, or `resource` and `record`), which the editor of that target applies with
+`$wire.set(<target>.group, …)` (or `.resource` and `.record`); the choice is validated again on save. The titles of
+every linked record of the form (and of the Placement card's pages) come from `EntryFormPage::linkTitles()`, keyed by
+`MenuLink::targetKey()` (a group, or `<resource>:<key>`): **one query** for all content links and pages, one per
+resource the `record` links name, none without any. A record of a resource the user may not `view` is withheld the same
+way. A record of a type the user may not list (`viewAny`) is shown with
 its type and the neutral title "A record you may not view" (`hata::content.form.link.withheld`), whatever its status, so
 a group id sent from the browser reads no title; the link itself is kept and saved back as it is (the validation asks
 for an existing record of an active routable type, not for `viewAny`), so an editor of a menu saves it even when it

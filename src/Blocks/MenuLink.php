@@ -4,8 +4,10 @@ namespace Hata\Blocks;
 
 /**
  * Where a menu item or a slide leads: a record (by its group of translations, so it follows the visitor's language),
- * the home page, a type's list at its base, or a URL. Stored as `array{kind: string, group?: int, type?: string,
- * url?: string}`, holding only the key its kind needs. Resolving it to an address is the public side's job.
+ * the home page, a type's list at its base, a URL, or a record of a resource with public pages (by its resource and
+ * its key; the public side follows its translations too). Stored as `array{kind: string, group?: int, type?: string,
+ * url?: string, resource?: string, record?: int|string}`, holding only the keys its kind needs, never an address:
+ * resolving it to one is the public side's job, so a rename or a new language prefix never breaks a link.
  */
 final readonly class MenuLink
 {
@@ -17,18 +19,27 @@ final readonly class MenuLink
 
     public const string KIND_URL = 'url';
 
-    public const array KINDS = [self::KIND_ENTRY, self::KIND_HOME, self::KIND_LIST, self::KIND_URL];
+    public const string KIND_RECORD = 'record';
+
+    public const array KINDS = [self::KIND_ENTRY, self::KIND_HOME, self::KIND_LIST, self::KIND_URL, self::KIND_RECORD];
 
     /**
      * The longest URL a link stores.
      */
     public const int MAX_URL = 2048;
 
+    /**
+     * A resource's key, and a record's key that is not a number (a ULID, a UUID), as a link stores them.
+     */
+    private const string KEY_FORMAT = '/^[A-Za-z0-9_-]{1,64}$/';
+
     private function __construct(
         public string $kind,
         public ?int $group = null,
         public ?string $type = null,
         public ?string $url = null,
+        public ?string $resource = null,
+        public int|string|null $record = null,
     ) {}
 
     public static function entry(int $group): self
@@ -44,6 +55,14 @@ final readonly class MenuLink
     public static function list(string $type): self
     {
         return new self(self::KIND_LIST, type: $type);
+    }
+
+    /**
+     * A link to a record of a resource with public pages, by the resource's key and the record's.
+     */
+    public static function record(string $resource, int|string $record): self
+    {
+        return new self(self::KIND_RECORD, resource: $resource, record: $record);
     }
 
     /**
@@ -75,6 +94,84 @@ final readonly class MenuLink
             self::KIND_HOME => self::home(),
             self::KIND_LIST => is_string($type) && $type !== '' ? self::list($type) : null,
             self::KIND_URL => is_string($url) ? self::url($url) : null,
+            self::KIND_RECORD => self::recordFrom($value['resource'] ?? null, $value['record'] ?? null),
+            default => null,
+        };
+    }
+
+    /**
+     * The key a link's target is known by, for a lookup of the records links lead to: an `entry` link's group, a
+     * `record` link's `resource:key`; null for the other kinds.
+     */
+    public function targetKey(): int|string|null
+    {
+        return match ($this->kind) {
+            self::KIND_ENTRY => $this->group,
+            self::KIND_RECORD => self::recordKey((string) $this->resource, (string) $this->record),
+            default => null,
+        };
+    }
+
+    /**
+     * The key a record link is known by (`targetKey()`): `<resource>:<record>`.
+     */
+    public static function recordKey(string $resource, int|string $record): string
+    {
+        return $resource.':'.$record;
+    }
+
+    /**
+     * The groups the `entry` links lead to, each once.
+     *
+     * @param  list<self>  $links
+     * @return list<int>
+     */
+    public static function groups(array $links): array
+    {
+        $groups = [];
+
+        foreach ($links as $link) {
+            if ($link->kind === self::KIND_ENTRY) {
+                $groups[(int) $link->group] = true;
+            }
+        }
+
+        return array_keys($groups);
+    }
+
+    /**
+     * The records the `record` links lead to, by resource key, each once.
+     *
+     * @param  list<self>  $links
+     * @return array<string, list<int|string>>
+     */
+    public static function records(array $links): array
+    {
+        $records = [];
+
+        foreach ($links as $link) {
+            if ($link->kind === self::KIND_RECORD) {
+                $records[(string) $link->resource][(string) $link->record] = $link->record;
+            }
+        }
+
+        return array_map(array_values(...), $records);
+    }
+
+    /**
+     * A record link from a value, lenient about the shape: a resource key, and a record key that is a positive number
+     * (as a number or digits) or a short string of letters, digits, `-` and `_`.
+     */
+    private static function recordFrom(mixed $resource, mixed $record): ?self
+    {
+        if (! is_string($resource) || preg_match(self::KEY_FORMAT, $resource) !== 1) {
+            return null;
+        }
+
+        return match (true) {
+            is_int($record) => $record > 0 ? self::record($resource, $record) : null,
+            is_string($record) && ctype_digit($record) => (int) $record > 0 ? self::record($resource, (int) $record) : null,
+            is_string($record) && preg_match(self::KEY_FORMAT, $record) === 1 => self::record($resource, $record),
             default => null,
         };
     }
@@ -99,7 +196,7 @@ final readonly class MenuLink
     /**
      * The stored shape: the kind and its target only.
      *
-     * @return array{kind: string, group?: int, type?: string, url?: string}
+     * @return array{kind: string, group?: int, type?: string, url?: string, resource?: string, record?: int|string}
      */
     public function toArray(): array
     {
@@ -107,6 +204,7 @@ final readonly class MenuLink
             self::KIND_ENTRY => ['kind' => $this->kind, 'group' => (int) $this->group],
             self::KIND_LIST => ['kind' => $this->kind, 'type' => (string) $this->type],
             self::KIND_URL => ['kind' => $this->kind, 'url' => (string) $this->url],
+            self::KIND_RECORD => ['kind' => $this->kind, 'resource' => (string) $this->resource, 'record' => $this->record ?? 0],
             default => ['kind' => $this->kind],
         };
     }
@@ -114,7 +212,7 @@ final readonly class MenuLink
     /**
      * The shape the admin form binds: every key present, the empty ones blank.
      *
-     * @return array{kind: string, group: int|null, type: string, url: string}
+     * @return array{kind: string, group: int|null, type: string, url: string, resource: string, record: int|string|null}
      */
     public static function formValue(?self $link, string $kind = ''): array
     {
@@ -123,6 +221,8 @@ final readonly class MenuLink
             'group' => $link?->group,
             'type' => $link->type ?? '',
             'url' => $link->url ?? '',
+            'resource' => $link->resource ?? '',
+            'record' => $link?->record,
         ];
     }
 

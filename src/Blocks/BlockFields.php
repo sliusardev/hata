@@ -19,7 +19,7 @@ use Illuminate\Support\HtmlString;
 
 /**
  * A block's values as a view prints them, from what `Blocks` loaded for every block of the page (the files in one
- * query, the links' records in one query), so no view runs a query. By field kind:
+ * query, the links' records in one query and those of each linked resource in one), so no view runs a query. By field kind:
  *
  * - `MediaFile`: the `Media` record, or null (no file, a file that is gone, or not an image for an image field);
  * - `Gallery`: a list of the `Media` images that still exist, in order;
@@ -63,21 +63,21 @@ final class BlockFields
     }
 
     /**
-     * The groups of the records a block's links lead to.
+     * The links a block's fields hold.
      *
-     * @return list<int>
+     * @return list<MenuLink>
      */
-    public static function linkGroups(Entry $block): array
+    public static function links(Entry $block): array
     {
-        $groups = [];
+        $links = [];
 
         foreach ($block->type()->fields() as $field) {
             if ($field->holdsLinks()) {
-                $groups = [...$groups, ...$field->linkGroups($block->fieldValue($field->name))];
+                $links = [...$links, ...$field->links($block->fieldValue($field->name))];
             }
         }
 
-        return array_values(array_unique($groups));
+        return $links;
     }
 
     /**

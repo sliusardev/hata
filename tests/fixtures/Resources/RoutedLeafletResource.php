@@ -10,7 +10,7 @@ use Illuminate\Database\Eloquent\Model;
  */
 class RoutedLeafletResource extends LeafletResource
 {
-    public function getPublicUrl(Model $record): ?string
+    public function getPublicUrl(Model $record, ?string $locale = null): ?string
     {
         return url('/leaflet-pages/'.$record->getKey());
     }

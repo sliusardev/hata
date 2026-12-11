@@ -396,15 +396,24 @@ Gallery::make('gallery');
 ### Link
 
 One link (`Hata\Blocks\MenuLink`): a record (by its group of translations, so the public side follows the visitor's
-language), the home page, a type's list, or a URL.
+language), the home page, a type's list, a URL, or a record of a resource with public pages (`record`: by the
+resource's key and the record's, never an address).
 
-- **Stores** `array{kind: 'entry'|'home'|'list'|'url', group?: int, type?: string, url?: string}` holding only the key
-  its kind needs, or null when none is chosen.
+- **Stores** `array{kind: 'entry'|'home'|'list'|'url'|'record', group?: int, type?: string, url?: string, resource?:
+  string, record?: int|string}` holding only the keys its kind needs, or null when none is chosen.
 - **Validates** (`Link::linkRules()`, shared with `MenuItems`): the kind (`required()` asks for one); a record of an
-  active routable type, a type with a list, or a URL passing `MenuLink::isAllowedUrl()` (`http(s)://` with a host,
-  `mailto:`, `tel:`, a site path; never `javascript:`, `data:` or `//host`), at most 2048 characters.
+  active routable type, a type with a list, a URL passing `MenuLink::isAllowedUrl()` (`http(s)://` with a host,
+  `mailto:`, `tel:`, a site path; never `javascript:`, `data:` or `//host`), at most 2048 characters, or a resource
+  with public pages (`Link::linkableResources()`; else `content.form.link.resource_invalid`) and one of its records,
+  live or in the trash (`getEloquentQuery()`; else `content.form.link.record_invalid`).
 - **Places**: content and block types, a repeater's row (a slide's link); may be `shared()`. Not in a resource or a
   theme setting.
+- **A resource's record** (`record`): the kind "A data record" is offered while a resource has public pages; the
+  record picker then lists the live records with an address of the resource chosen in it (a select when there are
+  several, only those the user may `view`), in the form's language for a translatable one. The public side resolves
+  the address on each render through the resource's `getPublicUrl($record, $locale)` in the visitor's language,
+  following a translatable record's group to its translation there, so a renamed slug, a moved record or a new
+  language prefix never breaks the link ([blocks](blocks.md), "Menus and links").
 
 ```php
 Link::make('cta')->required();
@@ -649,7 +658,7 @@ What a field kind may override:
 | `usableInThemeSettings(): bool` | true | false when the settings page cannot edit it |
 | `onlyInResources(): bool` | false | true for a field that reads a resource's model |
 | `holdsMedia()`, `mediaIds($stored)`, `withoutMedia($stored, $id)` | none | for a value referring to media files: usages are recorded and a deleted file is taken out |
-| `holdsLinks()`, `linkGroups($value)` | none | for a value holding links: the form mounts the record picker and loads the titles (a resource refuses such a field) |
+| `holdsLinks()`, `links($value)` | none | for a value holding links (`links()` returns its `MenuLink`s): the form mounts the record picker and loads the titles, the public side resolves them in one batch (a resource refuses such a field) |
 
 Limits: the constructor is final (`make()` is the way in); the field cannot add Livewire actions to the page (row and
 tree actions exist only for `Repeater` and `MenuItems`), so its view works with `wire:model` and Alpine; a theme setting
@@ -698,8 +707,9 @@ Declaring fields is code only: no query, no file read. What a form costs when it
   value that holds files (`MediaSelection`; in a repeater, per row) and the usages written (`MediaUsage::sync()`, as
   `SaveRecord` and a page's `recordMediaUsages()` run it: two queries per media field, the stale usages deleted and
   the kept ones read, and one insert per new file).
-- **Links** (`Link`, `MenuItems`): the titles of every linked record: one query for the whole form; on save, one
-  query for every link of the data (`LinkedEntryGroup`). The record picker: one query per search while it is open.
+- **Links** (`Link`, `MenuItems`): the titles of every linked record: one query for the whole form's content records,
+  and one per resource its `record` links name; on save the same, one query for every content link of the data and one
+  per linked resource (`LinkTargets`). The record picker: one query per search while it is open.
 - **A relationship `Select`**: one query per render (its choices; a dialog only the chosen record's name, none while
   empty), one per search in the dialog, one `exists` check on save.
 - **A relationship `Repeater`**: one query for the rows when the form opens; on save one query for the children's

@@ -11,13 +11,11 @@ use Hata\Resources\Concerns\Searchable;
 use Hata\Resources\Concerns\Translatable;
 use Hata\Resources\Resource;
 use Hata\Support\Localization\ContentLocales;
-use Hata\Support\Search\ContainsTerm;
-use Illuminate\Contracts\Database\Query\Expression as ExpressionContract;
+use Hata\Support\Resources\ResourceSearch;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo as BelongsToRelation;
 use Illuminate\Database\Eloquent\SoftDeletingScope;
-use Illuminate\Database\Grammar;
 use InvalidArgumentException;
 
 /**
@@ -154,11 +152,7 @@ class BelongsToSelect extends Field
         $term = trim($term);
 
         if ($term !== '') {
-            if (in_array(Searchable::class, class_uses_recursive($query->getModel()), true)) {
-                $query = $query->scopes(['search' => [$term]]);
-            } else {
-                $query->whereRaw(self::lowerLike($query->qualifyColumn($this->titleAttribute)), [ContainsTerm::pattern($term)]);
-            }
+            $query = ResourceSearch::narrow($query, $term, $this->titleAttribute);
         }
 
         return $this->choices($query, $key, self::SEARCH_LIMIT, $this->labelsWithCode($resource), $paths);
@@ -438,23 +432,6 @@ class BelongsToSelect extends Field
         }
 
         return $relation;
-    }
-
-    /**
-     * `lower(<column>) like ? escape '!'`, the column wrapped by the query's grammar: the term is a binding with its
-     * wildcards escaped by `!` (SQLite has no default escape character).
-     */
-    private static function lowerLike(string $column): ExpressionContract
-    {
-        return new readonly class($column) implements ExpressionContract
-        {
-            public function __construct(private string $column) {}
-
-            public function getValue(Grammar $grammar): string
-            {
-                return 'lower('.$grammar->wrap($this->column).") like ? escape '!'";
-            }
-        };
     }
 
     private static function key(mixed $value): ?int

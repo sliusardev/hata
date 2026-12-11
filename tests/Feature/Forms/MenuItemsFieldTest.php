@@ -105,7 +105,7 @@ it('stores a three-level tree with each link holding only its target', function 
 
     $form = app(ContentTypes::class)->get('navigations')->field('items')->toForm($items);
 
-    expect($form[0]['link'])->toBe(['kind' => 'entry', 'group' => $this->about->entry_group_id, 'type' => '', 'url' => ''])
+    expect($form[0]['link'])->toBe(['kind' => 'entry', 'group' => $this->about->entry_group_id, 'type' => '', 'url' => '', 'resource' => '', 'record' => null])
         ->and($form[0]['children'][0]['label'])->toBe('');
 });
 
