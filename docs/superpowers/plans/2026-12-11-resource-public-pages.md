@@ -20,6 +20,11 @@ targeted registries for modules.
 
 ## Global Constraints
 
+- Owner (2026-12-11): **performance, DRY, KISS and design patterns** in every task. Reuse what content already
+  has instead of a second copy (path moves' `prefixSwap()`, `DisplayFields`' presenter, `EntryPage::withPage()`,
+  the registry bases, the translation chips); share by extracting, never by copying. Choose the simplest design that
+  works, but where a flexible one (a hook, a registry, a container binding, a strategy object) costs about the same,
+  build the flexible one. A reviewer rejects duplicated logic and any query that a view or a loop repeats.
 - Branch `resource-public-pages` from `main`; never push or tag without the owner.
 - No extra query for an address whose first segment is not a resource base (matched in memory).
 - No query in any view; lists eager-load images in one query.
