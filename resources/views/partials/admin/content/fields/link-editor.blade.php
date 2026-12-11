@@ -11,7 +11,7 @@
     $link = (array) data_get($this, $model);
     $kind = is_string($link['kind'] ?? null) ? $link['kind'] : '';
     $listTypes = Hata\Forms\Components\Link::listTypes($locale);
-    $linkableResources = Hata\Forms\Components\Link::linkableResources();
+    $linkableResources = $this->linkResources;
     $chosen = Hata\Blocks\MenuLink::from($link);
     $chosen = in_array($chosen?->kind, ['entry', 'record'], true) ? $chosen : null;
     $target = $chosen !== null ? ($this->linkTitles[$chosen->targetKey()] ?? null) : null;

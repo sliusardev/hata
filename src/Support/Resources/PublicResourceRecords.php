@@ -4,12 +4,11 @@ namespace Hata\Support\Resources;
 
 use Hata\Resources\Resource;
 use Hata\Resources\Resources;
+use Hata\Support\Database\NullsLast;
 use Hata\Support\Localization\ContentLocales;
-use Illuminate\Contracts\Database\Query\Expression;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Grammar;
 use InvalidArgumentException;
 
 /**
@@ -137,15 +136,7 @@ final class PublicResourceRecords
         };
 
         if ($column !== null) {
-            $query->orderBy(new readonly class($model->qualifyColumn($column)) implements Expression
-            {
-                public function __construct(private string $column) {}
-
-                public function getValue(Grammar $grammar): string
-                {
-                    return 'case when '.$grammar->wrap($this->column).' is null then 1 else 0 end';
-                }
-            })->orderByDesc($model->qualifyColumn($column));
+            NullsLast::orderByDesc($query, $model->qualifyColumn($column));
         }
 
         return $query->orderByDesc($model->getQualifiedKeyName());

@@ -40,7 +40,7 @@ final class MenuResolver
      * The address and title of each resource record loaded (`MenuLink::recordKey()`), null for one that leads nowhere
      * in the language.
      *
-     * @var array<string, array{url: string, title: string}|null>
+     * @var array<string, array{url: string, title: string, resource: string, key: int|string}|null>
      */
     private array $records = [];
 
@@ -123,9 +123,10 @@ final class MenuResolver
     /**
      * Reads the public records of a resource with public pages the links name, in the language, with an address
      * (`getPublicEloquentQuery()`): ONE query for the keys not asked for before. A translatable resource's link names
-     * one translation, so its group is read first and the group's record in the language is the target: TWO queries.
-     * None for a key no resource with public pages has. Each record's address is the resource's `getPublicUrl()` in
-     * the language, its title `getRecordTitle()`.
+     * one translation, and its target is the public record of its group in the language: still ONE query, the linked
+     * rows joined on `translation_group` to the public query of the language. None for a key no resource with public
+     * pages has. Each record's address is the resource's `getPublicUrl()` in the language, its title
+     * `getRecordTitle()`.
      *
      * @param  list<int|string>  $keys
      */
@@ -150,6 +151,16 @@ final class MenuResolver
         $model = $resource->newModel();
         $public = PublicResourceRecords::withAddress($resource->getPublicEloquentQuery());
 
+        // a key that cannot be the model's (letters for a numeric key) finds nothing, and never reaches the database,
+        // which may refuse to compare it (PostgreSQL)
+        if ($model->getKeyType() === 'int') {
+            $keys = array_values(array_filter($keys, is_int(...)));
+        }
+
+        if ($keys === []) {
+            return;
+        }
+
         if (! $resource->isTranslatable()) {
             foreach ($public->whereKey($keys)->get() as $row) {
                 $this->keepRecord($resource, (string) $row->getKey(), $row);
@@ -158,23 +169,20 @@ final class MenuResolver
             return;
         }
 
-        $groups = $model->newQueryWithoutScopes()->whereKey($keys)->pluck('translation_group', $model->getKeyName());
+        // One query: the linked rows (any state: only their groups are read) joined to the public query of the
+        // language, kept whole as a subquery so its own conditions apply to the target side alone and stay unambiguous.
+        $link = 'hata_link';
+        $target = 'hata_target';
+        $rows = $model->newQueryWithoutScopes()
+            ->from($model->getTable(), $link)
+            ->joinSub($public->where($model->qualifyColumn('locale'), $this->locale), $target, "{$target}.translation_group", '=', "{$link}.translation_group")
+            ->whereIn("{$link}.{$model->getKeyName()}", $keys)
+            ->select(["{$target}.*", "{$link}.{$model->getKeyName()} as hata_link_key"])
+            ->setEagerLoads($public->getEagerLoads())
+            ->get();
 
-        if ($groups->isEmpty()) {
-            return;
-        }
-
-        $rows = $public->where($model->qualifyColumn('locale'), $this->locale)
-            ->whereIn($model->qualifyColumn('translation_group'), $groups->unique()->values()->all())
-            ->get()
-            ->keyBy('translation_group');
-
-        foreach ($groups as $record => $group) {
-            $row = $rows->get($group);
-
-            if ($row instanceof Model) {
-                $this->keepRecord($resource, (string) $record, $row);
-            }
+        foreach ($rows as $row) {
+            $this->keepRecord($resource, (string) $row->getAttribute('hata_link_key'), $row);
         }
     }
 
@@ -183,7 +191,7 @@ final class MenuResolver
         $url = $resource->getPublicUrl($row, $this->locale);
 
         if ($url !== null) {
-            $this->records[MenuLink::recordKey($resource->key(), $record)] = ['url' => $url, 'title' => $resource->getRecordTitle($row)];
+            $this->records[MenuLink::recordKey($resource->key(), $record)] = ['url' => $url, 'title' => $resource->getRecordTitle($row), 'resource' => $resource->key(), 'key' => $row->getKey()];
         }
     }
 
@@ -288,7 +296,7 @@ final class MenuResolver
     }
 
     /**
-     * A resource record's link; `current` when its address is the page shown.
+     * A resource record's link; `current` on the page of the record it leads to (`BlockContext`).
      *
      * @return array{url: string, label: string, current: bool}|null
      */
@@ -303,7 +311,7 @@ final class MenuResolver
         return [
             'url' => $target['url'],
             'label' => $label ?? $target['title'],
-            'current' => $target['url'] === request()->url(),
+            'current' => $this->context->isResourceRecord($target['resource'], $target['key']),
         ];
     }
 

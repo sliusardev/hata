@@ -8,8 +8,9 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * What public page this request draws, for the placement rules of the blocks (`Blocks`): a record, the home page, a
- * type's list, a term, an error page, or nothing set (any other public view). Set by the code that draws the page
- * (`EntryPage`, `HomeController`, `ContentController`, `ThemeErrorPages`) before the view renders. Bound `scoped`, so
+ * type's list, a term, an error page, or nothing set (any other public view; a resource's record page is one, and
+ * also names the record, for a menu's `current`). Set by the code that draws the page (`EntryPage`, `HomeController`,
+ * `ContentController`, `ResourcePage`, `ThemeErrorPages`) before the view renders. Bound `scoped`, so
  * resolve it per call (`app()`), never hold it in a controller.
  */
 final class BlockContext
@@ -31,6 +32,11 @@ final class BlockContext
     private ?Entry $record = null;
 
     private ?string $type = null;
+
+    /**
+     * The resource's record shown, as `MenuLink::recordKey()`; null on any other page.
+     */
+    private ?string $resourceRecord = null;
 
     /**
      * @var list<int>|null
@@ -73,6 +79,24 @@ final class BlockContext
     public function forTerm(Entry $term): void
     {
         $this->set(self::TERM, $term, $term->type);
+    }
+
+    /**
+     * A resource's record page (`ResourcePage`): for the placement rules a page like any other (no content record),
+     * but a menu's link to the record is `current` there.
+     */
+    public function forResourceRecord(string $resource, int|string $key): void
+    {
+        $this->set(self::NONE, null, null);
+        $this->resourceRecord = MenuLink::recordKey($resource, $key);
+    }
+
+    /**
+     * Whether the page shown is that resource's record.
+     */
+    public function isResourceRecord(string $resource, int|string $key): bool
+    {
+        return $this->resourceRecord === MenuLink::recordKey($resource, $key);
     }
 
     /**
@@ -162,6 +186,7 @@ final class BlockContext
         $this->kind = $kind;
         $this->record = $record;
         $this->type = $type;
+        $this->resourceRecord = null;
         $this->ancestorGroups = null;
         $this->version++;
     }

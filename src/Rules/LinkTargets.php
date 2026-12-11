@@ -7,6 +7,7 @@ use Hata\Blocks\MenuLink;
 use Hata\Content\ContentType;
 use Hata\Forms\Components\Link;
 use Hata\Models\Entry;
+use Hata\Resources\Resource;
 use Hata\Support\Content\ContentTypes;
 use Illuminate\Contracts\Validation\DataAwareRule;
 use Illuminate\Contracts\Validation\ValidationRule;
@@ -15,9 +16,9 @@ use Illuminate\Support\Str;
 
 /**
  * The target of a link that leads to a record: an `entry` link's group (on `….group`), and a `record` link's resource
- * (on `….resource`: one with public pages, in memory) and record (on `….record`). One instance serves every link of a validation: the first check loads every target of the data in
- * one query per kind of target (the groups, then the records of each resource), so a menu of many items costs one
- * query per resource it links, not one per item.
+ * (on `….resource`: one with public pages, in memory) and record (on `….record`). One instance serves every link of
+ * a validation: the first check loads every target of the data in one query per kind of target (the groups, then the
+ * records of each resource), so a menu of many items costs one query per resource it links, not one per item.
  *
  * - A group holds a record of a registered routable type (never a block), switched off or in the trash too, so
  *   switching a type off or trashing a page never makes a menu that links it unsavable (the public side leaves such
@@ -40,6 +41,13 @@ class LinkTargets implements DataAwareRule, ValidationRule
     private ?array $valid = null;
 
     /**
+     * The resources a link may name, read once per validation.
+     *
+     * @var array<string, resource>|null
+     */
+    private ?array $linkable = null;
+
+    /**
      * @param  array<string, mixed>  $data
      */
     public function setData(array $data): static
@@ -52,7 +60,7 @@ class LinkTargets implements DataAwareRule, ValidationRule
     public function validate(string $attribute, mixed $value, Closure $fail): void
     {
         if (Str::endsWith($attribute, '.resource')) {
-            if (! is_string($value) || ! isset(Link::linkableResources()[$value])) {
+            if (! is_string($value) || ! isset($this->linkable()[$value])) {
                 $fail('hata::content.form.link.resource_invalid')->translate();
             }
 
@@ -72,13 +80,21 @@ class LinkTargets implements DataAwareRule, ValidationRule
         }
     }
 
+    /**
+     * @return array<string, resource>
+     */
+    private function linkable(): array
+    {
+        return $this->linkable ??= Link::linkableResources();
+    }
+
     private function validateRecord(string $linkAttribute, Closure $fail): void
     {
         $value = data_get($this->data, $linkAttribute);
         $resource = is_array($value) ? ($value['resource'] ?? null) : null;
 
         // a resource that may not be linked is reported on `….resource`
-        if (! is_string($resource) || ! isset(Link::linkableResources()[$resource])) {
+        if (! is_string($resource) || ! isset($this->linkable()[$resource])) {
             return;
         }
 
@@ -134,7 +150,7 @@ class LinkTargets implements DataAwareRule, ValidationRule
     private function validRecords(array $records): array
     {
         $valid = [];
-        $resources = Link::linkableResources();
+        $resources = $this->linkable();
 
         foreach ($records as $key => $ids) {
             $resource = $resources[$key] ?? null;

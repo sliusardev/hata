@@ -1,7 +1,6 @@
 <?php
 
 use Hata\Content\ContentType;
-use Hata\Contracts\HataUser;
 use Hata\Blocks\MenuLink;
 use Hata\Forms\Components\Link;
 use Hata\Models\Entry;
@@ -105,11 +104,7 @@ new class extends Component {
     #[Computed]
     public function resources(): array
     {
-        $user = Auth::user();
-
-        return $user instanceof HataUser
-            ? array_filter(Link::linkableResources(), fn (Resource $resource): bool => $resource->allows('view', $user))
-            : [];
+        return Link::viewableResources(Auth::user());
     }
 
     /**
@@ -185,7 +180,8 @@ new class extends Component {
             return;
         }
 
-        $record = $this->recordQuery($resource)->whereKey($key)->first();
+        // a list, so a numeric key is compared as an integer: letters for one find nothing instead of failing on PostgreSQL
+        $record = $this->recordQuery($resource)->whereKey([$key])->first();
 
         if ($record === null) {
             return;

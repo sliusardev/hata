@@ -30,7 +30,7 @@ use Throwable;
  * Cost per request: ONE query for every position of the theme (the placements joined with their records and groups),
  * run on the first position asked for and remembered; none without a theme, a theme without positions, a page that
  * prints no position, or with every block type off. Drawing adds at most ONE query for the records the drawn blocks'
- * links lead to (`MenuResolver`), one per resource whose records they lead to (two for a translatable one), ONE for
+ * links lead to (`MenuResolver`), one per resource whose records they lead to (a translatable one too), ONE for
  * their files (only when some block uses a file), and ONE for the ancestors of the record shown (only when a rule
  * includes the pages under a target the record is not itself).
  */
@@ -471,7 +471,7 @@ final class Blocks
 
     /**
      * Loads the files and link targets of the block and of every block shown on the page not loaded yet: at most one
-     * query for the files, one for the links' records and one per linked resource (two for a translatable one).
+     * query for the files, one for the links' records and one per linked resource.
      */
     private function batch(Entry $block, MenuResolver $resolver): void
     {

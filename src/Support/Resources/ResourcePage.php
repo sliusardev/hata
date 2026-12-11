@@ -3,6 +3,7 @@
 namespace Hata\Support\Resources;
 
 use Carbon\CarbonInterface;
+use Hata\Blocks\BlockContext;
 use Hata\Contracts\HataUser;
 use Hata\Resources\PublicAddress;
 use Hata\Resources\Resource;
@@ -76,6 +77,9 @@ class ResourcePage
 
             return $preview ? tap($response, fn (Response $response) => $response->headers->set('Cache-Control', 'no-store')) : $response;
         }
+
+        // resolved here, not held, as PageMeta: what a menu's link to this record marks as current
+        app(BlockContext::class)->forResourceRecord($resource->key(), $record->getKey());
 
         $ancestors = $this->ancestors($resource, $address, $record, $locale);
         $children = $address->treeRelation() === null

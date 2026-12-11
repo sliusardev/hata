@@ -277,7 +277,7 @@ slide's link) and may be shared; it is not a theme setting.
 
 **Menu items.** `MenuItems::make('items')->maxItems(200)` holds a tree of at most three levels (`MenuItems::MAX_DEPTH`) and
 at most `maxItems` items on all levels together (200 by default; `MenuItems::countItems()`), stored as
-`list<array{id: string, label: ?string, link: array{kind, group?, type?, url?}, children: list<…>}>`. `id` is a short
+`list<array{id: string, label: ?string, link: array{kind, group?, type?, url?, resource?, record?}, children: list<…>}>`. `id` is a short
 random string made on the server when an item is added (`MenuItems::newId()`, 8 lowercase letters and digits), kept on
 save; a missing, malformed or repeated id gets a new one. `label` is optional (trimmed, empty is null: the public side
 shows the target's title). Rules (`rulesAt()`): the tree is an `array`/`list` within the maximum

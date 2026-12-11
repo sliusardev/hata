@@ -56,6 +56,7 @@ use Livewire\Component;
  * @property-read array<int, Media> $readOnlyMedia
  * @property-read array<int|string, array{title: string, locale: string, type: string, hierarchical: bool, withheld: bool}> $linkTitles
  * @property-read bool $holdsLinks
+ * @property-read array<string, resource> $linkResources
  * @property-read string $addressPrefix
  * @property-read list<Language> $localeChoices
  * @property-read array<array-key, string> $templateOptions
@@ -545,6 +546,18 @@ abstract class EntryFormPage extends Component
     protected function menuItemsModel(string $name): string
     {
         return "form.fields.{$name}";
+    }
+
+    /**
+     * The resources whose records the user may link to (`Link::viewableResources()`), for the link editors' kind
+     * select: "A data record" is offered only with one. In memory, once per render.
+     *
+     * @return array<string, resource>
+     */
+    #[Computed]
+    public function linkResources(): array
+    {
+        return Link::viewableResources(Auth::user());
     }
 
     /**

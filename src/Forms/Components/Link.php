@@ -5,6 +5,7 @@ namespace Hata\Forms\Components;
 use Closure;
 use Hata\Blocks\MenuLink;
 use Hata\Content\ContentType;
+use Hata\Contracts\HataUser;
 use Hata\Resources\Resource;
 use Hata\Resources\Resources;
 use Hata\Rules\LinkTargets;
@@ -66,6 +67,19 @@ class Link extends Field
         }
 
         return $resources;
+    }
+
+    /**
+     * The linkable resources (`linkableResources()`) the user may `view`, whose records the picker lists: the editor
+     * offers the kind only when there is one. In memory.
+     *
+     * @return array<string, resource>
+     */
+    public static function viewableResources(mixed $user): array
+    {
+        return $user instanceof HataUser
+            ? array_filter(self::linkableResources(), fn (Resource $resource): bool => $resource->allows('view', $user))
+            : [];
     }
 
     /**

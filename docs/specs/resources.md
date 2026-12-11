@@ -411,14 +411,16 @@ with `AssertsListQueries`.
 
 ## View on site
 
-A resource's records open on the site from the admin as content's do, through one hook, `getPublicUrl(Model $record):
-?string`, and one rule (`Hata\Support\Resources\ViewOnSite`), drawn by the components content's form and list draw
+A resource's records open on the site from the admin as content's do, through one hook, `getPublicUrl(Model $record,
+?string $locale = null): ?string`, and one rule (`Hata\Support\Resources\ViewOnSite`), drawn by the components content's form and list draw
 too (`<x-hata::admin.view-on-site>` in the header, `<x-hata::admin.view-on-site-item>` in the "⋮" menu; texts
 `hata::content.form.view|preview|language_off` and `hata::content.list.actions.view`).
 
 - **The address.** `getPublicUrl()` returns, by default, the record's public address when the resource has public
-  pages (`Resources::urlOf()`: in the record's language on a translatable resource, else in the default one; null
-  while the record has no path), else null. A site whose record pages come from its own route overrides it:
+  pages (`Resources::urlOf()`: in the record's language on a translatable resource, else in `$locale`, else in the
+  default one; null while the record has no path), else null. `$locale` is the language the address is asked in: the
+  admin asks without one (the default language), a menu's `record` link asks in the visitor's language (for a
+  translatable resource the link has already moved to the record in that language). An override may ignore it. A site whose record pages come from its own route overrides it:
   `return route('equipment.show', $record);`. Null shows nothing, anywhere.
 - **The edit page's header** (`data-test="view-record"`, `ResourceFormPage::viewOnSite()`), for a saved record
   outside the trash, between the width toggle and Save (also on a read-only form). With Hata's address: "View on site"
@@ -1284,7 +1286,7 @@ request, so a view may call it twice. The lists of `ResourcePage` share its orde
 `record`: the resource's key and the record's key are stored, never an address; [forms](forms.md), "Link"). The public
 side resolves it on each render through `getPublicUrl($record, $locale)` in the visitor's language, following a
 translatable record's group to its translation there, and leaves it out when the record is not public there: one query
-per linked resource for all the links of a page (two for a translatable one) ([blocks](blocks.md), "Menus and links").
+per linked resource for all the links of a page, a translatable one too ([blocks](blocks.md), "Menus and links").
 
 ## Cost per request
 

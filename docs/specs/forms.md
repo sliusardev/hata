@@ -413,7 +413,8 @@ resource's key and the record's, never an address).
   live or in the trash (`getEloquentQuery()`; else `content.form.link.record_invalid`).
 - **Places**: content and block types, a repeater's row (a slide's link); may be `shared()`. Not in a resource or a
   theme setting.
-- **A resource's record** (`record`): the kind "A data record" is offered while a resource has public pages; the
+- **A resource's record** (`record`): the kind "A data record" is offered while the user may `view` a resource with public pages
+  (`Link::viewableResources()`); the
   record picker then lists the live records with an address of the resource chosen in it (a select when there are
   several, only those the user may `view`), in the form's language for a translatable one. The public side resolves
   the address on each render through the resource's `getPublicUrl($record, $locale)` in the visitor's language,

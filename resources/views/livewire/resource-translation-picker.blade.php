@@ -6,6 +6,7 @@ use Hata\Contracts\HataUser;
 use Hata\Exceptions\ProtectedActionException;
 use Hata\Resources\Resource;
 use Hata\Resources\Resources;
+use Hata\Support\Database\NullsLast;
 use Hata\Support\Localization\ContentLocales;
 use Hata\Support\Resources\ResourceSearch;
 use Hata\Support\Resources\SharedDifferences;
@@ -124,8 +125,7 @@ new class extends Component {
 
         if ($this->createdAtColumn !== null) {
             // Rows without a date last on every database (PostgreSQL would put NULLs first in a descending order).
-            $createdAt = $query->getQuery()->getGrammar()->wrap($model->qualifyColumn($this->createdAtColumn));
-            $query->orderByRaw("case when {$createdAt} is null then 1 else 0 end")->orderByDesc($model->qualifyColumn($this->createdAtColumn));
+            NullsLast::orderByDesc($query, $model->qualifyColumn($this->createdAtColumn));
         }
 
         return $query->orderByDesc($model->getQualifiedKeyName())->limit(self::LIMIT + 1)->get();

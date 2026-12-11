@@ -2,7 +2,9 @@
 
 use App\Models\User;
 use Hata\Actions\Content\CreateEntry;
+use Hata\Blocks\BlockContext;
 use Hata\Blocks\MenuLink;
+use Hata\Blocks\MenuResolver;
 use Hata\Content\Types\Blocks\MenuBlock;
 use Hata\Content\Types\Blocks\SliderBlock;
 use Hata\Enums\EntryStatus;
@@ -11,11 +13,14 @@ use Hata\Models\BlockPlacement;
 use Hata\Models\Entry;
 use Hata\Resources\Resources;
 use Hata\Support\Content\ContentTypes;
+use Hata\Support\Localization\ContentLocales;
 use Hata\Support\Settings\SiteSettings;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
+use Tests\Fixtures\Resources\CatalogItem;
 use Tests\Fixtures\Resources\CatalogItemResource;
 use Tests\Fixtures\Resources\CatalogSection;
 use Tests\Fixtures\Resources\CatalogSectionResource;
@@ -36,7 +41,24 @@ beforeEach(function () {
 
     $resources = app(Resources::class);
     $resources->register(new CatalogSectionResource);
-    $resources->register(new CatalogItemResource);
+    $resources->register(new class extends CatalogItemResource
+    {
+        /**
+         * Whether the public query leaves out the items named "Hidden", as a site's own condition would.
+         */
+        public static bool $narrowed = false;
+
+        public function key(): string
+        {
+            return 'catalog-items';
+        }
+
+        public function getPublicEloquentQuery(): Builder
+        {
+            return parent::getPublicEloquentQuery()->when(self::$narrowed, fn (Builder $query) => $query->where('name', '!=', 'Hidden'));
+        }
+    });
+    $resources->find('catalog-items')::$narrowed = false;
     $resources->register(new DealerResource);
 
     $this->admin = User::factory()->withRole(SystemRole::SuperAdmin->value)->create();
@@ -59,6 +81,22 @@ function linkedSection(string $name, string $locale = 'en', ?CatalogSection $of 
         'status' => EntryStatus::Published,
         'published_at' => now()->subMinute(),
         ...$more,
+    ]);
+}
+
+/**
+ * A published item of the catalogue in a section, in the translation group of `$of` when given.
+ */
+function linkedItem(string $name, CatalogSection $section, string $locale = 'en', ?CatalogItem $of = null): CatalogItem
+{
+    return CatalogItem::create([
+        'name' => $name,
+        'slug' => Str::slug($name),
+        'section_id' => $section->id,
+        'locale' => $locale,
+        'translation_group' => $of?->translation_group,
+        'status' => EntryStatus::Published,
+        'published_at' => now()->subMinute(),
     ]);
 }
 
@@ -226,8 +264,9 @@ it('follows a rename, and leaves out a target that is hidden or gone in the lang
     expect(recordFooter($this->get('/about-us')->assertOk()->getContent()))->not->toContain('Draft');
 });
 
-it('resolves every record link of a page in one query per resource and one for the translations, whatever their number', function () {
+it('resolves every record link of a page in one query per resource, translatable ones included, whatever their number', function () {
     $count = function (int $links): int {
+        CatalogItem::query()->forceDelete();
         CatalogSection::query()->forceDelete();
         Dealer::query()->delete();
         Entry::query()->where('type', 'menu')->forceDelete();
@@ -237,14 +276,17 @@ it('resolves every record link of a page in one query per resource and one for t
 
         for ($i = 1; $i <= $links; $i++) {
             $section = linkedSection("Section {$links}-{$i}");
-            linkedSection("Розділ {$links}-{$i}", 'uk', $section);
+            $ukSection = linkedSection("Розділ {$links}-{$i}", 'uk', $section);
+            $item = linkedItem("Item {$links}-{$i}", $section);
+            linkedItem("Виріб {$links}-{$i}", $ukSection, 'uk', $item);
             $dealer = Dealer::create(['name' => "Dealer {$links}-{$i}", 'slug' => "dealer-{$links}-{$i}"]);
             $items[] = recordItem(recordLink('catalog-sections', $section->id));
+            $items[] = recordItem(recordLink('catalog-items', $item->id));
             $items[] = recordItem(recordLink('dealers', $dealer->id));
         }
 
         recordMenu($items);
-        $this->get('/ua/pro-nas')->assertOk()->assertSee("Розділ {$links}-{$links}");
+        $this->get('/ua/pro-nas')->assertOk()->assertSee("Розділ {$links}-{$links}")->assertSee("Виріб {$links}-{$links}");
 
         DB::flushQueryLog();
         DB::enableQueryLog();
@@ -252,13 +294,49 @@ it('resolves every record link of a page in one query per resource and one for t
         $queries = collect(DB::getQueryLog());
         DB::disableQueryLog();
 
-        expect($queries->filter(fn (array $query): bool => str_contains($query['query'], 'fixture_catalog_sections')))->toHaveCount(2)
+        expect($queries->filter(fn (array $query): bool => str_contains($query['query'], 'fixture_catalog_sections')))->toHaveCount(1)
+            ->and($queries->filter(fn (array $query): bool => str_contains($query['query'], 'fixture_catalog_items')))->toHaveCount(1)
             ->and($queries->filter(fn (array $query): bool => str_contains($query['query'], 'fixture_dealers')))->toHaveCount(1);
 
         return $queries->count();
     };
 
     expect($count(1))->toBe($count(5));
+});
+
+it('gives a guest no link when the translation in the language is a draft, scheduled or in the trash', function (string $state) {
+    $pumps = linkedSection('Pumps');
+    $ukrainian = linkedSection('Насоси', 'uk', $pumps, match ($state) {
+        'draft' => ['status' => EntryStatus::Draft],
+        'scheduled' => ['published_at' => now()->addDay()],
+        default => [],
+    });
+
+    if ($state === 'trashed') {
+        $ukrainian->delete();
+    }
+
+    recordMenu([recordItem(recordLink('catalog-sections', $pumps->id))]);
+
+    expect(recordFooter($this->get('/about-us')->assertOk()->getContent()))->toContain(url('/catalog/pumps'))
+        ->and(recordFooter($this->get('/ua/pro-nas')->assertOk()->getContent()))->not->toContain('<a')->not->toContain('Насоси');
+})->with(['draft', 'scheduled', 'trashed']);
+
+it('gives a guest no link to a record its resource leaves out of its public query', function () {
+    app(Resources::class)->find('catalog-items')::$narrowed = true;
+    $section = linkedSection('Pumps');
+    $ukSection = linkedSection('Насоси', 'uk', $section);
+    $shown = linkedItem('Shown', $section);
+    linkedItem('Показаний', $ukSection, 'uk', $shown);
+    $hidden = linkedItem('Hidden', $section);
+    linkedItem('Hidden', $ukSection, 'uk', $hidden);
+    recordMenu([recordItem(recordLink('catalog-items', $shown->id)), recordItem(recordLink('catalog-items', $hidden->id))]);
+
+    $en = recordFooter($this->get('/about-us')->assertOk()->getContent());
+    $uk = recordFooter($this->get('/ua/pro-nas')->assertOk()->getContent());
+
+    expect($en)->toContain('Shown')->not->toContain('Hidden')
+        ->and($uk)->toContain('Показаний')->not->toContain('Hidden');
 });
 
 it('lists the records of a public resource in the form\'s language and hands the chosen one to the link', function () {
@@ -331,4 +409,42 @@ it('asks for a resource and a record, and saves the record a link editor chose',
 
     expect(Entry::query()->where('type', 'menu')->sole()->fields['items'][0]['link'])
         ->toEqual(['kind' => 'record', 'resource' => 'catalog-sections', 'record' => $pumps->id]);
+});
+
+it('marks a record link current on the page of the record it leads to, through the block context', function () {
+    $pumps = linkedSection('Pumps');
+    $ukrainian = linkedSection('Насоси', 'uk', $pumps);
+    $valves = linkedSection('Valves');
+    $context = new BlockContext;
+    $resolver = fn (): MenuResolver => tap(new MenuResolver('uk', $context, app(ContentTypes::class), app(ContentLocales::class)), fn (MenuResolver $resolver) => $resolver->load([MenuLink::record('catalog-sections', $pumps->id), MenuLink::record('catalog-sections', $valves->id)]));
+
+    expect($resolver()->link(recordLink('catalog-sections', $pumps->id))['current'])->toBeFalse();
+
+    $context->forResourceRecord('catalog-sections', $ukrainian->id);
+
+    expect($resolver()->link(recordLink('catalog-sections', $pumps->id)))->toBe(['url' => url('/ua/kataloh/nasosi'), 'label' => 'Насоси', 'current' => true]);
+
+    $context->forRecord($this->page);
+
+    expect($context->isResourceRecord('catalog-sections', $ukrainian->id))->toBeFalse();
+});
+
+it('picks nothing for a key that cannot be the record\'s, and offers the kind only to a user who may view a public resource', function () {
+    $this->actingAs($this->admin);
+    linkedSection('Pumps');
+
+    Livewire::test('hata::entry-link-picker')
+        ->dispatch('choose-link-entry', target: 'form.fields.items.0.link', locale: 'en', kind: 'record', resource: 'catalog-sections')
+        ->call('pickRecord', 'abc')
+        ->assertNotDispatched('link-entry-chosen')
+        ->assertSet('open', true);
+
+    $menu = recordMenu([recordItem(['kind' => 'home'])]);
+
+    expect(array_keys(Livewire::test('hata::admin.content.edit', ['type' => 'menu', 'entry' => $menu])->instance()->linkResources))
+        ->toBe(['catalog-sections', 'catalog-items', 'dealers']);
+
+    $this->actingAs(User::factory()->withPermissions(['admin.access', 'menu.view', 'menu.edit'])->create());
+
+    expect(Livewire::test('hata::admin.content.edit', ['type' => 'menu', 'entry' => $menu])->instance()->linkResources)->toBe([]);
 });
