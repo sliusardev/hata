@@ -196,8 +196,9 @@ public function recordActions(): array
 - **Running one:** the client sends the action's name and the record's key only. The server finds the record (a
   database table: `getEloquentQuery()` by key, so the page's scopes apply; an array table: the full `records()` array
   by key, or the current page when it returned a paginator), checks the page's permission (`GuardsPage`, every
-  request), the action's `authorize()` and `visible()` again, then confirms (the shared dialog) or runs it. A missing
-  record or a hidden action answers with a danger toast, never an exception page.
+  request), the action's `authorize()` and `visible()` again, then confirms (the shared dialog) or runs it. A record
+  that is gone answers with a danger toast, never an exception page; a forged action name answers 404 and an action
+  the record does not allow 403, as the lists do today.
 - `action()` may return a string (shown as a success toast), redirect (`$this->redirectRoute(...)`), or throw
   `ProtectedActionException`/`ValidationException` (a danger toast), as a `RowAction` handler does now. After it runs
   the table is redrawn (an array table re-reads `records()`).
