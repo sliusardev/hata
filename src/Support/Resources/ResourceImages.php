@@ -10,8 +10,9 @@ use Illuminate\Database\Eloquent\Model;
 /**
  * The pictures of resource records a public page shows (the record's, its children's, a list's), from the media
  * column each resource names (`PublicAddress::image()`), loaded in one query for every record of every resource
- * given. Each record gets the relation `publicImage` (`$record->publicImage`): its image, or null without one, with a
- * file that is not an image, or for a resource without an image column.
+ * given, with any other files the page asks for (the record's public `MediaFile` and `Gallery` fields). Each record
+ * gets the relation `publicImage` (`$record->publicImage`): its image, or null without one, with a file that is not an
+ * image, or for a resource without an image column.
  */
 final class ResourceImages
 {
@@ -24,10 +25,12 @@ final class ResourceImages
 
     /**
      * @param  list<array{\Hata\Resources\Resource|null, iterable<Model>}>  $groups  each resource with its records
+     * @param  list<int>  $more  other files to read in the same query
+     * @return array<int, Media> the files of `$more` that exist, by id
      */
-    public function load(array $groups): void
+    public function load(array $groups, array $more = []): array
     {
-        $ids = [];
+        $ids = array_fill_keys($more, true);
 
         foreach ($groups as [$resource, $records]) {
             $column = $this->column($resource);
@@ -51,6 +54,9 @@ final class ResourceImages
                 $record->setRelation(self::RELATION, $file instanceof Media && $file->isImage() ? $file : null);
             }
         }
+
+        // by key, not Eloquent's only(), which matches primary keys and numbers the result from 0
+        return array_intersect_key($files->all(), array_flip($more));
     }
 
     private function column(?Resource $resource): ?string

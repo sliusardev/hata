@@ -1,6 +1,7 @@
 {{--
     One field's value from DisplayFields, by its kind: text, multiline (line breaks kept), html (cleaned when saved),
-    date, color, or rows (a relationship repeater's: each row its sub-fields, drawn with this partial again).
+    date, color, rows (a relationship repeater's: each row its sub-fields, drawn with this partial again), image (a
+    Media) or gallery (a list of Media, each thumbnail opening the full file).
     Receives $field. Makes no query.
 --}}
 @switch ($field['kind'])
@@ -23,6 +24,30 @@
                     @foreach ($row as $cell)
                         <span><span class="text-zinc-500 dark:text-zinc-400">{{ $cell['label'] }}:</span> @include('hata::partials.site.field-value', ['field' => $cell])</span>
                     @endforeach
+                </li>
+            @endforeach
+        </ul>
+        @break
+    @case('image')
+        <img
+            src="{{ $field['value']->url() }}"
+            @if ($field['value']->width !== null && $field['value']->height !== null)
+                width="{{ $field['value']->width }}"
+                height="{{ $field['value']->height }}"
+            @endif
+            alt="{{ $field['value']->altFor(app()->getLocale()) }}"
+            loading="lazy"
+            decoding="async"
+            class="h-auto w-full rounded-xl"
+        >
+        @break
+    @case('gallery')
+        <ul class="grid grid-cols-2 gap-3 sm:grid-cols-3" data-test="gallery-{{ $field['name'] }}">
+            @foreach ($field['value'] as $image)
+                <li>
+                    <a href="{{ $image->url() }}" class="block overflow-hidden rounded-lg bg-zinc-100 dark:bg-zinc-800">
+                        <img src="{{ $image->thumbUrl() ?? $image->url() }}" alt="{{ $image->altFor(app()->getLocale()) }}" loading="lazy" decoding="async" class="aspect-square h-full w-full object-cover transition hover:opacity-90">
+                    </a>
                 </li>
             @endforeach
         </ul>

@@ -372,13 +372,14 @@ it('mounts a full-page Livewire component that getPublicPages names', function (
     $this->get('/ua/dealers/north')->assertOk()->assertSeeText('live North uk');
 });
 
-it('renders a record page in a fixed number of queries', function () {
+it('renders a record page in a fixed number of queries, its gallery and drawing in the pictures\' query', function () {
     pageCatalog();
     $photo = Media::factory()->image()->create();
+    $images = Media::factory()->image()->count(4)->create();
     $shortSection = pageSectionChain(2, 'short');
     $longSection = pageSectionChain(4, 'long');
     $short = pageItem('short-item', $shortSection, ['photo_id' => $photo->id]);
-    $long = pageItem('long-item', $longSection, ['photo_id' => $photo->id]);
+    $long = pageItem('long-item', $longSection, ['photo_id' => $photo->id, 'drawing_id' => $images[0]->id, 'gallery' => $images->skip(1)->pluck('id')->all()]);
     pageSection('short-child', $shortSection);
     pageSection('long-child', $longSection);
 
@@ -394,6 +395,39 @@ it('renders a record page in a fixed number of queries', function () {
 
     expect($count($short->publicUrl()))->toBe($count($long->publicUrl()))
         ->and($count($shortSection->publicUrl()))->toBe($count($longSection->publicUrl()));
+});
+
+it('hands the page its public images ready: an image row, a gallery row, the galleries and every picture once', function () {
+    pageCatalog();
+    $photo = Media::factory()->image()->create();
+    $drawing = Media::factory()->image()->create();
+    $first = Media::factory()->image()->create();
+    $second = Media::factory()->image()->create();
+    $document = Media::factory()->document()->create();
+    $item = pageItem('blue-pump', pageSection('pumps'), [
+        'photo_id' => $photo->id,
+        'drawing_id' => $drawing->id,
+        'gallery' => [$second->id, $document->id, 999999, $photo->id, $first->id],
+    ]);
+
+    $response = $this->get($item->publicUrl())->assertOk()
+        ->assertSee('data-test="gallery-gallery"', escape: false)
+        ->assertSee($drawing->url(), escape: false);
+    $fields = collect($response->viewData('fields'))->keyBy('name');
+
+    expect($fields['drawing_id']['kind'])->toBe('image')
+        ->and($fields['drawing_id']['value']->id)->toBe($drawing->id)
+        ->and($fields['gallery']['kind'])->toBe('gallery')
+        ->and(array_map(fn (Media $image): int => $image->id, $fields['gallery']['value']))->toBe([$second->id, $photo->id, $first->id])
+        ->and(array_keys($response->viewData('galleries')))->toBe(['gallery'])
+        ->and(array_map(fn (Media $image): int => $image->id, $response->viewData('pictures')))->toBe([$photo->id, $drawing->id, $second->id, $first->id]);
+
+    $bare = pageItem('bare-pump', pageSection('wells'));
+    $response = $this->get($bare->publicUrl())->assertOk();
+
+    expect(array_column($response->viewData('fields'), 'name'))->not->toContain('gallery')
+        ->and($response->viewData('galleries'))->toBe([])
+        ->and($response->viewData('pictures'))->toBe([]);
 });
 
 it('presents a relationship select as the related title and a relationship repeater as rows', function () {

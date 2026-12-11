@@ -33,6 +33,8 @@ return new class extends Migration
             $table->text('notes')->nullable();
             $table->decimal('secret_cost', 10, 2)->nullable();
             $table->unsignedBigInteger('photo_id')->nullable();
+            $table->unsignedBigInteger('drawing_id')->nullable();
+            $table->json('gallery')->nullable();
             $table->translatable();
             $table->publishable();
             $table->softDeletes();

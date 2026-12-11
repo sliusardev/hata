@@ -20,6 +20,7 @@ use Hata\Forms\Components\Textarea;
 use Hata\Forms\Components\Toggle;
 use Hata\Forms\Form;
 use Hata\Models\Entry;
+use Hata\Models\Media;
 use Hata\Resources\ResourceForm;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
@@ -38,10 +39,13 @@ use Illuminate\Support\Str;
  * - `html`: an `HtmlString`, cleaned when saved, with its images' addresses;
  * - `date`: a string in words, with the stored date in the row's `iso`;
  * - `color`: `#rrggbb`;
- * - `rows` (a resource's relationship repeater): a list of rows, each a list of these rows for its sub-fields.
+ * - `rows` (a resource's relationship repeater): a list of rows, each a list of these rows for its sub-fields;
+ * - `image` (a resource's `MediaFile`): the `Media` image;
+ * - `gallery` (a resource's `Gallery`): a list of the `Media` images, in the order they were picked.
  *
- * A resource's relationship select is `text`, the chosen record's title attribute. Empty fields are left out, and so
- * are the kinds that are not one value: files and galleries (the page places them), links, menus and plain repeaters.
+ * A resource's relationship select is `text`, the chosen record's title attribute. Empty fields are left out (a file
+ * that is gone or not an image too), and so are the kinds that are not one value: a content record's files and
+ * galleries (its page places them), links, menus and plain repeaters.
  */
 class DisplayFields
 {
@@ -71,19 +75,20 @@ class DisplayFields
      * The fields of a form named in `$names`, in that order, with the record's values: a relationship select prints
      * the related record's title, a relationship repeater its rows' sub-fields, and a rich text field is cleaned by
      * `BodySanitizer` with its own buttons (one `clean()` per rich field shown) before it is rendered. The relations those two read are
-     * loaded here (one query each, only for the relations not loaded yet); every other value is the record's own.
+     * loaded here (one query each, only for the relations not loaded yet); every other value is the record's own. A
+     * `MediaFile` and a `Gallery` print their images from `$files`, read by the caller with `mediaIds()` (the page
+     * loads them in the query of its pictures); without `$files` they are left out.
      *
      * @param  list<string>  $names
+     * @param  array<int, Media>|null  $files
      * @return list<array{name: string, label: string, kind: string, value: mixed, iso?: string}>
      */
-    public function forForm(Form $form, Model $record, array $names): array
+    public function forForm(Form $form, Model $record, array $names, ?array $files = null): array
     {
         $fields = [];
 
-        foreach ($names as $name) {
-            $field = $form->field($name);
-
-            if ($field !== null && $field->holdsValue() && ! $this->isSkipped($field)) {
+        foreach ($this->namedFields($form, $names) as $field) {
+            if (! $this->isSkipped($field) || ($files !== null && $this->isMedia($field))) {
                 $fields[] = $field;
             }
         }
@@ -95,6 +100,7 @@ class DisplayFields
             $row = match (true) {
                 $field instanceof BelongsToSelect => $this->related($field, $record),
                 $field instanceof HasManyRepeater => $this->children($form, $field, $record),
+                $field instanceof MediaFile, $field instanceof Gallery => $this->images($field, $record->getAttribute($field->name), $files ?? []),
                 // a resource's table is the site's own, often written outside Hata's form (an import, an API): its rich
                 // text is cleaned again here, with the field's own allowlist, as a save through the form would
                 $field instanceof RichEditor => $this->valueOf($field, $this->cleaned($field, $record->getAttribute($field->name))),
@@ -107,6 +113,75 @@ class DisplayFields
         }
 
         return $rows;
+    }
+
+    /**
+     * The files the form's `MediaFile` and `Gallery` fields named in `$names` hold for the record, for `forForm()`.
+     * No query.
+     *
+     * @param  list<string>  $names
+     * @return list<int>
+     */
+    public function mediaIds(Form $form, Model $record, array $names): array
+    {
+        $ids = [];
+
+        foreach ($this->namedFields($form, $names) as $field) {
+            if ($this->isMedia($field)) {
+                $ids = [...$ids, ...$field->mediaIds($record->getAttribute($field->name))];
+            }
+        }
+
+        return array_values(array_unique($ids));
+    }
+
+    /**
+     * @param  list<string>  $names
+     * @return list<Field>
+     */
+    private function namedFields(Form $form, array $names): array
+    {
+        $fields = [];
+
+        foreach ($names as $name) {
+            $field = $form->field($name);
+
+            if ($field !== null && $field->holdsValue()) {
+                $fields[] = $field;
+            }
+        }
+
+        return $fields;
+    }
+
+    private function isMedia(Field $field): bool
+    {
+        return $field instanceof MediaFile || $field instanceof Gallery;
+    }
+
+    /**
+     * A file field's images: `image` for a `MediaFile`, `gallery` for a `Gallery`; null without one.
+     *
+     * @param  array<int, Media>  $files
+     * @return array{kind: string, value: mixed}|null
+     */
+    private function images(MediaFile|Gallery $field, mixed $stored, array $files): ?array
+    {
+        $images = [];
+
+        foreach ($field->mediaIds($stored) as $id) {
+            $file = $files[$id] ?? null;
+
+            if ($file instanceof Media && $file->isImage()) {
+                $images[] = $file;
+            }
+        }
+
+        return match (true) {
+            $images === [] => null,
+            $field instanceof MediaFile => ['kind' => 'image', 'value' => $images[0]],
+            default => ['kind' => 'gallery', 'value' => $images],
+        };
     }
 
     private function cleaned(RichEditor $field, mixed $html): ?string

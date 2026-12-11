@@ -1190,18 +1190,22 @@ a base. Every step is a method of the resource with Hata's behaviour as its defa
 |---|---|
 | `record` | the site's model |
 | `resource` | its `Resource` |
-| `fields` | the fields named by `PublicAddress::fields()`, as rows ready to print (`DisplayFields::forForm()`, the presenter content's `displayFields()` uses: `name`, `label`, `kind`, `value`; a relationship `Select` is `text`, the related record's title attribute; a relationship `Repeater` is `rows`, each a list of its sub-fields' rows; files, galleries, links, menus and plain repeaters are left out; a `RichEditor` value is cleaned again by `BodySanitizer` with the field's own buttons before it is rendered, since a site's table is often written outside Hata's form); `[]` without `fields()` |
+| `fields` | the fields named by `PublicAddress::fields()`, as rows ready to print (`DisplayFields::forForm()`, the presenter content's `displayFields()` uses: `name`, `label`, `kind`, `value`; a relationship `Select` is `text`, the related record's title attribute; a relationship `Repeater` is `rows`, each a list of its sub-fields' rows; a `MediaFile` is `image` (the `Media`, when it exists and is an image) and a `Gallery` is `gallery` (a list of its `Media` images in the order picked, the gone and non-image files left out), loaded in the pictures' one query; links, menus and plain repeaters are left out; a `RichEditor` value is cleaned again by `BodySanitizer` with the field's own buttons before it is rendered, since a site's table is often written outside Hata's form); `[]` without `fields()` |
 | `breadcrumbs` | the trail, ready to print: `['label' => …, 'url' => …]` from the base's list (the base owner's plural label) through the ancestors to the record (`url` null) |
 | `ancestors` | the public records above it, root first (a `Collection` of models) |
 | `children` | its public children in the tree with an address (a row without a `path` yet, written by an import, is left out), in `defaultSort()` order (empty for a resource that is no tree) |
 | `records` | a `LengthAwarePaginator` of the records filed under it (`getPublicRecordsQuery()`, the current language, those with a path, in the records' resource's `defaultSort()` with the key breaking ties, `publicPerPage()` a page, `?page=`), or null |
 | `recordsResource` | the resource of `records` (the public resource of the query's model), or null |
 | `image` | the record's picture (`PublicAddress::image()`), a `Media` that is an image, or null |
+| `galleries` | the public `Gallery` fields' images, field name => list of `Media` (the same lists as their `fields` rows; a field without an image is left out) |
+| `pictures` | every picture of the record in one list, for a product gallery: `image` first, then the public `MediaFile` and `Gallery` images in the order of `fields()`, each file once (`Hata\Support\Media\Pictures`, which content's page uses too; no query) |
 | `preview`, `languageOff`, `previewNote` | as content's: the page is shown only to an editor, and the strip's words, ready (`PreviewNote`: a `Publishable` record's state, else published) |
 | `editUrl` | the record's edit page in the admin (a replaced edit page's when `getPages()` replaces it), for a viewer the resource `allows('edit')`; else null |
 
-The children's, the records' and the record's pictures are loaded in one query (`ResourceImages`), set on each model
-as the relation `publicImage` (`$child->publicImage`, null without one). Each record links to its page with
+The children's, the records' and the record's pictures, and the files of its public `MediaFile` and `Gallery` fields,
+are loaded in one query (`ResourceImages`; asserted: an item with a drawing and a three-image gallery costs what one
+with its picture alone does), set on each model as the relation `publicImage` (`$child->publicImage`, null without
+one). Each record links to its page with
 `$record->publicUrl()` (no query).
 
 **Ancestors** are the public records at the prefixes of the record's path, one query per resource that may hold them
@@ -1297,7 +1301,7 @@ only when the resource overrides `getPublicEloquentQuery()`; a miss one per reso
 depth: one for its ancestors per resource that may hold them (none at the top), one for its children (a tree only), two
 for the records under it (a page and its count; none when `getPublicRecordsQuery()` is null), one per relationship field
 made public, one `BodySanitizer::clean()` per rich text field made public (CPU, no query), and one for all the pictures
-(none when none has one); asserted for an item two and four levels deep. The list at a base runs a page, its count and
+and the public file and gallery fields' images (none when none has one); asserted for an item two and four levels deep. The list at a base runs a page, its count and
 the pictures. The module registries cost nothing on a site that registers no hook (`isEmpty()`, no registry is built).
 Registering costs the base checks only outside a production web request (`PublicSources::checksBases()`).
 

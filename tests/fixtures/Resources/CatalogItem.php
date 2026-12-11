@@ -23,6 +23,8 @@ use Illuminate\Support\Carbon;
  * @property string|null $summary
  * @property string|null $secret_cost
  * @property int|null $photo_id
+ * @property int|null $drawing_id
+ * @property list<int>|null $gallery
  * @property string $locale
  * @property string $translation_group
  * @property EntryStatus $status
@@ -42,6 +44,14 @@ class CatalogItem extends Model implements UsesMedia
     protected $table = 'fixture_catalog_items';
 
     protected $guarded = ['id'];
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return ['gallery' => 'array'];
+    }
 
     /**
      * @return BelongsTo<CatalogSection, $this>

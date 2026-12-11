@@ -3,7 +3,7 @@
     resource makes public, its children in the tree and the records filed under it.
     Receives $record (the site's model), $resource (its Resource), $fields (rows from DisplayFields), $breadcrumbs,
     $ancestors, $children (with their publicImage), $records (a paginator, or null) and $recordsResource, $image (a
-    Media or null), $preview, $languageOff, $previewNote (the strip's words, null unless a preview) and $editUrl (null
+    Media or null), $galleries (field name => images, also in $fields) and $pictures (every picture once), $preview, $languageOff, $previewNote (the strip's words, null unless a preview) and $editUrl (null
     without the resource's edit). Makes no query.
 --}}
 @extends('hata::layouts.site', [

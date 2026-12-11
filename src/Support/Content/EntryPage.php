@@ -8,6 +8,7 @@ use Hata\Contracts\HataUser;
 use Hata\Forms\Components\Gallery;
 use Hata\Models\Entry;
 use Hata\Models\Media;
+use Hata\Support\Media\Pictures;
 use Hata\Support\PublicSite\PreviewNote;
 use Hata\Support\PublicSite\PublicPage;
 use Hata\Support\Seo\PageMeta;
@@ -81,7 +82,7 @@ class EntryPage
             // A part the type has switched off is not printed; its stored value is kept.
             'body' => $this->renderer->render($type->supports('body') ? $entry->body : null),
             'galleries' => $galleries,
-            'pictures' => $this->pictures($taxonomy || ! $type->supports('image') ? null : $entry->image, $galleries),
+            'pictures' => Pictures::of([$taxonomy || ! $type->supports('image') ? null : $entry->image, ...array_values($galleries)]),
             'preview' => $preview,
             'languageOff' => $languageOff,
             'previewNote' => PreviewNote::for($preview, $languageOff, $entry->state(), $entry->published_at),
@@ -172,26 +173,6 @@ class EntryPage
         }
 
         return $terms;
-    }
-
-    /**
-     * Every picture of the record in one list, for a page that shows them together: its own image first, then the
-     * galleries' images in their order, each file once. No query: both are loaded already.
-     *
-     * @param  array<string, list<Media>>  $galleries
-     * @return list<Media>
-     */
-    private function pictures(?Media $image, array $galleries): array
-    {
-        $pictures = [];
-
-        foreach ([$image === null ? [] : [$image], ...array_values($galleries)] as $images) {
-            foreach ($images as $picture) {
-                $pictures[$picture->id] ??= $picture;
-            }
-        }
-
-        return array_values($pictures);
     }
 
     /**

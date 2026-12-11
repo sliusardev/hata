@@ -226,7 +226,7 @@ it('accepts the three fixture resources and orders the base-sharing chain', func
         ->and($resources->publicBases('pl'))->toBe(['dealers'])
         ->and($items->hasPublicPages())->toBeTrue()
         ->and($items->publicAddress()?->baseFor('en'))->toBeNull()
-        ->and($items->publicAddress()?->publicFields())->toBe(['summary']);
+        ->and($items->publicAddress()?->publicFields())->toBe(['summary', 'drawing_id', 'gallery']);
 });
 
 it('reserves every resource base for pages at the root, in its own languages', function () {

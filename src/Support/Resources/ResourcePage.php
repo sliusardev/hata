@@ -11,6 +11,7 @@ use Hata\Resources\Resources;
 use Hata\Support\Content\DisplayFields;
 use Hata\Support\Content\EntryPage;
 use Hata\Support\Localization\ContentLocales;
+use Hata\Support\Media\Pictures;
 use Hata\Support\PublicSite\PreviewNote;
 use Hata\Support\PublicSite\PublicPage;
 use Hata\Support\Seo\PageMeta;
@@ -35,7 +36,7 @@ use Symfony\Component\HttpFoundation\Response;
  * A record's page runs a fixed number of queries, whatever the depth of its tree: its ancestors (one per resource of
  * its chain that may hold them, usually one), its children (a tree only), the records filed under it a page at a time
  * (with their count), the fields' relations (one per relationship field made public) and the pictures of all of them
- * (one). The list runs its page, its count and its pictures. The resource's and the modules' hooks cost what they run.
+ * with the files of its public `MediaFile` and `Gallery` fields (one). The list runs its page, its count and its pictures. The resource's and the modules' hooks cost what they run.
  */
 class ResourcePage
 {
@@ -84,8 +85,25 @@ class ResourcePage
         $recordsResource = $recordsQuery === null ? null : $this->paths->publicResourceOf($recordsQuery->getModel());
         $records = $recordsQuery === null ? null : $this->page($recordsResource ?? $resource, $recordsQuery);
 
-        $this->images->load([[$resource, [$record, ...$children]], [$recordsResource, $records?->items() ?? []]]);
+        $form = ResourceForm::for($resource);
+        $files = $this->images->load(
+            [[$resource, [$record, ...$children]], [$recordsResource, $records?->items() ?? []]],
+            $this->displayFields->mediaIds($form, $record, $address->publicFields()),
+        );
         $image = $record->getRelation(ResourceImages::RELATION);
+        $fields = $this->displayFields->forForm($form, $record, $address->publicFields(), $files);
+        $galleries = [];
+        $pictures = [$image];
+
+        foreach ($fields as $field) {
+            if ($field['kind'] === 'gallery') {
+                $galleries[$field['name']] = $field['value'];
+            }
+
+            if ($field['kind'] === 'image' || $field['kind'] === 'gallery') {
+                $pictures[] = $field['value'];
+            }
+        }
 
         $meta->setCanonical(EntryPage::withPage($match->publicUrl($locale), $records?->currentPage() ?? 1))
             ->setImage($image);
@@ -93,13 +111,15 @@ class ResourcePage
         $data = [
             'record' => $record,
             'resource' => $resource,
-            'fields' => $this->displayFields->forForm(ResourceForm::for($resource), $record, $address->publicFields()),
+            'fields' => $fields,
             'breadcrumbs' => [...$this->trail($resource, $locale, $ancestors), ['label' => $title, 'url' => null]],
             'ancestors' => $ancestors,
             'children' => $children,
             'records' => $records,
             'recordsResource' => $recordsResource,
             'image' => $image,
+            'galleries' => $galleries,
+            'pictures' => Pictures::of($pictures),
             'preview' => $preview,
             'languageOff' => $languageOff,
             'previewNote' => $this->previewNote($resource, $record, $preview, $languageOff),

@@ -374,6 +374,8 @@ One file of the media library, chosen with the picker (which also uploads).
 - **Media**: its usage is recorded; deleting the file empties the field.
 - **Everywhere**, a repeater's row included. On a resource the column is an integer; for the library to name and link
   the record, the model implements `UsesMedia` and uses `UsesMediaAsResource` ([resources](resources.md), "The form").
+- **Public page**: named in a resource's `PublicAddress::fields()`, its image is a `fields` row of the kind `image`
+  (the `Media`) and joins `pictures` ([resources](resources.md), "A record's page").
 
 ```php
 MediaFile::make('photo_id')->accept('image');
@@ -388,6 +390,9 @@ Several images of the media library, in the order they were picked.
   (`MediaSelection('image', multiple: true)`).
 - **Media**: usages recorded; a deleted file is taken out of the list.
 - **Everywhere**. On a resource the column is JSON with an `array` cast.
+- **Public page**: named in a resource's `PublicAddress::fields()`, a `fields` row of the kind `gallery` (its `Media`
+  images in order), also in `galleries` and `pictures`, read in the page's one pictures query ([resources](resources.md),
+  "A record's page").
 
 ```php
 Gallery::make('gallery');
