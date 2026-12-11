@@ -749,7 +749,18 @@ register through it.
 - **Resources:** a site's own models in the admin, `Hata\Resources\Resource` classes listed in `config/hata.php` →
   `resources`; `php artisan hata:resource Equipment [--model=] [--migration]` writes one to `app/Hata/Resources`
   (`App\Hata\Resources`) with its lines in `hata_resources.php` and `hata_permissions.php`. A module registers its own
-  with `Hata::resources()->register(new GearResource)` in its provider's `boot()`. Details: `docs/specs/resources.md`.
+  with `Hata::resources()->register(new GearResource)` in its provider's `boot()`. A resource gets public pages in code
+  with `publicAddress()` (`Hata\Resources\PublicAddress::base()`, `under()`, `nestedIn()`); its model uses
+  `Hata\Resources\Concerns\HasPublicAddress`, its migration adds `$table->sluggable()` (`slug` and `path`, after
+  `translatable()`), and `php artisan hata:resources-paths` builds the paths of rows written around the model; a theme
+  draws them in `resources/<key>/show` and `list` and reads records with `resource_records()`. Details:
+  `docs/specs/resources.md`.
+- **Public pages (modules):** `Hata::publicSources()->add(...)` adds a source of public addresses of a module's own
+  (a `Hata\Support\PublicSite\PublicSource` with its bases, lookup, pages and sitemap lines);
+  `Hata::publicViewData()` and `Hata::publicMeta()` add variables and head changes to any public page (targets
+  `content.*`, `content.<type>`, `resources.*`, `resources.<key>`, a source's own); the events
+  `Hata\Events\PublicPageResolved` and `ResourcePathsMoved` are for listeners (`docs/specs/admin-extensions.md`,
+  "Public pages").
 - **Hata pages:** admin pages that are not a model's form, `Hata\Pages\Page` classes listed in `config/hata.php` →
   `pages`; `php artisan hata:page Reports` writes one to `app/Hata/Pages` (`App\Hata\Pages`) with its lines in
   `hata_pages.php` and `hata_permissions.php`. A module adds its own with `Hata::pages()->add(ReportsPage::class)` in

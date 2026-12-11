@@ -397,18 +397,17 @@ group and type).
 | `lockForSave($entry, $parent, $locale)` | for the caller's transaction, before it writes: locks the record's row and the parent's in id order (two saves never wait on each other) and checks what validation saw still holds: the record is live with the language and path the caller loaded (else a `slug` error, `content.entry.changed_meanwhile`), the parent is a live record of the language at the same path and not the record or anything under it (else `parent_id`, `content.entry.parent_invalid`). `CreateEntry` and `UpdateEntry` call it, so a page cannot land under a parent that has just left the language, and two pages cannot be moved under each other |
 | `isReserved($type, $locale, $parent, $slug)` | the one answer to "reserved at the top of the address": no parent, a type with no base, and the slug is in `ReservedSlugs` or is the base of any registered type or of a resource with public pages (`Resources::publicBases()`) in that language. Used by both `suggest()` and `EntrySlug` |
 
-`Hata\Rules\EntrySlug($type, $locale, $parent, $ignore)` checks, in this order: the format
-`^[a-z0-9]+(-[a-z0-9]+)*$`; not reserved (only for a record at the top of the address, that is without a parent
-and in a type with no base: `ReservedSlugs`, or the base of any registered type or of a resource with public pages
-(`Resources::publicBases()`) in that language); the full path
-at most 255 characters; not taken by another record of the type and language, trashed ones included, the record
-being edited excepted (one query; when the holder is in the trash the message says so, `content.slug.taken_trashed`:
-restore it or delete it for good). Messages are `content.slug.*`. An empty value is left to `required`. The format is
-anchored with `\A` and `\z` (`EntrySlug::FORMAT`), so `"about\n"` is refused. The order of the checks and the format
-are `Hata\Rules\PublicSlug`'s, which `EntrySlug` and a public resource's `ResourceSlug` both extend; the row locks of
-`lockForSave()` are `Hata\Support\PublicSite\SaveLock`'s, shared with `ResourcePaths::lockForSave()`. The address
-field (the prefix shown read-only, then the slug) is the component `<x-hata::admin.address-input>`, which a public
-resource's Address card draws too.
+`Hata\Rules\EntrySlug($type, $locale, $parent, $ignore)` checks, in this order: the format `^[a-z0-9]+(-[a-z0-9]+)*$`;
+not reserved (only for a record at the top of the address, that is without a parent and in a type with no base:
+`ReservedSlugs`, or the base of any registered type or of a resource with public pages (`Resources::publicBases()`) in
+that language); the full path at most 255 characters; not taken by another record of the type and language, trashed ones
+included, the record being edited excepted (one query; when the holder is in the trash the message says so,
+`content.slug.taken_trashed`: restore it or delete it for good). Messages are `content.slug.*`. An empty value is left
+to `required`. The format is anchored with `\A` and `\z` (`EntrySlug::FORMAT`), so `"about\n"` is refused. The order of
+the checks and the format are `Hata\Rules\PublicSlug`'s, which `EntrySlug` and a public resource's `ResourceSlug` both
+extend; the row locks of `lockForSave()` are `Hata\Support\PublicSite\SaveLock`'s, shared with
+`ResourcePaths::lockForSave()`. The address field (the prefix shown read-only, then the slug) is the component
+`<x-hata::admin.address-input>`, which a public resource's Address card draws too.
 
 ## Body
 
@@ -1139,13 +1138,14 @@ for a user any source allows to preview something (`PublicSource::maySomePreview
    a `PublicLookup` with `redirect: true` and that record.
 4. Null.
 
-`PublicLookup` (`source`, `record`, `redirect`, `list`) is what the address holds before anything is known about the viewer.
+`PublicLookup` (`source`, `record`, `redirect`, `list`) is what the address holds before anything is known about the
+viewer.
 
-**Resolution** (`ContentRouter::resolve($locale, $path, $viewer, $lookup = null): ?PublicMatch`, the lookup's source's `resolve()`), in the request's
-language (`ContentLocales::current()`, set by `SetContentLocale`, which also removes `{locale}`): takes the middleware's
-lookup, else looks up itself (direct calls). A record that is not public is null unless the viewer may preview it
-(below); a redirect is `PublicMatch::redirect($record->url())` under the same rule; a record shown loads its public
-translations and its image.
+**Resolution** (`ContentRouter::resolve($locale, $path, $viewer, $lookup = null): ?PublicMatch`, the lookup's source's
+`resolve()`), in the request's language (`ContentLocales::current()`, set by `SetContentLocale`, which also removes
+`{locale}`): takes the middleware's lookup, else looks up itself (direct calls). A record that is not public is null
+unless the viewer may preview it (below); a redirect is `PublicMatch::redirect($record->url())` under the same rule; a
+record shown loads its public translations and its image.
 
 `lookup()` checks `PATH_PATTERN` again, anchored with `\z` so a trailing newline never matches (for direct calls, and
 because MySQL compares paths without regard to case), so a path with a capital letter is never matched by the database. A trailing slash gets the framework's trim, as for every
@@ -1165,22 +1165,20 @@ without (`LookUpContent`, above); either way the hidden record's 404 cannot be t
 
 **A language that is switched off** (decision 69) opens only as a preview. `SetContentLocale` lets the request through
 when the address is a public record's (`content` route), the language is added, and the signed-in user may preview
-something of some public source (`PublicSource::maySomePreview()`: edit some active content type, or some resource
-with public pages, whose records then follow the same rule with `<key>.edit`); the language's home page, any other route and a Livewire update stay 404. The source's
-`resolve()` then requires `preview` on the record's own type (else 404; the shared gate `PublicSource::admit()` with
-`previewOnly`, which resources use too, so an old path there redirects only for such a viewer) and every page there
-is a preview, published
-ones too: the strip says "The language is switched off" (`content.public.language_off`) for a published record,
-with `noindex` and `no-store`. The switcher lists only the active languages. A visitor, a session without a user and
-a user without `edit` get 404; for a request with a session cookie that 404 comes after the session (for a language
-that is not added it comes before), so such a visitor could tell an added-but-off language from one that is not
-added, which reveals nothing about its pages.
+something of some public source (`PublicSource::maySomePreview()`: edit some active content type, or some resource with
+public pages, whose records then follow the same rule with `<key>.edit`); the language's home page, any other route and
+a Livewire update stay 404. The source's `resolve()` then requires `preview` on the record's own type (else 404; the
+shared gate `PublicSource::admit()` with `previewOnly`, which resources use too, so an old path there redirects only for
+such a viewer) and every page there is a preview, published ones too: the strip says "The language is switched off"
+(`content.public.language_off`) for a published record, with `noindex` and `no-store`. The switcher lists only the
+active languages. A visitor, a session without a user and a user without `edit` get 404; for a request with a session
+cookie that 404 comes after the session (for a language that is not added it comes before), so such a visitor could tell
+an added-but-off language from one that is not added, which reveals nothing about its pages.
 
 **Controller** (`Hata\Http\Controllers\ContentController`): null → 404; a redirect → 301 with `Cache-Control: no-cache`
-(the old path may be taken by a new record later, so a browser must not keep it for good); a list in a language that
-is switched off → 404; else the match's source draws it (`respond()`; content's: the
-home page's redirect, then the view `site.entry`
-with the record, the body through `BodyRenderer::render()`, `galleries` (the images of the type's `Gallery`
+(the old path may be taken by a new record later, so a browser must not keep it for good); a list in a language that is
+switched off → 404; else the match's source draws it (`respond()`; content's: the home page's redirect, then the view
+`site.entry` with the record, the body through `BodyRenderer::render()`, `galleries` (the images of the type's `Gallery`
 fields by field name, in the picked order; one query, made only for a record whose gallery holds something; the view
 prints each as a grid under the body, every image linking to its file), `pictures` (the record's image, then the
 galleries' images, each file once, in one list; no query), `preview` and `editUrl` (the admin edit page, only for a
@@ -1194,16 +1192,16 @@ preview; that viewer's `hreflang` lists them as well, which no crawler sees. The
 `hreflang` partial prints them plus `x-default` (the default language's address, left out when the default language has
 no public translation), and nothing when there is only one. The switcher lists every active language.
 
-**Lists.** A type's bare base (`/posts`) is the list of its public records in the current language, newest first, 12
-a page with "Newer" and "Older" links and no count query (`PublicLookup::list`, `PublicMatch::list()`, the view
-`site.list`; no query in the lookup, then the records and their images: two queries). `hreflang` and the switcher
-lead to the list in every active language where the type has a base. In a language that is switched off the list
-is 404 for everyone (only records preview there). A taxonomy's bare base is 404: its terms are the lists. A term's own
-address (`/categories/news`) shows its name, its description and the public records filed under it, of the
-types the taxonomy belongs to that are on, the same way (`site.term`, under the preview strip when it is a preview; the term, its translations, the records and their
-images, the records loaded with a card's columns only).
-Only the term's own records are listed, not those of the terms under it. A record's page lists the terms it is filed
-under, by taxonomy, each linking to its page (one query, only for a type with taxonomies).
+**Lists.** A type's bare base (`/posts`) is the list of its public records in the current language, newest first, 12 a
+page with "Newer" and "Older" links and no count query (`PublicLookup::list`, `PublicMatch::list()`, the view
+`site.list`; no query in the lookup, then the records and their images: two queries). `hreflang` and the switcher lead
+to the list in every active language where the type has a base. In a language that is switched off the list is 404 for
+everyone (only records preview there). A taxonomy's bare base is 404: its terms are the lists. A term's own address
+(`/categories/news`) shows its name, its description and the public records filed under it, of the types the taxonomy
+belongs to that are on, the same way (`site.term`, under the preview strip when it is a preview; the term, its
+translations, the records and their images, the records loaded with a card's columns only). Only the term's own records
+are listed, not those of the terms under it. A record's page lists the terms it is filed under, by taxonomy, each
+linking to its page (one query, only for a type with taxonomies).
 
 **Hidden addresses.** A type's base takes that first segment for itself, so a page stored at it (or under it) before
 the base existed cannot be reached. The form refuses such new slugs (`isReserved()`); `php artisan hata:content-check`
@@ -1213,9 +1211,9 @@ lists the stored ones (in every language, trashed ones included) and fails when 
 **Templates.** Every public page is rendered through `Hata\Themes\ThemeViews` (`EntryPage::response()`,
 `ContentController::listOf()`, `HomeController`): with a theme in use, the theme's view of the page wins (a chain from
 the template the type chooses in code (`ContentType::template()`) and the record's template to the type's view to the
-theme's general one), and Hata's built-in view below is always the
-last step, also when a theme view throws while rendering (`docs/specs/themes.md`, "Choosing the template"). Without a
-theme the built-in views draw every page, as before. Hata's built-in views:
+theme's general one), and Hata's built-in view below is always the last step, also when a theme view throws while
+rendering (`docs/specs/themes.md`, "Choosing the template"). Without a theme the built-in views draw every page, as
+before. Hata's built-in views:
 
 - `layouts/site.blade.php`: `<html lang dir>` from the content language, the whole head from `@hataHead`
   (`partials/site/head.blade.php`, printed from the request's `Hata\Support\Seo\PageMeta`, which `EntryPage` and
@@ -1363,28 +1361,30 @@ settings, the plain home or the Hata introduction. `Hata\Support\Content\HomePag
 ### Sitemap and robots
 
 `GET /sitemap.xml` (route `sitemap`, registered when `hata.seo.sitemap` is true, env `HATA_SITEMAP`, default true) is
-declared `->withoutMiddleware('web')`: no session, cookies or locale, so a proxy can cache it. `Hata\Support\Seo\Sitemap`
-builds it on request, streamed (`response()->stream`) from cursors with no bodies: the homes first, then each public
-source's `sitemap()` in the sources' order (each `<url>` line built by `Sitemap::url()`). The homes and content's lines:
+declared `->withoutMiddleware('web')`: no session, cookies or locale, so a proxy can cache it.
+`Hata\Support\Seo\Sitemap` builds it on request, streamed (`response()->stream`) from cursors with no bodies: the homes
+first, then each public source's `sitemap()` in the sources' order (each `<url>` line built by `Sitemap::url()`). The
+homes and content's lines:
 
 - every active language's home (its `lastmod` is its page's, else the latest public record of its language: one more
-  query, only for such a home) (none while no page is chosen: the introduction is `noindex`); every public record of an active type except the chosen home page's group, a group of
-  translations written together with `xhtml:link` alternates (rows ordered by group and language); the list of a type
-  with a base that has a public record in the language (a taxonomy has no list: the router has none for a taxonomy
-  base); every term with a public record of an active type filed under it. The `resources` source then adds the
-  resources' lists and records ([resources](resources.md), "Public pages: the sitemap and `resource_records()`").
+  query, only for such a home) (none while no page is chosen: the introduction is `noindex`); every public record of an
+  active type except the chosen home page's group, a group of translations written together with `xhtml:link` alternates
+  (rows ordered by group and language); the list of a type with a base that has a public record in the language (a
+  taxonomy has no list: the router has none for a taxonomy base); every term with a public record of an active type
+  filed under it. The `resources` source then adds the resources' lists and records ([resources](resources.md), "Public
+  pages: the sitemap and `resource_records()`").
 - Headers: `Content-Type: application/xml; charset=utf-8`, `Cache-Control: public, max-age=3600` and `Last-Modified`
   from one query: the latest of `entries.updated_at` (trashed included), the latest `published_at` that has come (a
-  scheduled record goes live without a write), the latest `entry_groups.updated_at` (linking and unlinking a
-  translation touch the groups, not the records, since that is not an edit) and the `updated_at` of the settings that
-  change the sitemap (`Sitemap::SETTINGS`: `home_page`, `content_locales`, `content_default_locale`,
-  `content_prefix_default`, `content_disabled_types`, `theme`; the media probe's stored-only settings are left out) and of the marker
-  `sitemap_changed_at`, which `SiteSettings::put()` rewrites whenever one of those is stored or removed (a removed
-  row, such as `home_page` cleared in Site settings or by a purge, leaves no `updated_at` behind), and the latest of
-  the other sources' `lastModified()` (content's is covered by that query: none; the resources' is one query per
-  public resource table, [resources](resources.md), "Public pages: the sitemap and `resource_records()`"). A matching `If-Modified-Since` gets
-  304 and no body is built. Moving a page bumps its descendants' `updated_at` (`EntryPaths`), so `lastmod` follows a
-  move; filing a record under other terms touches it (`EntryWriter::syncTerms()`).
+  scheduled record goes live without a write), the latest `entry_groups.updated_at` (linking and unlinking a translation
+  touch the groups, not the records, since that is not an edit) and the `updated_at` of the settings that change the
+  sitemap (`Sitemap::SETTINGS`: `home_page`, `content_locales`, `content_default_locale`, `content_prefix_default`,
+  `content_disabled_types`, `theme`; the media probe's stored-only settings are left out) and of the marker
+  `sitemap_changed_at`, which `SiteSettings::put()` rewrites whenever one of those is stored or removed (a removed row,
+  such as `home_page` cleared in Site settings or by a purge, leaves no `updated_at` behind), and the latest of the
+  other sources' `lastModified()` (content's is covered by that query: none; the resources' is one query per public
+  resource table, [resources](resources.md), "Public pages: the sitemap and `resource_records()`"). A matching
+  `If-Modified-Since` gets 304 and no body is built. Moving a page bumps its descendants' `updated_at` (`EntryPaths`),
+  so `lastmod` follows a move; filing a record under other terms touches it (`EntryWriter::syncTerms()`).
 - Known limit: one file; there is no split into several files past 50,000 URLs.
 
 `GET /robots.txt` (route `robots`, `hata.seo.robots`, env `HATA_ROBOTS`, default true), also without the `web` group,

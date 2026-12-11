@@ -571,7 +571,45 @@ a sample post title, a sample menu) in a view.
 Keep the first lines of the starter's file (`@extends`, the `@php(...)` line that sets the title) and replace the
 markup inside `@section('content')` with the template's "not found" markup, printing the words from `trans.php`.
 
-## Step 11. Check
+## Step 11. A resource's pages (only if the site has them): `resources/<key>/show` and `list`
+
+A site may show its own models (a catalogue) at addresses such as `/catalog/pumps/a-70`. The developer declares that
+in the resource's class; the theme only draws it. Create `resources/<key>/show.blade.php` for a record and
+`resources/<key>/list.blade.php` for the list at the base (`<key>` is the resource's key, such as
+`equipment-categories`). Both start like `entry.blade.php`, with `@extends('theme::layouts.main')`. Without them Hata
+draws its own plain page.
+
+| The template has | Write |
+|---|---|
+| the title | `{{ $resource->getRecordTitle($record) }}` |
+| a column of the record | `{{ $record->model }}` (any column the developer names) |
+| the main image | `{{ $image->url() }}` inside `@if ($image !== null)` |
+| the public fields | loop `$fields`: `{{ $field['label'] }}`, and its value `@include('hata::partials.site.field-value', ['field' => $field])` |
+| breadcrumbs | loop `$breadcrumbs` as in Step 6 (`$crumb['label']`, `$crumb['url']`) |
+| the sections below (a category's subcategories) | loop `$children`: `{{ $child->publicUrl() }}`, `{{ $resource->getRecordTitle($child) }}`, `{{ $child->publicImage?->url() }}` |
+| the items filed under it, a page at a time | `@if ($records !== null)`, loop `$records`, then `@include('theme::partials.pagination', ['records' => $records])` |
+| the list at the base | loop `$records` (the top records), each with `publicUrl()` and `publicImage`, and the same pagination include |
+
+Elsewhere (the home page's "Latest products"), use `resource_records()`; like `records()` it never needs a query of
+yours:
+
+```blade
+@foreach (resource_records('equipment', limit: 6) as $item)
+    <a href="{{ $item->publicUrl() }}">{{ $item->name }}</a>
+@endforeach
+```
+
+`resource_records('equipment', under: $record)` gives the items filed under the record shown.
+
+## Step 12. A template for one page, chosen in code (optional)
+
+When one record needs its own look (the contacts page, a featured product), the developer names a template in code and
+the theme adds the file. For a content record the type's `template()` (`ContentType::template($entry)`) returns a key
+and the theme has `templates/<key>.blade.php`, drawn like `entry.blade.php`; for a resource's record
+`Resource::template($record)` returns one and the theme has `resources/<resource key>/<key>.blade.php`, drawn like
+`show.blade.php`. A key the theme lacks falls back to the usual view, so the file is optional.
+
+## Step 13. Check
 
 1. Open Admin → Themes. The theme is listed with its name. A theme marked as broken shows the reason on its card.
 2. Press Preview: you see the site in the theme, visitors do not. Open the home page, a page, a list of posts, a
@@ -590,7 +628,8 @@ markup inside `@section('content')` with the template's "not found" markup, prin
 - Do not write `<title>` or meta tags, a menu, a language switcher or contacts by hand: use `@hataHead`,
   `@hataBlocks('position')` and `@hataLanguages`.
 - Do not query the database and do not write `@php` blocks with logic: other records come from `records()`,
-  `$entry->subpages()` and `$entry->parentPage()` (Step 8), so a theme made by this guide writes no PHP.
+  `resource_records()`, `$entry->subpages()` and `$entry->parentPage()` (Steps 8 and 11), so a theme made by this guide
+  writes no PHP.
 - Do not use Flux (`flux:`): it is the admin's component library and its styles are not loaded on the site.
 - In this guide's way, style with Tailwind classes in the views: one CSS file, `resources/css/theme.css` from Step 2,
   with no rules beyond `.prose`.
@@ -786,10 +825,12 @@ Rules for a component of the theme:
 | `term` | `$entry` (the term), `$type`, `$records`, `$preview`, `$editUrl` |
 | `home` | `$entry` (a record or null), and with a record everything `entry` has (`$body`, `$terms`, …); without one, `$hint` |
 | `errors/404` | `$status`, `$message` |
+| `resources/<key>/show`, its templates | `$record`, `$resource`, `$fields`, `$breadcrumbs`, `$ancestors`, `$children`, `$records` (or null), `$recordsResource`, `$image`, `$preview`, `$editUrl` |
+| `resources/<key>/list` | `$resource`, `$records` |
 | `blocks/<type>` | `$block`, `$fields`, `$body`, `$position` |
 
 On a record (`$entry`, `$record`): `title`, `excerpt`, `url()`, `publishedOn()`, `image` (null or a file),
 `breadcrumbs()`, `subpages()` (the pages under it), `parentPage()` (the page above it, or null).
 
-Anywhere: `records('type', limit: 3)`, `list_url('type')`, `content_type('type')?->pluralLabel()`, `home_url()`. On a file (`$entry->image`, a gallery's image): `url()`, `thumbUrl()`, `altFor(app()->getLocale())`,
+Anywhere: `records('type', limit: 3)`, `resource_records('key', limit: 6)`, `list_url('type')`, `content_type('type')?->pluralLabel()`, `home_url()`. On a file (`$entry->image`, a gallery's image): `url()`, `thumbUrl()`, `altFor(app()->getLocale())`,
 `width`, `height`.

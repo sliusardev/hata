@@ -4,7 +4,7 @@
 
 A site or a module adds, reorders, changes and hides parts of the admin **without editing or overriding a Hata file**, so `composer update` keeps bringing fixes. Hata's own parts are registered through the same API, so a site can reorder or hide any of them by key.
 
-Release 1 (v0.4.0) covers four registries: the sidebar menu, the desktop top bar, the dashboard widgets and the site settings sections. Release 2 (v0.5.0) adds five **targeted** registries (list columns, list filters, row actions, bulk actions and form cards, see "Targets") and the content type's `without()`. Release 3 (v0.9.0) adds the targets `resources.*` and `resources.<key>` of the resources ([resources](resources.md)), the registry of Hata pages ([hata-pages](hata-pages.md)), information cards and the form area `top`, and one entry point, `Hata::`. Admin assets (`AdminAssets`) stay as they were.
+Release 1 (v0.4.0) covers four registries: the sidebar menu, the desktop top bar, the dashboard widgets and the site settings sections. Release 2 (v0.5.0) adds five **targeted** registries (list columns, list filters, row actions, bulk actions and form cards, see "Targets") and the content type's `without()`. Release 3 (v0.9.0) adds the targets `resources.*` and `resources.<key>` of the resources ([resources](resources.md)), the registry of Hata pages ([hata-pages](hata-pages.md)), information cards and the form area `top`, and one entry point, `Hata::`. Admin assets (`AdminAssets`) stay as they were. The public pages of resources (v0.13.0, decision 100) bring the same style to the public site: a registry of public sources and two targeted registries of hooks ("Public pages: sources", "Public pages: view data and head", "Public pages: events").
 
 ## The shared base
 
@@ -42,11 +42,11 @@ A `modify()` closure must return an entry of the same class with the same key (`
 
 ## `Hata::` and the site's provider
 
-`Hata\Hata` is the one entry point: a plain class with static methods that resolve the singletons (not a facade, so PHPStan and the IDE see the real types): `Hata::menu()`, `Hata::topbar()`, `Hata::dashboard()`, `Hata::settings()`, `Hata::pages()` (the Hata pages), `Hata::resources()` (the resources, for a module), `Hata::assets()` and, aimed at a target, `Hata::columns($targets)`, `Hata::filters($targets)`, `Hata::rowActions($targets)`, `Hata::bulkActions($targets)` and `Hata::formCards($targets)`. `app(AdminMenu::class)` and the other container spellings keep working. Before v0.9.0 these methods lived on another class (`docs/specs/package.md`, "Renamed in 0.9.0"; decision 91).
+`Hata\Hata` is the one entry point: a plain class with static methods that resolve the singletons (not a facade, so PHPStan and the IDE see the real types): `Hata::menu()`, `Hata::topbar()`, `Hata::dashboard()`, `Hata::settings()`, `Hata::pages()` (the Hata pages), `Hata::resources()` (the resources, for a module), `Hata::assets()`, `Hata::publicSources()` (the public sources) and, aimed at a target, `Hata::columns($targets)`, `Hata::filters($targets)`, `Hata::rowActions($targets)`, `Hata::bulkActions($targets)` and `Hata::formCards($targets)`; for the public pages `Hata::publicViewData()` and `Hata::publicMeta()`, aimed with `on($targets)`. `app(AdminMenu::class)` and the other container spellings keep working. Before v0.9.0 these methods lived on another class (`docs/specs/package.md`, "Renamed in 0.9.0"; decision 91).
 
 `php artisan hata:install` writes `app/Providers/HataProvider.php` from `stubs/hata-provider.stub` and lists it in `bootstrap/providers.php`. It is the site's file: every example in its `boot()` is commented out, the installer never overwrites it, and Hata never changes it again. The stub imports the classes its examples use; Pint may remove the imports while every example is commented out. A site installed before v0.4.0 runs `php artisan hata:install` again (it skips what is done) or copies the stub. A module registers in its own provider's `boot()` the same way.
 
-**`php artisan hata:admin`** prints, per registry, what is registered (key, order, permission, the route or component), the entries that were left out with their problem, and the `modify()` and `remove()` calls that matched nothing ("Unmatched:"). For each targeted registry it prints one table per target that received a call (`List columns [users]`, `List columns [content.posts]`, `Form cards [profile]`, …), listing what that list or form resolves, Hata's own entries included, so a site sees what a narrower target inherited from `content.*`. It also lists the refused `modify()` results ("Unchanged:"). It is read-only, never throws (a check that fails is listed under "Left out:") and logs nothing. It does not yet mark which entries a `modify()` or `remove()` changed (planned). Known gap: it does not report an admin menu item in an undeclared group or under a missing parent; those show up when the menu is built. A target nobody called is not listed, so Hata's own `content.*` and `users` columns are what a fresh site sees.
+**`php artisan hata:admin`** prints, per registry, what is registered (key, order, permission, the route or component), the entries that were left out with their problem, and the `modify()` and `remove()` calls that matched nothing ("Unmatched:"). For each targeted registry it prints one table per target that received a call (`List columns [users]`, `List columns [content.posts]`, `Form cards [profile]`, …), listing what that list or form resolves, Hata's own entries included, so a site sees what a narrower target inherited from `content.*`. It also lists the refused `modify()` results ("Unchanged:"). The public side is listed the same way: "Public sources" (each source's key, order and its bases in the default language, `/` for the root) and one table per target that received a call for `Public view data [<target>]` and `Public head [<target>]`; a registered resource's own target is shown under its name in the Resources block, with its list and form registries. It is read-only, never throws (a check that fails is listed under "Left out:") and logs nothing. It does not yet mark which entries a `modify()` or `remove()` changed (planned). Known gap: it does not report an admin menu item in an undeclared group or under a missing parent; those show up when the menu is built. A target nobody called is not listed, so Hata's own `content.*` and `users` columns are what a fresh site sees.
 
 **`php artisan hata:dashboard-widget Orders [--width=third|half|full]`** writes `app/Hata/Widgets/OrdersWidget.php` and `resources/views/hata/widgets/orders.blade.php` (never over an existing file) and prints the line to add to `HataProvider`. It does not edit the provider: a printed line is easier to place by hand than a generated edit is to review.
 
@@ -463,6 +463,48 @@ class PersonalCard extends FormExtension
 Hata::formCards(['users', 'profile', 'register'])->add(new FormCard('personal', PersonalCard::class, order: 50));
 ```
 
+## Public pages: sources
+
+Every public address that is not a route of its own is answered through a **public source**
+(`Hata\Support\PublicSite\PublicSource`, an `Entry` of the registry `Hata::publicSources()`,
+`Hata\Support\PublicSite\PublicSources`). `ContentRouter` names no model: it asks the sources in order. Hata registers
+`content` (`Hata\Support\Content\ContentSource`, order 0, claiming the root) and `resources`
+(`Hata\Support\Resources\ResourceSource`, order 10); a module adds its own with
+`Hata::publicSources()->add(new ShopSource('shop', order: 20))` in its provider's `boot()` and gets the router,
+`LookUpContent`, previews, redirects, `hreflang`, the switcher and the sitemap without touching Hata.
+
+| Method | What the source does |
+|---|---|
+| `bases(string $locale): list<string>` | the first segments it claims in the language, matched in memory (`''` claims the root; only content does) |
+| `lookup($locale, $base, $rest): ?PublicLookup` | what the address holds, before the session and with no viewer: a record, a redirect to one, or a list (`$rest` is `''` at the bare base) |
+| `resolve(PublicLookup $lookup, $locale, ?HataUser $viewer): ?PublicMatch` | what this viewer gets: the record (a preview when it is hidden and the viewer may edit it), the list, a redirect, or null for a 404 |
+| `respond(PublicMatch $match, Request $request): Response` | the page |
+| `sitemap(array $activeLocales): Generator` | its `<url>` chunks (`Sitemap::url()` builds one) |
+| `lastModified(): ?CarbonImmutable` | when its addresses last changed, for the sitemap's `Last-Modified`; null by default |
+| `baseOwner($base, $locale): string` | who holds a base, for the message of a clash: the source's key by default (content names the type) |
+| `checksOwnBases(): bool` | false by default: the source's bases are checked when it is added. Content and resources answer true, since their types and resources check their own bases as they register |
+| `maySomePreview(HataUser $user): bool` | whether the user may preview some record of the source; a content language that is switched off opens only for such a user (`SetContentLocale`). False by default |
+
+Two protected helpers keep a module's source in step with Hata's own: `admit($lookup, $mayPreview, $previewOnly)`, the
+gate every `resolve()` shares (a hidden record, or any record when `$previewOnly`, only for a viewer `$mayPreview()`
+allows, as a preview; an old path redirects only to a record the viewer may see; null, a 404, otherwise, the same for
+a hidden record as for a miss), and `alternatesIn($urlIn)`, a record's addresses in the active languages in the site's
+order, for `hreflang` and the switcher (no query). A record is handed over as a `PublicRecord` (`isPublic()`,
+`publicUrl(?string $locale)`, `publicLocale()`; content's `Entry`, a resource's `ResourceRecord`).
+
+- **Bases are checked across every source.** No two sources claim one base in any language of the catalogue, and no
+  base is a reserved name (`ReservedSlugs`): `PublicSources::add()` refuses a clash with a `LogicException` naming
+  both owners (`assertBasesFree()`, reading the reserved names and the other sources' claims once per call), unless the
+  source `checksOwnBases()`. The checks run in development, in the test suite and in every Artisan command, never on a
+  web request of a production site (`PublicSources::checksBases()`): the bases come from code, so a clash is found
+  before the site serves it, and a production boot pays nothing for it.
+- `modify()` does not check the bases again; `remove()` frees them (content's pages may then take them).
+- **A site's own routes always win**: the content route is a `fallback()`, so a route the site declares inside a base
+  (`/catalog/special`) is matched first.
+- A source is kept for the whole process: it never holds a request-scoped service, it resolves one when it needs it.
+- **Cost.** `claim()` is in memory; an address no source claims costs nothing more. A source's own queries are its
+  own.
+
 ## Public pages: view data and head
 
 Two targeted registries on the same base reach the public site: `Hata::publicViewData()` (`Hata\Support\PublicSite\PublicViewData`)
@@ -496,6 +538,17 @@ Hata::publicMeta()->on(['content.posts', 'resources.*'])->add('schema', function
   `$context`) and the event, not the view data.
 - **Cost.** Nothing while no hook is added on any target (`TargetedRegistry::isEmpty()`: no registry is built, no
   chain read); else one resolve per target per request (memoized) and what the closures run.
+
+## Public pages: events
+
+For a module that only listens (Laravel events, `Event::listen()`):
+
+| Event | When | Properties |
+|---|---|---|
+| `Hata\Events\PublicPageResolved` | a public page is about to render: after the lookup, the 404s, the preview gate and the hooks above, before the view (a page replaced by `getPublicPages()` too) | `sourceKey` (`content`, `resources`, a module's), `record` (a `PublicRecord`, or null on a list), `list` (the list's `ContentType` or `Resource`, else null) |
+| `Hata\Events\ResourcePathsMoved` | a record of a resource with public pages moved (a rename, a new parent, a parent deleted for good, a suffix on restore), with every record below it; once per move, after the transaction commits (`ShouldDispatchAfterCommit`) | `resourceKey`, `locale` (null for a resource without translations), `oldPath`, `newPath` |
+
+Counting views, warming or purging a cache, pinging a search engine: an event. Changing the page: the registries above.
 
 ## Content type parts: `without()`
 

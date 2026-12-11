@@ -11,7 +11,8 @@ a form, orders). Design: `docs/superpowers/specs/2026-12-07-resources-design.md`
 
 Release 1 (v0.9.0) is the core. Translations, publishing and a trash for a resource's records came in v0.12.0
 ("Translations, publishing and trash"; design `docs/superpowers/specs/2026-12-10-resource-translations-design.md`,
-decision 99). Public pages of resources come in a later release.
+decision 99). Public pages of resources came in v0.13.0 ("Public pages: declaring" and the sections after it;
+design `docs/superpowers/specs/2026-12-11-resource-public-pages-design.md`, decision 100).
 
 ## Writing a resource
 
@@ -147,26 +148,25 @@ on the model (below).
   - a `getPublicPages()` on a resource without `publicAddress()` (`publicPagesWithoutAddress()`: the pages could
     never be reached), an entry other than `show` and `list`, or one that is not an invokable class or a Livewire
     component;
-  - a public address (`ResourceRegistrationException::publicPages()`: `The public pages of the resource [gadgets]
-    cannot be registered: …`) whose base is not one slug, or is reserved (`ReservedSlugs`: a route's first segment, a
-    language code or variant) or held by a public source (a content type's base, another resource's through the
-    `resources` source, a module's), in any language (checked through `PublicSources::assertBasesFree()`, once for all
-    of the base's languages; on a production web request no base is checked, `PublicSources::checksBases()`: the code
-    has met the checks in development, in the suite and in the deployment's Artisan commands); an `under()` naming a
-    class that is not a resource, a resource without public pages, one not registered yet (register the parent
-    first), or forming a cycle; a translatable resource under one that is not, or the other way round; an `under()` or
-    `nestedIn()` relation that is not a `BelongsTo` to the parent resource's model or to the same model (the relation
-    method must declare its return type as `BelongsTo` or a subclass, read by reflection before it is ever called, so
-    a name such as `save` or `restore` is refused without running); a model
-    without `HasPublicAddress`; a form that declares a field `slug` or `path` (Hata fills them); a `fields()` name the
-    form does not declare.
-- The registry's public readers, in memory: `address($resource)` (the address checked and kept at registration;
-  the hooks and the public side read it, never building it again), `publicResources()` (with an address, in registration order, so a parent
-  before the resources under it), `baseOwner($resource)` (itself, or the top of its `under()` chain, whose base its
-  addresses share), `sharingBase($resource)` (the owner first, then every resource under it in registration order: one
-  address space), `publicBases($locale)` (the bases held in the language) and `byClass($class)` (the registered
-  resource of exactly that class). Every base is reserved for content at
-  the root in its own languages (`EntryPaths::isReserved()`), so no page can take it.
+  - a public address (`ResourceRegistrationException::publicPages()`: `The public pages of the resource [gadgets] cannot
+    be registered: …`) whose base is not one slug, or is reserved (`ReservedSlugs`: a route's first segment, a language
+    code or variant) or held by a public source (a content type's base, another resource's through the `resources`
+    source, a module's), in any language (checked through `PublicSources::assertBasesFree()`, once for all of the base's
+    languages; on a production web request no base is checked, `PublicSources::checksBases()`: the code has met the
+    checks in development, in the suite and in the deployment's Artisan commands); an `under()` naming a class that is
+    not a resource, a resource without public pages, one not registered yet (register the parent first), or forming a
+    cycle; a translatable resource under one that is not, or the other way round; an `under()` or `nestedIn()` relation
+    that is not a `BelongsTo` to the parent resource's model or to the same model (the relation method must declare its
+    return type as `BelongsTo` or a subclass, read by reflection before it is ever called, so a name such as `save` or
+    `restore` is refused without running); a model without `HasPublicAddress`; a form that declares a field `slug` or
+    `path` (Hata fills them); a `fields()` name the form does not declare.
+- The registry's public readers, in memory: `address($resource)` (the address checked and kept at registration; the
+  hooks and the public side read it, never building it again), `publicResources()` (with an address, in registration
+  order, so a parent before the resources under it), `baseOwner($resource)` (itself, or the top of its `under()` chain,
+  whose base its addresses share), `sharingBase($resource)` (the owner first, then every resource under it in
+  registration order: one address space), `publicBases($locale)` (the bases held in the language) and `byClass($class)`
+  (the registered resource of exactly that class). Every base is reserved for content at the root in its own languages
+  (`EntryPaths::isReserved()`), so no page can take it.
 - A related list (`Repeater::make('machines')->relationship()->asList()`) is checked when its resource is first used, not at registration: its relation
   must be a `hasMany` of the model, and the related model must have a resource. So the related resource may register
   later, from another provider.
@@ -446,39 +446,37 @@ are `hata::forms.*`.
   else the resource's list); `adminForm` navigates there itself, so the toast stays through the navigation (a server
   redirect would land on the page Livewire prefetched before the save; [Hata pages](hata-pages.md), "In the
   browser").
-- **`SaveRecord::handle(HataUser $actor, Resource $resource, ?Model $record, array $data, ?Closure $alsoSave = null, array $children = [], ?NewTranslation $translation = null, ?array $publication = null, ?array $address = null)`**
-  (`Hata\Actions\Resources`) is the only way the form writes. It authorizes `create` or `edit`, validates the data
-  and the rows again on the server (so a forged request is a field error), then in one transaction: `saving()`, the
-  declared fields written with `forceFill` (nothing else from the request reaches the model), on a resource with
-  public pages the address (below), the search index,
-  `save()`, the relationship `Repeater`'s rows, the media usages, the form cards (`$alsoSave`) and `saved()`. Anything thrown rolls
-  the whole save back. A `disabled()` field is left out of the rules and the written values (a new record gets its
-  default). The transaction is the model's own connection's, so a model on another database is written
-  atomically too; Hata's media usages (on the default connection) then run in a transaction of their own nested inside
-  it (`RecordTransaction`).
+- **`SaveRecord::handle(HataUser $actor, Resource $resource, ?Model $record, array $data, ?Closure $alsoSave = null,
+  array $children = [], ?NewTranslation $translation = null, ?array $publication = null, ?array $address = null)`**
+  (`Hata\Actions\Resources`) is the only way the form writes. It authorizes `create` or `edit`, validates the data and
+  the rows again on the server (so a forged request is a field error), then in one transaction: `saving()`, the declared
+  fields written with `forceFill` (nothing else from the request reaches the model), on a resource with public pages the
+  address (below), the search index, `save()`, the relationship `Repeater`'s rows, the media usages, the form cards
+  (`$alsoSave`) and `saved()`. Anything thrown rolls the whole save back. A `disabled()` field is left out of the rules
+  and the written values (a new record gets its default). The transaction is the model's own connection's, so a model on
+  another database is written atomically too; Hata's media usages (on the default connection) then run in a transaction
+  of their own nested inside it (`RecordTransaction`).
 - **The address in `SaveRecord`** (a resource with `publicAddress()`; `$address = ['slug' => …]` from the Address card,
   null to leave the slug as it is). The slug's format is checked with the fields (`PublicSlug::FORMAT`, content's).
   Then, inside the transaction before anything is written, as content's `EntryPaths::lockForSave()` (both through
   `Hata\Support\PublicSite\SaveLock`): `ResourcePaths::lockForSave()` locks the parent's row (the tree's, else the
   `under()` one's, whichever the foreign keys name) and the record's own, the parent's table first and keys in order
   within a table, and reads them fresh. The record must still have the language and path it was loaded with
-  (`resources.form.address.changed_meanwhile` on `address.slug`); the parent must still exist
-  (`parent_gone`), be in the record's language when a parent is being chosen or the language changes
-  (`parent_language`; a record that keeps both stays saveable) and not be the record or below it in that language
-  (`parent_below`), each on the parent's field (`data.<foreign key>`, else `address.slug`). The locks are always
-  taken in one order: an `under()` parent's row in its own table first, then in the record's table one key-ordered
-  `SaveLock::rows()` statement for every row the save needs there (the translation group's rows when the save writes
-  `shared()` values to them, the record, a parent of its own tree), so two editors saving the translations of one
-  group, or a record and its parent, never hold a row each while waiting for the other's. Slug
-  errors are always keyed `address.slug`. The path is
-  then built from the locked parent row, never a stale one the page loaded. A typed slug is checked under it by
-  `Hata\Rules\ResourceSlug` (the shared `Hata\Rules\PublicSlug` checks, which content's `EntrySlug` runs too:
-  `resources.form.slug.format`, `reserved` (a `ReservedSlugs` name at the first level below the base), `too_long`
-  (a path over 255 characters), `taken`, `taken_trashed` (held in the language by any record of a resource that
-  shares the base)), so in the admin a clash is an error, never a silent `-2`; a rename or move that would give a
-  record below a path over 255 characters is `descendants_too_long` on `address.slug` (the trait's check, below); an empty slug is made from the title
-  by the trait, with `-2`, `-3`… on a clash. One query per locked table and one per resource sharing the base for a
-  typed slug.
+  (`resources.form.address.changed_meanwhile` on `address.slug`); the parent must still exist (`parent_gone`), be in the
+  record's language when a parent is being chosen or the language changes (`parent_language`; a record that keeps both
+  stays saveable) and not be the record or below it in that language (`parent_below`), each on the parent's field
+  (`data.<foreign key>`, else `address.slug`). The locks are always taken in one order: an `under()` parent's row in its
+  own table first, then in the record's table one key-ordered `SaveLock::rows()` statement for every row the save needs
+  there (the translation group's rows when the save writes `shared()` values to them, the record, a parent of its own
+  tree), so two editors saving the translations of one group, or a record and its parent, never hold a row each while
+  waiting for the other's. Slug errors are always keyed `address.slug`. The path is then built from the locked parent
+  row, never a stale one the page loaded. A typed slug is checked under it by `Hata\Rules\ResourceSlug` (the shared
+  `Hata\Rules\PublicSlug` checks, which content's `EntrySlug` runs too: `resources.form.slug.format`, `reserved` (a
+  `ReservedSlugs` name at the first level below the base), `too_long` (a path over 255 characters), `taken`,
+  `taken_trashed` (held in the language by any record of a resource that shares the base)), so in the admin a clash is
+  an error, never a silent `-2`; a rename or move that would give a record below a path over 255 characters is
+  `descendants_too_long` on `address.slug` (the trait's check, below); an empty slug is made from the title by the
+  trait, with `-2`, `-3`… on a clash. One query per locked table and one per resource sharing the base for a typed slug.
 - **A `DatePicker` on the record's day keeps the stored value.** When a `DatePicker` submits the day the record already
   holds, the attribute is left as it is, so a time it holds is not cut to midnight.
 - **`DeleteRecord::handle(HataUser $actor, Resource $resource, Model $record)`** authorizes `delete`, then in one
@@ -913,6 +911,54 @@ none of it. The days a record stays in the trash are `hata.content.trash_days` (
   (`__invoke(Model|Collection $records, $actor, ListContext $context): string`, like `DeleteRecord`'s: a bulk run
   counts what it did and what it kept).
 
+## Public pages: declaring
+
+A resource opts in to public pages in code (decision 100): `publicAddress()` returns a
+`Hata\Resources\PublicAddress`, or null (the default: no public pages, nothing changes). What is public, at which
+address and with which fields is the resource class's and the theme's, changed in the repository and deployed; the
+admin has no switch for any of it.
+
+```php
+// EquipmentCategoryResource: a tree of its own
+public function publicAddress(): ?PublicAddress
+{
+    return PublicAddress::base(['uk' => 'kataloh', 'en' => 'catalog'])->nestedIn('parent');
+}
+
+// EquipmentResource: filed under the categories, at their addresses
+public function publicAddress(): ?PublicAddress
+{
+    return PublicAddress::under(EquipmentCategoryResource::class, 'category')
+        ->fields(['model', 'summary', 'body', 'specs'])
+        ->description('summary')
+        ->image('photo_id');
+}
+```
+
+| Shape | Declared with | Address |
+|---|---|---|
+| flat | `PublicAddress::base('dealers')` | `/<base>/<slug>` |
+| a tree in itself | `->nestedIn('parent')` (a `BelongsTo` to the same model) | `/<base>/<parent…>/<slug>` |
+| under another resource | `PublicAddress::under(Category::class, 'category')` (a `BelongsTo` to its model) | `/<parent's base>/<parent's path>/<slug>`, sharing the parent's base |
+
+- **The base** is one slug for every language, or `locale => slug`; a language missing from the array has no pages,
+  no alternates and no sitemap lines in it. Each base becomes a reserved name for content's pages in its languages.
+- **The fields** a record's page prints are none unless named by `fields()`, since an admin form may hold internal
+  ones (costs, notes). Without it the built-in view shows the title, the image and the description.
+- **`description($column)`** gives the head's description, **`image($mediaColumn)`** the head's image and the lists'
+  picture; none without them.
+- **An empty parent relation:** under `nestedIn()` the record is a root of the tree, at `/<base>/<slug>`, and is
+  listed at the base; under `under()` it lives at `/<base>/<slug>` too (one address space, one uniqueness check) but
+  is not listed (the base lists the parent resource's roots).
+- **The model** uses `Hata\Resources\Concerns\HasPublicAddress` and its table `$table->sluggable()` ("Translations,
+  publishing and trash": called after `translatable()`); the form declares no `slug` or `path` field, Hata adds the
+  Address card ("The form"). A model without `Publishable` or `SoftDeletes` may have public pages: every row is public
+  and nothing is trashed.
+- `PublicAddress` is immutable and `Macroable`. The checks made at registration are listed under "Registering".
+- **Every step of the public side is a method of the resource** (the table under "`Hata\Resources\Resource`" and
+  "Public pages: the page and the list"); a module reaches every resource's pages through `Hata::publicViewData()`,
+  `Hata::publicMeta()` and the events ([admin-extensions](admin-extensions.md), "Public pages").
+
 ## Public pages: slugs, paths and redirects
 
 A record of a resource with public pages (`publicAddress()`, a model with `HasPublicAddress`) has a `slug` and a
@@ -923,24 +969,23 @@ an import, a seeder, a site's own code) keeps them, not only `SaveRecord`:
 
 - **Saving** (`saving`): an empty slug is made by `Resource::slugFor()` (the slug of `getRecordTitle()`,
   transliterated), every slug goes through `Hata\Support\PublicSite\Slugs::from()` (content's rule, which
-  `EntryPaths::slugFrom()` reads too), and one with nothing left takes the resource's key. When the
-  path is new or changes (the slug, the parent's foreign key or the language changed), or the record leaves the
-  trash, the slug gets `-2`, `-3`… while the path is taken in its language by a record of any resource that shares
-  the base (`Resources::sharingBase()`: one address space), trashed records included
-  (`isTaken()`, `uniqueSlug()`; the candidates query and the `-2`, `-3`… loop are `Slugs::candidates()` and
-  `Slugs::firstFree()`, shared with content's `EntryPaths::suggest()`). A save that changes none of those costs no query; one that does reads the parent
-  (one query when the relation is not loaded, a trashed parent included) and one query per resource sharing the
-  base. A reserved name (`ReservedSlugs`) at the first level below the base counts as taken. A rename or move that
-  would give a record below (this table and each `under()` one, same language) a path over 255 characters is a
-  `slug` validation error (`resources.form.slug.descendants_too_long`): `PathPrefix::overflows()`, the check content's
-  form runs too, one `MAX(LENGTH(path))` query per table, only when the path changes and grows. A record filed under
-  itself or a record below it in its own tree and language is refused (`InvalidArgumentException`; a parent of
-  another language is compared with nothing: paths are per language, and the admin refuses such a parent). A saved
-  record does not change language while records are filed under it (its tree's children or an `under()` resource's
-  records, trashed ones included: they would stay in the old language): a `locale` validation error
-  (`resources.form.address.locale_has_children`), checked only when the language changes (one query per child
-  relation). A resource without translations has one address space for every language (the redirects' `locale` is
-  null).
+  `EntryPaths::slugFrom()` reads too), and one with nothing left takes the resource's key. When the path is new or
+  changes (the slug, the parent's foreign key or the language changed), or the record leaves the trash, the slug gets
+  `-2`, `-3`… while the path is taken in its language by a record of any resource that shares the base
+  (`Resources::sharingBase()`: one address space), trashed records included (`isTaken()`, `uniqueSlug()`; the candidates
+  query and the `-2`, `-3`… loop are `Slugs::candidates()` and `Slugs::firstFree()`, shared with content's
+  `EntryPaths::suggest()`). A save that changes none of those costs no query; one that does reads the parent (one query
+  when the relation is not loaded, a trashed parent included) and one query per resource sharing the base. A reserved
+  name (`ReservedSlugs`) at the first level below the base counts as taken. A rename or move that would give a record
+  below (this table and each `under()` one, same language) a path over 255 characters is a `slug` validation error
+  (`resources.form.slug.descendants_too_long`): `PathPrefix::overflows()`, the check content's form runs too, one
+  `MAX(LENGTH(path))` query per table, only when the path changes and grows. A record filed under itself or a record
+  below it in its own tree and language is refused (`InvalidArgumentException`; a parent of another language is compared
+  with nothing: paths are per language, and the admin refuses such a parent). A saved record does not change language
+  while records are filed under it (its tree's children or an `under()` resource's records, trashed ones included: they
+  would stay in the old language): a `locale` validation error (`resources.form.address.locale_has_children`), checked
+  only when the language changes (one query per child relation). A resource without translations has one address space
+  for every language (the redirects' `locale` is null).
 - **Renaming or moving** (`saved`): when the path changed, `moveDescendants()` gives every record below the old path
   (this resource's table and each resource under it at any depth, same language, trashed ones included) the new
   prefix in one `UPDATE` per table (`Hata\Support\PublicSite\PathPrefix::replace()`, the statement content's
@@ -974,23 +1019,22 @@ an import, a seeder, a site's own code) keeps them, not only `SaveRecord`:
 - **Restoring** (`RestoreRecord`, or any `restore()`): the path is checked again; when another record took it
   meanwhile the slug gets a suffix, the records below follow, and no redirect is stored (its old addresses answered
   nothing while it was in the trash).
-- **Rows written around the model** (an `insert()`, an import, a table that just got `sluggable()`) have no path, so
-  no page: `php artisan hata:resources-paths {resource?}` (`Hata\Console\Commands\ResourcesPathsCommand`) builds
-  them for one resource with public pages or for all of them, in registration order (a parent resource before the
-  resources under it), each one roots first: a tree level by level (the records without a parent, then the children of
-  the level before; the keys of a level are held in memory), 500 rows a chunk, each chunk's parents in the same eager
-  load (trashed ones too). Every row is read through the model without its global scopes, trashed ones included.
-  `ResourcePaths::refill()` gives each the slug `saving()` would (`slugOf()`: its own made a slug, else
-  `slugFor()`'s, else the resource's key), so, as on a save, **an existing slug is normalised too** (`Pumps A` →
-  `pumps-a`), and the path from its parent's; a path that changes takes a free slug (`uniqueSlug()`: an existing
-  slug gets `-2`, `-3`… on a clash, as on a save), and the row is written by one `UPDATE` without model events, redirects or moves (its descendants
-  come later in the walk), with a new `updated_at`. A record already right is not written and costs no query, so the
-  command may run again. A row whose path would pass `PublicSlug::MAX_PATH` (255, the column's length) is not
-  written: a warning names it (`Skipped the record [<id>] of [<key>]: its path would be longer than 255
-  characters.`), and its children, longer still, are skipped too. It prints, per resource, `Built the paths of
-  <written> of <checked> records of [<key>]; <n> not reached from a root.`, where `<n>` (one `count()` per resource)
-  is the rows of a tree no root leads to (a parent key pointing at no row, a cycle), which it leaves alone; an unknown
-  key, or one without public pages, fails.
+- **Rows written around the model** (an `insert()`, an import, a table that just got `sluggable()`) have no path, so no
+  page: `php artisan hata:resources-paths {resource?}` (`Hata\Console\Commands\ResourcesPathsCommand`) builds them for
+  one resource with public pages or for all of them, in registration order (a parent resource before the resources under
+  it), each one roots first: a tree level by level (the records without a parent, then the children of the level before;
+  the keys of a level are held in memory), 500 rows a chunk, each chunk's parents in the same eager load (trashed ones
+  too). Every row is read through the model without its global scopes, trashed ones included. `ResourcePaths::refill()`
+  gives each the slug `saving()` would (`slugOf()`: its own made a slug, else `slugFor()`'s, else the resource's key),
+  so, as on a save, **an existing slug is normalised too** (`Pumps A` → `pumps-a`), and the path from its parent's; a
+  path that changes takes a free slug (`uniqueSlug()`: an existing slug gets `-2`, `-3`… on a clash, as on a save), and
+  the row is written by one `UPDATE` without model events, redirects or moves (its descendants come later in the walk),
+  with a new `updated_at`. A record already right is not written and costs no query, so the command may run again. A row
+  whose path would pass `PublicSlug::MAX_PATH` (255, the column's length) is not written: a warning names it (`Skipped
+  the record [<id>] of [<key>]: its path would be longer than 255 characters.`), and its children, longer still, are
+  skipped too. It prints, per resource, `Built the paths of <written> of <checked> records of [<key>]; <n> not reached
+  from a root.`, where `<n>` (one `count()` per resource) is the rows of a tree no root leads to (a parent key pointing
+  at no row, a cycle), which it leaves alone; an unknown key, or one without public pages, fails.
 
 ## The search index
 
@@ -1056,8 +1100,9 @@ preview and the redirects are content's ([content](content.md), Public side); on
   content type or a public resource; `SetContentLocale`).
 - **Alternates** (`hreflang`, the switcher): for a translatable resource one query for the record's translations
   (`groupRecords`, only `id`, `locale`, `translation_group`, `path`; in the active languages with a base; the public
-  ones, through the resource's own public query when it overrides the hook, unless the viewer may preview; none when
-  at most one active language has a base, a one-language site among them); a resource without translations has the same path under every active language with a base.
+  ones, through the resource's own public query when it overrides the hook, unless the viewer may preview; none when at
+  most one active language has a base, a one-language site among them); a resource without translations has the same
+  path under every active language with a base.
 - **The page**: `ResourceSource::respond()` sets the alternates and hands the record or the list to
   `Hata\Support\Resources\ResourcePage` ("Public pages: the page and the list" below).
 - **A site's own route** inside a base (`/catalog/special`) wins: the content route is a fallback, tried last.
@@ -1157,11 +1202,11 @@ latest `published_at` that has come (a scheduled record goes live without a writ
 **`resource_records(string $key, ?int $limit = null, ?Model $under = null)`**, the theme helper
 (`Hata\Support\Resources\PublicResourceRecords`, scoped): a resource's public records (`getPublicEloquentQuery()`) in
 the page's language (a resource without translations: all of them), with a path when it has public pages, in its
-`defaultSort()` with the key breaking ties, at most `$limit` (200 at most; below 1, none), each with its picture as `publicImage`
-(`ResourceImages`). `$under` keeps those filed under a record: a record of the same resource gives its tree children
-(`getPublicChildrenQuery()`), a record of the resource it sits `under()` the records that resource files there
-(`getPublicRecordsQuery()` when its model is this resource's, else this resource's own relation). Empty for a key no
-resource has, or a record it is not filed under. Any registered resource may be read, one without public pages too
+`defaultSort()` with the key breaking ties, at most `$limit` (200 at most; below 1, none), each with its picture as
+`publicImage` (`ResourceImages`). `$under` keeps those filed under a record: a record of the same resource gives its
+tree children (`getPublicChildrenQuery()`), a record of the resource it sits `under()` the records that resource files
+there (`getPublicRecordsQuery()` when its model is this resource's, else this resource's own relation). Empty for a key
+no resource has, or a record it is not filed under. Any registered resource may be read, one without public pages too
 (no path asked). Two queries (the records, the pictures; none for the pictures when none has one), remembered for the
 request, so a view may call it twice. The lists of `ResourcePage` share its ordering and narrowing
 (`PublicResourceRecords::inLanguage()`, `ordered()`, `withAddress()`).
@@ -1170,40 +1215,47 @@ request, so a view may call it twice. The lists of `ResourcePage` share its orde
 
 Every resource listed in the config is instantiated, and its columns and filters are compiled, on every request that
 builds the registry (every admin request, and any that reads permissions). It is code only: no query, no file read.
-A save of a translatable record adds, for a new one, a read of its source and a check of the language (one query
-each), a save by an editor of a record with `shared()` fields one locking read of its group, and, when a shared value changed, one `UPDATE` of the group (plus one read of the group and its usages per
-record when a shared field holds media or is searched). A resource without the traits saves exactly as before.
-A record with public pages costs nothing more on a save that changes neither its slug, its parent nor its language;
-one that does pays what "Public pages: slugs, paths and redirects" states, a fixed number of queries. On the public
-site an address outside the resources' bases costs nothing (matched in memory); a record costs one query (two for one
-of a resource under another), one for its translations (none without translations or on a one-language site) and one
-more only when the resource overrides `getPublicEloquentQuery()`; a miss one per resource sharing the base and one on
-`resource_redirects` (a redirect one more for its record). Its page then runs a fixed number of queries, whatever
-the depth: one for its ancestors per resource that may hold them (none at the top), one for its children (a tree
-only), two for the records under it (a page and its count; none when `getPublicRecordsQuery()` is null), one per
-relationship field made public, one `BodySanitizer::clean()` per rich text field made public (CPU, no query), and one for all the pictures (none when none has one); asserted for an item two and
-four levels deep. The list at a base runs a page, its count and the pictures. The module registries cost nothing on a
-site that registers no hook (`isEmpty()`, no registry is built). Registering costs the base checks only outside a production
-web request (`PublicSources::checksBases()`).
-`/sitemap.xml` adds one query per public resource table for `Last-Modified` (the 304 answer included), then one per
-500 records and one per 500 for a translatable resource's alternates; `resource_records()` two queries per distinct
-call, remembered for the request.
+
+A save of a translatable record adds, for a new one, a read of its source and a check of the language (one query each),
+a save by an editor of a record with `shared()` fields one locking read of its group, and, when a shared value changed,
+one `UPDATE` of the group (plus one read of the group and its usages per record when a shared field holds media or is
+searched). A resource without the traits saves exactly as before.
+
+A record with public pages costs nothing more on a save that changes neither its slug, its parent nor its language; one
+that does pays what "Public pages: slugs, paths and redirects" states, a fixed number of queries. On the public site an
+address outside the resources' bases costs nothing (matched in memory); a record costs one query (two for one of a
+resource under another), one for its translations (none without translations or on a one-language site) and one more
+only when the resource overrides `getPublicEloquentQuery()`; a miss one per resource sharing the base and one on
+`resource_redirects` (a redirect one more for its record). Its page then runs a fixed number of queries, whatever the
+depth: one for its ancestors per resource that may hold them (none at the top), one for its children (a tree only), two
+for the records under it (a page and its count; none when `getPublicRecordsQuery()` is null), one per relationship field
+made public, one `BodySanitizer::clean()` per rich text field made public (CPU, no query), and one for all the pictures
+(none when none has one); asserted for an item two and four levels deep. The list at a base runs a page, its count and
+the pictures. The module registries cost nothing on a site that registers no hook (`isEmpty()`, no registry is built).
+Registering costs the base checks only outside a production web request (`PublicSources::checksBases()`).
+
+`/sitemap.xml` adds one query per public resource table for `Last-Modified` (the 304 answer included), then one per 500
+records and one per 500 for a translatable resource's alternates; `resource_records()` two queries per distinct call,
+remembered for the request.
+
 On a multilingual site a translatable resource's list adds one query for the groups of its page (two when the resource
-overrides `getEloquentQuery()` or the model has a global scope of its own), its form the same for the record's group, a new translation one query for its source
-and one per relationship `Select` that follows the language (its translation), a copy one per relationship's rows, and
-the picker one query per search while it is open.
+overrides `getEloquentQuery()` or the model has a global scope of its own), its form the same for the record's group, a
+new translation one query for its source and one per relationship `Select` that follows the language (its translation),
+a copy one per relationship's rows, and the picker one query per search while it is open.
+
 A publishing resource's list adds one query for the tabs' counts (a scalar subquery per tab); the status column and the
 publish actions read the row's own columns. Its form reads nothing more.
+
 A resource with a trash adds the Trash tab's scalar subquery to that counts query (the one query of a trash-only
 resource's tabs); the `removal` column reads the row; the list's hourly prune is a cache write, and once an hour, after
 the response, the prune's queries. "Empty the trash" adds one count while its dialog is open. A trashed record's form
 reads what any form reads.
+
 A list costs the queries above; a form the record, one query per relationship `Select` (its choices for a select; for a
 search dialog the chosen record's name, the choices being read only once, when the page opens), one per relationship
-`Repeater` and one for the media files. A `SelectFilter`'s options are built on every list request (the
-array the resource returns, or the `Closure` called); options read from the database cost their query each time, so a
-long or computed list is better cached by the site. The content width reads two config values and two methods, no
-query.
+`Repeater` and one for the media files. A `SelectFilter`'s options are built on every list request (the array the
+resource returns, or the `Closure` called); options read from the database cost their query each time, so a long or
+computed list is better cached by the site. The content width reads two config values and two methods, no query.
 
 ## Known limits
 
@@ -1222,21 +1274,33 @@ query.
 - The search index is filled by the form and the reindex command only; related columns are not indexed.
 - No `BelongsToMany` field, no sorting by a related column, no inline editing, no import or export.
 - A host catch-all route under the admin path, registered first, shadows the resource routes.
-- A saved translatable record keeps its language (no move to another language, unlike content's).
+- A saved translatable record keeps its language in the admin (no move to another language, unlike content's). A
+  save in code may change it, but not while records are filed under it (its tree's children or an `under()`
+  resource's records, trashed ones included): `resources.form.address.locale_has_children`.
 - A record's page lists only the records filed directly under it (a resource changes that with
-  `getPublicRecordsQuery()`), and its children are not paginated.
+  `getPublicRecordsQuery()`), and its tree children are not paginated (all of them, in one query).
+- A delete for good detaches only the record's direct children. A child the database deletes with it by a cascade
+  runs no model event, so a grandchild whose own foreign key is `ON DELETE SET NULL` is left at its old path, which
+  no longer leads anywhere; run `hata:resources-paths` after such a delete, or give the grandchildren a cascade too.
+- The sitemap pages a resource's records by key (`reorder()`, then `lazyById()`). A global scope of the model is
+  applied after that order, so an `orderBy` it adds only breaks ties; a scope that replaces the order (`reorder()` in
+  its `apply()`) would page wrongly and could skip records.
+- The public bases are checked for clashes as their owners register everywhere but on a web request of a production
+  site (`PublicSources::checksBases()`): development, the test suite and every Artisan command (a deployment's
+  `migrate` among them) always check them, so a clash is found before a site serves it.
+- A `nestedIn()` or `under()` relation method must declare `BelongsTo` (or a subclass) as its return type: the
+  registration reads it by reflection and never calls the method.
 
 ## Tests
 
 The fixture resources (`MakerResource`, `MachineResource`, a read-only `OfficeResource`) and their models live in
 `tests/fixtures/Resources`, their tables in `workbench/database/migrations`, their labels in
 `workbench/lang/{en,uk}/hata_resources.php`. Tests are in `tests/Feature/Resources`: registration, the list (columns,
-search with Cyrillic, the sort whitelist, filters, the query count), the form (every field kind through a real column,
-a relationship `Select` over 200 records, a relationship `Repeater`'s add, change, remove and reorder, forged ids and attributes, `unique()`), the
-public pages' sitemap lines (`PublicSitemapTest`) and `hata:resources-paths` (`ResourcesPathsCommandTest`;
-`resource_records()` is `tests/Feature/Themes/ResourceRecordsHelperTest`), the
-permissions per action, read-only resources, media usages, a site's column, filter, action and card on
-`resources.<key>`, replaced pages, the generator and the reindex command, and the trash (`TrashTest`: trash, restore,
-a taken language with the `Leaflet` fixture whose table has no unique index, delete for good, in use, empty, prune).
-The suite runs on SQLite, MySQL and
-PostgreSQL.
+search with Cyrillic, the sort whitelist, filters, the query count), the form (every field kind through a real column, a
+relationship `Select` over 200 records, a relationship `Repeater`'s add, change, remove and reorder, forged ids and
+attributes, `unique()`), the public pages' sitemap lines (`PublicSitemapTest`) and `hata:resources-paths`
+(`ResourcesPathsCommandTest`; `resource_records()` is `tests/Feature/Themes/ResourceRecordsHelperTest`), the permissions
+per action, read-only resources, media usages, a site's column, filter, action and card on `resources.<key>`, replaced
+pages, the generator and the reindex command, and the trash (`TrashTest`: trash, restore, a taken language with the
+`Leaflet` fixture whose table has no unique index, delete for good, in use, empty, prune). The suite runs on SQLite,
+MySQL and PostgreSQL.

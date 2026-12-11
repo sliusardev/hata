@@ -59,3 +59,18 @@ test('it lists the columns of the users list and of a content type a site change
         ->expectsOutputToContain('Row actions [users]')
         ->assertSuccessful();
 });
+
+test('it lists the public sources and the public view data and head hooks', function () {
+    Hata::publicViewData()->on('content.pages')->add('related', fn (array $context): array => ['related' => []]);
+    Hata::publicMeta()->on('content.*')->add('schema', fn () => null);
+
+    $this->artisan('hata:admin')
+        ->expectsOutputToContain('Public sources')
+        ->expectsOutputToContain('bases in [en]: [/]')
+        ->expectsOutputToContain('bases in [en]: []')
+        ->expectsOutputToContain('Public view data [content.pages]')
+        ->expectsOutputToContain('related')
+        ->expectsOutputToContain('Public head [content.*]')
+        ->expectsOutputToContain('schema')
+        ->assertSuccessful();
+});

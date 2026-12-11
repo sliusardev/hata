@@ -212,11 +212,13 @@ registered once per view factory when a theme is first put in use):
 - `asset($path)`: the file's absolute address, ending in `/themes/<key>/<path>?v=<mtime>` (see Assets).
 
 Global helpers (`src/Themes/helpers.php`, autoloaded through `composer.json` → `autoload.files`, each guarded by
-`function_exists`): `theme()` returns the `ActiveTheme` or null; `theme('phone', 'x')` the setting of the theme in
-use, or the default without a theme; `theme_asset('css/site.css')` the asset's address, or `''` without a theme. `theme_vite()` the tags of entries built by the site's Vite, with a fallback (see "Building with Vite"). `blocks('footer')` returns the blocks of a position drawn
-(an `HtmlString`, what `@hataBlocks('footer')` prints) and `blocks_in('footer')` the list of block records shown there
-(see "Blocks in a theme"). `records()`, `resource_records()`, `content_type()`, `list_url()` and `home_url()` hand a
-view the records and addresses beside its own (see "Other records in a view").
+`function_exists`): `theme()` returns the `ActiveTheme` or null; `theme('phone', 'x')` the setting of the theme in use,
+or the default without a theme; `theme_asset('css/site.css')` the asset's address, or `''` without a theme.
+`theme_vite()` the tags of entries built by the site's Vite, with a fallback (see "Building with Vite").
+`blocks('footer')` returns the blocks of a position drawn (an `HtmlString`, what `@hataBlocks('footer')` prints) and
+`blocks_in('footer')` the list of block records shown there (see "Blocks in a theme"). `records()`,
+`resource_records()`, `content_type()`, `list_url()` and `home_url()` hand a view the records and addresses beside its
+own (see "Other records in a view").
 
 ## Colours
 
@@ -402,12 +404,12 @@ The theme stays in use for its other views. Deliberate HTTP control flow is not 
 (Blade wraps it in a `ViewException`) holds a Symfony `HttpExceptionInterface` (`abort(404)`) or an
 `HttpResponseException` (a redirect), that exception is thrown on as it was, with no fallback and no warning.
 
-`coverage($manifest)` tells which kinds of page a theme has its own view for (`entry`, `list`, `term`, `home`,
-`error` for any `errors/<status>.blade.php` or `.php` view, found by listing the folder, never by a glob of the
-theme's path, and `resource` when it has `resources/<key>/show` for every resource with public pages and
-`resources/<key>/list` for every one that holds a base; true on a site without any), for the themes page; the rest fall back to the built-in views, which keep the
-built-in look (Hata's layout and stylesheet). It reads only that theme's folder with a finder of its own: it never
-puts the theme in use or loads its code.
+`coverage($manifest)` tells which kinds of page a theme has its own view for (`entry`, `list`, `term`, `home`, `error`
+for any `errors/<status>.blade.php` or `.php` view, found by listing the folder, never by a glob of the theme's path,
+and `resource` when it has `resources/<key>/show` for every resource with public pages and `resources/<key>/list` for
+every one that holds a base; true on a site without any), for the themes page; the rest fall back to the built-in views,
+which keep the built-in look (Hata's layout and stylesheet). It reads only that theme's folder with a finder of its own:
+it never puts the theme in use or loads its code.
 
 Cost: no query; per chain step that is missing, `view()->exists()` costs up to four `file_exists` (one per view
 extension Laravel knows) and a caught exception; each chain's answer is remembered for the request. A test asserts that a
@@ -684,17 +686,17 @@ query; one manifest read per request.
 `themes.manage` (the group `themes` in `config/internal/permissions.php`; an ordinary permission, so the `admin` role
 gets it through `*`). Menu item `themes` in the group `administration`, order 35, icon `swatch`.
 
-- **Cards**, each a fixed 22rem wide (the full width on a phone), as many to a row as fit and the rest wrapping
-  onto the next row, so a wide or full-width page shows more cards rather than larger ones: "Hata (built-in)" first (it stands for no theme), then `ThemeRepository::all()`
-  (sorted by name). A card shows the screenshot (through `route('theme.asset', …)` with `?v=` its mtime, only when
-  the manifest names an allowed path inside `assets/` that exists; otherwise a neutral placeholder), the name,
-  version, author and description, an "Active" badge on the stored theme, and the kinds of page (records, lists,
-  terms, home page, error pages, resource pages) that fall back to the built-in views (`ThemeViews::coverage()`), or "Draws every
-  kind of page itself". A broken theme shows its reason (English, technical) under a translated heading in a danger
-  callout and has no Activate button. "Settings" links to `admin.themes.settings` for an unbroken theme that declares
-  settings; "Preview" (a plain form posting to `admin.themes.preview.start`) shows on an unbroken theme that is not
-  the stored one and not already previewed. While the user previews a theme, a callout at the top names it, with
-  "Open the site" and "Stop preview".
+- **Cards**, each a fixed 22rem wide (the full width on a phone), as many to a row as fit and the rest wrapping onto the
+  next row, so a wide or full-width page shows more cards rather than larger ones: "Hata (built-in)" first (it stands
+  for no theme), then `ThemeRepository::all()` (sorted by name). A card shows the screenshot (through
+  `route('theme.asset', …)` with `?v=` its mtime, only when the manifest names an allowed path inside `assets/` that
+  exists; otherwise a neutral placeholder), the name, version, author and description, an "Active" badge on the stored
+  theme, and the kinds of page (records, lists, terms, home page, error pages, resource pages) that fall back to the
+  built-in views (`ThemeViews::coverage()`), or "Draws every kind of page itself". A broken theme shows its reason
+  (English, technical) under a translated heading in a danger callout and has no Activate button. "Settings" links to
+  `admin.themes.settings` for an unbroken theme that declares settings; "Preview" (a plain form posting to
+  `admin.themes.preview.start`) shows on an unbroken theme that is not the stored one and not already previewed. While
+  the user previews a theme, a callout at the top names it, with "Open the site" and "Stop preview".
 - **Listing loads no theme code**: only each manifest (in its own guard) and the theme's folder are read. A manifest
   text written as `theme::group.key` is looked up in the theme's own `lang/<locale>/<group>.php` (interface language,
   then the fallback locale), required as data inside a guard with its output dropped, without registering the
@@ -876,21 +878,22 @@ fills in; theme settings hold only what is about the look (a colour, a footer li
   placed in the position `menu`, `blocks/menu.blade.php` a menu anywhere else. No view chooses between looks.
 
 **Other records in a view.** What a page shows beside its own record comes from Hata (the scoped
-`Hata\Support\Content\PublicRecords`), never from a query of the theme:
-`records(string $type, ?int $limit = null, ?string $template = null, bool $top = false, ?bool $newest = null)` gives the public records of a type in the page's language with their
-image loaded (`template` keeps the records given that template, `top` those without a parent; newest first for a flat
-type and by address for a hierarchical one unless `newest` says otherwise; at most `PublicRecords::MAX` = 200, also
-without a limit; empty for a type that is not registered or is switched off), `Entry::subpages()` the public records
-directly under a record in its language, by address (empty for a flat type), and `Entry::parentPage()` the public
-record above it (null at the top or under a draft). Each costs one query (plus one for the images when any record has
-one) and is remembered for the request by its arguments, so a view that asks twice (`isNotEmpty()`, then the loop)
-pays once; a page that calls none of them pays nothing. `content_type('posts')` is the type when it is switched on
-(else null), `list_url('posts')` the address of its list in the page's language (null without one) and `home_url()`
-the home page's. Tests: `tests/Feature/Content/PublicRecordsTest.php`.
+`Hata\Support\Content\PublicRecords`), never from a query of the theme: `records(string $type, ?int $limit = null,
+?string $template = null, bool $top = false, ?bool $newest = null)` gives the public records of a type in the page's
+language with their image loaded (`template` keeps the records given that template, `top` those without a parent; newest
+first for a flat type and by address for a hierarchical one unless `newest` says otherwise; at most `PublicRecords::MAX`
+= 200, also without a limit; empty for a type that is not registered or is switched off), `Entry::subpages()` the public
+records directly under a record in its language, by address (empty for a flat type), and `Entry::parentPage()` the
+public record above it (null at the top or under a draft). Each costs one query (plus one for the images when any record
+has one) and is remembered for the request by its arguments, so a view that asks twice (`isNotEmpty()`, then the loop)
+pays once; a page that calls none of them pays nothing. `content_type('posts')` is the type when it is switched on (else
+null), `list_url('posts')` the address of its list in the page's language (null without one) and `home_url()` the home
+page's. Tests: `tests/Feature/Content/PublicRecordsTest.php`.
+
 `resource_records(string $key, ?int $limit = null, ?Model $under = null)` gives a resource's public records in the
 page's language (`getPublicEloquentQuery()`, those with an address, in the resource's `defaultSort()`, at most 200),
-each with its picture as `$record->publicImage`, and `$record->publicUrl()` its address (no query); `under:` keeps
-those filed under a record (a category's items, a section's subsections). Two queries (the records and the pictures),
+each with its picture as `$record->publicImage`, and `$record->publicUrl()` its address (no query); `under:` keeps those
+filed under a record (a category's items, a section's subsections). Two queries (the records and the pictures),
 remembered for the request (`Hata\Support\Resources\PublicResourceRecords`). Tests:
 `tests/Feature/Themes/ResourceRecordsHelperTest.php`.
 

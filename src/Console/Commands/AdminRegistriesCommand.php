@@ -13,6 +13,8 @@ use Hata\Support\Admin\Lists\TableFilters;
 use Hata\Support\Admin\Registry\Entry;
 use Hata\Support\Admin\Registry\Registry;
 use Hata\Support\Admin\Registry\TargetedRegistry;
+use Hata\Support\PublicSite\PublicMetaHooks;
+use Hata\Support\PublicSite\PublicViewData;
 use Illuminate\Console\Command;
 
 /**
@@ -22,7 +24,7 @@ class AdminRegistriesCommand extends Command
 {
     protected $signature = 'hata:admin';
 
-    protected $description = 'List the admin menu, top bar, dashboard widgets, settings sections, pages, list columns, filters and actions, form cards, and what each resource gets';
+    protected $description = 'List the admin menu, top bar, dashboard widgets, settings sections, pages, list columns, filters and actions, form cards, the public sources, view data and head hooks, and what each resource gets';
 
     public function handle(): int
     {
@@ -31,6 +33,10 @@ class AdminRegistriesCommand extends Command
         $this->show('Dashboard widgets', Hata::dashboard());
         $this->show('Settings sections', Hata::settings());
         $this->show('Pages', Hata::pages());
+
+        // The resources' public source joins the sources when the resources' registry is built.
+        app(Resources::class);
+        $this->show('Public sources', Hata::publicSources());
 
         foreach ($this->targetedRegistries() as $title => $registry) {
             $this->showTargets($title, $registry);
@@ -42,7 +48,8 @@ class AdminRegistriesCommand extends Command
     }
 
     /**
-     * The registries whose entries are aimed at a list or a form, by the title of their tables.
+     * The registries whose entries are aimed at a target (a list, a form, the public pages of a type or a resource), by
+     * the title of their tables.
      *
      * @return array<string, TargetedRegistry<*>>
      */
@@ -54,6 +61,8 @@ class AdminRegistriesCommand extends Command
             'Row actions' => app(RowActions::class),
             'Bulk actions' => app(BulkActions::class),
             'Form cards' => app(FormCards::class),
+            'Public view data' => app(PublicViewData::class),
+            'Public head' => app(PublicMetaHooks::class),
         ];
     }
 
