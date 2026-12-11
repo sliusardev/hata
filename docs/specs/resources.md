@@ -1176,6 +1176,13 @@ a base. Every step is a method of the resource with Hata's behaviour as its defa
 | Method | Default | For |
 |---|---|---|
 | `getPublicEloquentQuery()` | the model's query, `public()` when `Publishable`, trashed ones out | everything public: the router, lists, ancestors, children, records |
+
+What `getPublicEloquentQuery()` may do: narrow with `where`s (qualify a column when it also joins), `join` another
+table to narrow by it, add eager loads and an order. Hata selects the model's own columns (`<table>.*`) when the query
+selects none (`PublicResourceRecords::ownColumns()`), so a join never overwrites the record's `id`, `path` or
+`translation_group` (asserted on SQLite, MySQL and PostgreSQL). What it may not do: select columns of another table
+under the model's names, group or aggregate rows, or leave out the key, `path`, `locale` and `translation_group` when it
+selects columns itself; Hata uses it as a subquery and joins it (a menu's links), and reads those columns.
 | `getPublicListQuery()` | the public query, the roots of a tree | what the bare base lists |
 | `getPublicChildrenQuery($record)` | the record's tree children | the children on a record's page; **not called** (no query) for a resource that is no tree |
 | `getPublicRecordsQuery($record)` | the records of the first resource `under()` this one filed directly under it | the records on a record's page; null shows none |

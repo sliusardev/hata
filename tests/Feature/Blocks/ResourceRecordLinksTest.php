@@ -48,6 +48,12 @@ beforeEach(function () {
          */
         public static bool $narrowed = false;
 
+        /**
+         * Whether the public query joins the sections (which have an `id`, a `translation_group`, a `locale` and a
+         * `path` too) without a select of its own, to keep the items of published sections, as a site's may.
+         */
+        public static bool $joined = false;
+
         public function key(): string
         {
             return 'catalog-items';
@@ -55,10 +61,15 @@ beforeEach(function () {
 
         public function getPublicEloquentQuery(): Builder
         {
-            return parent::getPublicEloquentQuery()->when(self::$narrowed, fn (Builder $query) => $query->where('name', '!=', 'Hidden'));
+            return parent::getPublicEloquentQuery()
+                ->when(self::$narrowed, fn (Builder $query) => $query->where('name', '!=', 'Hidden'))
+                ->when(self::$joined, fn (Builder $query) => $query
+                    ->join('fixture_catalog_sections', 'fixture_catalog_sections.id', '=', 'fixture_catalog_items.section_id')
+                    ->where('fixture_catalog_sections.status', EntryStatus::Published->value));
         }
     });
     $resources->find('catalog-items')::$narrowed = false;
+    $resources->find('catalog-items')::$joined = false;
     $resources->register(new DealerResource);
 
     $this->admin = User::factory()->withRole(SystemRole::SuperAdmin->value)->create();
@@ -337,6 +348,31 @@ it('gives a guest no link to a record its resource leaves out of its public quer
 
     expect($en)->toContain('Shown')->not->toContain('Hidden')
         ->and($uk)->toContain('Показаний')->not->toContain('Hidden');
+});
+
+it('links a record of a resource whose public query joins another table with the same columns', function () {
+    app(Resources::class)->find('catalog-items')::$joined = true;
+    // ids apart, so a section's id or path taken for the item's would show
+    linkedSection('Spare 1');
+    linkedSection('Spare 2');
+    $section = linkedSection('Pumps');
+    $ukSection = linkedSection('Насоси', 'uk', $section);
+    $item = linkedItem('Blue pump', $section);
+    linkedItem('Синій насос', $ukSection, 'uk', $item);
+    $drafted = linkedSection('Drafts', more: ['status' => EntryStatus::Draft]);
+    $hidden = linkedItem('Hidden pump', $drafted);
+    recordMenu([recordItem(recordLink('catalog-items', $item->id)), recordItem(recordLink('catalog-items', $hidden->id))]);
+
+    $en = recordFooter($this->get('/about-us')->assertOk()->getContent());
+    $uk = recordFooter($this->get('/ua/pro-nas')->assertOk()->getContent());
+
+    expect($en)->toContain('<a href="'.url('/catalog/pumps/blue-pump').'">Blue pump</a>')->not->toContain('Hidden')
+        ->and($uk)->toContain('<a href="'.url('/ua/kataloh/nasosi/sinii-nasos').'">Синій насос</a>');
+
+    app(ContentLocales::class)->setCurrent('en');
+
+    // a plain list of the public query too: the item's own id and path, not the joined section's
+    expect(resource_records('catalog-items')->map(fn (CatalogItem $record): array => [$record->id, $record->path])->all())->toBe([[$item->id, 'pumps/blue-pump']]);
 });
 
 it('lists the records of a public resource in the form\'s language and hands the chosen one to the link', function () {

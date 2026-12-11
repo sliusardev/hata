@@ -233,7 +233,7 @@ class ResourcePage
             $model = $holder->newModel();
 
             // concat, not merge: Eloquent's merge keys by id, and two tables may share one
-            $ancestors = $ancestors->concat($holder->getPublicEloquentQuery()
+            $ancestors = $ancestors->concat(PublicResourceRecords::ownColumns($holder->getPublicEloquentQuery())
                 ->when($holder->isTranslatable(), fn (Builder $query) => $query->where($model->qualifyColumn('locale'), $locale))
                 ->whereIn($model->qualifyColumn('path'), $prefixes)
                 ->get());

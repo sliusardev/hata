@@ -93,14 +93,28 @@ final class PublicResourceRecords
     }
 
     /**
-     * Only the records with an address.
+     * Only the records with an address, and only the model's own columns (`ownColumns()`).
      *
      * @param  Builder<Model>  $query
      * @return Builder<Model>
      */
     public static function withAddress(Builder $query): Builder
     {
-        return $query->whereNotNull($query->getModel()->qualifyColumn('path'));
+        return self::ownColumns($query)->whereNotNull($query->getModel()->qualifyColumn('path'));
+    }
+
+    /**
+     * A query that selects nothing of its own selects `<table>.*`: a site's public query may join another table (to
+     * narrow by it), and a bare `*` would then bring that table's `id`, `path` or `translation_group` too, overwriting
+     * the record's, or, in a subquery, repeating a column name (MySQL refuses it, PostgreSQL finds it ambiguous). A
+     * query with columns of its own is left as it is.
+     *
+     * @param  Builder<Model>  $query
+     * @return Builder<Model>
+     */
+    public static function ownColumns(Builder $query): Builder
+    {
+        return $query->getQuery()->columns === null ? $query->select($query->getModel()->qualifyColumn('*')) : $query;
     }
 
     /**

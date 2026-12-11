@@ -153,7 +153,7 @@ final class MenuResolver
 
         // a key that cannot be the model's (letters for a numeric key) finds nothing, and never reaches the database,
         // which may refuse to compare it (PostgreSQL)
-        if ($model->getKeyType() === 'int') {
+        if (in_array($model->getKeyType(), ['int', 'integer'], true)) {
             $keys = array_values(array_filter($keys, is_int(...)));
         }
 
@@ -170,7 +170,8 @@ final class MenuResolver
         }
 
         // One query: the linked rows (any state: only their groups are read) joined to the public query of the
-        // language, kept whole as a subquery so its own conditions apply to the target side alone and stay unambiguous.
+        // language, kept whole as a subquery so its own conditions apply to the target side alone and stay unambiguous;
+        // `withAddress()` made it select the model's own columns only, so a join of its own repeats no column name.
         $link = 'hata_link';
         $target = 'hata_target';
         $rows = $model->newQueryWithoutScopes()
