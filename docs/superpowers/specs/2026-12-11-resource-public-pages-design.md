@@ -107,7 +107,7 @@ Every resource base becomes a reserved slug (pages cannot take it), in each of i
 
 ### Storage
 
-- Migration macro `$table->sluggable()`: `slug` (string 200) and `path` (string 1000), with the index
+- Migration macro `$table->sluggable()`: `slug` and `path` (`string`, 255, as `entries`: a longer column cannot be indexed with `locale` on MySQL), with the index
   `(locale, path)` when the table is translatable, else `(path)`. Called after `translatable()`.
 - Model trait `Hata\Resources\Concerns\HasPublicAddress`: `url(?string $locale = null)`, `scopeAtPath()`, and keeps
   `path` in step on save (below).
