@@ -2,10 +2,46 @@
 
 namespace Hata\Resources\Concerns;
 
+use Hata\Actions\Resources\RecordTransaction;
+use Hata\Support\Resources\ResourcePaths;
+use Illuminate\Database\Eloquent\Model;
+
 /**
  * The model of a resource with public pages (`Resource::publicAddress()`): its table has the `slug` and `path`
  * columns of `$table->sluggable()` (after `translatable()` when it has one). `path` is the record's address below
  * its base (`extrusion/extruder-70`); a record without one yet has no page. `Resources::register()` refuses a public
  * resource whose model does not use it.
+ *
+ * Every Eloquent save keeps the slug and the path in step (`ResourcePaths::saving()`/`saved()`): an empty slug is
+ * made from the title, a taken path gets a numeric suffix, and a new path moves every record below it and keeps the
+ * old paths as redirects. A delete for good first detaches the record's children (`ResourcePaths::deleting()`). A
+ * save outside a transaction runs in one (the model's connection's), so a move is written whole or not at all. A
+ * model whose resource is not registered with public pages saves as any other, with no extra query.
+ *
+ * @phpstan-require-extends Model
  */
-trait HasPublicAddress {}
+trait HasPublicAddress
+{
+    public static function bootHasPublicAddress(): void
+    {
+        static::saving(fn (Model $record) => app(ResourcePaths::class)->saving($record));
+        static::saved(fn (Model $record) => app(ResourcePaths::class)->saved($record));
+        static::deleting(fn (Model $record) => app(ResourcePaths::class)->deleting($record));
+    }
+
+    /**
+     * Eloquent's save, inside a transaction when none is open and the model's resource has public pages: the path
+     * of the record and the paths and redirects it moves are written together.
+     *
+     * @param  array<string, mixed>  $options
+     * @return bool
+     */
+    public function save(array $options = [])
+    {
+        if ($this->getConnection()->transactionLevel() > 0 || app(ResourcePaths::class)->publicResourceOf($this) === null) {
+            return parent::save($options);
+        }
+
+        return RecordTransaction::run($this, fn (): bool => parent::save($options));
+    }
+}

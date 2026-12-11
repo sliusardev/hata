@@ -162,7 +162,8 @@ on the model (below).
   the hooks and the public side read it, never building it again), `publicResources()` (with an address, in registration order, so a parent
   before the resources under it), `baseOwner($resource)` (itself, or the top of its `under()` chain, whose base its
   addresses share), `sharingBase($resource)` (the owner first, then every resource under it in registration order: one
-  address space) and `publicBases($locale)` (the bases held in the language). Every base is reserved for content at
+  address space), `publicBases($locale)` (the bases held in the language) and `byClass($class)` (the registered
+  resource of exactly that class). Every base is reserved for content at
   the root in its own languages (`EntryPaths::isReserved()`), so no page can take it.
 - A related list (`Repeater::make('machines')->relationship()->asList()`) is checked when its resource is first used, not at registration: its relation
   must be a `hasMany` of the model, and the related model must have a resource. So the related resource may register
@@ -869,6 +870,46 @@ none of it. The days a record stays in the trash are `hata.content.trash_days` (
   (`__invoke(Model|Collection $records, $actor, ListContext $context): string`, like `DeleteRecord`'s: a bulk run
   counts what it did and what it kept).
 
+## Public pages: slugs, paths and redirects
+
+A record of a resource with public pages (`publicAddress()`, a model with `HasPublicAddress`) has a `slug` and a
+`path` below its base: its parent's path + `/` + slug (the tree's parent through `nestedIn()`, else the `under()`
+one), or the slug alone at the base (a root, a flat resource, a record `under()` nothing). The rules live in
+`Hata\Support\Resources\ResourcePaths` and run from the trait's model events, so **every Eloquent save** (the admin,
+an import, a seeder, a site's own code) keeps them, not only `SaveRecord`:
+
+- **Saving** (`saving`): an empty slug is made by `Resource::slugFor()` (the slug of `getRecordTitle()`,
+  transliterated), every slug goes through `Str::slug()`, and one with nothing left takes the resource's key. When the
+  path is new or changes (the slug, the parent's foreign key or the language changed), or the record leaves the
+  trash, the slug gets `-2`, `-3`… while the path is taken in its language by a record of any resource that shares
+  the base (`Resources::sharingBase()`: one address space), trashed records included
+  (`isTaken()`, `uniqueSlug()`). A save that changes none of those costs no query; one that does reads the parent
+  (one query when the relation is not loaded, a trashed parent included) and one query per resource sharing the
+  base. A record filed under itself or a record below it is refused (`InvalidArgumentException`). A resource without
+  translations has one address space for every language (the redirects' `locale` is null).
+- **Renaming or moving** (`saved`): when the path changed, `moveDescendants()` gives every record below the old path
+  (this resource's table and each resource under it at any depth, same language, trashed ones included) the new
+  prefix in one `UPDATE` per table (`Hata\Support\PublicSite\PathPrefix::replace()`, the statement content's
+  `EntryPaths::move()` uses too), stores every old path in `resource_redirects` keyed by each row's own resource and
+  key, and removes the redirects whose path a record now holds (the new paths, and the old ones being replaced). A
+  fixed number of queries whatever the number of records below: a select and an update per table, one delete and one
+  insert. A new record frees its path of any redirect (one delete). `ResourcePaths::move($resource, $record,
+  $newPath)` does the same for a path given in code.
+- **Transaction**: a save outside a transaction runs in one (the trait's `save()`, through the model's connection),
+  so the record and everything it moved are written together; inside the admin's save it is that transaction.
+- **Event**: each move dispatches `Hata\Events\ResourcePathsMoved` (`resourceKey`, `locale`, `oldPath`, `newPath`)
+  after the commit, for a module's cache or search engine.
+- **Deleting for good**: before a record is deleted for good (`ForceDeleteRecord`, or any `forceDelete()`/`delete()`
+  without a trash, through the `deleting` event) its direct children (its tree's and each `under()` resource's
+  records, trashed ones included) leave it for the base, at their slug (suffixed when taken), with redirects from
+  their old paths, and the redirects to it are removed; the database's `nullOnDelete` would run no model event.
+  `EmptyRecordTrash` and `PruneRecordTrash`, which delete without model events, do the same through
+  `ResourcePaths::purging()` (a child deleted in the same batch stays put). Moving a record to the trash changes no
+  path: a trashed record keeps its own, and its children stay below it.
+- **Restoring** (`RestoreRecord`, or any `restore()`): the path is checked again; when another record took it
+  meanwhile the slug gets a suffix, the records below follow, and no redirect is stored (its old addresses answered
+  nothing while it was in the trash).
+
 ## The search index
 
 `$table->searchable()` in a migration adds `search_index` (text, nullable); the trait
@@ -904,6 +945,8 @@ builds the registry (every admin request, and any that reads permissions). It is
 A save of a translatable record adds, for a new one, a read of its source and a check of the language (one query
 each), a save by an editor of a record with `shared()` fields one locking read of its group, and, when a shared value changed, one `UPDATE` of the group (plus one read of the group and its usages per
 record when a shared field holds media or is searched). A resource without the traits saves exactly as before.
+A record with public pages costs nothing more on a save that changes neither its slug, its parent nor its language;
+one that does pays what "Public pages: slugs, paths and redirects" states, a fixed number of queries.
 On a multilingual site a translatable resource's list adds one query for the groups of its page (two when the resource
 overrides `getEloquentQuery()` or the model has a global scope of its own), its form the same for the record's group, a new translation one query for its source
 and one per relationship `Select` that follows the language (its translation), a copy one per relationship's rows, and

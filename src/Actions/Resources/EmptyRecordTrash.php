@@ -12,8 +12,8 @@ use Illuminate\Database\Eloquent\Model;
 
 /**
  * Deletes for good every record of a resource's trash that its `getEloquentQuery()` reaches, 200 per chunk, each
- * chunk in its own transaction (`ForceDeleteRecord::purge()`: media usages and rows; one a foreign key still refers
- * to stays). Needs `delete`. The list's "Empty the trash", which hands over its filters (`$narrow`), so only what the
+ * chunk in its own transaction (`ForceDeleteRecord::purge()`: media usages and rows, a public resource's children detached to the base first; one a
+ * foreign key still refers to stays). Needs `delete`. The list's "Empty the trash", which hands over its filters (`$narrow`), so only what the
  * Trash tab shows is emptied, as content's `EmptyEntryTrash` empties only the list's languages.
  */
 class EmptyRecordTrash

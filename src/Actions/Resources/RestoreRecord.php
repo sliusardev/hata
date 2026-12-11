@@ -15,8 +15,10 @@ use Illuminate\Database\Eloquent\Model;
  * Takes a record of a resource with a trash (`Resource::trashes()`) out of the trash, as it was, in its group of
  * translations. Needs `edit`. A translatable record whose language a live record of its group now holds is refused
  * (`hata::resources.trash.restore_taken`): the unique index of `$table->translatable()` counts trashed rows, so Hata's
- * own actions never get there, but a site's hand-made columns without that index may. Also the handler of Hata's row
- * and bulk `restore` in a resource's Trash tab.
+ * own actions never get there, but a site's hand-made columns without that index may. A record with public pages
+ * whose path another record took meanwhile gets a numeric suffix on its slug, and the records below it follow, with no
+ * redirect (its model's `saving` event, `ResourcePaths`; its old addresses answered nothing while it was in the
+ * trash). Also the handler of Hata's row and bulk `restore` in a resource's Trash tab.
  */
 class RestoreRecord
 {

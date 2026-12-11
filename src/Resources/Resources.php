@@ -375,9 +375,9 @@ class Resources
     }
 
     /**
-     * The registered resource of the class, if any.
+     * The registered resource of the class (exactly), if any. In memory.
      */
-    private function byClass(string $class): ?Resource
+    public function byClass(string $class): ?Resource
     {
         foreach ($this->resources as $resource) {
             if ($resource::class === $class) {

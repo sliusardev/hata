@@ -7,8 +7,8 @@ use Hata\Models\Entry;
 use Hata\Models\EntryRedirect;
 use Hata\Resources\Resources;
 use Hata\Support\Localization\ReservedSlugs;
+use Hata\Support\PublicSite\PathPrefix;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
@@ -106,8 +106,9 @@ class EntryPaths
 
     /**
      * Gives the record a new path and every descendant (same type and language, trashed ones included) the new
-     * prefix, stores the old paths as redirects, and removes the redirects whose path a record now holds. Runs
-     * inside the caller's transaction, in a fixed number of queries whatever the number of descendants.
+     * prefix (`PathPrefix::replace()`, one statement), stores the old paths as redirects, and removes the redirects
+     * whose path a record now holds. Runs inside the caller's transaction, in a fixed number of queries whatever the
+     * number of descendants.
      * `$keepOldPaths = false` stores no redirects: for a record restored from the trash, whose old paths answered
      * nothing while it was there.
      */
@@ -128,11 +129,7 @@ class EntryPaths
         $entry->path = $newPath;
         $entry->save();
 
-        // The table name through the grammar, so a table prefix of the connection applies as to every other query.
-        DB::update(
-            'UPDATE '.DB::connection()->getQueryGrammar()->wrapTable($entry->getTable()).' SET path = '.$this->prefixSwap($oldPath).', updated_at = ? WHERE type = ? AND locale = ? AND path LIKE ?',
-            [$newPath, now(), $entry->type, $entry->locale, $oldPath.'/%'],
-        );
+        PathPrefix::replace($entry->getConnection(), $entry->getTable(), $oldPath, $newPath, ['type' => $entry->type, 'locale' => $entry->locale]);
 
         EntryRedirect::query()
             ->where('type', $entry->type)
@@ -186,18 +183,6 @@ class EntryPaths
 
         $entry->locale = $locale;
         $entry->path = $path;
-    }
-
-    /**
-     * The SQL value of a descendant's new path: the new prefix (the first binding), then what follows the old
-     * one. The only driver-specific part of `move()`: MySQL and MariaDB need `CONCAT()` (`||` is OR there), while
-     * SQLite and PostgreSQL use `||` (PostgreSQL cannot type a bare parameter inside `CONCAT()`).
-     */
-    private function prefixSwap(string $oldPath): string
-    {
-        $rest = 'SUBSTR(path, '.(strlen($oldPath) + 1).')';
-
-        return in_array(DB::connection()->getDriverName(), ['mysql', 'mariadb'], true) ? "CONCAT(?, {$rest})" : "? || {$rest}";
     }
 
     /**

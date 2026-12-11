@@ -10,7 +10,8 @@ use Illuminate\Database\Eloquent\Model;
 /**
  * Deletes for good the records trashed more than `hata.content.trash_days` days ago in every resource with a trash
  * (`Resource::trashes()`), whatever the resource's `getEloquentQuery()` narrows, 200 per chunk, each chunk in its own
- * transaction (`ForceDeleteRecord::purge()`: media usages and rows, no hook or model event; one a foreign key still
+ * transaction (`ForceDeleteRecord::purge()`: media usages and rows, a public resource's children detached to the base first, no hook
+ * or model event; one a foreign key still
  * refers to stays). A `trash_days` below 1 prunes nothing (a misconfiguration must not empty every trash). No actor (decision 16): it runs from `hata:resources-prune-trash`, scheduled daily, and a
  * resource's list prunes its own at most once an hour (`forResource()`).
  */

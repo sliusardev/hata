@@ -9,6 +9,7 @@ use Hata\Models\MediaUsage;
 use Hata\Resources\Resource;
 use Hata\Support\Admin\Lists\ListContext;
 use Hata\Support\Resources\RecordTrash;
+use Hata\Support\Resources\ResourcePaths;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
@@ -19,11 +20,14 @@ use Illuminate\Database\QueryException;
  * and the row, in one transaction (the model's own `forceDelete()`, so its events run; the resource's `deleting()`
  * hook ran when it was trashed and does not run again). A row other rows still point at (a foreign key refuses the
  * delete) is kept in the trash, and the refusal says the record is in use; what points at it otherwise follows the
- * site's own foreign keys. Needs `delete`. Also the handler of Hata's row and bulk `force-delete` in a resource's
+ * site's own foreign keys. A record with public pages first detaches its children to the base, through its model's
+ * `deleting` event (`HasPublicAddress`, `ResourcePaths::detachChildren()`). Needs `delete`. Also the handler of Hata's row and bulk `force-delete` in a resource's
  * Trash tab, and the purge `EmptyRecordTrash` and `PruneRecordTrash` share (`purge()`).
  */
 class ForceDeleteRecord
 {
+    public function __construct(private readonly ResourcePaths $paths) {}
+
     /**
      * As a list's handler: deletes for good the record, or each of the selected records, and says what it did. A
      * selected record the user may not delete or that is in use is kept and counted.
@@ -101,7 +105,8 @@ class ForceDeleteRecord
     /**
      * Deletes for good the rows of these keys that are still in the trash, with their media usages, without
      * authorization and without model events (for `EmptyRecordTrash` and `PruneRecordTrash`): one transaction for
-     * them all, three queries. When a foreign key refuses the batch, each row is tried in its own transaction and
+     * them all, three queries (more for a resource with public pages: the children of the rows leave for the base and
+     * the redirects to the rows go first, `ResourcePaths::purging()`, as the model event would do). When a foreign key refuses the batch, each row is tried in its own transaction and
      * the ones still referred to stay in the trash. With `$trashedBefore` (the prune's cutoff) a row is deleted only
      * while it was trashed before then, checked again under the lock: one restored and trashed again since it was
      * selected keeps its new days in the trash.
@@ -144,18 +149,20 @@ class ForceDeleteRecord
     private function purgeRows(Model $model, array $keys, ?CarbonInterface $trashedBefore): int
     {
         // Locked first, and only rows still in the trash (and still past the cutoff): one another request restored
-        // meanwhile stays, with its usages.
-        $trashed = $model->newQueryWithoutScopes()
+        // meanwhile stays, with its usages. A resource's keys are integers (`Resources::register()`).
+        $trashed = array_values(array_map(intval(...), $model->newQueryWithoutScopes()
             ->whereKey($keys)
             ->whereNotNull(RecordTrash::column($model))
             ->when($trashedBefore !== null, fn ($query) => $query->where(RecordTrash::column($model), '<', $trashedBefore))
             ->lockForUpdate()
             ->pluck($model->getQualifiedKeyName())
-            ->all();
+            ->all()));
 
         if ($trashed === []) {
             return 0;
         }
+
+        $this->paths->purging($model, $trashed);
 
         MediaUsage::query()
             ->where('usable_type', $model->getMorphClass())
