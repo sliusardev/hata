@@ -7,10 +7,12 @@ use Hata\Support\Content\ContentTypes;
 use Hata\Support\Content\PublicRecords;
 use Hata\Support\Localization\ContentLocales;
 use Hata\Support\Localization\Language;
+use Hata\Support\Resources\PublicResourceRecords;
 use Hata\Themes\ActiveTheme;
 use Hata\Themes\Themes;
 use Hata\Themes\ThemeVite;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\HtmlString;
 
 if (! function_exists('theme')) {
@@ -110,6 +112,22 @@ if (! function_exists('records')) {
     function records(string $type, ?int $limit = null, ?string $template = null, bool $top = false, ?bool $newest = null): Collection
     {
         return app(PublicRecords::class)->list($type, $limit, $template, $top, $newest);
+    }
+}
+
+if (! function_exists('resource_records')) {
+    /**
+     * The public records of a resource in the page's language, their image loaded (`$record->publicImage`):
+     * `resource_records('equipment', 6)` the first six in the resource's `defaultSort()`, `resource_records('equipment',
+     * under: $category)` those filed under a record. Only records with an address when the resource has public pages;
+     * empty for a key no resource has. One query and one for the images, remembered for the request
+     * (`PublicResourceRecords`).
+     *
+     * @return Collection<int, Model>
+     */
+    function resource_records(string $key, ?int $limit = null, ?Model $under = null): Collection
+    {
+        return app(PublicResourceRecords::class)->list($key, $limit, $under);
     }
 }
 

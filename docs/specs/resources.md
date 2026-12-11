@@ -112,7 +112,7 @@ on the model (below).
 | `publicViewData($record)`, `publicListViewData()` | extra variables for those views (`[]`) |
 | `publicMeta($record, PageMeta $meta)` | changes the record page's head after Hata filled it (nothing by default) |
 | `slugFor($record)` | the slug of a record saved without one: `Str::slug(getRecordTitle())` |
-| `inSitemap()` | true: the public records are in `sitemap.xml` |
+| `inSitemap()` | true: the base's list and the public records are in `sitemap.xml` ("Public pages: the sitemap") |
 | `getPublicPages()` | invokable controllers or full-page Livewire components that replace the `show` or `list` public page (none) |
 
 ## Registering
@@ -974,6 +974,18 @@ an import, a seeder, a site's own code) keeps them, not only `SaveRecord`:
 - **Restoring** (`RestoreRecord`, or any `restore()`): the path is checked again; when another record took it
   meanwhile the slug gets a suffix, the records below follow, and no redirect is stored (its old addresses answered
   nothing while it was in the trash).
+- **Rows written around the model** (an `insert()`, an import, a table that just got `sluggable()`) have no path, so
+  no page: `php artisan hata:resources-paths {resource?}` (`Hata\Console\Commands\ResourcesPathsCommand`) builds
+  them for one resource with public pages or for all of them, in registration order (a parent resource before the
+  resources under it), each one roots first: a tree level by level (the records without a parent, then the children of
+  the level before; the keys of a level are held in memory), 500 rows a chunk, each chunk's parents in the same eager
+  load (trashed ones too). Every row is read through the model without its global scopes, trashed ones included.
+  `ResourcePaths::refill()` gives each the slug `saving()` would (`slugOf()`: its own made a slug, else
+  `slugFor()`'s, else the resource's key) and the path from its parent's; a path that changes takes a free slug
+  (`uniqueSlug()`), and the row is written by one `UPDATE` without model events, redirects or moves (its descendants
+  come later in the walk), with a new `updated_at`. A record already right is not written and costs no query, so the
+  command may run again. It prints, per resource, `Built the paths of <written> of <checked> records of [<key>].`; an
+  unknown key, or one without public pages, fails. A path over 255 characters is not checked here.
 
 ## The search index
 
@@ -1118,6 +1130,34 @@ and `noindex` (no image query), runs the modules' head hooks (`Hata::publicMeta(
 `$context`), sends `no-store` on a preview, and dispatches `PublicPageResolved`; the modules' view data is skipped
 (the page builds its own variables).
 
+## Public pages: the sitemap and `resource_records()`
+
+**The sitemap.** The `resources` source's `sitemap()` adds, after content's lines, for each public resource whose
+`inSitemap()` is true, in registration order: the base owner's list in each active language where it has a base (no
+`lastmod`; the other languages' lists as alternates), then every public record with a path
+(`getPublicEloquentQuery()`, trashed ones out) in each such language, with `<lastmod>` from its `updated_at` and its
+alternates. A translatable resource's records are listed in their own language, their public translations with a path
+in those languages as alternates (a record without one has none); a resource without translations lists each record
+once per language at the same path, the languages alternates of each other. A language where the resource has no base
+gets neither lines nor alternates. The records are read by key, 500 a chunk (`ResourceSource::SITEMAP_CHUNK`,
+`lazyById()`): one query per chunk, and one more per chunk for a translatable resource's alternates (none with one
+language), whatever the number of records (asserted for 3 and 30). `lastModified()` adds, for each public resource in
+the sitemap, the newest `updated_at` of its table (trashed rows too: a trash sets it) and, for one that publishes, the
+latest `published_at` that has come (a scheduled record goes live without a write): one query per table, run only for
+`/sitemap.xml` (`Sitemap::latest()` takes the newest of every source's).
+
+**`resource_records(string $key, ?int $limit = null, ?Model $under = null)`**, the theme helper
+(`Hata\Support\Resources\PublicResourceRecords`, scoped): a resource's public records (`getPublicEloquentQuery()`) in
+the page's language (a resource without translations: all of them), with a path when it has public pages, in its
+`defaultSort()` with the key breaking ties, at most `$limit` (200 at most), each with its picture as `publicImage`
+(`ResourceImages`). `$under` keeps those filed under a record: a record of the same resource gives its tree children
+(`getPublicChildrenQuery()`), a record of the resource it sits `under()` the records that resource files there
+(`getPublicRecordsQuery()` when its model is this resource's, else this resource's own relation). Empty for a key no
+resource has, or a record it is not filed under. Any registered resource may be read, one without public pages too
+(no path asked). Two queries (the records, the pictures; none for the pictures when none has one), remembered for the
+request, so a view may call it twice. The lists of `ResourcePage` share its ordering and narrowing
+(`PublicResourceRecords::inLanguage()`, `ordered()`, `withAddress()`).
+
 ## Cost per request
 
 Every resource listed in the config is instantiated, and its columns and filters are compiled, on every request that
@@ -1137,6 +1177,9 @@ relationship field made public, one `BodySanitizer::clean()` per rich text field
 four levels deep. The list at a base runs a page, its count and the pictures. The module registries cost nothing on a
 site that registers no hook (`isEmpty()`, no registry is built). Registering costs the base checks only outside a production
 web request (`PublicSources::checksBases()`).
+`/sitemap.xml` adds one query per public resource table for `Last-Modified` (the 304 answer included), then one per
+500 records and one per 500 for a translatable resource's alternates; `resource_records()` two queries per distinct
+call, remembered for the request.
 On a multilingual site a translatable resource's list adds one query for the groups of its page (two when the resource
 overrides `getEloquentQuery()` or the model has a global scope of its own), its form the same for the record's group, a new translation one query for its source
 and one per relationship `Select` that follows the language (its translation), a copy one per relationship's rows, and
@@ -1182,6 +1225,8 @@ The fixture resources (`MakerResource`, `MachineResource`, a read-only `OfficeRe
 `workbench/lang/{en,uk}/hata_resources.php`. Tests are in `tests/Feature/Resources`: registration, the list (columns,
 search with Cyrillic, the sort whitelist, filters, the query count), the form (every field kind through a real column,
 a relationship `Select` over 200 records, a relationship `Repeater`'s add, change, remove and reorder, forged ids and attributes, `unique()`), the
+public pages' sitemap lines (`PublicSitemapTest`) and `hata:resources-paths` (`ResourcesPathsCommandTest`;
+`resource_records()` is `tests/Feature/Themes/ResourceRecordsHelperTest`), the
 permissions per action, read-only resources, media usages, a site's column, filter, action and card on
 `resources.<key>`, replaced pages, the generator and the reindex command, and the trash (`TrashTest`: trash, restore,
 a taken language with the `Leaflet` fixture whose table has no unique index, delete for good, in use, empty, prune).

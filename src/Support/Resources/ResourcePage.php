@@ -79,7 +79,7 @@ class ResourcePage
         $ancestors = $this->ancestors($resource, $address, $record, $locale);
         $children = $address->treeRelation() === null
             ? new Collection
-            : $this->ordered($resource, $this->withAddress($resource->getPublicChildrenQuery($record)))->get();
+            : PublicResourceRecords::ordered($resource, PublicResourceRecords::withAddress($resource->getPublicChildrenQuery($record)))->get();
         $recordsQuery = $resource->getPublicRecordsQuery($record);
         $recordsResource = $recordsQuery === null ? null : $this->paths->publicResourceOf($recordsQuery->getModel());
         $records = $recordsQuery === null ? null : $this->page($recordsResource ?? $resource, $recordsQuery);
@@ -162,45 +162,16 @@ class ResourcePage
 
     /**
      * A page of a list's records in the current language, those with an address, in the resource's `defaultSort()`
-     * (its key breaking ties): one query for the rows and one for the count.
+     * (its key breaking ties; `PublicResourceRecords::inLanguage()`): one query for the rows and one for the count.
      *
      * @param  Builder<Model>  $query
      * @return LengthAwarePaginator<int, Model>
      */
     private function page(Resource $resource, Builder $query): LengthAwarePaginator
     {
-        $model = $query->getModel();
-
-        return $this->ordered($resource, $query)
-            ->when($resource->isTranslatable(), fn (Builder $query) => $query->where($model->qualifyColumn('locale'), $this->locales()->current()->code))
-            ->tap(fn (Builder $query) => $this->withAddress($query))
+        return PublicResourceRecords::inLanguage($resource, $query, $this->locales()->current()->code)
             ->paginate($resource->publicPerPage())
             ->withQueryString();
-    }
-
-    /**
-     * Only the records with an address (a row written before its path, by an import or an `insert()`, has none).
-     *
-     * @param  Builder<Model>  $query
-     * @return Builder<Model>
-     */
-    private function withAddress(Builder $query): Builder
-    {
-        return $query->whereNotNull($query->getModel()->qualifyColumn('path'));
-    }
-
-    /**
-     * @param  Builder<Model>  $query
-     * @return Builder<Model>
-     */
-    private function ordered(Resource $resource, Builder $query): Builder
-    {
-        $model = $query->getModel();
-        [$column, $direction] = $resource->defaultSort();
-
-        $query->orderBy(str_contains($column, '.') ? $column : $model->qualifyColumn($column), $direction);
-
-        return $column === $model->getKeyName() ? $query : $query->orderBy($model->getQualifiedKeyName());
     }
 
     /**

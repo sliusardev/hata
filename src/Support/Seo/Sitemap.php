@@ -55,20 +55,32 @@ class Sitemap
             ->selectSub(DB::table('settings')->selectRaw('max(updated_at)')->whereIn('key', [...self::SETTINGS, self::CHANGED_SETTING]), 'setting_updated')
             ->first();
 
+        $moments = (array) $row;
+
+        foreach ($this->sources->all() as $source) {
+            $moments[] = $source->lastModified();
+        }
+
+        return self::latest($moments);
+    }
+
+    /**
+     * The latest of the moments, read as UTC when stored as text (a column's value); nulls skipped, null when none is
+     * left.
+     *
+     * @param  iterable<mixed>  $moments
+     */
+    public static function latest(iterable $moments): ?CarbonImmutable
+    {
         $latest = null;
 
-        foreach ((array) $row as $value) {
-            if ($value === null) {
+        foreach ($moments as $value) {
+            if ($value === null || $value === '') {
                 continue;
             }
 
-            $moment = CarbonImmutable::parse((string) $value, 'UTC');
+            $moment = $value instanceof \DateTimeInterface ? CarbonImmutable::instance($value) : CarbonImmutable::parse((string) $value, 'UTC');
             $latest = $latest === null || $moment->gt($latest) ? $moment : $latest;
-        }
-
-        foreach ($this->sources->all() as $source) {
-            $moment = $source->lastModified();
-            $latest = $moment !== null && ($latest === null || $moment->gt($latest)) ? $moment : $latest;
         }
 
         return $latest;

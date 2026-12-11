@@ -2,6 +2,7 @@
 
 namespace Hata\Support\Resources;
 
+use Carbon\CarbonImmutable;
 use Closure;
 use Generator;
 use Hata\Contracts\HataUser;
@@ -12,6 +13,7 @@ use Hata\Support\Localization\ContentLocales;
 use Hata\Support\PublicSite\PublicLookup;
 use Hata\Support\PublicSite\PublicMatch;
 use Hata\Support\PublicSite\PublicSource;
+use Hata\Support\Seo\Sitemap;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
@@ -40,6 +42,11 @@ use Symfony\Component\HttpFoundation\Response;
 class ResourceSource extends PublicSource
 {
     public const string KEY = 'resources';
+
+    /**
+     * The records the sitemap reads per query.
+     */
+    public const int SITEMAP_CHUNK = 500;
 
     /**
      * Whether a resource class overrides `getPublicEloquentQuery()`, by class.
@@ -179,11 +186,167 @@ class ResourceSource extends PublicSource
     }
 
     /**
-     * None yet.
+     * For each public resource in the sitemap (`inSitemap()`), in the order they registered: a base owner's list in
+     * each active language where it has a base, then every public record with an address in each such language, with
+     * its `lastmod` (`updated_at`) and its alternates. Streamed a chunk at a time (`SITEMAP_CHUNK`, by key): one query
+     * per chunk, and for a translatable resource on a site with more than one language with a base one more for the
+     * chunk's translations. A language where the resource has no base gets neither lines nor alternates.
      */
     public function sitemap(array $activeLocales): Generator
     {
-        yield from [];
+        foreach ($this->resources->publicResources() as $resource) {
+            if (! $resource->inSitemap()) {
+                continue;
+            }
+
+            $locales = array_values(array_filter($activeLocales, fn (string $code): bool => $this->hasBase($resource, $code)));
+
+            if ($locales === []) {
+                continue;
+            }
+
+            if ($this->resources->baseOwner($resource) === $resource) {
+                yield from $this->sitemapList($resource, $locales);
+            }
+
+            yield from $this->sitemapRecords($resource, $locales);
+        }
+    }
+
+    /**
+     * The newest `updated_at` (trashed records too: a trash sets it) of each public resource in the sitemap, and for
+     * one that publishes the latest `published_at` that has come (a scheduled record goes live without a write): one
+     * query per table (on the model's connection), asked only for `/sitemap.xml`. A model without `updated_at` adds
+     * nothing.
+     */
+    public function lastModified(): ?CarbonImmutable
+    {
+        $moments = [];
+
+        foreach ($this->resources->publicResources() as $resource) {
+            $model = $resource->newModel();
+            $updated = $model->usesTimestamps() ? $model->getUpdatedAtColumn() : null;
+
+            if (! $resource->inSitemap() || $updated === null) {
+                continue;
+            }
+
+            // the newest value of a column as a subquery (the maximum, without a raw expression), both in one query
+            $newest = fn (string $column) => $model->newQueryWithoutScopes()->toBase()->select($column)->whereNotNull($column)->orderByDesc($column)->limit(1);
+            $query = $model->getConnection()->query()->selectSub($newest($updated), 'updated');
+
+            if ($resource->publishes()) {
+                $query->selectSub($newest('published_at')->where('published_at', '<=', now()), 'published');
+            }
+
+            array_push($moments, ...array_values((array) $query->first()));
+        }
+
+        return Sitemap::latest($moments);
+    }
+
+    /**
+     * The list at the resource's bare base in each language, the others as its alternates. No query.
+     *
+     * @param  list<string>  $locales
+     * @return Generator<int, string>
+     */
+    private function sitemapList(Resource $resource, array $locales): Generator
+    {
+        $page = app(ResourcePage::class);
+        $urls = [];
+
+        foreach ($locales as $code) {
+            $urls[$this->locales()->language($code)->hreflang()] = (string) $page->listUrl($resource, $code);
+        }
+
+        foreach ($urls as $url) {
+            yield Sitemap::url($url, null, count($urls) > 1 ? $urls : []);
+        }
+    }
+
+    /**
+     * The public records with an address in the languages, a chunk at a time by key: a translatable resource's in
+     * their own language with their public translations in those languages as alternates (one query per chunk for
+     * them, none with one language), else each record once per language at the same path, the languages alternates
+     * of each other.
+     *
+     * @param  list<string>  $locales
+     * @return Generator<int, string>
+     */
+    private function sitemapRecords(Resource $resource, array $locales): Generator
+    {
+        $model = $resource->newModel();
+        $translatable = $resource->isTranslatable();
+        $updated = $model->usesTimestamps() ? $model->getUpdatedAtColumn() : null;
+        $columns = [$model->getKeyName(), 'path', ...($translatable ? ['locale', 'translation_group'] : []), ...($updated === null ? [] : [$updated])];
+
+        $query = PublicResourceRecords::withAddress($resource->getPublicEloquentQuery())
+            ->when($translatable, fn (Builder $query) => $query->whereIn($model->qualifyColumn('locale'), $locales))
+            ->select(array_map($model->qualifyColumn(...), array_values(array_unique($columns))));
+
+        foreach ($query->lazyById(self::SITEMAP_CHUNK, $model->getQualifiedKeyName(), $model->getKeyName())->chunk(self::SITEMAP_CHUNK) as $chunk) {
+            $translations = $translatable && count($locales) > 1 ? $this->chunkTranslations($resource, $chunk->all(), $locales) : [];
+
+            foreach ($chunk as $record) {
+                $modified = $updated === null ? null : $record->getAttribute($updated);
+                $modified = $modified instanceof \DateTimeInterface ? $modified : null;
+
+                if ($translatable) {
+                    $url = $this->resources->urlOf($resource, $record);
+                    $alternates = $translations[(string) $record->getAttribute('translation_group')] ?? [];
+
+                    if ($url !== null) {
+                        yield Sitemap::url($url, $modified, count($alternates) > 1 ? $alternates : []);
+                    }
+
+                    continue;
+                }
+
+                $urls = [];
+
+                foreach ($locales as $code) {
+                    $urls[$this->locales()->language($code)->hreflang()] = $this->resources->urlOf($resource, $record, $code);
+                }
+
+                $urls = array_filter($urls);
+
+                foreach ($urls as $url) {
+                    yield Sitemap::url($url, $modified, count($urls) > 1 ? $urls : []);
+                }
+            }
+        }
+    }
+
+    /**
+     * The public translations with an address of the chunk's records in the languages, as alternates by group:
+     * `translation_group => [hreflang => address]`. One query.
+     *
+     * @param  array<int, Model>  $records
+     * @param  list<string>  $locales
+     * @return array<string, array<string, string>>
+     */
+    private function chunkTranslations(Resource $resource, array $records, array $locales): array
+    {
+        $model = $resource->newModel();
+        $groups = array_values(array_unique(array_map(fn (Model $record): string => (string) $record->getAttribute('translation_group'), $records)));
+        $alternates = [];
+
+        $translations = PublicResourceRecords::withAddress($resource->getPublicEloquentQuery())
+            ->whereIn($model->qualifyColumn('translation_group'), $groups)
+            ->whereIn($model->qualifyColumn('locale'), $locales)
+            ->select(array_map($model->qualifyColumn(...), [$model->getKeyName(), 'locale', 'translation_group', 'path']))
+            ->get();
+
+        foreach ($translations as $translation) {
+            $url = $this->resources->urlOf($resource, $translation);
+
+            if ($url !== null) {
+                $alternates[(string) $translation->getAttribute('translation_group')][$this->locales()->language((string) $translation->getAttribute('locale'))->hreflang()] = $url;
+            }
+        }
+
+        return $alternates;
     }
 
     /**

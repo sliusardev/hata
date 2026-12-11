@@ -43,7 +43,7 @@ final class ThemeViews
     ) {}
 
     /**
-     * A record: its own template (`theme::templates.<key>`) → `theme::types.<type>.entry` → `theme::entry` →
+     * A record: the template its type chooses in code, then the editor's (`theme::templates.<key>`, template()) → `theme::types.<type>.entry` → `theme::entry` →
      * `hata::site.entry`.
      */
     public function entry(Entry $entry): string
@@ -52,7 +52,7 @@ final class ThemeViews
     }
 
     /**
-     * A term: its own template (`theme::templates.<key>`) → `theme::terms.<taxonomy>` → `theme::term` →
+     * A term: the template its taxonomy chooses in code, then the editor's (`theme::templates.<key>`) → `theme::terms.<taxonomy>` → `theme::term` →
      * `hata::site.term`.
      */
     public function term(Entry $term): string
@@ -87,16 +87,28 @@ final class ThemeViews
     }
 
     /**
-     * The step a template chosen in code adds to a resource's chain: `resources.<key>.<template>` for a key
-     * (`ThemeRepository::isKey()`) that is not one of the chain's own views, else nothing.
+     * The step a template chosen in code adds to a resource's chain: `resources.<key>.<template>`, the chain's own
+     * views (`show`, `list`) left out.
      *
      * @return list<string>
      */
     private function own(Resource $resource, ?string $template): array
     {
-        return $this->repository->isKey($template) && ! in_array($template, ['show', 'list'], true)
-            ? ["resources.{$resource->key()}.{$template}"]
-            : [];
+        return $this->chosenInCode("resources.{$resource->key()}", $template, ['show', 'list']);
+    }
+
+    /**
+     * The step a template chosen in code (a resource's `template()`, a content type's) adds to a chain:
+     * `<folder>.<template>` for a key (`ThemeRepository::isKey()`) other than `$reserved`, else nothing. Nothing else
+     * is asked: the code is the developer's own, so no manifest has to offer it; `first()` skips it when the theme
+     * in use has no such file. In memory.
+     *
+     * @param  list<string>  $reserved
+     * @return list<string>
+     */
+    private function chosenInCode(string $folder, ?string $template, array $reserved = []): array
+    {
+        return $this->repository->isKey($template) && ! in_array($template, $reserved, true) ? ["{$folder}.{$template}"] : [];
     }
 
     /**
@@ -132,25 +144,27 @@ final class ThemeViews
     }
 
     /**
-     * The step a record's own template adds to its chain: `templates.<key>` when the record holds a key that the
-     * theme in use offers for its type, else nothing. A stored value belongs to no theme: one the theme in use lacks
-     * (the theme was switched or deleted), offers for another type only, or that is not a key at all is skipped,
-     * never an error, and never joined into a view name.
+     * The steps a record's own template adds to its chain: first the one its type chooses in code
+     * (`ContentType::template()`, `templates.<key>`, needing only a key and the file), then the editor's,
+     * `templates.<key>` when the record holds a key that the theme in use offers for its type. A stored value belongs
+     * to no theme: one the theme in use lacks (the theme was switched or deleted), offers for another type only, or
+     * that is not a key at all is skipped, never an error, and never joined into a view name. No query.
      *
      * @return list<string>
      */
     private function template(Entry $entry): array
     {
+        $steps = $this->chosenInCode('templates', $entry->type()->template($entry));
         $key = $entry->template;
 
         if (! $this->repository->isKey($key)) {
-            return [];
+            return $steps;
         }
 
         $offered = $this->themes->inUse()?->manifest()->templatesFor($entry->type) ?? [];
 
         // a numeric key ('2024') is an int array key
-        return in_array($key, array_map(strval(...), array_keys($offered)), true) ? ["templates.{$key}"] : [];
+        return in_array($key, array_map(strval(...), array_keys($offered)), true) ? [...$steps, "templates.{$key}"] : $steps;
     }
 
     /**

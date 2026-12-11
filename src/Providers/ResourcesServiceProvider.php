@@ -25,6 +25,7 @@ use Hata\Support\Admin\Lists\TableFilter;
 use Hata\Support\Localization\ContentLocales;
 use Hata\Support\Permissions\PermissionRegistry;
 use Hata\Support\PublicSite\PublicSources;
+use Hata\Support\Resources\PublicResourceRecords;
 use Hata\Support\Resources\ResourcePaths;
 use Hata\Support\Resources\ResourceSource;
 use Hata\Support\Resources\ResourceTranslations;
@@ -41,7 +42,8 @@ class ResourcesServiceProvider extends ServiceProvider
     /**
      * Binds the registry with the resources listed in `config/hata.php` → `resources`, in that order, and adds its
      * public source (`resources`, ResourceSource, after content's) to `Hata::publicSources()`. A config cache built
-     * before the list existed has no such key; the site then has no resources. `ResourcePaths` is scoped.
+     * before the list existed has no such key; the site then has no resources. `ResourcePaths` and
+     * `PublicResourceRecords` are scoped.
      */
     public function register(): void
     {
@@ -65,6 +67,8 @@ class ResourcesServiceProvider extends ServiceProvider
         // One per request (or queued job): the model hooks of every save share it, and it keeps the schema reads of
         // a delete for good (`ResourcePaths::detaches()`) for the rest of the request.
         $this->app->scoped(ResourcePaths::class);
+        // remembers the lists of `resource_records()` for the request
+        $this->app->scoped(PublicResourceRecords::class);
     }
 
     /**

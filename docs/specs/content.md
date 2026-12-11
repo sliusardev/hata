@@ -30,6 +30,7 @@ type, fields, a taxonomy) is in `docs/installing.md`, section "Content types". D
 | `without()` (protected, default `[]`) | the parts of the common form the type does not use: `body`, `image`, `publication`, `author`, `excerpt`, `seo` (a site's type returns e.g. `['author', 'excerpt']`; `hata:content-type` writes an empty one with the list) |
 | `supports($feature)` | whether a record has a part: not in `without()`; for a taxonomy only `excerpt` and `seo` (a term is a name, an address and a description) and only when not in `without()`. A subclass that overrode `supports()` should return its list from `without()` instead |
 | `bodyEditor(RichEditor $editor)` / `bodyButtons()` | the body's editor: a type returns the `RichEditor::make('body')` it is given with the buttons it wants (`return $editor->disableToolbarButtons(['table', 'video']);`), unchanged by default (every button); `bodyButtons()` is its `allowedButtons()`, the set `EntryWriter` cleans the body with (a block type's body too) |
+| `template(Entry $entry)` | the key of the theme template a record (a term, the chosen home record) is drawn with, chosen in code: null by default; a key whose `templates/<key>.blade.php` the theme in use has heads the record's chain, before the editor's choice (the code wins), with no manifest entry needed; a missing file falls back to the editor's choice, then the type's chain. Gets the loaded record, no query (`docs/specs/themes.md`, "Choosing the template") |
 | `perPage()` | admin list page size, 20 by default |
 | `maxContentWidth()`, `contentAlignment()` | the width (`'full'`, `'3xl'` … `'7xl'`, `'screen-2xl'`) and the alignment (`'left'`, `'center'`) of the type's admin list and form; null (the default) takes the panel's `hata.panel.max_content_width`/`content_alignment`, else the list full and the form `7xl`, aligned left; `contentWidth()` (final) resolves them, under the browser key `content.<type>`, or `blocks` for a block type's forms, the Blocks list's ([admin-extensions](admin-extensions.md), "Content width and alignment") |
 | `permission($action)` | `"{key}.{action}"` |
@@ -1211,7 +1212,8 @@ lists the stored ones (in every language, trashed ones included) and fails when 
 
 **Templates.** Every public page is rendered through `Hata\Themes\ThemeViews` (`EntryPage::response()`,
 `ContentController::listOf()`, `HomeController`): with a theme in use, the theme's view of the page wins (a chain from
-the record's template to the type's view to the theme's general one), and Hata's built-in view below is always the
+the template the type chooses in code (`ContentType::template()`) and the record's template to the type's view to the
+theme's general one), and Hata's built-in view below is always the
 last step, also when a theme view throws while rendering (`docs/specs/themes.md`, "Choosing the template"). Without a
 theme the built-in views draw every page, as before. Hata's built-in views:
 
@@ -1369,7 +1371,8 @@ source's `sitemap()` in the sources' order (each `<url>` line built by `Sitemap:
   query, only for such a home) (none while no page is chosen: the introduction is `noindex`); every public record of an active type except the chosen home page's group, a group of
   translations written together with `xhtml:link` alternates (rows ordered by group and language); the list of a type
   with a base that has a public record in the language (a taxonomy has no list: the router has none for a taxonomy
-  base); every term with a public record of an active type filed under it.
+  base); every term with a public record of an active type filed under it. The `resources` source then adds the
+  resources' lists and records ([resources](resources.md), "Public pages: the sitemap and `resource_records()`").
 - Headers: `Content-Type: application/xml; charset=utf-8`, `Cache-Control: public, max-age=3600` and `Last-Modified`
   from one query: the latest of `entries.updated_at` (trashed included), the latest `published_at` that has come (a
   scheduled record goes live without a write), the latest `entry_groups.updated_at` (linking and unlinking a
@@ -1378,7 +1381,8 @@ source's `sitemap()` in the sources' order (each `<url>` line built by `Sitemap:
   `content_prefix_default`, `content_disabled_types`, `theme`; the media probe's stored-only settings are left out) and of the marker
   `sitemap_changed_at`, which `SiteSettings::put()` rewrites whenever one of those is stored or removed (a removed
   row, such as `home_page` cleared in Site settings or by a purge, leaves no `updated_at` behind), and the latest of
-  the other sources' `lastModified()` (content's is covered by that query: none). A matching `If-Modified-Since` gets
+  the other sources' `lastModified()` (content's is covered by that query: none; the resources' is one query per
+  public resource table, [resources](resources.md), "Public pages: the sitemap and `resource_records()`"). A matching `If-Modified-Since` gets
   304 and no body is built. Moving a page bumps its descendants' `updated_at` (`EntryPaths`), so `lastmod` follows a
   move; filing a record under other terms touches it (`EntryWriter::syncTerms()`).
 - Known limit: one file; there is no split into several files past 50,000 URLs.

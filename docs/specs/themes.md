@@ -215,8 +215,8 @@ Global helpers (`src/Themes/helpers.php`, autoloaded through `composer.json` →
 `function_exists`): `theme()` returns the `ActiveTheme` or null; `theme('phone', 'x')` the setting of the theme in
 use, or the default without a theme; `theme_asset('css/site.css')` the asset's address, or `''` without a theme. `theme_vite()` the tags of entries built by the site's Vite, with a fallback (see "Building with Vite"). `blocks('footer')` returns the blocks of a position drawn
 (an `HtmlString`, what `@hataBlocks('footer')` prints) and `blocks_in('footer')` the list of block records shown there
-(see "Blocks in a theme"). `records()`, `content_type()`, `list_url()` and `home_url()` hand a view the records and
-addresses beside its own (see "Other records in a view").
+(see "Blocks in a theme"). `records()`, `resource_records()`, `content_type()`, `list_url()` and `home_url()` hand a
+view the records and addresses beside its own (see "Other records in a view").
 
 ## Colours
 
@@ -352,10 +352,10 @@ overrides in `resources/views/vendor/hata/site/…` keep working.
 
 | Page | Method | Chain (first that exists) |
 |---|---|---|
-| A record | `entry($entry)` | `theme::templates.<template>` → `theme::types.<type>.entry` → `theme::entry` → `hata::site.entry` |
-| A term | `term($term)` | `theme::templates.<template>` → `theme::terms.<taxonomy>` → `theme::term` → `hata::site.term` |
+| A record | `entry($entry)` | `theme::templates.<code's template>` → `theme::templates.<template>` → `theme::types.<type>.entry` → `theme::entry` → `hata::site.entry` |
+| A term | `term($term)` | `theme::templates.<code's template>` → `theme::templates.<template>` → `theme::terms.<taxonomy>` → `theme::term` → `hata::site.term` |
 | A type's list | `list($type)` | `theme::types.<type>.list` → `theme::list` → `hata::site.list` |
-| Home, a page is chosen and public | `home($record, …)` | `theme::templates.<template>` → `theme::home` → the record's own chain |
+| Home, a page is chosen and public | `home($record, …)` | `theme::templates.<code's template>` → `theme::templates.<template>` → `theme::home` → the record's own chain |
 | Home, no page chosen, or not public here | `home(null, $fallback)` | `theme::home` → `hata::site.home` / `hata::site.home-plain` (the caller passes which) |
 | An error on a public address | `error($status)` | `theme::errors.<status>` → null (Laravel's own page); see "Error pages" |
 | A resource's record | `resource($resource, $record)` | `theme::resources.<key>.<template>` → `theme::resources.<key>.show` → `hata::site.resource` |
@@ -375,6 +375,21 @@ theme moves the sitemap's `Last-Modified`.
 The `theme::templates.<template>` step is there only when the record's `template` is a key
 (`ThemeRepository::isKey()`) that the theme in use offers for the record's type (`templatesFor()`); see "A template
 for one record".
+
+The `theme::templates.<code's template>` step is the template the record's content type chooses in code:
+`ContentType::template(Entry $entry): ?string` (null by default) gets the loaded record (a record, a term, the chosen
+home record) and returns a key; the step is there when the value is a key (`ThemeRepository::isKey()`), and the
+chain skips it when the theme in use has no `templates/<key>.blade.php`, so the page falls back to the editor's
+choice and then the type's chain. It heads the chain, before the editor's choice (the code wins), and unlike that
+choice it need not be offered in the manifest (the code is the developer's own). It shares the step a resource's
+`template()` adds (`ThemeViews::chosenInCode()`: a key, the file's existence left to the chain). No query.
+
+```php
+public function template(Entry $entry): ?string
+{
+    return $entry->slug === 'contacts' ? 'contacts' : null;
+}
+```
 
 `EntryPage::response()` (records, terms, and the home page with `home: true`), `ContentController::listOf()` and
 `HomeController` render through `ThemeViews::response($view, $builtIn, $data)`. A theme view that throws while
@@ -520,7 +535,10 @@ particular theme (theme independence):
   stored value is a key, the theme in use offers it for the record's type and the view exists. On the home page the
   record's template wins over `theme::home`. A value the theme in use lacks (the theme was switched or deleted), one
   offered for another type only, or one that is not a key is skipped (never an error, never joined into a view name):
-  the page falls through the rest of its chain. No query.
+  the page falls through the rest of its chain. No query. A template the type chooses in code
+  (`ContentType::template()`, "Choosing the template") comes before the editor's and wins over it; the form still
+  offers and stores the editor's choice, which applies whenever the code's template has no file in the theme in use.
+  Tests: `tests/Feature/Themes/RecordTemplateTest.php`, `CodeTemplateTest.php`.
 - **Form.** The "Attributes" card shows a "Template" select (`data-test="entry-template"`) when the theme in use offers
   a template for the type or the record already holds one: "Default" (`''`, the type's chain), the theme's templates,
   and the stored value when the theme lacks it, as the extra option `content.form.template_missing` (":key: not in
@@ -842,6 +860,7 @@ positions (`@hataBlocks('key')`). It does not validate, parse, query or build ar
 | data only this theme has | `$theme->method()`, a public method of its `src/Theme.php` |
 | the CSS and JS built by Vite | `theme_vite('resources/css/theme.css', 'resources/js/theme.js')` |
 | the latest records of a type, the records of a template | `records('posts', limit: 3)`, `records('pages', template: 'section', top: true)` |
+| a resource's records, those under a record | `resource_records('equipment', 6)`, `resource_records('equipment', under: $category)` ([resources](resources.md), "Public pages: the sitemap and `resource_records()`") |
 | the pages under a record, the page above it | `$entry->subpages()`, `$entry->parentPage()` |
 | a type's label and the address of its list, the home page | `content_type('posts')?->pluralLabel()`, `list_url('posts')`, `home_url()` |
 
@@ -868,6 +887,12 @@ one) and is remembered for the request by its arguments, so a view that asks twi
 pays once; a page that calls none of them pays nothing. `content_type('posts')` is the type when it is switched on
 (else null), `list_url('posts')` the address of its list in the page's language (null without one) and `home_url()`
 the home page's. Tests: `tests/Feature/Content/PublicRecordsTest.php`.
+`resource_records(string $key, ?int $limit = null, ?Model $under = null)` gives a resource's public records in the
+page's language (`getPublicEloquentQuery()`, those with an address, in the resource's `defaultSort()`, at most 200),
+each with its picture as `$record->publicImage`, and `$record->publicUrl()` its address (no query); `under:` keeps
+those filed under a record (a category's items, a section's subsections). Two queries (the records and the pictures),
+remembered for the request (`Hata\Support\Resources\PublicResourceRecords`). Tests:
+`tests/Feature/Themes/ResourceRecordsHelperTest.php`.
 
 **PHP is only what is the theme's own, in one class.** A theme that shows more than Hata hands over (a figure worked
 out from its settings, a page found by a rule of its own) writes a public method for it in its `src/Theme.php`,

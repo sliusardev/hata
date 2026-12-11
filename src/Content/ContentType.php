@@ -4,6 +4,7 @@ namespace Hata\Content;
 
 use Hata\Forms\Components\Field;
 use Hata\Forms\Components\RichEditor;
+use Hata\Models\Entry;
 use Hata\Rules\EntrySlug;
 use Hata\Support\Admin\ContentWidth;
 use Hata\Support\Content\ContentTypes;
@@ -98,6 +99,18 @@ abstract class ContentType
     public function required(): bool
     {
         return false;
+    }
+
+    /**
+     * The template a record (a term, the chosen home record) is drawn with, chosen in code: a key whose
+     * `templates/<key>.blade.php` the theme in use has heads the record's chain, before the template an editor chose
+     * (code wins); a key the theme does not have, or a value that is not a key, is skipped. Unlike an editor's choice
+     * it need not be offered in the theme's manifest. Null (the default) leaves the chain as it is. Gets the loaded
+     * record: no query.
+     */
+    public function template(Entry $entry): ?string
+    {
+        return null;
     }
 
     /**

@@ -369,9 +369,7 @@ class ResourcePaths
             throw ValidationException::withMessages(['locale' => __('hata::resources.form.address.locale_has_children')]);
         }
 
-        $slug = Slugs::from((string) $record->getAttribute('slug'));
-        $slug = $slug !== '' ? $slug : Slugs::from($resource->slugFor($record));
-        $slug = $slug !== '' ? $slug : $resource->key();
+        $slug = $this->slugOf($resource, $record);
         [$parent, $parentResource] = $this->parentOf($resource, $record);
         $parentPath = $this->pathOfParent($parent, $parentResource);
 
@@ -398,6 +396,52 @@ class ResourcePaths
 
         $record->setAttribute('slug', $slug);
         $record->setAttribute('path', $this->join($parentPath, $slug));
+    }
+
+    /**
+     * The slug a record is saved with before its uniqueness is checked: its own made a slug, else the slug of
+     * `Resource::slugFor()` (its title by default), else the resource's key. In memory.
+     */
+    public function slugOf(Resource $resource, Model $record): string
+    {
+        $slug = Slugs::from((string) $record->getAttribute('slug'));
+        $slug = $slug !== '' ? $slug : Slugs::from($resource->slugFor($record));
+
+        return $slug !== '' ? $slug : $resource->key();
+    }
+
+    /**
+     * For `hata:resources-paths`, a stored record's slug (`slugOf()`) and path built again from its parent's path,
+     * written without model events, redirects or moving anything below (the command walks the records roots first,
+     * so each parent's path is current when its children are built). A path that changes takes a free slug
+     * (`uniqueSlug()`). Nothing is written, and no query is made, for a record whose slug and path are already right
+     * and whose parent is loaded; whether it was written is returned.
+     */
+    public function refill(Resource $resource, Model $record): bool
+    {
+        $slug = $this->slugOf($resource, $record);
+        $parentPath = $this->parentPath($resource, $record);
+        $stored = $record->getAttribute('path');
+
+        if ($this->join($parentPath, $slug) !== $stored) {
+            $slug = $this->uniqueSlug($resource, $record, $slug);
+        }
+
+        $values = ['slug' => $slug, 'path' => $this->join($parentPath, $slug)];
+
+        if ($values['path'] === $stored && $slug === $record->getAttribute('slug')) {
+            return false;
+        }
+
+        if ($record->usesTimestamps() && $record->getUpdatedAtColumn() !== null) {
+            // the sitemap's Last-Modified follows the new address
+            $values[$record->getUpdatedAtColumn()] = $record->freshTimestampString();
+        }
+
+        $record->newQueryWithoutScopes()->whereKey($record->getKey())->toBase()->update($values);
+        $record->forceFill($values)->syncOriginal();
+
+        return true;
     }
 
     /**

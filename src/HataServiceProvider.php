@@ -23,6 +23,7 @@ use Hata\Console\Commands\PruneContentTrash;
 use Hata\Console\Commands\PruneMediaDeletions;
 use Hata\Console\Commands\ReindexContentSearch;
 use Hata\Console\Commands\ReindexResourceSearch;
+use Hata\Console\Commands\ResourcesPathsCommand;
 use Hata\Console\Commands\ResourcesPruneTrashCommand;
 use Hata\Console\Commands\SyncPermissions;
 use Hata\Content\ContentType;
@@ -333,6 +334,7 @@ class HataServiceProvider extends ServiceProvider
             OptimizeMedia::class,
             PruneContentTrash::class,
             PruneMediaDeletions::class,
+            ResourcesPathsCommand::class,
             ResourcesPruneTrashCommand::class,
             SyncPermissions::class,
         ]);

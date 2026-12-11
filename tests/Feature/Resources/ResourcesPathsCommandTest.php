@@ -1,0 +1,121 @@
+<?php
+
+use Hata\Models\ResourceRedirect;
+use Hata\Resources\Resources;
+use Hata\Support\Settings\SiteSettings;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Tests\Fixtures\Resources\CatalogItemResource;
+use Tests\Fixtures\Resources\CatalogSectionResource;
+use Tests\Fixtures\Resources\DealerResource;
+
+beforeEach(function () {
+    app(SiteSettings::class)->put([
+        'content_locales' => [['code' => 'en', 'active' => true], ['code' => 'uk', 'active' => true, 'prefix' => 'ua']],
+        'content_default_locale' => 'en',
+    ]);
+    app(Resources::class)->register(new CatalogSectionResource);
+    app(Resources::class)->register(new CatalogItemResource);
+});
+
+/**
+ * A row written around the model (no events): no path, and a slug only when given.
+ *
+ * @param  array<string, mixed>  $more
+ */
+function rawRow(string $table, string $name, array $more = []): int
+{
+    return (int) DB::table($table)->insertGetId([
+        'name' => $name,
+        'locale' => 'en',
+        'translation_group' => (string) Str::ulid(),
+        'status' => 'published',
+        'published_at' => now()->subMinute(),
+        'created_at' => now(),
+        'updated_at' => now(),
+        ...$more,
+    ]);
+}
+
+/**
+ * @return array<int, array{slug: string|null, path: string|null}> key => slug and path
+ */
+function rawPaths(string $table): array
+{
+    return DB::table($table)->orderBy('id')->get(['id', 'slug', 'path'])
+        ->mapWithKeys(fn (object $row): array => [(int) $row->id => ['slug' => $row->slug, 'path' => $row->path]])
+        ->all();
+}
+
+it('builds the slugs and paths of raw rows, roots first, and is idempotent', function () {
+    // the child rows come before their root, so an order by key is not the tree's
+    $deep = rawRow('fixture_catalog_sections', 'Deep wells');
+    $root = rawRow('fixture_catalog_sections', 'Pumps');
+    DB::table('fixture_catalog_sections')->where('id', $deep)->update(['parent_id' => $root]);
+    $deeper = rawRow('fixture_catalog_sections', 'Deeper', ['parent_id' => $deep, 'slug' => 'kept-slug']);
+    $twin = rawRow('fixture_catalog_sections', 'Pumps');
+    $nasosy = rawRow('fixture_catalog_sections', 'Насоси', ['locale' => 'uk']);
+    $item = rawRow('fixture_catalog_items', 'Blue pump', ['section_id' => $deeper]);
+    $loose = rawRow('fixture_catalog_items', 'Loose');
+
+    $this->artisan('hata:resources-paths')
+        ->expectsOutputToContain('Built the paths of 5 of 5 records of [catalog-sections].')
+        ->expectsOutputToContain('Built the paths of 2 of 2 records of [catalog-items].')
+        ->assertSuccessful();
+
+    expect(rawPaths('fixture_catalog_sections'))->toBe([
+        $deep => ['slug' => 'deep-wells', 'path' => 'pumps/deep-wells'],
+        $root => ['slug' => 'pumps', 'path' => 'pumps'],
+        $deeper => ['slug' => 'kept-slug', 'path' => 'pumps/deep-wells/kept-slug'],
+        $twin => ['slug' => 'pumps-2', 'path' => 'pumps-2'],
+        $nasosy => ['slug' => 'nasosi', 'path' => 'nasosi'],
+    ])->and(rawPaths('fixture_catalog_items'))->toBe([
+        $item => ['slug' => 'blue-pump', 'path' => 'pumps/deep-wells/kept-slug/blue-pump'],
+        $loose => ['slug' => 'loose', 'path' => 'loose'],
+    ])->and(ResourceRedirect::query()->count())->toBe(0);
+
+    $this->get('/catalog/pumps/deep-wells/kept-slug/blue-pump')->assertOk();
+
+    $this->artisan('hata:resources-paths')
+        ->expectsOutputToContain('Built the paths of 0 of 5 records of [catalog-sections].')
+        ->expectsOutputToContain('Built the paths of 0 of 2 records of [catalog-items].')
+        ->assertSuccessful();
+
+    expect(rawPaths('fixture_catalog_sections')[$twin])->toBe(['slug' => 'pumps-2', 'path' => 'pumps-2']);
+});
+
+it('rebuilds a path that no longer follows its parent, without a redirect', function () {
+    $root = rawRow('fixture_catalog_sections', 'Pumps', ['slug' => 'pumps', 'path' => 'pumps']);
+    $child = rawRow('fixture_catalog_sections', 'Wells', ['slug' => 'wells', 'path' => 'old/wells', 'parent_id' => $root]);
+
+    $this->artisan('hata:resources-paths', ['resource' => 'catalog-sections'])
+        ->expectsOutputToContain('Built the paths of 1 of 2 records of [catalog-sections].')
+        ->doesntExpectOutputToContain('catalog-items')
+        ->assertSuccessful();
+
+    expect(rawPaths('fixture_catalog_sections')[$child])->toBe(['slug' => 'wells', 'path' => 'pumps/wells'])
+        ->and(ResourceRedirect::query()->count())->toBe(0);
+});
+
+it('includes trashed rows', function () {
+    $trashed = rawRow('fixture_catalog_sections', 'Old', ['deleted_at' => now()]);
+
+    $this->artisan('hata:resources-paths', ['resource' => 'catalog-sections'])->assertSuccessful();
+
+    expect(rawPaths('fixture_catalog_sections')[$trashed]['path'])->toBe('old');
+});
+
+it('fills a resource without translations', function () {
+    app(Resources::class)->register(new DealerResource);
+    $id = (int) DB::table('fixture_dealers')->insertGetId(['name' => 'North Star', 'created_at' => now(), 'updated_at' => now()]);
+
+    $this->artisan('hata:resources-paths', ['resource' => 'dealers'])->assertSuccessful();
+
+    expect(rawPaths('fixture_dealers')[$id])->toBe(['slug' => 'north-star', 'path' => 'north-star']);
+});
+
+it('refuses a key that is not a resource with public pages', function () {
+    $this->artisan('hata:resources-paths', ['resource' => 'nope'])
+        ->expectsOutputToContain('Unknown resource with public pages [nope].')
+        ->assertFailed();
+});
