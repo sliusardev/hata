@@ -4,7 +4,14 @@
 
 A site or a module adds, reorders, changes and hides parts of the admin **without editing or overriding a Hata file**, so `composer update` keeps bringing fixes. Hata's own parts are registered through the same API, so a site can reorder or hide any of them by key.
 
-Release 1 (v0.4.0) covers four registries: the sidebar menu, the desktop top bar, the dashboard widgets and the site settings sections. Release 2 (v0.5.0) adds five **targeted** registries (list columns, list filters, row actions, bulk actions and form cards, see "Targets") and the content type's `without()`. Release 3 (v0.9.0) adds the targets `resources.*` and `resources.<key>` of the resources ([resources](resources.md)), the registry of Hata pages ([hata-pages](hata-pages.md)), information cards and the form area `top`, and one entry point, `Hata::`. Admin assets (`AdminAssets`) stay as they were. The public pages of resources (v0.13.0, decision 100) bring the same style to the public site: a registry of public sources and two targeted registries of hooks ("Public pages: sources", "Public pages: view data and head", "Public pages: events").
+Release 1 (v0.4.0) covers four registries: the sidebar menu, the desktop top bar, the dashboard widgets and the site
+settings sections. Release 2 (v0.5.0) adds five **targeted** registries (list columns, list filters, row actions, bulk
+actions and form cards, see "Targets") and the content type's `without()`. Release 3 (v0.9.0) adds the targets
+`resources.*` and `resources.<key>` of the resources ([resources](resources.md)), the registry of Hata pages
+([hata-pages](hata-pages.md)), information cards and the form area `top`, and one entry point, `Hata::`. Admin assets
+(`AdminAssets`) stay as they were. The public pages of resources (v0.13.0, decision 100) bring the same style to the
+public site: a registry of public sources and two targeted registries of hooks ("Public pages: sources", "Public pages:
+view data and head", "Public pages: events").
 
 ## The shared base
 
@@ -42,11 +49,29 @@ A `modify()` closure must return an entry of the same class with the same key (`
 
 ## `Hata::` and the site's provider
 
-`Hata\Hata` is the one entry point: a plain class with static methods that resolve the singletons (not a facade, so PHPStan and the IDE see the real types): `Hata::menu()`, `Hata::topbar()`, `Hata::dashboard()`, `Hata::settings()`, `Hata::pages()` (the Hata pages), `Hata::resources()` (the resources, for a module), `Hata::assets()`, `Hata::publicSources()` (the public sources) and, aimed at a target, `Hata::columns($targets)`, `Hata::filters($targets)`, `Hata::rowActions($targets)`, `Hata::bulkActions($targets)` and `Hata::formCards($targets)`; for the public pages `Hata::publicViewData()` and `Hata::publicMeta()`, aimed with `on($targets)`. `app(AdminMenu::class)` and the other container spellings keep working. Before v0.9.0 these methods lived on another class (`docs/specs/package.md`, "Renamed in 0.9.0"; decision 91).
+`Hata\Hata` is the one entry point: a plain class with static methods that resolve the singletons (not a facade, so
+PHPStan and the IDE see the real types): `Hata::menu()`, `Hata::topbar()`, `Hata::dashboard()`, `Hata::settings()`,
+`Hata::pages()` (the Hata pages), `Hata::resources()` (the resources, for a module), `Hata::assets()`,
+`Hata::publicSources()` (the public sources) and, aimed at a target, `Hata::columns($targets)`,
+`Hata::filters($targets)`, `Hata::rowActions($targets)`, `Hata::bulkActions($targets)` and `Hata::formCards($targets)`;
+for the public pages `Hata::publicViewData()` and `Hata::publicMeta()`, aimed with `on($targets)`.
+`app(AdminMenu::class)` and the other container spellings keep working. Before v0.9.0 these methods lived on another
+class (`docs/specs/package.md`, "Renamed in 0.9.0"; decision 91).
 
 `php artisan hata:install` writes `app/Providers/HataProvider.php` from `stubs/hata-provider.stub` and lists it in `bootstrap/providers.php`. It is the site's file: every example in its `boot()` is commented out, the installer never overwrites it, and Hata never changes it again. The stub imports the classes its examples use; Pint may remove the imports while every example is commented out. A site installed before v0.4.0 runs `php artisan hata:install` again (it skips what is done) or copies the stub. A module registers in its own provider's `boot()` the same way.
 
-**`php artisan hata:admin`** prints, per registry, what is registered (key, order, permission, the route or component), the entries that were left out with their problem, and the `modify()` and `remove()` calls that matched nothing ("Unmatched:"). For each targeted registry it prints one table per target that received a call (`List columns [users]`, `List columns [content.posts]`, `Form cards [profile]`, …), listing what that list or form resolves, Hata's own entries included, so a site sees what a narrower target inherited from `content.*`. It also lists the refused `modify()` results ("Unchanged:"). The public side is listed the same way: "Public sources" (each source's key, order and its bases in the default language, `/` for the root) and one table per target that received a call for `Public view data [<target>]` and `Public head [<target>]`; a registered resource's own target is shown under its name in the Resources block, with its list and form registries. It is read-only, never throws (a check that fails is listed under "Left out:") and logs nothing. It does not yet mark which entries a `modify()` or `remove()` changed (planned). Known gap: it does not report an admin menu item in an undeclared group or under a missing parent; those show up when the menu is built. A target nobody called is not listed, so Hata's own `content.*` and `users` columns are what a fresh site sees.
+**`php artisan hata:admin`** prints, per registry, what is registered (key, order, permission, the route or component),
+the entries that were left out with their problem, and the `modify()` and `remove()` calls that matched nothing
+("Unmatched:"). For each targeted registry it prints one table per target that received a call (`List columns [users]`,
+`List columns [content.posts]`, `Form cards [profile]`, …), listing what that list or form resolves, Hata's own entries
+included, so a site sees what a narrower target inherited from `content.*`. It also lists the refused `modify()` results
+("Unchanged:"). The public side is listed the same way: "Public sources" (each source's key, order and its bases in the
+default language, `/` for the root) and one table per target that received a call for `Public view data [<target>]` and
+`Public head [<target>]`; a registered resource's own target is shown under its name in the Resources block, with its
+list and form registries. It is read-only, never throws (a check that fails is listed under "Left out:") and logs
+nothing. It does not yet mark which entries a `modify()` or `remove()` changed (planned). Known gap: it does not report
+an admin menu item in an undeclared group or under a missing parent; those show up when the menu is built. A target
+nobody called is not listed, so Hata's own `content.*` and `users` columns are what a fresh site sees.
 
 **`php artisan hata:dashboard-widget Orders [--width=third|half|full]`** writes `app/Hata/Widgets/OrdersWidget.php` and `resources/views/hata/widgets/orders.blade.php` (never over an existing file) and prints the line to add to `HataProvider`. It does not edit the provider: a printed line is easier to place by hand than a generated edit is to review.
 
@@ -507,9 +532,9 @@ order, for `hreflang` and the switcher (no query). A record is handed over as a 
 
 ## Public pages: view data and head
 
-Two targeted registries on the same base reach the public site: `Hata::publicViewData()` (`Hata\Support\PublicSite\PublicViewData`)
-adds variables to a page's view, `Hata::publicMeta()` (`PublicMetaHooks`) changes its head (`PageMeta`) after the page
-filled it. Both are reached as the registry itself and aimed with `on()`:
+Two targeted registries on the same base reach the public site: `Hata::publicViewData()`
+(`Hata\Support\PublicSite\PublicViewData`) adds variables to a page's view, `Hata::publicMeta()` (`PublicMetaHooks`)
+changes its head (`PageMeta`) after the page filled it. Both are reached as the registry itself and aimed with `on()`:
 
 ```php
 Hata::publicViewData()->on('resources.equipment')->add('related', fn (array $context): array => [

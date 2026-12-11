@@ -13,6 +13,7 @@ use Hata\Support\Admin\Lists\TableFilters;
 use Hata\Support\Admin\Registry\Entry;
 use Hata\Support\Admin\Registry\Registry;
 use Hata\Support\Admin\Registry\TargetedRegistry;
+use Hata\Support\PublicSite\PublicHooks;
 use Hata\Support\PublicSite\PublicMetaHooks;
 use Hata\Support\PublicSite\PublicViewData;
 use Illuminate\Console\Command;
@@ -68,12 +69,13 @@ class AdminRegistriesCommand extends Command
 
     /**
      * Each registered resource with the pages it replaces (`Resource::getPages()`, a line each) and what its list and
-     * form resolve (`resources.*` and its own target): a table per registry that holds something for it, or one line
-     * when none does.
+     * form resolve (`resources.*` and its own target), and, for a resource with public pages, its public view data and
+     * head hooks: a table per registry that holds something for it, or one line when none does.
      */
     private function showResources(): void
     {
-        $resources = app(Resources::class)->all();
+        $registered = app(Resources::class);
+        $resources = $registered->all();
 
         if ($resources === []) {
             return;
@@ -89,7 +91,14 @@ class AdminRegistriesCommand extends Command
                 $this->line("{$key}: the {$page} page is replaced by [{$component}]");
             }
 
+            $public = $registered->address($resource) !== null;
+
             foreach ($this->targetedRegistries() as $title => $registry) {
+                // The public pages' hooks only for a resource that has public pages.
+                if (! $public && $registry instanceof PublicHooks) {
+                    continue;
+                }
+
                 $resolved = $registry->resolve("resources.{$key}");
 
                 if (array_filter($resolved->inspect()) === []) {

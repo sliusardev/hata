@@ -605,9 +605,11 @@ yours:
 
 When one record needs its own look (the contacts page, a featured product), the developer names a template in code and
 the theme adds the file. For a content record the type's `template()` (`ContentType::template($entry)`) returns a key
-and the theme has `templates/<key>.blade.php`, drawn like `entry.blade.php`; for a resource's record
+and the theme has `templates/<key>.blade.php`, drawn like `entry.blade.php`. For a resource's record
 `Resource::template($record)` returns one and the theme has `resources/<resource key>/<key>.blade.php`, drawn like
-`show.blade.php`. A key the theme lacks falls back to the usual view, so the file is optional.
+`show.blade.php`; `Resource::listTemplate()` does the same for the list at the base, drawn like `list.blade.php`. A
+resource's key cannot be `show` or `list` (those names are the usual views, so such a key is ignored). A key the theme
+lacks falls back to the usual view, so the file is optional.
 
 ## Step 13. Check
 
@@ -832,5 +834,6 @@ Rules for a component of the theme:
 On a record (`$entry`, `$record`): `title`, `excerpt`, `url()`, `publishedOn()`, `image` (null or a file),
 `breadcrumbs()`, `subpages()` (the pages under it), `parentPage()` (the page above it, or null).
 
-Anywhere: `records('type', limit: 3)`, `resource_records('key', limit: 6)`, `list_url('type')`, `content_type('type')?->pluralLabel()`, `home_url()`. On a file (`$entry->image`, a gallery's image): `url()`, `thumbUrl()`, `altFor(app()->getLocale())`,
-`width`, `height`.
+Anywhere: `records('type', limit: 3)`, `resource_records('key', limit: 6)`, `list_url('type')`,
+`content_type('type')?->pluralLabel()`, `home_url()`. On a file (`$entry->image`, a gallery's image): `url()`,
+`thumbUrl()`, `altFor(app()->getLocale())`, `width`, `height`.

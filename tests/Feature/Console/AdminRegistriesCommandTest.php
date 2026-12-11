@@ -1,10 +1,13 @@
 <?php
 
 use Hata\Hata;
+use Hata\Resources\Resources;
 use Hata\Support\Admin\AdminMenuItem;
 use Hata\Support\Admin\Lists\RowAction;
 use Hata\Support\Admin\Lists\TableColumn;
 use Hata\Widgets\DashboardWidget;
+use Illuminate\Support\Facades\Artisan;
+use Tests\Fixtures\Resources\DealerResource;
 
 test('it lists Hata\'s own entries', function () {
     $this->artisan('hata:admin')
@@ -61,16 +64,27 @@ test('it lists the columns of the users list and of a content type a site change
 });
 
 test('it lists the public sources and the public view data and head hooks', function () {
-    Hata::publicViewData()->on('content.pages')->add('related', fn (array $context): array => ['related' => []]);
-    Hata::publicMeta()->on('content.*')->add('schema', fn () => null);
+    Hata::publicViewData()->on('content.pages')->add('related-pages', fn (array $context): array => ['related' => []]);
+    Hata::publicMeta()->on('content.*')->add('page-schema', fn () => null);
 
-    $this->artisan('hata:admin')
-        ->expectsOutputToContain('Public sources')
-        ->expectsOutputToContain('bases in [en]: [/]')
-        ->expectsOutputToContain('bases in [en]: []')
-        ->expectsOutputToContain('Public view data [content.pages]')
-        ->expectsOutputToContain('related')
-        ->expectsOutputToContain('Public head [content.*]')
-        ->expectsOutputToContain('schema')
-        ->assertSuccessful();
+    Artisan::call('hata:admin');
+    $output = Artisan::output();
+
+    expect($output)
+        ->toMatch('/^\| content\s+\| 0\s+\| everyone\s+\| bases in \[en\]: \[\/\]\s+\|$/m')
+        ->toMatch('/^\| resources\s+\| 10\s+\| everyone\s+\| bases in \[en\]: \[\]\s+\|$/m')
+        ->toMatch('/Public view data \[content\.pages\]\.\s*\n\n\+[-+]+\n\| Key\s.*\n\+[-+]+\n\| related-pages\s+\| 100\s+\| everyone\s+\| closure, order 100 \|$/m')
+        ->toMatch('/Public head \[content\.\*\]\.\s*\n\n\+[-+]+\n\| Key\s.*\n\+[-+]+\n\| page-schema\s+\| 100\s+\| everyone\s+\| closure, order 100 \|$/m');
+});
+
+test('it lists the public hooks under a resource with public pages only', function () {
+    app(Resources::class)->register(new DealerResource);
+    Hata::publicViewData()->on('resources.*')->add('nearby', fn (array $context): array => ['nearby' => []]);
+
+    Artisan::call('hata:admin');
+    $output = Artisan::output();
+
+    expect($output)
+        ->toMatch('/Public view data \[resources\.dealers\]\.\s*\n\n\+[-+]+\n\| Key\s.*\n\+[-+]+\n\| nearby\s+\| 100\s+\| everyone\s+\| closure, order 100 \|$/m')
+        ->not->toContain('Public view data [resources.machines]');
 });

@@ -1274,9 +1274,9 @@ computed list is better cached by the site. The content width reads two config v
 - The search index is filled by the form and the reindex command only; related columns are not indexed.
 - No `BelongsToMany` field, no sorting by a related column, no inline editing, no import or export.
 - A host catch-all route under the admin path, registered first, shadows the resource routes.
-- A saved translatable record keeps its language in the admin (no move to another language, unlike content's). A
-  save in code may change it, but not while records are filed under it (its tree's children or an `under()`
-  resource's records, trashed ones included): `resources.form.address.locale_has_children`.
+- A saved translatable record keeps its language in the admin (no move to another language, unlike content's). A save
+  in code may change it, but not while records are filed under it (its tree's children or an `under()` resource's
+  records, trashed ones included): `hata::resources.form.address.locale_has_children`.
 - A record's page lists only the records filed directly under it (a resource changes that with
   `getPublicRecordsQuery()`), and its tree children are not paginated (all of them, in one query).
 - A delete for good detaches only the record's direct children. A child the database deletes with it by a cascade
