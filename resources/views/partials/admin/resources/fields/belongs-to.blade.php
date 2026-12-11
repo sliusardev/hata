@@ -5,11 +5,17 @@
     BelongsToSelect::SELECT_LIMIT choices: a native select ordered by the title attribute,
     with an empty choice unless the field is required, its dropdown searching as the field's searchable() says. With more: the chosen record's name on a button that opens a
     dialog searching them ($wire.searchRelated, 300 ms after the last key), and a clear button unless required.
+    A field that files the record under a parent on the public site (`addressParentKeys()`) carries each choice's
+    path (`data-path` inside `data-address-parent`; a dialog's choice sends `address-parent`), so the Address card's
+    prefix follows it in the browser.
 --}}
 @if (! $this->relatedSearches($field))
     @php
         $relatedChoices = $this->relatedOptions($field);
+        $relatedPaths = $this->relatedPaths($field);
+        $addressParent = in_array($field->name, $this->addressParentKeys(), true);
     @endphp
+    <div @if ($addressParent) data-address-parent="{{ $field->name }}" @endif>
     <x-hata::admin.searchable-select :searchable="$field->searchableOptions">
         <flux:select
             wire:model="{{ $model }}"
@@ -24,10 +30,15 @@
                 <flux:select.option value="">{{ $field->getPlaceholder() ?? __('hata::resources.belongs_to.none') }}</flux:select.option>
             @endunless
             @foreach ($relatedChoices as $choiceKey => $choiceLabel)
-                <flux:select.option :value="$choiceKey" wire:key="{{ $model }}-{{ $choiceKey }}">{{ $choiceLabel }}</flux:select.option>
+                @if ($addressParent)
+                    <flux:select.option :value="$choiceKey" wire:key="{{ $model }}-{{ $choiceKey }}" :data-path="$relatedPaths[$choiceKey] ?? ''">{{ $choiceLabel }}</flux:select.option>
+                @else
+                    <flux:select.option :value="$choiceKey" wire:key="{{ $model }}-{{ $choiceKey }}">{{ $choiceLabel }}</flux:select.option>
+                @endif
             @endforeach
         </flux:select>
     </x-hata::admin.searchable-select>
+    </div>
     @if (($emptyHint = $this->relatedEmptyHint($field)) !== null)
         <p class="mt-2 flex max-w-xl gap-1.5 text-sm text-zinc-600 dark:text-zinc-400" data-test="belongs-to-empty-{{ $field->name }}">
             <flux:icon.information-circle variant="mini" class="mt-px size-4 shrink-0 text-amber-500" />
@@ -67,6 +78,10 @@
                 choose(row) {
                     this.$wire.$set(@js($model), String(row.id), false);
                     this.label = row.label;
+                    // A parent on the public site: the Address card's prefix follows it (`adminForm`).
+                    if (row.path !== undefined) {
+                        this.$dispatch('address-parent', { name: @js($field->name), id: String(row.id), path: row.path });
+                    }
                     this.$flux.modal(@js($dialog)).close();
                 },
                 clear() {

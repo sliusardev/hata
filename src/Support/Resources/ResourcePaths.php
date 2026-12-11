@@ -7,6 +7,7 @@ use Hata\Events\ResourcePathsMoved;
 use Hata\Models\ResourceRedirect;
 use Hata\Resources\Resource;
 use Hata\Resources\Resources;
+use Hata\Rules\PublicSlug;
 use Hata\Support\Localization\ContentLocales;
 use Hata\Support\Localization\ReservedSlugs;
 use Hata\Support\PublicSite\PathPrefix;
@@ -242,8 +243,9 @@ class ResourcePaths
      * foreign keys name now, `parentRelation()`) and the record's own (the parent's table first, then the record's;
      * in key order within one table, as `SaveLock` does) and reads them fresh. The record must still have the
      * language and path it was loaded with (else a `slug` error: another save changed it meanwhile); the parent must
-     * still exist (in the trash too), be in the record's language, and not be the record or a record below it (an
-     * error on the foreign key, the field that chose it). The fresh parent is kept on the record, so its path is built
+     * still exist (in the trash too), be in the record's language when it is being chosen or the language changes
+     * (a record that keeps both stays saveable), and not be the record or a record below it (an error on the foreign
+     * key, the field that chose it). The fresh parent is kept on the record, so its path is built
      * from the locked row. One query per table (one in all for a tree), none for a new record at the base.
      *
      * @throws ValidationException keyed `slug` or by the parent's foreign key
@@ -288,7 +290,10 @@ class ResourcePaths
             throw ValidationException::withMessages([$foreignKey => __('hata::resources.form.address.parent_gone')]);
         }
 
-        if ($locale !== null && $parentResource->isTranslatable() && $parent->getAttribute('locale') !== $locale) {
+        // Only a parent being chosen, or a language being changed: a record kept as it was stays saveable.
+        $choosing = ! $record->exists || $record->isDirty([$foreignKey, 'locale']);
+
+        if ($choosing && $locale !== null && $parentResource->isTranslatable() && $parent->getAttribute('locale') !== $locale) {
             throw ValidationException::withMessages([$foreignKey => __('hata::resources.form.address.parent_language')]);
         }
 
@@ -332,8 +337,10 @@ class ResourcePaths
      * the record leaves the trash or changes language, suffixes the slug while the path is taken or reserved (the
      * admin validates first, so it never sees the suffix). A saved record does not change language while records are
      * filed under it (a `locale` validation error: they would stay in the old one); a record is never filed under
-     * itself or a record below it in its language. A save that changes neither the slug, the parent nor the language
-     * costs no query.
+     * itself or a record below it in its language. A rename or a move that would give a record below a path over
+     * `PublicSlug::MAX_PATH` characters is a `slug` validation error (`PathPrefix::overflows()`, content's check: one
+     * query per table below, only when the path changes). A save that changes neither the slug, the parent nor the
+     * language costs no query.
      */
     public function saving(Model $record): void
     {
@@ -368,6 +375,17 @@ class ResourcePaths
 
         if ($this->join($parentPath, $slug) !== $stored || $restoring || $record->isDirty('locale')) {
             $slug = $this->uniqueSlug($resource, $record, $slug);
+        }
+
+        $locale = $this->localeOf($resource, $record);
+
+        if ($record->exists && is_string($stored) && PathPrefix::overflows(
+            array_map(fn (Resource $below): Builder => $this->scope($below, $locale), $this->atOrBelow($resource)),
+            $stored,
+            $this->join($parentPath, $slug),
+            PublicSlug::MAX_PATH,
+        )) {
+            throw ValidationException::withMessages(['slug' => __('hata::resources.form.slug.descendants_too_long', ['max' => PublicSlug::MAX_PATH])]);
         }
 
         $record->setAttribute('slug', $slug);

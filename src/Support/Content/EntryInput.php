@@ -9,11 +9,11 @@ use Hata\Enums\EntryStatus;
 use Hata\Models\Entry;
 use Hata\Rules\EntrySlug;
 use Hata\Rules\MediaSelection;
+use Hata\Support\PublicSite\PathPrefix;
 use Hata\Themes\Themes;
 use Illuminate\Contracts\Validation\DataAwareRule;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Support\Facades\Date;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -333,18 +333,16 @@ final class EntryInput
      */
     private static function descendantsTooLong(ContentType $type, Entry $entry, ?Entry $parent, string $slug): bool
     {
-        $oldPath = (string) $entry->getOriginal('path');
-        $newPath = app(EntryPaths::class)->pathFor($type, $parent, $slug);
-
-        if (! $type->hierarchical() || $newPath === $oldPath) {
+        if (! $type->hierarchical()) {
             return false;
         }
 
-        $longest = (int) app(EntryPaths::class)->scope($type, $entry->locale)
-            ->where('path', 'like', $oldPath.'/%')
-            ->max(DB::raw('LENGTH(path)'));
-
-        return $longest > 0 && $longest - strlen($oldPath) + strlen($newPath) > EntrySlug::MAX_PATH;
+        return PathPrefix::overflows(
+            [app(EntryPaths::class)->scope($type, $entry->locale)],
+            (string) $entry->getOriginal('path'),
+            app(EntryPaths::class)->pathFor($type, $parent, $slug),
+            EntrySlug::MAX_PATH,
+        );
     }
 
     /**

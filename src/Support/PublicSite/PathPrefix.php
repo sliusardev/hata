@@ -3,6 +3,9 @@
 namespace Hata\Support\PublicSite;
 
 use Illuminate\Database\Connection;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
 
 /**
  * The one statement that moves the rows below a path to a new one: content's records (`EntryPaths::move()`) and the
@@ -54,6 +57,31 @@ final class PathPrefix
             'UPDATE '.$grammar->wrapTable($table).' SET '.implode(', ', $set).' WHERE '.implode(' AND ', $conditions),
             $bindings,
         );
+    }
+
+    /**
+     * Whether moving the rows below `$oldPath` to `$newPath` would give one of them a path longer than `$max`: one query
+     * per query given (the longest path below the old one, `MAX(LENGTH(path))`), none when the path does not change.
+     * Content's form (`EntryInput`) and a public resource's save (`ResourcePaths::saving()`) refuse such a move with it,
+     * before `replace()` would write a path the column cannot hold.
+     *
+     * @param  iterable<Builder<covariant Model>>  $queries  the rows that may lie below, one query per table
+     */
+    public static function overflows(iterable $queries, string $oldPath, string $newPath, int $max): bool
+    {
+        if ($oldPath === '' || $oldPath === $newPath || strlen($newPath) <= strlen($oldPath)) {
+            return false;
+        }
+
+        foreach ($queries as $query) {
+            $longest = (int) $query->where($query->qualifyColumn('path'), 'like', $oldPath.'/%')->max(DB::raw('LENGTH(path)'));
+
+            if ($longest > 0 && $longest - strlen($oldPath) + strlen($newPath) > $max) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

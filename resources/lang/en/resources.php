@@ -69,6 +69,7 @@ return [
             'taken' => 'Another record already uses this address.',
             'taken_trashed' => 'A record in the trash uses this address. Restore it or delete it for good first.',
             'too_long' => 'The full address would be longer than :max characters.',
+            'descendants_too_long' => 'The address of a record below this one would be longer than :max characters.',
         ],
         'publication' => [
             'title' => 'Publication',

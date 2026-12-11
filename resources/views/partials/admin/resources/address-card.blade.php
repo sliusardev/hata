@@ -1,7 +1,7 @@
 {{--
     The Address card of a resource with public pages (Hata\Livewire\Admin\ResourceFormPage::addressCard()), in the
     side column after the Publication and language cards, in the look of content's address: the path in front of the
-    slug shown read-only, then the slug (`address.slug`; empty, it is made from the title on Save). A saved record
+    slug shown read-only (following the parent fields in the browser, `adminForm`'s `addressPrefix()`), then the slug (`address.slug`; empty, it is made from the title on Save). A saved record
     with an address shows it in full, with "Open on site" (a preview for an editor while it is not public). Receives
     $card, $readOnly and $address (the card's data); reads nothing.
 --}}
@@ -10,7 +10,7 @@
 
     <flux:field>
         <flux:label>{{ __('hata::resources.form.address.slug') }}</flux:label>
-        <x-hata::admin.address-input :prefix="$address['prefix']" :host="$address['host']" wire:model="address.slug" :disabled="$readOnly" :aria-label="__('hata::resources.form.address.slug')" data-test="resource-slug" />
+        <x-hata::admin.address-input :prefix="$address['prefix']" :host="$address['host']" live="addressPrefix()" wire:model="address.slug" :disabled="$readOnly" :aria-label="__('hata::resources.form.address.slug')" data-test="resource-slug" />
         <flux:error name="address.slug" />
         @unless ($readOnly)
             <flux:description>{{ __('hata::resources.form.address.empty_hint') }}</flux:description>

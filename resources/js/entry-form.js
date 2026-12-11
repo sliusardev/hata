@@ -1,3 +1,4 @@
+import { optionPath } from './address-prefix.js';
 import recordForm from './record-form.js';
 
 /**
@@ -70,7 +71,7 @@ export default function entryForm({ readonly, slugFollows, prefix, host, siteNam
             // makes this run again once a language change has re-rendered them.
             void this.optionsVersion;
 
-            const path = id === '' ? '' : this.$root.querySelector(`option[data-path][value="${CSS.escape(id)}"]`)?.dataset.path;
+            const path = optionPath(this.$root, id);
 
             return this.prefix + (path ? `${path}/` : '');
         },

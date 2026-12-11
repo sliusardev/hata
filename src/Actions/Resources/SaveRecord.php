@@ -145,10 +145,6 @@ class SaveRecord
         $slug = $addressed ? trim(is_string($address['slug'] ?? null) ? $address['slug'] : '') : null;
 
         return RecordTransaction::run($record, function () use ($resource, $form, $context, $record, $isNew, $values, $rows, $alsoSave, $shared, $source, $takesShared, $writesShared, $published, $public, $slug): Model {
-            if ($writesShared) {
-                $this->lockGroup($record);
-            }
-
             $resource->saving($record, $values);
 
             $stored = $form->dehydrate($values, $isNew ? null : $record, $context);
@@ -174,12 +170,20 @@ class SaveRecord
 
             $record->forceFill($stored);
 
+            // Locks in one order for every save: the parent's row, the record's own (`lockForSave()`), then its group.
             if ($public) {
-                $this->address($resource, $form, $record, $slug);
+                $this->addressErrors($resource, $form, $record, fn () => $this->address($resource, $record, $slug));
+            }
+
+            if ($writesShared) {
+                $this->lockGroup($record);
             }
 
             $this->fillSearchIndex($form, $record, $stored);
-            $this->insertOrSave($resource, $record, $isNew);
+            // The trait's checks on the save (a slug moving records below past 255 characters) show in the card too.
+            $public
+                ? $this->addressErrors($resource, $form, $record, fn () => $this->insertOrSave($resource, $record, $isNew))
+                : $this->insertOrSave($resource, $record, $isNew);
 
             foreach ($form->inlineChildren() as $field) {
                 if (is_array($rows[$field->relation] ?? null) && ! $form->isFieldDisabled($field, $isNew ? null : $record, $context)) {
@@ -235,30 +239,53 @@ class SaveRecord
     /**
      * Locks and checks the record's parent (`ResourcePaths::lockForSave()`), then checks the typed slug under it
      * (`ResourceSlug`) and puts it on the record; an empty one is left for the trait to make from the title. Null
-     * `$slug`: no Address card, the record's slug stays. Errors keyed as the card and the form show them.
+     * `$slug`: no Address card, the record's slug stays.
      *
      * @throws ValidationException
      */
-    private function address(Resource $resource, ResourceForm $form, Model $record, ?string $slug): void
+    private function address(Resource $resource, Model $record, ?string $slug): void
+    {
+        app(ResourcePaths::class)->lockForSave($resource, $record);
+
+        if ($slug === null) {
+            return;
+        }
+
+        if ($slug !== '') {
+            Validator::make(['slug' => $slug], ['slug' => [new ResourceSlug($resource, $record)]])->validate();
+        }
+
+        $record->setAttribute('slug', $slug);
+    }
+
+    /**
+     * Runs a step of an address's save and keys its errors as the form shows them: the slug's on the Address card
+     * (`address.slug`, whatever fields the form has), a parent's on the field that chose it (`data.<foreign key>`,
+     * else the card), any other (`locale`) as it is.
+     *
+     * @template TResult
+     *
+     * @param  Closure(): TResult  $step
+     * @return TResult
+     *
+     * @throws ValidationException
+     */
+    private function addressErrors(Resource $resource, ResourceForm $form, Model $record, Closure $step): mixed
     {
         try {
-            app(ResourcePaths::class)->lockForSave($resource, $record);
-
-            if ($slug === null) {
-                return;
-            }
-
-            if ($slug !== '') {
-                Validator::make(['slug' => $slug], ['slug' => [new ResourceSlug($resource, $record)]])->validate();
-            }
-
-            $record->setAttribute('slug', $slug);
+            return $step();
         } catch (ValidationException $exception) {
             $fields = array_map(fn (Field $field): string => $field->name, $form->valueFields());
+            $parentKeys = app(ResourcePaths::class)->parentKeys($resource, $record);
             $errors = [];
 
             foreach ($exception->errors() as $key => $messages) {
-                $errors[in_array($key, $fields, true) ? "data.{$key}" : 'address.slug'] = $messages;
+                $key = match (true) {
+                    $key === 'slug' => 'address.slug',
+                    in_array($key, $parentKeys, true) => in_array($key, $fields, true) ? "data.{$key}" : 'address.slug',
+                    default => $key,
+                };
+                $errors[$key] = [...($errors[$key] ?? []), ...$messages];
             }
 
             throw ValidationException::withMessages($errors);

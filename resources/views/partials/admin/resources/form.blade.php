@@ -53,6 +53,7 @@
     $card = 'rounded-xl border border-zinc-200 bg-white shadow-xs dark:border-zinc-700 dark:bg-zinc-900/40';
     $config = [
         'readonly' => $readOnly,
+        'address' => $addressCard !== null ? Illuminate\Support\Arr::only($addressCard, ['root', 'parents', 'known', 'host']) : null,
         'leaveModal' => 'leave-record-form',
         'editorModels' => $richText,
         'publishing' => $publishes ? [
@@ -76,6 +77,7 @@
     x-on:record-form-invalid.window="scrollToError()"
     x-on:record-saved.window="onSaved($event.detail)"
     x-on:form-leave.window="onLeave($event.detail)"
+    x-on:address-parent.window="onAddressParent($event.detail)"
     x-on:livewire:navigate.document="onNavigate($event)"
     x-on:beforeunload.window="onUnload($event)"
     data-readonly="{{ $readOnly ? 'true' : 'false' }}"

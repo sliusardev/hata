@@ -5,7 +5,9 @@ use Hata\Actions\Resources\SaveRecord;
 use Hata\Enums\EntryStatus;
 use Hata\Models\ResourceRedirect;
 use Hata\Resources\Resources;
+use Hata\Support\Resources\ResourcePaths;
 use Hata\Support\Settings\SiteSettings;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Livewire\Features\SupportTesting\Testable;
@@ -15,6 +17,10 @@ use Tests\Fixtures\Resources\CatalogItemResource;
 use Tests\Fixtures\Resources\CatalogSection;
 use Tests\Fixtures\Resources\CatalogSectionResource;
 use Tests\Fixtures\Resources\DealerResource;
+
+afterEach(function () {
+    CatalogSectionResource::$savingUsing = null;
+});
 
 beforeEach(function () {
     app(SiteSettings::class)->put([
@@ -202,17 +208,93 @@ it('saves a flat resource without translations through its Address card', functi
     $this->get('/dealers/acme-north')->assertOk();
 });
 
-it('refuses a parent in another language on the parent field', function () {
+it('refuses a parent in another language when one is chosen, on the parent field', function () {
+    $pumps = addressSection('pumps');
+    $ukPumps = addressSection('nasosi', locale: 'uk');
+    $deep = addressSection('deep', $pumps);
+    // The form's select offers only the record's language; the lock refuses another one's whoever chose it.
+    $deep->parent_id = $ukPumps->id;
+
+    expect(fn () => app(ResourcePaths::class)->lockForSave(app(Resources::class)->get('catalog-sections'), $deep))
+        ->toThrow(function (ValidationException $exception) {
+            expect($exception->errors())->toBe(['parent_id' => [__('hata::resources.form.address.parent_language')]]);
+        });
+});
+
+it('keeps a record saveable whose stored parent is in another language while the form keeps it', function () {
     $user = addressEditor();
     $ukPumps = addressSection('nasosi', locale: 'uk');
-    // A plain save may file a record under another language's parent; the admin does not keep it.
+    // A plain save may file a record under another language's parent.
     $deep = addressSection('deep', $ukPumps);
 
-    expect(fn () => app(SaveRecord::class)->handle($user, app(Resources::class)->get('catalog-sections'), $deep, ['name' => 'Deep', 'parent_id' => (string) $ukPumps->id], address: ['slug' => 'deep']))
-        ->toThrow(function (ValidationException $exception) {
-            expect($exception->errors())->toHaveKey('data.parent_id')
-                ->and($exception->errors()['data.parent_id'])->toBe([__('hata::resources.form.address.parent_language')]);
-        });
+    app(SaveRecord::class)->handle($user, app(Resources::class)->get('catalog-sections'), $deep, ['name' => 'Deep again', 'parent_id' => (string) $ukPumps->id], address: ['slug' => 'deep']);
+
+    expect($deep->fresh()?->name)->toBe('Deep again');
+});
+
+it('shows a refused change of language on the language card of the form', function () {
+    addressEditor();
+    $pumps = addressSection('pumps');
+    addressSection('deep', $pumps);
+    // A saved record keeps its language in the form; a site's hook may still change it.
+    CatalogSectionResource::$savingUsing = fn (Model $record) => $record->setAttribute('locale', 'uk');
+
+    addressEditForm('catalog-sections', $pumps->id)
+        ->call('save')
+        ->assertHasErrors('locale')
+        ->assertSeeHtml('data-test="translations-card"')
+        ->assertSee(__('hata::resources.form.address.locale_has_children'));
+
+    expect($pumps->fresh()?->locale)->toBe('en');
+});
+
+it('refuses a rename that would give a record below a path over 255 characters', function () {
+    addressEditor();
+    $pumps = addressSection('pumps');
+    $long = addressSection(str_repeat('a', 240), $pumps);
+
+    expect($long->path)->toHaveLength(246);
+
+    addressEditForm('catalog-sections', $pumps->id)
+        ->set('address.slug', 'pumps-for-water-and-oil')
+        ->call('save')
+        ->assertHasErrors(['address.slug' => [__('hata::resources.form.slug.descendants_too_long', ['max' => 255])]]);
+
+    expect($pumps->fresh()?->path)->toBe('pumps')
+        ->and($long->fresh()?->path)->toBe('pumps/'.str_repeat('a', 240))
+        ->and(ResourceRedirect::query()->count())->toBe(0);
+
+    // A rename that fits goes through, and the record below moves with it.
+    addressEditForm('catalog-sections', $pumps->id)
+        ->set('address.slug', 'pump')
+        ->call('save')
+        ->assertHasNoErrors();
+
+    expect($long->fresh()?->path)->toBe('pump/'.str_repeat('a', 240));
+});
+
+it('gives the parent select the paths of its choices, for the prefix to follow it in the browser', function () {
+    addressEditor();
+    $pumps = addressSection('pumps');
+    $deep = addressSection('deep', $pumps);
+    addressSection('other');
+
+    $page = addressEditForm('catalog-sections', $deep->id)
+        ->assertSeeHtml('data-address-parent="parent_id"')
+        ->assertSeeHtml('data-path="pumps"')
+        ->assertSeeHtml('x-text="addressPrefix()"');
+
+    expect($page->instance()->addressCard)->toMatchArray([
+        'root' => '/catalog/',
+        'parents' => ['parent_id'],
+        'known' => ['parent_id' => [(string) $pumps->id => 'pumps']],
+    ]);
+
+    expect(collect($page->instance()->searchRelated('parent', 'oth'))->firstWhere('label', 'Other'))
+        ->toMatchArray(['path' => 'other']);
+
+    // An item's section files it on the public site too.
+    addressCreateForm('catalog-items')->assertSeeHtml('data-address-parent="section_id"');
 });
 
 it('refuses a change of language while records are filed under the record', function () {

@@ -92,7 +92,7 @@ use Livewire\WithPagination;
  * @property-read bool $canDelete
  * @property-read bool $sharedFieldsLocked
  * @property-read list<TranslationSlot> $translationSlots
- * @property-read array{prefix: string, host: string, hasBase: bool, url: string|null, open: bool, public: bool}|null $addressCard
+ * @property-read array{prefix: string, root: string, parents: list<string>, known: array<string, array<string, string>>, host: string, hasBase: bool, url: string|null, open: bool, public: bool}|null $addressCard
  */
 abstract class ResourceFormPage extends Component
 {
@@ -188,6 +188,15 @@ abstract class ResourceFormPage extends Component
      * @var array<string, string|null>
      */
     private array $storedChoices = [];
+
+    /**
+     * The public paths of the choices of the `BelongsToSelect` fields that file the record under a parent on the
+     * public site (`addressParentKeys()`), read with the choices in the same query, by field name: the Address card's
+     * prefix follows the select in the browser through them (`data-path`).
+     *
+     * @var array<string, array<int, string>>
+     */
+    private array $relatedPaths = [];
 
     public function mount(string $resource, ?int $record = null): void
     {
@@ -721,7 +730,10 @@ abstract class ResourceFormPage extends Component
      * Up to `BelongsToSelect::SEARCH_LIMIT` records the relation's field may choose that match the term, in order, for its
      * search dialog. One query; nothing for a read-only form or a relation the form has no field for.
      *
-     * @return list<array{id: int, label: string}>
+     * A field that files the record under a parent on the public site also gives each record's path (`path`), for
+     * the Address card's prefix.
+     *
+     * @return list<array{id: int, label: string, path?: string}>
      */
     #[Renderless]
     public function searchRelated(string $field, string $term): array
@@ -734,8 +746,10 @@ abstract class ResourceFormPage extends Component
 
         $found = [];
 
-        foreach ($relation->search($this->resource, $this->choosingRecord(), mb_substr($term, 0, 100)) as $id => $label) {
-            $found[] = ['id' => $id, 'label' => $label];
+        $paths = $this->isAddressParent($relation) ? [] : null;
+
+        foreach ($relation->search($this->resource, $this->choosingRecord(), mb_substr($term, 0, 100), $paths) as $id => $label) {
+            $found[] = ['id' => $id, 'label' => $label, ...($paths !== null ? ['path' => $paths[$id] ?? ''] : [])];
         }
 
         return $found;
@@ -766,7 +780,7 @@ abstract class ResourceFormPage extends Component
             return [];
         }
 
-        $options = $this->relatedOptions[$field->name] ??= $field->options($this->resource, $this->choosingRecord());
+        $options = $this->relatedOptions[$field->name] ??= $this->readOptions($field);
         $options = array_slice($options, 0, BelongsToSelect::SELECT_LIMIT, true);
         $stored = $this->record?->getOriginal($field->name);
 
@@ -785,6 +799,28 @@ abstract class ResourceFormPage extends Component
         }
 
         return $options;
+    }
+
+    /**
+     * The public paths of a select field's choices (key => path), when the field files the record under a parent on
+     * the public site; empty otherwise. Read with the choices (`relatedOptions()`), no query of its own.
+     *
+     * @return array<int, string>
+     */
+    public function relatedPaths(BelongsToSelect $field): array
+    {
+        return $this->relatedPaths[$field->name] ?? [];
+    }
+
+    /**
+     * The foreign keys that file the record under a parent on the public site (its tree's, the `under()` one's),
+     * for a resource with public pages; none otherwise. In memory.
+     *
+     * @return list<string>
+     */
+    public function addressParentKeys(): array
+    {
+        return app(Resources::class)->address($this->resource) === null ? [] : app(ResourcePaths::class)->parentKeys($this->resource, $this->resource->newModel());
     }
 
     /**
@@ -946,12 +982,36 @@ abstract class ResourceFormPage extends Component
 
     private function decideRelatedMode(BelongsToSelect $field): void
     {
-        $options = $field->options($this->resource, $this->choosingRecord());
+        $options = $this->readOptions($field);
         $this->relatedSearch[$field->name] = count($options) > BelongsToSelect::SELECT_LIMIT;
 
         if (! $this->relatedSearch[$field->name]) {
             $this->relatedOptions[$field->name] = $options;
         }
+    }
+
+    /**
+     * A select field's choices (one query), with their paths kept in `relatedPaths` for a field that files the record
+     * under a parent on the public site.
+     *
+     * @return array<int, string>
+     */
+    private function readOptions(BelongsToSelect $field): array
+    {
+        if (! $this->isAddressParent($field)) {
+            return $field->options($this->resource, $this->choosingRecord());
+        }
+
+        $paths = [];
+        $options = $field->options($this->resource, $this->choosingRecord(), $paths);
+        $this->relatedPaths[$field->name] = $paths;
+
+        return $options;
+    }
+
+    private function isAddressParent(BelongsToSelect $field): bool
+    {
+        return in_array($field->name, $this->addressParentKeys(), true);
     }
 
     /**
@@ -1083,7 +1143,12 @@ abstract class ResourceFormPage extends Component
      * record's own stored path while the form keeps its parent (no query), else from the parent the form names (one
      * query).
      *
-     * @return array{prefix: string, host: string, hasBase: bool, url: string|null, open: bool, public: bool}|null
+     * For the browser (`adminForm`'s `addressPrefix()`, which follows the parent fields without a request): `root`,
+     * the prefix without a parent; `parents`, the foreign keys that may file the record, in the order they win (its
+     * tree's, then the `under()` one's); `known`, the path of the parent the form holds now (foreign key => key =>
+     * path), for a parent the field does not list (a search dialog's, one in the trash).
+     *
+     * @return array{prefix: string, root: string, parents: list<string>, known: array<string, array<string, string>>, host: string, hasBase: bool, url: string|null, open: bool, public: bool}|null
      */
     #[Computed]
     public function addressCard(): ?array
@@ -1116,12 +1181,18 @@ abstract class ResourceFormPage extends Component
             ? (str_contains($stored, '/') ? substr($stored, 0, (int) strrpos($stored, '/')) : null)
             : $paths->parentPath($resource, $probe);
 
-        $prefix = '/'.implode('/', array_filter([$locales->canonicalPrefix($locale), $base, $parentPath], fn (?string $segment): bool => $segment !== null && $segment !== '')).'/';
+        $root = '/'.implode('/', array_filter([$locales->canonicalPrefix($locale), $base], fn (?string $segment): bool => $segment !== null && $segment !== ''));
+        $root = $root === '/' ? '/' : $root.'/';
+        $relation = $paths->parentRelation($resource, $probe);
+        $activeKey = $relation !== null ? $probe->{$relation}()->getForeignKeyName() : null;
         $url = $record !== null && ! $this->trashed() ? $resources->urlOf($resource, $record, $locale) : null;
         $public = $url !== null && (! method_exists($record, 'isPublic') || $record->isPublic()) && $locales->isActive($locale);
 
         return [
-            'prefix' => $prefix === '//' ? '/' : $prefix,
+            'prefix' => $root.($parentPath !== null && $parentPath !== '' ? $parentPath.'/' : ''),
+            'root' => $root,
+            'parents' => $paths->parentKeys($resource, $probe),
+            'known' => $activeKey !== null && $parentPath !== null ? [$activeKey => [(string) $probe->getAttribute($activeKey) => $parentPath]] : [],
             'host' => $locales->host(),
             'hasBase' => $base !== null,
             'url' => $url,

@@ -126,24 +126,29 @@ class BelongsToSelect extends Field
 
     /**
      * The records that may be chosen, key => display value, ordered by the title attribute: one query of up to
-     * `SELECT_LIMIT + 1` rows, so a result longer than `SELECT_LIMIT` means "too many for a select".
+     * `SELECT_LIMIT + 1` rows, so a result longer than `SELECT_LIMIT` means "too many for a select". Given an array as
+     * `$paths`, the same query also reads each record's public `path` into it (key => path): the parents of a public
+     * resource's records, whose paths the Address card puts in front of the slug.
      *
+     * @param  array<int, string>|null  $paths
      * @return array<int, string>
      */
-    public function options(Resource $resource, ?Model $record): array
+    public function options(Resource $resource, ?Model $record, ?array &$paths = null): array
     {
         [$query, $key] = $this->choosable($resource, $record);
 
-        return $this->choices($query, $key, self::SELECT_LIMIT + 1, $this->labelsWithCode($resource));
+        return $this->choices($query, $key, self::SELECT_LIMIT + 1, $this->labelsWithCode($resource), $paths);
     }
 
     /**
      * Up to `SEARCH_LIMIT` records that may be chosen and match the term, ignoring case: through the related model's
-     * `search` scope when it is `Searchable`, else a `LIKE` on the title attribute. One query.
+     * `search` scope when it is `Searchable`, else a `LIKE` on the title attribute. One query; `$paths` as in
+     * `options()`.
      *
+     * @param  array<int, string>|null  $paths
      * @return array<int, string>
      */
-    public function search(Resource $resource, ?Model $record, string $term): array
+    public function search(Resource $resource, ?Model $record, string $term, ?array &$paths = null): array
     {
         [$query, $key] = $this->choosable($resource, $record);
         $term = trim($term);
@@ -156,7 +161,7 @@ class BelongsToSelect extends Field
             }
         }
 
-        return $this->choices($query, $key, self::SEARCH_LIMIT, $this->labelsWithCode($resource));
+        return $this->choices($query, $key, self::SEARCH_LIMIT, $this->labelsWithCode($resource), $paths);
     }
 
     /**
@@ -375,9 +380,10 @@ class BelongsToSelect extends Field
 
     /**
      * @param  Builder<Model>  $query
+     * @param  array<int, string>|null  $paths
      * @return array<int, string>
      */
-    private function choices(Builder $query, string $key, int $limit, bool $withCode = false): array
+    private function choices(Builder $query, string $key, int $limit, bool $withCode = false, ?array &$paths = null): array
     {
         $display = $query->qualifyColumn($this->titleAttribute);
         $columns = [$key.' as choice_key', $display.' as choice_label'];
@@ -386,16 +392,24 @@ class BelongsToSelect extends Field
             $columns[] = $query->qualifyColumn('locale').' as choice_locale';
         }
 
+        if ($paths !== null) {
+            $columns[] = $query->qualifyColumn('path').' as choice_path';
+        }
+
         // `select()`, not `get($columns)`: a scope that selects its own columns would keep them, without these.
-        return $query->toBase()
+        $rows = $query->toBase()
             ->select($columns)
             ->reorder()
             ->orderBy($display)
             ->orderBy($key)
             ->limit($limit)
-            ->get()
-            ->mapWithKeys(fn (object $row): array => [(int) $row->choice_key => self::choiceLabel($row, $withCode)])
-            ->all();
+            ->get();
+
+        if ($paths !== null) {
+            $paths = $rows->mapWithKeys(fn (object $row): array => [(int) $row->choice_key => is_string($row->choice_path ?? null) ? $row->choice_path : ''])->all();
+        }
+
+        return $rows->mapWithKeys(fn (object $row): array => [(int) $row->choice_key => self::choiceLabel($row, $withCode)])->all();
     }
 
     /**

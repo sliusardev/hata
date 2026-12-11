@@ -433,7 +433,12 @@ are `hata::forms.*`.
   record has no page in it. A new record, a new translation and a copy start with an empty slug (`slug` and `path`
   are never form fields, so `TranslationState` never copies them). Cost: none for a resource without public pages
   (the registry is read in memory) and none for a saved record whose parent the form keeps (the prefix comes from
-  its stored path); one query for the parent's path on a new record with a parent or after the parent changed.
+  its stored path); one query for the parent's path on a new record with a parent or after the parent changed. The
+  prefix follows the parent fields in the browser without a request, as content's does: the parent select's options
+  carry their paths (`data-path`, read in the choices' own query; the shared `optionPath()` of
+  `resources/js/address-prefix.js`), a search dialog's choice sends its path (`searchRelated()` gives `path`), and
+  `adminForm`'s `addressPrefix()` puts the first parent field holding a record (the tree's, then the `under()` one's)
+  after the root.
 - **Saving.** Save in the header and in a sticky bar at the bottom (which marks unsaved changes), Ctrl/Cmd+S, a
   warning before leaving with unsaved changes, and "Save and go" from that warning, as on the entry form. A new
   record opens on its edit page after Save; a saved one stays. "Save and go" (`saveAndGo($url)`) stores the form,
@@ -458,13 +463,17 @@ are `hata::forms.*`.
   `under()` one's, whichever the foreign keys name) and the record's own, the parent's table first and keys in order
   within a table, and reads them fresh. The record must still have the language and path it was loaded with
   (`resources.form.address.changed_meanwhile` on `address.slug`); the parent must still exist
-  (`parent_gone`), be in the record's language (`parent_language`) and not be the record or below it in that
-  language (`parent_below`), each on the parent's field (`data.<foreign key>`, else `address.slug`). The path is
+  (`parent_gone`), be in the record's language when a parent is being chosen or the language changes
+  (`parent_language`; a record that keeps both stays saveable) and not be the record or below it in that language
+  (`parent_below`), each on the parent's field (`data.<foreign key>`, else `address.slug`). The locks are always
+  taken in one order: the parent's row, the record's own, then its translation group's (`shared()` fields). Slug
+  errors are always keyed `address.slug`. The path is
   then built from the locked parent row, never a stale one the page loaded. A typed slug is checked under it by
   `Hata\Rules\ResourceSlug` (the shared `Hata\Rules\PublicSlug` checks, which content's `EntrySlug` runs too:
   `resources.form.slug.format`, `reserved` (a `ReservedSlugs` name at the first level below the base), `too_long`
   (a path over 255 characters), `taken`, `taken_trashed` (held in the language by any record of a resource that
-  shares the base)), so in the admin a clash is an error, never a silent `-2`; an empty slug is made from the title
+  shares the base)), so in the admin a clash is an error, never a silent `-2`; a rename or move that would give a
+  record below a path over 255 characters is `descendants_too_long` on `address.slug` (the trait's check, below); an empty slug is made from the title
   by the trait, with `-2`, `-3`… on a clash. One query per locked table and one per resource sharing the base for a
   typed slug.
 - **A `DatePicker` on the record's day keeps the stored value.** When a `DatePicker` submits the day the record already
@@ -918,7 +927,10 @@ an import, a seeder, a site's own code) keeps them, not only `SaveRecord`:
   (`isTaken()`, `uniqueSlug()`; the candidates query and the `-2`, `-3`… loop are `Slugs::candidates()` and
   `Slugs::firstFree()`, shared with content's `EntryPaths::suggest()`). A save that changes none of those costs no query; one that does reads the parent
   (one query when the relation is not loaded, a trashed parent included) and one query per resource sharing the
-  base. A reserved name (`ReservedSlugs`) at the first level below the base counts as taken. A record filed under
+  base. A reserved name (`ReservedSlugs`) at the first level below the base counts as taken. A rename or move that
+  would give a record below (this table and each `under()` one, same language) a path over 255 characters is a
+  `slug` validation error (`resources.form.slug.descendants_too_long`): `PathPrefix::overflows()`, the check content's
+  form runs too, one `MAX(LENGTH(path))` query per table, only when the path changes and grows. A record filed under
   itself or a record below it in its own tree and language is refused (`InvalidArgumentException`; a parent of
   another language is compared with nothing: paths are per language, and the admin refuses such a parent). A saved
   record does not change language while records are filed under it (its tree's children or an `under()` resource's

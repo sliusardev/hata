@@ -1,3 +1,5 @@
+import { optionPath } from './address-prefix.js';
+
 /**
  * What every admin record form does in the browser, whatever its fields: the "unsaved" mark and the leave-page
  * warning (a dialog for a navigation inside the admin, the browser's own for a reload or a closed tab), Ctrl/Cmd+S
@@ -119,7 +121,7 @@ export default function recordForm({ readonly, leaveModal, values }) {
  * the entry form does: Publish or Schedule a record that is not that yet, Save draft for a draft (new or saved),
  * else Save. The header's button and the sticky bar's show the same label.
  */
-export function adminForm({ readonly, leaveModal, editorModels, publishing = null }) {
+export function adminForm({ readonly, leaveModal, editorModels, publishing = null, address = null }) {
     // The site's clock runs on from the time the page was rendered, as in the entry form.
     const clockOffset = publishing ? new Date(publishing.nowLocal).getTime() - Date.now() : 0;
     const pad = (number) => String(number).padStart(2, '0');
@@ -138,11 +140,49 @@ export function adminForm({ readonly, leaveModal, editorModels, publishing = nul
 
                 editorModels.forEach((name) => delete data[name]);
 
-                return [data, wire.children ?? {}, wire.extensions ?? {}, wire.publication ?? null];
+                return [data, wire.children ?? {}, wire.extensions ?? {}, wire.publication ?? null, wire.address ?? null];
             },
         }),
 
         savedState: publishing?.savedState ?? null,
+
+        // The Address card's host (its tooltip) and the paths of the parents chosen in a search dialog.
+        host: address?.host ?? '',
+        addressPaths: address?.known ?? {},
+
+        /**
+         * The path in front of the slug, following the parent fields without a request, as the entry form does: the
+         * first parent field holding a record (the tree's, then the `under()` one's) gives its path, read from its
+         * option (`data-path`) or, for a dialog's choice or a parent the select does not list, from what the server
+         * or the dialog said; none gives the root.
+         */
+        addressPrefix() {
+            if (!address) {
+                return '';
+            }
+
+            for (const name of address.parents) {
+                const id = String(this.$wire.data?.[name] ?? '');
+
+                if (id === '') {
+                    continue;
+                }
+
+                const path = optionPath(this.$root.querySelector(`[data-address-parent="${CSS.escape(name)}"]`), id) || this.addressPaths[name]?.[id];
+
+                return address.root + (path ? `${path}/` : '');
+            }
+
+            return address.root;
+        },
+
+        onAddressParent({ name, id, path } = {}) {
+            if (!address || typeof name !== 'string' || typeof id !== 'string') {
+                return;
+            }
+
+            this.addressPaths = { ...this.addressPaths, [name]: { ...(this.addressPaths[name] ?? {}), [id]: String(path ?? '') } };
+        },
 
         isScheduled() {
             const date = String(this.$wire.publication?.published_at ?? '');

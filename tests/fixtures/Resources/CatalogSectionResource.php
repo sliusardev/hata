@@ -2,11 +2,13 @@
 
 namespace Tests\Fixtures\Resources;
 
+use Closure;
 use Hata\Forms\Components\Select;
 use Hata\Forms\Components\TextInput;
 use Hata\Resources\PublicAddress;
 use Hata\Resources\Resource;
 use Hata\Tables\Columns\TextColumn;
+use Illuminate\Database\Eloquent\Model;
 
 /**
  * Public pages in a tree at `/catalog/<parent…>/<slug>` (`/kataloh/…` in Ukrainian). Not registered by default: the
@@ -15,6 +17,20 @@ use Hata\Tables\Columns\TextColumn;
 class CatalogSectionResource extends Resource
 {
     public static string $model = CatalogSection::class;
+
+    /**
+     * What a test runs in `saving()` (a site's hook that changes the record), or null.
+     *
+     * @var (Closure(Model): void)|null
+     */
+    public static ?Closure $savingUsing = null;
+
+    public function saving(Model $record, array $data): void
+    {
+        if (static::$savingUsing !== null) {
+            (static::$savingUsing)($record);
+        }
+    }
 
     public function form(): array
     {
