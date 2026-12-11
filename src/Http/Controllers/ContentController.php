@@ -5,9 +5,8 @@ namespace Hata\Http\Controllers;
 use Hata\Support\Content\ContentRouter;
 use Hata\Support\Localization\ContentLocales;
 use Hata\Support\PublicSite\PublicLookup;
-use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Http\Response;
+use Symfony\Component\HttpFoundation\Response;
 
 /**
  * A record or a list at its public address (the `content` wildcard route, tried after every other route), from
@@ -20,7 +19,7 @@ class ContentController extends Controller
         private readonly ContentLocales $locales,
     ) {}
 
-    public function __invoke(Request $request, string $path): Response|RedirectResponse
+    public function __invoke(Request $request, string $path): Response
     {
         $lookup = $request->attributes->get(ContentRouter::LOOKUP_ATTRIBUTE);
 

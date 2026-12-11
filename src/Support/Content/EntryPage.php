@@ -8,6 +8,7 @@ use Hata\Contracts\HataUser;
 use Hata\Forms\Components\Gallery;
 use Hata\Models\Entry;
 use Hata\Models\Media;
+use Hata\Support\PublicSite\PublicPage;
 use Hata\Support\Seo\PageMeta;
 use Hata\Themes\ThemeViews;
 use Illuminate\Contracts\Pagination\Paginator;
@@ -17,7 +18,8 @@ use Illuminate\Http\Response;
 
 /**
  * The public page of one record or term: fills the head's `PageMeta` and renders the view `ThemeViews` chooses (the
- * theme's, else `site.entry` or `site.term`) with what they print. Used by `ContentController` and by the home page.
+ * theme's, else `site.entry` or `site.term`) with what they print, after the modules' hooks aimed at its type
+ * (`Hata::publicViewData()`, `Hata::publicMeta()`, `PublicPage`). Used by `ContentSource` and by the home page.
  */
 class EntryPage
 {
@@ -70,7 +72,7 @@ class EntryPage
 
         $galleries = $this->galleries($entry);
 
-        $response = $views->response($view, $builtIn, [
+        $data = app(PublicPage::class)->prepare(ContentSource::KEY, 'content.'.$entry->type, $entry, null, [
             'entry' => $entry,
             'type' => $type,
             'records' => $records,
@@ -85,6 +87,7 @@ class EntryPage
                 ? route('admin.content.edit', ['type' => $entry->type, 'entry' => $entry->id])
                 : null,
         ]);
+        $response = $views->response($view, $builtIn, $data);
 
         return $preview ? $response->header('Cache-Control', 'no-store') : $response;
     }
@@ -125,7 +128,7 @@ class EntryPage
     {
         return $query
             ->public()
-            ->with(['image' => fn (BelongsTo $image) => $image->select(['id', 'key', 'name', 'disk', 'path', 'thumb_path', 'kind', 'mime', 'version', 'width', 'height', 'alt'])])
+            ->with(['image' => fn (BelongsTo $image) => $image->select(Media::PUBLIC_COLUMNS)])
             ->orderByDesc('entries.published_at')
             ->orderByDesc('entries.id')
             ->simplePaginate(self::PER_PAGE, ['entries.id', 'entries.type', 'entries.locale', 'entries.title', 'entries.path', 'entries.excerpt', 'entries.image_id', 'entries.published_at'])

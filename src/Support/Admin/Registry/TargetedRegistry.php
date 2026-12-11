@@ -2,6 +2,7 @@
 
 namespace Hata\Support\Admin\Registry;
 
+use Closure;
 use Hata\Content\BlockType;
 use Hata\Support\Content\ContentTypes;
 
@@ -63,11 +64,38 @@ abstract class TargetedRegistry
             if ($this->validTarget($target)) {
                 $valid[] = $target;
             } else {
-                $this->report("The {$this->name()} target [{$target}] is not valid: use ".implode(', ', static::PLAIN_TARGETS).', content.*, content.@records, content.@taxonomies, content.@blocks, content.<type key>, resources.* or resources.<resource key>.');
+                $this->report("The {$this->name()} target [{$target}] is not valid: use {$this->validTargets()}.");
             }
         }
 
         return new TargetScope($this, $valid);
+    }
+
+    /**
+     * The targets the registry accepts, for the message of a mistake.
+     */
+    protected function validTargets(): string
+    {
+        return implode(', ', [...static::PLAIN_TARGETS, 'content.*', 'content.@records', 'content.@taxonomies', 'content.@blocks', 'content.<type key>', 'resources.*', 'resources.<resource key>']);
+    }
+
+    /**
+     * The entry `TargetScope::add()` makes from a key and a closure, for a registry whose entries are a closure; the
+     * others take entries only (a registration mistake, null).
+     */
+    public function entryFrom(string $key, ?Closure $callback): ?Entry
+    {
+        $this->report("The {$this->name()} [{$key}] is left out: add() takes an entry here, not a key and a closure.");
+
+        return null;
+    }
+
+    /**
+     * Whether no call was made on any target: a reader skips the registry at no cost.
+     */
+    public function isEmpty(): bool
+    {
+        return $this->operations === [];
     }
 
     /**

@@ -64,6 +64,11 @@ class Media extends Model
     /** @use HasFactory<MediaFactory> */
     use HasFactory, HasSearchIndex;
 
+    /**
+     * The columns a public page needs to print a file: its address, thumbnail, size and alt text.
+     */
+    public const array PUBLIC_COLUMNS = ['id', 'key', 'name', 'disk', 'path', 'thumb_path', 'kind', 'mime', 'version', 'width', 'height', 'alt'];
+
     protected $table = 'media';
 
     private ?bool $editable = null;

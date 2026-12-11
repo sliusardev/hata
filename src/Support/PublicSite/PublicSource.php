@@ -8,9 +8,8 @@ use Generator;
 use Hata\Contracts\HataUser;
 use Hata\Support\Admin\Registry\Entry;
 use Hata\Support\Localization\ContentLocales;
-use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Http\Response;
+use Symfony\Component\HttpFoundation\Response;
 
 /**
  * One source of public addresses (`Hata::publicSources()`): content's entries (ContentSource), resources' records
@@ -56,9 +55,9 @@ abstract class PublicSource implements Entry
     abstract public function resolve(PublicLookup $lookup, string $locale, ?HataUser $viewer): ?PublicMatch;
 
     /**
-     * The page of a record or a list that resolve() matched.
+     * The page of a record or a list that resolve() matched (a view, a redirect, or whatever a replaced page returns).
      */
-    abstract public function respond(PublicMatch $match, Request $request): Response|RedirectResponse;
+    abstract public function respond(PublicMatch $match, Request $request): Response;
 
     /**
      * The `<url>` chunks of the source's public addresses in the active languages (Sitemap::url() builds one).

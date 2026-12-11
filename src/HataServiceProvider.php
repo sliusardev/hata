@@ -74,7 +74,9 @@ use Hata\Support\Localization\LanguageCatalog;
 use Hata\Support\Media\DirectServing;
 use Hata\Support\Media\MediaLookup;
 use Hata\Support\Permissions\PermissionRegistry;
+use Hata\Support\PublicSite\PublicMetaHooks;
 use Hata\Support\PublicSite\PublicSources;
+use Hata\Support\PublicSite\PublicViewData;
 use Hata\Support\Seo\PageMeta;
 use Hata\Support\Seo\Sitemap;
 use Hata\Support\Settings\SiteSettings;
@@ -167,6 +169,8 @@ class HataServiceProvider extends ServiceProvider
         $this->app->singleton(AdminMenu::class);
         $this->app->singleton(AdminTopbar::class);
         $this->app->singleton(PublicSources::class);
+        $this->app->singleton(PublicViewData::class);
+        $this->app->singleton(PublicMetaHooks::class);
         $this->app->singleton(SettingsSections::class);
         $this->app->singleton(DashboardWidgets::class);
         $this->app->singleton(Pages::class, function (): Pages {

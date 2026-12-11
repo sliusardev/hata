@@ -358,6 +358,13 @@ overrides in `resources/views/vendor/hata/site/…` keep working.
 | Home, a page is chosen and public | `home($record, …)` | `theme::templates.<template>` → `theme::home` → the record's own chain |
 | Home, no page chosen, or not public here | `home(null, $fallback)` | `theme::home` → `hata::site.home` / `hata::site.home-plain` (the caller passes which) |
 | An error on a public address | `error($status)` | `theme::errors.<status>` → null (Laravel's own page); see "Error pages" |
+| A resource's record | `resource($resource, $record)` | `theme::resources.<key>.<template>` → `theme::resources.<key>.show` → `hata::site.resource` |
+| A resource's list at its base | `resourceList($resource)` | `theme::resources.<key>.<listTemplate>` → `theme::resources.<key>.list` → `hata::site.resource-list` |
+
+A resource's `<template>` step is chosen in code, not by an editor: `Resource::template($record)` (`listTemplate()`
+for the list) names it, and it is there only when the name is a key (`ThemeRepository::isKey()`) other than `show` and
+`list`; a name the theme does not have falls through to `show` (`list`). It need not be in the manifest: the code is
+the developer's own. No query ([resources](resources.md), "Public pages: the page and the list").
 
 The home page without a chosen public page is `noindex` only when the view drawn is `hata::site.home` (Hata's
 introduction); a theme's own `home` is the site's page and is indexed whether or not a page is chosen. The sitemap
@@ -380,9 +387,10 @@ The theme stays in use for its other views. Deliberate HTTP control flow is not 
 (Blade wraps it in a `ViewException`) holds a Symfony `HttpExceptionInterface` (`abort(404)`) or an
 `HttpResponseException` (a redirect), that exception is thrown on as it was, with no fallback and no warning.
 
-`coverage($manifest)` tells which kinds of page a theme has its own view for (`entry`, `list`, `term`, `home`, and
+`coverage($manifest)` tells which kinds of page a theme has its own view for (`entry`, `list`, `term`, `home`,
 `error` for any `errors/<status>.blade.php` or `.php` view, found by listing the folder, never by a glob of the
-theme's path), for the themes page; the rest fall back to the built-in views, which keep the
+theme's path, and `resource` when it has `resources/<key>/show` for every resource with public pages and
+`resources/<key>/list` for every one that holds a base; true on a site without any), for the themes page; the rest fall back to the built-in views, which keep the
 built-in look (Hata's layout and stylesheet). It reads only that theme's folder with a finder of its own: it never
 puts the theme in use or loads its code.
 
@@ -448,6 +456,8 @@ The same variables the built-in views receive:
 |---|---|
 | A record or a term (also `theme::home` with the chosen page) | `entry` (the `Entry`), `type` (its `ContentType`), `body` (the rendered HTML, empty when the type has no body), `galleries` (field name => list of image `Media`), `pictures` (every picture of the record in one list: its own image first, then the galleries' images, each file once; no query), `terms` (taxonomy key => list of term `Entry`), `records` (a term's simple paginator of the records filed under it; null for a record), `preview` (bool), `languageOff` (bool), `editUrl` (string or null) |
 | A type's list | `type`, `records` (a simple paginator) |
+| A resource's record | `record` (the site's model), `resource`, `fields` (the public fields as rows: `name`, `label`, `kind`, `value`), `breadcrumbs` (`label`, `url`; the last one the record, `url` null), `ancestors` (root first), `children`, `records` (a paginator or null) with `recordsResource`, `image` (`Media` or null), `preview`, `languageOff`, `editUrl`; each child and record carries `publicImage` and links with `publicUrl()` |
+| A resource's list | `resource`, `records` (a paginator, each with `publicImage`) |
 | The home page without a chosen public page | `hint` (`'choose'`, `'unpublished'` or null: the hint strip for `settings.edit`), `entry` (null) |
 
 **Rich text a theme prints** (`body`, a block's `body`, `RichEditor` fields in `displayFields()` and block fields,
@@ -467,9 +477,15 @@ one thing Hata draws for every theme is the video's minimum: the frame carries
 `!important`). `Hata\Support\Content\VideoLink::parse($url)` reads a YouTube or Vimeo link the same way the editor
 does, and `VideoLink::playerUrl()` gives its privacy-friendly player address.
 
+A resource's or a module's extra variables (`publicViewData()`, `Hata::publicViewData()`) come on top of these, on
+records, lists and terms alike; none of them may take one of the names above ([content](content.md), "Extending
+public pages").
+
 Every `theme::` view also receives `$theme` (see above). The head is printed with `@hataHead`; a theme may include
-Hata's partials (`hata::partials.site.language-switcher`, `hata::partials.site.preview-strip`,
-`hata::partials.site.theme-preview-strip`, `hata::partials.site.record-cards`).
+Hata's partials (`hata::partials.site.language-switcher`, `hata::partials.site.preview-strip` with `state` and
+`publishedAt`, `hata::partials.site.theme-preview-strip`, `hata::partials.site.record-cards` (with `recordsResource`
+for a resource's records), `hata::partials.site.breadcrumbs`, `hata::partials.site.card`,
+`hata::partials.site.pagination`, `hata::partials.site.field-value`).
 
 **Stable classes of Hata's strips** (part of the contract; a theme styles them by these, never by the Tailwind classes
 or the `data-test` hooks, which are for tests): every strip has `hata-strip` on its outer element and
@@ -655,7 +671,7 @@ gets it through `*`). Menu item `themes` in the group `administration`, order 35
   (sorted by name). A card shows the screenshot (through `route('theme.asset', …)` with `?v=` its mtime, only when
   the manifest names an allowed path inside `assets/` that exists; otherwise a neutral placeholder), the name,
   version, author and description, an "Active" badge on the stored theme, and the kinds of page (records, lists,
-  terms, home page, error pages) that fall back to the built-in views (`ThemeViews::coverage()`), or "Draws every
+  terms, home page, error pages, resource pages) that fall back to the built-in views (`ThemeViews::coverage()`), or "Draws every
   kind of page itself". A broken theme shows its reason (English, technical) under a translated heading in a danger
   callout and has no Activate button. "Settings" links to `admin.themes.settings` for an unbroken theme that declares
   settings; "Preview" (a plain form posting to `admin.themes.preview.start`) shows on an unbroken theme that is not

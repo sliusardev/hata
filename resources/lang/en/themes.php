@@ -39,6 +39,7 @@ return [
         'term' => 'Terms',
         'home' => 'Home page',
         'error' => 'Error pages',
+        'resource' => 'Resource pages',
     ],
 
     'active_missing' => [

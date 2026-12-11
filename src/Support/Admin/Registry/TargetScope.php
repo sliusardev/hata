@@ -15,9 +15,15 @@ final class TargetScope
      */
     public function __construct(private readonly TargetedRegistry $registry, private readonly array $targets) {}
 
-    public function add(Entry $entry): static
+    /**
+     * Adds an entry; a registry whose entries are a closure (the public hooks) also takes a key and the closure:
+     * `add('related', fn (array $context): array => [...])`.
+     */
+    public function add(Entry|string $entry, ?Closure $callback = null): static
     {
-        return $this->record('add', $entry);
+        $entry = is_string($entry) ? $this->registry->entryFrom($entry, $callback) : $entry;
+
+        return $entry === null ? $this : $this->record('add', $entry);
     }
 
     public function remove(string $key): static

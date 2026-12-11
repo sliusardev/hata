@@ -6,6 +6,7 @@ use Hata\Content\Types\PostsType;
 use Hata\Content\Types\TagsType;
 use Hata\Models\BlockPlacement;
 use Hata\Models\Entry;
+use Hata\Resources\Resources;
 use Hata\Support\Content\ContentTypes;
 use Hata\Support\Content\EntryPage;
 use Hata\Support\Settings\SiteSettings;
@@ -16,6 +17,8 @@ use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
 use Tests\Fixtures\BrandsType;
 use Tests\Fixtures\ProductsType;
+use Tests\Fixtures\Resources\CatalogItemResource;
+use Tests\Fixtures\Resources\CatalogSectionResource;
 
 beforeEach(function () {
     app(ContentTypes::class)
@@ -169,10 +172,20 @@ it('tells which kinds of page a theme has its own view for, without putting it i
     $repository = app(ThemeRepository::class);
 
     expect($views->coverage($repository->find('partial')))
-        ->toBe(['entry' => true, 'list' => false, 'term' => false, 'home' => false, 'error' => false])
+        ->toBe(['entry' => true, 'list' => false, 'term' => false, 'home' => false, 'error' => false, 'resource' => true])
         ->and($views->coverage($repository->find('full')))
-        ->toBe(['entry' => true, 'list' => true, 'term' => true, 'home' => true, 'error' => true])
+        ->toBe(['entry' => true, 'list' => true, 'term' => true, 'home' => true, 'error' => true, 'resource' => true])
         ->and(array_key_exists('theme', View::getFinder()->getHints()))->toBeFalse();
+});
+
+it('counts the resource pages covered when the theme has the views of every public resource', function () {
+    $views = app(ThemeViews::class);
+    $repository = app(ThemeRepository::class);
+    app(Resources::class)->register(new CatalogSectionResource);
+    app(Resources::class)->register(new CatalogItemResource);
+
+    // `full` has the items' show, but not the sections' show and list
+    expect($views->coverage($repository->find('full'))['resource'])->toBeFalse();
 });
 
 /**

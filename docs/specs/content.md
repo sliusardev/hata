@@ -1276,7 +1276,28 @@ A view prints a record without working anything out; these make no query:
   `array{name, label, kind, value}`. `kind` is `text` (a toggle is Yes or No, a select its option's label),
   `multiline` (print escaped with `white-space: pre-line`), `html` (an `HtmlString`), `date` (in words, the stored
   date in `iso`) or `color` (`#rrggbb`). Empty fields are left out, and so are files, galleries, links, menus and
-  repeaters. A field without a translated label shows its name in words.
+  repeaters. A field without a translated label shows its name in words. A resource's public fields go through the
+  same presenter (`DisplayFields::forForm()`, [resources](resources.md)), which adds a relationship `Select` (`text`,
+  the related record's title) and a relationship `Repeater` (`rows`).
+
+### Extending public pages
+
+A module adds to any public page without replacing its view, through two targeted registries on the base of the
+admin's ([admin-extensions](admin-extensions.md), "Public pages"), with the targets `content.*`, `content.@records`,
+`content.@taxonomies`, `content.<type key>` (and `resources.*`, `resources.<key>`, a module source's `<source>.*`):
+
+- `Hata::publicViewData()->on('content.posts')->add('related', fn (array $context): array => [...])`: more
+  variables for the view, the closure getting the page's variables (`entry`, `type`, …; on a list `type`, `records`).
+  A name of Hata's ("What a template receives" in [themes](themes.md)) cannot be replaced: a `LogicException` in
+  `local` and `testing`, dropped with one logged warning elsewhere.
+- `Hata::publicMeta()->on('content.*')->add('schema', fn (PageMeta $meta, array $context) => ...)`: changes to the head
+  after the page filled it.
+- `Hata\Events\PublicPageResolved` (`sourceKey` `content`, `record` the `Entry` or null, `list` the `ContentType` of a
+  type's list) is dispatched before the view renders, for a module that only listens.
+
+They apply to every record, term and home record drawn by `EntryPage::response()` and to a type's list
+(`ContentSource`), through `Hata\Support\PublicSite\PublicPage::prepare()`, after the head is filled and before the
+view renders. No hook added on any target: no registry is built, no closure runs.
 
 ### Head tags: `PageMeta` and `@hataHead`
 

@@ -37,7 +37,7 @@ abstract class ThemesPage extends Component
     /**
      * The kinds of page `ThemeViews::coverage()` reports on, in the order the cards list them.
      */
-    public const array KINDS = ['entry', 'list', 'term', 'home', 'error'];
+    public const array KINDS = ['entry', 'list', 'term', 'home', 'error', 'resource'];
 
     /**
      * The theme the open confirmation is about; '' for the built-in views.

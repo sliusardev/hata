@@ -13,6 +13,7 @@ use Hata\Models\EntryRedirect;
 use Hata\Support\Localization\ContentLocales;
 use Hata\Support\PublicSite\PublicLookup;
 use Hata\Support\PublicSite\PublicMatch;
+use Hata\Support\PublicSite\PublicPage;
 use Hata\Support\PublicSite\PublicSource;
 use Hata\Support\Seo\PageMeta;
 use Hata\Support\Seo\Sitemap;
@@ -348,10 +349,10 @@ class ContentSource extends PublicSource
         app(BlockContext::class)->forList($type);
         $views = app(ThemeViews::class);
 
-        return $views->response($views->list($type), 'hata::site.list', [
+        return $views->response($views->list($type), 'hata::site.list', app(PublicPage::class)->prepare(self::KEY, 'content.'.$type->key(), null, $type, [
             'type' => $type,
             'records' => $records,
-        ]);
+        ]));
     }
 
     /**

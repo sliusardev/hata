@@ -272,8 +272,9 @@ it('runs one lookup query for a section and two for an item (the section misses,
     expect(routingQueries(fn () => $this->get('/catalog/pumps')->assertOk(), binding: 'pumps'))->toHaveCount(1)
         ->and(routingQueries(fn () => $this->get('/catalog/pumps/blue-pump')->assertOk(), binding: 'pumps/blue-pump'))->toHaveCount(2)
         ->and(routingQueries(fn () => $this->get('/about')->assertOk(), tables: ['fixture_catalog', 'resource_redirects']))->toBe([])
-        // the record and its translations; the default public query asks nothing more
-        ->and(routingQueries(fn () => $this->get('/catalog/pumps')->assertOk(), tables: ['fixture_catalog_sections']))->toHaveCount(2);
+        // the record, its translations and its children (a root has no ancestors); the default public query asks
+        // nothing more
+        ->and(routingQueries(fn () => $this->get('/catalog/pumps')->assertOk(), tables: ['fixture_catalog_sections']))->toHaveCount(3);
 });
 
 it('lets a site\'s own route win inside a resource base', function () {

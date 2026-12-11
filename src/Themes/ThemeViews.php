@@ -4,7 +4,10 @@ namespace Hata\Themes;
 
 use Hata\Content\ContentType;
 use Hata\Models\Entry;
+use Hata\Resources\Resource;
+use Hata\Resources\Resources;
 use Hata\Support\Seo\PageMeta;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\Response;
 use Illuminate\View\FileViewFinder;
@@ -66,6 +69,37 @@ final class ThemeViews
     }
 
     /**
+     * A resource's record: the template its resource names for it in code (`theme::resources.<key>.<template>`, a key
+     * other than `show` and `list`, else skipped) → `theme::resources.<key>.show` → `hata::site.resource`.
+     */
+    public function resource(Resource $resource, Model $record): string
+    {
+        return $this->first([...$this->own($resource, $resource->template($record)), "resources.{$resource->key()}.show"], 'hata::site.resource');
+    }
+
+    /**
+     * A resource's list at its bare base: the template its resource names in code
+     * (`theme::resources.<key>.<listTemplate>`) → `theme::resources.<key>.list` → `hata::site.resource-list`.
+     */
+    public function resourceList(Resource $resource): string
+    {
+        return $this->first([...$this->own($resource, $resource->listTemplate()), "resources.{$resource->key()}.list"], 'hata::site.resource-list');
+    }
+
+    /**
+     * The step a template chosen in code adds to a resource's chain: `resources.<key>.<template>` for a key
+     * (`ThemeRepository::isKey()`) that is not one of the chain's own views, else nothing.
+     *
+     * @return list<string>
+     */
+    private function own(Resource $resource, ?string $template): array
+    {
+        return $this->repository->isKey($template) && ! in_array($template, ['show', 'list'], true)
+            ? ["resources.{$resource->key()}.{$template}"]
+            : [];
+    }
+
+    /**
      * The home page: with the chosen record its own template first, then `theme::home`, then the record's chain;
      * without one `theme::home`, then `$fallback` (`hata::site.home` or `hata::site.home-plain`, which the caller
      * decides). `$fallback` is not used with a record.
@@ -121,10 +155,12 @@ final class ThemeViews
 
     /**
      * Which kinds of page a theme has its own view for (the rest fall back to the built-in views): its `entry`,
-     * `list`, `term` and `home` views, and `error` for any `errors/<status>` view. Reads only that theme's folder;
-     * never puts it in use or loads its code.
+     * `list`, `term` and `home` views, `error` for any `errors/<status>` view, and `resource` when it has the
+     * `resources/<key>/show` view of every resource with public pages and the `resources/<key>/list` view of every one
+     * that holds a base (true on a site with none). Reads only that theme's folder; never puts it in use or loads its
+     * code.
      *
-     * @return array<string, bool> entry, list, term, home, error => whether the theme has its own
+     * @return array<string, bool> entry, list, term, home, error, resource => whether the theme has its own
      */
     public function coverage(ThemeManifest $theme): array
     {
@@ -136,6 +172,7 @@ final class ThemeViews
         }
 
         $coverage['error'] = $this->hasErrorViews($theme->path.DIRECTORY_SEPARATOR.'errors');
+        $coverage['resource'] = $this->coversResources($finder);
 
         return $coverage;
     }
@@ -247,6 +284,23 @@ final class ThemeViews
         }
 
         return $this->chosen[$chain] = $view;
+    }
+
+    private function coversResources(FileViewFinder $finder): bool
+    {
+        $resources = app(Resources::class);
+
+        foreach ($resources->publicResources() as $resource) {
+            $views = $resources->baseOwner($resource) === $resource ? ['show', 'list'] : ['show'];
+
+            foreach ($views as $view) {
+                if (! $this->found($finder, "resources.{$resource->key()}.{$view}")) {
+                    return false;
+                }
+            }
+        }
+
+        return true;
     }
 
     /**

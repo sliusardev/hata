@@ -17,7 +17,9 @@ use Hata\Support\Admin\Lists\TableColumns;
 use Hata\Support\Admin\Lists\TableFilters;
 use Hata\Support\Admin\Registry\TargetScope;
 use Hata\Support\Admin\SettingsSections;
+use Hata\Support\PublicSite\PublicMetaHooks;
 use Hata\Support\PublicSite\PublicSources;
+use Hata\Support\PublicSite\PublicViewData;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use LogicException;
 
@@ -181,6 +183,26 @@ final class Hata
     public static function publicSources(): PublicSources
     {
         return app(PublicSources::class);
+    }
+
+    /**
+     * Variables a module adds to public pages: `Hata::publicViewData()->on('resources.equipment')->add('related',
+     * fn (array $context): array => ['related' => ...])`; targets `content.*`, `content.@records`,
+     * `content.@taxonomies`, `content.<type key>`, `resources.*`, `resources.<resource key>` and a module source's
+     * `<source>.*`/`<source>.<key>`. Hata's own variable names cannot be replaced.
+     */
+    public static function publicViewData(): PublicViewData
+    {
+        return app(PublicViewData::class);
+    }
+
+    /**
+     * Changes a module makes to the head of public pages, after the page's own: `Hata::publicMeta()->on('content.*')
+     * ->add('schema', fn (PageMeta $meta, array $context) => ...)`; the targets are `publicViewData()`'s.
+     */
+    public static function publicMeta(): PublicMetaHooks
+    {
+        return app(PublicMetaHooks::class);
     }
 
     public static function assets(): AdminAssets

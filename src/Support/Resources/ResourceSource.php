@@ -12,18 +12,15 @@ use Hata\Support\Localization\ContentLocales;
 use Hata\Support\PublicSite\PublicLookup;
 use Hata\Support\PublicSite\PublicMatch;
 use Hata\Support\PublicSite\PublicSource;
-use Hata\Support\Seo\PageMeta;
-use Hata\Themes\ThemeViews;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Database\Eloquent\SoftDeletingScope;
-use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Http\Response;
 use LogicException;
 use ReflectionMethod;
+use Symfony\Component\HttpFoundation\Response;
 
 /**
  * The records of the resources with public pages as a public source (`resources`, after content's): the bases of the
@@ -157,11 +154,9 @@ class ResourceSource extends PublicSource
     }
 
     /**
-     * The record's page or a base's list, with its alternates for `hreflang` and the switcher. A plain page for now:
-     * the record's title (`getRecordTitle()`) under `hata::site.resource`, and the list's label under
-     * `hata::site.resource-list`; a preview is never indexed nor cached.
+     * The record's page or a base's list (ResourcePage), with its alternates for `hreflang` and the switcher.
      */
-    public function respond(PublicMatch $match, Request $request): Response|RedirectResponse
+    public function respond(PublicMatch $match, Request $request): Response
     {
         if ($match->list instanceof Resource) {
             return $this->listOf($match->list);
@@ -175,21 +170,12 @@ class ResourceSource extends PublicSource
 
         $locales = $this->locales();
         $locales->useAlternates($this->alternates($record));
-        $title = $record->resource->getRecordTitle($record->model);
 
-        app(PageMeta::class)
-            ->setTitle($title.' - '.config('app.name'))
-            ->setOgTitle($title)
-            ->setCanonical($record->publicUrl($locales->current()->code))
-            ->setNoindex($match->preview);
+        // resolve() let a record of a language that is switched off through only as a preview (PublicSource::admit())
+        $languageOff = ! $locales->isActive($locales->current()->code);
+        $viewer = $request->user();
 
-        $response = app(ThemeViews::class)->response('hata::site.resource', 'hata::site.resource', [
-            'record' => $record->model,
-            'resource' => $record->resource,
-            'preview' => $match->preview,
-        ]);
-
-        return $match->preview ? $response->header('Cache-Control', 'no-store') : $response;
+        return app(ResourcePage::class)->show($record, $match->preview, $languageOff, $viewer instanceof HataUser ? $viewer : null);
     }
 
     /**
@@ -339,23 +325,16 @@ class ResourceSource extends PublicSource
     }
 
     /**
-     * A base owner's list in the current language, with its bare base in every active language that has one.
+     * A base owner's list in the current language (ResourcePage), with its bare base in every active language that
+     * has one.
      */
     private function listOf(Resource $resource): Response
     {
-        $locales = $this->locales();
-        $address = $this->resources->address($resource);
+        $page = app(ResourcePage::class);
 
-        $locales->useAlternates($this->alternatesIn(fn (string $code): ?string => ($base = $address?->baseFor($code)) === null
-            ? null
-            : $locales->route('content', ['path' => $base], $code)));
+        $this->locales()->useAlternates($this->alternatesIn(fn (string $code): ?string => $page->listUrl($resource, $code)));
 
-        app(PageMeta::class)
-            ->setTitle($resource->pluralModelLabel().' - '.config('app.name'))
-            ->setOgTitle($resource->pluralModelLabel())
-            ->setCanonical($locales->route('content', ['path' => (string) $address?->baseFor($locales->current()->code)]));
-
-        return app(ThemeViews::class)->response('hata::site.resource-list', 'hata::site.resource-list', ['resource' => $resource]);
+        return $page->list($resource);
     }
 
     /**

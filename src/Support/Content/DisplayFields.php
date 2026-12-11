@@ -2,6 +2,8 @@
 
 namespace Hata\Support\Content;
 
+use BackedEnum;
+use DateTimeInterface;
 use Hata\Forms\Components\ColorPicker;
 use Hata\Forms\Components\DatePicker;
 use Hata\Forms\Components\Field;
@@ -9,17 +11,25 @@ use Hata\Forms\Components\Gallery;
 use Hata\Forms\Components\Link;
 use Hata\Forms\Components\MediaFile;
 use Hata\Forms\Components\MenuItems;
+use Hata\Forms\Components\Relationships\BelongsToSelect;
+use Hata\Forms\Components\Relationships\HasManyRepeater;
 use Hata\Forms\Components\Repeater;
 use Hata\Forms\Components\RichEditor;
 use Hata\Forms\Components\Select;
 use Hata\Forms\Components\Textarea;
 use Hata\Forms\Components\Toggle;
+use Hata\Forms\Form;
 use Hata\Models\Entry;
+use Hata\Resources\ResourceForm;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 
 /**
- * A record's own fields as rows a public view prints without knowing the field classes (`Entry::displayFields()`).
+ * A record's own fields as rows a public view prints without knowing the field classes: a content record's
+ * (`Entry::displayFields()`, `of()`) and the fields a resource names public (`PublicAddress::fields()`, `forForm()`).
  * Each row has the field's `name`, its `label`, a `kind` the view switches on and the `value` in the shape of that
  * kind:
  *
@@ -27,10 +37,11 @@ use Illuminate\Support\Str;
  * - `multiline`: a string with line breaks, to print escaped with `white-space: pre-line`;
  * - `html`: an `HtmlString`, cleaned when saved, with its images' addresses;
  * - `date`: a string in words, with the stored date in the row's `iso`;
- * - `color`: `#rrggbb`.
+ * - `color`: `#rrggbb`;
+ * - `rows` (a resource's relationship repeater): a list of rows, each a list of these rows for its sub-fields.
  *
- * Empty fields are left out, and so are the kinds that are not one value: files and galleries (the page places them),
- * links, menus and repeaters.
+ * A resource's relationship select is `text`, the chosen record's title attribute. Empty fields are left out, and so
+ * are the kinds that are not one value: files and galleries (the page places them), links, menus and plain repeaters.
  */
 class DisplayFields
 {
@@ -54,6 +65,126 @@ class DisplayFields
         }
 
         return $rows;
+    }
+
+    /**
+     * The fields of a form named in `$names`, in that order, with the record's values: a relationship select prints
+     * the related record's title, a relationship repeater its rows' sub-fields. The relations those two read are
+     * loaded here (one query each, only for the relations not loaded yet); every other value is the record's own.
+     *
+     * @param  list<string>  $names
+     * @return list<array{name: string, label: string, kind: string, value: mixed, iso?: string}>
+     */
+    public function forForm(Form $form, Model $record, array $names): array
+    {
+        $fields = [];
+
+        foreach ($names as $name) {
+            $field = $form->field($name);
+
+            if ($field !== null && $field->holdsValue() && ! $this->isSkipped($field)) {
+                $fields[] = $field;
+            }
+        }
+
+        $this->loadRelations($record, $fields);
+        $rows = [];
+
+        foreach ($fields as $field) {
+            $row = match (true) {
+                $field instanceof BelongsToSelect => $this->related($field, $record),
+                $field instanceof HasManyRepeater => $this->children($form, $field, $record),
+                default => $this->valueOf($field, $record->getAttribute($field->name)),
+            };
+
+            if ($row !== null) {
+                $rows[] = ['name' => $field->name, 'label' => $form->labelFor($field), ...$row];
+            }
+        }
+
+        return $rows;
+    }
+
+    /**
+     * Loads the relations the relationship fields read, a repeater's rows in the form's order.
+     *
+     * @param  list<Field>  $fields
+     */
+    private function loadRelations(Model $record, array $fields): void
+    {
+        $load = [];
+
+        foreach ($fields as $field) {
+            if ($field instanceof BelongsToSelect && ! $record->relationLoaded($field->relation)) {
+                $load[$field->relation] = fn (Relation $query) => $query;
+            } elseif ($field instanceof HasManyRepeater && ! $record->relationLoaded($field->relation)) {
+                $load[$field->relation] = function (Relation $query) use ($field): void {
+                    $related = $query->getRelated();
+
+                    if ($field->orderColumn !== null) {
+                        $query->orderBy($related->qualifyColumn($field->orderColumn));
+                    }
+
+                    $query->orderBy($related->getQualifiedKeyName());
+                };
+            }
+        }
+
+        if ($load !== []) {
+            $record->load($load);
+        }
+    }
+
+    /**
+     * @return array{kind: string, value: mixed}|null
+     */
+    private function related(BelongsToSelect $field, Model $record): ?array
+    {
+        $related = $record->getRelation($field->relation);
+        $title = $related instanceof Model ? $related->getAttribute($field->titleAttribute) : null;
+
+        return $title === null || $title === '' ? null : ['kind' => 'text', 'value' => (string) $title];
+    }
+
+    /**
+     * @return array{kind: string, value: list<list<array{name: string, label: string, kind: string, value: mixed, iso?: string}>>}|null
+     */
+    private function children(Form $form, HasManyRepeater $field, Model $record): ?array
+    {
+        $children = $record->getRelation($field->relation);
+        $rows = [];
+
+        foreach ($children instanceof Collection ? $children : [] as $child) {
+            $row = [];
+
+            foreach ($field->subFields as $subField) {
+                $value = $this->valueOf($subField, $child->getAttribute($subField->name));
+
+                if ($value !== null) {
+                    $row[] = ['name' => $subField->name, 'label' => $form instanceof ResourceForm ? $form->rowLabelFor($field, $subField) : $form->labelFor($subField), ...$value];
+                }
+            }
+
+            if ($row !== []) {
+                $rows[] = $row;
+            }
+        }
+
+        return $rows === [] ? null : ['kind' => 'rows', 'value' => $rows];
+    }
+
+    /**
+     * @return array{kind: string, value: mixed, iso?: string}|null
+     */
+    private function valueOf(Field $field, mixed $value): ?array
+    {
+        if ($value instanceof BackedEnum) {
+            $value = $value->value;
+        } elseif ($value instanceof DateTimeInterface) {
+            $value = $value->format('Y-m-d');
+        }
+
+        return $value === null || $value === '' || $value === [] ? null : $this->present($field, $value);
     }
 
     private function isSkipped(Field $field): bool

@@ -463,6 +463,38 @@ class PersonalCard extends FormExtension
 Hata::formCards(['users', 'profile', 'register'])->add(new FormCard('personal', PersonalCard::class, order: 50));
 ```
 
+## Public pages: view data and head
+
+Two targeted registries on the same base reach the public site: `Hata::publicViewData()` (`Hata\Support\PublicSite\PublicViewData`)
+adds variables to a page's view, `Hata::publicMeta()` (`PublicMetaHooks`) changes its head (`PageMeta`) after the page
+filled it. Both are reached as the registry itself and aimed with `on()`:
+
+```php
+Hata::publicViewData()->on('resources.equipment')->add('related', fn (array $context): array => [
+    'related' => $context['record']->related()->limit(4)->get(),
+]);
+Hata::publicMeta()->on(['content.posts', 'resources.*'])->add('schema', function (PageMeta $meta, array $context): void {
+    $meta->setNoindex(false);
+});
+```
+
+- **Entries.** `add(key, closure)` (or `add(new PublicHook(key, closure, order: 50))`); keys, order, `remove()` and
+  `modify()` as in every targeted registry (`TargetScope::add()` takes an entry, or a key and a closure where the
+  registry makes its entries from one, `TargetedRegistry::entryFrom()`; the admin's registries refuse a closure). No
+  permission: every visitor gets the hook.
+- **Targets.** `content.*`, `content.@records`, `content.@taxonomies`, `content.<type key>`, `resources.*`,
+  `resources.<key>`, and a module source's `<source>.*` and `<source>.<key>` (chain: `<source>.*`, then the target);
+  the admin's plain targets (`users`, `profile`, `register`) are refused.
+- **Context.** A closure gets the page's variables so far (Hata's, then the page's own extras, then earlier hooks'):
+  on a record `entry`, `type`, … or `record`, `resource`, …; on a list `type`/`resource` and `records`. A view data
+  closure returns an array merged over them; a name of Hata's is a mistake (`LogicException` in `local` and `testing`,
+  dropped with one logged warning elsewhere, `Hata\Support\PublicSite\PublicPage`).
+- **Order.** Hata's head, the resource's `publicMeta()`, the meta hooks; Hata's variables, the resource's
+  `publicViewData()`, the view data hooks; then `Hata\Events\PublicPageResolved` (`sourceKey`, `record`, `list`) is
+  dispatched and the view renders. A page replaced by `getPublicPages()` gets the event, not the registries.
+- **Cost.** Nothing while no hook is added on any target (`TargetedRegistry::isEmpty()`: no registry is built, no
+  chain read); else one resolve per target per request (memoized) and what the closures run.
+
 ## Content type parts: `without()`
 
 A `ContentType` subclass overrides the protected `without()` to switch parts of the common form off: `body`, `image`, `publication` (status and date), `author`, `excerpt` and `seo`. `supports($feature)` answers whether a record has a part: it is false for a part in `without()`, and for a taxonomy everything but `excerpt` and `seo` (a term is a name, an address and a description, always published). A part that is off leaves the form, has no validation rule and is never written: **a switched-off part keeps its stored value**, so switching it on again restores it. A type that overrides `supports()` itself should move to `without()`. The details (the public page, the list columns that follow) are in `docs/specs/content.md`.
