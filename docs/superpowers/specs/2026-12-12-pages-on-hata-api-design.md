@@ -1,6 +1,6 @@
 # Themes and Maintenance as Hata pages, tables of array records, card grids and record actions
 
-Date: 2026-12-12. Status: design, waiting for the owner's approval. Target release: v0.14.0.
+Date: 2026-12-12. Status: approved by the owner 2026-12-12. Target release: v0.14.0.
 
 ## Why
 
@@ -123,9 +123,20 @@ stays for a page's own query and draws through the same partials.
 public function contentGrid(): array|string|null
 {
     return ['md' => 2, 'xl' => 3];   // Filament's form: columns per breakpoint (sm … 2xl, 1–12; one column below)
-    // or '22rem'                     // Hata's addition: cards of a fixed width, as many as fit (auto-fill)
+    // or 'cards'                     // Hata's addition: cards of a fixed width, as many as fit (auto-fill)
+}
+
+public function cardWidth(): ?string   // the width of 'cards'; null: the panel's hata.panel.card_width ('22rem')
+{
+    return null;
 }
 ```
+
+- **The card width is an option (owner, 2026-12-12)**, resolved as the content width is: the page's or resource's
+  `cardWidth()`, else `config('hata.panel.card_width')` (published config, default `'22rem'`, today's Themes width),
+  so a site changes every fixed-width grid in its config and one page in code. The value is a number with `rem`,
+  `px`, `em` or `ch` (it goes into an inline style); anything else is refused with the owner named, as
+  `maxContentWidth()` is. The config line is documented in `docs/specs/package.md` and `config/hata.php`.
 
 - On `Page` and `Resource`; `null` (default) keeps the table. The fixed-width form exists because the owner chose
   fixed 22rem theme cards (commit 4d4f261); Filament has no such form. The breakpoint classes are compiled into
@@ -215,7 +226,7 @@ badge colours stay) for card titles and muted lines.
   `previewable`, `activatable`. No sorting, filters or pagination (`perPage()` large enough for every theme).
 - `table()`: `ImageColumn::make('screenshot')` (the placeholder for the built-in card is the Hata logo, as now), a
   `Split` of the name and the Active badge, the meta line, the description, and a `ViewColumn` for the problem callout
-  or the fallbacks list. `contentGrid()`: `'22rem'`. `recordClasses()`: the accent ring for the active usable theme.
+  or the fallbacks list. `contentGrid()`: `'cards'` (the panel's card width). `recordClasses()`: the accent ring for the active usable theme.
 - `recordActions()`: Settings (link button), Preview (button; runs `ThemePreview::start()` as the POST controller does
   now, then the same redirect), Activate (primary button, confirmed, `activate()` as now). The `?activate=<key>` of the
   preview strip still opens Activate's confirmation on load.
@@ -315,7 +326,7 @@ My calls:
 
 1. `@builtin` as the key of the built-in views' card.
 2. Layout components only in grid mode (refused in table mode).
-3. `contentGrid()` also takes a fixed card width (`'22rem'`), to keep the Themes cards as the owner chose them.
+3. `contentGrid()` also takes fixed-width cards (`'cards'`, width from `cardWidth()` or the panel config), to keep the Themes cards as the owner chose them.
 4. Record actions stay in the "⋮" menu unless declared `button()`/`link()`/`iconButton()` (decision 35 by default);
    in a card the inline ones sit in the footer, the menu in the top-right corner.
 5. `records()` takes no arguments; a page reads its sort, filters and page from its own properties.
