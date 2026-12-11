@@ -454,9 +454,9 @@ The same variables the built-in views receive:
 
 | View | Variables |
 |---|---|
-| A record or a term (also `theme::home` with the chosen page) | `entry` (the `Entry`), `type` (its `ContentType`), `body` (the rendered HTML, empty when the type has no body), `galleries` (field name => list of image `Media`), `pictures` (every picture of the record in one list: its own image first, then the galleries' images, each file once; no query), `terms` (taxonomy key => list of term `Entry`), `records` (a term's simple paginator of the records filed under it; null for a record), `preview` (bool), `languageOff` (bool), `editUrl` (string or null) |
+| A record or a term (also `theme::home` with the chosen page) | `entry` (the `Entry`), `type` (its `ContentType`), `body` (the rendered HTML, empty when the type has no body), `galleries` (field name => list of image `Media`), `pictures` (every picture of the record in one list: its own image first, then the galleries' images, each file once; no query), `terms` (taxonomy key => list of term `Entry`), `records` (a term's simple paginator of the records filed under it; null for a record), `preview` (bool), `languageOff` (bool), `previewNote` (the preview strip's words, ready: why only an editor sees the page, null for a page everyone sees; `Hata\Support\PublicSite\PreviewNote`), `editUrl` (string or null) |
 | A type's list | `type`, `records` (a simple paginator) |
-| A resource's record | `record` (the site's model), `resource`, `fields` (the public fields as rows: `name`, `label`, `kind`, `value`), `breadcrumbs` (`label`, `url`; the last one the record, `url` null), `ancestors` (root first), `children`, `records` (a paginator or null) with `recordsResource`, `image` (`Media` or null), `preview`, `languageOff`, `editUrl`; each child and record carries `publicImage` and links with `publicUrl()` |
+| A resource's record | `record` (the site's model), `resource`, `fields` (the public fields as rows: `name`, `label`, `kind`, `value`), `breadcrumbs` (`label`, `url`; the last one the record, `url` null), `ancestors` (root first), `children`, `records` (a paginator or null) with `recordsResource`, `image` (`Media` or null), `preview`, `languageOff`, `previewNote`, `editUrl`; each child and record carries `publicImage` and links with `publicUrl()` |
 | A resource's list | `resource`, `records` (a paginator, each with `publicImage`) |
 | The home page without a chosen public page | `hint` (`'choose'`, `'unpublished'` or null: the hint strip for `settings.edit`), `entry` (null) |
 
@@ -482,10 +482,10 @@ records, lists and terms alike; none of them may take one of the names above ([c
 public pages").
 
 Every `theme::` view also receives `$theme` (see above). The head is printed with `@hataHead`; a theme may include
-Hata's partials (`hata::partials.site.language-switcher`, `hata::partials.site.preview-strip` with `state` and
-`publishedAt`, `hata::partials.site.theme-preview-strip`, `hata::partials.site.record-cards` (with `recordsResource`
+Hata's partials (`hata::partials.site.language-switcher`, `hata::partials.site.preview-strip` (it reads the page's
+`previewNote`), `hata::partials.site.theme-preview-strip`, `hata::partials.site.record-cards` (with `recordsResource`
 for a resource's records), `hata::partials.site.breadcrumbs`, `hata::partials.site.card`,
-`hata::partials.site.pagination`, `hata::partials.site.field-value`).
+`hata::partials.site.pagination`, `hata::partials.site.field-value`, `hata::partials.site.edit-link`).
 
 **Stable classes of Hata's strips** (part of the contract; a theme styles them by these, never by the Tailwind classes
 or the `data-test` hooks, which are for tests): every strip has `hata-strip` on its outer element and

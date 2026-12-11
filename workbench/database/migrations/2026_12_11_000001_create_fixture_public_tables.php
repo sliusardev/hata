@@ -30,6 +30,7 @@ return new class extends Migration
             $table->string('name');
             $table->foreignId('section_id')->nullable()->constrained('fixture_catalog_sections')->nullOnDelete();
             $table->text('summary')->nullable();
+            $table->text('notes')->nullable();
             $table->decimal('secret_cost', 10, 2)->nullable();
             $table->unsignedBigInteger('photo_id')->nullable();
             $table->translatable();
@@ -45,6 +46,8 @@ return new class extends Migration
                 $table->id();
                 $table->string('name');
                 $table->foreignId('section_id')->nullable()->constrained('fixture_catalog_sections')->onDelete($onDelete);
+                // a tree of their own below a section, for a resource that is both under() and nestedIn()
+                $table->unsignedBigInteger('parent_id')->nullable();
                 $table->translatable();
                 $table->sluggable();
                 $table->timestamps();

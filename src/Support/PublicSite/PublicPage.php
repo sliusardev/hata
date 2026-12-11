@@ -37,9 +37,7 @@ final class PublicPage
         $reserved = $data;
         $data = $this->merge($data, $extra, $reserved, "The extra public view data of [{$target}]");
 
-        foreach ($this->metaHooks->hooksFor($target) as $hook) {
-            ($hook->callback)(app(PageMeta::class), $data);
-        }
+        $this->head($target, $data);
 
         foreach ($this->viewData->hooksFor($target) as $hook) {
             $data = $this->merge($data, (array) ($hook->callback)($data), $reserved, "The public view data [{$hook->key}] of [{$target}]");
@@ -51,12 +49,32 @@ final class PublicPage
     }
 
     /**
-     * Only the event, for a page that is drawn by a module's or a site's own code (a resource's `getPublicPages()`),
-     * whose variables and head are its own.
+     * For a page drawn by a site's or a module's own code (a resource's `getPublicPages()`), whose variables are its
+     * own: the modules' head hooks, with `$context` (what the page is handed), then the event.
+     *
+     * @param  array<string, mixed>  $context
      */
-    public function resolved(string $sourceKey, ?PublicRecord $record, mixed $list): void
+    public function replaced(string $sourceKey, string $target, ?PublicRecord $record, mixed $list, array $context): void
+    {
+        $this->head($target, $context);
+        $this->resolved($sourceKey, $record, $list);
+    }
+
+    private function resolved(string $sourceKey, ?PublicRecord $record, mixed $list): void
     {
         PublicPageResolved::dispatch($sourceKey, $record, $list);
+    }
+
+    /**
+     * The modules' head hooks of the target, with the page's variables.
+     *
+     * @param  array<string, mixed>  $context
+     */
+    private function head(string $target, array $context): void
+    {
+        foreach ($this->metaHooks->hooksFor($target) as $hook) {
+            ($hook->callback)(app(PageMeta::class), $context);
+        }
     }
 
     /**

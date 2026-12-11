@@ -1,10 +1,12 @@
 <?php
 
+use App\Models\User;
 use Hata\Enums\EntryStatus;
 use Hata\Events\PublicPageResolved;
 use Hata\Hata;
 use Hata\Models\Entry;
 use Hata\Resources\Resources;
+use Hata\Support\Admin\Registry\TargetedRegistry;
 use Hata\Support\PublicSite\PublicHook;
 use Hata\Support\Resources\ResourceRecord;
 use Hata\Support\Seo\PageMeta;
@@ -75,11 +77,33 @@ it('PublicPageResolved is dispatched for entries and resource records', function
 
 it('reads no registry when no hook is added', function () {
     extensionsPage();
+    $resolved = fn (object $registry): array => (new ReflectionProperty(TargetedRegistry::class, 'resolved'))->getValue($registry);
 
     $this->get('/about')->assertOk();
 
-    expect(Hata::publicViewData()->isEmpty())->toBeTrue()
-        ->and(Hata::publicMeta()->isEmpty())->toBeTrue();
+    // nothing added: neither registry resolved a target
+    expect($resolved(Hata::publicViewData()))->toBe([])
+        ->and($resolved(Hata::publicMeta()))->toBe([]);
+
+    // one hook on another target: the page resolves its own target, and no closure of the other one runs
+    Hata::publicViewData()->on('content.posts')->add('never', fn (): array => throw new LogicException('called'));
+    $this->get('/about')->assertOk()->assertViewMissing('never');
+
+    expect(array_keys($resolved(Hata::publicViewData())))->toBe(['content.pages'])
+        ->and($resolved(Hata::publicMeta()))->toBe([]);
+});
+
+it('gives a hook with a permission only to a viewer it allows', function () {
+    Hata::publicViewData()->on('resources.dealers')->add(new PublicHook('toolbar', fn (): array => ['toolbar' => 'edit tools'], permission: 'dealers.edit'));
+    Dealer::create(['name' => 'North', 'slug' => 'north']);
+
+    $this->get('/dealers/north')->assertOk()->assertViewMissing('toolbar');
+
+    $this->actingAs(User::factory()->withPermissions(['dealers.view'])->create())->withCookie((string) config('session.cookie'), 'a-session');
+    $this->get('/dealers/north')->assertOk()->assertViewMissing('toolbar');
+
+    $this->actingAs(User::factory()->withPermissions(['dealers.edit'])->create());
+    $this->get('/dealers/north')->assertOk()->assertViewHas('toolbar', 'edit tools');
 });
 
 it('refuses a target that is no public page', function () {

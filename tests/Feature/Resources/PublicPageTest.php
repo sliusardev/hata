@@ -1,7 +1,12 @@
 <?php
 
+use App\Models\User;
 use Hata\Enums\EntryStatus;
+use Hata\Forms\Components\RichEditor;
+use Hata\Hata;
+use Hata\Models\Entry;
 use Hata\Models\Media;
+use Hata\Resources\PublicAddress;
 use Hata\Resources\ResourceForm;
 use Hata\Resources\Resources;
 use Hata\Support\Content\DisplayFields;
@@ -9,10 +14,14 @@ use Hata\Support\Seo\PageMeta;
 use Hata\Support\Settings\SiteSettings;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Str;
 use Livewire\Attributes\Layout;
 use Livewire\Component;
 use Tests\Fixtures\Resources\CatalogItem;
 use Tests\Fixtures\Resources\CatalogItemResource;
+use Tests\Fixtures\Resources\CatalogPart;
+use Tests\Fixtures\Resources\CatalogPartResource;
 use Tests\Fixtures\Resources\CatalogSection;
 use Tests\Fixtures\Resources\CatalogSectionResource;
 use Tests\Fixtures\Resources\Dealer;
@@ -401,4 +410,111 @@ it('presents a relationship select as the related title and a relationship repea
         ->and($fields[2])->toMatchArray(['kind' => 'text', 'value' => __('hata::content.public.yes')])
         ->and($fields[0]['kind'])->toBe('rows')
         ->and(array_map(fn (array $row): array => array_column($row, 'value'), $fields[0]['value']))->toBe([['Power', '800'], ['Weight', '20', 'kg']]);
+});
+
+it('keeps ancestors of two tables whose ids are the same', function () {
+    pageCatalog();
+    app(Resources::class)->register(new class extends CatalogPartResource
+    {
+        public function key(): string
+        {
+            return 'catalog-parts';
+        }
+
+        public function publicAddress(): ?PublicAddress
+        {
+            return PublicAddress::under(CatalogSectionResource::class, 'section')->nestedIn('parent');
+        }
+    });
+    $pumps = pageSection('pumps');
+    // the same id as the section's, on purpose (auto-increments differ per table and database)
+    $outer = CatalogPart::query()->forceCreate(['id' => $pumps->id, 'name' => 'Outer', 'slug' => 'outer', 'section_id' => $pumps->id, 'locale' => 'en']);
+    $inner = CatalogPart::query()->forceCreate(['id' => $pumps->id + 1000, 'name' => 'Inner', 'slug' => 'inner', 'section_id' => $pumps->id, 'parent_id' => $outer->id, 'locale' => 'en']);
+
+    expect($outer->id)->toBe($pumps->id)
+        ->and($inner->path)->toBe('pumps/outer/inner');
+
+    $response = $this->get('/catalog/pumps/outer/inner')->assertOk();
+
+    expect($response->viewData('ancestors')->map(fn (Model $ancestor): string => $ancestor::class.':'.$ancestor->getAttribute('name'))->all())
+        ->toBe([CatalogSection::class.':Pumps', CatalogPart::class.':Outer'])
+        ->and(array_column($response->viewData('breadcrumbs'), 'label'))->toContain('Pumps', 'Outer', 'Inner');
+});
+
+it('leaves out a child without an address', function () {
+    pageCatalog();
+    $pumps = pageSection('pumps');
+    pageSection('wells', $pumps);
+    // written past the model, as an import would: no path yet
+    DB::table('fixture_catalog_sections')->insert(['name' => 'Imported', 'parent_id' => $pumps->id, 'locale' => 'en', 'translation_group' => (string) Str::ulid(), 'status' => 'published', 'published_at' => now()->subMinute(), 'created_at' => now(), 'updated_at' => now()]);
+
+    $response = $this->get('/catalog/pumps')->assertOk();
+
+    expect($response->viewData('children')->pluck('name')->all())->toBe(['Wells']);
+});
+
+it('never prints a script stored in a public rich text field', function () {
+    pageCatalog(new class extends CatalogItemResource
+    {
+        public function key(): string
+        {
+            return 'catalog-items';
+        }
+
+        public function form(): array
+        {
+            return [...parent::form(), RichEditor::make('notes')->toolbarButtons(['bold'])];
+        }
+
+        public function publicAddress(): ?PublicAddress
+        {
+            return parent::publicAddress()?->fields(['summary', 'notes']);
+        }
+    });
+    $item = pageItem('blue-pump', pageSection('pumps'));
+    DB::table('fixture_catalog_items')->where('id', $item->id)->update(['notes' => '<p><strong>Strong</strong> <em>slanted</em></p><script>alert(1)</script><img src="x" onerror="alert(2)">']);
+
+    $this->get('/catalog/pumps/blue-pump')->assertOk()
+        ->assertSee('<strong>Strong</strong>', escape: false)
+        ->assertDontSee('<script>alert(1)', escape: false)
+        ->assertDontSee('onerror', escape: false)
+        ->assertDontSee('<em>', escape: false);
+});
+
+it('runs the modules\' head hooks on a page getPublicPages replaces', function () {
+    pageLanguages();
+    Hata::publicMeta()->on('resources.dealers')->add('title', function (PageMeta $meta, array $context): void {
+        $meta->setTitle('Dealer '.$context['record']->getAttribute('name').' '.$context['locale']);
+    });
+    app(Resources::class)->register(new class extends DealerResource
+    {
+        public function key(): string
+        {
+            return 'dealers';
+        }
+
+        public function getPublicPages(): array
+        {
+            return ['show' => PublicPageTestShowController::class];
+        }
+    });
+    Dealer::create(['name' => 'North', 'slug' => 'north']);
+
+    $this->get('/dealers/north')->assertOk();
+
+    expect(app(PageMeta::class)->title())->toBe('Dealer North en');
+});
+
+it('names a scheduled record in the preview strip of a theme view that includes it bare', function () {
+    useThemesFolder(['bare' => "<?php return ['name' => 'Bare'];"]);
+    File::put(config('hata.themes.path').'/bare/entry.blade.php', "@include('hata::partials.site.preview-strip')<h1>{{ \$entry->title }}</h1>\n");
+    app(SiteSettings::class)->put(['theme' => 'bare']);
+    config(['hata.panel.timezone' => 'UTC']);
+    $scheduled = Entry::factory()->page()->scheduled()->create(['title' => 'Soon', 'slug' => 'soon', 'path' => 'soon']);
+    $this->actingAs(User::factory()->withPermissions(['pages.edit'])->create())->withCookie((string) config('session.cookie'), 'a-session');
+
+    $this->get('/soon')->assertOk()
+        ->assertSee('data-test="preview-strip"', escape: false)
+        ->assertSeeText(__('hata::content.public.scheduled', ['date' => $scheduled->published_at->tz('UTC')->isoFormat('LLL')]))
+        ->assertDontSeeText(__('hata::content.public.draft'));
 });

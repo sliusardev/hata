@@ -3,6 +3,7 @@
 namespace Hata\Support\PublicSite;
 
 use Closure;
+use Hata\Contracts\HataUser;
 use Hata\Support\Admin\Registry\Entry;
 use Hata\Support\Admin\Registry\Registry;
 use Hata\Support\Admin\Registry\TargetedRegistry;
@@ -34,13 +35,30 @@ abstract class PublicHooks extends TargetedRegistry
     }
 
     /**
-     * The hooks of a target, in order; none without a call on any target.
+     * The hooks of a target this visitor gets, in order: a hook without a permission runs for everyone, one with a
+     * permission (an ability, or a `Closure(HataUser): bool`) only for a signed-in user it allows (a toolbar for
+     * editors). None, and nothing read, without a call on any target.
      *
      * @return list<PublicHook>
      */
     public function hooksFor(string $target): array
     {
-        return $this->isEmpty() ? [] : $this->resolve($target)->all();
+        if ($this->isEmpty()) {
+            return [];
+        }
+
+        $registry = $this->resolve($target);
+        $viewer = null;
+
+        return array_values(array_filter($registry->all(), function (PublicHook $hook) use ($registry, &$viewer): bool {
+            if ($hook->permission === null) {
+                return true;
+            }
+
+            $viewer ??= auth()->user() ?? false;
+
+            return $viewer instanceof HataUser && $registry->allows($viewer, $hook);
+        }));
     }
 
     /**

@@ -1018,14 +1018,14 @@ a base. Every step is a method of the resource with Hata's behaviour as its defa
 |---|---|
 | `record` | the site's model |
 | `resource` | its `Resource` |
-| `fields` | the fields named by `PublicAddress::fields()`, as rows ready to print (`DisplayFields::forForm()`, the presenter content's `displayFields()` uses: `name`, `label`, `kind`, `value`; a relationship `Select` is `text`, the related record's title attribute; a relationship `Repeater` is `rows`, each a list of its sub-fields' rows; files, galleries, links, menus and plain repeaters are left out); `[]` without `fields()` |
+| `fields` | the fields named by `PublicAddress::fields()`, as rows ready to print (`DisplayFields::forForm()`, the presenter content's `displayFields()` uses: `name`, `label`, `kind`, `value`; a relationship `Select` is `text`, the related record's title attribute; a relationship `Repeater` is `rows`, each a list of its sub-fields' rows; files, galleries, links, menus and plain repeaters are left out; a `RichEditor` value is cleaned again by `BodySanitizer` with the field's own buttons before it is rendered, since a site's table is often written outside Hata's form); `[]` without `fields()` |
 | `breadcrumbs` | the trail, ready to print: `['label' => …, 'url' => …]` from the base's list (the base owner's plural label) through the ancestors to the record (`url` null) |
 | `ancestors` | the public records above it, root first (a `Collection` of models) |
-| `children` | its public children in the tree, in `defaultSort()` order (empty for a resource that is no tree) |
+| `children` | its public children in the tree with an address (a row without a `path` yet, written by an import, is left out), in `defaultSort()` order (empty for a resource that is no tree) |
 | `records` | a `LengthAwarePaginator` of the records filed under it (`getPublicRecordsQuery()`, the current language, those with a path, in the records' resource's `defaultSort()` with the key breaking ties, `publicPerPage()` a page, `?page=`), or null |
 | `recordsResource` | the resource of `records` (the public resource of the query's model), or null |
 | `image` | the record's picture (`PublicAddress::image()`), a `Media` that is an image, or null |
-| `preview`, `languageOff` | as content's: the page is shown only to an editor, and why |
+| `preview`, `languageOff`, `previewNote` | as content's: the page is shown only to an editor, and the strip's words, ready (`PreviewNote`: a `Publishable` record's state, else published) |
 | `editUrl` | the record's edit page in the admin (a replaced edit page's when `getPages()` replaces it), for a viewer the resource `allows('edit')`; else null |
 
 The children's, the records' and the record's pictures are loaded in one query (`ResourceImages`), set on each model
@@ -1057,15 +1057,16 @@ other than `show` and `list`, else skipped; a name the theme lacks falls through
 `hata::site.resource`. `ThemeViews::resourceList()`: `theme::resources.<key>.<listTemplate()>` →
 `theme::resources.<key>.list` → `hata::site.resource-list`. The built-in views are plain Blade in `site.css`, in the
 look of `site.entry` and `site.list`, sharing their partials (`partials/site/record-cards`, `card`, `pagination`,
-`breadcrumbs`, `preview-strip`, and `field-value` for a field row). No query in any of them.
+`breadcrumbs`, `preview-strip`, `edit-link`, and `field-value` for a field row). No query in any of them.
 
 **Replacing a page.** `getPublicPages()` (`show`, `list`) names an invokable class, called through the container with
 the named arguments `record`, `resource`, `locale` and `preview` (the list: `resource`, `locale`; a parameter it does
 not declare is not passed), whose return value becomes the response (a string, a view, a response); or a full-page
 Livewire component, mounted with them as its `mount()` parameters and drawn in its `#[Layout]`. Hata still does the
 lookup, the 404s, the preview gate, the redirects and the alternates, fills the head's title, description, canonical
-and `noindex` (no image query), sends `no-store` on a preview, and dispatches `PublicPageResolved`; the module
-registries' view data and head hooks are the page's own business then.
+and `noindex` (no image query), runs the modules' head hooks (`Hata::publicMeta()`, with the named arguments as
+`$context`), sends `no-store` on a preview, and dispatches `PublicPageResolved`; the modules' view data is skipped
+(the page builds its own variables).
 
 ## Cost per request
 
@@ -1082,7 +1083,7 @@ more only when the resource overrides `getPublicEloquentQuery()`; a miss one per
 `resource_redirects` (a redirect one more for its record). Its page then runs a fixed number of queries, whatever
 the depth: one for its ancestors per resource that may hold them (none at the top), one for its children (a tree
 only), two for the records under it (a page and its count; none when `getPublicRecordsQuery()` is null), one per
-relationship field made public, and one for all the pictures (none when none has one); asserted for an item two and
+relationship field made public, one `BodySanitizer::clean()` per rich text field made public (CPU, no query), and one for all the pictures (none when none has one); asserted for an item two and
 four levels deep. The list at a base runs a page, its count and the pictures. The module registries cost nothing on a
 site that registers no hook (`isEmpty()`, no registry is built). Registering costs the base checks only outside a production
 web request (`PublicSources::checksBases()`).

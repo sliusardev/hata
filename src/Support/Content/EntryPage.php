@@ -8,6 +8,7 @@ use Hata\Contracts\HataUser;
 use Hata\Forms\Components\Gallery;
 use Hata\Models\Entry;
 use Hata\Models\Media;
+use Hata\Support\PublicSite\PreviewNote;
 use Hata\Support\PublicSite\PublicPage;
 use Hata\Support\Seo\PageMeta;
 use Hata\Themes\ThemeViews;
@@ -83,6 +84,7 @@ class EntryPage
             'pictures' => $this->pictures($taxonomy || ! $type->supports('image') ? null : $entry->image, $galleries),
             'preview' => $preview,
             'languageOff' => $languageOff,
+            'previewNote' => PreviewNote::for($preview, $languageOff, $entry->state(), $entry->published_at),
             'editUrl' => $viewer?->can('update', $entry)
                 ? route('admin.content.edit', ['type' => $entry->type, 'entry' => $entry->id])
                 : null,

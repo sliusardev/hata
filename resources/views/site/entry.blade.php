@@ -1,6 +1,6 @@
 {{--
     A content record on the public site: title, image and body. The type's own fields are not printed here.
-    Receives $entry (with its image loaded), $body (rendered), $galleries (field name => images), $terms (taxonomy key => the record's terms), $preview, $languageOff (the page's language is switched off) and $editUrl (null without the type's edit).
+    Receives $entry (with its image loaded), $body (rendered), $galleries (field name => images), $terms (taxonomy key => the record's terms), $preview, $languageOff (the page's language is switched off), $previewNote (the strip's words, null unless a preview) and $editUrl (null without the type's edit).
 --}}
 @extends('hata::layouts.site', [
     // Kept for a site whose overridden layouts/site still prints the old variables (the 0.3 line).
@@ -9,7 +9,7 @@
 ])
 
 @section('strip')
-    @include('hata::partials.site.preview-strip', ['state' => $entry->state(), 'publishedAt' => $entry->published_at])
+    @include('hata::partials.site.preview-strip')
 @endsection
 
 @section('content')
@@ -17,9 +17,7 @@
         <header class="flex items-start justify-between gap-4">
             <h1 class="text-3xl font-semibold leading-tight tracking-tight text-zinc-900 dark:text-white sm:text-4xl">{{ $entry->title }}</h1>
 
-            @if ($editUrl !== null && ! $preview)
-                <a href="{{ $editUrl }}" class="mt-2 shrink-0 rounded-md border border-zinc-200 px-2 py-1 text-xs text-zinc-600 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800">{{ __('hata::content.public.edit') }}</a>
-            @endif
+            @include('hata::partials.site.edit-link')
         </header>
 
         @if ($entry->image?->isImage())

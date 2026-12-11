@@ -69,7 +69,8 @@ class DisplayFields
 
     /**
      * The fields of a form named in `$names`, in that order, with the record's values: a relationship select prints
-     * the related record's title, a relationship repeater its rows' sub-fields. The relations those two read are
+     * the related record's title, a relationship repeater its rows' sub-fields, and a rich text field is cleaned by
+     * `BodySanitizer` with its own buttons (one `clean()` per rich field shown) before it is rendered. The relations those two read are
      * loaded here (one query each, only for the relations not loaded yet); every other value is the record's own.
      *
      * @param  list<string>  $names
@@ -94,6 +95,9 @@ class DisplayFields
             $row = match (true) {
                 $field instanceof BelongsToSelect => $this->related($field, $record),
                 $field instanceof HasManyRepeater => $this->children($form, $field, $record),
+                // a resource's table is the site's own, often written outside Hata's form (an import, an API): its rich
+                // text is cleaned again here, with the field's own allowlist, as a save through the form would
+                $field instanceof RichEditor => $this->valueOf($field, $this->cleaned($field, $record->getAttribute($field->name))),
                 default => $this->valueOf($field, $record->getAttribute($field->name)),
             };
 
@@ -103,6 +107,11 @@ class DisplayFields
         }
 
         return $rows;
+    }
+
+    private function cleaned(RichEditor $field, mixed $html): ?string
+    {
+        return is_string($html) ? app(BodySanitizer::class)->clean($html, $field->allowedButtons()) : null;
     }
 
     /**

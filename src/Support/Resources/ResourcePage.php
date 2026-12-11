@@ -2,6 +2,7 @@
 
 namespace Hata\Support\Resources;
 
+use Carbon\CarbonInterface;
 use Hata\Contracts\HataUser;
 use Hata\Resources\PublicAddress;
 use Hata\Resources\Resource;
@@ -10,6 +11,7 @@ use Hata\Resources\Resources;
 use Hata\Support\Content\DisplayFields;
 use Hata\Support\Content\EntryPage;
 use Hata\Support\Localization\ContentLocales;
+use Hata\Support\PublicSite\PreviewNote;
 use Hata\Support\PublicSite\PublicPage;
 use Hata\Support\Seo\PageMeta;
 use Hata\Themes\ThemeViews;
@@ -66,9 +68,10 @@ class ResourcePage
 
         if ($replaced !== null) {
             $meta->setCanonical($match->publicUrl($locale));
-            app(PublicPage::class)->resolved(ResourceSource::KEY, $match, null);
+            $parameters = ['record' => $record, 'resource' => $resource, 'locale' => $locale, 'preview' => $preview];
+            app(PublicPage::class)->replaced(ResourceSource::KEY, $resource->target(), $match, null, $parameters);
 
-            $response = $this->replaced($replaced, ['record' => $record, 'resource' => $resource, 'locale' => $locale, 'preview' => $preview]);
+            $response = $this->replaced($replaced, $parameters);
 
             return $preview ? tap($response, fn (Response $response) => $response->headers->set('Cache-Control', 'no-store')) : $response;
         }
@@ -76,7 +79,7 @@ class ResourcePage
         $ancestors = $this->ancestors($resource, $address, $record, $locale);
         $children = $address->treeRelation() === null
             ? new Collection
-            : $this->ordered($resource, $resource->getPublicChildrenQuery($record))->get();
+            : $this->ordered($resource, $this->withAddress($resource->getPublicChildrenQuery($record)))->get();
         $recordsQuery = $resource->getPublicRecordsQuery($record);
         $recordsResource = $recordsQuery === null ? null : $this->paths->publicResourceOf($recordsQuery->getModel());
         $records = $recordsQuery === null ? null : $this->page($recordsResource ?? $resource, $recordsQuery);
@@ -99,6 +102,7 @@ class ResourcePage
             'image' => $image,
             'preview' => $preview,
             'languageOff' => $languageOff,
+            'previewNote' => $this->previewNote($resource, $record, $preview, $languageOff),
             'editUrl' => $this->editUrl($resource, $record, $viewer),
         ];
 
@@ -127,9 +131,10 @@ class ResourcePage
             ->setCanonical($url);
 
         if ($replaced !== null) {
-            app(PublicPage::class)->resolved(ResourceSource::KEY, null, $resource);
+            $parameters = ['resource' => $resource, 'locale' => $locale];
+            app(PublicPage::class)->replaced(ResourceSource::KEY, $resource->target(), null, $resource, $parameters);
 
-            return $this->replaced($replaced, ['resource' => $resource, 'locale' => $locale]);
+            return $this->replaced($replaced, $parameters);
         }
 
         $records = $this->page($resource, $resource->getPublicListQuery());
@@ -168,9 +173,20 @@ class ResourcePage
 
         return $this->ordered($resource, $query)
             ->when($resource->isTranslatable(), fn (Builder $query) => $query->where($model->qualifyColumn('locale'), $this->locales()->current()->code))
-            ->whereNotNull($model->qualifyColumn('path'))
+            ->tap(fn (Builder $query) => $this->withAddress($query))
             ->paginate($resource->publicPerPage())
             ->withQueryString();
+    }
+
+    /**
+     * Only the records with an address (a row written before its path, by an import or an `insert()`, has none).
+     *
+     * @param  Builder<Model>  $query
+     * @return Builder<Model>
+     */
+    private function withAddress(Builder $query): Builder
+    {
+        return $query->whereNotNull($query->getModel()->qualifyColumn('path'));
     }
 
     /**
@@ -221,7 +237,8 @@ class ResourcePage
         foreach ($holders as $holder) {
             $model = $holder->newModel();
 
-            $ancestors = $ancestors->merge($holder->getPublicEloquentQuery()
+            // concat, not merge: Eloquent's merge keys by id, and two tables may share one
+            $ancestors = $ancestors->concat($holder->getPublicEloquentQuery()
                 ->when($holder->isTranslatable(), fn (Builder $query) => $query->where($model->qualifyColumn('locale'), $locale))
                 ->whereIn($model->qualifyColumn('path'), $prefixes)
                 ->get());
@@ -258,6 +275,22 @@ class ResourcePage
         $text = $column === null ? null : $record->getAttribute($column);
 
         return is_string($text) ? $text : null;
+    }
+
+    /**
+     * The words of the preview strip: a `Publishable` record's state and moment, else a record that is published.
+     */
+    private function previewNote(Resource $resource, Model $record, bool $preview, bool $languageOff): ?string
+    {
+        $publishable = $resource->publishes() && method_exists($record, 'state');
+        $moment = $record->getAttribute('published_at');
+
+        return PreviewNote::for(
+            $preview,
+            $languageOff,
+            $publishable ? $record->state() : null,
+            $publishable && $moment instanceof CarbonInterface ? $moment : null,
+        );
     }
 
     /**

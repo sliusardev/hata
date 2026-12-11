@@ -1,9 +1,10 @@
 {{--
-    A record of a resource with public pages on the public site: the trail to it, its title, picture and description,
-    the fields its resource makes public, its children in the tree and the records filed under it.
+    A record of a resource with public pages on the public site: the trail to it, its title and picture, the fields its
+    resource makes public, its children in the tree and the records filed under it.
     Receives $record (the site's model), $resource (its Resource), $fields (rows from DisplayFields), $breadcrumbs,
     $ancestors, $children (with their publicImage), $records (a paginator, or null) and $recordsResource, $image (a
-    Media or null), $preview, $languageOff and $editUrl (null without the resource's edit). Makes no query.
+    Media or null), $preview, $languageOff, $previewNote (the strip's words, null unless a preview) and $editUrl (null
+    without the resource's edit). Makes no query.
 --}}
 @extends('hata::layouts.site', [
     // Kept for a site whose overridden layouts/site still prints the old variables (the 0.3 line).
@@ -12,10 +13,7 @@
 ])
 
 @section('strip')
-    @include('hata::partials.site.preview-strip', [
-        'state' => method_exists($record, 'state') ? $record->state() : null,
-        'publishedAt' => $record->getAttribute('published_at'),
-    ])
+    @include('hata::partials.site.preview-strip')
 @endsection
 
 @section('content')
@@ -25,9 +23,7 @@
         <header class="flex items-start justify-between gap-4">
             <h1 class="text-3xl font-semibold leading-tight tracking-tight text-zinc-900 dark:text-white sm:text-4xl">{{ $resource->getRecordTitle($record) }}</h1>
 
-            @if ($editUrl !== null && ! $preview)
-                <a href="{{ $editUrl }}" class="mt-2 shrink-0 rounded-md border border-zinc-200 px-2 py-1 text-xs text-zinc-600 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800">{{ __('hata::content.public.edit') }}</a>
-            @endif
+            @include('hata::partials.site.edit-link')
         </header>
 
         @if ($image !== null)

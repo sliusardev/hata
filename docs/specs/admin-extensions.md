@@ -480,8 +480,9 @@ Hata::publicMeta()->on(['content.posts', 'resources.*'])->add('schema', function
 
 - **Entries.** `add(key, closure)` (or `add(new PublicHook(key, closure, order: 50))`); keys, order, `remove()` and
   `modify()` as in every targeted registry (`TargetScope::add()` takes an entry, or a key and a closure where the
-  registry makes its entries from one, `TargetedRegistry::entryFrom()`; the admin's registries refuse a closure). No
-  permission: every visitor gets the hook.
+  registry makes its entries from one, `TargetedRegistry::entryFrom()`; the admin's registries refuse a closure). A
+  hook without a `permission` runs for every visitor; with one (an ability, or a `Closure(HataUser): bool`) only for a
+  signed-in user it allows (the page then differs per user: mind a full-page cache).
 - **Targets.** `content.*`, `content.@records`, `content.@taxonomies`, `content.<type key>`, `resources.*`,
   `resources.<key>`, and a module source's `<source>.*` and `<source>.<key>` (chain: `<source>.*`, then the target);
   the admin's plain targets (`users`, `profile`, `register`) are refused.
@@ -491,7 +492,8 @@ Hata::publicMeta()->on(['content.posts', 'resources.*'])->add('schema', function
   dropped with one logged warning elsewhere, `Hata\Support\PublicSite\PublicPage`).
 - **Order.** Hata's head, the resource's `publicMeta()`, the meta hooks; Hata's variables, the resource's
   `publicViewData()`, the view data hooks; then `Hata\Events\PublicPageResolved` (`sourceKey`, `record`, `list`) is
-  dispatched and the view renders. A page replaced by `getPublicPages()` gets the event, not the registries.
+  dispatched and the view renders. A page replaced by `getPublicPages()` gets the head hooks (its named arguments as
+  `$context`) and the event, not the view data.
 - **Cost.** Nothing while no hook is added on any target (`TargetedRegistry::isEmpty()`: no registry is built, no
   chain read); else one resolve per target per request (memoized) and what the closures run.
 

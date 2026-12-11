@@ -9,7 +9,7 @@
 ])
 
 @section('strip')
-    @include('hata::partials.site.preview-strip', ['state' => $entry->state(), 'publishedAt' => $entry->published_at])
+    @include('hata::partials.site.preview-strip')
 @endsection
 
 @section('content')
