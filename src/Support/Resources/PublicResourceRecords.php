@@ -38,7 +38,7 @@ final class PublicResourceRecords
      * those filed under that record: a record of the same resource gives its tree children
      * (`getPublicChildrenQuery()`), a record of the resource it sits `under()` the records its resource files there
      * (`getPublicRecordsQuery()`, when that is this resource's; else those filed through this resource's own
-     * relation). Empty for a key no resource has, or a record it is not filed under.
+     * relation). Empty for a key no resource has, a record it is not filed under, or a limit below 1.
      *
      * @return Collection<int, Model>
      */
@@ -47,7 +47,7 @@ final class PublicResourceRecords
         $resource = $this->resources->find($key);
         $query = $resource === null ? null : ($under === null ? $resource->getPublicEloquentQuery() : $this->under($resource, $under));
 
-        if ($resource === null || $query === null) {
+        if ($resource === null || $query === null || ($limit !== null && $limit < 1)) {
             return new Collection;
         }
 

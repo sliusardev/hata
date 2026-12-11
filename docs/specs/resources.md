@@ -981,11 +981,16 @@ an import, a seeder, a site's own code) keeps them, not only `SaveRecord`:
   the level before; the keys of a level are held in memory), 500 rows a chunk, each chunk's parents in the same eager
   load (trashed ones too). Every row is read through the model without its global scopes, trashed ones included.
   `ResourcePaths::refill()` gives each the slug `saving()` would (`slugOf()`: its own made a slug, else
-  `slugFor()`'s, else the resource's key) and the path from its parent's; a path that changes takes a free slug
-  (`uniqueSlug()`), and the row is written by one `UPDATE` without model events, redirects or moves (its descendants
+  `slugFor()`'s, else the resource's key), so, as on a save, **an existing slug is normalised too** (`Pumps A` →
+  `pumps-a`), and the path from its parent's; a path that changes takes a free slug (`uniqueSlug()`: an existing
+  slug gets `-2`, `-3`… on a clash, as on a save), and the row is written by one `UPDATE` without model events, redirects or moves (its descendants
   come later in the walk), with a new `updated_at`. A record already right is not written and costs no query, so the
-  command may run again. It prints, per resource, `Built the paths of <written> of <checked> records of [<key>].`; an
-  unknown key, or one without public pages, fails. A path over 255 characters is not checked here.
+  command may run again. A row whose path would pass `PublicSlug::MAX_PATH` (255, the column's length) is not
+  written: a warning names it (`Skipped the record [<id>] of [<key>]: its path would be longer than 255
+  characters.`), and its children, longer still, are skipped too. It prints, per resource, `Built the paths of
+  <written> of <checked> records of [<key>]; <n> not reached from a root.`, where `<n>` (one `count()` per resource)
+  is the rows of a tree no root leads to (a parent key pointing at no row, a cycle), which it leaves alone; an unknown
+  key, or one without public pages, fails.
 
 ## The search index
 
@@ -1139,9 +1144,12 @@ and `noindex` (no image query), runs the modules' head hooks (`Hata::publicMeta(
 alternates. A translatable resource's records are listed in their own language, their public translations with a path
 in those languages as alternates (a record without one has none); a resource without translations lists each record
 once per language at the same path, the languages alternates of each other. A language where the resource has no base
-gets neither lines nor alternates. The records are read by key, 500 a chunk (`ResourceSource::SITEMAP_CHUNK`,
-`lazyById()`): one query per chunk, and one more per chunk for a translatable resource's alternates (none with one
-language), whatever the number of records (asserted for 3 and 30). `lastModified()` adds, for each public resource in
+gets neither lines nor alternates. The records are read by key, 500 a chunk, the public query's own order and eager
+loads dropped (`ResourceSource::SITEMAP_CHUNK`, `lazyById()`; `reorder()` and `setEagerLoads([])`: a site's
+`orderBy` ahead of the key would page wrongly between chunks, asserted across a chunk boundary): one query per chunk,
+and one more per chunk for a translatable resource's alternates (none with one language), whatever the number of
+records (asserted for 3 and 30). A resource that narrows `getPublicEloquentQuery()` loses the records it excludes
+from both the lines and the alternates (asserted). `lastModified()` adds, for each public resource in
 the sitemap, the newest `updated_at` of its table (trashed rows too: a trash sets it) and, for one that publishes, the
 latest `published_at` that has come (a scheduled record goes live without a write): one query per table, run only for
 `/sitemap.xml` (`Sitemap::latest()` takes the newest of every source's).
@@ -1149,7 +1157,7 @@ latest `published_at` that has come (a scheduled record goes live without a writ
 **`resource_records(string $key, ?int $limit = null, ?Model $under = null)`**, the theme helper
 (`Hata\Support\Resources\PublicResourceRecords`, scoped): a resource's public records (`getPublicEloquentQuery()`) in
 the page's language (a resource without translations: all of them), with a path when it has public pages, in its
-`defaultSort()` with the key breaking ties, at most `$limit` (200 at most), each with its picture as `publicImage`
+`defaultSort()` with the key breaking ties, at most `$limit` (200 at most; below 1, none), each with its picture as `publicImage`
 (`ResourceImages`). `$under` keeps those filed under a record: a record of the same resource gives its tree children
 (`getPublicChildrenQuery()`), a record of the resource it sits `under()` the records that resource files there
 (`getPublicRecordsQuery()` when its model is this resource's, else this resource's own relation). Empty for a key no

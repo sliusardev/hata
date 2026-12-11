@@ -2,7 +2,9 @@
 
 use Hata\Enums\EntryStatus;
 use Hata\Resources\Resources;
+use Hata\Support\Resources\ResourceSource;
 use Hata\Support\Settings\SiteSettings;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\Fixtures\Resources\CatalogItem;
@@ -238,4 +240,55 @@ it('reads the records in the same number of queries for 3 records as for 30', fu
 
     expect(substr_count(resourceSitemap(), '<url>'))->toBeGreaterThanOrEqual(90)
         ->and($many)->toBe($few);
+});
+
+it('leaves out a record and an alternate the resource\'s public query excludes', function () {
+    app(Resources::class)->register(new class extends CatalogSectionResource
+    {
+        public function key(): string
+        {
+            return 'catalog-sections';
+        }
+
+        public function getPublicEloquentQuery(): Builder
+        {
+            return parent::getPublicEloquentQuery()->where('name', '<>', 'Hidden');
+        }
+    });
+    $pumps = sitemapSection('pumps');
+    sitemapSection('hidden', more: ['name' => 'Hidden', 'locale' => 'uk', 'translation_group' => $pumps->translation_group]);
+    sitemapSection('secret', more: ['name' => 'Hidden']);
+
+    $xml = resourceSitemap();
+
+    expect(resourceSitemapLocs($xml))->toContain(url('/catalog/pumps'))
+        ->and($xml)->not->toContain('hidden')
+        ->not->toContain('secret')
+        ->and(resourceSitemapLine($xml, url('/catalog/pumps')))->not->toContain('xhtml:link');
+});
+
+it('lists every record across chunks when the public query has an order of its own', function () {
+    app(Resources::class)->register(new class extends DealerResource
+    {
+        public function key(): string
+        {
+            return 'dealers';
+        }
+
+        public function getPublicEloquentQuery(): Builder
+        {
+            return parent::getPublicEloquentQuery()->with('nonexistent')->orderByDesc('name');
+        }
+    });
+    $total = ResourceSource::SITEMAP_CHUNK + 20;
+    // names follow the keys, so an order by name descending ahead of the key would page wrongly between chunks
+    $rows = array_map(fn (int $i): array => ['name' => sprintf('d%04d', $i), 'slug' => "dealer-{$i}", 'path' => "dealer-{$i}", 'created_at' => now(), 'updated_at' => now()], range(1, $total));
+
+    foreach (array_chunk($rows, 200) as $chunk) {
+        DB::table('fixture_dealers')->insert($chunk);
+    }
+
+    $locs = array_filter(resourceSitemapLocs(resourceSitemap()), fn (string $loc): bool => str_starts_with($loc, url('/dealers').'/'));
+
+    expect(array_values(array_diff($locs, array_map(fn (int $i): string => url("/dealers/dealer-{$i}"), range(1, $total)))))->toBe([])->and($locs)->toHaveCount($total);
 });

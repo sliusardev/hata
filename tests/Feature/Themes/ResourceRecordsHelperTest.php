@@ -90,8 +90,12 @@ it('gives the records filed under a record', function () {
         ->and(resource_records('catalog-sections', under: helperItem('c-pump', $pumps)))->toBeEmpty();
 });
 
-it('is empty for a key no resource has', function () {
-    expect(resource_records('nope'))->toBeEmpty();
+it('is empty for a key no resource has, and for a limit below 1', function () {
+    helperItem('a-pump', helperSection('pumps'));
+
+    expect(resource_records('nope'))->toBeEmpty()
+        ->and(resource_records('catalog-items', 0))->toBeEmpty()
+        ->and(resource_records('catalog-items', 1))->toHaveCount(1);
 });
 
 it('gives a resource without translations its records in every language', function () {

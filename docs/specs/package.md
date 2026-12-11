@@ -665,7 +665,7 @@ Every command Hata ships is `hata:<thing>` (decision 91; no aliases).
 | `hata:content-check` | lists records whose address a type's base, a reserved slug or a language prefix hides |
 | `hata:content-reindex-search` | rebuilds the content records' search index |
 | `hata:resources-reindex-search {resource?}` | rebuilds the resources' search index |
-| `hata:resources-paths {resource?}` | builds the slugs and paths of the records of resources with public pages written around the model (an `insert()`, an import, a table that just got `sluggable()`), roots first, without redirects; safe to run again ([resources](resources.md), "Public pages: slugs, paths and redirects") |
+| `hata:resources-paths {resource?}` | builds the slugs and paths of the records of resources with public pages written around the model (an `insert()`, an import, a table that just got `sluggable()`), roots first, without redirects; like a save it normalises existing slugs and suffixes them on a clash, skips (and names) a row whose path would pass 255 characters, and counts the rows no root leads to; safe to run again ([resources](resources.md), "Public pages: slugs, paths and redirects") |
 | `hata:content-prune-trash` | deletes records in the trash for longer than `content.trash_days` (scheduled daily) |
 | `hata:resources-prune-trash` | deletes for good the resources' records in the trash for longer than `content.trash_days` (scheduled daily) |
 | `hata:media-optimize [--restart]` | optimizes the existing images ([media](media.md)) |

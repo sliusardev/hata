@@ -281,7 +281,8 @@ class ResourceSource extends PublicSource
         $updated = $model->usesTimestamps() ? $model->getUpdatedAtColumn() : null;
         $columns = [$model->getKeyName(), 'path', ...($translatable ? ['locale', 'translation_group'] : []), ...($updated === null ? [] : [$updated])];
 
-        $query = PublicResourceRecords::withAddress($resource->getPublicEloquentQuery())
+        // paged by key: a site's own order would page wrongly between chunks, and its eager loads are not wanted here
+        $query = PublicResourceRecords::withAddress($resource->getPublicEloquentQuery()->reorder()->setEagerLoads([]))
             ->when($translatable, fn (Builder $query) => $query->whereIn($model->qualifyColumn('locale'), $locales))
             ->select(array_map($model->qualifyColumn(...), array_values(array_unique($columns))));
 
@@ -332,7 +333,7 @@ class ResourceSource extends PublicSource
         $groups = array_values(array_unique(array_map(fn (Model $record): string => (string) $record->getAttribute('translation_group'), $records)));
         $alternates = [];
 
-        $translations = PublicResourceRecords::withAddress($resource->getPublicEloquentQuery())
+        $translations = PublicResourceRecords::withAddress($resource->getPublicEloquentQuery()->setEagerLoads([]))
             ->whereIn($model->qualifyColumn('translation_group'), $groups)
             ->whereIn($model->qualifyColumn('locale'), $locales)
             ->select(array_map($model->qualifyColumn(...), [$model->getKeyName(), 'locale', 'translation_group', 'path']))

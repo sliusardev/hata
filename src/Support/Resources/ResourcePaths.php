@@ -414,10 +414,12 @@ class ResourcePaths
      * For `hata:resources-paths`, a stored record's slug (`slugOf()`) and path built again from its parent's path,
      * written without model events, redirects or moving anything below (the command walks the records roots first,
      * so each parent's path is current when its children are built). A path that changes takes a free slug
-     * (`uniqueSlug()`). Nothing is written, and no query is made, for a record whose slug and path are already right
-     * and whose parent is loaded; whether it was written is returned.
+     * (`uniqueSlug()`), as `saving()` does: an existing slug is made a slug again and suffixed on a clash. Nothing is
+     * written, and no query is made, for a record whose slug and path are already right and whose parent is loaded.
+     * Returns whether it was written, or null when the path it would get is longer than `PublicSlug::MAX_PATH` (the
+     * column's length): nothing is written then.
      */
-    public function refill(Resource $resource, Model $record): bool
+    public function refill(Resource $resource, Model $record): ?bool
     {
         $slug = $this->slugOf($resource, $record);
         $parentPath = $this->parentPath($resource, $record);
@@ -428,6 +430,10 @@ class ResourcePaths
         }
 
         $values = ['slug' => $slug, 'path' => $this->join($parentPath, $slug)];
+
+        if (strlen($values['path']) > PublicSlug::MAX_PATH) {
+            return null;
+        }
 
         if ($values['path'] === $stored && $slug === $record->getAttribute('slug')) {
             return false;

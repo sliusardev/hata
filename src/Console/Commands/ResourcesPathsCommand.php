@@ -4,6 +4,7 @@ namespace Hata\Console\Commands;
 
 use Hata\Resources\Resource;
 use Hata\Resources\Resources;
+use Hata\Rules\PublicSlug;
 use Hata\Support\Resources\ResourcePaths;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
@@ -19,8 +20,10 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * one resource with public pages or for all of them (in the order they registered: a resource before those under it),
  * roots first: a tree level by level, each record's parent read in the same eager load per chunk (`ResourcePaths::refill()`:
  * an empty slug made from the title, a taken path suffixed, no redirect stored). Every row is read through the model
- * (neither the global scopes nor the trash narrow it), 500 at a time. Safe to run again: a record already right is not
- * written.
+ * (neither the global scopes nor the trash narrow it), 500 at a time. As `saving()` does, an existing slug is made a
+ * slug again and suffixed on a clash. A row whose path would pass `PublicSlug::MAX_PATH` is skipped with a warning
+ * naming it, and the rows no root leads to (a missing parent, a cycle) are counted. Safe to run again: a record
+ * already right is not written.
  */
 #[Signature('hata:resources-paths {resource? : The key of one resource with public pages; every one when left out}')]
 #[Description('Build the slugs and paths of the records of resources with public pages (after an import or a raw insert)')]
@@ -52,9 +55,15 @@ class ResourcesPathsCommand extends Command
         }
 
         foreach ($targets as $resource) {
-            [$written, $checked] = $this->fill($resources, $paths, $resource);
+            [$written, $checked, $tooLong] = $this->fill($resources, $paths, $resource);
+            // a row a tree never reaches from a root: its parent is missing, or the parents form a cycle
+            $unreached = $resource->newModel()->newQueryWithoutScopes()->count() - $checked;
 
-            $this->components->info("Built the paths of {$written} of {$checked} records of [{$resource->key()}].");
+            foreach ($tooLong as $recordKey) {
+                $this->components->warn("Skipped the record [{$recordKey}] of [{$resource->key()}]: its path would be longer than ".PublicSlug::MAX_PATH.' characters.');
+            }
+
+            $this->components->info("Built the paths of {$written} of {$checked} records of [{$resource->key()}]; {$unreached} not reached from a root.");
         }
 
         return self::SUCCESS;
@@ -64,7 +73,8 @@ class ResourcesPathsCommand extends Command
      * The resource's records, roots first: those without a parent in the tree (all of them without a tree), then the
      * children of the level before, until a level is empty.
      *
-     * @return array{int, int} the records written and the records checked
+     * @return array{int, int, list<int|string>} the records written, the records checked, and the keys of those
+     *                                           skipped because their path would be too long
      */
     private function fill(Resources $resources, ResourcePaths $paths, Resource $resource): array
     {
@@ -76,20 +86,21 @@ class ResourcesPathsCommand extends Command
         $with = array_fill_keys(array_values(array_filter([$tree, $address?->parentRelation()])), fn ($query) => $query->withoutGlobalScopes());
         $query = fn (): Builder => $model->newQueryWithoutScopes()->with($with);
         $counts = [0, 0];
+        $tooLong = [];
 
-        $level = $this->level($paths, $resource, $treeKey === null ? $query() : $query()->whereNull($treeKey), $counts, keepKeys: $treeKey !== null);
+        $level = $this->level($paths, $resource, $treeKey === null ? $query() : $query()->whereNull($treeKey), $counts, $tooLong, keepKeys: $treeKey !== null);
 
         while ($treeKey !== null && $level !== []) {
             $next = [];
 
             foreach (array_chunk($level, 1000) as $parents) {
-                $next = [...$next, ...$this->level($paths, $resource, $query()->whereIn($treeKey, $parents), $counts, keepKeys: true)];
+                $next = [...$next, ...$this->level($paths, $resource, $query()->whereIn($treeKey, $parents), $counts, $tooLong, keepKeys: true)];
             }
 
             $level = $next;
         }
 
-        return $counts;
+        return [...$counts, $tooLong];
     }
 
     /**
@@ -97,18 +108,23 @@ class ResourcesPathsCommand extends Command
      *
      * @param  Builder<Model>  $query
      * @param  array{int, int}  $counts  the records written and checked so far
+     * @param  list<int|string>  $tooLong  the keys skipped so far because their path would be too long
      * @return list<int|string>
      */
-    private function level(ResourcePaths $paths, Resource $resource, Builder $query, array &$counts, bool $keepKeys): array
+    private function level(ResourcePaths $paths, Resource $resource, Builder $query, array &$counts, array &$tooLong, bool $keepKeys): array
     {
         $keys = [];
 
-        $query->chunkById(self::CHUNK, function (Collection $records) use ($paths, $resource, &$counts, &$keys, $keepKeys): void {
+        $query->chunkById(self::CHUNK, function (Collection $records) use ($paths, $resource, &$counts, &$tooLong, &$keys, $keepKeys): void {
             foreach ($records as $record) {
                 /** @var Model $record */
                 $counts[1]++;
 
-                if ($paths->refill($resource, $record)) {
+                $written = $paths->refill($resource, $record);
+
+                if ($written === null) {
+                    $tooLong[] = $record->getKey();
+                } elseif ($written) {
                     $counts[0]++;
                 }
 

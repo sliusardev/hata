@@ -59,8 +59,8 @@ it('builds the slugs and paths of raw rows, roots first, and is idempotent', fun
     $loose = rawRow('fixture_catalog_items', 'Loose');
 
     $this->artisan('hata:resources-paths')
-        ->expectsOutputToContain('Built the paths of 5 of 5 records of [catalog-sections].')
-        ->expectsOutputToContain('Built the paths of 2 of 2 records of [catalog-items].')
+        ->expectsOutputToContain('Built the paths of 5 of 5 records of [catalog-sections]; 0 not reached from a root.')
+        ->expectsOutputToContain('Built the paths of 2 of 2 records of [catalog-items]; 0 not reached from a root.')
         ->assertSuccessful();
 
     expect(rawPaths('fixture_catalog_sections'))->toBe([
@@ -77,8 +77,8 @@ it('builds the slugs and paths of raw rows, roots first, and is idempotent', fun
     $this->get('/catalog/pumps/deep-wells/kept-slug/blue-pump')->assertOk();
 
     $this->artisan('hata:resources-paths')
-        ->expectsOutputToContain('Built the paths of 0 of 5 records of [catalog-sections].')
-        ->expectsOutputToContain('Built the paths of 0 of 2 records of [catalog-items].')
+        ->expectsOutputToContain('Built the paths of 0 of 5 records of [catalog-sections]; 0 not reached from a root.')
+        ->expectsOutputToContain('Built the paths of 0 of 2 records of [catalog-items]; 0 not reached from a root.')
         ->assertSuccessful();
 
     expect(rawPaths('fixture_catalog_sections')[$twin])->toBe(['slug' => 'pumps-2', 'path' => 'pumps-2']);
@@ -89,7 +89,7 @@ it('rebuilds a path that no longer follows its parent, without a redirect', func
     $child = rawRow('fixture_catalog_sections', 'Wells', ['slug' => 'wells', 'path' => 'old/wells', 'parent_id' => $root]);
 
     $this->artisan('hata:resources-paths', ['resource' => 'catalog-sections'])
-        ->expectsOutputToContain('Built the paths of 1 of 2 records of [catalog-sections].')
+        ->expectsOutputToContain('Built the paths of 1 of 2 records of [catalog-sections]; 0 not reached from a root.')
         ->doesntExpectOutputToContain('catalog-items')
         ->assertSuccessful();
 
@@ -118,4 +118,28 @@ it('refuses a key that is not a resource with public pages', function () {
     $this->artisan('hata:resources-paths', ['resource' => 'nope'])
         ->expectsOutputToContain('Unknown resource with public pages [nope].')
         ->assertFailed();
+});
+
+it('skips a record whose path would pass the column\'s length, naming it', function () {
+    $root = rawRow('fixture_catalog_sections', str_repeat('a', 200));
+    $child = rawRow('fixture_catalog_sections', str_repeat('b', 60), ['parent_id' => $root]);
+
+    $this->artisan('hata:resources-paths', ['resource' => 'catalog-sections'])
+        ->expectsOutputToContain("Skipped the record [{$child}] of [catalog-sections]: its path would be longer than 255 characters.")
+        ->expectsOutputToContain('Built the paths of 1 of 2 records of [catalog-sections]')
+        ->assertSuccessful();
+
+    expect(rawPaths('fixture_catalog_sections')[$child]['path'])->toBeNull();
+});
+
+it('counts the rows no root leads to', function () {
+    $first = rawRow('fixture_catalog_sections', 'First');
+    $second = rawRow('fixture_catalog_sections', 'Second', ['parent_id' => $first]);
+    // a cycle: no root above either
+    DB::table('fixture_catalog_sections')->where('id', $first)->update(['parent_id' => $second]);
+    rawRow('fixture_catalog_sections', 'Root');
+
+    $this->artisan('hata:resources-paths', ['resource' => 'catalog-sections'])
+        ->expectsOutputToContain('Built the paths of 1 of 1 records of [catalog-sections]; 2 not reached from a root.')
+        ->assertSuccessful();
 });
