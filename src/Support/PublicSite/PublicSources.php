@@ -2,6 +2,7 @@
 
 namespace Hata\Support\PublicSite;
 
+use Closure;
 use Hata\Support\Admin\Registry\Entry;
 use Hata\Support\Admin\Registry\Registry;
 use Hata\Support\Content\ContentSource;
@@ -35,7 +36,8 @@ final class PublicSources extends Registry
     }
 
     /**
-     * Refuses a source whose base, in any language of the catalogue, another source claims or is reserved.
+     * Refuses a source whose base, in any language of the catalogue, another source claims or is reserved. The
+     * reserved names and the other sources' bases are read once per call, whatever the number of bases.
      *
      * @param  PublicSource  $entry
      *
@@ -44,12 +46,34 @@ final class PublicSources extends Registry
     public function add(Entry $entry): static
     {
         if (! $entry instanceof ContentSource) {
-            foreach ($this->basesOf($entry) as $base) {
-                $this->assertBaseFree($base, $entry->key);
+            $reserved = app(ReservedSlugs::class)->all();
+            $claims = $this->claims(except: $entry->key);
+
+            foreach (self::basesAcross($entry->bases(...)) as $base) {
+                $this->refuseTaken($base, $entry->key, $reserved, $claims);
             }
         }
 
         return parent::add($entry);
+    }
+
+    /**
+     * Does not re-check the bases: a change that moves a source onto another's base is the changer's mistake.
+     *
+     * @param  Closure(PublicSource): PublicSource  $change
+     */
+    public function modify(string $key, Closure $change): static
+    {
+        return parent::modify($key, $change);
+    }
+
+    /**
+     * Frees the source's bases for the addresses of the others (content's pages at the root among them); checks
+     * nothing.
+     */
+    public function remove(string $key): static
+    {
+        return parent::remove($key);
     }
 
     /**
@@ -85,23 +109,19 @@ final class PublicSources extends Registry
      */
     public function assertBaseFree(string $base, string $owner): void
     {
-        if ($base !== '' && app(ReservedSlugs::class)->contains($base)) {
-            throw new LogicException("The public base [{$base}] of [{$owner}] is a reserved name.");
-        }
-
-        $holder = $this->claimant($base, except: $owner);
-
-        if ($holder !== null) {
-            throw new LogicException("The public base [{$base}] of [{$owner}] is already claimed by [{$holder}].");
-        }
+        $this->refuseTaken($base, $owner, app(ReservedSlugs::class)->all(), $this->claims(except: $owner));
     }
 
     /**
-     * Who claims the base in any language of the catalogue, leaving out the source (or the owner) `$except`; null
-     * when nobody does. A source's bases cost one call per catalogue language (about 130).
+     * Every base the sources claim in some language of the catalogue, with its owner (PublicSource::baseOwner(), the
+     * first claimant), leaving out the source or the owner `$except`. Each source's bases() runs once per catalogue
+     * language (about 130); call it once and look bases up in the result.
+     *
+     * @return array<string, string> base => owner
      */
-    public function claimant(string $base, string $except): ?string
+    public function claims(string $except): array
     {
+        $claims = [];
         $locales = app(LanguageCatalog::class)->codes();
 
         foreach ($this->all() as $source) {
@@ -110,34 +130,57 @@ final class PublicSources extends Registry
             }
 
             foreach ($locales as $locale) {
-                if (in_array($base, $source->bases($locale), true)) {
-                    $holder = $source->baseOwner($base, $locale);
+                foreach ($source->bases($locale) as $base) {
+                    if (isset($claims[$base])) {
+                        continue;
+                    }
 
-                    if ($holder !== $except) {
-                        return $holder;
+                    $owner = $source->baseOwner($base, $locale);
+
+                    if ($owner !== $except) {
+                        $claims[$base] = $owner;
                     }
                 }
             }
         }
 
-        return null;
+        return $claims;
     }
 
     /**
-     * Every base a source claims in some language of the catalogue.
+     * The distinct bases a claimer gives over every language of the catalogue: a source's bases(), a content type's
+     * base (ContentTypes).
      *
+     * @param  Closure(string): list<string>  $basesIn  locale => bases
      * @return list<string>
      */
-    private function basesOf(PublicSource $source): array
+    public static function basesAcross(Closure $basesIn): array
     {
         $bases = [];
 
         foreach (app(LanguageCatalog::class)->codes() as $locale) {
-            foreach ($source->bases($locale) as $base) {
+            foreach ($basesIn($locale) as $base) {
                 $bases[$base] = true;
             }
         }
 
         return array_map(strval(...), array_keys($bases));
+    }
+
+    /**
+     * @param  list<string>  $reserved  ReservedSlugs::all()
+     * @param  array<string, string>  $claims  claims()
+     *
+     * @throws LogicException
+     */
+    private function refuseTaken(string $base, string $owner, array $reserved, array $claims): void
+    {
+        if ($base !== '' && in_array(mb_strtolower($base), $reserved, true)) {
+            throw new LogicException("The public base [{$base}] of [{$owner}] is a reserved name.");
+        }
+
+        if (isset($claims[$base])) {
+            throw new LogicException("The public base [{$base}] of [{$owner}] is already claimed by [{$claims[$base]}].");
+        }
     }
 }

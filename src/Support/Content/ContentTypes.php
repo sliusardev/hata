@@ -84,7 +84,7 @@ class ContentTypes
 
     /**
      * Refuses a routable type whose base, in some language of the catalogue, a public source other than content
-     * claims (PublicSources::claimant()). Costs nothing while content is the only source (or none is registered yet:
+     * claims (PublicSources::claims()). Costs nothing while content is the only source (or none is registered yet:
      * a source added later checks content's bases itself); otherwise one base() call per catalogue language.
      *
      * @throws InvalidArgumentException
@@ -101,17 +101,11 @@ class ContentTypes
             return;
         }
 
-        $bases = [];
+        $claims = $sources->claims(except: ContentSource::KEY);
 
-        foreach (app(LanguageCatalog::class)->codes() as $locale) {
-            $bases[trim((string) $type->base($locale), '/')] = true;
-        }
-
-        foreach (array_keys($bases) as $base) {
-            $holder = $sources->claimant((string) $base, except: ContentSource::KEY);
-
-            if ($holder !== null) {
-                throw new InvalidArgumentException("The public base [{$base}] of content type [{$type->key()}] is already claimed by [{$holder}].");
+        foreach (PublicSources::basesAcross(fn (string $locale): array => [trim((string) $type->base($locale), '/')]) as $base) {
+            if (isset($claims[$base])) {
+                throw new InvalidArgumentException("The public base [{$base}] of content type [{$type->key()}] is already claimed by [{$claims[$base]}].");
             }
         }
     }

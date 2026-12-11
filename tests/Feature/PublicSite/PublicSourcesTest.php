@@ -1,13 +1,16 @@
 <?php
 
+use Carbon\CarbonImmutable;
 use Hata\Contracts\HataUser;
 use Hata\Hata;
+use Hata\Models\Entry;
 use Hata\Support\Content\ContentSource;
 use Hata\Support\Content\ContentTypes;
 use Hata\Support\PublicSite\PublicLookup;
 use Hata\Support\PublicSite\PublicMatch;
 use Hata\Support\PublicSite\PublicRecord;
 use Hata\Support\PublicSite\PublicSource;
+use Hata\Support\Seo\Sitemap;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -17,11 +20,11 @@ use Tests\Fixtures\ProductsType;
 /**
  * A module's source: claims `$base` in every language and holds one public record, `blue`.
  */
-function widgetSource(string $base = 'widgets'): PublicSource
+function widgetSource(string $base = 'widgets', ?CarbonImmutable $modified = null): PublicSource
 {
-    return new class('widgets', $base) extends PublicSource
+    return new class('widgets', $base, $modified) extends PublicSource
     {
-        public function __construct(string $key, private readonly string $base)
+        public function __construct(string $key, private readonly string $base, private readonly ?CarbonImmutable $modified)
         {
             parent::__construct($key);
         }
@@ -68,7 +71,12 @@ function widgetSource(string $base = 'widgets'): PublicSource
 
         public function sitemap(array $activeLocales): Generator
         {
-            yield from [];
+            yield Sitemap::url(url('widgets/blue'), $this->modified, []);
+        }
+
+        public function lastModified(): ?CarbonImmutable
+        {
+            return $this->modified;
         }
     };
 }
@@ -128,4 +136,33 @@ it('runs no query for an address the module source does not claim', function () 
 
     expect($before)->toBeGreaterThan(0)
         ->and($selects())->toBe($before);
+});
+
+it('lists the addresses of a module source in the sitemap and moves Last-Modified with it', function () {
+    $this->travelTo(CarbonImmutable::parse('2026-12-01 10:00:00', 'UTC'));
+    Entry::factory()->create(['path' => 'about']);
+    $this->travelBack();
+
+    $contentOnly = $this->get('/sitemap.xml')->headers->get('Last-Modified');
+    $later = CarbonImmutable::parse('2026-12-05 08:00:00', 'UTC');
+
+    Hata::publicSources()->add(widgetSource(modified: $later));
+
+    $response = $this->get('/sitemap.xml')->assertOk();
+
+    expect($response->streamedContent())->toContain('<loc>'.url('widgets/blue').'</loc>')
+        ->and($response->headers->get('Last-Modified'))->toBe($later->toRfc7231String())
+        ->and($contentOnly)->not->toBe($later->toRfc7231String());
+});
+
+it('keeps the Last-Modified of content when a module source changed earlier', function () {
+    $this->travelTo(CarbonImmutable::parse('2026-12-05 08:00:00', 'UTC'));
+    Entry::factory()->create(['path' => 'about']);
+    $this->travelBack();
+
+    $contentOnly = $this->get('/sitemap.xml')->headers->get('Last-Modified');
+
+    Hata::publicSources()->add(widgetSource(modified: CarbonImmutable::parse('2026-01-01', 'UTC')));
+
+    expect($this->get('/sitemap.xml')->headers->get('Last-Modified'))->toBe($contentOnly);
 });

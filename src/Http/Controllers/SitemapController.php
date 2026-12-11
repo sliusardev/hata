@@ -10,7 +10,7 @@ class SitemapController extends Controller
 {
     /**
      * `/sitemap.xml`. One query decides whether the crawler's copy is current (304, no body built); otherwise the XML
-     * is streamed from cursors, each public source's lines in turn.
+     * is streamed from cursors. `Sitemap` is a parameter, not a constructor argument: it holds a scoped service.
      */
     public function __invoke(Request $request, Sitemap $sitemap): Response
     {

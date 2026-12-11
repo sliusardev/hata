@@ -1322,10 +1322,11 @@ settings, the plain home or the Hata introduction. `Hata\Support\Content\HomePag
 
 `GET /sitemap.xml` (route `sitemap`, registered when `hata.seo.sitemap` is true, env `HATA_SITEMAP`, default true) is
 declared `->withoutMiddleware('web')`: no session, cookies or locale, so a proxy can cache it. `Hata\Support\Seo\Sitemap`
-builds it on request, streamed (`response()->stream`) from cursors with no bodies, from each public source's
-`sitemap()` in the sources' order (each `<url>` line built by `Sitemap::url()`); content's lines are:
+builds it on request, streamed (`response()->stream`) from cursors with no bodies: the homes first, then each public
+source's `sitemap()` in the sources' order (each `<url>` line built by `Sitemap::url()`). The homes and content's lines:
 
-- every active language's home (none while no page is chosen: the introduction is `noindex`); every public record of an active type except the chosen home page's group, a group of
+- every active language's home (its `lastmod` is its page's, else the latest public record of its language: one more
+  query, only for such a home) (none while no page is chosen: the introduction is `noindex`); every public record of an active type except the chosen home page's group, a group of
   translations written together with `xhtml:link` alternates (rows ordered by group and language); the list of a type
   with a base that has a public record in the language (a taxonomy has no list: the router has none for a taxonomy
   base); every term with a public record of an active type filed under it.

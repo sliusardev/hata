@@ -4,20 +4,27 @@ namespace Hata\Support\Seo;
 
 use Carbon\CarbonImmutable;
 use Generator;
+use Hata\Support\Content\ContentSource;
+use Hata\Support\Content\HomePage;
 use Hata\Support\Localization\ContentLocales;
 use Hata\Support\PublicSite\PublicSources;
 use Hata\Themes\Themes;
+use Hata\Themes\ThemeViews;
 use Illuminate\Support\Facades\DB;
 
 /**
- * The content of `/sitemap.xml`: every public address of every active language, from every public source
- * (`Hata::publicSources()`), built on request.
+ * The content of `/sitemap.xml`: every public address of every active language, the homes and then every public
+ * source's (`Hata::publicSources()`), built on request. Resolve it per request (it holds the request-scoped
+ * `HomePage`).
  */
 class Sitemap
 {
     public function __construct(
         private readonly ContentLocales $locales,
         private readonly PublicSources $sources,
+        private readonly HomePage $home,
+        private readonly Themes $themes,
+        private readonly ThemeViews $views,
     ) {}
 
     /**
@@ -68,7 +75,7 @@ class Sitemap
     }
 
     /**
-     * The XML, chunk by chunk: each public source's lines (content's homes first), in the sources' order.
+     * The XML, chunk by chunk: the homes first, then each public source's lines in the sources' order.
      *
      * @return Generator<int, string>
      */
@@ -79,11 +86,69 @@ class Sitemap
 
         $active = $this->locales->activeCodes();
 
+        yield from $this->homes($active);
+
         foreach ($this->sources->all() as $source) {
             yield from $source->sitemap($active);
         }
 
         yield '</urlset>'."\n";
+    }
+
+    /**
+     * Every active language's home, with the others as alternates; none while no page is chosen (the Hata
+     * introduction is not indexed), unless the stored theme has its own home view (no query: the theme comes with the
+     * stored settings, and one file check finds its view). A home's `lastmod` is its page's, else the latest public
+     * content record of its language: one query (ContentSource::newestPerType()), made only for such a home.
+     *
+     * @param  list<string>  $active
+     * @return Generator<int, string>
+     */
+    private function homes(array $active): Generator
+    {
+        if ($this->home->id() === null && ! $this->themeHasHome()) {
+            return;
+        }
+
+        $alternates = [];
+
+        foreach ($this->locales->active() as $language) {
+            $alternates[$language->hreflang()] = $this->locales->route('home', [], $language->code);
+        }
+
+        $newest = null;
+
+        foreach ($this->locales->active() as $language) {
+            $record = $this->home->recordFor($language->code);
+
+            if ($record?->isPublic()) {
+                $latest = $record->updated_at;
+            } else {
+                $newest ??= $this->contentNewest($active);
+                $moments = array_column($newest, $language->code);
+                $latest = $moments === [] ? null : collect($moments)->sortDesc()->first();
+            }
+
+            yield self::url($this->locales->route('home', [], $language->code), $latest, count($alternates) > 1 ? $alternates : []);
+        }
+    }
+
+    private function themeHasHome(): bool
+    {
+        $theme = $this->themes->current();
+
+        return $theme !== null && $this->views->hasHome($theme);
+    }
+
+    /**
+     * @param  list<string>  $active
+     * @return array<string, array<string, CarbonImmutable>> type => locale => moment
+     */
+    private function contentNewest(array $active): array
+    {
+        $content = $this->sources->find(ContentSource::KEY);
+
+        return $content instanceof ContentSource ? $content->newestPerType($active) : [];
     }
 
     /**

@@ -16,7 +16,6 @@ use Hata\Support\PublicSite\PublicMatch;
 use Hata\Support\PublicSite\PublicSource;
 use Hata\Support\Seo\PageMeta;
 use Hata\Support\Seo\Sitemap;
-use Hata\Themes\Themes;
 use Hata\Themes\ThemeViews;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -202,17 +201,54 @@ class ContentSource extends PublicSource
     }
 
     /**
-     * The homes, the public records, the types' lists and the taxonomies' terms, in that order.
+     * The public records, the types' lists and the taxonomies' terms, in that order (the homes come first, from
+     * Sitemap::lines()).
      */
     public function sitemap(array $activeLocales): Generator
     {
-        $activeTypes = array_filter($this->types()->active(), fn (ContentType $type): bool => $type->routable() && ! $type->isTaxonomy());
-        $newest = $this->newestPerType($activeTypes, $activeLocales);
+        $activeTypes = $this->sitemapTypes();
 
-        yield from $this->homes($newest);
         yield from $this->records($activeTypes, $activeLocales);
-        yield from $this->lists($activeTypes, $newest);
+        yield from $this->lists($activeTypes, $this->newestPerType($activeLocales));
         yield from $this->terms($activeTypes, $activeLocales);
+    }
+
+    /**
+     * The latest `updated_at` or `published_at` of the public records, per type and language, in one query: the
+     * `lastmod` of the types' lists, and of a home whose page is not public (Sitemap::homes()).
+     *
+     * @param  list<string>  $locales
+     * @return array<string, array<string, CarbonImmutable>> type => locale => moment
+     */
+    public function newestPerType(array $locales): array
+    {
+        $rows = Entry::query()
+            ->public()
+            ->whereIn('type', array_keys($this->sitemapTypes()))
+            ->whereIn('locale', $locales)
+            ->selectRaw('type, locale, max(updated_at) as updated, max(published_at) as published')
+            ->groupBy('type', 'locale')
+            ->toBase()
+            ->get();
+
+        $newest = [];
+
+        foreach ($rows as $row) {
+            $moments = array_map(fn (string $moment): CarbonImmutable => CarbonImmutable::parse($moment, 'UTC'), array_filter([$row->updated, $row->published]));
+            $newest[(string) $row->type][(string) $row->locale] = collect($moments)->sortDesc()->first();
+        }
+
+        return $newest;
+    }
+
+    /**
+     * The active types whose records the sitemap lists (routable, not taxonomies: their terms come apart).
+     *
+     * @return array<string, ContentType>
+     */
+    private function sitemapTypes(): array
+    {
+        return array_filter($this->types()->active(), fn (ContentType $type): bool => $type->routable() && ! $type->isTaxonomy());
     }
 
     /**
@@ -321,44 +357,6 @@ class ContentSource extends PublicSource
         }
 
         return $alternates;
-    }
-
-    /**
-     * Every active language's home, with the others as alternates; none while no page is chosen (the Hata
-     * introduction is not indexed), unless the stored theme has its own home view (no query: the theme comes with the
-     * stored settings, and one file check finds its view).
-     *
-     * @param  array<string, array<string, CarbonImmutable>>  $newest  type => locale => latest change
-     * @return Generator<int, string>
-     */
-    private function homes(array $newest): Generator
-    {
-        $home = app(HomePage::class);
-
-        if ($home->id() === null && ! $this->themeHasHome()) {
-            return;
-        }
-
-        $locales = $this->locales();
-        $alternates = [];
-
-        foreach ($locales->active() as $language) {
-            $alternates[$language->hreflang()] = $locales->route('home', [], $language->code);
-        }
-
-        foreach ($locales->active() as $language) {
-            $record = $home->recordFor($language->code);
-            $latest = $record?->isPublic() ? $record->updated_at : $this->latestIn($newest, $language->code);
-
-            yield Sitemap::url($locales->route('home', [], $language->code), $latest, count($alternates) > 1 ? $alternates : []);
-        }
-    }
-
-    private function themeHasHome(): bool
-    {
-        $theme = app(Themes::class)->current();
-
-        return $theme !== null && app(ThemeViews::class)->hasHome($theme);
     }
 
     /**
@@ -472,44 +470,6 @@ class ContentSource extends PublicSource
         foreach ($group as $entry) {
             yield Sitemap::url($entry->url(), $entry->updated_at, $alternates);
         }
-    }
-
-    /**
-     * The latest `updated_at` or `published_at` of the public records, per type and language, in one query.
-     *
-     * @param  array<string, ContentType>  $types
-     * @param  list<string>  $locales
-     * @return array<string, array<string, CarbonImmutable>> type => locale => moment
-     */
-    private function newestPerType(array $types, array $locales): array
-    {
-        $rows = Entry::query()
-            ->public()
-            ->whereIn('type', array_keys($types))
-            ->whereIn('locale', $locales)
-            ->selectRaw('type, locale, max(updated_at) as updated, max(published_at) as published')
-            ->groupBy('type', 'locale')
-            ->toBase()
-            ->get();
-
-        $newest = [];
-
-        foreach ($rows as $row) {
-            $moments = array_map(fn (string $moment): CarbonImmutable => CarbonImmutable::parse($moment, 'UTC'), array_filter([$row->updated, $row->published]));
-            $newest[(string) $row->type][(string) $row->locale] = collect($moments)->sortDesc()->first();
-        }
-
-        return $newest;
-    }
-
-    /**
-     * @param  array<string, array<string, CarbonImmutable>>  $newest
-     */
-    private function latestIn(array $newest, string $locale): ?CarbonImmutable
-    {
-        $moments = array_column($newest, $locale);
-
-        return $moments === [] ? null : collect($moments)->sortDesc()->first();
     }
 
     private function types(): ContentTypes
