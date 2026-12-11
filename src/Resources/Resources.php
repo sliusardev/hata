@@ -20,6 +20,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use InvalidArgumentException;
 use Livewire\Component;
 use LogicException;
+use ReflectionMethod;
 
 /**
  * The site's resources (its own models with an admin list and form), registered from `config/hata.php` →
@@ -175,15 +176,17 @@ class Resources
             }
         }
 
-        $this->checkPublicPages($resource);
         $address = $resource->publicAddress();
-
-        if ($address !== null) {
-            $this->baseOwners[$key] = $this->checkPublicAddress($resource, $address, $instance);
-            $this->addresses[$key] = $address;
-        }
+        $this->checkPublicPages($resource, $address);
+        $baseOwner = $address === null ? null : $this->checkPublicAddress($resource, $address, $instance);
 
         $this->resources[$key] = $resource;
+
+        if ($address !== null) {
+            $this->addresses[$key] = $address;
+            $this->baseOwners[$key] = (string) $baseOwner;
+        }
+
         $this->permissions->register($key, $resource->readOnly() ? ['view'] : self::ACTIONS, 'hata_permissions');
 
         if ($resource->readOnly()) {
@@ -321,7 +324,8 @@ class Resources
     }
 
     /**
-     * Refuses a relation that is not the model's `BelongsTo` to `$related`.
+     * Refuses a relation that is not the model's `BelongsTo` to `$related`. Only a method the model's own classes
+     * declare is called (never one of Eloquent's `Model`, such as `save`), on a new model: no query.
      *
      * @param  class-string<Model>  $related
      *
@@ -329,7 +333,9 @@ class Resources
      */
     private function checkBelongsTo(Resource $resource, Model $model, string $relation, string $related, string $method): void
     {
-        $built = method_exists($model, $relation) ? $model->{$relation}() : null;
+        $built = method_exists($model, $relation) && (new ReflectionMethod($model, $relation))->getDeclaringClass()->getName() !== Model::class
+            ? $model->{$relation}()
+            : null;
 
         if (! $built instanceof BelongsTo || $built->getRelated()::class !== $related) {
             throw ResourceRegistrationException::publicPages($resource, "{$method} names [{$relation}], which must be a BelongsTo relation of [".$model::class."] to [{$related}].");
@@ -337,15 +343,19 @@ class Resources
     }
 
     /**
-     * Refuses a replaced public page other than `show` and `list`, or one that is not an invokable class or a
-     * Livewire component.
+     * Refuses replaced public pages on a resource without public pages (they could never be reached), a replaced
+     * page other than `show` and `list`, or one that is not an invokable class or a Livewire component.
      *
      * @throws ResourceRegistrationException
      */
-    private function checkPublicPages(Resource $resource): void
+    private function checkPublicPages(Resource $resource, ?PublicAddress $address): void
     {
         /** @var array<mixed> $pages what a site's `getPublicPages()` may hold, whatever its declared type */
         $pages = $resource->getPublicPages();
+
+        if ($pages !== [] && $address === null) {
+            throw ResourceRegistrationException::publicPagesWithoutAddress($resource);
+        }
 
         foreach ($pages as $page => $class) {
             if (! in_array($page, self::PUBLIC_PAGES, true)) {
@@ -370,6 +380,16 @@ class Resources
         }
 
         return null;
+    }
+
+    /**
+     * The public address of the resource (or its key) as it was checked and kept when it registered; null for a
+     * resource without public pages or not registered. The hooks and the public side read it here, so no address is
+     * built twice.
+     */
+    public function address(string|Resource $resource): ?PublicAddress
+    {
+        return $this->addresses[$resource instanceof Resource ? $resource->key() : $resource] ?? null;
     }
 
     /**

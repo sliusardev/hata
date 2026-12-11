@@ -398,7 +398,8 @@ group and type).
 
 `Hata\Rules\EntrySlug($type, $locale, $parent, $ignore)` checks, in this order: the format
 `^[a-z0-9]+(-[a-z0-9]+)*$`; not reserved (only for a record at the top of the address, that is without a parent
-and in a type with no base: `ReservedSlugs`, or the base of any registered type in that language); the full path
+and in a type with no base: `ReservedSlugs`, or the base of any registered type or of a resource with public pages
+(`Resources::publicBases()`) in that language); the full path
 at most 255 characters; not taken by another record of the type and language, trashed ones included, the record
 being edited excepted (one query; when the holder is in the trash the message says so, `content.slug.taken_trashed`:
 restore it or delete it for good). Messages are `content.slug.*`. An empty value is left to `required`. The format is

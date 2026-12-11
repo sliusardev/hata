@@ -95,6 +95,14 @@ class ResourceRegistrationException extends InvalidArgumentException
         return new self("The public pages of the resource [{$resource->key()}] cannot be registered: {$problem}");
     }
 
+    /**
+     * Replaced public pages (`getPublicPages()`) on a resource whose records have no public address.
+     */
+    public static function publicPagesWithoutAddress(Resource $resource): self
+    {
+        return new self("The resource [{$resource->key()}] replaces public pages in getPublicPages(), but it has no publicAddress(): its records have no public pages to replace. Add publicAddress(), or remove getPublicPages().");
+    }
+
     public static function rowsNotSupported(Resource $resource, string $relation, string $problem): self
     {
         return new self("The rows of [{$relation}] in the resource [{$resource->key()}] cannot be edited: {$problem}.");

@@ -10,6 +10,7 @@ use Hata\Resources\Resources;
 use Hata\Support\Content\ContentTypes;
 use Hata\Support\Content\EntryPaths;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 use Tests\Fixtures\ProductsType;
 use Tests\Fixtures\Resources\CatalogItem;
@@ -163,12 +164,35 @@ it('refuses a replaced public page that is not invokable', function () {
     expectRefused(publicResource(PublicAddress::base('gadgets'), pages: ['show' => stdClass::class]), '[show]', 'invokable');
 });
 
+it('refuses replaced public pages on a resource without public pages', function () {
+    expectRefused(publicResource(null, pages: ['show' => InvokablePublicPage::class]), 'getPublicPages()', 'no publicAddress()');
+
+    expect(app(Resources::class)->find('gadgets'))->toBeNull();
+});
+
+it('refuses a tree through a method of Eloquent\'s model without calling it', function () {
+    expectRefused(publicResource(PublicAddress::base('gadgets')->nestedIn('save')), '[save]', 'BelongsTo');
+
+    expect(Dealer::query()->count())->toBe(0);
+});
+
+it('keeps the checked address in the registry and builds it once', function () {
+    $resources = app(Resources::class);
+    $resources->register($dealers = new DealerResource);
+    $resources->register(publicResource(null, key: 'plain'));
+
+    expect($resources->address($dealers))->toBe($resources->address('dealers'))
+        ->and($resources->address('dealers')?->baseFor('en'))->toBe('dealers')
+        ->and($resources->address('plain'))->toBeNull()
+        ->and($resources->address('missing'))->toBeNull();
+});
+
 it('accepts the three fixture resources and orders the base-sharing chain', function () {
     $resources = app(Resources::class);
     $resources->register($sections = new CatalogSectionResource);
     $resources->register($items = new CatalogItemResource);
     $resources->register($dealers = new DealerResource);
-    $resources->register(publicResource(null, CatalogSection::class, 'plain-sections', pages: ['show' => InvokablePublicPage::class]));
+    $resources->register(publicResource(null, CatalogSection::class, 'plain-sections'));
 
     expect($resources->publicResources())->toBe([$sections, $items, $dealers])
         ->and($resources->sharingBase($items))->toBe([$sections, $items])
@@ -210,6 +234,24 @@ it('stores the slug and the path, indexed by language when the table has one, an
     $dealer = Dealer::query()->create(['name' => 'North']);
 
     expect($dealer->refresh()->slug)->toBeNull()->and($dealer->path)->toBeNull();
+});
+
+it('indexes the path by language when an existing translatable table becomes sluggable', function () {
+    Schema::create('fixture_old_catalog', function (Blueprint $table) {
+        $table->id();
+        $table->string('slug');
+        $table->translatable();
+    });
+
+    Schema::table('fixture_old_catalog', function (Blueprint $table) {
+        $table->sluggable(existingSlug: true);
+    });
+
+    $indexes = array_map(fn (array $index): array => $index['columns'], Schema::getIndexes('fixture_old_catalog'));
+
+    expect(Schema::hasColumn('fixture_old_catalog', 'path'))->toBeTrue()
+        ->and($indexes)->toContain(['locale', 'path'])
+        ->and($indexes)->not->toContain(['path']);
 });
 
 /**

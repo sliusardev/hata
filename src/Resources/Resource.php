@@ -289,11 +289,11 @@ abstract class Resource
     }
 
     /**
-     * Whether the resource has public pages (an address).
+     * Whether the resource has public pages: it registered with an address (`Resources::address()`).
      */
     final public function hasPublicPages(): bool
     {
-        return $this->publicAddress() !== null;
+        return $this->registeredAddress() !== null;
     }
 
     /**
@@ -318,7 +318,7 @@ abstract class Resource
     public function getPublicListQuery(): Builder
     {
         $query = $this->getPublicEloquentQuery();
-        $tree = $this->publicAddress()?->treeRelation();
+        $tree = $this->registeredAddress()?->treeRelation();
 
         return $tree === null ? $query : $query->whereNull($this->belongsTo($tree)->getQualifiedForeignKeyName());
     }
@@ -331,7 +331,7 @@ abstract class Resource
     public function getPublicChildrenQuery(Model $record): Builder
     {
         $query = $this->getPublicEloquentQuery();
-        $tree = $this->publicAddress()?->treeRelation();
+        $tree = $this->registeredAddress()?->treeRelation();
 
         return $tree === null ? $query->whereKey([]) : $query->whereBelongsTo($record, $tree);
     }
@@ -344,8 +344,10 @@ abstract class Resource
      */
     public function getPublicRecordsQuery(Model $record): ?Builder
     {
-        foreach (app(Resources::class)->publicResources() as $child) {
-            $address = $child->publicAddress();
+        $resources = app(Resources::class);
+
+        foreach ($resources->publicResources() as $child) {
+            $address = $resources->address($child);
 
             if ($address?->parentResource() === static::class && $address->parentRelation() !== null) {
                 return $child->getPublicEloquentQuery()->whereBelongsTo($record, $address->parentRelation());
@@ -429,6 +431,14 @@ abstract class Resource
     public function getPublicPages(): array
     {
         return [];
+    }
+
+    /**
+     * The address the registry checked and kept for the resource (`Resources::address()`), never built again.
+     */
+    private function registeredAddress(): ?PublicAddress
+    {
+        return app(Resources::class)->address($this);
     }
 
     /**

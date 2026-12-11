@@ -104,7 +104,7 @@ on the model (below).
 | `permission(string $action)` | `"<key>.<action>"` |
 | `target()` | `resources.<key>`, the resource's target in the list and form registries |
 | `publicAddress()` | how the records are addressed on the public site (`Hata\Resources\PublicAddress`), or null: no public pages (the default) |
-| `hasPublicPages()` (final) | whether `publicAddress()` gives one |
+| `hasPublicPages()` (final) | whether the resource registered with an address (`Resources::address()`) |
 | `getPublicEloquentQuery()` | the base of everything public (the router, the lists, the sitemap): the model's query, `public()` when `Publishable`, without trashed; not `getEloquentQuery()`, which may depend on the signed-in user |
 | `getPublicListQuery()`, `getPublicChildrenQuery($record)`, `getPublicRecordsQuery($record)` | what the bare base lists (the roots of a tree, else every public record), a record's tree children (none without a tree) and the records of the first resource `under()` it filed directly under the record (null without one) |
 | `publicPerPage()` | 24, the page size of the public lists |
@@ -144,7 +144,8 @@ on the model (below).
     `aside()`, `disabled()` or `unique()`;
   - a `Placeholder` with neither `content()` nor `blade()` (an `InvalidArgumentException`);
   - a `getPages()` entry other than `index`, `create` and `edit`, or one without a component;
-  - a `getPublicPages()` entry other than `show` and `list`, or one that is not an invokable class or a Livewire
+  - a `getPublicPages()` on a resource without `publicAddress()` (`publicPagesWithoutAddress()`: the pages could
+    never be reached), an entry other than `show` and `list`, or one that is not an invokable class or a Livewire
     component;
   - a public address (`ResourceRegistrationException::publicPages()`: `The public pages of the resource [gadgets]
     cannot be registered: …`) whose base is not one slug, or is reserved (`ReservedSlugs`: a route's first segment, a
@@ -152,10 +153,12 @@ on the model (below).
     (checked through `PublicSources::assertBasesFree()`, once for all of the base's languages); an `under()` naming a
     class that is not a resource, a resource without public pages, one not registered yet (register the parent
     first), or forming a cycle; a translatable resource under one that is not, or the other way round; an `under()` or
-    `nestedIn()` relation that is not a `BelongsTo` to the parent resource's model or to the same model; a model
+    `nestedIn()` relation that is not a `BelongsTo` to the parent resource's model or to the same model (only a method
+    the model's own classes declare is called, never one of Eloquent's `Model` such as `save`); a model
     without `HasPublicAddress`; a form that declares a field `slug` or `path` (Hata fills them); a `fields()` name the
     form does not declare.
-- The registry's public readers, in memory: `publicResources()` (with an address, in registration order, so a parent
+- The registry's public readers, in memory: `address($resource)` (the address checked and kept at registration;
+  the hooks and the public side read it, never building it again), `publicResources()` (with an address, in registration order, so a parent
   before the resources under it), `baseOwner($resource)` (itself, or the top of its `under()` chain, whose base its
   addresses share), `sharingBase($resource)` (the owner first, then every resource under it in registration order: one
   address space) and `publicBases($locale)` (the bases held in the language). Every base is reserved for content at
