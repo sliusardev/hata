@@ -50,9 +50,10 @@ beforeEach(function () {
 
         /**
          * Whether the public query joins the sections (which have an `id`, a `translation_group`, a `locale` and a
-         * `path` too) without a select of its own, to keep the items of published sections, as a site's may.
+         * `path` too) without a select of its own (`'star'`: with a bare `select('*')`), to keep the items of published
+         * sections, as a site's may.
          */
-        public static bool $joined = false;
+        public static string|bool $joined = false;
 
         public function key(): string
         {
@@ -63,7 +64,8 @@ beforeEach(function () {
         {
             return parent::getPublicEloquentQuery()
                 ->when(self::$narrowed, fn (Builder $query) => $query->where('name', '!=', 'Hidden'))
-                ->when(self::$joined, fn (Builder $query) => $query
+                ->when(self::$joined === 'star', fn (Builder $query) => $query->select('*'))
+                ->when(self::$joined !== false, fn (Builder $query) => $query
                     ->join('fixture_catalog_sections', 'fixture_catalog_sections.id', '=', 'fixture_catalog_items.section_id')
                     ->where('fixture_catalog_sections.status', EntryStatus::Published->value));
         }
@@ -350,8 +352,8 @@ it('gives a guest no link to a record its resource leaves out of its public quer
         ->and($uk)->toContain('Показаний')->not->toContain('Hidden');
 });
 
-it('links a record of a resource whose public query joins another table with the same columns', function () {
-    app(Resources::class)->find('catalog-items')::$joined = true;
+it('links a record of a resource whose public query joins another table with the same columns', function (string|bool $joined) {
+    app(Resources::class)->find('catalog-items')::$joined = $joined;
     // ids apart, so a section's id or path taken for the item's would show
     linkedSection('Spare 1');
     linkedSection('Spare 2');
@@ -373,7 +375,7 @@ it('links a record of a resource whose public query joins another table with the
 
     // a plain list of the public query too: the item's own id and path, not the joined section's
     expect(resource_records('catalog-items')->map(fn (CatalogItem $record): array => [$record->id, $record->path])->all())->toBe([[$item->id, 'pumps/blue-pump']]);
-});
+})->with(['no select' => true, 'select *' => 'star']);
 
 it('lists the records of a public resource in the form\'s language and hands the chosen one to the link', function () {
     $this->actingAs($this->admin);

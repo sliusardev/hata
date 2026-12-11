@@ -104,7 +104,7 @@ final class PublicResourceRecords
     }
 
     /**
-     * A query that selects nothing of its own selects `<table>.*`: a site's public query may join another table (to
+     * A query that selects nothing of its own (or a bare `select('*')`) selects `<table>.*`: a site's public query may join another table (to
      * narrow by it), and a bare `*` would then bring that table's `id`, `path` or `translation_group` too, overwriting
      * the record's, or, in a subquery, repeating a column name (MySQL refuses it, PostgreSQL finds it ambiguous). A
      * query with columns of its own is left as it is.
@@ -114,7 +114,7 @@ final class PublicResourceRecords
      */
     public static function ownColumns(Builder $query): Builder
     {
-        return $query->getQuery()->columns === null ? $query->select($query->getModel()->qualifyColumn('*')) : $query;
+        return in_array($query->getQuery()->columns, [null, ['*']], true) ? $query->select($query->getModel()->qualifyColumn('*')) : $query;
     }
 
     /**
