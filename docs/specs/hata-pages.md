@@ -161,6 +161,12 @@ A page that draws more than a table overrides `render()`. The shared pieces are 
 - `<x-hata::admin.page-header heading="…" description="…" back-url="…" back-label="…">` with an `actions` slot (and a
   `below` slot under the title, where a resource's form puts its translation chips): the same header as a resource's
   list and form;
+- `{{ $this->table }}`: the page's declared table (`table()`, `filters()`, `recordActions()`, `recordClasses()`,
+  and a module's additions under `pages.<key>`) where the view wants it, as `{{ $this->form }}` draws the form: the
+  filters, the rows with their inline actions and "⋮" menu, the confirmation dialog, pagination and the empty state.
+  It is a `Hata\Tables\TableView` (an `Htmlable`, built by `makeTableView()` from the page's list state on each read;
+  the trait `Hata\Tables\Concerns\InteractsWithTable`), the same renderer as the default view's and a resource's
+  list. A page whose `table()` has no columns has no `$this->table` (a `LogicException`);
 - `<x-hata::admin.table :columns :records :sort-by :direction :filtered>` with a `toolbar` slot: the same card,
   header, rows, pagination and empty state as a resource's list, without the checkboxes and the "⋮" menu. It takes
   column definitions (`TextColumn`, …) and a paginator, and optional `empty-heading`, `empty-text` and `empty-icon`;
@@ -388,6 +394,19 @@ The demo's `App\Hata\Pages\CompanyProfilePage` (`/admin/company-profile`) is a f
   page's `filters()`, is built on every admin request, so options read eagerly in `filters()` would cost a query on
   requests that are not the page's.
 
+- **Row classes.** `recordClasses(): ?Closure` (Filament's name) returns a `Closure(Model): string|array|null`: the
+  classes of a row (an array as Blade's `@class` takes it, `['ring-2' => $record->active]`), null for none. It is
+  called on the live page when the table is drawn, so `$this` is the page serving the request (its state, as a
+  record action's closures). Called once per row: keep it free of queries. A site's classes must exist in its own
+  CSS; Hata's own are compiled into `dist/`.
+
+  ```php
+  public function recordClasses(): ?Closure
+  {
+      return fn (Model $record): ?string => $record->getKey() === $this->active ? 'ring-2 ring-accent' : null;
+  }
+  ```
+
 ## A table of an array
 
 A page whose records do not come from a query (files on disk, a manifest, an external API) declares `records()`, as
@@ -550,5 +569,7 @@ fixtures `tests/fixtures/Pages/ArrayReportPage.php` (a table of an array, its `A
 its test, not listed in the suite), `ReportsPage.php`, `CompanyPage.php` (a form with a field of each kind, a side column, a repeater
 and placeholders) and `OwnViewFormPage.php` (a form in a view of its own), listed in the suite's `hata.pages`, their
 labels in `workbench/lang/{en,uk}/hata_pages.php` and `hata_permissions.php`, and the views in
-`tests/fixtures/views/pages`. `tests/AdminPath` serves a page under a custom admin path. A test compares the page
+`tests/fixtures/views/pages`. `tests/Feature/Tables/TableViewTest.php` draws `{{ $this->table }}` in a view of its
+own (`OwnViewTablePage.php`, added by its test) and checks `recordClasses()` on a page and a resource.
+`tests/AdminPath` serves a page under a custom admin path. A test compares the page
 header with the resource list's, element by element.

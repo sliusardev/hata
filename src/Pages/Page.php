@@ -2,6 +2,7 @@
 
 namespace Hata\Pages;
 
+use Closure;
 use Hata\Contracts\HataUser;
 use Hata\Forms\Components\Field;
 use Hata\Forms\Components\Placeholder;
@@ -18,8 +19,10 @@ use Hata\Support\Admin\Lists\ListContext;
 use Hata\Support\Translation\VendorTranslations;
 use Hata\Tables\Actions\Action;
 use Hata\Tables\Columns\Column;
+use Hata\Tables\Concerns\InteractsWithTable;
 use Hata\Tables\Filters\Filter;
 use Hata\Tables\Record;
+use Hata\Tables\TableView;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
@@ -51,8 +54,9 @@ use ReflectionMethod;
  * shared table with its filters, as a resource's list does. The registry compiles `table()` and `filters()` into the
  * list registries under `pages.<key>` (`target()`) when the page registers, and the table reads them from there
  * (`HasListExtensions`), so a module extends a page's table with `Hata::columns('pages.<key>')` as it does a list's.
- * A page with a view of its own overrides `render()`; `<x-hata::admin.page-header>`, `<x-hata::admin.table>`,
- * `tableRecords()` (any query) and `{{ $this->form }}` are there for it.
+ * The table is drawn by `{{ $this->table }}` (`InteractsWithTable`, a `TableView`), as the form by `{{ $this->form }}`.
+ * A page with a view of its own overrides `render()`; `<x-hata::admin.page-header>`, `{{ $this->table }}`,
+ * `{{ $this->form }}`, and `<x-hata::admin.table>` with `tableRecords()` (any query) are there for it.
  *
  * A page with a form declares it as a resource does (`form()`: fields and sections, labels from the site's
  * `hata_pages.<key>.fields.<name>`) and handles it as a Filament page does: its state is `data`, `mount()` may
@@ -67,13 +71,17 @@ use ReflectionMethod;
  * declaration from an instance it makes once, as `Resources` does.
  *
  * @property-read Form $form
+ * @property-read TableView $table
  */
 #[Layout('hata::layouts.app')]
 abstract class Page extends Component
 {
     use GuardsPage;
     use HasListExtensions;
-    use InteractsWithForm;
+    use InteractsWithForm {
+        __get as protected formProperty;
+    }
+    use InteractsWithTable;
     use WithRecordTable;
 
     /**
@@ -203,6 +211,18 @@ abstract class Page extends Component
     public function recordActions(): array
     {
         return [];
+    }
+
+    /**
+     * The classes of a row of the table (Filament's `recordClasses()`): a `Closure(Model): string|array|null` (an
+     * array as Blade's `@class` takes it), called per row on the live page, so `$this` is the page serving the request;
+     * null (the default) adds none. A site's classes must exist in its own CSS.
+     *
+     * @return (Closure(Model): (string|array<array-key, mixed>|null))|null
+     */
+    public function recordClasses(): ?Closure
+    {
+        return null;
     }
 
     /**
@@ -456,6 +476,48 @@ abstract class Page extends Component
     protected function formUrl(): string
     {
         return route('admin.pages.'.$this->key());
+    }
+
+    /**
+     * `$this->table` (`InteractsWithTable`) and `$this->form` (`InteractsWithForm`): one `__get` for both traits.
+     *
+     * @param  string  $property
+     */
+    public function __get($property): mixed
+    {
+        return $property === 'table' ? $this->tableView() : $this->formProperty($property);
+    }
+
+    /**
+     * The page's table: its columns (`pages.<key>`), this request's page of records, the sort, its filters'
+     * empty state and `recordClasses()`.
+     *
+     * @throws LogicException when the page's table has no columns
+     */
+    protected function makeTableView(): TableView
+    {
+        $columns = $this->listColumns;
+
+        if ($columns === []) {
+            throw new LogicException("The page [{$this->key()}] has no table: table() declares no columns.");
+        }
+
+        $records = $this->getTableRecords();
+        [$sortBy, $direction] = $this->tableSort($columns, $this->defaultSort());
+        $filtered = $this->isFiltered();
+
+        return new TableView(
+            columns: $columns,
+            records: $records,
+            context: $this->listContext(),
+            sortBy: $sortBy,
+            direction: $direction,
+            emptyHeading: (string) ($filtered ? __('hata::resources.list.no_results.title') : __('hata::resources.table.empty.title')),
+            emptyText: (string) ($filtered ? __('hata::resources.list.no_results.description') : __('hata::resources.table.empty.description')),
+            emptyIcon: $filtered ? 'magnifying-glass' : 'inbox',
+            filtered: $filtered,
+            recordClasses: $this->recordClasses(),
+        );
     }
 
     /**

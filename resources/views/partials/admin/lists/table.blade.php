@@ -10,7 +10,9 @@
     (Closure(Model): string, names a row's checkbox), `emptyIcon` and `filtered` (the empty state offers to clear the
     search and filters), `rowBelow` (a view under the first column's value: a translatable resource's chips),
     `emptyTrash` (a resource's Trash tab: "Empty the trash" at the end of the search row, calling
-    the page's `confirmEmptyTrash`). The registered filters stand beside the search field. The card itself (header, rows,
+    the page's `confirmEmptyTrash`), `recordClasses` (Closure(Model): string|array|null, a row's own classes), `grid`
+    (the card grid, not drawn yet). A Hata page and a resource's list draw it as `{{ $this->table }}` (`Hata\Tables\TableView`,
+    which passes these); the users' and the content lists include it with them. The registered filters stand beside the search field. The card itself (header, rows,
     pagination, empty state) is `partials/admin/lists/records`, which `<x-hata::admin.table>` draws too.
 --}}
 @php

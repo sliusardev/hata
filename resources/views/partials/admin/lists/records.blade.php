@@ -9,7 +9,7 @@
     `sortBy`, `direction`, `selectable`, `hasRowActions`, `checkbox` (the checkboxes' classes, when selectable),
     `rowUrl` (Closure(Model): ?string or null), `emptyHeading`, `emptyText`; optional `emptyIcon`, `filtered`,
     `rowLabel`, `rowBelow` (a view drawn under the first column's value with `record` and `context`: a translatable
-    resource's chips). The checkboxes, the inline row actions (`partials/admin/lists/inline-actions`, before the "⋮") and
+    resource's chips), `recordClasses` (Closure(Model): string|array|null, a row's own classes: `recordClasses()`). The checkboxes, the inline row actions (`partials/admin/lists/inline-actions`, before the "⋮") and
     the "⋮" menu read the Livewire page (`$this`), so they are drawn only in a list.
 --}}
 @php
@@ -41,7 +41,7 @@
 
             <flux:table.rows>
                 @foreach ($records as $record)
-                    <flux:table.row :key="$record->getKey()" data-test="list-row-{{ $record->getKey() }}">
+                    <flux:table.row :key="$record->getKey()" :class="isset($recordClasses) ? \Illuminate\Support\Arr::toCssClasses(\Illuminate\Support\Arr::wrap($recordClasses($record))) : null" data-test="list-row-{{ $record->getKey() }}">
                         @if ($selectable)
                             <flux:table.cell class="w-8">
                                 <input type="checkbox" class="{{ $checkbox }}" value="{{ $record->getKey() }}" x-model="$wire.selected" data-row-check aria-label="{{ __('hata::common.bulk.select', ['title' => isset($rowLabel) ? $rowLabel($record) : '#'.$record->getKey()]) }}" data-test="select-record-{{ $record->getKey() }}" />

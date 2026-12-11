@@ -18,6 +18,8 @@ use Hata\Support\Admin\Lists\ListContext;
 use Hata\Support\Content\PublicationStates;
 use Hata\Support\Resources\RecordTrash;
 use Hata\Support\Resources\ResourceTranslations;
+use Hata\Tables\Concerns\InteractsWithTable;
+use Hata\Tables\TableView;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Query\Expression;
@@ -46,6 +48,8 @@ use Throwable;
  * Hata's column `removal`, its row and bulk `restore` and `force-delete` and "Empty the trash" (`EmptyRecordTrash`)
  * are; Delete then moves a record to the trash, and the list prunes the resource's trash at most once an hour, after
  * the response (`PruneRecordTrash::forResource()`). A resource without either has no tabs and reads nothing of them.
+ * The page's view draws the table with `{{ $this->table }}` (`InteractsWithTable`, the shared renderer of Hata pages):
+ * the search, filters, rows with the chips and `recordClasses()`, the bulk bar and the empty state of the tab.
  *
  * @property-read array<string, int> $counts
  * @property-read \Hata\Resources\Resource $resource
@@ -54,6 +58,7 @@ use Throwable;
  * @property-read bool $hasAnyRecords
  * @property-read array<string, bool> $abilities
  * @property-read Model|null $deletingRecord
+ * @property-read TableView $table
  */
 abstract class ResourceListPage extends Component
 {
@@ -62,6 +67,7 @@ abstract class ResourceListPage extends Component
         updatedFilters as protected updatedRegisteredFilters;
         bulkActionTexts as protected registeredBulkActionTexts;
     }
+    use InteractsWithTable;
     use WithPagination;
 
     /**
@@ -579,6 +585,58 @@ abstract class ResourceListPage extends Component
         $user = $this->listUser();
 
         abort_unless(array_any(['view', 'edit', 'create'], fn (string $action): bool => $this->resource->allows($action, $user)), 403);
+    }
+
+    /**
+     * `$this->table` (`InteractsWithTable`); every other property as Livewire serves it.
+     *
+     * @param  string  $property
+     */
+    public function __get($property): mixed
+    {
+        return $property === 'table' ? $this->tableView() : parent::__get($property);
+    }
+
+    /**
+     * The list's table: the columns (`resources.<key>`), this request's records, the sort, the search, the checkboxes
+     * when there are bulk actions, the translation chips, "Empty the trash" and `recordClasses()`; its empty state
+     * tells an empty Trash tab, a resource without records, a tab whose records are in another, and a search or filter
+     * that hides them apart (whether the resource has any record is asked only then).
+     */
+    protected function makeTableView(): TableView
+    {
+        $resource = $this->resource;
+        $records = $this->records;
+        $filtered = $this->isFiltered();
+        $nothingYet = $records->isEmpty() && ! $filtered && ! $this->hasAnyRecords;
+        $emptyTab = $records->isEmpty() && ! $filtered && ! $nothingYet && $this->tab !== 'all';
+        $emptyTrashTab = $this->tab === 'trash' && $records->isEmpty() && ! $filtered;
+
+        [$emptyIcon, $emptyHeading, $emptyText] = match (true) {
+            $emptyTrashTab => ['trash', __('hata::resources.trash.empty_state.title'), trans_choice('hata::resources.trash.empty_state.description', (int) config('hata.content.trash_days'))],
+            $nothingYet => [$resource->navigationIcon(), __('hata::resources.list.empty.title'), __('hata::resources.list.empty.description')],
+            $emptyTab => [$resource->navigationIcon(), __('hata::resources.list.empty_tab.title'), __('hata::resources.list.empty_tab.description')],
+            default => ['magnifying-glass', __('hata::resources.list.no_results.title'), __('hata::resources.list.no_results.description')],
+        };
+
+        return new TableView(
+            columns: $this->listColumns,
+            records: $records,
+            context: $this->listContext(),
+            sortBy: $this->sortColumn(),
+            direction: $this->sortDirection(),
+            emptyHeading: (string) $emptyHeading,
+            emptyText: (string) $emptyText,
+            emptyIcon: $emptyIcon,
+            selectable: $this->listBulkActions !== [],
+            searchable: $this->searchable,
+            rowUrl: $this->rowUrl(),
+            rowLabel: $resource->getRecordTitle(...),
+            rowBelow: $this->showsTranslations() ? 'hata::partials.admin.resources.translations-cell' : null,
+            filtered: $filtered,
+            emptyTrash: $this->canEmptyTrash(),
+            recordClasses: $resource->recordClasses(),
+        );
     }
 
     /**

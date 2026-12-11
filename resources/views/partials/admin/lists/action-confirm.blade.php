@@ -3,7 +3,7 @@
     `bulkActionDialog`: a row action's question names the record). Needs the HasListExtensions trait.
 --}}
 @if ($this->listRowActions !== [])
-    @php($rowDialog = $showRowActionModal ? $this->rowActionDialog : null)
+    @php($rowDialog = $this->showRowActionModal ? $this->rowActionDialog : null)
     <x-hata::confirm-modal
         wire:model.self="showRowActionModal"
         :heading="$rowDialog['heading'] ?? ''"
@@ -15,7 +15,7 @@
     </x-hata::confirm-modal>
 @endif
 @if ($this->listBulkActions !== [])
-    @php($bulkDialog = $showBulkActionModal ? $this->bulkActionDialog : null)
+    @php($bulkDialog = $this->showBulkActionModal ? $this->bulkActionDialog : null)
     <x-hata::confirm-modal
         wire:model.self="showBulkActionModal"
         :heading="$bulkDialog['heading'] ?? ''"

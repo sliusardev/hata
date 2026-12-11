@@ -430,6 +430,25 @@ registry. Their closures run with the `Resource` as `$this` (it holds no state).
 shown in the trash. A record deleted or moved out of the tab since the list was drawn answers any row action (Hata's
 Delete too) with a danger toast, "This record no longer exists.", never an error page.
 
+**Row classes.** `recordClasses(): ?Closure` (Filament's name), as on a Hata page: a `Closure(Model): string|array|null`
+whose classes go on the record's row (an array as Blade's `@class` takes it), null (the default) for none. It runs
+with the `Resource` as `$this`, once per row: keep it to the record's own (or eager-loaded) data. A site's classes
+must exist in its own CSS.
+
+```php
+public function recordClasses(): ?Closure
+{
+    return fn (Model $record): ?string => $record->stock === 0 ? 'opacity-60' : null;
+}
+```
+
+**The renderer.** The list's view (`hata::admin.resources.index`) keeps its header, tabs and the Delete and "Empty the
+trash" dialogs, and draws the table with `{{ $this->table }}` (`Hata\Tables\TableView`, built by
+`ResourceListPage::makeTableView()`): the search, the filters, the rows with the checkboxes, translation chips, row
+classes and actions, the bulk bar, the row actions' dialogs, pagination and the empty state of the tab. It is the
+renderer of a Hata page's table ([hata-pages](hata-pages.md) → A page with a view of its own), so the two cannot drift
+apart.
+
 **Cost.** The page query, the count, and one query per eager-loaded relation, whatever the number of rows; a
 relation filter's options add one query, an image column one query for the page's files. Hata's own tests assert it
 with `AssertsListQueries`.

@@ -2,6 +2,7 @@
 
 namespace Hata\Resources;
 
+use Closure;
 use Hata\Contracts\HataUser;
 use Hata\Forms\Components\Field;
 use Hata\Forms\Components\Section;
@@ -137,6 +138,18 @@ abstract class Resource
     public function recordActions(): array
     {
         return [];
+    }
+
+    /**
+     * The classes of a row of the list (Filament's `recordClasses()`): a `Closure(Model): string|array|null` (an array
+     * as Blade's `@class` takes it), called per row with the resource as `$this`, so it reads only the record (and
+     * what is eager-loaded); null (the default) adds none. A site's classes must exist in its own CSS.
+     *
+     * @return (Closure(Model): (string|array<array-key, mixed>|null))|null
+     */
+    public function recordClasses(): ?Closure
+    {
+        return null;
     }
 
     /**
