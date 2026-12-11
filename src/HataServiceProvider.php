@@ -65,6 +65,7 @@ use Hata\Support\Assets\HataAssets;
 use Hata\Support\Assets\HataVite;
 use Hata\Support\Config\HataConfig;
 use Hata\Support\Content\BodySanitizer;
+use Hata\Support\Content\ContentSource;
 use Hata\Support\Content\ContentTypes;
 use Hata\Support\Content\HomePage;
 use Hata\Support\Content\PublicRecords;
@@ -73,6 +74,7 @@ use Hata\Support\Localization\LanguageCatalog;
 use Hata\Support\Media\DirectServing;
 use Hata\Support\Media\MediaLookup;
 use Hata\Support\Permissions\PermissionRegistry;
+use Hata\Support\PublicSite\PublicSources;
 use Hata\Support\Seo\PageMeta;
 use Hata\Support\Seo\Sitemap;
 use Hata\Support\Settings\SiteSettings;
@@ -154,6 +156,7 @@ class HataServiceProvider extends ServiceProvider
             $this->registerSettingsSections();
             $this->registerDashboardWidgets();
             $this->registerListColumns();
+            $this->app->make(PublicSources::class)->add(new ContentSource);
             // the site's pages, with their permissions, before any provider boots
             $this->app->make(Pages::class);
         });
@@ -163,6 +166,7 @@ class HataServiceProvider extends ServiceProvider
         $this->app->singleton(AdminAssets::class);
         $this->app->singleton(AdminMenu::class);
         $this->app->singleton(AdminTopbar::class);
+        $this->app->singleton(PublicSources::class);
         $this->app->singleton(SettingsSections::class);
         $this->app->singleton(DashboardWidgets::class);
         $this->app->singleton(Pages::class, function (): Pages {

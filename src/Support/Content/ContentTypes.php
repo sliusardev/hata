@@ -8,6 +8,8 @@ use Hata\Forms\Components\Placeholder;
 use Hata\Forms\FormPlace;
 use Hata\Support\Localization\LanguageCatalog;
 use Hata\Support\Permissions\PermissionRegistry;
+use Hata\Support\PublicSite\PublicSource;
+use Hata\Support\PublicSite\PublicSources;
 use InvalidArgumentException;
 
 /**
@@ -37,6 +39,8 @@ class ContentTypes
      * is seen by `hata:permissions-sync` and the role matrix. Refuses a key already registered or already a permission
      * group (a page's, a resource's, Hata's own `users`), and a base that is not one slug in some language of the
      * catalogue (ContentType::assertValidBase()): Entry::url() could not build the address. Checking every catalogue language costs one base() call each (about 130), once per request.
+     * Also refuses a base that another public source (a module's, not content) claims in some language
+     * (assertBasesFree()).
      *
      * @throws InvalidArgumentException
      */
@@ -70,10 +74,46 @@ class ContentTypes
             }
         }
 
+        $this->assertBasesFree($type);
+
         $this->types[$type->key()] = $type;
         $this->permissions->register($type->key(), self::ACTIONS, $type->translationGroup('permissions'));
 
         return $this;
+    }
+
+    /**
+     * Refuses a routable type whose base, in some language of the catalogue, a public source other than content
+     * claims (PublicSources::claimant()). Costs nothing while content is the only source (or none is registered yet:
+     * a source added later checks content's bases itself); otherwise one base() call per catalogue language.
+     *
+     * @throws InvalidArgumentException
+     */
+    private function assertBasesFree(ContentType $type): void
+    {
+        if (! $type->routable() || ! app()->resolved(PublicSources::class)) {
+            return;
+        }
+
+        $sources = app(PublicSources::class);
+
+        if (array_filter($sources->all(), fn (PublicSource $source): bool => $source->key !== ContentSource::KEY) === []) {
+            return;
+        }
+
+        $bases = [];
+
+        foreach (app(LanguageCatalog::class)->codes() as $locale) {
+            $bases[trim((string) $type->base($locale), '/')] = true;
+        }
+
+        foreach (array_keys($bases) as $base) {
+            $holder = $sources->claimant((string) $base, except: ContentSource::KEY);
+
+            if ($holder !== null) {
+                throw new InvalidArgumentException("The public base [{$base}] of content type [{$type->key()}] is already claimed by [{$holder}].");
+            }
+        }
     }
 
     /**

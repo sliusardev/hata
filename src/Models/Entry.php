@@ -16,6 +16,7 @@ use Hata\Support\Content\DisplayFields;
 use Hata\Support\Content\PublicationStates;
 use Hata\Support\Content\PublicRecords;
 use Hata\Support\Localization\ContentLocales;
+use Hata\Support\PublicSite\PublicRecord;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\UseFactory;
 use Illuminate\Database\Eloquent\Builder;
@@ -65,7 +66,7 @@ use Illuminate\Support\Facades\Gate;
     'seo_title', 'seo_description', 'image_id', 'fields', 'template', 'status', 'published_at',
 ])]
 #[UseFactory(EntryFactory::class)]
-class Entry extends Model implements UsesMedia
+class Entry extends Model implements PublicRecord, UsesMedia
 {
     /** @use HasFactory<EntryFactory> */
     use HasFactory, HasSearchIndex, SoftDeletes;
@@ -407,6 +408,20 @@ class Entry extends Model implements UsesMedia
             $this->locale,
             $absolute,
         );
+    }
+
+    /**
+     * The absolute public address (PublicRecord): url() in the record's own language; a record lives in one
+     * language, so `$locale` changes nothing (its translations are the other records of its group).
+     */
+    public function publicUrl(?string $locale = null): string
+    {
+        return $this->url();
+    }
+
+    public function publicLocale(): ?string
+    {
+        return $this->locale;
     }
 
     /**

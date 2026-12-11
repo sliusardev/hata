@@ -17,6 +17,7 @@ use Hata\Support\Admin\Lists\TableColumns;
 use Hata\Support\Admin\Lists\TableFilters;
 use Hata\Support\Admin\Registry\TargetScope;
 use Hata\Support\Admin\SettingsSections;
+use Hata\Support\PublicSite\PublicSources;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use LogicException;
 
@@ -171,6 +172,15 @@ final class Hata
     public static function formCards(string|array $targets): TargetScope
     {
         return app(FormCards::class)->on($targets);
+    }
+
+    /**
+     * The sources of public addresses: `Hata::publicSources()->add(new ShopSource)`, a subclass of
+     * `Hata\Support\PublicSite\PublicSource` with its own bases, records, pages and sitemap lines. Hata's is `content`.
+     */
+    public static function publicSources(): PublicSources
+    {
+        return app(PublicSources::class);
     }
 
     public static function assets(): AdminAssets

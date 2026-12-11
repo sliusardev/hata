@@ -1,0 +1,87 @@
+<?php
+
+namespace Hata\Support\PublicSite;
+
+use Carbon\CarbonImmutable;
+use Closure;
+use Generator;
+use Hata\Contracts\HataUser;
+use Hata\Support\Admin\Registry\Entry;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Http\Response;
+
+/**
+ * One source of public addresses (`Hata::publicSources()`): content's entries (ContentSource), later resources', a
+ * module's own records. The source claims the first segments of its addresses (its bases) in memory, then answers
+ * the lookup (before the session, no viewer), the resolution for the viewer, the response, its sitemap lines and the
+ * time it last changed. ContentRouter asks the sources and never names a model.
+ *
+ * A source is kept for the whole process (a registry entry): it never holds a request-scoped service, it resolves one
+ * when it needs it.
+ */
+abstract class PublicSource implements Entry
+{
+    /**
+     * Who may see a source: everyone; whether a record is shown is the source's resolve().
+     */
+    public string|Closure|null $permission {
+        get => null;
+    }
+
+    public function __construct(
+        public readonly string $key,
+        public readonly int $order = 0,
+    ) {}
+
+    /**
+     * The first segments this source claims in the language, matched in memory. `''` claims the root (the whole
+     * path is the source's); only content does.
+     *
+     * @return list<string>
+     */
+    abstract public function bases(string $locale): array;
+
+    /**
+     * What the address holds, whoever asks: `$base` is the claimed segment, `$rest` the path below it (`''` for the
+     * bare base; the whole path when `$base` is the root). Runs before the session, with no viewer.
+     */
+    abstract public function lookup(string $locale, string $base, string $rest): ?PublicLookup;
+
+    /**
+     * What the viewer gets at the address the lookup found: the record (a preview when it is not public and the
+     * viewer may edit it), the list, a redirect (only to a record the viewer may see), or null for a 404.
+     */
+    abstract public function resolve(PublicLookup $lookup, string $locale, ?HataUser $viewer): ?PublicMatch;
+
+    /**
+     * The page of a record or a list that resolve() matched.
+     */
+    abstract public function respond(PublicMatch $match, Request $request): Response|RedirectResponse;
+
+    /**
+     * The `<url>` chunks of the source's public addresses in the active languages (Sitemap::url() builds one).
+     *
+     * @param  list<string>  $activeLocales
+     * @return Generator<int, string>
+     */
+    abstract public function sitemap(array $activeLocales): Generator;
+
+    /**
+     * When the source's addresses last changed, for the sitemap's `Last-Modified`; null when the sitemap's own query
+     * covers it or the source has nothing.
+     */
+    public function lastModified(): ?CarbonImmutable
+    {
+        return null;
+    }
+
+    /**
+     * Who holds a base in the language, for the messages of a clash: the source's key; a source with several owners
+     * (content: one per type) names the one.
+     */
+    public function baseOwner(string $base, string $locale): string
+    {
+        return $this->key;
+    }
+}
