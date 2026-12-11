@@ -153,8 +153,9 @@ on the model (below).
     (checked through `PublicSources::assertBasesFree()`, once for all of the base's languages); an `under()` naming a
     class that is not a resource, a resource without public pages, one not registered yet (register the parent
     first), or forming a cycle; a translatable resource under one that is not, or the other way round; an `under()` or
-    `nestedIn()` relation that is not a `BelongsTo` to the parent resource's model or to the same model (only a method
-    the model's own classes declare is called, never one of Eloquent's `Model` such as `save`); a model
+    `nestedIn()` relation that is not a `BelongsTo` to the parent resource's model or to the same model (the relation
+    method must declare its return type as `BelongsTo` or a subclass, read by reflection before it is ever called, so
+    a name such as `save` or `restore` is refused without running); a model
     without `HasPublicAddress`; a form that declares a field `slug` or `path` (Hata fills them); a `fields()` name the
     form does not declare.
 - The registry's public readers, in memory: `address($resource)` (the address checked and kept at registration;

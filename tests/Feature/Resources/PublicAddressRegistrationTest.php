@@ -11,6 +11,7 @@ use Hata\Support\Content\ContentTypes;
 use Hata\Support\Content\EntryPaths;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Tests\Fixtures\ProductsType;
 use Tests\Fixtures\Resources\CatalogItem;
@@ -176,6 +177,18 @@ it('refuses a tree through a method of Eloquent\'s model without calling it', fu
     expect(Dealer::query()->count())->toBe(0);
 });
 
+it('refuses a tree through a trait method without calling it', function () {
+    DB::enableQueryLog();
+
+    expectRefused(publicResource(PublicAddress::base('gadgets')->nestedIn('restore'), CatalogSection::class), '[restore]', 'return type');
+
+    expect(array_filter(DB::getQueryLog(), fn (array $query): bool => ! str_starts_with(strtolower($query['query']), 'select')))->toBe([]);
+});
+
+it('refuses a relation method without a BelongsTo return type', function () {
+    expectRefused(publicResource(PublicAddress::base('gadgets')->nestedIn('owner'), UntypedDealer::class), '[owner]', 'return type');
+});
+
 it('keeps the checked address in the registry and builds it once', function () {
     $resources = app(Resources::class);
     $resources->register($dealers = new DealerResource);
@@ -289,5 +302,16 @@ class InvokablePublicPage
     public function __invoke(): string
     {
         return 'own page';
+    }
+}
+
+/**
+ * A dealer whose relation method declares no return type.
+ */
+class UntypedDealer extends Dealer
+{
+    public function owner() // @phpstan-ignore missingType.return
+    {
+        return $this->belongsTo(Dealer::class, 'id');
     }
 }

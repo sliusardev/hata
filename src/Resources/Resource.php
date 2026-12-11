@@ -311,7 +311,9 @@ abstract class Resource
     }
 
     /**
-     * What the bare base lists: the public records, the roots of a tree.
+     * What the bare base lists: the public records, the roots of a tree. Reads the registered address
+     * (`Resources::address()`), so it applies to a registered resource only: an unregistered one gets every public
+     * record.
      *
      * @return Builder<Model>
      */
@@ -324,7 +326,8 @@ abstract class Resource
     }
 
     /**
-     * The children in the tree shown on a record's page; none when the resource is no tree.
+     * The children in the tree shown on a record's page; none when the resource is no tree. Reads the registered
+     * address (`Resources::address()`), so it applies to a registered resource only: an unregistered one gets none.
      *
      * @return Builder<Model>
      */

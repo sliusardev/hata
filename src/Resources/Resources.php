@@ -21,6 +21,7 @@ use InvalidArgumentException;
 use Livewire\Component;
 use LogicException;
 use ReflectionMethod;
+use ReflectionNamedType;
 
 /**
  * The site's resources (its own models with an admin list and form), registered from `config/hata.php` →
@@ -324,8 +325,9 @@ class Resources
     }
 
     /**
-     * Refuses a relation that is not the model's `BelongsTo` to `$related`. Only a method the model's own classes
-     * declare is called (never one of Eloquent's `Model`, such as `save`), on a new model: no query.
+     * Refuses a relation that is not the model's `BelongsTo` to `$related`. The method must declare its return type
+     * as `BelongsTo` (or a subclass), read by reflection without calling it, so a name such as `save` or `restore`
+     * never runs; only then is it called, on a new model, to read the related model: no query.
      *
      * @param  class-string<Model>  $related
      *
@@ -333,9 +335,13 @@ class Resources
      */
     private function checkBelongsTo(Resource $resource, Model $model, string $relation, string $related, string $method): void
     {
-        $built = method_exists($model, $relation) && (new ReflectionMethod($model, $relation))->getDeclaringClass()->getName() !== Model::class
-            ? $model->{$relation}()
-            : null;
+        $type = method_exists($model, $relation) ? (new ReflectionMethod($model, $relation))->getReturnType() : null;
+
+        if (! $type instanceof ReflectionNamedType || $type->isBuiltin() || ! is_a($type->getName(), BelongsTo::class, true)) {
+            throw ResourceRegistrationException::publicPages($resource, "{$method} names [{$relation}], which must be a BelongsTo relation method of [".$model::class.'] that declares its return type as BelongsTo.');
+        }
+
+        $built = $model->{$relation}();
 
         if (! $built instanceof BelongsTo || $built->getRelated()::class !== $related) {
             throw ResourceRegistrationException::publicPages($resource, "{$method} names [{$relation}], which must be a BelongsTo relation of [".$model::class."] to [{$related}].");
