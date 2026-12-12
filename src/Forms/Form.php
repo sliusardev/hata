@@ -17,6 +17,8 @@ use Hata\Forms\Concerns\InteractsWithForm;
 use Hata\Models\MediaUsage;
 use Hata\Support\Admin\Forms\FormContext;
 use Hata\Support\Content\BodySanitizer;
+use Hata\Support\Localization\ContentLocales;
+use Hata\Support\Localization\Language;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Validator;
@@ -380,6 +382,25 @@ class Form implements Htmlable
         return $this->label !== null ? ($this->label)($field) : $field->labelText();
     }
 
+    /**
+     * The content languages a `translatable()` field holds a value for, the default one first (the site's content
+     * languages, read once per request by `ContentLocales`).
+     *
+     * @return list<Language>
+     */
+    public function languages(): array
+    {
+        return app(ContentLocales::class)->all();
+    }
+
+    /**
+     * A `translatable()` field's label for one language's input: "<label> · <language>".
+     */
+    public function languageLabel(Field $field, Language $language): string
+    {
+        return __('hata::forms.in_language', ['label' => $this->labelFor($field), 'language' => $language->native]);
+    }
+
     public function headingFor(Placeholder $field): ?string
     {
         return $this->heading !== null ? ($this->heading)($field) : $field->heading();
@@ -406,7 +427,8 @@ class Form implements Htmlable
 
     /**
      * The rules of the value fields that are not disabled, keyed by their place in the state (`data.<name>`, and
-     * deeper for a field holding rows): a disabled field is never validated.
+     * deeper for a field holding rows): a disabled field is never validated. A `translatable()` field's are per content
+     * language (`data.<name>.<locale>`), `required` in the default language only: the others fall back to it.
      *
      * @return array<string, list<mixed>>
      */
@@ -415,7 +437,23 @@ class Form implements Htmlable
         $rules = [];
 
         foreach ($this->enabledValueFields($record, $context) as $field) {
-            $rules = [...$rules, ...$field->rulesAt(self::STATE_PATH.".{$field->name}")];
+            $path = self::STATE_PATH.".{$field->name}";
+
+            if (! $field->isTranslatable) {
+                $rules = [...$rules, ...$field->rulesAt($path)];
+
+                continue;
+            }
+
+            foreach ($this->languages() as $index => $language) {
+                $at = $field->rulesAt("{$path}.{$language->code}");
+
+                if ($index > 0 && ($at["{$path}.{$language->code}"][0] ?? null) === 'required') {
+                    $at["{$path}.{$language->code}"][0] = 'nullable';
+                }
+
+                $rules = [...$rules, ...$at];
+            }
         }
 
         return $rules;
@@ -431,7 +469,15 @@ class Form implements Htmlable
         $labels = [];
 
         foreach ($this->valueFields() as $field) {
-            $labels[self::STATE_PATH.".{$field->name}"] = $this->labelFor($field);
+            if (! $field->isTranslatable) {
+                $labels[self::STATE_PATH.".{$field->name}"] = $this->labelFor($field);
+
+                continue;
+            }
+
+            foreach ($this->languages() as $language) {
+                $labels[self::STATE_PATH.".{$field->name}.{$language->code}"] = __('hata::forms.in_language_attribute', ['label' => $this->labelFor($field), 'language' => $language->native]);
+            }
         }
 
         return $labels;
@@ -441,6 +487,8 @@ class Form implements Htmlable
      * The form state of stored values: a model's attributes (read through `storedValue()`) or an array's keys, each
      * through its field's `toForm()`. Where nothing is stored (no values, a new model without the attribute, a key the
      * array lacks) a field takes its `default()`, else its empty form value; a key the array holds as null stays empty.
+     * A `translatable()` field's state is `locale => value` for every content language, each language the map lacks
+     * (or every one, when the stored value is not a map) taking the default the same way.
      *
      * @param  array<string, mixed>|Model|null  $stored
      * @return array<string, mixed>
@@ -456,15 +504,48 @@ class Form implements Htmlable
                 default => [null, false],
             };
 
-            $state[$field->name] = $field->formValueOf($value, $isStored);
+            $state[$field->name] = $field->isTranslatable ? $this->languageStateOf($field, $value) : $field->formValueOf($value, $isStored);
         }
 
         return $state;
     }
 
     /**
+     * A `translatable()` field's form state of its stored map: the form value of every content language.
+     *
+     * @return array<string, mixed>
+     */
+    private function languageStateOf(Field $field, mixed $stored): array
+    {
+        $map = is_array($stored) && ! array_is_list($stored) ? $stored : [];
+        $state = [];
+
+        foreach ($this->languages() as $language) {
+            $state[$language->code] = $field->formValueOf($map[$language->code] ?? null, array_key_exists($language->code, $map));
+        }
+
+        return $state;
+    }
+
+    /**
+     * The values a field holds in the state or a stored value: a `translatable()` field's of every language in its
+     * map, another's the one value.
+     *
+     * @return list<mixed>
+     */
+    private static function valuesOf(Field $field, mixed $value): array
+    {
+        if (! $field->isTranslatable) {
+            return [$value];
+        }
+
+        return is_array($value) ? array_values($value) : [];
+    }
+
+    /**
      * The stored values of the state's value fields (each through its field's `toStorage()`: rich text cleaned, numbers
-     * cast, empty → null), for the keys the state holds; a disabled field is left out, whatever the state holds. With
+     * cast, empty → null; a `translatable()` field's per content language, kept as the map `locale => value`, other
+     * keys dropped), for the keys the state holds; a disabled field is left out, whatever the state holds. With
      * a saved record, a `DatePicker` on the day the record already holds is left out, so a time the attribute keeps is
      * not cut to midnight.
      *
@@ -477,6 +558,17 @@ class Form implements Htmlable
 
         foreach ($this->enabledValueFields($record, $context) as $field) {
             if (! array_key_exists($field->name, $state)) {
+                continue;
+            }
+
+            if ($field->isTranslatable) {
+                $given = is_array($state[$field->name]) ? $state[$field->name] : [];
+                $stored[$field->name] = [];
+
+                foreach ($this->languages() as $language) {
+                    $stored[$field->name][$language->code] = $field->toStorage($given[$language->code] ?? null);
+                }
+
                 continue;
             }
 
@@ -522,7 +614,9 @@ class Form implements Htmlable
 
         foreach ($this->fields() as $field) {
             if ($field->holdsMedia() && ! $field instanceof RichEditor && ($keep === null || $keep($field))) {
-                $ids = [...$ids, ...$field->mediaIds($state[$field->name] ?? null)];
+                foreach (self::valuesOf($field, $state[$field->name] ?? null) as $value) {
+                    $ids = [...$ids, ...$field->mediaIds($value)];
+                }
             }
         }
 
@@ -541,8 +635,14 @@ class Form implements Htmlable
         $ids = [];
 
         foreach ($this->fields() as $field) {
-            if ($field instanceof RichEditor && is_string($state[$field->name] ?? null)) {
-                $ids = [...$ids, ...$sanitizer->mediaIds($state[$field->name])];
+            if (! $field instanceof RichEditor) {
+                continue;
+            }
+
+            foreach (self::valuesOf($field, $state[$field->name] ?? null) as $html) {
+                if (is_string($html)) {
+                    $ids = [...$ids, ...$sanitizer->mediaIds($html)];
+                }
             }
         }
 
@@ -573,7 +673,13 @@ class Form implements Htmlable
     {
         foreach ($this->valueFields() as $field) {
             if ($field->holdsMedia() && array_key_exists($field->name, $stored)) {
-                MediaUsage::sync($owner, $field->name, $field->mediaIds($stored[$field->name]));
+                $ids = [];
+
+                foreach (self::valuesOf($field, $stored[$field->name]) as $value) {
+                    $ids = [...$ids, ...$field->mediaIds($value)];
+                }
+
+                MediaUsage::sync($owner, $field->name, array_values(array_unique($ids)));
             }
         }
     }

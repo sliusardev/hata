@@ -19,7 +19,7 @@ introduction is the guide page "Forms and fields" on the documentation site.
 | A resource's form | `Resource::form()`: fields, `Section`s and `Tabs` | every field but `Link`, `MenuItems` and a `Repeater` with a `Link` in its rows; plus `Select::relationship()` and `Repeater::relationship()`, which only a resource accepts | the model's own attributes: the field's name is the attribute (written with `forceFill` by `SaveRecord`); a relationship `Repeater`'s rows are rows of the related table; a `shared()` field (on a `Translatable` model) is a column of every row of the record's group |
 | A content type's form (and a block type's) | `ContentType::fields()`: fields only, no `Section` or `Tabs` | every field but the relationship ones; no `translatable()` field | the record's JSON column `entries.fields`, or `entry_groups.shared` for a `shared()` field; no migration needed |
 | A theme's settings | the manifest's `settings` (a list, or tabs of lists) | `TextInput`, `Textarea`, `RichEditor`, `DatePicker`, `Toggle`, `Select`, `MediaFile`, `Gallery`, `ColorPicker` and a site's own field kind; not `Repeater`, `MenuItems`, `Link`, `Placeholder` or a relationship field | one row of the `settings` table per theme (`theme.<key>`), a JSON object of the fields' stored values; a `translatable()` field holds `locale => value` |
-| A Hata page's form | `Page::form()`: fields, `Section`s and `Tabs` | the fields a resource accepts, without the relationship ones, `unique()` and `searchable()` (refused, see "Where each method applies") | wherever the page's `save()` puts the values `$this->form->getState()` returns (a model with `forceFill`, a settings row, …) |
+| A Hata page's form | `Page::form()`: fields, `Section`s and `Tabs` | the fields a resource accepts, without the relationship ones, `unique()` and `searchable()` (refused, see "Where each method applies"); plus `translatable()` | wherever the page's `save()` puts the values `$this->form->getState()` returns (a model with `forceFill`, a settings row, …); a `translatable()` field's value is the map `locale => value` |
 
 A wrong field is refused where it is declared, never on a later request. Which methods apply in which place is one
 rule, `Field::problemIn(FormPlace $place)` (the table "Where each method applies" below; decision 97): it gives the end
@@ -36,7 +36,7 @@ of a one-line sentence naming the method and the fix, and each place refuses on 
   `Repeater` with a row field it cannot hold, or an empty `Placeholder`: `Resources` throws a
   `ResourceRegistrationException` when the resource registers
   (`ResourceRegistrationException::methodNotApplicable()`:
-  `The field [code] of the resource [machines] uses translatable(): only a theme setting may (a value per content language). Remove translatable().`;
+  `The field [code] of the resource [machines] uses translatable(): only a theme setting or a page form may (a value per content language). Remove translatable().`;
   `ResourceRegistrationException::sharedWithoutTranslations()`: `The field [code] of the resource [machines] is shared(), but its model [App\Models\Machine] has no translations: add the Translatable trait and $table->translatable(), or remove shared().`).
   A relationship `Select` named otherwise than its relation's foreign key throws the first time the form is drawn or
   saved, naming the right name.
@@ -45,7 +45,7 @@ of a one-line sentence naming the method and the fix, and each place refuses on 
   reason (`settings: the field "phone" uses aside(): only a resource's or a page's form has a side column. Remove aside().`);
   nothing is thrown, a public page never fails on it ([themes](themes.md), "Broken themes").
 - **A Hata page** with a field `problemIn()` refuses (a relationship field, `Link`, `MenuItems`, a `Repeater` with a
-  `Link`, `shared()`, `translatable()`, `unique()`, `searchable()`), a `Placeholder` that shows nothing, or a form with
+  `Link`, `shared()`, `unique()`, `searchable()`), a `Placeholder` that shows nothing, or a form with
   a field and no public `save()`: refused when the page's form is built (`Form::make()`), on the page's own requests
   (`InvalidArgumentException`, `LogicException`), naming the page
   (`The field [name] of the page [company] uses unique(): …`); a page's `form()` is never read when the page registers
@@ -60,7 +60,7 @@ of a one-line sentence naming the method and the fix, and each place refuses on 
 |---|---|---|---|---|
 | `default()`, `placeholder()`, `helperText()`, `required()`, `rules()`, `label()` | yes | yes | yes | yes |
 | `shared()` | yes, on a `Translatable` model (not on rows or a relationship `Select` to a `Translatable` model) | yes | refused | refused |
-| `translatable()` | refused | refused | yes | refused |
+| `translatable()` | refused (translations are rows, decision 99) | refused (a record is one per language) | yes | yes |
 | `aside()` | yes | refused | refused | yes |
 | `unique()` | yes | refused | refused | refused |
 | `searchable()` (the index; on a `Select`: `searchableInList()`) | yes (the model needs `Searchable`) | yes | refused | refused |
@@ -157,7 +157,7 @@ Every field extends `Hata\Forms\Components\Field`. These methods return the fiel
 | `rules(array $rules): static` | Laravel rules checked after the field's own: `['max:5']`, `['alpha_dash']`, a rule object; may be called again to add more | all |
 | `searchable(): static` | the value is kept in the record's `search_index`, so the admin list's search finds the record by it. On every field but `Select`: a `Select`'s `searchable()` is its dropdown's search, and this meaning is `Select::searchableInList()` (decision 98) | resource (the model needs `Searchable`), content type; refused elsewhere and in a repeater's row |
 | `shared(): static` | one value for every language of a record group: stored in `entry_groups.shared` for a content type, in the column of every row of the group for a resource | content type; resource whose model is `Translatable` ([resources](resources.md), "Translations, publishing and trash"), never on a `Repeater` or a relationship `Select` to a `Translatable` model; refused elsewhere |
-| `translatable(): static` | one value per content language, the default language's as the fallback | theme settings only; refused elsewhere |
+| `translatable(): static` | one value per content language (`locale => value`): one input per content language, `required()` in the default language only, the default language's value as the fallback | theme settings and page forms; refused in a resource and a content type |
 | `aside(): static` | the field goes to the side column of the form | resource and page form; refused in a content type, a theme's settings and a repeater's row; inside a `Section` it is ignored (send the section aside) |
 
 ```php
@@ -653,6 +653,21 @@ through `Hata::formCards()` ([admin-extensions](admin-extensions.md)).
 One card with the fields in order, or one card per tab when the manifest declares tabs ([themes](themes.md), "The
 settings page"). A `translatable()` field is drawn once per content language.
 
+### A value per language
+
+`translatable()` means the same wherever it applies (a theme's settings, a Hata page's form): the field's value is
+the map `locale => value` over the site's content languages, and the form core (`Hata\Forms\Form`, the shared
+`partials/admin/forms/fields`) does the rest. It draws one input per content language, the default one first, each
+bound to `data.<name>.<locale>`, drawn in that language (`$locale`, a rich text editor's) and labelled
+"<label> · <language>" (`hata::forms.in_language`, the language's own name). `rules()` gives the field's rules per
+language, `required` in the default language only (the others fall back to it), named "<label> (<language>)"
+(`hata::forms.in_language_attribute`) in the messages. `stateFor()` gives every content language a value: the stored
+map's, else the field's `default()` (a stored value that is not a map counts as none); `dehydrate()` keeps the map,
+each language's value through `toStorage()` and a language the site does not have dropped. The media pickers' files,
+the editors' images and `recordMediaUsages()` read every language's value. The languages are read once per request
+(`ContentLocales`); a form without a `translatable()` field does no more than before. A field inside a `Tab` works the
+same.
+
 ## Validation
 
 A field's rules are, in order: `required` or `nullable`, the kind's own rules, then those added with `rules()`
@@ -665,7 +680,7 @@ of that a resource adds `unique()`'s rule, a relationship `Select`'s `exists` ch
 | Place | Keys | Where errors show |
 |---|---|---|
 | Resource | `data.<name>`, rows `children.<relation>.*.<field>` | under each field, named by its label (`ResourceForm::attributeLabels()`); validated again by `SaveRecord` on the server (`ResourceForm` refuses `validateState()`, which would leave its rows out) |
-| Page | `data.<name>`, rows `data.<name>.*.<field>` | under each field, named by its label; the first error is scrolled into view (`record-form-invalid`); validated by `getState()` in the page's `save()` |
+| Page | `data.<name>`, rows `data.<name>.*.<field>`, a `translatable()` field's `data.<name>.<locale>` | under each field, named by its label ("Slogan (English)" for one language of a `translatable()` field); the first error is scrolled into view (`record-form-invalid`); validated by `getState()` in the page's `save()` |
 | Content type | `fields.<name>`, rows `fields.<name>.<n>.<field>` (in the form `form.fields.…`) | under each field; the first error is scrolled into view (`entry-form-invalid`); validated by `EntryInput` |
 | Theme settings | `values.<name>`, `values.<name>.<locale>` | under each field; a required translatable field is required in the default language only |
 

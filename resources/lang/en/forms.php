@@ -6,6 +6,8 @@ return [
     'unsaved' => 'Unsaved changes',
     'shortcut' => ':key+S to save',
     'search' => 'Search',
+    'in_language' => ':label · :language',
+    'in_language_attribute' => ':label (:language)',
     'nothing_found' => 'Nothing found',
     'leave' => [
         'title' => 'Leave without saving?',

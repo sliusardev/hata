@@ -333,12 +333,14 @@ class CompanyProfilePage extends Page
 - **What a page form accepts**: the fields a resource takes, without the relationship ones (`Select::relationship()`,
   `Repeater::relationship()`), `unique()` and `searchable()` (a `Select`'s `searchableInList()`; its `searchable()`,
   the dropdown's search, applies, decision 98), which need a resource's model; not `Link`, `MenuItems`,
-  a `Repeater` with a `Link`, `shared()` or `translatable()`. Each of these is refused when the form is built
+  a `Repeater` with a `Link` or `shared()`. Each of these is refused when the form is built
   (`Form::make()` through `Field::problemIn(FormPlace::Page)`, decision 97), with an `InvalidArgumentException`
   naming the field and the page: `The field [vat] of the page [company-profile] uses unique(): only a resource's field
   may (it checks the resource's table). Remove unique().` `default()`, `placeholder()`, `helperText()`, `aside()` and
   `disabled()` apply ([forms](forms.md), "The common field API"): a disabled field is drawn disabled and left out of
-  `getState()`, so the page's save never writes it. A `Placeholder` that shows nothing is refused when the form is built; it gets
+  `getState()`, so the page's save never writes it. `translatable()` applies as in a theme's settings: one input per
+  content language, and `getState()` gives the field's value as the map `locale => value` ([forms](forms.md), "A
+  value per language"). A `Placeholder` that shows nothing is refused when the form is built; it gets
   `$record = null` and a `FormContext` with the target `pages.<key>`, the signed-in user and `creating` false.
 - **The default view** (`hata::partials.admin.page`) draws the header with Save (`type="submit" form="page-form"`),
   then the form (`{{ $this->form }}`), then the table when `table()` has columns. The central area is `7xl` when the

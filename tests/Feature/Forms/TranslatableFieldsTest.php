@@ -1,0 +1,115 @@
+<?php
+
+use App\Models\User;
+use Hata\Forms\Components\MediaFile;
+use Hata\Forms\Components\RichEditor;
+use Hata\Forms\Components\Tab;
+use Hata\Forms\Components\Tabs;
+use Hata\Forms\Components\TextInput;
+use Hata\Forms\Form;
+use Hata\Forms\FormPlace;
+use Hata\Hata;
+use Hata\Support\Settings\SiteSettings;
+use Livewire\Livewire;
+use Tests\Fixtures\Pages\TabbedFormPage;
+
+beforeEach(function () {
+    seedRolesAndPermissions();
+    app(SiteSettings::class)->put([
+        'content_locales' => [['code' => 'uk', 'active' => true], ['code' => 'en', 'active' => true]],
+        'content_default_locale' => 'uk',
+    ]);
+    TabbedFormPage::$configure = null;
+    TabbedFormPage::$components = [
+        Tabs::make()->tabs([
+            Tab::make('Main')->schema([
+                TextInput::make('slogan')->label('Slogan')->translatable()->required()->rules(['max:5'])->default('Hi'),
+            ]),
+        ]),
+    ];
+    Hata::pages()->add(TabbedFormPage::class);
+    test()->actingAs(User::factory()->withPermissions(['admin.access', 'tabbed-form.view'])->create());
+});
+
+afterEach(function () {
+    TabbedFormPage::$components = null;
+});
+
+function sloganForm(): Form
+{
+    return Form::make([TextInput::make('slogan')->label('Slogan')->translatable()->required()->rules(['max:5'])->default('Hi')]);
+}
+
+it('draws one input per content language', function () {
+    $html = Livewire::test(TabbedFormPage::class)->assertOk()->html();
+
+    expect($html)->toContain('wire:model="data.slogan.uk"')
+        ->toContain('wire:model="data.slogan.en"')
+        ->toContain('Slogan · Українська')
+        ->toContain('Slogan · English');
+});
+
+it('validates each language, the required rule in the default language only', function () {
+    Livewire::test(TabbedFormPage::class)
+        ->set('data.slogan', ['uk' => '', 'en' => ''])
+        ->call('save')
+        ->assertHasErrors(['data.slogan.uk' => 'required'])
+        ->assertHasNoErrors('data.slogan.en');
+
+    $page = Livewire::test(TabbedFormPage::class)
+        ->set('data.slogan', ['uk' => 'Так', 'en' => 'Too long'])
+        ->call('save')
+        ->assertHasErrors(['data.slogan.en' => 'max'])
+        ->assertHasNoErrors('data.slogan.uk');
+
+    expect($page->errors()->first('data.slogan.en'))->toContain('Slogan (English)');
+});
+
+it('gives rules and labels per language', function () {
+    $form = sloganForm();
+
+    expect($form->rules())->toBe([
+        'data.slogan.uk' => ['required', 'string', 'max:255', 'max:5'],
+        'data.slogan.en' => ['nullable', 'string', 'max:255', 'max:5'],
+    ])->and($form->attributeLabels())->toBe([
+        'data.slogan.uk' => 'Slogan (Українська)',
+        'data.slogan.en' => 'Slogan (English)',
+    ]);
+});
+
+it('fills and returns the map', function () {
+    expect(sloganForm()->stateFor(['slogan' => ['uk' => 'А']]))->toBe(['slogan' => ['uk' => 'А', 'en' => 'Hi']])
+        ->and(sloganForm()->stateFor(null))->toBe(['slogan' => ['uk' => 'Hi', 'en' => 'Hi']])
+        ->and(sloganForm()->stateFor(['slogan' => 'plain']))->toBe(['slogan' => ['uk' => 'Hi', 'en' => 'Hi']]);
+
+    $page = Livewire::test(TabbedFormPage::class);
+    $page->instance()->form->fill(['slogan' => ['uk' => 'А']]);
+
+    expect($page->instance()->data)->toBe(['slogan' => ['uk' => 'А', 'en' => 'Hi']])
+        ->and($page->instance()->form->getState())->toBe(['slogan' => ['uk' => 'А', 'en' => 'Hi']]);
+});
+
+it('walks the map for media and editor images', function () {
+    $form = Form::make([
+        MediaFile::make('hero')->translatable(),
+        RichEditor::make('intro')->translatable(),
+    ]);
+
+    $state = [
+        'hero' => ['uk' => 3, 'en' => 4],
+        'intro' => ['uk' => '<p><img src="/x" data-media-id="7"></p>', 'en' => '<p>no image</p>'],
+    ];
+
+    expect($form->mediaIds($state))->toBe([3, 4])
+        ->and($form->editorImageIds($state))->toBe([7])
+        ->and($form->richTextNames())->toBe(['intro']);
+});
+
+it('still refuses translatable() in a resource and a content type', function () {
+    $field = TextInput::make('name')->translatable();
+
+    expect($field->problemIn(FormPlace::Resource))->toBe('uses translatable(): only a theme setting or a page form may (a value per content language). Remove translatable().')
+        ->and($field->problemIn(FormPlace::ContentType))->toBe('uses translatable(): only a theme setting or a page form may (a record is already one per language). Remove translatable().')
+        ->and($field->problemIn(FormPlace::Page))->toBeNull()
+        ->and($field->problemIn(FormPlace::ThemeSettings))->toBeNull();
+});

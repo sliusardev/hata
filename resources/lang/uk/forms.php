@@ -6,6 +6,8 @@ return [
     'unsaved' => 'Є незбережені зміни',
     'shortcut' => ':key+S — зберегти',
     'search' => 'Пошук',
+    'in_language' => ':label · :language',
+    'in_language_attribute' => ':label (:language)',
     'nothing_found' => 'Нічого не знайдено',
     'leave' => [
         'title' => 'Піти без збереження?',

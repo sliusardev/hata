@@ -3,7 +3,9 @@
     Section a card with its heading, the fields between sections sharing one. Receives $form and $column ('main' or
     'side'); the form's page may also pass $groups, $images, $locale, $record, $context and $card (the cards' frame),
     which are otherwise read from the component. A field's view gets $field, $model (`data.<name>`), $readOnly (the
-    component's fieldReadOnly()), $images, $locale, $fieldLabel (a Placeholder's heading), $record and $context.
+    component's fieldReadOnly()), $images, $locale, $fieldLabel (a Placeholder's heading), $record and $context; a
+    translatable() field draws one such view per content language, with `data.<name>.<locale>`, that language's code
+    as $locale and "<label> · <language>" as $fieldLabel.
     A `Tabs` in the layout is drawn by forms/tabs, whose panels draw their components here again with $groups, $path
     (the ids of the tabs they sit in), $keyPrefix (their wire:keys) and $bare (in a contained tab: the fields between
     sections without a card of their own, the tab's frame being theirs).
@@ -36,6 +38,26 @@
         @endif
         <div class="space-y-6">
             @foreach ($group['fields'] as $field)
+                @if ($field->isTranslatable)
+                    {{-- A value per content language: one input each, `data.<name>.<locale>`, in that language. --}}
+                    <div class="space-y-4" wire:key="field-{{ $field->name }}" data-test="field-{{ $field->name }}">
+                        @foreach ($form->languages() as $language)
+                            <div wire:key="field-{{ $field->name }}-{{ $language->code }}" data-test="field-{{ $field->name }}-{{ $language->code }}">
+                                @include($field->viewName(), [
+                                    'field' => $field,
+                                    'model' => Hata\Forms\Form::STATE_PATH.'.'.$field->name.'.'.$language->code,
+                                    'readOnly' => $this->fieldReadOnly($field),
+                                    'images' => $images,
+                                    'locale' => $language->code,
+                                    'fieldLabel' => $form->languageLabel($field, $language),
+                                    'record' => $record,
+                                    'context' => $context,
+                                ])
+                            </div>
+                        @endforeach
+                    </div>
+                    @continue
+                @endif
                 <div wire:key="field-{{ $field->name }}" data-test="field-{{ $field->name }}">
                     @include($field->viewName(), [
                         'field' => $field,

@@ -136,7 +136,7 @@ on the model (below).
   - a field with a method that does not apply to a resource (`Field::problemIn(FormPlace::Resource)`, decision 97):
     a `Link`, `MenuItems` or a `Repeater` with a `Link` (their editors resolve content records), `translatable()`
     (`ResourceRegistrationException::methodNotApplicable()`: `The field [code] of the resource [machines] uses
-    translatable(): only a theme setting may (a value per content language). Remove translatable().`);
+    translatable(): only a theme setting or a page form may (a value per content language). Remove translatable().`);
   - a `shared()` field on a model without the `Translatable` trait (`The field [code] of the resource [machines] is
     shared(), but its model [App\Models\Machine] has no translations: add the Translatable trait and
     $table->translatable(), or remove shared().`), on a `Repeater` (with or without `relationship()`: its rows belong to

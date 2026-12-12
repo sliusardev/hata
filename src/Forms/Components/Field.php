@@ -199,9 +199,10 @@ abstract class Field
     }
 
     /**
-     * A value per content language, answering the current language's and falling back to the default language's.
-     * For theme settings only: a content type's record is already one per language, so a content type's field that
-     * calls it is a registration mistake.
+     * A value per content language (`locale => value`): the form draws one input per content language, `required()`
+     * in the default language only (the others fall back to it). A theme setting's and a page form's field only: a
+     * content type's record is already one per language and a resource's translations are rows (decision 99), so
+     * there it is a registration mistake.
      */
     public function translatable(): static
     {
@@ -294,7 +295,7 @@ abstract class Field
             $this->onlyInResources() && ! $resource => 'is a relationship field ('.class_basename($this)."): Select::relationship() and Repeater::relationship() read a resource's model, so only a resource's form may hold one. Use a Select with options()".($content ? ', a taxonomy or a Link field' : '').'.',
             $this->holdsLinks() && ($resource || $page) => "links to content records (Link, MenuItems), which only a content type's form supports. Remove the field.",
             $this->isShared && ! $content && ! $resource => "uses shared(): only a content type's or a translatable resource's field may (one value for every language). Remove shared().",
-            $this->isTranslatable && ! $theme => 'uses translatable(): only a theme setting may'.($content ? ' (a record is already one per language)' : ' (a value per content language)').'. Remove translatable().',
+            $this->isTranslatable && ! $theme && ! $page => 'uses translatable(): only a theme setting or a page form may'.($content ? ' (a record is already one per language)' : ' (a value per content language)').'. Remove translatable().',
             $this->isAside && ($content || $theme) => "uses aside(): only a resource's or a page's form has a side column. Remove aside().",
             $this->isSearchable && ($theme || $page) => "uses {$this->searchIndexMethod()}: only a resource's or a content type's field is searched (a {$noun} has no search index). Remove {$this->searchIndexMethod()}.",
             $this->declaresDisabled() && ($content || $theme) => "uses disabled(): only a resource's or a page's field may (a {$noun} has no rule yet for keeping a disabled field's stored value). Remove disabled().",
