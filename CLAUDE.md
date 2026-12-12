@@ -136,6 +136,7 @@ name to this index, in the same commit.
 100. Resources have public pages declared in code, at stored nested paths, through public sources a module can extend
 101. Hata's own admin pages are Pages; tables take array records wrapped in an unsaved `Record`, a card grid and record actions declared in code
 102. Tabs in forms and clusters of pages; a theme's settings are one form with one Save
+103. Users are a core resource, saved through `SaveRecord`; a site subclasses `UserResource` through config
 
 ## Conventions
 
