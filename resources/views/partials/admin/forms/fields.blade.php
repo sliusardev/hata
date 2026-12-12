@@ -7,7 +7,9 @@
     translatable() field draws one such view per content language, with `data.<name>.<locale>`, that language's code
     as $locale and "<label> · <language>" as $fieldLabel. A field with a `required()` closure is drawn as resolved for
     the form (`Field::resolvedFor()`), so its view reads `isRequired` as the form validates it. A `hidden()` field
-    (or one `visible()` refuses) is not drawn, and a card left without a field is not drawn at all. A select's view also gets $optionLabel (Form::optionLabels(),
+    (or one `visible()` refuses) is not drawn, and a card left without a field is not drawn at all. A field's wrapper and a
+    section's card with `visibleJs()`/`hiddenJs()` carry Alpine's `x-show` (HasJsVisibility::xShow()): drawn, hidden in
+    the browser while the condition says so. A select's view also gets $optionLabel (Form::optionLabels(),
     null unless the form reads its option labels itself).
     A `Tabs` in the layout is drawn by forms/tabs, whose panels draw their components here again with $groups, $path
     (the ids of the tabs they sit in), $keyPrefix (their wire:keys) and $bare (in a contained tab: the fields between
@@ -39,6 +41,7 @@
         @class([$card.' p-5' => ! $bare, $sectionCard.' p-5' => $bare && $group['section'] !== null])
         wire:key="{{ $keyPrefix }}-group-{{ $loop->index }}"
         @if ($group['section'] !== null) data-test="form-section-{{ Illuminate\Support\Str::slug($group['section']->labelText()) }}" @endif
+        @if ($group['section']?->xShow() !== null) x-show="{{ $group['section']->xShow() }}" @endif
     >
         @if ($group['section'] !== null)
             <flux:heading level="2" class="mb-5">{{ $group['section']->labelText() }}</flux:heading>
@@ -49,7 +52,7 @@
                 @php($field = $field->resolvedFor($record, $context))
                 @if ($field->isTranslatable)
                     {{-- A value per content language: one input each, `data.<name>.<locale>`, in that language. --}}
-                    <div class="space-y-4" wire:key="field-{{ $field->name }}" data-test="field-{{ $field->name }}">
+                    <div class="space-y-4" wire:key="field-{{ $field->name }}" data-test="field-{{ $field->name }}" @if ($field->xShow() !== null) x-show="{{ $field->xShow() }}" @endif>
                         @foreach ($form->languages() as $language)
                             <div wire:key="field-{{ $field->name }}-{{ $language->code }}" data-test="field-{{ $field->name }}-{{ $language->code }}">
                                 @include($field->viewName(), [
@@ -68,7 +71,7 @@
                     </div>
                     @continue
                 @endif
-                <div wire:key="field-{{ $field->name }}" data-test="field-{{ $field->name }}">
+                <div wire:key="field-{{ $field->name }}" data-test="field-{{ $field->name }}" @if ($field->xShow() !== null) x-show="{{ $field->xShow() }}" @endif>
                     @include($field->viewName(), [
                         'field' => $field,
                         'model' => Hata\Forms\Form::STATE_PATH.'.'.$field->name,

@@ -49,8 +49,9 @@ trait InteractsWithForm
     public array $data = [];
 
     /**
-     * What `Form::fill()` last filled the `CheckboxList`s with disabled options with, so a save keeps their disabled
-     * options as they were (`Form::keptOptions()`); locked, out of the browser's reach.
+     * What `Form::fill()` last filled the `CheckboxList`s and `Select`s with disabled options with, so a save keeps
+     * their disabled options as they were (`Form::keptOptions()`, `Form::keptSelectValue()`); locked, out of the
+     * browser's reach.
      *
      * @var array<string, mixed>
      */

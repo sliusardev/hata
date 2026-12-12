@@ -69,7 +69,8 @@ of a one-line sentence naming the method and the fix, and each place refuses on 
 | `Select::searchable()` (the dropdown's search) | yes | yes | yes | yes |
 | `disabled()` | yes | refused | refused | yes |
 | `hidden()`, `visible()` | yes | refused | refused | yes |
-| `CheckboxList::disableOptionWhen()` | yes | refused | refused | yes |
+| `visibleJs()`, `hiddenJs()` (a field's and a `Section`'s) | yes | refused | refused | yes |
+| `CheckboxList::disableOptionWhen()`, `Select::disableOptionWhen()` | yes | refused | refused | yes (a `Select`'s not with `translatable()`) |
 | `required(Closure)` (per operation) | yes | refused | refused | yes (always `'edit'`) |
 | `dehydrated()`, `dehydrateStateUsing()` | yes | refused | refused | yes |
 | `TextInput::password()`, `confirmed()` | yes | refused | refused | yes (`confirmed()` not with `translatable()`) |
@@ -189,7 +190,27 @@ documented order (`fn ($value, $label)` for `disableOptionWhen()`), else its def
 read once per request. `disabled()` and `default()` keep their positional form (`$record`, `$context`).
 
 What Hata does **not** have (Filament's `live()`, `columnSpan()` and the like) is listed under "Not yet in Hata";
-`hidden()`/`visible()` are in Hata (a resource's and a page's field).
+`hidden()`/`visible()` are in Hata (a resource's and a page's field), and so are `visibleJs()`/`hiddenJs()` (below).
+
+**`visibleJs()` / `hiddenJs()`** (Filament 4's names; `Hata\Forms\Components\Concerns\HasJsVisibility`, on every field and
+on `Section`): a JavaScript expression the browser evaluates, with `$get('name')` reading the form's current state
+(`$wire.data`; a dotted path reads deeper, `$get('site_description.en')`). It is drawn as Alpine's `x-show` on the
+field's wrapper (`data-test="field-<name>"`) or the section's card, so the field shows and hides as the user types,
+with no request. On the server nothing changes: the field stays in the form, filled, validated and saved; a requirement
+that depends on another field goes through the rules (`rules(['required_if:data.mail_mailer,smtp'])`), as in Filament.
+Both on one component show it while `visibleJs` is true and `hiddenJs` false. The expression is the developer's code,
+printed into the page as it is: never build it from what a user typed. A resource's and a page's form only (a content
+type, a theme setting and a repeater's row refuse it: `problemIn()`, `problemInRow()`). Cost: none on the server; the
+browser evaluates the expression when the state it reads changes.
+
+```php
+Select::make('mail_mailer')->options(['server' => '…', 'smtp' => '…']),
+Section::make('SMTP')->visibleJs(<<<'JS'
+    $get('mail_mailer') === 'smtp'
+    JS)->schema([
+    TextInput::make('mail_host')->rules(['required_if:data.mail_mailer,smtp']),
+]),
+```
 
 ### Labels
 
@@ -267,7 +288,8 @@ A choice among fixed options.
 
 | Method | Meaning |
 |---|---|
-| `options(array $options)` | `value => label`; a label is a translation key or a plain string |
+| `options(array $options)` | `value => label`; a label is a translation key or a plain string; an integer key (a record's id) is compared as its digits, and a stored int fills the field as that string |
+| `disableOptionWhen(Closure $callback)` | draws the options the closure says yes to disabled (told by name `$value`, a string, `$label`, `$record`, `$context`, `$operation`, as `CheckboxList`'s); the form refuses a disabled option (`validation.in`) unless it is the value the form started with (the saved record's, a page form's `fill()`, kept in the locked `formStored`), so a value set earlier stays savable. Not with `relationship()` (a `LogicException`) nor `translatable()` |
 | `searchable(bool $condition = true)` | a search field in the dropdown that filters the options as one types; `false` keeps the plain native select; unset, a select of more than 7 options gets one on its own (below) |
 | `searchableInList()` | the value is kept in the record's search index, so the admin list's search finds the record by it (what `searchable()` means on other fields) |
 | `relationship(string $name, string $titleAttribute = 'name')` | resource only: the record the model belongs to (below) |
@@ -478,6 +500,7 @@ One file of the media library, chosen with the picker (which also uploads).
 | Method | Meaning |
 |---|---|
 | `accept(string $accept)` | the kind of file: `image`, `document` or `any` (the default) |
+| `extensions(?array $extensions)` | narrows the kind to these extensions (`['png', 'jpg', 'jpeg', 'webp']`): the picker offers only those and the rule refuses another |
 
 - **Stores** the media id (an int), null when none. **Validates** with `Hata\Rules\MediaSelection`: an existing file
   of the accepted kind (the browser can send any id).
@@ -783,7 +806,9 @@ empty too, so a save never stores the default as that language's own value; `deh
 each language's value through `toStorage()` and a language the site does not have dropped. The media pickers' files,
 the editors' images and `recordMediaUsages()` read every language's value. The languages are read once per request
 (`ContentLocales`); a form without a `translatable()` field does no more than before. A field inside a `Tab` works the
-same.
+same. A page narrows the languages of its form with `Form::languagesUsing(fn () => app(ContentLocales::class)->active())`
+(overriding `makeForm()`; Site settings → General does, for the site's descriptions): the form then draws, validates,
+fills and gives back those languages only, and a value of another language is the page's to keep.
 
 ## Validation
 
@@ -905,7 +930,9 @@ details are not fixed yet.
 | `Select::relationship()` on `belongsToMany` (`multiple()`) | `CheckboxList::relationship()` |
 | `TextInput::password()`, `revealable()`, `confirmed()`, `dehydrated()`, `dehydrateStateUsing()` | the same names |
 | `hidden()`/`visible()` | the same names (a resource's and a page's field) |
-| `live()`, `columnSpan()`, `prefix()`/`suffix()` | not in Hata; length and range limits go through `rules()` |
+| `visibleJs()`/`hiddenJs()` | the same names (a resource's and a page's field, and `Section`) |
+| `Select::disableOptionWhen()` | the same name |
+| `live()`, `columnSpan()`, `prefix()`/`suffix()` | not in Hata; length and range limits go through `rules()`; a field that shows or hides with another one's value uses `visibleJs()` |
 | `DatePicker::placeholder()` | not in Hata: the native date input shows no placeholder |
 
 Hata's own, with no Filament counterpart: `MediaFile`, `Gallery`, `Link`, `MenuItems`, `shared()`, `translatable()`,

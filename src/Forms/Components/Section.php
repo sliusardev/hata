@@ -2,16 +2,20 @@
 
 namespace Hata\Forms\Components;
 
+use Hata\Forms\Components\Concerns\HasJsVisibility;
 use Hata\Support\Translation\VendorTranslations;
 use InvalidArgumentException;
 
 /**
  * A group of a resource's fields, drawn as a card with a heading (`Section::make('hata_resources.machines.sections.main')
  * ->schema([...])`), in the main column or, with `aside()`, in the side one. It only arranges the form: its fields
- * are the resource's fields as if they were listed one by one.
+ * are the resource's fields as if they were listed one by one. `visibleJs()`/`hiddenJs()` show or hide the whole card in
+ * the browser; its fields stay in the form.
  */
 class Section
 {
+    use HasJsVisibility;
+
     /**
      * @var list<Field>
      */

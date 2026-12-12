@@ -14,6 +14,14 @@ class MediaFile extends Field
      */
     public string $accept = 'any';
 
+    /**
+     * The file extensions the field takes within `accept()` (`['png', 'jpg', 'jpeg', 'webp']`), or null for every
+     * extension of its kind: the picker offers only those, and the form refuses another.
+     *
+     * @var list<string>|null
+     */
+    public ?array $extensions = null;
+
     public function accept(string $accept): static
     {
         $this->accept = $accept;
@@ -21,9 +29,19 @@ class MediaFile extends Field
         return $this;
     }
 
+    /**
+     * @param  list<string>|null  $extensions
+     */
+    public function extensions(?array $extensions): static
+    {
+        $this->extensions = $extensions === null ? null : array_map(strtolower(...), $extensions);
+
+        return $this;
+    }
+
     protected function typeRules(): array
     {
-        return [new MediaSelection($this->accept)];
+        return [new MediaSelection($this->accept, extensions: $this->extensions)];
     }
 
     public function toStorage(mixed $formValue): mixed

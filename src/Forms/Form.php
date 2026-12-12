@@ -12,6 +12,7 @@ use Hata\Forms\Components\Field;
 use Hata\Forms\Components\Placeholder;
 use Hata\Forms\Components\RichEditor;
 use Hata\Forms\Components\Section;
+use Hata\Forms\Components\Select;
 use Hata\Forms\Components\Tab;
 use Hata\Forms\Components\Tabs;
 use Hata\Forms\Components\TextInput;
@@ -80,6 +81,11 @@ class Form implements Htmlable
      * @var (Closure(string): string)|null
      */
     private ?Closure $optionLabel = null;
+
+    /**
+     * @var (Closure(): list<Language>)|null
+     */
+    private ?Closure $languages = null;
 
     private ?Component $livewire = null;
 
@@ -445,13 +451,27 @@ class Form implements Htmlable
 
     /**
      * The content languages a `translatable()` field holds a value for, the default one first (the site's content
-     * languages, read once per request by `ContentLocales`).
+     * languages, read once per request by `ContentLocales`), or those `languagesUsing()` gives.
      *
      * @return list<Language>
      */
     public function languages(): array
     {
-        return app(ContentLocales::class)->all();
+        return $this->languages !== null ? ($this->languages)() : app(ContentLocales::class)->all();
+    }
+
+    /**
+     * Narrows the languages a `translatable()` field of this form holds a value for (the default one first), e.g. the
+     * active ones only (`fn () => app(ContentLocales::class)->active()`): the form draws, validates, fills and gives
+     * back those languages only, so a value of another language is the page's to keep.
+     *
+     * @param  Closure(): list<Language>  $languages
+     */
+    public function languagesUsing(Closure $languages): static
+    {
+        $this->languages = $languages;
+
+        return $this;
     }
 
     /**
@@ -526,6 +546,10 @@ class Form implements Htmlable
 
                 if ($field instanceof CheckboxList) {
                     $rules = self::withOptionRules($rules, $path, $field->optionRules($record, $context));
+                }
+
+                if ($field instanceof Select && $field->disableOptionWhenCallback !== null) {
+                    $rules[$path][] = $field->disabledOptionRule($this->keptSelectValue($field, $record, $context), $record, $context);
                 }
 
                 continue;
@@ -769,6 +793,19 @@ class Form implements Htmlable
     }
 
     /**
+     * The value a `Select` with disabled options started with, which a save may keep though it is disabled: the saved
+     * record's (through `formatStateUsing()`), else what the bound page form was filled with (`formStored`).
+     */
+    protected function keptSelectValue(Select $field, ?Model $record, ?FormContext $context): mixed
+    {
+        if ($record !== null && $record->exists) {
+            return $field->toForm($field->formatState($this->modelValue($field, $record)[0], $record, $context));
+        }
+
+        return $this->filledState($field->name);
+    }
+
+    /**
      * The value a bound component's form was last filled with for the field (`fill()`), kept in its locked
      * `formStored`; null when the form is not bound or kept nothing for the field.
      */
@@ -918,13 +955,17 @@ class Form implements Htmlable
         $filled = $this->stateFor($state);
         $component->fill([self::STATE_PATH => $filled]);
 
-        // What a disabled option keeps on the next save of a page form (`keptOptions()`), out of the browser's reach.
+        // What a disabled option keeps on the next save of a page form (`keptOptions()`, `keptSelectValue()`), out of the browser's reach.
         if (property_exists($component, 'formStored')) {
             $kept = [];
 
             foreach ($this->valueFields() as $field) {
                 if ($field instanceof CheckboxList && $field->disableOptionWhenCallback !== null && ! $field->savesRelationship()) {
                     $kept[$field->name] = $filled[$field->name] ?? [];
+                }
+
+                if ($field instanceof Select && $field->disableOptionWhenCallback !== null) {
+                    $kept[$field->name] = $filled[$field->name] ?? '';
                 }
             }
 
@@ -1046,12 +1087,14 @@ class Form implements Htmlable
     }
 
     /**
-     * The component as the form keeps it, or null when it is dropped.
+     * The component as the form keeps it, or null when it is dropped: a field `$keep` refuses is dropped, a section or
+     * tab keeps what is left (a copy when something went), and one left empty goes too. Code only; for a page that
+     * leaves fields out of its own form before it is built (`SettingsPage`).
      *
      * @param  Closure(Field): bool  $keep
      * @param  Closure(Field): void  $check
      */
-    private static function narrow(Field|Section|Tabs $item, Closure $keep, Closure $check): Field|Section|Tabs|null
+    public static function narrow(Field|Section|Tabs $item, Closure $keep, Closure $check): Field|Section|Tabs|null
     {
         if ($item instanceof Field) {
             if (! $keep($item)) {
@@ -1075,10 +1118,7 @@ class Form implements Htmlable
                 return $item;
             }
 
-            $section = Section::make($item->labelKey)->schema($sectionFields);
-            $section->isAside = $item->isAside;
-
-            return $section;
+            return (clone $item)->schema($sectionFields);
         }
 
         $ids = $item->ids();

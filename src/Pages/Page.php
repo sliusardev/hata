@@ -227,6 +227,16 @@ abstract class Page extends Component
     }
 
     /**
+     * The components the page's form is built of: `form()`. A base page checks or narrows them first (`SettingsPage`).
+     *
+     * @return list<mixed>
+     */
+    protected function formComponents(): array
+    {
+        return $this->form();
+    }
+
+    /**
      * Whether the page has a form with at least one field.
      */
     public function hasForm(): bool
@@ -503,7 +513,7 @@ abstract class Page extends Component
     protected function makeForm(): Form
     {
         $key = $this->key();
-        $form = Form::make($this->form(), FormPlace::Page, "the page [{$key}]")->labelsUsing(
+        $form = Form::make($this->formComponents(), FormPlace::Page, "the page [{$key}]")->labelsUsing(
             fn (Field $field): string => VendorTranslations::label($field->labelKey ?? "hata_pages.{$key}.fields.{$field->name}"),
             function (Placeholder $field) use ($key): ?string {
                 if ($field->labelKey !== null) {

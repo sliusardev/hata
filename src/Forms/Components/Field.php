@@ -4,6 +4,7 @@ namespace Hata\Forms\Components;
 
 use Closure;
 use Hata\Blocks\MenuLink;
+use Hata\Forms\Components\Concerns\HasJsVisibility;
 use Hata\Forms\FormPlace;
 use Hata\Support\Admin\Forms\FormContext;
 use Hata\Support\Translation\VendorTranslations;
@@ -18,6 +19,8 @@ use WeakMap;
  */
 abstract class Field
 {
+    use HasJsVisibility;
+
     public bool $isShared = false;
 
     public bool $isRequired = false;
@@ -606,6 +609,7 @@ abstract class Field
             $this->declaresDehydration() && ($content || $theme) => "uses dehydrated() or dehydrateStateUsing(): only a resource's or a page's field may (a {$noun} stores every value as it is). Remove them.",
             $this->formatStateCallback !== null && ($content || $theme) => "uses formatStateUsing(): only a resource's or a page's field may (a {$noun} fills its form with the values as stored). Remove formatStateUsing().",
             $this->declaresVisibility() && ($content || $theme) => "uses hidden() or visible(): only a resource's or a page's field may (a {$noun} draws every field). Remove them.",
+            $this->declaresJsVisibility() && ($content || $theme) => "uses visibleJs() or hiddenJs(): only a resource's or a page's field may (a {$noun} draws every field). Remove them.",
             default => null,
         };
     }
@@ -626,6 +630,7 @@ abstract class Field
             $this->declaresDehydration() => 'uses dehydrated() or dehydrateStateUsing() (a row stores its fields as they are). Remove them',
             $this->formatStateCallback !== null => 'uses formatStateUsing() (a row fills its fields as they are stored). Remove formatStateUsing()',
             $this->declaresVisibility() => 'uses hidden() or visible() (a row draws every field). Remove them',
+            $this->declaresJsVisibility() => 'uses visibleJs() or hiddenJs() (a row draws every field). Remove them',
             default => null,
         };
     }
