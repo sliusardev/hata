@@ -106,6 +106,19 @@ it('keeps the tabs\' root and config through the re-render of a failed save, so 
         ->and($keysAfter[1])->not->toBe([]);
 });
 
+it('leaves the open tab to the browser on a re-render: no panel hidden, no item current, whatever the address', function () {
+    TabbedFormPage::$configure = fn (Tabs $tabs) => $tabs->persistTabInQueryString();
+
+    foreach (['set' => fn (Testable $page) => $page->set('data.a', 'changed'), 'failed save' => fn (Testable $page) => $page->call('save')] as $update) {
+        $html = $update(Livewire::withQueryParams(['tab' => 'y'])->test(TabbedFormPage::class))->html();
+
+        expect($html)->not->toContain('display: none')
+            ->and(preg_match_all('/<(?:a|button)\b[^>]*\sdata-current[\s=>]/', $html))->toBe(0)
+            ->and($html)->toContain("x-show=\"open === 'x'\"")
+            ->and(formTabItem($html, 'y'))->toContain("x-bind:data-current=\"open === 'y'\"");
+    }
+});
+
 it('counts errors per tab path, nested tabs counted into their outer tab', function () {
     $form = Form::make([
         TextInput::make('a'),

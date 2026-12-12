@@ -609,11 +609,14 @@ id>"` on a `Tabs`, `data-test="form-tab-<id>"` and `data-tab-errors="<n>"` on a 
 panel.
 
 **Switching** is the Alpine component `formTabs({ ids, active, queryKey })` (`resources/js/form-tabs.js`), no request:
-every panel is in the DOM (`x-show`, so `wire:model` keeps every value for the one Save). The server opens the tab the
-address names (`?<queryKey>=<id>`, when the tabs persist it and the id is known), else the active one; in the browser
-a switch is written back with `history.replaceState`. An unknown id opens the active tab. The open tab is Alpine state
-on the tabs' root, which keeps its `wire:key` and config across renders, so a Livewire morph (a failed save, a
-repeater row added) keeps it.
+every panel is in the DOM (`x-show`, so `wire:model` keeps every value for the one Save). On the page's first render
+the server opens the tab the address names (`?<queryKey>=<id>`, when the tabs persist it and the id is known), else
+the active one, so nothing flashes before Alpine starts; in the browser a switch is written back with
+`history.replaceState`. An unknown id opens the active tab. From then on the open tab is the browser's alone (Alpine
+state on the tabs' root, which keeps its `wire:key` and config): on a Livewire update (a failed save, a repeater row
+added, a media pick) the server draws no panel hidden and no item current, and the morph clones the Alpine state into
+the new markup, so the open tab, and only it, stays shown and current. An update request's query string is not the
+page's, so the server does not read it then.
 
 **Errors.** After a failed save `Form::tabErrors(MessageBag)` counts the error keys of each tab's fields (a repeater
 row's `data.rows.0.city` counts for `rows`), keyed by the tab path joined with `.` (`['y' => 1, 'y.z' => 1]`: a nested
