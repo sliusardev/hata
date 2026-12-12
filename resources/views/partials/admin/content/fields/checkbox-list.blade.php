@@ -13,7 +13,8 @@
     $record ??= null;
     $context ??= null;
     $optionGroups = $field->getOptionGroups($record, $context);
-    $checkboxOptions = array_merge(...array_map(fn (array $group): array => $group['options'], $optionGroups ?: [['options' => []]]));
+    // array_replace, not array_merge: the keys are the options' values (a related record's integer key among them)
+    $checkboxOptions = array_replace([], ...array_map(fn (array $group): array => $group['options'], $optionGroups));
     $disabledOptions = $readOnly ? [] : $field->disabledValues($checkboxOptions, $record, $context);
     $optionDescriptions = $field->getDescriptions($record, $context);
     $translatesLabels = ! $field->isRelationship();

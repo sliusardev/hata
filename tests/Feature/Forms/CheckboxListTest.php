@@ -375,6 +375,20 @@ it('keeps a disabled option as stored, whatever the request sends', function () 
     expect(machineTagIds($new))->toBe([]);
 });
 
+it('draws the disabled option by its own key when the related keys do not start at zero', function () {
+    // Keys far from 0..n: drawing them as a renumbered list would disable the wrong option.
+    DB::table('fixture_tags')->insert([['id' => 50, 'name' => 'Open'], ['id' => 70, 'name' => 'Locked']]);
+    taggedMachines([
+        TextInput::make('name')->required(),
+        CheckboxList::make('tags')->relationship()->disableOptionWhen(fn (string $value): bool => $value === '70'),
+    ]);
+
+    $html = Livewire::test('hata::admin.resources.create', ['resource' => 'tagged-machines'])->html();
+
+    expect(preg_match('/<ui-checkbox[^>]*value="70"[^>]*disabled/', $html))->toBe(1)
+        ->and(preg_match('/<ui-checkbox[^>]*value="50"[^>]*disabled/', $html))->toBe(0);
+});
+
 it('leaves the relation alone when the field is disabled or the data does not hold it', function () {
     $ids = tags(['Heavy', 'Electric']);
     $resource = taggedMachines([TextInput::make('name')->required(), CheckboxList::make('tags')->relationship()->disabled()]);
