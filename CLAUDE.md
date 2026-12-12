@@ -65,7 +65,7 @@ name to this index, in the same commit.
 29. Rule 5 for roles
 30. Deleting a role
 31. `roles.edit` without `roles.view`
-32. Base component `Hata\Livewire\Admin\RoleFormPage`
+32. Base component `Hata\Livewire\Admin\RoleFormPage` (superseded)
 33. Minimum PHP 8.4
 34. CI
 35. Per-record actions in every table go into a "⋮" dropdown
@@ -137,6 +137,7 @@ name to this index, in the same commit.
 101. Hata's own admin pages are Pages; tables take array records wrapped in an unsaved `Record`, a card grid and record actions declared in code
 102. Tabs in forms and clusters of pages; a theme's settings are one form with one Save
 103. Users are a core resource, saved through `SaveRecord`; a site subclasses `UserResource` through config
+104. Roles are a core resource; the permission matrix is a grouped `CheckboxList`
 
 ## Conventions
 
