@@ -7,6 +7,7 @@ use Hata\Support\Content\EntryPage;
 use Hata\Support\Content\HomePage;
 use Hata\Support\Localization\ContentLocales;
 use Hata\Support\Seo\PageMeta;
+use Hata\Support\Seo\SiteName;
 use Hata\Themes\ThemeViews;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -37,8 +38,8 @@ class HomeController extends Controller
         }
 
         $meta
-            ->setTitle((string) config('app.name'))
-            ->setOgTitle((string) config('app.name'))
+            ->setTitle(SiteName::current())
+            ->setOgTitle(SiteName::current())
             ->setCanonical($url);
 
         $hint = null;

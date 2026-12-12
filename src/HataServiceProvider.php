@@ -263,6 +263,7 @@ class HataServiceProvider extends ServiceProvider
 
         // General
         $settings->define('site_name', 'app.name');
+        $settings->define('site_names', 'hata.seo.site_names', 'array');
         $settings->define('default_locale', 'app.locale');
         $settings->define('timezone', 'hata.panel.timezone');
         $settings->define('registration_enabled', 'hata.panel.registration_enabled', 'bool');

@@ -46,7 +46,7 @@
         'slugFollows' => $entry === null,
         'prefix' => $this->addressPrefix,
         'host' => $addressHost,
-        'siteName' => (string) config('app.name'),
+        'siteName' => \Hata\Support\Seo\SiteName::for($entry?->locale),
         'nowLocal' => now()->tz($timezone)->format('Y-m-d\TH:i'),
         'editorModels' => collect($contentType->fields())->filter(fn ($field) => $field instanceof Hata\Forms\Components\RichEditor)->map(fn ($field) => $field->name)->values()->all(),
         'leaveModal' => 'leave-entry-form',

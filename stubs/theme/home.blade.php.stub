@@ -21,7 +21,7 @@
             @php($description = app(Hata\Support\Seo\PageMeta::class)->description())
 
             <section class="hero">
-                <h1 class="hero__title">{{ config('app.name') }}</h1>
+                <h1 class="hero__title">{{ site_name() }}</h1>
 
                 @if ($description !== null)
                     <p class="hero__text">{{ $description }}</p>

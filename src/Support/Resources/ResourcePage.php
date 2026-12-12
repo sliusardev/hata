@@ -16,6 +16,7 @@ use Hata\Support\Media\Pictures;
 use Hata\Support\PublicSite\PreviewNote;
 use Hata\Support\PublicSite\PublicPage;
 use Hata\Support\Seo\PageMeta;
+use Hata\Support\Seo\SiteName;
 use Hata\Themes\ThemeViews;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
@@ -62,7 +63,7 @@ class ResourcePage
 
         // resolved here, not held: PageMeta is scoped to the request and this object may outlive it
         $meta = app(PageMeta::class)
-            ->setTitle($title.' - '.config('app.name'))
+            ->setTitle($title.' - '.SiteName::for($locale))
             ->setOgTitle($title)
             ->setDescription($this->description($address, $record))
             ->setNoindex($preview);
@@ -149,7 +150,7 @@ class ResourcePage
         $replaced = $resource->getPublicPages()['list'] ?? null;
 
         $meta = app(PageMeta::class)
-            ->setTitle($label.' - '.config('app.name'))
+            ->setTitle($label.' - '.SiteName::for($locale))
             ->setOgTitle($label)
             ->setCanonical($url);
 

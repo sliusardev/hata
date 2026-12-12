@@ -18,7 +18,7 @@
     @php($description = app(Hata\Support\Seo\PageMeta::class)->description())
 
     <div data-test="home-plain">
-        <h1 class="text-3xl font-semibold leading-tight tracking-tight text-zinc-900 dark:text-white sm:text-4xl">{{ config('app.name') }}</h1>
+        <h1 class="text-3xl font-semibold leading-tight tracking-tight text-zinc-900 dark:text-white sm:text-4xl">{{ site_name() }}</h1>
 
         @if ($description !== null)
             <p class="mt-4 text-lg leading-relaxed text-zinc-600 dark:text-zinc-300">{{ $description }}</p>

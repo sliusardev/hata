@@ -24,7 +24,7 @@
         $image = $meta->image();
         $current = $contentLocales->current();
     @endphp
-    <meta property="og:site_name" content="{{ config('app.name') }}">
+    <meta property="og:site_name" content="{{ site_name() }}">
     <meta property="og:title" content="{{ $meta->ogTitle() }}">
     @if ($description !== null)
         <meta property="og:description" content="{{ $description }}">

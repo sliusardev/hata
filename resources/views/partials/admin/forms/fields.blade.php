@@ -57,17 +57,50 @@
                 {{-- a `required()` closure answered for this form, so the views read `isRequired` as it applies here --}}
                 @php($field = $field->resolvedFor($record, $context))
                 @if ($field->isTranslatable)
-                    {{-- A value per content language: one input each, `data.<name>.<locale>`, in that language. --}}
-                    <div @class(['space-y-4', $field->columnSpanClasses()]) wire:key="field-{{ $field->name }}" data-test="field-{{ $field->name }}" @if ($field->xShow() !== null) x-show="{{ $field->xShow() }}" x-cloak @endif>
-                        @foreach ($form->languages() as $language)
-                            <div wire:key="field-{{ $field->name }}-{{ $language->code }}" data-test="field-{{ $field->name }}-{{ $language->code }}">
-                                @include($field->viewName(), [
-                                    'field' => $field,
-                                    'model' => Hata\Forms\Form::STATE_PATH.'.'.$field->name.'.'.$language->code,
+                    {{-- A value per content language, `data.<name>.<locale>`, each input in its language. With several
+                         languages they share one label and switch by a row of language tabs (the first with an error
+                         opens first); with one, the plain field. --}}
+                    @php($fieldLanguages = $form->languages())
+                    @php($tabbed = count($fieldLanguages) > 1)
+                    @php($languageModels = array_map(fn ($language): string => Hata\Forms\Form::STATE_PATH.'.'.$field->name.'.'.$language->code, $fieldLanguages))
+                    @php($firstWithError = collect($fieldLanguages)->first(fn ($language, $index): bool => $errors->has($languageModels[$index])))
+                    @php($panelField = $tabbed ? (clone $field)->label(false) : $field)
+                    <div @class(['space-y-2', $field->columnSpanClasses()]) wire:key="field-{{ $field->name }}" data-test="field-{{ $field->name }}" @if ($tabbed) x-data="{ language: @js(($firstWithError ?? $fieldLanguages[0])->code) }" @endif @if ($field->xShow() !== null) x-show="{{ $field->xShow() }}" x-cloak @endif>
+                        @if ($tabbed)
+                            <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+                                @unless ($field->isLabelHidden)
+                                    <flux:label>{{ $form->labelFor($field) }}</flux:label>
+                                @endunless
+                                <div class="inline-flex flex-wrap gap-0.5 rounded-lg bg-zinc-100 p-0.5 dark:bg-white/10" role="tablist" aria-label="{{ $form->labelFor($field) }}" data-test="field-{{ $field->name }}-languages">
+                                    @foreach ($fieldLanguages as $index => $language)
+                                        <button
+                                            type="button"
+                                            role="tab"
+                                            x-on:click="language = @js($language->code)"
+                                            x-bind:aria-selected="language === @js($language->code)"
+                                            x-bind:class="language === @js($language->code) ? 'bg-white text-zinc-800 shadow-xs dark:bg-zinc-700 dark:text-white' : 'text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-white'"
+                                            class="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors"
+                                            title="{{ $language->native }}"
+                                            data-test="field-{{ $field->name }}-tab-{{ $language->code }}"
+                                        >
+                                            {{ $language->native }}
+                                            @if ($errors->has($languageModels[$index]))
+                                                <span class="size-1.5 rounded-full bg-red-500" data-test="field-{{ $field->name }}-tab-error-{{ $language->code }}"></span>
+                                            @endif
+                                        </button>
+                                    @endforeach
+                                </div>
+                            </div>
+                        @endif
+                        @foreach ($fieldLanguages as $index => $language)
+                            <div wire:key="field-{{ $field->name }}-{{ $language->code }}" data-test="field-{{ $field->name }}-{{ $language->code }}" @if ($tabbed) role="tabpanel" x-show="language === @js($language->code)" @if ($index > 0) x-cloak @endif @endif>
+                                @include($panelField->viewName(), [
+                                    'field' => $panelField,
+                                    'model' => $languageModels[$index],
                                     'readOnly' => $this->fieldReadOnly($field),
                                     'images' => $images,
                                     'locale' => $language->code,
-                                    'fieldLabel' => $form->languageLabel($field, $language),
+                                    'fieldLabel' => $tabbed ? $form->languageLabel($field, $language) : $form->labelFor($field),
                                     'optionLabel' => $optionLabel,
                                     'record' => $record,
                                     'context' => $context,

@@ -12,9 +12,9 @@
     <div class="site-header__inner">
         <a class="site-brand" href="{{ app(Hata\Support\Localization\ContentLocales::class)->route('home') }}">
             @if ($logo !== null)
-                <img class="site-brand__logo" src="{{ $logo }}" alt="{{ config('app.name') }}">
+                <img class="site-brand__logo" src="{{ $logo }}" alt="{{ site_name() }}">
             @else
-                <span class="site-brand__name">{{ config('app.name') }}</span>
+                <span class="site-brand__name">{{ site_name() }}</span>
             @endif
         </a>
 

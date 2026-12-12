@@ -43,7 +43,7 @@ class PageMeta
 
     public function title(): string
     {
-        return $this->title ?? (string) config('app.name');
+        return $this->title ?? SiteName::current();
     }
 
     public function setOgTitle(?string $title): static

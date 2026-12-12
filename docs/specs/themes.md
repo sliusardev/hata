@@ -892,6 +892,7 @@ positions (`@hataBlocks('key')`). It does not validate, parse, query or build ar
 | a resource's records, the newest, those under a record | `resource_records('equipment', 6)`, `resource_records('equipment', 6, latest: true)`, `resource_records('equipment', under: $category)` ([resources](resources.md), "Public pages: the sitemap and `resource_records()`") |
 | the pages under a record, the page above it | `$entry->subpages()`, `$entry->parentPage()` |
 | a type's label and the address of its list, the home page | `content_type('posts')?->pluralLabel()`, `list_url('posts')`, `home_url()` |
+| the site's name in the page's language | `site_name()` |
 
 When a view needs something every theme would need and it is not in this table, it is added to Hata, not written into
 the theme.

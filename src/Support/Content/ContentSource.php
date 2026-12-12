@@ -17,6 +17,7 @@ use Hata\Support\PublicSite\PublicPage;
 use Hata\Support\PublicSite\PublicSource;
 use Hata\Support\Seo\PageMeta;
 use Hata\Support\Seo\Sitemap;
+use Hata\Support\Seo\SiteName;
 use Hata\Themes\ThemeViews;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -341,7 +342,7 @@ class ContentSource extends PublicSource
         $url = $locales->route('content', ['path' => trim((string) $type->base($locale), '/')], $locale);
 
         app(PageMeta::class)
-            ->setTitle($type->pluralLabel().' - '.config('app.name'))
+            ->setTitle($type->pluralLabel().' - '.SiteName::for($locale))
             ->setOgTitle($type->pluralLabel())
             ->setCanonical(EntryPage::withPage($url, $records->currentPage()));
 

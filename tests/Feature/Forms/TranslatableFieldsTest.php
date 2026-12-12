@@ -52,6 +52,25 @@ it('draws one input per content language', function () {
         ->toContain('Slogan · English');
 });
 
+it('switches the languages by tabs under one label, opening the first language with an error', function () {
+    $html = Livewire::test(TabbedFormPage::class)->html();
+
+    expect($html)->toContain('data-test="field-slogan-languages"')
+        ->toContain('data-test="field-slogan-tab-uk"')
+        ->toContain('data-test="field-slogan-tab-en"')
+        ->toContain('x-data="{ language: \'uk\' }"')
+        ->toContain('aria-label="Slogan · English"');
+
+    $failed = Livewire::test(TabbedFormPage::class)
+        ->set('data.slogan', ['uk' => 'Так', 'en' => 'Too long'])
+        ->call('save')
+        ->html();
+
+    expect($failed)->toContain('x-data="{ language: \'en\' }"')
+        ->toContain('data-test="field-slogan-tab-error-en"')
+        ->not->toContain('data-test="field-slogan-tab-error-uk"');
+});
+
 it('validates each language, the required rule in the default language only', function () {
     Livewire::test(TabbedFormPage::class)
         ->set('data.slogan', ['uk' => '', 'en' => ''])

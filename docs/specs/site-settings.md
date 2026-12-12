@@ -42,6 +42,7 @@ The old addresses (`/admin/settings?tab=<key>`, the `general`, `logo` and `color
 | Setting | Config | Tab |
 |---|---|---|
 | `site_name` | `app.name` | Site |
+| `site_names` (array) | `hata.seo.site_names` (`locale => name`) | Site |
 | `timezone` | `hata.panel.timezone` | Site |
 | `default_locale` | `app.locale`, and `hata.content.interface_default` (what `SetLocale` reads: `app.locale` holds the request's own language once the middleware ran) | Languages |
 | `content_locales`, `content_default_locale` | `hata.content.locales` (entries `['code', 'active']`, plus `'prefix'` when a language's address prefix differs from its code), `hata.content.default_locale` (see [languages](languages.md)) | Languages |
@@ -64,7 +65,13 @@ The old addresses (`/admin/settings?tab=<key>`, the `general`, `logo` and `color
 
 ## Fields
 
-- **Site name:** required, ≤255.
+- **Site name:** one per active content language (a `translatable()` field, the languages as tabs), required in the
+  default language, ≤255. The default language's name is `site_name` (`app.name`: the admin, the sign-in pages, the
+  emails and any language without its own); every active language's name is kept in `site_names`
+  (`hata.seo.site_names`, `locale => name`, an off language's kept), so changing the default language loses none.
+  Public pages print the name of their language through `Hata\Support\Seo\SiteName::for($locale)` / `current()`
+  (the built-in layout, the plain home page, `og:site_name`, the " - <name>" of page titles, the logo's `alt`);
+  themes through the helper `site_name()`.
 - **Home page** (Site page, card): a `Select` whose empty option is "Built-in home page" and whose options are live `pages` records. It searches on the server (`getSearchResultsUsing()`, `getOptionLabelUsing()`; [forms](forms.md)): the page draws only the chosen record, and the dropdown asks the page, after each pause in typing, for at most 20 live `pages` records of the default content language, found by title or path. The field holds the record's id as a string (`mutateFormDataBeforeSave()` turns it into an int). `home_page` (config `hata.content.home_page`) must be a non-trashed `pages` record, else `UpdateSiteSettings` throws `ProtectedActionException` (`home.unavailable`), shown on `data.home_page`; "Built-in" stores null (removes the row). A chosen record that is no longer live says so.
 - **Search and sharing** (Site page, card): one textarea per active content language (`Textarea::translatable()`, rule `max:300`, `recommendedLength(160)`: an "N / 160" counter in the browser, amber past 160) stored as the array `site_description` (`hata.seo.description`): the form replaces the active languages' entries, blank ones are removed and off languages' texts are kept; and the share image (`og_image`, `hata.seo.image`): a library file picked with the media picker (`PageMeta::IMAGE_EXTENSIONS`: png, jpg, jpeg, webp), a preview, the hint "1200 × 630 px is shown best" and a warning under 600 × 315. The page saves all or nothing (one transaction): a refused image (`data.og_image`) rolls back the other fields.
 - **Content types page** (`content-types`): every registered content type with its icon, name, description, record count (one grouped query, the trash included) and a switch. The types are two lists: "Content types" (the types whose records are pages of the site, `data-test="content-types"`) and "Block types" (the block types, Hata's and the site's own, `data-test="block-types"`; left out when there is none), each row the same. Switching a type on applies at once; switching one off asks first (`<x-hata::confirm-modal>`: its pages leave the site, nothing is deleted). Each change is `Hata\Actions\Settings\SetContentTypeActive` (`settings.edit`), stored as the site setting `content_disabled_types` (config `hata.content.disabled_types`), followed by a reload so the sidebar shows the change. A type whose `required()` is true (pages) has no switch and the mark "Always on". The page has no form and no Save (view `hata::admin.settings.content-types`). See [content](content.md).

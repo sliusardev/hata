@@ -54,7 +54,7 @@
                     @if (Hata\Support\Settings\SiteLogo::isCustom())
                         <x-hata::site-logo class="h-8" />
                     @else
-                        <span class="truncate">{{ config('app.name', 'Laravel') }}</span>
+                        <span class="truncate">{{ site_name() }}</span>
                     @endif
                 </a>
 

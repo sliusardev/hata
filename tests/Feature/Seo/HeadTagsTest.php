@@ -192,3 +192,17 @@ it('costs one query more for the site image when the page has no image of its ow
     expect($withoutOwn - $plainNoSite)->toBe(1)
         ->and($withOwn)->toBe($plainNoSite + 1);
 });
+
+it('names the site in the page\'s language, and in the default name where the language has none', function () {
+    app(SiteSettings::class)->put(['site_name' => 'Hata', 'site_names' => ['uk' => 'Хата']]);
+    headPage();
+    Entry::factory()->page()->published()->inLocale('en')->create(['title' => 'About', 'slug' => 'about', 'path' => 'about']);
+
+    $this->get('/about')->assertOk()
+        ->assertSee('<title>Про нас - Хата</title>', escape: false)
+        ->assertSee('<meta property="og:site_name" content="Хата">', escape: false);
+
+    $this->get('/en/about')->assertOk()
+        ->assertSee('<title>About - Hata</title>', escape: false)
+        ->assertSee('<meta property="og:site_name" content="Hata">', escape: false);
+});

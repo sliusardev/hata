@@ -1,11 +1,14 @@
 <?php
 
 use App\Models\User;
+use Hata\Actions\Settings\AddContentLocale;
+use Hata\Actions\Settings\SetContentLocaleActive;
 use Hata\Livewire\Admin\Settings\SiteSettingsPage;
 use Hata\Models\Entry;
 use Hata\Models\Media;
 use Hata\Models\MediaUsage;
 use Hata\Models\Setting;
+use Hata\Support\Seo\SiteName;
 use Hata\Support\Settings\SiteSettings;
 use Hata\Support\Toast;
 use Illuminate\Support\Facades\DB;
@@ -43,13 +46,13 @@ it('saves only the site name and the timezone and reloads the page with a messag
     $this->actingAs(siteSettingsAdmin());
 
     Livewire::test(SiteSettingsPage::class)
-        ->set('data.site_name', 'Hata')
+        ->set('data.site_name.en', 'Hata')
         ->set('data.timezone', 'Europe/Kyiv')
         ->call('save')
         ->assertHasNoErrors()
         ->assertRedirect(route('admin.pages.site-settings'));
 
-    expect(Setting::query()->pluck('value', 'key')->sortKeys()->all())->toBe(['site_name' => 'Hata', 'timezone' => 'Europe/Kyiv'])
+    expect(Setting::query()->pluck('value', 'key')->sortKeys()->all())->toBe(['site_name' => 'Hata', 'site_names' => '{"en":"Hata"}', 'timezone' => 'Europe/Kyiv'])
         ->and(session(Toast::SESSION_KEY)['text'])->toBe(__('hata::site_settings.messages.saved'))
         ->and(config('app.name'))->toBe('Hata')
         ->and(config('hata.panel.timezone'))->toBe('Europe/Kyiv');
@@ -78,10 +81,10 @@ it('validates the site name and the timezone', function () {
     $this->actingAs(siteSettingsAdmin());
 
     Livewire::test(SiteSettingsPage::class)
-        ->set('data.site_name', '')
+        ->set('data.site_name.en', '')
         ->set('data.timezone', 'Mars/Olympus')
         ->call('save')
-        ->assertHasErrors(['data.site_name', 'data.timezone']);
+        ->assertHasErrors(['data.site_name.en', 'data.timezone']);
 
     expect(Setting::count())->toBe(0);
 });
@@ -96,9 +99,9 @@ it('a successful save marks the form clean', function () {
     $this->actingAs(siteSettingsAdmin());
 
     Livewire::test(SiteSettingsPage::class)
-        ->set('data.site_name', 'Renamed')
+        ->set('data.site_name.en', 'Renamed')
         ->call('save')
-        ->assertSet('loaded.site_name', 'Renamed')
+        ->assertSet('loaded.site_name', ['en' => 'Renamed'])
         ->assertSet('finished', true);
 });
 
@@ -246,9 +249,9 @@ test('a description over 300 characters is an error', function () {
 test('saving only the site name stores nothing for the other fields', function () {
     $this->actingAs(siteSettingsAdmin());
 
-    Livewire::test(SiteSettingsPage::class)->set('data.site_name', 'Renamed')->call('save')->assertHasNoErrors();
+    Livewire::test(SiteSettingsPage::class)->set('data.site_name.en', 'Renamed')->call('save')->assertHasNoErrors();
 
-    expect(Setting::query()->pluck('key')->all())->toBe(['site_name']);
+    expect(Setting::query()->pluck('key')->sort()->values()->all())->toBe(['site_name', 'site_names']);
 });
 
 test('the share image is stored with its usage and warns when it is small', function () {
@@ -277,7 +280,7 @@ test('a failing share image rolls back a changed site name', function () {
     $svg = Media::factory()->image()->create(['name' => 'a.svg', 'mime' => 'image/svg+xml']);
 
     Livewire::test(SiteSettingsPage::class)
-        ->set('data.site_name', 'Renamed')
+        ->set('data.site_name.en', 'Renamed')
         ->set('data.og_image', $svg->id)
         ->call('save')
         ->assertHasErrors('data.og_image');
@@ -292,10 +295,31 @@ test('without media.view a new share image is refused and the stored one kept', 
     $this->actingAs(User::factory()->withPermissions(['admin.access', 'settings.edit'])->create());
 
     Livewire::test(SiteSettingsPage::class)
-        ->set('data.site_name', 'Renamed')
+        ->set('data.site_name.en', 'Renamed')
         ->set('data.og_image', $other->id)
         ->call('save')
         ->assertHasErrors('data.og_image');
 
     expect(config('hata.seo.image'))->toBe($stored->id)->and(config('app.name'))->not->toBe('Renamed');
+});
+
+it('names the site per content language, the default one as app.name, and keeps an off language\'s name', function () {
+    $this->actingAs(siteSettingsAdmin());
+    app(AddContentLocale::class)->handle(siteSettingsAdmin(), 'uk');
+    app(SetContentLocaleActive::class)->handle(siteSettingsAdmin(), 'uk', true);
+    app(SiteSettings::class)->put(['site_names' => ['de' => 'Hata DE']]);
+
+    Livewire::test(SiteSettingsPage::class)
+        ->assertSet('data.site_name', ['en' => config('app.name'), 'uk' => ''])
+        ->assertSeeHtml('wire:model="data.site_name.uk"')
+        ->set('data.site_name.en', 'Hata')
+        ->set('data.site_name.uk', 'Хата')
+        ->call('save')
+        ->assertHasNoErrors();
+
+    expect(config('app.name'))->toBe('Hata')
+        ->and(config('hata.seo.site_names'))->toBe(['de' => 'Hata DE', 'en' => 'Hata', 'uk' => 'Хата'])
+        ->and(SiteName::for('uk'))->toBe('Хата')
+        ->and(SiteName::for('en'))->toBe('Hata')
+        ->and(SiteName::for('pl'))->toBe('Hata');
 });

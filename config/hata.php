@@ -312,6 +312,19 @@ return [
 
         /*
         |--------------------------------------------------------------------------
+        | Site name per language
+        |--------------------------------------------------------------------------
+        |
+        | The site's name in each content language (['uk' => '…']), chosen in Site
+        | settings (`site_names`); a language without one shows `app.name`. Public
+        | pages and themes print it with `site_name()`.
+        |
+        */
+
+        'site_names' => [],
+
+        /*
+        |--------------------------------------------------------------------------
         | Sitemap and robots.txt
         |--------------------------------------------------------------------------
         |

@@ -898,8 +898,12 @@ language. Labels and `Select` option labels are the theme's (`labelsUsing()`, `o
 `translatable()` means the same wherever it applies (a theme's settings, a Hata page's form): the field's value is
 the map `locale => value` over the site's content languages, and the form core (`Hata\Forms\Form`, the shared
 `partials/admin/forms/fields`) does the rest. It draws one input per content language, the default one first, each
-bound to `data.<name>.<locale>`, drawn in that language (`$locale`, a rich text editor's) and labelled
-"<label> · <language>" (`hata::forms.in_language`, the language's own name). `rules()` gives the field's rules per
+bound to `data.<name>.<locale>` and drawn in that language (`$locale`, a rich text editor's). With several languages
+the inputs share one label and a row of language tabs beside it (the languages' own names; Alpine, no request), one
+input shown at a time, each keeping "<label> · <language>" (`hata::forms.in_language`) as its accessible name; the
+tab of a language whose value failed validation carries a red dot and the first such tab opens on the reload
+(`data-test="field-<name>-languages"`, `field-<name>-tab-<locale>`, `field-<name>-tab-error-<locale>`). With one
+language it is the plain field with its plain label. `rules()` gives the field's rules per
 language, `required` in the default language only (the others fall back to it), named "<label> (<language>)"
 (`hata::forms.in_language_attribute`) in the messages. `stateFor()` gives every content language a value: the stored
 map's; with nothing stored for the field (or a stored value that is not a map) the default language takes the field's

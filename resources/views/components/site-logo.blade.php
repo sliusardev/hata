@@ -13,10 +13,10 @@
 
 @if (SiteLogo::isCustom())
     @if ($variant === 'dark')
-        <img src="{{ SiteLogo::url('dark') }}" alt="{{ config('app.name') }}" {{ $attributes->class('w-auto max-w-40 object-contain') }} />
+        <img src="{{ SiteLogo::url('dark') }}" alt="{{ site_name() }}" {{ $attributes->class('w-auto max-w-40 object-contain') }} />
     @else
-        <img src="{{ SiteLogo::url('light') }}" alt="{{ config('app.name') }}" {{ $attributes->class('w-auto max-w-40 object-contain dark:hidden') }} />
-        <img src="{{ SiteLogo::url('dark') }}" alt="{{ config('app.name') }}" {{ $attributes->class('hidden w-auto max-w-40 object-contain dark:block') }} />
+        <img src="{{ SiteLogo::url('light') }}" alt="{{ site_name() }}" {{ $attributes->class('w-auto max-w-40 object-contain dark:hidden') }} />
+        <img src="{{ SiteLogo::url('dark') }}" alt="{{ site_name() }}" {{ $attributes->class('hidden w-auto max-w-40 object-contain dark:block') }} />
     @endif
 @else
     <span {{ $attributes->class([

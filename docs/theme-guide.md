@@ -351,7 +351,7 @@ Replace the sample parts with these:
 | The template has | Write |
 |---|---|
 | a link to the home page | `href="{{ home_url() }}"` |
-| the site's name | `{{ config('app.name') }}` |
+| the site's name | `{{ site_name() }}` |
 | the navigation menu | `@hataBlocks('header')` (see Step 5) |
 | a language switcher | `@hataLanguages([...])` with the classes of each part (below) |
 | footer columns, contacts | `@hataBlocks('footer')` |
@@ -704,7 +704,7 @@ Nothing is built and Node is not needed: the framework's ready files are the the
 ```blade
 <nav class="navbar navbar-expand-lg bg-body-tertiary">
     <div class="container">
-        <a class="navbar-brand" href="{{ home_url() }}">{{ config('app.name') }}</a>
+        <a class="navbar-brand" href="{{ home_url() }}">{{ site_name() }}</a>
 
         <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#site-nav" aria-controls="site-nav" aria-expanded="false" aria-label="{{ __('theme::trans.menu') }}">
             <span class="navbar-toggler-icon"></span>

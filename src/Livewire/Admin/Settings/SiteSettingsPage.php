@@ -55,7 +55,7 @@ final class SiteSettingsPage extends SettingsPage
     {
         return [
             Section::make('hata::site_settings.site.heading')->schema([
-                TextInput::make('site_name')->label('hata::site_settings.site.site_name')->helperText('hata::site_settings.site.site_name_description')->required(),
+                TextInput::make('site_name')->label('hata::site_settings.site.site_name')->helperText('hata::site_settings.site.site_name_description')->translatable()->required()->rules(['max:255']),
                 Select::make('timezone')->label('hata::site_settings.site.timezone')->helperText('hata::site_settings.site.timezone_description')->options($this->timezones())->required(),
             ]),
             Section::make('hata::site_settings.home.heading')->schema([
@@ -99,6 +99,7 @@ final class SiteSettingsPage extends SettingsPage
     protected function mutateFormDataBeforeFill(array $data): array
     {
         $data['og_image'] = $this->storedShareImage()?->id;
+        $data['site_name'] = $this->siteNames();
 
         return $data;
     }
@@ -141,6 +142,14 @@ final class SiteSettingsPage extends SettingsPage
 
         if (array_key_exists('site_description', $changed)) {
             $changed['site_description'] = $this->descriptions($changed['site_description']);
+        }
+
+        if (array_key_exists('site_name', $changed)) {
+            // the default language's name is `app.name` (the admin, sign-in pages and emails); every language's,
+            // the default one's too, is kept in `site_names`, so a later change of the default language keeps them
+            $given = is_array($changed['site_name']) ? $changed['site_name'] : [];
+            $changed['site_names'] = $this->perLanguage('hata.seo.site_names', $given);
+            $changed['site_name'] = trim((string) ($given[app(ContentLocales::class)->defaultCode()] ?? '')) ?: null;
         }
 
         $rest = array_diff_key($changed, ['og_image' => true]);
@@ -256,9 +265,40 @@ final class SiteSettingsPage extends SettingsPage
      */
     private function descriptions(mixed $given): ?array
     {
-        $stored = config('hata.seo.description');
+        return $this->perLanguage('hata.seo.description', is_array($given) ? $given : []);
+    }
+
+    /**
+     * The site's name per active content language as the form shows it: the one stored for the language, else, for
+     * the default language, `app.name`.
+     *
+     * @return array<string, string>
+     */
+    private function siteNames(): array
+    {
+        $locales = app(ContentLocales::class);
+        $stored = config('hata.seo.site_names');
+        $names = [];
+
+        foreach ($locales->active() as $language) {
+            $name = is_array($stored) ? ($stored[$language->code] ?? null) : null;
+            $names[$language->code] = is_string($name) && $name !== '' ? $name : ($language->code === $locales->defaultCode() ? (string) config('app.name') : '');
+        }
+
+        return $names;
+    }
+
+    /**
+     * A per-language map stored at the config path with the active languages' texts replaced by the given ones (a
+     * blank one removed) and the others' kept; null when none is left.
+     *
+     * @param  array<array-key, mixed>  $given
+     * @return array<string, string>|null
+     */
+    private function perLanguage(string $config, array $given): ?array
+    {
+        $stored = config($config);
         $merged = is_array($stored) ? $stored : [];
-        $given = is_array($given) ? $given : [];
 
         foreach (app(ContentLocales::class)->active() as $language) {
             unset($merged[$language->code]);

@@ -8,6 +8,7 @@ use Hata\Support\Content\PublicRecords;
 use Hata\Support\Localization\ContentLocales;
 use Hata\Support\Localization\Language;
 use Hata\Support\Resources\PublicResourceRecords;
+use Hata\Support\Seo\SiteName;
 use Hata\Themes\ActiveTheme;
 use Hata\Themes\Themes;
 use Hata\Themes\ThemeVite;
@@ -161,5 +162,15 @@ if (! function_exists('home_url')) {
     function home_url(): string
     {
         return app(ContentLocales::class)->route('home');
+    }
+}
+
+if (! function_exists('site_name')) {
+    /**
+     * The site's name in the page's language (Site settings → Site; the default name where none is set for it).
+     */
+    function site_name(): string
+    {
+        return SiteName::current();
     }
 }

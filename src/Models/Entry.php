@@ -17,6 +17,7 @@ use Hata\Support\Content\PublicationStates;
 use Hata\Support\Content\PublicRecords;
 use Hata\Support\Localization\ContentLocales;
 use Hata\Support\PublicSite\PublicRecord;
+use Hata\Support\Seo\SiteName;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\UseFactory;
 use Illuminate\Database\Eloquent\Builder;
@@ -391,7 +392,7 @@ class Entry extends Model implements PublicRecord, UsesMedia
             return (string) $this->seo_title;
         }
 
-        return $this->title.' - '.config('app.name');
+        return $this->title.' - '.SiteName::for($this->locale);
     }
 
     /**
