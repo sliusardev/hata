@@ -32,7 +32,7 @@ it('refuses the browser a page\'s declaration and data methods, as Livewire refu
     'getTableRecords', 'records', 'getEloquentQuery', 'table', 'filters', 'recordActions', 'newModel', 'recordClass',
     'form', 'declaresRecords', 'defaultSort', 'tableDefaultSort', 'contentGrid', 'cardWidth', 'recordClasses', 'perPage',
     'key', 'title', 'permission', 'navigationIcon', 'isFiltered', 'hasForm', 'editorImages', 'getPage',
-    'bootGuardsPage', 'renderingGuardsPage', 'listColumns', 'render', 'tableRecords',
+    'bootGuardsPage', 'renderingGuardsPage', 'listColumns', 'render', 'tableRecords', 'cluster', 'slug',
 ]);
 
 it('refuses records() on a page that declares it', function () {

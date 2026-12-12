@@ -144,6 +144,26 @@ abstract class Page extends Component
     }
 
     /**
+     * The cluster the page is a tab of (a `Hata\Pages\Cluster` class), or null (the default) for a page of its own.
+     * In a cluster the page is served at `<admin>/<cluster key>/<slug()>`; its route name stays `admin.pages.<key>`.
+     *
+     * @return class-string<Cluster>|null
+     */
+    public function cluster(): ?string
+    {
+        return null;
+    }
+
+    /**
+     * The page's segment under its cluster: lowercase letters, digits and hyphens, unique in the cluster. By default
+     * its key.
+     */
+    public function slug(): string
+    {
+        return $this->key();
+    }
+
+    /**
      * The key of the menu item the page's item is nested under, if any.
      */
     public function navigationParentItem(): ?string

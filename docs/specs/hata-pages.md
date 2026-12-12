@@ -121,7 +121,7 @@ registered (a `modify()` of its entry applies).
 - The registry is on the shared base ([admin-extensions](admin-extensions.md)): `remove()` and `modify()` work as for
   the other registries (a `modify()` closure runs whenever the registry is read, every `find()` and `all()`, so it
   must be pure). A removed page has no route and no menu item; its permission stays registered. Its entry is a
-  `PageEntry` (`key`, `class`, `page`, `permission`, `order`).
+  `PageEntry` (`key`, `class`, `page`, `permission`, `order`, `cluster`; `route()` and `path()`).
 - Unlike the other registries, a page that cannot be registered is refused **at once** with an
   `InvalidArgumentException`, since its route and permission would otherwise be half made: a class that is not a
   `Page`; a key that is not lowercase letters, digits and hyphens; a key another page has; a key that is a first
@@ -171,7 +171,7 @@ registered (a `modify()` of its entry applies).
   hooks, so a page's own `boot()` or `rendering()` neither skips nor replaces them. The base declares
   `#[Layout('hata::layouts.app')]`, which a subclass inherits.
 - **Browser calls:** the base's public methods are the page's API for its code and views (`records()`,
-  `getTableRecords()`, `getEloquentQuery()`, `table()`, `title()`, `permission()`…), never the browser's: a Livewire
+  `getTableRecords()`, `getEloquentQuery()`, `table()`, `title()`, `permission()`, `cluster()`, `slug()`…), never the browser's: a Livewire
   call may reach only the base's actions (`sortBy`, `clearFilters`, the record actions' `confirmRowAction`,
   `runRowAction`, `runPendingRowAction`, the bulk trio (which answer 404 on a page), Livewire's pagination, the form's
   `saveAndGo` and repeater rows), listed in `Hata\Pages\BrowserCalls::ACTIONS`. Every other public method the base or
@@ -184,6 +184,44 @@ registered (a `modify()` of its entry applies).
   toast), never a database error (`HasListExtensions::keyFits()`).
 - **No bulk actions:** a page's table selects no rows, so `pages.*` and `pages.<key>` are not targets of
   `Hata::bulkActions()` (a registration mistake), and a forged bulk call is a 404.
+
+## Clusters
+
+A cluster groups pages shown as one menu entry and a bar of tabs, each tab its own page with its own permission
+(Filament's cluster). The menu entry and the tab bar are drawn by the layout (next step of the work); this section is the
+declaration, the registry, the routes and the lock.
+
+- **Declaring.** A cluster is a class extending `Hata\Pages\Cluster`: `key()` (by default from the class name,
+  `ReportsCluster` → `reports`), `title()` (abstract; a translation key or plain text), `navigationIcon()`
+  (`squares-2x2`), `navigationGroup()` (`data`), `navigationSort()` (100), `subNavigationPosition()`
+  (`Hata\Pages\SubNavigationPosition::Top`, or `Start`), `maxContentWidth()` and `contentAlignment()` (null: each
+  page's own). It has no permission of its own. A page joins one with `cluster(): ?string` (the cluster's class; null by
+  default) and `slug(): string` (its segment in the cluster; its `key()` by default, lowercase letters, digits and
+  hyphens, checked for every page). A module adds a page to any cluster, a site's or another module's, by naming its
+  class.
+- **Registry.** `add()` makes the cluster once per class (`app()->make()`) and keeps it on the entry
+  (`PageEntry::$cluster`). `Pages::clusters()` gives the clusters of the pages in the registry (removals and changes
+  applied), by key, in the order of their first page; `Pages::pagesOf($clusterKey)` its pages in the menu's order
+  (`navigationSort()`, or the order a `modify()` gave the entry).
+- **Routes.** A page of a cluster is at `<admin path>/<cluster key>/<slug>` (`PageEntry::path()`), its route name still
+  `admin.pages.<key>`. Each cluster gets one route `admin.clusters.<key>` at `<admin path>/<cluster key>`
+  (`Hata\Http\Controllers\Admin\ClusterController`): a redirect to the first page of `pagesOf()` the user may open
+  (`Pages::allows()`), 403 when none. A forbidden tab hit directly is a 403 from the page's own guard. Cluster keys,
+  page keys and the admin's own first segments share one space: the route check covers the cluster's segment, and
+  `takenSegments()` leaves the `admin.clusters.*` routes out as it does `admin.pages.*`.
+- **Refusals** (at once, `InvalidArgumentException`): a cluster class that is not a `Cluster`; a cluster key that is not
+  lowercase letters, digits and hyphens, is a page's key (Hata's own pages' too, even removed), is a first segment of
+  the admin's own pages, or is another cluster class's key; a page whose key is a cluster's key; a slug that is not
+  lowercase letters, digits and hyphens; two pages of one cluster with one slug. A cluster's key stays held after its
+  pages are removed, as a page's permission stays registered.
+- **The lock.** One of Hata's own pages keeps its cluster as it keeps its permission: a `modify()` that changes it (to
+  another cluster class or to none) throws at once ("The cluster of Hata's own page [key] cannot be changed."), and so
+  does an `add()` of a `PageEntry` of its class with another cluster. `Pages::addOwnCluster($class)` (`@internal`,
+  HataServiceProvider's, before the site's pages) locks a Hata cluster's key for good: another cluster class with that
+  key is refused ("its cluster's key [key] is Hata's own cluster …"), and so is a page with that key.
+- **Cost.** The cluster is made once per class while the registry is built, its checks code only (the registry and the
+  route list); `clusters()` and `pagesOf()` read the entries, no query. A page outside a cluster costs nothing more.
+  The cluster's redirect runs the permission checks of its pages until one allows.
 
 ## A page with a view of its own
 
@@ -675,6 +713,9 @@ own (`OwnViewTablePage.php`, added by its test) and checks `recordClasses()` on 
 `tests/Feature/Tables/ContentGridTest.php` (with `tests/fixtures/Pages/GridPage.php`) draws the card grid of a page and
 of a resource (layout, sort select, selection, trash, chips, refusals), `tests/Unit/Tables/ContentGridTest.php` the
 grid's classes and refusals, `tests/Feature/Tables/ImageColumnTest.php` the image column's addresses and options.
+`tests/Feature/Pages/ClustersTest.php` (fixtures `tests/fixtures/Pages/Clusters/{ReportsCluster,SalesReportPage,StockReportPage}.php`,
+added by a module provider of a second application, the fixture `ReportsPage` removed to free the key `reports`) checks
+the clusters' routes, redirect, refusals and lock.
 `tests/Feature/Pages/PageCallsTest.php` checks the browser calls (the base's API refused, its actions and a page's own
 `save()` allowed), `tests/Feature/Tables/ForgedKeyTest.php` a forged text key on an integer list (run it on
 PostgreSQL too), and `RecordActionsTest.php` a closure of an abstract base page (`BaseToolPage.php`, `ToolPage.php`).

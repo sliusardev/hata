@@ -57,9 +57,31 @@ final class Pages extends Registry
     /**
      * Hata's own pages (`addOwn()`), by key: their class and the permission it declares.
      *
-     * @var array<string, array{class: class-string<Page>, permission: string|null}>
+     * @var array<string, array{class: class-string<Page>, permission: string|null, cluster: class-string<Cluster>|null}>
      */
     private array $own = [];
+
+    /**
+     * Hata's own clusters (`addOwnCluster()`), by key: their class, for good.
+     *
+     * @var array<string, class-string<Cluster>>
+     */
+    private array $ownClusters = [];
+
+    /**
+     * The clusters of the pages added so far, made once per class, by class.
+     *
+     * @var array<class-string<Cluster>, Cluster>
+     */
+    private array $clusterInstances = [];
+
+    /**
+     * The keys those clusters hold, by key: their class. A key stays held after its pages are removed, as a page's
+     * permission stays registered.
+     *
+     * @var array<string, class-string<Cluster>>
+     */
+    private array $clusterKeys = [];
 
     /**
      * The card layouts of the pages whose `table()` arranges its columns with layout components, by key.
@@ -87,22 +109,79 @@ final class Pages extends Registry
     /**
      * As `Registry::modify()`: the change closure runs whenever the registry is read (every `find()` and `all()`), so it
      * must be pure. A change of the permission of one of Hata's own pages is refused at once (the closure is tried on
-     * the entry as it stands): its permission is what guards its routes and actions.
+     * the entry as it stands): its permission is what guards its routes and actions. So is a change of its cluster:
+     * its address and the routes under it are Hata's.
      *
      * @param  Closure(PageEntry): PageEntry  $change
      *
-     * @throws InvalidArgumentException when the change gives one of Hata's own pages another permission
+     * @throws InvalidArgumentException when the change gives one of Hata's own pages another permission or cluster
      */
     public function modify(string $key, Closure $change): static
     {
         $own = $this->own[$key] ?? null;
         $entry = $own !== null ? $this->find($key) : null;
 
-        if ($own !== null && $entry !== null && $entry->class === $own['class'] && $change($entry)->permission !== $own['permission']) {
-            throw self::ownPermissionLocked($key);
+        if ($own !== null && $entry !== null && $entry->class === $own['class']) {
+            $changed = $change($entry);
+
+            if ($changed->permission !== $own['permission']) {
+                throw self::ownPermissionLocked($key);
+            }
+
+            if (($changed->cluster === null ? null : $changed->cluster::class) !== $own['cluster']) {
+                throw self::ownClusterLocked($key);
+            }
         }
 
         return parent::modify($key, $change);
+    }
+
+    /**
+     * The clusters of the pages in the registry (removals and changes applied), by key, in the order of their first
+     * page. No query: code, read from the entries.
+     *
+     * @return array<string, Cluster>
+     */
+    public function clusters(): array
+    {
+        $clusters = [];
+
+        foreach ($this->all() as $entry) {
+            if ($entry->cluster !== null) {
+                $clusters[$entry->cluster->key()] ??= $entry->cluster;
+            }
+        }
+
+        return $clusters;
+    }
+
+    /**
+     * The pages of a cluster, in the menu's order (`navigationSort()`, or the order a `modify()` gave the entry).
+     *
+     * @return list<PageEntry>
+     */
+    public function pagesOf(string $clusterKey): array
+    {
+        return array_values(array_filter($this->all(), fn (PageEntry $entry): bool => $entry->cluster?->key() === $clusterKey));
+    }
+
+    /**
+     * Locks the key of one of Hata's own clusters (HataServiceProvider, before the site's pages), for good: no other
+     * cluster and no page may take it, whether its pages are there or removed. For Hata's own clusters only.
+     *
+     * @internal
+     *
+     * @param  class-string<Cluster>  $class
+     *
+     * @throws InvalidArgumentException when the class is not a cluster, or its key is taken
+     */
+    public function addOwnCluster(string $class): static
+    {
+        $cluster = $this->clusterOf($class, "The cluster [{$class}] cannot be registered");
+        $this->ownClusters[$cluster->key()] = $class;
+        $this->clusterKeys[$cluster->key()] = $class;
+
+        return $this;
     }
 
     /**
@@ -123,6 +202,63 @@ final class Pages extends Registry
     private static function ownPermissionLocked(string $key): InvalidArgumentException
     {
         return new InvalidArgumentException("The permission of Hata's own page [{$key}] cannot be changed.");
+    }
+
+    private static function ownClusterLocked(string $key): InvalidArgumentException
+    {
+        return new InvalidArgumentException("The cluster of Hata's own page [{$key}] cannot be changed.");
+    }
+
+    /**
+     * The cluster of a class, made once and checked: a `Cluster` whose key is lowercase letters, digits and hyphens,
+     * not the first segment of the admin's own pages, not a page's key, and not another cluster class's key.
+     *
+     * The checks run for every page added (they cost no query: the registry and the route list); the instance is
+     * made once per class, or is the one an added `PageEntry` carries.
+     *
+     * @param  string  $refusal  the start of a refusal's message ("The page [X] cannot be registered")
+     *
+     * @throws InvalidArgumentException when the cluster cannot be used
+     */
+    private function clusterOf(string $class, string $refusal, ?Cluster $given = null): Cluster
+    {
+        if (! is_subclass_of($class, Cluster::class)) {
+            throw new InvalidArgumentException("{$refusal}: its cluster [{$class}] is not a subclass of ".Cluster::class.'.');
+        }
+
+        $cluster = $given ?? $this->clusterInstances[$class] ?? app()->make($class);
+        $key = $cluster->key();
+        $refuse = fn (string $problem): InvalidArgumentException => new InvalidArgumentException("{$refusal}: its cluster's key [{$key}] {$problem}.");
+
+        if (preg_match('/\A[a-z0-9]+(-[a-z0-9]+)*\z/', $key) !== 1) {
+            throw $refuse('is not lowercase letters, digits and hyphens');
+        }
+
+        if (isset($this->ownClusters[$key]) && $this->ownClusters[$key] !== $class) {
+            throw $refuse("is Hata's own cluster {$this->ownClusters[$key]}");
+        }
+
+        if (isset($this->clusterKeys[$key]) && $this->clusterKeys[$key] !== $class) {
+            throw $refuse("is already the cluster {$this->clusterKeys[$key]}");
+        }
+
+        if (isset($this->own[$key])) {
+            throw $refuse("is Hata's own page {$this->own[$key]['class']}");
+        }
+
+        $page = $this->find($key);
+
+        if ($page !== null) {
+            throw $refuse("is already the page {$page->class}");
+        }
+
+        if (in_array($key, self::takenSegments(), true)) {
+            throw $refuse("is the first segment of the admin's own pages");
+        }
+
+        $this->clusterInstances[$class] ??= $cluster;
+
+        return $cluster;
     }
 
     public function describe(Entry $entry): string
@@ -186,6 +322,36 @@ final class Pages extends Registry
             throw new InvalidArgumentException("The page [{$class}] cannot be registered: its key [{$key}] is the first segment of the admin's own pages.");
         }
 
+        if (isset($this->ownClusters[$key])) {
+            throw new InvalidArgumentException("The page [{$class}] cannot be registered: its key [{$key}] is Hata's own cluster {$this->ownClusters[$key]}.");
+        }
+
+        if (isset($this->clusterKeys[$key])) {
+            throw new InvalidArgumentException("The page [{$class}] cannot be registered: its key [{$key}] is already the cluster {$this->clusterKeys[$key]}.");
+        }
+
+        $slug = $instance->slug();
+
+        if (preg_match('/\A[a-z0-9]+(-[a-z0-9]+)*\z/', $slug) !== 1) {
+            throw new InvalidArgumentException("The page [{$class}] cannot be registered: its slug [{$slug}] is not lowercase letters, digits and hyphens.");
+        }
+
+        $clusterClass = $page instanceof PageEntry ? ($page->cluster === null ? null : $page->cluster::class) : $instance->cluster();
+
+        if ($owner !== null && $page instanceof PageEntry && $clusterClass !== $owner['cluster']) {
+            throw self::ownClusterLocked($key);
+        }
+
+        $cluster = $clusterClass === null ? null : $this->clusterOf($clusterClass, "The page [{$class}] cannot be registered", $page instanceof PageEntry ? $page->cluster : null);
+
+        if ($cluster !== null) {
+            foreach ($this->pagesOf($cluster->key()) as $sibling) {
+                if ($sibling->page->slug() === $slug) {
+                    throw new InvalidArgumentException("The page [{$class}] cannot be registered: its slug [{$slug}] is already the page {$sibling->class} in the cluster [{$cluster->key()}].");
+                }
+            }
+        }
+
         $permission = $instance->permission();
         $ownsPermission = $permission === "{$key}.view";
 
@@ -223,10 +389,14 @@ final class Pages extends Registry
             $actions[] = $action->toRowAction($instance, 200 + $index * 10);
         }
 
-        parent::add($page instanceof PageEntry ? $page : new PageEntry($key, $class, $instance, $permission, $instance->navigationSort()));
+        parent::add($page instanceof PageEntry ? $page : new PageEntry($key, $class, $instance, $permission, $instance->navigationSort(), $cluster));
+
+        if ($cluster !== null) {
+            $this->clusterKeys[$cluster->key()] = $cluster::class;
+        }
 
         if ($own) {
-            $this->own[$key] = ['class' => $class, 'permission' => $permission];
+            $this->own[$key] = ['class' => $class, 'permission' => $permission, 'cluster' => $clusterClass];
         }
 
         if ($ownsPermission) {
@@ -303,7 +473,7 @@ final class Pages extends Registry
         foreach (Route::getRoutes()->getRoutes() as $route) {
             $name = (string) $route->getName();
 
-            if (! str_starts_with($name, 'admin.') || str_starts_with($name, 'admin.pages.')) {
+            if (! str_starts_with($name, 'admin.') || str_starts_with($name, 'admin.pages.') || str_starts_with($name, 'admin.clusters.')) {
                 continue;
             }
 
