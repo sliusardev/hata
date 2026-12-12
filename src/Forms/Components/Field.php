@@ -585,7 +585,11 @@ abstract class Field
      */
     public function validationRules(): array
     {
-        return [$this->isRequired ? 'required' : 'nullable', ...$this->typeRules(), ...$this->addedRules()];
+        $added = $this->addedRules();
+        // Laravel skips an attribute only once it reaches its `exclude_*` rule, so those go before the type rules
+        $exclude = array_filter($added, fn (mixed $rule): bool => is_string($rule) && str_starts_with($rule, 'exclude'));
+
+        return [...array_values($exclude), $this->isRequired ? 'required' : 'nullable', ...$this->typeRules(), ...array_values(array_diff_key($added, $exclude))];
     }
 
     /**

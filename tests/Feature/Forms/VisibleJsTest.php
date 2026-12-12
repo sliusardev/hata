@@ -204,3 +204,10 @@ it('cloaks a field and a section with a condition until Alpine decides, also aft
             ->and(preg_match('/data-test="field-method"[^>]*x-cloak/', $html))->toBe(0);
     }
 });
+
+it('refuses visibleJs() and columns() on a section of a theme settings or content type form', function (FormPlace $place) {
+    expect(fn () => Form::make([Section::make('x')->visibleJs('true')->schema([TextInput::make('a')])], $place))
+        ->toThrow(InvalidArgumentException::class, 'visibleJs(), hiddenJs() or columns()')
+        ->and(fn () => Form::make([Section::make('x')->columns(2)->schema([TextInput::make('a')])], $place))
+        ->toThrow(InvalidArgumentException::class, 'visibleJs(), hiddenJs() or columns()');
+})->with([FormPlace::ThemeSettings, FormPlace::ContentType]);

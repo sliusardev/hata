@@ -53,7 +53,9 @@ final class MailSettingsPage extends SettingsPage
     public function form(): array
     {
         $smtp = "\$get('mail_mailer') === 'smtp'";
+        // with the server mailer the SMTP fields are hidden: they are neither validated nor stored
         $requiredWithSmtp = 'required_if:data.mail_mailer,smtp';
+        $onlyWithSmtp = 'exclude_unless:data.mail_mailer,smtp';
 
         return [
             TextInput::make('mail_from_address')->label('hata::site_settings.mail.from_address')->email()->required(),
@@ -63,15 +65,15 @@ final class MailSettingsPage extends SettingsPage
                 ->options(['server' => 'hata::site_settings.mail.mailer_server', 'smtp' => 'hata::site_settings.mail.mailer_smtp'])
                 ->required(),
             Section::make('hata::site_settings.mail.mailer_smtp')->visibleJs($smtp)->columns(6)->schema([
-                TextInput::make('mail_host')->label('hata::site_settings.mail.host')->placeholder('smtp.example.com')->rules([$requiredWithSmtp])->columnSpan(3),
-                TextInput::make('mail_port')->label('hata::site_settings.mail.port')->placeholder('587')->integer()->rules([$requiredWithSmtp, 'between:1,65535'])->columnSpan(1),
+                TextInput::make('mail_host')->label('hata::site_settings.mail.host')->placeholder('smtp.example.com')->rules([$onlyWithSmtp, $requiredWithSmtp])->columnSpan(3),
+                TextInput::make('mail_port')->label('hata::site_settings.mail.port')->placeholder('587')->integer()->rules([$onlyWithSmtp, $requiredWithSmtp, 'between:1,65535'])->columnSpan(1),
                 Select::make('mail_scheme')
                     ->label('hata::site_settings.mail.scheme')
                     ->options(['smtp' => 'hata::site_settings.mail.scheme_starttls', 'smtps' => 'hata::site_settings.mail.scheme_ssl'])
-                    ->rules([$requiredWithSmtp])
+                    ->rules([$onlyWithSmtp, $requiredWithSmtp])
                     ->columnSpan(2),
-                TextInput::make('mail_username')->label('hata::site_settings.mail.username')->columnSpan(3),
-                $this->passwordField()->columnSpan(3),
+                TextInput::make('mail_username')->label('hata::site_settings.mail.username')->rules([$onlyWithSmtp])->columnSpan(3),
+                $this->passwordField()->rules([$onlyWithSmtp])->columnSpan(3),
             ]),
             Section::make('hata::site_settings.mail.send_test')->schema([
                 Placeholder::make('send_test_email')->blade('hata::partials.admin.settings.test-email'),
@@ -101,6 +103,11 @@ final class MailSettingsPage extends SettingsPage
     protected function changedData(array $data): array
     {
         $changed = parent::changedData($data);
+
+        if (($data['mail_mailer'] ?? null) !== 'smtp') {
+            // typed into the hidden SMTP card and switched back: never stored while the server mailer is chosen
+            return array_diff_key($changed, array_flip([...self::SMTP_FIELDS, 'mail_password']));
+        }
 
         if (($changed['mail_mailer'] ?? null) !== 'smtp') {
             return $changed;

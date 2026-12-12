@@ -171,6 +171,15 @@ class Form implements Htmlable
             }
         }
 
+        if ($place === FormPlace::ContentType || $place === FormPlace::ThemeSettings) {
+            foreach (self::sectionsOf($form->components) as $section) {
+                // as `Field::problemIn()` refuses them on a field: these forms draw every field, one under another
+                if ($section->declaresJsVisibility() || $section->columns !== []) {
+                    throw new InvalidArgumentException("The section [{$section->labelKey}] of ".($owner ?? "a {$place->value} form").' uses visibleJs(), hiddenJs() or columns(): only a resource\'s or a page\'s section may. Remove them.');
+                }
+            }
+        }
+
         return $form;
     }
 
@@ -252,6 +261,27 @@ class Form implements Htmlable
         }
 
         return $fields;
+    }
+
+    /**
+     * The sections of the components, those inside every tab (nested ones too) included.
+     *
+     * @param  list<Field|Section|Tabs>  $components
+     * @return list<Section>
+     */
+    private static function sectionsOf(array $components): array
+    {
+        $sections = [];
+
+        foreach ($components as $item) {
+            $sections = match (true) {
+                $item instanceof Section => [...$sections, $item],
+                $item instanceof Tabs => array_reduce($item->tabs, fn (array $carry, Tab $tab): array => [...$carry, ...self::sectionsOf($tab->components)], $sections),
+                default => $sections,
+            };
+        }
+
+        return $sections;
     }
 
     /**

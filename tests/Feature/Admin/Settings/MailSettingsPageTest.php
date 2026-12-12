@@ -112,6 +112,19 @@ it('requires the SMTP host, port and encryption only for the SMTP mailer', funct
         ->assertHasErrors(['data.mail_host' => 'required_if', 'data.mail_port' => 'required_if', 'data.mail_scheme' => 'required_if']);
 });
 
+it('neither validates nor stores the hidden SMTP fields while the server mailer is chosen', function () {
+    $this->actingAs(User::factory()->withRole('admin')->create());
+
+    Livewire::test(MailSettingsPage::class)
+        ->assertSet('data.mail_mailer', 'server')
+        ->set(smtpPageValues(['data.mail_mailer' => 'server', 'data.mail_port' => 'not a port', 'data.mail_password' => 'typed']))
+        ->set('data.mail_from_name', 'Hata site')
+        ->call('save')
+        ->assertHasNoErrors();
+
+    expect(Setting::query()->pluck('key')->all())->toBe(['mail_from_name']);
+});
+
 it('validates the sender address', function () {
     $this->actingAs(User::factory()->withRole('admin')->create());
 
