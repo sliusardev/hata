@@ -19,7 +19,9 @@ use Hata\Support\Admin\Lists\ListContext;
 use Hata\Support\Translation\VendorTranslations;
 use Hata\Tables\Actions\Action;
 use Hata\Tables\Columns\Column;
+use Hata\Tables\Columns\Layout\Component as LayoutComponent;
 use Hata\Tables\Concerns\InteractsWithTable;
+use Hata\Tables\ContentGrid;
 use Hata\Tables\Filters\Filter;
 use Hata\Tables\Record;
 use Hata\Tables\TableView;
@@ -160,13 +162,35 @@ abstract class Page extends Component
 
     /**
      * The columns of the page's table of `$model`'s records; none (the default) draws no table. A column's label is
-     * the site's `hata_pages.<key>.fields.<name>` unless it sets one.
+     * the site's `hata_pages.<key>.fields.<name>` unless it sets one. With `contentGrid()`, layout components
+     * (`Stack`, `Split`) arrange the columns in the card.
      *
-     * @return list<Column>
+     * @return list<Column|LayoutComponent>
      */
     public function table(): array
     {
         return [];
+    }
+
+    /**
+     * The table as a card grid (Filament's `contentGrid()`): columns per breakpoint (`['md' => 2, 'xl' => 3]`; `sm`,
+     * `md`, `lg`, `xl`, `2xl`, 1 to 12; one column below the first), or `'cards'`, cards of a fixed width
+     * (`cardWidth()`) as many as fit. Null (the default) draws the table.
+     *
+     * @return array<string, int>|string|null
+     */
+    public function contentGrid(): array|string|null
+    {
+        return null;
+    }
+
+    /**
+     * The width of a `'cards'` grid's card (`'18rem'`: a number with rem, px, em or ch); null takes the panel's
+     * `hata.panel.card_width`.
+     */
+    public function cardWidth(): ?string
+    {
+        return null;
     }
 
     /**
@@ -517,6 +541,8 @@ abstract class Page extends Component
             emptyIcon: $filtered ? 'magnifying-glass' : 'inbox',
             filtered: $filtered,
             recordClasses: $this->recordClasses(),
+            grid: ContentGrid::for($this),
+            layout: app(Pages::class)->layout($this->key()),
         );
     }
 

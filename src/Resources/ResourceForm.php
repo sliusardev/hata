@@ -265,7 +265,7 @@ class ResourceForm extends Form
 
         $this->searchableColumns ??= array_values(array_map(
             fn (Column $column): string => $column->name,
-            array_filter($this->resource->table(), fn (Column $column): bool => $column->isSearchable() && ! $column->isRelated()),
+            array_filter($this->resource->tableColumns(), fn (Column $column): bool => $column->isSearchable() && ! $column->isRelated()),
         ));
         $attributes = $record->getAttributes();
 

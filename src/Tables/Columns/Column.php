@@ -88,6 +88,40 @@ abstract class Column
      */
     protected array $labels = [];
 
+    protected bool $grow = true;
+
+    /**
+     * A text column's weight, size and color (`TextColumn::weight()`, `size()`, `color()`).
+     */
+    protected ?string $weight = null;
+
+    protected ?string $size = null;
+
+    protected ?string $textColor = null;
+
+    /**
+     * An image column's size and shape (`ImageColumn::imageWidth()`, `imageHeight()`, `square()`, `circular()`).
+     */
+    protected ?string $imageWidth = null;
+
+    protected ?string $imageHeight = null;
+
+    protected bool $square = false;
+
+    protected bool $circular = false;
+
+    protected ?string $defaultImageUrl = null;
+
+    /**
+     * @var array{0: string, 1: ?string}|null
+     */
+    protected ?array $placeholder = null;
+
+    /**
+     * @var array<string, mixed>
+     */
+    protected array $extraImgAttributes = [];
+
     final protected function __construct(public readonly string $name) {}
 
     public static function make(string $name): static
@@ -138,6 +172,21 @@ abstract class Column
         $this->visibleFrom = $breakpoint;
 
         return $this;
+    }
+
+    /**
+     * In a card's `Split`, whether the column takes the free width (the default) or only its own.
+     */
+    public function grow(bool $grow = true): static
+    {
+        $this->grow = $grow;
+
+        return $this;
+    }
+
+    public function grows(): bool
+    {
+        return $this->grow;
     }
 
     public function isSortable(): bool
@@ -241,6 +290,8 @@ abstract class Column
             tooltip: $this->tooltipReader($labels),
             wrap: $this->wrap || $this->lineClamp !== null,
             lineClamp: $this->lineClamp,
+            class: $this->textClasses(),
+            cover: $this->format === 'image' && $this->imageWidth === '100%',
         );
     }
 
@@ -280,6 +331,10 @@ abstract class Column
 
         if ($drawnBy !== 'text' && $options !== []) {
             throw new InvalidArgumentException("The column [{$this->name}] is drawn by {$drawnBy}(), so it cannot take {$options[0]}(): limit, words, lineClamp, wrap and tooltip are for text columns (a date takes lineClamp, wrap and tooltip).");
+        }
+
+        if ($this->textColor !== null && $drawnBy === 'badge') {
+            throw new InvalidArgumentException("The column [{$this->name}] is a badge, so it cannot take color(): a badge is coloured by badge([value => color]).");
         }
 
         $formats = array_keys(array_filter([
@@ -420,7 +475,7 @@ abstract class Column
             'badge' => fn (Model $record): ?Htmlable => ($value = $this->display($record, $labels)) === null
                 ? null
                 : view($view.'badge', ['value' => $value, 'color' => $this->colors[(string) $this->text(data_get($record, $this->name))] ?? 'zinc']),
-            'image' => fn (Model $record): Htmlable => view($view.'image', ['media' => $record->getRelationValue($this->mediaRelation())]),
+            'image' => fn (Model $record): Htmlable => view($view.'image', $this->imageData($record)),
             'date' => fn (Model $record): ?string => $this->dateText($record),
             default => fn (Model $record): ?string => $this->shorten($this->display($record, $labels)),
         };
@@ -442,6 +497,78 @@ abstract class Column
         $text = $this->text($state);
 
         return $text !== null && isset($labels[$text]) ? VendorTranslations::label($labels[$text]) : $text;
+    }
+
+    /**
+     * The classes of a text column's value: its weight, size and color; null without them.
+     */
+    private function textClasses(): ?string
+    {
+        $classes = array_filter([
+            match ($this->weight) {
+                'medium' => 'font-medium',
+                'semibold' => 'font-semibold',
+                'bold' => 'font-bold',
+                default => null,
+            },
+            match ($this->size) {
+                'xs' => 'text-xs',
+                'sm' => 'text-sm',
+                'base' => 'text-base',
+                'lg' => 'text-lg',
+                default => null,
+            },
+            match ($this->textColor) {
+                'gray' => 'text-zinc-500 dark:text-zinc-400',
+                'primary' => 'text-accent-content',
+                'danger' => 'text-red-600 dark:text-red-400',
+                'success' => 'text-green-600 dark:text-green-400',
+                'warning' => 'text-amber-600 dark:text-amber-400',
+                default => null,
+            },
+        ]);
+
+        return $classes === [] ? null : implode(' ', $classes);
+    }
+
+    /**
+     * What `columns/image` draws for a record: the address of its image (a URL or a site path as stored, a media id's
+     * thumbnail read with the page, else `defaultImageUrl()`), or the placeholder; the size, the shape and the extra
+     * attributes.
+     *
+     * @return array<string, mixed>
+     */
+    private function imageData(Model $record): array
+    {
+        $state = data_get($record, $this->name);
+        $url = null;
+
+        if (is_string($state) && preg_match('~\A(https?://|/(?!/))~i', $state) === 1) {
+            $url = $state;
+        } elseif (is_numeric($state)) {
+            $media = $record->getRelationValue($this->mediaRelation());
+            $url = $media instanceof Media ? $media->thumbUrl() : null;
+        }
+
+        $url ??= $this->defaultImageUrl;
+        $sized = $this->imageWidth !== null || $this->imageHeight !== null;
+        $equal = $this->square || $this->circular;
+        $width = $this->imageWidth ?? ($equal ? $this->imageHeight : null) ?? 'auto';
+        $height = $this->imageHeight ?? ($equal ? $this->imageWidth : null) ?? 'auto';
+
+        return [
+            'url' => $url,
+            'style' => $sized ? "width: {$width}; height: {$height}" : null,
+            'shape' => match (true) {
+                $this->circular => 'rounded-full',
+                $this->imageWidth === '100%' => '',
+                default => 'rounded-md',
+            },
+            'sized' => $sized,
+            'wide' => $this->imageWidth === '100%',
+            'placeholder' => $this->placeholder,
+            'attributes' => $this->extraImgAttributes,
+        ];
     }
 
     private function dateText(Model $record): ?string

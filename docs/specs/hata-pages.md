@@ -84,7 +84,8 @@ home; both use Filament's names (decision 94). Where a resource names one record
 | `navigationParentItem()` = null | `navigationParentItem()` = null |
 | `permission(string $action)`: `<key>.<action>` | `permission()`: `<key>.view` by default, or null for every user of the admin |
 | `static string $model` | `static string $model` (only for a table of a query; with `records()`, unset or a `Hata\Tables\Record` subclass) |
-| `table(): list<Column>` (`TextColumn`, `IconColumn`, …) | `table(): list<Column>` (none: no table) |
+| `table(): list<Column>` (`TextColumn`, `IconColumn`, …; with `contentGrid()`, `Stack`/`Split` too) | `table(): list<Column>` (none: no table; with `contentGrid()`, `Stack`/`Split` too) |
+| `contentGrid()`, `cardWidth()` = null (a table) | `contentGrid()`, `cardWidth()` = null (a table; "Card grid") |
 | `filters(): list<Filter>` (`SelectFilter`, …) | `filters(): list<Filter>` |
 | `getEloquentQuery(): Builder` (the model's query by default) | `getEloquentQuery(): Builder` (the model's query by default) |
 | none | `records(): array\|Collection\|LengthAwarePaginator\|null` (null: the query; "A table of an array") |
@@ -407,6 +408,70 @@ The demo's `App\Hata\Pages\CompanyProfilePage` (`/admin/company-profile`) is a f
   }
   ```
 
+## Card grid
+
+`contentGrid(): array|string|null` (Filament's name) draws the table's records as cards instead of rows, on a page and
+on a resource's list alike (the same renderer, `{{ $this->table }}`):
+
+```php
+public function contentGrid(): array|string|null
+{
+    return ['md' => 2, 'xl' => 3];   // columns per breakpoint: sm, md, lg, xl, 2xl, 1 to 12; one column below the first
+    // or 'cards': cards of a fixed width (cardWidth()), as many as fit
+}
+
+public function cardWidth(): ?string   // the width of 'cards'; null: the panel's hata.panel.card_width ('22rem')
+{
+    return null;
+}
+```
+
+- **Values.** Null (the default) keeps the table. A breakpoint other than `sm`, `md`, `lg`, `xl`, `2xl`, a count
+  outside 1–12, an empty array, a string other than `'cards'`, and a card width that is not a number with `rem`, `px`,
+  `em` or `ch` (it goes into an inline style; `cardWidth()` or `hata.panel.card_width`) are refused with an
+  `InvalidArgumentException` naming the page or the resource, when it registers and when the grid is drawn
+  (`Hata\Tables\ContentGrid`). The breakpoint classes (`grid-cols-1`, `md:grid-cols-2`, …, every `sm:` … `2xl:` count)
+  are compiled into Hata's `dist/`; `'cards'` is an inline `grid-template-columns: repeat(auto-fill, minmax(min(100%,
+  W), W))`, so a card is narrower only on a screen narrower than it. The panel width is the config line
+  `hata.panel.card_width` ([package](package.md) → Config); `'cards'` is Hata's addition, Filament has only the
+  breakpoint form.
+- **A card** draws the table's columns in their order, each on its own line, without labels (a card has no header):
+  text wraps, an empty value draws nothing. The first column with text is the card's title (medium, the base size): on
+  a resource it links to the record's edit page as the first column of a row does, with the translation chips under
+  it. An image column `imageWidth('100%')` that comes first spans the card's top edge to edge (the Themes screenshot).
+  The checkbox (a list with bulk actions) sits in the card's top-left corner, with "Select every record on the page"
+  above the grid and the bulk bar as in the table; the "⋮" menu (when the list has menu actions) in the top-right
+  corner; the inline record actions (`button()`, `link()`, `iconButton()`) in the card's footer, right-aligned.
+  `recordClasses()` adds its classes to the card. Pagination is under the grid; the empty state is the table's.
+- **Layout components.** `Hata\Tables\Columns\Layout\Stack::make([...])` (one under another; `space(1|2|3)`) and
+  `Split::make([...])` (side by side; `from('sm'|'md'|'lg'|'xl')` keeps them one under another below that breakpoint)
+  arrange the columns in the card, nested as needed; in a `Split` a column takes the free width unless
+  `->grow(false)` (Filament's names). They are accepted only with `contentGrid()`: a table whose `contentGrid()` is
+  null refuses them when it registers ("layout components need contentGrid()": a table stays tabular). The columns
+  inside are compiled into the list registries in their order, as flat ones are, so a module changes or removes them
+  by name; the arrangement is kept by the registry (`Pages::layout()`, `Resources::layout()`) and a column a module
+  adds to a grid table is drawn after it, on its own line.
+
+  ```php
+  public function table(): array
+  {
+      return [
+          ImageColumn::make('screenshot')->imageWidth('100%')->imageHeight('auto')
+              ->extraImgAttributes(['class' => 'aspect-[3/2] object-cover'])->placeholder('swatch', 'No screenshot'),
+          Split::make([TextColumn::make('name')->sortable()->weight('semibold'), TextColumn::make('status')->badge()->grow(false)]),
+          TextColumn::make('meta')->color('gray')->size('sm'),
+      ];
+  }
+  ```
+
+- **Sort.** A grid has no column headers, so a select of the sortable columns' labels and a direction toggle stand in
+  the toolbar beside the filters; both call `sortBy()` (the same `sort` and `dir` in the address). While the default
+  order is not a sortable column the select shows "Default order" and there is no toggle.
+- **Card look.** Rounded, bordered, white (`zinc-900` in the dark), as the Themes cards; the body padded, the title
+  first. A site's classes (`recordClasses()`, `extraImgAttributes()`) must exist in its own CSS.
+- **Cost.** As the table: one card per record instead of a row, the columns' values read once per card; nothing more
+  is read. A table without `contentGrid()` draws as before.
+
 ## A table of an array
 
 A page whose records do not come from a query (files on disk, a manifest, an external API) declares `records()`, as
@@ -571,5 +636,8 @@ and placeholders) and `OwnViewFormPage.php` (a form in a view of its own), liste
 labels in `workbench/lang/{en,uk}/hata_pages.php` and `hata_permissions.php`, and the views in
 `tests/fixtures/views/pages`. `tests/Feature/Tables/TableViewTest.php` draws `{{ $this->table }}` in a view of its
 own (`OwnViewTablePage.php`, added by its test) and checks `recordClasses()` on a page and a resource.
+`tests/Feature/Tables/ContentGridTest.php` (with `tests/fixtures/Pages/GridPage.php`) draws the card grid of a page and
+of a resource (layout, sort select, selection, trash, chips, refusals), `tests/Unit/Tables/ContentGridTest.php` the
+grid's classes and refusals, `tests/Feature/Tables/ImageColumnTest.php` the image column's addresses and options.
 `tests/AdminPath` serves a page under a custom admin path. A test compares the page
 header with the resource list's, element by element.

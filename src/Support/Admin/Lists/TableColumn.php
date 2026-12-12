@@ -18,7 +18,9 @@ use Hata\Support\Admin\Registry\HasChanges;
  * `Closure(HataUser, ListContext): bool`. `$visibleFrom` is `md` or `lg`, `$align` is `start`, `center` or `end`.
  * `$tooltip` is a `Closure(Model, ListContext): ?string`, the text shown on hovering a `Closure` value (the native
  * `title`, escaped). `$wrap` lets the cell's text wrap (a table's cells stay on one line otherwise), and `$lineClamp`
- * shows at most that many lines of a `Closure` value and hides the rest (it needs `$wrap`).
+ * shows at most that many lines of a `Closure` value and hides the rest (it needs `$wrap`). `$class` holds the classes of
+ * the value (a text column's `weight()`, `size()`, `color()`), and `$cover` marks an image drawn 100% wide, which spans
+ * a card's top when it is the card's first component.
  *
  * The options after `value` are best given as named arguments.
  */
@@ -48,5 +50,7 @@ final readonly class TableColumn implements Entry
         public ?Closure $tooltip = null,
         public bool $wrap = false,
         public ?int $lineClamp = null,
+        public ?string $class = null,
+        public bool $cover = false,
     ) {}
 }

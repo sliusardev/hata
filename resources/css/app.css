@@ -9,6 +9,11 @@
 @source '../../src';
 @source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
 @source '../../vendor/livewire/flux/stubs/**/*.blade.php';
+/* A card grid's columns per breakpoint (`contentGrid()`, Hata\Tables\ContentGrid), built from its numbers, and the
+   text options of a table column (`TextColumn::weight()`, `size()`, `color()`). */
+@source inline('grid-cols-{1,2,3,4,5,6,7,8,9,10,11,12}');
+@source inline('{sm,md,lg,xl,2xl}:grid-cols-{1,2,3,4,5,6,7,8,9,10,11,12}');
+@source inline('font-{medium,semibold,bold} text-{xs,sm,base,lg} text-accent-content text-zinc-500 text-red-600 text-green-600 text-amber-600 dark:text-{zinc,red,green,amber}-400');
 
 @layer base {
 

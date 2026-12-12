@@ -146,6 +146,19 @@ return [
 
         /*
         |--------------------------------------------------------------------------
+        | Card Width
+        |--------------------------------------------------------------------------
+        |
+        | The width of a card in a table drawn as fixed-width cards (a page's or a
+        | resource's contentGrid() 'cards', as many as fit): a number with rem,
+        | px, em or ch. A page or a resource may set its own with cardWidth().
+        |
+        */
+
+        'card_width' => '22rem',
+
+        /*
+        |--------------------------------------------------------------------------
         | Initial Super Admin
         |--------------------------------------------------------------------------
         |

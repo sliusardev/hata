@@ -7,6 +7,9 @@ use Hata\Support\Admin\Registry\Entry;
 use Hata\Support\Admin\Registry\Registry;
 use Hata\Support\Permissions\PermissionRegistry;
 use Hata\Tables\Columns\Column;
+use Hata\Tables\Columns\Layout\Component;
+use Hata\Tables\Columns\Layout\Stack;
+use Hata\Tables\ContentGrid;
 use Hata\Tables\Filters\Filter;
 use Hata\Tables\Record;
 use Illuminate\Support\Facades\Route;
@@ -44,7 +47,23 @@ final class Pages extends Registry
      */
     public const array RESERVED = ['content', 'blocks', 'media', 'users', 'roles', 'settings', 'themes', 'maintenance', 'resources'];
 
+    /**
+     * The card layouts of the pages whose `table()` arranges its columns with layout components, by key.
+     *
+     * @var array<string, Stack>
+     */
+    private array $layouts = [];
+
     public function __construct(private readonly PermissionRegistry $permissions) {}
+
+    /**
+     * The card layout of a page's table (`table()` with `Stack`/`Split`, kept when the page registers), or null when
+     * its cards draw the columns one per line.
+     */
+    public function layout(string $key): ?Stack
+    {
+        return $this->layouts[$key] ?? null;
+    }
 
     public function name(): string
     {
@@ -99,7 +118,10 @@ final class Pages extends Registry
             throw new InvalidArgumentException("The page [{$class}] cannot be registered: its permission [{$permission}] belongs to the permission group [{$key}] of another part of the admin. Give the page another key.");
         }
 
-        $table = array_values($instance->table());
+        $declaredTable = array_values($instance->table());
+        $grid = ContentGrid::for($instance);
+        $layout = Component::layoutOf($declaredTable, $grid !== null, "The page [{$class}]");
+        $table = Component::flatten($declaredTable);
         $declaredFilters = array_values($instance->filters());
 
         if ($instance->declaresRecords()) {
@@ -130,6 +152,12 @@ final class Pages extends Registry
 
         if ($ownsPermission) {
             $this->permissions->register($key, ['view'], 'hata_permissions');
+        }
+
+        if ($layout !== null) {
+            $this->layouts[$key] = $layout;
+        } else {
+            unset($this->layouts[$key]);
         }
 
         foreach ($columns as $column) {

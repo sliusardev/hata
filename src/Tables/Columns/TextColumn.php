@@ -18,6 +18,8 @@ use InvalidArgumentException;
  * A text, badge or count column draws its value through `formatStateUsing(fn ($state, $record) => …)`, else through
  * `labels([value => label])`, else, on a resource's list, through the option labels of the form's `Select` of the same
  * name; then it is shortened. Search and sort read the stored value.
+ *
+ * `weight()`, `size()` and `color()` style the drawn text (a card's title, a muted line), in a table and in a card.
  */
 class TextColumn extends Column
 {
@@ -144,5 +146,48 @@ class TextColumn extends Column
         $this->labels = $labels;
 
         return $this;
+    }
+
+    /**
+     * The text's weight: `medium`, `semibold` or `bold`.
+     */
+    public function weight(string $weight): static
+    {
+        $this->weight = $this->oneOf('weight', $weight, ['medium', 'semibold', 'bold']);
+
+        return $this;
+    }
+
+    /**
+     * The text's size: `xs`, `sm`, `base` or `lg`.
+     */
+    public function size(string $size): static
+    {
+        $this->size = $this->oneOf('size', $size, ['xs', 'sm', 'base', 'lg']);
+
+        return $this;
+    }
+
+    /**
+     * The text's color: `gray` (a muted line), `primary` (the panel's accent), `danger`, `success` or `warning`. A
+     * badge is coloured by `badge([value => color])` instead.
+     */
+    public function color(string $color): static
+    {
+        $this->textColor = $this->oneOf('color', $color, ['gray', 'primary', 'danger', 'success', 'warning']);
+
+        return $this;
+    }
+
+    /**
+     * @param  list<string>  $allowed
+     */
+    private function oneOf(string $method, string $value, array $allowed): string
+    {
+        if (! in_array($value, $allowed, true)) {
+            throw new InvalidArgumentException("A text column's {$method}() is ".implode(', ', $allowed).", [{$value}] given.");
+        }
+
+        return $value;
     }
 }

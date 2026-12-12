@@ -175,7 +175,7 @@ class HasManyRepeater extends Field
     {
         $columns = [];
 
-        foreach (array_slice($related->table(), 0, self::LIST_COLUMNS) as $index => $column) {
+        foreach (array_slice($related->tableColumns(), 0, self::LIST_COLUMNS) as $index => $column) {
             $columns[] = $column->toTableColumn($related, ($index + 1) * 10);
         }
 

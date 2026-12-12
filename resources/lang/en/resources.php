@@ -10,6 +10,12 @@ return [
         'create' => 'Add',
         'search' => 'Search',
         'select_all' => 'Select every record on the page',
+        'sort' => [
+            'label' => 'Sort by',
+            'default' => 'Default order',
+            'ascending' => 'Ascending',
+            'descending' => 'Descending',
+        ],
         'empty' => [
             'title' => 'Nothing here yet',
             'description' => 'The records you add will be listed here.',

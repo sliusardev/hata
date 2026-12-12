@@ -19,6 +19,7 @@ use Hata\Support\Content\PublicationStates;
 use Hata\Support\Resources\RecordTrash;
 use Hata\Support\Resources\ResourceTranslations;
 use Hata\Tables\Concerns\InteractsWithTable;
+use Hata\Tables\ContentGrid;
 use Hata\Tables\TableView;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -636,6 +637,8 @@ abstract class ResourceListPage extends Component
             filtered: $filtered,
             emptyTrash: $this->canEmptyTrash(),
             recordClasses: $resource->recordClasses(),
+            grid: ContentGrid::for($resource),
+            layout: app(Resources::class)->layout($resource->key()),
         );
     }
 

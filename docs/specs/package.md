@@ -617,8 +617,9 @@ A bad value throws an `InvalidArgumentException` naming the reason. Route names 
 ## Config
 
 One published file, `config/hata.php` (tag `hata-config`), sections `panel` (the admin panel: its path, interface
-languages, registration, default role, timezone, colors, logo, first super admin, and the content width
-`max_content_width` and alignment `content_alignment`; named `admin` before 0.9), `content`, `media`, `seo`, `resources`
+languages, registration, default role, timezone, colors, logo, first super admin, the content width
+`max_content_width` and alignment `content_alignment`, and `card_width`, the width of a fixed-width card grid's card,
+default `'22rem'`, a page's or a resource's `cardWidth()` overriding it; named `admin` before 0.9), `content`, `media`, `seo`, `resources`
 (the site's resource classes, [resources](resources.md)), `pages` (the site's Hata page classes,
 [hata-pages](hata-pages.md)) and `themes` (`themes.path`, the themes folder, default `base_path('themes')`).
 `Hata\Support\Config\HataConfig::merge()` puts the site's file over the package's defaults: nested maps merge key by

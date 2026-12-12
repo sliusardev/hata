@@ -16,6 +16,9 @@ use Hata\Rules\PublicSlug;
 use Hata\Support\Admin\Lists\RowAction;
 use Hata\Support\Localization\ContentLocales;
 use Hata\Support\Permissions\PermissionRegistry;
+use Hata\Tables\Columns\Layout\Component as LayoutComponent;
+use Hata\Tables\Columns\Layout\Stack;
+use Hata\Tables\ContentGrid;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use InvalidArgumentException;
@@ -85,7 +88,23 @@ class Resources
      */
     private array $baseOwners = [];
 
+    /**
+     * The card layouts of the resources whose `table()` arranges its columns with layout components, by key.
+     *
+     * @var array<string, Stack>
+     */
+    private array $layouts = [];
+
     public function __construct(private readonly PermissionRegistry $permissions) {}
+
+    /**
+     * The card layout of a resource's list (`table()` with `Stack`/`Split`, kept when it registers), or null when its
+     * cards draw the columns one per line.
+     */
+    public function layout(string $key): ?Stack
+    {
+        return $this->layouts[$key] ?? null;
+    }
 
     /**
      * Adds the resource, registers its permissions under its key, labelled by the site's `hata_permissions` lines, and
@@ -134,7 +153,9 @@ class Resources
             throw ResourceRegistrationException::keyTaken($key);
         }
 
-        $columns = $resource->table();
+        $declaredTable = $resource->table();
+        $layout = LayoutComponent::layoutOf($declaredTable, ContentGrid::for($resource) !== null, "The resource [{$key}]");
+        $columns = LayoutComponent::flatten($declaredTable);
         $searchable = in_array(Searchable::class, class_uses_recursive($model), true);
 
         foreach ($columns as $column) {
@@ -201,6 +222,10 @@ class Resources
         $baseOwner = $address === null ? null : $this->checkPublicAddress($resource, $address, $instance);
 
         $this->resources[$key] = $resource;
+
+        if ($layout !== null) {
+            $this->layouts[$key] = $layout;
+        }
 
         if ($address !== null) {
             $this->addresses[$key] = $address;

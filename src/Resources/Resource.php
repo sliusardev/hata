@@ -16,6 +16,7 @@ use Hata\Support\Resources\SharedDifferences;
 use Hata\Support\Seo\PageMeta;
 use Hata\Tables\Actions\Action;
 use Hata\Tables\Columns\Column;
+use Hata\Tables\Columns\Layout\Component;
 use Hata\Tables\Filters\Filter;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -111,11 +112,42 @@ abstract class Resource
     abstract public function form(): array;
 
     /**
-     * The columns of the list.
+     * The columns of the list; with `contentGrid()`, arranged in the card by layout components (`Stack`, `Split`).
+     *
+     * @return list<Column|Component>
+     */
+    abstract public function table(): array;
+
+    /**
+     * The columns of `table()`, those inside layout components too, in their order.
      *
      * @return list<Column>
      */
-    abstract public function table(): array;
+    final public function tableColumns(): array
+    {
+        return Component::flatten($this->table());
+    }
+
+    /**
+     * The list as a card grid (Filament's `contentGrid()`): columns per breakpoint (`['md' => 2, 'xl' => 3]`; `sm`,
+     * `md`, `lg`, `xl`, `2xl`, 1 to 12; one column below the first), or `'cards'`, cards of a fixed width
+     * (`cardWidth()`) as many as fit. Null (the default) draws the table.
+     *
+     * @return array<string, int>|string|null
+     */
+    public function contentGrid(): array|string|null
+    {
+        return null;
+    }
+
+    /**
+     * The width of a `'cards'` grid's card (`'18rem'`: a number with rem, px, em or ch); null takes the panel's
+     * `hata.panel.card_width`.
+     */
+    public function cardWidth(): ?string
+    {
+        return null;
+    }
 
     /**
      * The filters of the list.

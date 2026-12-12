@@ -5,7 +5,8 @@
     wraps (an inline `white-space`, at least 12rem wide), and one with `lineClamp` shows at most that many lines (an
     inline `-webkit-line-clamp`, so any number works without a class in the built CSS). The tooltip is the native
     `title`, escaped, with no script per row. `cellBelow` (a view name) is drawn under the value with `record` and
-    `context`, wrapping on its own line (a translatable resource's chips under the title).
+    `context`, wrapping on its own line (a translatable resource's chips under the title). A text column's `weight()`,
+    `size()` and `color()` are the value's classes (`$column->class`).
 --}}
 @php
     $cellValue = $column->value instanceof \Closure ? ($column->value)($record, $context) : null;
@@ -19,8 +20,8 @@
     @if ($cellEmpty && $cellPlaceholder !== null)
         <span class="text-zinc-400 dark:text-zinc-500">{{ $cellPlaceholder }}</span>
     @elseif ($column->value instanceof \Closure)
-        @if ($cellTooltip !== null || $column->lineClamp !== null)
-            <span @if ($cellTooltip !== null) title="{{ $cellTooltip }}" @endif @if ($column->lineClamp !== null) style="display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:{{ $column->lineClamp }};line-clamp:{{ $column->lineClamp }};overflow:hidden" @endif>{{ $cellValue }}</span>
+        @if ($cellTooltip !== null || $column->lineClamp !== null || $column->class !== null)
+            <span @if ($column->class !== null) class="{{ $column->class }}" @endif @if ($cellTooltip !== null) title="{{ $cellTooltip }}" @endif @if ($column->lineClamp !== null) style="display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:{{ $column->lineClamp }};line-clamp:{{ $column->lineClamp }};overflow:hidden" @endif>{{ $cellValue }}</span>
         @else
             {{ $cellValue }}
         @endif
