@@ -202,6 +202,8 @@ What Hata does **not** have (Filament's `live()`, `columnSpan()` and the like) i
 
 Labels go through `VendorTranslations::label()`, which falls back to the text itself, so `label('Price')` also works.
 
+`hiddenLabel()` (Filament's name) draws a `CheckboxList`'s label for screen readers only (`aria-label`), for a list alone in a section that already names it (the users' roles, the roles' permissions); the other fields ignore it and keep their label.
+
 ## Fields
 
 ### TextInput

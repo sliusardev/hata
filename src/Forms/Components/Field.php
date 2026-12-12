@@ -53,6 +53,9 @@ abstract class Field
 
     public ?string $labelKey = null;
 
+    /** Whether the label is drawn for screen readers only (`hiddenLabel()`). */
+    public bool $isLabelHidden = false;
+
     public ?string $helperTextKey = null;
 
     /**
@@ -113,6 +116,17 @@ abstract class Field
     public function label(string $key): static
     {
         $this->labelKey = $key;
+
+        return $this;
+    }
+
+    /**
+     * Draws the label for screen readers only (Filament's name): for a field alone in a section that already names it.
+     * Honoured by a `CheckboxList`; the other fields keep their label.
+     */
+    public function hiddenLabel(bool $condition = true): static
+    {
+        $this->isLabelHidden = $condition;
 
         return $this;
     }

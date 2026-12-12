@@ -147,6 +147,7 @@ class RoleResource extends Resource
                     ->visible(fn (?Model $record): bool => self::isSuperAdmin($record)),
                 CheckboxList::make('permissions')
                     ->label('hata::roles.form.permissions')
+                    ->hiddenLabel()
                     ->helperText('hata::roles.form.permissions_description')
                     ->options(fn (): array => self::permissionOptions())
                     ->columns(['default' => 1, 'sm' => 2])

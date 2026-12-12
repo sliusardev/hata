@@ -494,3 +494,13 @@ it('throws ValidationException from SaveRecord for a forged value', function () 
     expect(fn () => app(SaveRecord::class)->handle(auth()->user(), $resource, null, ['name' => 'Press', 'tags' => ['999999']]))
         ->toThrow(ValidationException::class);
 });
+
+it('draws a hidden label for screen readers only', function () {
+    tags(['Heavy']);
+    taggedMachines([TextInput::make('name')->required(), CheckboxList::make('tags')->relationship()->label('Machine tags')->hiddenLabel()]);
+
+    $html = Livewire::test('hata::admin.resources.create', ['resource' => 'tagged-machines'])->html();
+
+    expect($html)->toContain('aria-label="Machine tags"')
+        ->and(preg_match('/<ui-checkbox-group[^>]*\slabel="Machine tags"/', $html))->toBe(0);
+});
