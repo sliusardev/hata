@@ -9,6 +9,9 @@ use Hata\Support\Admin\Forms\FormContext;
 use Hata\Support\Translation\VendorTranslations;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Lang;
+use ReflectionFunction;
+use ReflectionParameter;
+use WeakMap;
 
 /**
  * An extra field of a content type. Converts between the form value and the stored value.
@@ -18,6 +21,21 @@ abstract class Field
     public bool $isShared = false;
 
     public bool $isRequired = false;
+
+    /**
+     * `required()` given a closure, decided per form (`Field::evaluate()`: `$operation`, `$record`, `$context`).
+     */
+    public ?Closure $requiredCondition = null;
+
+    /**
+     * Whether the value is written (`dehydrated()`); a closure decides per save (`$state`, `$operation`, `$record`).
+     */
+    public bool|Closure $dehydratedCondition = true;
+
+    /**
+     * Changes the stored value before it is written (`dehydrateStateUsing()`).
+     */
+    public ?Closure $dehydrateStateCallback = null;
 
     public bool $isSearchable = false;
 
@@ -52,6 +70,13 @@ abstract class Field
      * @var list<mixed>
      */
     protected array $addedRules = [];
+
+    /**
+     * The parameter names of each closure `evaluate()` has called.
+     *
+     * @var WeakMap<Closure, list<array{name: string, default: mixed, optional: bool}>>|null
+     */
+    private static ?WeakMap $parameters = null;
 
     final public function __construct(public readonly string $name) {}
 
@@ -211,11 +236,147 @@ abstract class Field
         return $this;
     }
 
-    public function required(): static
+    /**
+     * The value may not be empty. A `Closure` decides per form, given by name what it asks for (`Field::evaluate()`):
+     * `$operation` (`'create'` or `'edit'`), `$record` (null on a create form) and `$context` (`FormContext`):
+     * `->required(fn (string $operation) => $operation === 'create')`. A closure is for a resource's and a page's
+     * field only (`problemIn()`).
+     */
+    public function required(bool|Closure $condition = true): static
     {
-        $this->isRequired = true;
+        $this->requiredCondition = $condition instanceof Closure ? $condition : null;
+        $this->isRequired = $condition === true;
 
         return $this;
+    }
+
+    /**
+     * Whether the field is required in the form of the record (null on a create form) and context: `required()`'s
+     * closure called, else its flag.
+     */
+    public function isRequiredIn(?Model $record = null, ?FormContext $context = null): bool
+    {
+        return $this->requiredCondition !== null
+            ? (bool) self::evaluate($this->requiredCondition, ['operation' => self::operation($record, $context), 'record' => $record, 'context' => $context])
+            : $this->isRequired;
+    }
+
+    /**
+     * The field as the form of the record and context validates it: itself, or with a `required()` closure a copy
+     * whose `isRequired` is the closure's answer (the declared field is shared by every form of its resource).
+     */
+    public function resolvedFor(?Model $record = null, ?FormContext $context = null): static
+    {
+        if ($this->requiredCondition === null) {
+            return $this;
+        }
+
+        $field = clone $this;
+        $field->isRequired = $this->isRequiredIn($record, $context);
+        $field->requiredCondition = null;
+
+        return $field;
+    }
+
+    /**
+     * Whether the value is written to the record (Filament's name): `false` leaves it out of the stored values, so the
+     * record keeps what it holds; a `Closure` decides per save, given by name `$state` (the form value), `$operation`
+     * and `$record`: `->dehydrated(fn (?string $state) => filled($state))` writes a password only when one was typed.
+     * The value is still validated. A resource's and a page's field only (`problemIn()`).
+     */
+    public function dehydrated(bool|Closure $condition = true): static
+    {
+        $this->dehydratedCondition = $condition;
+
+        return $this;
+    }
+
+    /**
+     * Whether the form value is written in the form of the record and context (`dehydrated()`).
+     */
+    public function isDehydrated(mixed $state, ?Model $record = null, ?FormContext $context = null): bool
+    {
+        return $this->dehydratedCondition instanceof Closure
+            ? (bool) self::evaluate($this->dehydratedCondition, ['state' => $state, 'operation' => self::operation($record, $context), 'record' => $record])
+            : $this->dehydratedCondition;
+    }
+
+    /**
+     * Changes the value before it is written (Filament's name): the closure gets by name `$state` (the stored value,
+     * after the field's own `toStorage()`: trimmed, empty → null), `$operation` and `$record`, and returns the value
+     * to write: `->dehydrateStateUsing(fn (?string $state) => $state === null ? null : Str::lower($state))`. A
+     * resource's and a page's field only (`problemIn()`).
+     */
+    public function dehydrateStateUsing(?Closure $callback): static
+    {
+        $this->dehydrateStateCallback = $callback;
+
+        return $this;
+    }
+
+    /**
+     * The stored value through `dehydrateStateUsing()`, as it is without one.
+     */
+    public function dehydrateState(mixed $stored, ?Model $record = null, ?FormContext $context = null): mixed
+    {
+        return $this->dehydrateStateCallback !== null
+            ? self::evaluate($this->dehydrateStateCallback, ['state' => $stored, 'operation' => self::operation($record, $context), 'record' => $record])
+            : $stored;
+    }
+
+    /**
+     * Whether `dehydrated()` or `dehydrateStateUsing()` was called with something that changes the write, for the
+     * places that refuse them.
+     */
+    public function declaresDehydration(): bool
+    {
+        return $this->dehydratedCondition !== true || $this->dehydrateStateCallback !== null;
+    }
+
+    /**
+     * The operation of the form (Filament's `$operation`): `'create'` or `'edit'`, from the context (`creating`), else
+     * from whether there is a saved record. A Hata page's form is an `'edit'`.
+     */
+    public static function operation(?Model $record, ?FormContext $context): string
+    {
+        if ($context !== null) {
+            return $context->creating ? 'create' : 'edit';
+        }
+
+        return $record !== null && $record->exists ? 'edit' : 'create';
+    }
+
+    /**
+     * Calls a closure of the site with what it asks for, by the names of its parameters (`fn (string $operation)`,
+     * `fn (?Model $record, array $state)`), as Filament does; a parameter of another name gets the value at its place
+     * in `$named` (so `fn ($v, $l)` works where `$value, $label` are given first), else its default, else null.
+     * Reads each closure's parameters once.
+     *
+     * @param  array<string, mixed>  $named  name => value, in the order of the closure's documented parameters
+     */
+    public static function evaluate(Closure $closure, array $named): mixed
+    {
+        self::$parameters ??= new WeakMap;
+        $parameters = self::$parameters[$closure] ??= array_map(
+            fn (ReflectionParameter $parameter): array => [
+                'name' => $parameter->getName(),
+                'default' => $parameter->isDefaultValueAvailable() ? $parameter->getDefaultValue() : null,
+                'optional' => $parameter->isOptional(),
+            ],
+            array_values(array_filter((new ReflectionFunction($closure))->getParameters(), fn (ReflectionParameter $parameter): bool => ! $parameter->isVariadic())),
+        );
+        $positional = array_values($named);
+        $arguments = [];
+
+        foreach ($parameters as $index => $parameter) {
+            $arguments[] = match (true) {
+                array_key_exists($parameter['name'], $named) => $named[$parameter['name']],
+                array_key_exists($index, $positional) && ! $parameter['optional'] => $positional[$index],
+                default => $parameter['default'],
+            };
+        }
+
+        return $closure(...$arguments);
     }
 
     /**
@@ -292,7 +453,7 @@ abstract class Field
         };
 
         return match (true) {
-            $this->onlyInResources() && ! $resource => 'is a relationship field ('.class_basename($this)."): Select::relationship() and Repeater::relationship() read a resource's model, so only a resource's form may hold one. Use a Select with options()".($content ? ', a taxonomy or a Link field' : '').'.',
+            $this->onlyInResources() && ! $resource => 'is a relationship field ('.class_basename($this)."): Select::relationship(), Repeater::relationship() and CheckboxList::relationship() read a resource's model, so only a resource's form may hold one. Use a Select with options()".($content ? ', a taxonomy or a Link field' : '').'.',
             $this->holdsLinks() && ($resource || $page) => "links to content records (Link, MenuItems), which only a content type's form supports. Remove the field.",
             $this->isShared && ! $content && ! $resource => "uses shared(): only a content type's or a translatable resource's field may (one value for every language). Remove shared().",
             $this->isTranslatable && $this->holdsRows() && ($theme || $page) => 'uses translatable() on a field holding rows ('.class_basename($this).'): its row actions work on the one value at data.<name>, not on a value per language. Remove translatable().',
@@ -300,6 +461,8 @@ abstract class Field
             $this->isAside && ($content || $theme) => "uses aside(): only a resource's or a page's form has a side column. Remove aside().",
             $this->isSearchable && ($theme || $page) => "uses {$this->searchIndexMethod()}: only a resource's or a content type's field is searched (a {$noun} has no search index). Remove {$this->searchIndexMethod()}.",
             $this->declaresDisabled() && ($content || $theme) => "uses disabled(): only a resource's or a page's field may (a {$noun} has no rule yet for keeping a disabled field's stored value). Remove disabled().",
+            $this->requiredCondition !== null && ($content || $theme) => "uses required() with a closure: only a resource's or a page's field may (a {$noun}'s form has no create or edit operation). Use required() or required(false).",
+            $this->declaresDehydration() && ($content || $theme) => "uses dehydrated() or dehydrateStateUsing(): only a resource's or a page's field may (a {$noun} stores every value as it is). Remove them.",
             default => null,
         };
     }
@@ -316,6 +479,8 @@ abstract class Field
             $this->isAside => 'uses aside() (a row has no side column). Remove aside()',
             $this->isSearchable => "uses {$this->searchIndexMethod()} (a row's fields are not searched). Remove {$this->searchIndexMethod()}",
             $this->declaresDisabled() => 'uses disabled() (a row\'s fields are always editable). Remove disabled()',
+            $this->requiredCondition !== null => 'uses required() with a closure (a row has no create or edit operation). Use required()',
+            $this->declaresDehydration() => 'uses dehydrated() or dehydrateStateUsing() (a row stores its fields as they are). Remove them',
             default => null,
         };
     }

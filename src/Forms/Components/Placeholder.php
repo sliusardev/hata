@@ -101,7 +101,7 @@ class Placeholder extends Field
         return false;
     }
 
-    public function required(): static
+    public function required(bool|Closure $condition = true): static
     {
         throw $this->refused('required');
     }

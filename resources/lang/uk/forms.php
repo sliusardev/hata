@@ -19,4 +19,9 @@ return [
         'label' => 'Розділи форми',
         'errors' => ':count помилка|:count помилки|:count помилок',
     ],
+    'checkbox_list' => [
+        'all' => 'Вибрати все',
+        'empty' => 'Немає з чого вибрати.',
+    ],
+    'confirmation' => ':label ще раз',
 ];

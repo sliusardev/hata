@@ -1,0 +1,508 @@
+<?php
+
+namespace Hata\Forms\Components;
+
+use Closure;
+use Hata\Forms\FormPlace;
+use Hata\Support\Admin\Forms\FormContext;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use InvalidArgumentException;
+use LogicException;
+
+/**
+ * A list of checkboxes (Filament's name): several of fixed options (`options()`), stored as a list of their values,
+ * or, in a resource's form, the related records of the model's `belongsToMany` relation (`relationship()`), saved by
+ * `SaveRecord` into the pivot table after the record. An option may be disabled for the form (`disableOptionWhen()`):
+ * whatever the request sends, a disabled option keeps its stored state. `descriptions()` puts a line under an option,
+ * `columns()` lays them out in a grid, `bulkToggleable()` adds "Select all".
+ *
+ * The form value is a list of the checked values as strings; the values must be options (`optionRule()`).
+ */
+class CheckboxList extends Field
+{
+    /**
+     * The breakpoints `columns()` accepts, Tailwind's, `default` meaning every width.
+     */
+    public const array BREAKPOINTS = ['default', 'sm', 'md', 'lg', 'xl', '2xl'];
+
+    /**
+     * `value => label` (a label is a translation key or plain text), or a closure giving them.
+     *
+     * @var array<array-key, string>|Closure
+     */
+    public array|Closure $options = [];
+
+    /**
+     * The model's `belongsToMany` relation the field sets (`relationship()`), null for a field of fixed options.
+     */
+    public ?string $relation = null;
+
+    /**
+     * The related attribute that names a record (`relationship()`'s second argument).
+     */
+    public string $titleAttribute = 'name';
+
+    /**
+     * @var (Closure(Builder<Model>): mixed)|null
+     */
+    public ?Closure $modifyQuery = null;
+
+    /**
+     * @var (Closure(Model): string)|null
+     */
+    public ?Closure $optionLabelFromRecord = null;
+
+    public ?Closure $disableOptionWhenCallback = null;
+
+    /**
+     * `value => text` under an option, or a closure giving them.
+     *
+     * @var array<array-key, string>|Closure
+     */
+    public array|Closure $descriptions = [];
+
+    /**
+     * Columns per breakpoint (`default` for every width).
+     *
+     * @var array<string, int>
+     */
+    public array $columns = [];
+
+    public bool $isBulkToggleable = false;
+
+    /**
+     * @var (Closure(Model, array<int, int|string>): void)|null
+     */
+    public ?Closure $saveRelationshipsCallback = null;
+
+    /**
+     * The options, `value => label`: a label is a translation key or plain text. A `Closure` gives them when the form
+     * draws or validates, told by name `$record` (null on a create form), `$context` and `$operation`.
+     *
+     * @param  array<array-key, string>|Closure  $options
+     */
+    public function options(array|Closure $options): static
+    {
+        $this->options = $options;
+
+        return $this;
+    }
+
+    /**
+     * In a resource's form: the related records of the model's `belongsToMany` relation (Filament's name), by default
+     * the relation named like the field (`CheckboxList::make('roles')->relationship()`), each named by the related
+     * attribute `$titleAttribute`, ordered by it unless `$modifyQueryUsing` orders them. `$modifyQueryUsing(Builder
+     * $query)` narrows the related records offered. The checked keys are synced into the pivot table after the record
+     * is saved (`saveRelationshipsUsing()` replaces that).
+     *
+     * @param  (Closure(Builder<Model>): mixed)|null  $modifyQueryUsing
+     */
+    public function relationship(?string $name = null, string $titleAttribute = 'name', ?Closure $modifyQueryUsing = null): static
+    {
+        $this->relation = $name ?? $this->name;
+        $this->titleAttribute = $titleAttribute;
+        $this->modifyQuery = $modifyQueryUsing;
+
+        return $this;
+    }
+
+    /**
+     * Names each related record by a closure instead of the title attribute (Filament's name): `fn (Model $record) =>
+     * __('roles.'.$record->name)`. The related records are then read as models (one query still).
+     *
+     * @param  Closure(Model): string  $callback
+     */
+    public function getOptionLabelFromRecordUsing(Closure $callback): static
+    {
+        $this->optionLabelFromRecord = $callback;
+
+        return $this;
+    }
+
+    /**
+     * Disables the options the closure says yes to (Filament's name), told by name `$value` (the option's value, a
+     * string), `$label`, `$record` (null on a create form), `$context` (the actor is `$context->actor`) and
+     * `$operation`. A disabled option is drawn disabled, and a save keeps its stored state whatever the request sends.
+     */
+    public function disableOptionWhen(Closure $callback): static
+    {
+        $this->disableOptionWhenCallback = $callback;
+
+        return $this;
+    }
+
+    /**
+     * A line of text under an option (Filament's name): `value => text` (a translation key or plain text), or a closure
+     * giving them, told by name `$record`, `$context` and `$operation`; for one, why an option is disabled.
+     *
+     * @param  array<array-key, string>|Closure  $descriptions
+     */
+    public function descriptions(array|Closure $descriptions): static
+    {
+        $this->descriptions = $descriptions;
+
+        return $this;
+    }
+
+    /**
+     * Lays the options out in columns (Filament's name): a number of columns from the `lg` breakpoint up (one below),
+     * or a number per breakpoint (`['default' => 1, 'sm' => 2, 'xl' => 3]`), 1 to 12.
+     *
+     * @param  int|array<string, int>  $columns
+     *
+     * @throws InvalidArgumentException for an unknown breakpoint or a count outside 1 to 12
+     */
+    public function columns(int|array $columns): static
+    {
+        $columns = is_int($columns) ? ['lg' => $columns] : $columns;
+
+        foreach ($columns as $breakpoint => $count) {
+            if (! in_array($breakpoint, self::BREAKPOINTS, true)) {
+                throw new InvalidArgumentException("The CheckboxList [{$this->name}] has columns at the breakpoint [{$breakpoint}]: use default, sm, md, lg, xl or 2xl.");
+            }
+
+            if ($count < 1 || $count > 12) {
+                throw new InvalidArgumentException("The CheckboxList [{$this->name}] has [{$count}] columns at {$breakpoint}: use 1 to 12.");
+            }
+        }
+
+        $this->columns = $columns;
+
+        return $this;
+    }
+
+    /**
+     * A "Select all" checkbox above the options (Filament's name).
+     */
+    public function bulkToggleable(bool $condition = true): static
+    {
+        $this->isBulkToggleable = $condition;
+
+        return $this;
+    }
+
+    /**
+     * Saves the relation itself instead of `sync()` (Filament's name): called by `SaveRecord` after the record is
+     * saved, inside its transaction, with by name `$record` and `$state` (the checked keys, disabled options already
+     * kept as stored; ints for an integer key). A `ProtectedActionException` thrown here rolls the save back and
+     * shows on the form.
+     *
+     * @param  Closure(Model, array<int, int|string>): void  $callback
+     */
+    public function saveRelationshipsUsing(Closure $callback): static
+    {
+        $this->saveRelationshipsCallback = $callback;
+
+        return $this;
+    }
+
+    /**
+     * Whether the field sets a `belongsToMany` relation rather than holding fixed options.
+     */
+    public function isRelationship(): bool
+    {
+        return $this->relation !== null;
+    }
+
+    /**
+     * The options for the form, `value => label` with string values: the fixed ones (a closure called), or the related
+     * records (one query), read from `$record`, else from a new model of the context's resource.
+     *
+     * @return array<string, string>
+     *
+     * @throws LogicException when a relationship field has neither a record nor a resource to read the relation from
+     */
+    public function getOptions(?Model $record = null, ?FormContext $context = null): array
+    {
+        if ($this->isRelationship()) {
+            $model = $record ?? $context?->resource?->newModel() ?? throw new LogicException("The CheckboxList [{$this->name}] reads its options from the relation [{$this->relation}]: give it the record or a resource's form context.");
+
+            return $this->relatedOptions($model);
+        }
+
+        $options = $this->options instanceof Closure
+            ? self::evaluate($this->options, ['record' => $record, 'context' => $context, 'operation' => self::operation($record, $context)])
+            : $this->options;
+        $list = [];
+
+        foreach (is_array($options) ? $options : [] as $value => $label) {
+            $list[(string) $value] = is_scalar($label) ? (string) $label : '';
+        }
+
+        return $list;
+    }
+
+    /**
+     * The values of the options `disableOptionWhen()` disables in the form of the record and context.
+     *
+     * @param  array<string, string>  $options
+     * @return list<string>
+     */
+    public function disabledValues(array $options, ?Model $record = null, ?FormContext $context = null): array
+    {
+        if ($this->disableOptionWhenCallback === null) {
+            return [];
+        }
+
+        $operation = self::operation($record, $context);
+        $disabled = [];
+
+        foreach ($options as $value => $label) {
+            if (self::evaluate($this->disableOptionWhenCallback, ['value' => (string) $value, 'label' => $label, 'record' => $record, 'context' => $context, 'operation' => $operation])) {
+                $disabled[] = (string) $value;
+            }
+        }
+
+        return $disabled;
+    }
+
+    /**
+     * The lines under the options, `value => text`.
+     *
+     * @return array<string, string>
+     */
+    public function getDescriptions(?Model $record = null, ?FormContext $context = null): array
+    {
+        $descriptions = $this->descriptions instanceof Closure
+            ? self::evaluate($this->descriptions, ['record' => $record, 'context' => $context, 'operation' => self::operation($record, $context)])
+            : $this->descriptions;
+        $list = [];
+
+        foreach (is_array($descriptions) ? $descriptions : [] as $value => $text) {
+            if (is_string($text) && $text !== '') {
+                $list[(string) $value] = $text;
+            }
+        }
+
+        return $list;
+    }
+
+    /**
+     * The rule that each checked value is an option of the form (`validation.in`): the options read once, the first
+     * time a value is checked (one query for a relationship field).
+     */
+    public function optionRule(?Model $record = null, ?FormContext $context = null): Closure
+    {
+        $values = null;
+
+        return function (string $attribute, mixed $value, Closure $fail) use ($record, $context, &$values): void {
+            $values ??= array_keys($this->getOptions($record, $context));
+
+            if (! is_scalar($value) || ! in_array((string) $value, array_map(strval(...), $values), true)) {
+                $fail(__('validation.in'));
+            }
+        };
+    }
+
+    /**
+     * The keys of the related records the record holds: from the loaded relation, else one query of the keys only.
+     *
+     * @return list<string>
+     */
+    public function relatedKeys(Model $record): array
+    {
+        $relation = $this->relationOf($record);
+
+        $keys = $record->relationLoaded((string) $this->relation)
+            ? $record->getRelation((string) $this->relation)->pluck($relation->getRelatedKeyName())->all()
+            : $relation->allRelatedIds()->all();
+
+        return self::values($keys);
+    }
+
+    /**
+     * Writes the checked keys into the relation of the saved record (`SaveRecord`, inside its transaction): a disabled
+     * option keeps its stored state (one query for the options and one for the stored keys, only when some option is
+     * disabled), then `saveRelationshipsUsing()` or `sync()`. The record's loaded relation is dropped, so it is read
+     * fresh.
+     */
+    public function saveRelationship(Model $record, mixed $state, bool $isNew, ?FormContext $context = null): void
+    {
+        $relation = $this->relationOf($record);
+        $checked = self::values($state);
+
+        if ($this->disableOptionWhenCallback !== null) {
+            $formRecord = $isNew ? null : $record;
+            $disabled = $this->disabledValues($this->relatedOptions($record), $formRecord, $context);
+
+            if ($disabled !== []) {
+                $stored = $isNew ? [] : self::values($relation->allRelatedIds()->all());
+                $checked = array_values(array_unique([...array_diff($checked, $disabled), ...array_intersect($stored, $disabled)]));
+            }
+        }
+
+        $integer = in_array($relation->getRelated()->getKeyType(), ['int', 'integer'], true);
+        $keys = array_map(fn (string $key): int|string => $integer && ctype_digit($key) ? (int) $key : $key, $checked);
+
+        if ($this->saveRelationshipsCallback !== null) {
+            self::evaluate($this->saveRelationshipsCallback, ['record' => $record, 'state' => $keys]);
+        } else {
+            $relation->sync($keys);
+        }
+
+        $record->unsetRelation((string) $this->relation);
+    }
+
+    /**
+     * The grid classes of `columns()`: one column below the first breakpoint given.
+     */
+    public function gridClasses(): string
+    {
+        if ($this->columns === []) {
+            return '';
+        }
+
+        // The group's own margin between checkboxes gives way to the grid's gaps.
+        $classes = ['grid', 'gap-x-6', 'gap-y-3', '*:data-flux-field:mb-0!', isset($this->columns['default']) ? '' : 'grid-cols-1'];
+
+        foreach (self::BREAKPOINTS as $breakpoint) {
+            if (isset($this->columns[$breakpoint])) {
+                $classes[] = ($breakpoint === 'default' ? '' : "{$breakpoint}:").'grid-cols-'.$this->columns[$breakpoint];
+            }
+        }
+
+        return implode(' ', array_filter($classes));
+    }
+
+    /**
+     * @return BelongsToMany<Model, Model>
+     *
+     * @throws InvalidArgumentException when the model has no `belongsToMany` relation of the field's relation name
+     */
+    public function relationOf(Model $model): BelongsToMany
+    {
+        $name = (string) $this->relation;
+        $relation = $name !== '' && method_exists($model, $name) ? $model->{$name}() : null;
+
+        if (! $relation instanceof BelongsToMany) {
+            throw new InvalidArgumentException('The model ['.$model::class."] has no belongsToMany relation [{$name}] for the CheckboxList [{$this->name}].");
+        }
+
+        return $relation;
+    }
+
+    protected function typeRules(): array
+    {
+        return ['array'];
+    }
+
+    /**
+     * The field's own rules and each value's: an option of the field (`optionRule()`, without a record; the form's
+     * `rules()` gives it the record and context).
+     */
+    public function rulesAt(string $attribute): array
+    {
+        return [$attribute => $this->validationRules(), "{$attribute}.*" => [$this->optionRule()]];
+    }
+
+    public function toStorage(mixed $formValue): mixed
+    {
+        return self::values($formValue);
+    }
+
+    public function toForm(mixed $stored): mixed
+    {
+        return self::values($stored);
+    }
+
+    public function searchText(mixed $stored): string
+    {
+        return is_array($stored) ? implode(' ', array_filter($stored, is_string(...))) : '';
+    }
+
+    /**
+     * A relationship field's own rules: only a resource's form holds one (`onlyInResources()`), never `shared()` or
+     * searched (the related records are no column of the record).
+     */
+    public function problemIn(FormPlace $place): ?string
+    {
+        if ($this->isRelationship() && $place === FormPlace::Resource) {
+            if ($this->isShared) {
+                return 'uses shared() on a relationship (its related records are rows of a pivot table, not a column of the record). Remove shared().';
+            }
+
+            if ($this->isSearchable) {
+                return 'uses searchable() on a relationship (its related records are no column of the record to index). Remove searchable().';
+            }
+        }
+
+        return parent::problemIn($place);
+    }
+
+    public function canBeNested(): bool
+    {
+        return ! $this->isRelationship();
+    }
+
+    public function usableInThemeSettings(): bool
+    {
+        return ! $this->isRelationship();
+    }
+
+    public function onlyInResources(): bool
+    {
+        return $this->isRelationship();
+    }
+
+    public function view(): string
+    {
+        return 'checkbox-list';
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function relatedOptions(Model $model): array
+    {
+        $relation = $this->relationOf($model);
+        $related = $relation->getRelated();
+        $query = $related->newQuery();
+
+        if ($this->modifyQuery !== null) {
+            ($this->modifyQuery)($query);
+        }
+
+        if (($query->getQuery()->orders ?? []) === []) {
+            $query->orderBy($related->qualifyColumn($this->titleAttribute))->orderBy($related->qualifyColumn($relation->getRelatedKeyName()));
+        }
+
+        $keyName = $relation->getRelatedKeyName();
+
+        if ($this->optionLabelFromRecord !== null) {
+            $options = [];
+
+            foreach ($query->get() as $record) {
+                $options[(string) $record->getAttribute($keyName)] = (string) self::evaluate($this->optionLabelFromRecord, ['record' => $record]);
+            }
+
+            return $options;
+        }
+
+        $rows = $query->toBase()
+            ->select([$related->qualifyColumn($keyName).' as choice_key', $related->qualifyColumn($this->titleAttribute).' as choice_label'])
+            ->get();
+        $options = [];
+
+        foreach ($rows as $row) {
+            $options[is_scalar($row->choice_key ?? null) ? (string) $row->choice_key : ''] = is_scalar($row->choice_label ?? null) ? (string) $row->choice_label : '';
+        }
+
+        return $options;
+    }
+
+    /**
+     * The checked values of a form or stored value, as strings, once each, in order.
+     *
+     * @return list<string>
+     */
+    private static function values(mixed $value): array
+    {
+        if (! is_array($value)) {
+            return [];
+        }
+
+        return array_values(array_unique(array_map(strval(...), array_filter($value, is_scalar(...)))));
+    }
+}

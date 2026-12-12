@@ -209,9 +209,10 @@ group file, so a site file named like a plain label would turn that label into a
 
 The fields are `Hata\Forms\Components\*`, named as Filament's form components: `TextInput` (with `numeric()` or
 `integer()` a number), `Textarea`, `DatePicker`, `Toggle`, `Select`, `ColorPicker`, `RichEditor`, `MediaFile`, `Gallery`,
-`Repeater` and `Placeholder`, grouped with `Section`, and the two relationship fields below. Every kind, its methods,
-its stored value and its rules, the common API (`label()`, `helperText()`, `default()`, `placeholder()`, `disabled()`,
-`required()`, `rules()`, `searchable()`, `aside()`), `Section`, `Placeholder`, the `RichEditor` buttons and a site's own field kind: [forms](forms.md). What is
+`Repeater`, `CheckboxList` and `Placeholder`, grouped with `Section`, and the relationship fields below. Every kind, its
+methods, its stored value and its rules, the common API (`label()`, `helperText()`, `default()`, `placeholder()`,
+`disabled()`, `required()` (a closure per operation too), `dehydrated()`, `dehydrateStateUsing()`, `rules()`,
+`searchable()`, `aside()`), `TextInput::password()` and `confirmed()`, `Section`, `Placeholder`, the `RichEditor` buttons and a site's own field kind: [forms](forms.md). What is
 the resources' own:
 
 - A field's name is the model's attribute; `SaveRecord` writes the declared fields with `forceFill`, nothing else from
@@ -225,6 +226,15 @@ the resources' own:
   the field's `default()` (else nothing is written, so the column's own default applies). A forged value is ignored.
 - `unique()` (`TextInput`): no other record of the model may hold the value (the record itself excepted), through
   `scopeFor()`.
+- `required(fn (string $operation) => $operation === 'create')` is required on the create page only (`$operation` is
+  `'create'` or `'edit'`, from the form's `FormContext`); `dehydrated(fn (?string $state) => filled($state))` leaves
+  the stored value when the input is empty (a password on edit), and `dehydrateStateUsing()` changes the value before
+  `forceFill` (a lowercased e-mail). A `TextInput::password()` never shows the stored value; `confirmed()` adds
+  `data.<name>_confirmation`, never written ([forms](forms.md), "TextInput").
+- `CheckboxList::make('tags')->relationship()` sets a `belongsToMany` relation: the checked keys are synced into the
+  pivot table after the record is saved, or handed to `saveRelationshipsUsing()`; a disabled option
+  (`disableOptionWhen()`) keeps its stored state whatever the request sends ([forms](forms.md), "A relationship
+  `CheckboxList`").
 - `aside()` draws a field in the side column; inside a `Section` it is ignored (send the section aside).
   `Section::make($labelKey)->schema([...])` only arranges the form: its fields are the resource's fields as if they
   were listed one by one.
@@ -562,10 +572,17 @@ are `hata::forms.*`.
   array $children = [], ?NewTranslation $translation = null, ?array $publication = null, ?array $address = null)`**
   (`Hata\Actions\Resources`) is the only way the form writes. It authorizes `create` or `edit`, validates the data and
   the rows again on the server (so a forged request is a field error), then in one transaction: `saving()`, the declared
-  fields written with `forceFill` (nothing else from the request reaches the model), on a resource with public pages the
-  address (below), the search index, `save()`, the relationship `Repeater`'s rows, the media usages, the form cards
-  (`$alsoSave`) and `saved()`. Anything thrown rolls the whole save back. A `disabled()` field is left out of the rules
-  and the written values (a new record gets its default). The transaction is the model's own connection's, so a model on
+  fields written with `forceFill` (nothing else from the request reaches the model; a field whose `dehydrated()` says
+  no is left out, `dehydrateStateUsing()` applied), on a resource with public pages the
+  address (below), the search index, `save()`, the relationship `Repeater`'s rows, the relationship `CheckboxList`s'
+  related records (`sync()` or `saveRelationshipsUsing()`, a disabled option kept as stored), the media usages, the form
+  cards (`$alsoSave`) and `saved()`. Anything thrown rolls the whole save back. A `disabled()` field is left out of the
+  rules and the written values (a new record gets its default; a relationship `CheckboxList` is left as it is).
+- **A refusal from a hook.** A `Hata\Exceptions\ProtectedActionException` thrown during the save (`saving()`,
+  `saved()`, a `CheckboxList`'s `saveRelationshipsUsing()`) rolls it back and the page stays, with the values as typed:
+  `ProtectedActionException::because($key, $replace, field: 'roles')` shows its message under that field (error key
+  `data.roles`, the first error scrolled into view), one without a field as a danger toast. Any resource may throw it,
+  so a rule that needs the database (the last super admin) is checked inside the save's transaction. The transaction is the model's own connection's, so a model on
   another database is written atomically too; Hata's media usages (on the default connection) then run in a transaction
   of their own nested inside it (`RecordTransaction`).
 - **The address in `SaveRecord`** (a resource with `publicAddress()`; `$address = ['slug' => …]` from the Address card,
@@ -1397,7 +1414,9 @@ reads what any form reads.
 
 A list costs the queries above; a form the record, one query per relationship `Select` (its choices for a select; for a
 search dialog the chosen record's name, the choices being read only once, when the page opens), one per relationship
-`Repeater` and one for the media files. A `SelectFilter`'s options are built on every list request (the array the
+`Repeater`, per relationship `CheckboxList` one for its options and one for the stored keys (none when the record has
+the relation loaded), and one for the media files. A save adds per relationship `CheckboxList` the options' validation
+query and the `sync()` (two more with `disableOptionWhen()`). A `SelectFilter`'s options are built on every list request (the array the
 resource returns, or the `Closure` called); options read from the database cost their query each time, so a long or
 computed list is better cached by the site. The content width reads two config values and two methods, no query.
 
@@ -1416,7 +1435,8 @@ computed list is better cached by the site. The content width reads two config v
   not `deleting()` again; "Empty the trash" and the prune delete by query, without model events, so an observer (a
   file cleanup, for one) does not run there.
 - The search index is filled by the form and the reindex command only; related columns are not indexed.
-- No `BelongsToMany` field, no sorting by a related column, no inline editing, no import or export.
+- A `BelongsToMany` relation is edited only as a `CheckboxList` (every related record on the page: fine for roles or
+  tags, not for thousands); no sorting by a related column, no inline editing, no import or export.
 - A host catch-all route under the admin path, registered first, shadows the resource routes.
 - A saved translatable record keeps its language in the admin (no move to another language, unlike content's). A save
   in code may change it, but not while records are filed under it (its tree's children or an `under()` resource's
@@ -1466,7 +1486,8 @@ The fixture resources (`MakerResource`, `MachineResource`, a read-only `OfficeRe
 `workbench/lang/{en,uk}/hata_resources.php`. Tests are in `tests/Feature/Resources`: registration, the list (columns,
 search with Cyrillic, the sort whitelist, filters, the query count), the form (every field kind through a real column, a
 relationship `Select` over 200 records, a relationship `Repeater`'s add, change, remove and reorder, forged ids and
-attributes, `unique()`), the public pages' sitemap lines (`PublicSitemapTest`) and `hata:resources-paths`
+attributes, `unique()`; the relationship `CheckboxList` over `Machine::tags()` and a hook's `ProtectedActionException`
+in `tests/Feature/Forms/CheckboxListTest.php` and `PasswordAndDehydrationTest.php`), the public pages' sitemap lines (`PublicSitemapTest`) and `hata:resources-paths`
 (`ResourcesPathsCommandTest`; `resource_records()` is `tests/Feature/Themes/ResourceRecordsHelperTest`), the permissions
 per action, read-only resources, media usages, a site's column, filter, action and card on `resources.<key>`, replaced
 pages, the generator and the reindex command, and the trash (`TrashTest`: trash, restore, a taken language with the

@@ -8,7 +8,8 @@ use Hata\Forms\Components\Concerns\HasPlaceholder;
 use Hata\Forms\FormPlace;
 
 /**
- * A line of text (`TextInput::make('title')`), or with `numeric()` a number (`->integer()` for a whole one).
+ * A line of text (`TextInput::make('title')`), with `numeric()` a number (`->integer()` for a whole one), or with
+ * `password()` a masked password.
  */
 class TextInput extends Field
 {
@@ -33,6 +34,56 @@ class TextInput extends Field
      * In a resource's form: no other record of the model may hold the same value (the record itself excepted).
      */
     public bool $isUnique = false;
+
+    /**
+     * Whether the input is a password (`password()`): masked, never filled with the stored value.
+     */
+    public bool $isPassword = false;
+
+    /**
+     * Whether a password input has a button that shows what was typed (`revealable()`).
+     */
+    public bool $isRevealable = false;
+
+    /**
+     * Whether the value is typed twice (`confirmed()`): a second input at `data.<name>_confirmation`.
+     */
+    public bool $isConfirmed = false;
+
+    /**
+     * A password (Filament's name): a masked input (`autocomplete="new-password"`) that never shows the stored value
+     * (the form starts empty), stored as typed (not trimmed; empty → null). Pair it with `dehydrated(fn (?string
+     * $state) => filled($state))` so an empty input leaves the stored one, and hash it in the model (the `hashed`
+     * cast) or with `dehydrateStateUsing()`. A resource's and a page's field only.
+     */
+    public function password(bool $condition = true): static
+    {
+        $this->isPassword = $condition;
+
+        return $this;
+    }
+
+    /**
+     * A button in the password input that shows and hides what was typed (Filament's name).
+     */
+    public function revealable(bool $condition = true): static
+    {
+        $this->isRevealable = $condition;
+
+        return $this;
+    }
+
+    /**
+     * The value must be typed twice (Laravel's `confirmed` rule): a second input, labelled "<label> again", binds
+     * `data.<name>_confirmation`, which is never stored; the error shows under the first input. A resource's and a
+     * page's field only, not `translatable()`.
+     */
+    public function confirmed(bool $condition = true): static
+    {
+        $this->isConfirmed = $condition;
+
+        return $this;
+    }
 
     public function unique(): static
     {
@@ -94,7 +145,7 @@ class TextInput extends Field
             'email' => ['email'],
             'url' => [self::webUrlRule()],
             default => [],
-        }];
+        }, ...($this->isConfirmed ? ['confirmed'] : [])];
     }
 
     private static function webUrlRule(): Closure
@@ -114,6 +165,10 @@ class TextInput extends Field
             return is_numeric($formValue) ? $formValue + 0 : null;
         }
 
+        if ($this->isPassword) {
+            return is_string($formValue) && $formValue !== '' ? $formValue : null;
+        }
+
         return is_string($formValue) && trim($formValue) !== '' ? trim($formValue) : null;
     }
 
@@ -121,6 +176,10 @@ class TextInput extends Field
     {
         if ($this->isNumeric) {
             return is_numeric($stored) ? $stored : '';
+        }
+
+        if ($this->isPassword) {
+            return '';
         }
 
         return is_string($stored) ? $stored : '';
@@ -135,12 +194,29 @@ class TextInput extends Field
             return "uses unique(): only a resource's field may (it checks the resource's table). Remove unique().";
         }
 
+        $formOnly = $place === FormPlace::Resource || $place === FormPlace::Page;
+
+        if ($this->isPassword && ! $formOnly) {
+            return "uses password(): only a resource's or a page's field may (a stored password is never shown, so only a form that keeps a value it does not write may hold one). Remove password().";
+        }
+
+        if ($this->isConfirmed && (! $formOnly || $this->isTranslatable)) {
+            return $this->isTranslatable
+                ? 'uses confirmed() with translatable(): a value per language has no second input. Remove one of them.'
+                : "uses confirmed(): only a resource's or a page's field may (its second input lives in the form's data). Remove confirmed().";
+        }
+
         return parent::problemIn($place);
     }
 
     public function problemInRow(): ?string
     {
-        return $this->isUnique ? 'uses unique() (only a resource\'s own field checks its table). Remove unique()' : parent::problemInRow();
+        return match (true) {
+            $this->isUnique => 'uses unique() (only a resource\'s own field checks its table). Remove unique()',
+            $this->isPassword => 'uses password() (a row is stored as it is, so a password would be kept in plain text). Remove password()',
+            $this->isConfirmed => 'uses confirmed() (a row has no second input). Remove confirmed()',
+            default => parent::problemInRow(),
+        };
     }
 
     public function view(): string

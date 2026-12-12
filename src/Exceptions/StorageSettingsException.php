@@ -7,7 +7,7 @@ namespace Hata\Exceptions;
  */
 class StorageSettingsException extends ProtectedActionException
 {
-    public string $field = 'media_storage';
+    public ?string $field = 'media_storage';
 
     public static function on(string $field, string $message): self
     {

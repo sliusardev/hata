@@ -16,7 +16,7 @@ introduction is the guide page "Forms and fields" on the documentation site.
 
 | Place | Declared in | Accepts | Stored in |
 |---|---|---|---|
-| A resource's form | `Resource::form()`: fields, `Section`s and `Tabs` | every field but `Link`, `MenuItems` and a `Repeater` with a `Link` in its rows; plus `Select::relationship()` and `Repeater::relationship()`, which only a resource accepts | the model's own attributes: the field's name is the attribute (written with `forceFill` by `SaveRecord`); a relationship `Repeater`'s rows are rows of the related table; a `shared()` field (on a `Translatable` model) is a column of every row of the record's group |
+| A resource's form | `Resource::form()`: fields, `Section`s and `Tabs` | every field but `Link`, `MenuItems` and a `Repeater` with a `Link` in its rows; plus `Select::relationship()`, `Repeater::relationship()` and `CheckboxList::relationship()`, which only a resource accepts | the model's own attributes: the field's name is the attribute (written with `forceFill` by `SaveRecord`); a relationship `Repeater`'s rows are rows of the related table; a relationship `CheckboxList`'s keys are rows of the pivot table; a `shared()` field (on a `Translatable` model) is a column of every row of the record's group |
 | A content type's form (and a block type's) | `ContentType::fields()`: fields only, no `Section` or `Tabs` | every field but the relationship ones; no `translatable()` field | the record's JSON column `entries.fields`, or `entry_groups.shared` for a `shared()` field; no migration needed |
 | A theme's settings | the manifest's `settings` (a list, or tabs of lists) | `TextInput`, `Textarea`, `RichEditor`, `DatePicker`, `Toggle`, `Select`, `MediaFile`, `Gallery`, `ColorPicker` and a site's own field kind; not `Repeater`, `MenuItems`, `Link`, `Placeholder` or a relationship field | one row of the `settings` table per theme (`theme.<key>`), a JSON object of the fields' stored values; a `translatable()` field holds `locale => value` |
 | A Hata page's form | `Page::form()`: fields, `Section`s and `Tabs` | the fields a resource accepts, without the relationship ones, `unique()` and `searchable()` (refused, see "Where each method applies"); plus `translatable()` | wherever the page's `save()` puts the values `$this->form->getState()` returns (a model with `forceFill`, a settings row, …); a `translatable()` field's value is the map `locale => value` |
@@ -26,7 +26,7 @@ rule, `Field::problemIn(FormPlace $place)` (the table "Where each method applies
 of a one-line sentence naming the method and the fix, and each place refuses on it.
 
 - **A content type** with a field `problemIn()` refuses (a relationship field, `translatable()`, `aside()`,
-  `unique()`, `disabled()`), a `shared()` field whose values belong to each translation (`Repeater`, `MenuItems`), or a
+  `unique()`, `disabled()`, `password()`, `confirmed()`, a `required()` closure, `dehydrated()`/`dehydrateStateUsing()`), a `shared()` field whose values belong to each translation (`Repeater`, `MenuItems`), or a
   `Placeholder` that shows nothing: `ContentTypes::register()` throws an `InvalidArgumentException`:
   `The field [code] of the content type [notes] uses unique(): only a resource's field may (it checks the resource's table). Remove unique().`
 - **A resource** with a field `problemIn()` refuses (`Link`, `MenuItems`, a `Repeater` with a `Link` sub-field,
@@ -41,7 +41,7 @@ of a one-line sentence naming the method and the fix, and each place refuses on 
   A relationship `Select` named otherwise than its relation's foreign key throws the first time the form is drawn or
   saved, naming the right name.
 - **A theme** with a field `problemIn()` refuses (a relationship field, `shared()`, `aside()`, `unique()`,
-  `searchable()`, `disabled()`) or a field the settings page cannot edit: the manifest is marked broken with a one-line
+  `searchable()`, `disabled()`, `password()`, `confirmed()`, a `required()` closure, `dehydrated()`/`dehydrateStateUsing()`) or a field the settings page cannot edit: the manifest is marked broken with a one-line
   reason (`settings: the field "phone" uses aside(): only a resource's or a page's form has a side column. Remove aside().`);
   nothing is thrown, a public page never fails on it ([themes](themes.md), "Broken themes").
 - **A Hata page** with a field `problemIn()` refuses (a relationship field, `Link`, `MenuItems`, a `Repeater` with a
@@ -50,8 +50,10 @@ of a one-line sentence naming the method and the fix, and each place refuses on 
   (`InvalidArgumentException`, `LogicException`), naming the page
   (`The field [name] of the page [company] uses unique(): …`); a page's `form()` is never read when the page registers
   ([hata-pages](hata-pages.md), "A page with a form").
-- **A repeater's sub-field** (a `Repeater`'s or a relationship `Repeater`'s) with `aside()`, `disabled()`, `unique()`
-  or the search index (`searchable()`, a `Select`'s `searchableInList()`): `schema()` throws at once (`The sub-field [title] of the repeater [slides] uses aside() (a row has no side column). Remove aside().`),
+- **A repeater's sub-field** (a `Repeater`'s or a relationship `Repeater`'s) with `aside()`, `disabled()`, `unique()`,
+  `password()`, `confirmed()`, a `required()` closure, `dehydrated()`/`dehydrateStateUsing()` or the search index
+  (`searchable()`, a `Select`'s `searchableInList()`), or a relationship field (`CheckboxList::relationship()`):
+  `schema()` throws at once (`The sub-field [title] of the repeater [slides] uses aside() (a row has no side column). Remove aside().`),
   a relationship `Repeater` when its resource registers.
 
 ### Where each method applies
@@ -66,7 +68,10 @@ of a one-line sentence naming the method and the fix, and each place refuses on 
 | `searchable()` (the index; on a `Select`: `searchableInList()`) | yes (the model needs `Searchable`) | yes | refused | refused |
 | `Select::searchable()` (the dropdown's search) | yes | yes | yes | yes |
 | `disabled()` | yes | refused | refused | yes |
-| relationship `Select`/`Repeater` | yes | refused | refused | refused |
+| `required(Closure)` (per operation) | yes | refused | refused | yes (always `'edit'`) |
+| `dehydrated()`, `dehydrateStateUsing()` | yes | refused | refused | yes |
+| `TextInput::password()`, `confirmed()` | yes | refused | refused | yes (`confirmed()` not with `translatable()`) |
+| relationship `Select`/`Repeater`/`CheckboxList` | yes (a `CheckboxList` neither `shared()` nor `searchable()`) | refused | refused | refused |
 | `Link`, `MenuItems`, a `Repeater` with a `Link` | refused | yes | refused (the settings page cannot edit them) | refused |
 
 `disabled()` is refused in content types and theme settings for now: a content record's fields are copied between
@@ -153,7 +158,9 @@ Every field extends `Hata\Forms\Components\Field`. These methods return the fiel
 | `default(mixed $state): static` | the value the field starts with where nothing is stored, in its stored shape (`'ua'`, `true`, `'2026-01-02'`), or a `Closure` giving it, called when the form fills | all: a resource's create page; a content type's new record (not a new translation, which copies its source); a repeater's new row (a relationship `Repeater`'s too); a page form's `fill()` without the field's key (a key given as null stays empty); a theme setting while nothing is stored, in the settings form and on the public side (`theme('x')`: the stored value, else the default, else the call's own fallback) |
 | `placeholder(string $key): static` | a translation key or plain text shown inside the empty input; on a `Select` the label of the empty choice instead of "None" | `TextInput` (text and number), `Textarea`, `Select` (a relationship one too) only: on another kind the method does not exist; all places |
 | `disabled(bool\|Closure $condition = true): static` | the field is drawn disabled (a muted background, flat border and muted text in both modes; a media field as its read-only list), is never validated and never takes its value from the request: a page form's `getState()` leaves it out, a resource keeps the record's stored value (a new record gets the field's `default()`, else nothing). A `Closure(?Model $record, ?FormContext $context): bool` decides per form: `->disabled(fn (?Model $record) => $record !== null)` is editable on create only (`$context->creating` says the same) | resource, page form; refused elsewhere |
-| `required(): static` | the value may not be empty (Laravel's `required`; a `Toggle` ignores it, a `Repeater` then needs one row, a `Link` a kind) | all |
+| `required(bool\|Closure $condition = true): static` | the value may not be empty (Laravel's `required`; a `Toggle` ignores it, a `Repeater` then needs one row, a `Link` a kind, a `CheckboxList` one checked option). A `Closure` decides per form, given by name (below) `$operation` (`'create'` or `'edit'`; a page form is always `'edit'`), `$record` (null on create) and `$context`: `->required(fn (string $operation) => $operation === 'create')`, Filament's form | all; a closure in a resource and a page form only |
+| `dehydrated(bool\|Closure $condition = true): static` | Filament's name: whether the value is written. `false` leaves it out of the stored values (a resource keeps the record's value, a page's `getState()` leaves the key out); a `Closure` decides per save, given by name `$state` (the form value), `$operation` and `$record`: `->dehydrated(fn (?string $state) => filled($state))` writes a password only when one was typed. The value is still validated | resource, page form; refused elsewhere and in a row |
+| `dehydrateStateUsing(?Closure $callback): static` | Filament's name: changes the value before it is written, given by name `$state` (the stored value, after the kind's own `toStorage()`: trimmed, empty → null), `$operation` and `$record`, returning the value to write: `->dehydrateStateUsing(fn (?string $state) => $state === null ? null : Str::lower($state))`. A `translatable()` field's is called per language | resource, page form; refused elsewhere and in a row |
 | `rules(array $rules): static` | Laravel rules checked after the field's own: `['max:5']`, `['alpha_dash']`, a rule object; may be called again to add more | all |
 | `searchable(): static` | the value is kept in the record's `search_index`, so the admin list's search finds the record by it. On every field but `Select`: a `Select`'s `searchable()` is its dropdown's search, and this meaning is `Select::searchableInList()` (decision 98) | resource (the model needs `Searchable`), content type; refused elsewhere and in a repeater's row |
 | `shared(): static` | one value for every language of a record group: stored in `entry_groups.shared` for a content type, in the column of every row of the group for a resource | content type; resource whose model is `Translatable` ([resources](resources.md), "Translations, publishing and trash"), never on a `Repeater` or a relationship `Select` to a `Translatable` model; refused elsewhere |
@@ -168,10 +175,17 @@ Select::make('country')->options(Countries::all())->default('ua')->placeholder('
 DatePicker::make('starts_on')->default(fn () => today()->toDateString());
 TextInput::make('vat')->disabled()->helperText('hata_pages.company.hints.vat');
 TextInput::make('sku')->disabled(fn (?Model $record) => $record !== null);   // editable on create only
+TextInput::make('email')->email()->dehydrateStateUsing(fn (?string $state) => $state === null ? null : Str::lower($state));
 ```
 
-What Hata does **not** have (Filament's `hidden()`/`visible()`, `live()`, `columnSpan()`, `dehydrated()` and the like)
-is listed under "Not yet in Hata".
+**Closures are called by their parameters' names**, as in Filament (`Field::evaluate()`): a closure of `required()`,
+`dehydrated()`, `dehydrateStateUsing()` and the `CheckboxList` methods asks for what it needs by name (`fn (string
+$operation)`, `fn (?Model $record, array $state)`); a parameter of another name gets the value at its place in the
+documented order (`fn ($value, $label)` for `disableOptionWhen()`), else its default. Each closure's parameters are
+read once per request. `disabled()` and `default()` keep their positional form (`$record`, `$context`).
+
+What Hata does **not** have (Filament's `hidden()`/`visible()`, `live()`, `columnSpan()` and the like) is listed under
+"Not yet in Hata".
 
 ### Labels
 
@@ -197,10 +211,26 @@ One line of text, or a number.
 | `numeric()` | a number: the `numeric` rule, stored as an int or a float, drawn as a number input |
 | `integer()` | a whole number: `numeric()` with the `integer` rule |
 | `unique()` | resource only (refused elsewhere): no other record of the model may hold the value (the record itself excepted), within the resource's `scopeFor()` |
+| `password(bool $condition = true)` | a masked input (`type="password"`, `autocomplete="new-password"`) that never shows the stored value: the form starts empty (`toForm()` gives `''`), so a saved password never reaches the page. Stored as typed (not trimmed, as Laravel's `TrimStrings` leaves passwords), empty → null. Resource and page form only |
+| `revealable(bool $condition = true)` | a button in a password input that shows and hides what was typed (Flux's `viewable`) |
+| `confirmed(bool $condition = true)` | the value is typed twice: a second input "<label> again" (`hata::forms.confirmation`) binds `data.<name>_confirmation`, which the form starts empty and never stores; Laravel's `confirmed` rule, its error under the first input. Resource and page form only, not with `translatable()` |
 
-- **Stores** text trimmed, an empty value as null; a number as an int or a float, null when empty.
-- **Validates** `string|max:255` (plus `email` or the URL rule), or `numeric` (plus `integer`).
-- **Everywhere**: resource, content type, a repeater's row, a relationship `Repeater`'s row, theme setting.
+- **Stores** text trimmed, an empty value as null; a number as an int or a float, null when empty; a password as typed.
+- **Validates** `string|max:255` (plus `email` or the URL rule, and `confirmed`), or `numeric` (plus `integer`).
+- **Everywhere**: resource, content type, a repeater's row, a relationship `Repeater`'s row, theme setting
+  (`password()` and `confirmed()`: a resource and a page form only, never in a row).
+- **A password** that may stay as it is on edit: required on create only, written only when typed, hashed by the
+  model's `hashed` cast (or by `dehydrateStateUsing()`):
+
+```php
+TextInput::make('password')
+    ->password()
+    ->revealable()
+    ->confirmed()
+    ->required(fn (string $operation) => $operation === 'create')
+    ->dehydrated(fn (?string $state) => filled($state))
+    ->rules([Password::default()]);
+```
 - A resource's record title (headers, confirmations, toasts) is the value of its form's first `TextInput` that is not
   `numeric()` (`Resource::getRecordTitle()`).
 
@@ -277,6 +307,68 @@ empty choice ("None", or "Choose…" on a required one) in the select and on the
 - The create page takes its first value from the query string (`?category_id=5`), unless the field is `disabled()`.
 
 Details: [resources](resources.md), "A relationship `Select`".
+
+### CheckboxList
+
+Several of a list of options, one checkbox each (`Hata\Forms\Components\CheckboxList`, Filament's name).
+
+| Method | Meaning |
+|---|---|
+| `options(array\|Closure $options)` | `value => label` (a translation key or plain text); a `Closure` gives them when the form draws or validates, told by name `$record`, `$context`, `$operation` |
+| `relationship(?string $name = null, string $titleAttribute = 'name', ?Closure $modifyQueryUsing = null)` | resource only: the related records of the model's `belongsToMany` relation (below) |
+| `getOptionLabelFromRecordUsing(Closure $callback)` | a relationship field's label of each related record, `fn (Model $record) => …` (a translated role name); the records are then read as models, in the same one query |
+| `disableOptionWhen(Closure $callback)` | disables the options the closure says yes to, told by name `$value` (a string), `$label`, `$record` (null on create), `$context` (the actor is `$context->actor`) and `$operation`; a disabled option is drawn disabled and keeps its stored state whatever the request sends (below) |
+| `descriptions(array\|Closure $descriptions)` | a line under an option, `value => text` (a translation key or plain text), or a closure giving them (`$record`, `$context`, `$operation`): for one, why an option is disabled |
+| `columns(int\|array $columns)` | a grid: a number of columns from the `lg` breakpoint up (Filament's), or per breakpoint (`['default' => 1, 'sm' => 2, 'xl' => 3]`, breakpoints `default`, `sm`, `md`, `lg`, `xl`, `2xl`, 1 to 12; anything else throws) |
+| `bulkToggleable(bool $condition = true)` | a "Select all" checkbox above the options (`flux:checkbox.all`, `hata::forms.checkbox_list.all`), drawn with two options or more |
+| `saveRelationshipsUsing(Closure $callback)` | a relationship field: saves the relation itself instead of `sync()`, told by name `$record` and `$state` (below) |
+
+- **Form value** a list of the checked values as strings; **stores** that list (fixed options: in the column, JSON with
+  an `array` cast, or the content type's `fields`). **Validates** `array` (`required` means at least one checked) and
+  each value one of the options (`CheckboxList::optionRule()`, `validation.in`, keyed `data.<name>.<n>`), the options
+  read with the form's record and context.
+- **Drawn** as `flux:checkbox.group` with a `flux:checkbox` per option (Flux free), the field's label and helper
+  text; a field with no options says "Nothing to choose from." (`hata::forms.checkbox_list.empty`).
+- **Everywhere** with fixed options (searched by its values); a relationship field in a resource's form only, never
+  `shared()`, `searchable()` or in a row.
+
+#### A relationship `CheckboxList`
+
+`CheckboxList::make('roles')->relationship()` sets the model's `belongsToMany` relation `roles` (the field's name, or
+the first argument), each related record named by `name` (the second). `$modifyQueryUsing(Builder $query)` narrows the
+records offered; they are ordered by the title attribute unless it orders them. The form checks once, the first time
+its fields are read, that the relation is a `belongsToMany` of the model (an `InvalidArgumentException` naming it).
+
+- **Fills** the edit form with the keys of the related records: from the relation when the record has it loaded (a
+  resource whose query eager loads it pays nothing), else one query of the keys (`allRelatedIds()`); a new record none.
+- **Saves** after the record, inside `SaveRecord`'s transaction, after the relationship `Repeater`s' rows and before the
+  form cards (`$alsoSave`) and `saved()`: `sync()` of the checked keys (ints for an integer key), or the
+  `saveRelationshipsUsing()` closure with `$record` and `$state` (the keys). The record's loaded relation is dropped, so
+  the form refills from the database. Never written to an attribute. A field the data does not hold, one that is
+  `disabled()` or one whose `dehydrated()` says no is not written at all.
+- **A disabled option keeps its stored state.** With `disableOptionWhen()`, the save reads the options and the stored
+  keys (two queries, only then) and puts every disabled option back as it was stored: a disabled stored key stays
+  checked, a disabled unstored one stays unchecked, whatever the request sends. A new record has nothing stored, so it
+  never takes a disabled option.
+- **A refusal.** A `ProtectedActionException` thrown from `saveRelationshipsUsing()` (or a hook) rolls the save back
+  and shows on the form, under the field it names ([resources](resources.md), "The form").
+
+```php
+CheckboxList::make('tags')->relationship('tags', 'name')->columns(3)->bulkToggleable();
+
+CheckboxList::make('departments')
+    ->relationship(modifyQueryUsing: fn (Builder $query) => $query->orderBy('position'))
+    ->getOptionLabelFromRecordUsing(fn (Department $record) => __('hata_resources.departments.names.'.$record->code))
+    ->disableOptionWhen(fn (string $value, ?FormContext $context) => $value === '1' && ! $context?->actor?->can('departments.edit'))
+    ->descriptions(['1' => 'hata_resources.employees.hints.board_only'])
+    ->saveRelationshipsUsing(function (Employee $record, array $state): void {
+        if (count($state) > 3) {
+            throw ProtectedActionException::because('hata_resources.employees.too_many', field: 'departments');
+        }
+
+        $record->departments()->sync($state);
+    });
+```
 
 ### Toggle
 
@@ -780,7 +872,7 @@ details are not fixed yet.
 | `FileUpload` | `MediaFile` (one file) and `Gallery` (images): files are chosen from, or uploaded into, the media library; no upload straight into a column |
 | `Select::multiple()` | planned |
 | `Checkbox` | `Toggle`; planned |
-| `CheckboxList` | planned |
+| `CheckboxList` | the same name (fixed options, or `relationship()` on a `belongsToMany`) |
 | `Radio` | `Select`; planned |
 | `ToggleButtons` | `Select`; planned |
 | `TagsInput` | planned (a content type files records under terms through a taxonomy) |
@@ -792,8 +884,9 @@ details are not fixed yet.
 | `CodeEditor`, `Slider` | not in Hata |
 | `Tabs` | the same name (resources and Hata pages; not in a content type) |
 | `Fieldset`, `Grid`, `Wizard` | `Section`, `Tabs` and `aside()` |
-| `Select::relationship()` on `belongsToMany` | not in Hata ([resources](resources.md), "Known limits") |
-| `hidden()`/`visible()`, `live()`, `columnSpan()`, `prefix()`/`suffix()`, `dehydrated()` | not in Hata; length and range limits go through `rules()` |
+| `Select::relationship()` on `belongsToMany` (`multiple()`) | `CheckboxList::relationship()` |
+| `TextInput::password()`, `revealable()`, `confirmed()`, `dehydrated()`, `dehydrateStateUsing()` | the same names |
+| `hidden()`/`visible()`, `live()`, `columnSpan()`, `prefix()`/`suffix()` | not in Hata; length and range limits go through `rules()` |
 | `DatePicker::placeholder()` | not in Hata: the native date input shows no placeholder |
 
 Hata's own, with no Filament counterpart: `MediaFile`, `Gallery`, `Link`, `MenuItems`, `shared()`, `translatable()`,
@@ -819,6 +912,15 @@ Declaring fields is code only: no query, no file read. What a form costs when it
 - **A relationship `Repeater`**: one query for the rows when the form opens; on save one query for the children's
   ids the first time a row carries one, then the writes. `asList()`: the count and the page, one per eager load.
 - **`unique()`**: one query on save.
+- **A `CheckboxList`** with fixed options: none (an options closure runs when the form draws and validates). A
+  relationship one: one query per render (its options; with `getOptionLabelFromRecordUsing()` the records as models,
+  still one), one for the edit form's stored keys (none when the record has the relation loaded), on save one for the
+  options' validation, the `sync()`'s own (a read of the pivot, then one insert and one delete at most), and two more
+  only with `disableOptionWhen()` (the options and the stored keys). Its closures (`disableOptionWhen()` per option,
+  `descriptions()`) run once per render and save: keep them free of queries, or read once outside the closure.
+- **`required()` / `dehydrated()` / `dehydrateStateUsing()` closures**: code; called when the rules are built and on
+  save (each closure's parameters are read by reflection once per request).
+- **`password()`, `confirmed()`**: none.
 - **A `Select`'s dropdown search**: none (the options already in the page, filtered in the browser).
 - **`searchable()`** (a `Select`'s `searchableInList()`): nothing more on save (the index is written with the record) and one `LIKE` on one column in the
   list's search, whatever the number of searchable fields.
@@ -844,14 +946,21 @@ Declaring fields is code only: no query, no file read. What a form costs when it
 - `disabled()` is for resources and page forms only, and not for a repeater's sub-fields.
 - A theme setting with a `default()` that the user empties goes back to its default (an empty value is not stored).
 - One level of rows: a repeater holds no repeater, and a rich text field cannot sit in a row.
-- No date-time or time field; no multiple `Select` yet (see "Not yet in Hata"). A `Select`'s dropdown search filters
+- No date-time or time field; no multiple `Select` yet (a `CheckboxList` holds several; see "Not yet in Hata").
+- A `required()` closure is not seen by the views: a relationship `Select` required only on create still offers its
+  empty choice on the create page (the rule refuses it on save).
+- `CheckboxList`'s "Select all" (`flux:checkbox.all`) may tick a disabled option in the browser; the save keeps its
+  stored state, and the form shows the stored state again after Save. A `Select`'s dropdown search filters
   the options already in the page; a relationship `Select` with more than 200 records keeps its search dialog.
 - A field kind of one's own cannot add Livewire actions to the form's page.
 
 ## Tests
 
 `tests/Feature/Forms` (`FormTest`, `RepeaterFieldTest`, `MenuItemsFieldTest`, `PlaceholderFieldTest`, `RichEditorButtonsTest`,
-`GalleryFieldTest`, `FieldMethodsTest` for `default()`, `placeholder()` and `disabled()`, `FieldPlacesTest` for the
+`GalleryFieldTest`, `FieldMethodsTest` for `default()`, `placeholder()` and `disabled()`, `CheckboxListTest` (fixed
+options on a page, the relationship field on the fixture `Machine::tags()`: save, sync, the disabled-option guard, the
+query count, `saveRelationshipsUsing()` and its refusal), `PasswordAndDehydrationTest` (`password()`, `confirmed()`,
+`required()` per operation, `dehydrated()`, `dehydrateStateUsing()`, a hook's `ProtectedActionException` on the form), `FieldPlacesTest` for the
 refusals, `HelperTextTest` for the hint of every kind, `SearchableSelectTest` for the dropdown's search and
 `searchableInList()`), the field kinds of a resource in `tests/Feature/Resources` (`ResourceFormCoreTest`: the resource
 form on the shared core), a page's form in `tests/Feature/Pages/PageFormTest.php` (fixtures

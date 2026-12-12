@@ -5,6 +5,7 @@ namespace Hata\Resources;
 use BackedEnum;
 use Closure;
 use DateTimeInterface;
+use Hata\Forms\Components\CheckboxList;
 use Hata\Forms\Components\Field;
 use Hata\Forms\Components\Placeholder;
 use Hata\Forms\Components\Relationships\BelongsToSelect;
@@ -113,6 +114,49 @@ class ResourceForm extends Form
     public function valueFields(): array
     {
         return array_values(array_filter(parent::valueFields(), fn (Field $field): bool => ! $field instanceof HasManyRepeater));
+    }
+
+    /**
+     * The `CheckboxList` fields that set a `belongsToMany` relation (`relationship()`): validated and filled like the
+     * other value fields, but never written to an attribute; `SaveRecord` saves them after the record.
+     *
+     * @return list<CheckboxList>
+     */
+    public function relationshipLists(): array
+    {
+        return array_values(array_filter($this->fields(), fn (Field $field): bool => $field instanceof CheckboxList && $field->isRelationship()));
+    }
+
+    /**
+     * `Form::dehydrate()` without the relationship `CheckboxList`s, which are no attribute of the model.
+     *
+     * @param  array<array-key, mixed>  $state
+     * @return array<string, mixed>
+     */
+    public function dehydrate(array $state, ?Model $record = null, ?FormContext $context = null): array
+    {
+        $stored = parent::dehydrate($state, $record, $context);
+
+        foreach ($this->relationshipLists() as $field) {
+            unset($stored[$field->name]);
+        }
+
+        return $stored;
+    }
+
+    /**
+     * A relationship `CheckboxList` reads the keys of its related records (`CheckboxList::relatedKeys()`: the loaded
+     * relation, else one query of the keys), a new record none; every other field its attribute.
+     *
+     * @return array{mixed, bool}
+     */
+    protected function modelValue(Field $field, Model $model): array
+    {
+        if ($field instanceof CheckboxList && $field->isRelationship()) {
+            return $model->exists ? [$field->relatedKeys($model), true] : [null, false];
+        }
+
+        return parent::modelValue($field, $model);
     }
 
     /**
@@ -305,10 +349,12 @@ class ResourceForm extends Form
     }
 
     /**
-     * Checks once that each relationship `Select` is named by its relation's foreign key, and lays the fields out in
-     * their columns, leaving out the related lists.
+     * Checks once that each relationship `Select` is named by its relation's foreign key and that each relationship
+     * `CheckboxList` names a `belongsToMany` relation, and lays the fields out in their columns, leaving out the related
+     * lists.
      *
-     * @throws InvalidArgumentException when a relationship `Select` is named otherwise
+     * @throws InvalidArgumentException when a relationship `Select` is named otherwise, or a relationship
+     *                                  `CheckboxList`'s relation is not a `belongsToMany` of the model
      */
     protected function bind(): void
     {
@@ -321,6 +367,13 @@ class ResourceForm extends Form
         $this->arrange(
             fn (Field $field): bool => ! $field instanceof HasManyRepeater || ! $field->isList,
             function (Field $field) use (&$model): void {
+                if ($field instanceof CheckboxList && $field->isRelationship()) {
+                    $model ??= $this->resource->newModel();
+                    $field->relationOf($model);
+
+                    return;
+                }
+
                 if (! $field instanceof BelongsToSelect) {
                     return;
                 }

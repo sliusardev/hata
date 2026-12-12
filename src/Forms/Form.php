@@ -6,6 +6,7 @@ use BackedEnum;
 use Closure;
 use DateTimeInterface;
 use Hata\Contracts\UsesMedia;
+use Hata\Forms\Components\CheckboxList;
 use Hata\Forms\Components\DatePicker;
 use Hata\Forms\Components\Field;
 use Hata\Forms\Components\Placeholder;
@@ -13,6 +14,7 @@ use Hata\Forms\Components\RichEditor;
 use Hata\Forms\Components\Section;
 use Hata\Forms\Components\Tab;
 use Hata\Forms\Components\Tabs;
+use Hata\Forms\Components\TextInput;
 use Hata\Forms\Concerns\InteractsWithForm;
 use Hata\Models\MediaUsage;
 use Hata\Support\Admin\Forms\FormContext;
@@ -471,7 +473,15 @@ class Form implements Htmlable
      */
     public function isFieldDisabled(Field $field, ?Model $record = null, ?FormContext $context = null): bool
     {
-        return $field->isDisabled($record, $context ?? ($this->context !== null ? ($this->context)() : null));
+        return $field->isDisabled($record, $this->contextOr($context));
+    }
+
+    /**
+     * The context given, else the bound form's (null for a form bound without one, or not bound).
+     */
+    protected function contextOr(?FormContext $context): ?FormContext
+    {
+        return $context ?? ($this->context !== null ? ($this->context)() : null);
     }
 
     /**
@@ -487,25 +497,37 @@ class Form implements Htmlable
     /**
      * The rules of the value fields that are not disabled, keyed by their place in the state (`data.<name>`, and
      * deeper for a field holding rows): a disabled field is never validated. A `translatable()` field's are per content
-     * language (`data.<name>.<locale>`), `required` in the default language only: the others fall back to it.
+     * language (`data.<name>.<locale>`), `required` in the default language only: the others fall back to it. A
+     * `required()` closure is asked here, with the form's operation; a `CheckboxList`'s items must be its options as
+     * this form offers them (`CheckboxList::optionRule()`).
      *
      * @return array<string, list<mixed>>
      */
     public function rules(?Model $record = null, ?FormContext $context = null): array
     {
         $rules = [];
+        $context = $this->contextOr($context);
 
         foreach ($this->enabledValueFields($record, $context) as $field) {
             $path = self::STATE_PATH.".{$field->name}";
+            $field = $field->resolvedFor($record, $context);
 
             if (! $field->isTranslatable) {
                 $rules = [...$rules, ...$field->rulesAt($path)];
+
+                if ($field instanceof CheckboxList) {
+                    $rules["{$path}.*"] = [$field->optionRule($record, $context)];
+                }
 
                 continue;
             }
 
             foreach ($this->languages() as $index => $language) {
                 $at = $field->rulesAt("{$path}.{$language->code}");
+
+                if ($field instanceof CheckboxList) {
+                    $at["{$path}.{$language->code}.*"] = [$field->optionRule($record, $context)];
+                }
 
                 if ($index > 0 && ($at["{$path}.{$language->code}"][0] ?? null) === 'required') {
                     $at["{$path}.{$language->code}"][0] = 'nullable';
@@ -560,15 +582,32 @@ class Form implements Htmlable
 
         foreach ($this->valueFields() as $field) {
             [$value, $isStored] = match (true) {
-                $stored instanceof Model => [self::storedValue($stored->getAttribute($field->name)), $stored->exists || array_key_exists($field->name, $stored->getAttributes())],
+                $stored instanceof Model => $this->modelValue($field, $stored),
                 is_array($stored) => [$stored[$field->name] ?? null, array_key_exists($field->name, $stored)],
                 default => [null, false],
             };
 
             $state[$field->name] = $field->isTranslatable ? $this->languageStateOf($field, $value, $isStored) : $field->formValueOf($value, $isStored);
+
+            // A `confirmed()` input's second value starts empty, and is never stored.
+            if ($field instanceof TextInput && $field->isConfirmed && ! $field->isTranslatable) {
+                $state[$field->name.'_confirmation'] = '';
+            }
         }
 
         return $state;
+    }
+
+    /**
+     * A model's value of the field as `stateFor()` reads it, and whether it counts as stored: the attribute through
+     * `storedValue()`, stored when the model is saved or holds the attribute. `ResourceForm` reads a relationship
+     * `CheckboxList` from its relation instead.
+     *
+     * @return array{mixed, bool}
+     */
+    protected function modelValue(Field $field, Model $model): array
+    {
+        return [self::storedValue($model->getAttribute($field->name)), $model->exists || array_key_exists($field->name, $model->getAttributes())];
     }
 
     /**
@@ -609,9 +648,10 @@ class Form implements Htmlable
     /**
      * The stored values of the state's value fields (each through its field's `toStorage()`: rich text cleaned, numbers
      * cast, empty → null; a `translatable()` field's per content language, kept as the map `locale => value`, other
-     * keys dropped), for the keys the state holds; a disabled field is left out, whatever the state holds. With
-     * a saved record, a `DatePicker` on the day the record already holds is left out, so a time the attribute keeps is
-     * not cut to midnight.
+     * keys dropped), for the keys the state holds; a disabled field is left out, whatever the state holds, and so is
+     * one whose `dehydrated()` says no for its value; then `dehydrateStateUsing()` changes the stored value (per
+     * language for a `translatable()` field). With a saved record, a `DatePicker` on the day the record already holds
+     * is left out, so a time the attribute keeps is not cut to midnight.
      *
      * @param  array<array-key, mixed>  $state
      * @return array<string, mixed>
@@ -619,9 +659,10 @@ class Form implements Htmlable
     public function dehydrate(array $state, ?Model $record = null, ?FormContext $context = null): array
     {
         $stored = [];
+        $context = $this->contextOr($context);
 
         foreach ($this->enabledValueFields($record, $context) as $field) {
-            if (! array_key_exists($field->name, $state)) {
+            if (! array_key_exists($field->name, $state) || ! $field->isDehydrated($state[$field->name], $record, $context)) {
                 continue;
             }
 
@@ -630,13 +671,13 @@ class Form implements Htmlable
                 $stored[$field->name] = [];
 
                 foreach ($this->languages() as $language) {
-                    $stored[$field->name][$language->code] = $field->toStorage($given[$language->code] ?? null);
+                    $stored[$field->name][$language->code] = $field->dehydrateState($field->toStorage($given[$language->code] ?? null), $record, $context);
                 }
 
                 continue;
             }
 
-            $value = $field->toStorage($state[$field->name]);
+            $value = $field->dehydrateState($field->toStorage($state[$field->name]), $record, $context);
 
             if ($record !== null && $record->exists && $field instanceof DatePicker && $value !== null && DatePicker::dayOf($record->getAttribute($field->name)) === $value) {
                 continue;

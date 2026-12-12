@@ -19,4 +19,9 @@ return [
         'label' => 'Form sections',
         'errors' => ':count error|:count errors',
     ],
+    'checkbox_list' => [
+        'all' => 'Select all',
+        'empty' => 'Nothing to choose from.',
+    ],
+    'confirmation' => ':label again',
 ];

@@ -15,6 +15,7 @@ use Hata\Forms\Components\Field;
 use Hata\Forms\Components\Relationships\BelongsToSelect;
 use Hata\Forms\Components\Relationships\HasManyRepeater;
 use Hata\Forms\Concerns\InteractsWithForm;
+use Hata\Forms\Form;
 use Hata\Hata;
 use Hata\Livewire\Admin\Concerns\HasFormExtensions;
 use Hata\Resources\NewTranslation;
@@ -1071,7 +1072,8 @@ abstract class ResourceFormPage extends Component
 
     /**
      * Saves the form through `SaveRecord` with the cards, or shows why it could not: the form's and the cards'
-     * errors together (nothing stored), or a card's failure (the save rolled back).
+     * errors together (nothing stored), a card's failure (the save rolled back), or a `ProtectedActionException` a
+     * hook threw (rolled back): under the field it names (`data.<field>`), else as a danger toast.
      */
     private function store(): ?Model
     {
@@ -1101,6 +1103,15 @@ abstract class ResourceFormPage extends Component
             unset($this->record);
             $this->showCardFailure($failure);
             $this->dispatch('record-form-invalid');
+        } catch (ProtectedActionException $exception) {
+            // A hook refused the save (rolled back): under the field it names, else as a toast.
+            unset($this->record);
+
+            if ($exception->field !== null) {
+                $this->showErrors([Form::STATE_PATH.'.'.$exception->field => [$exception->getMessage()]]);
+            } else {
+                Flux::toast(variant: 'danger', text: $exception->getMessage());
+            }
         }
 
         return null;
