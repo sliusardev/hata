@@ -13,6 +13,7 @@ use Hata\Support\Admin\Lists\TableFilter;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Support\Facades\Date;
 use InvalidArgumentException;
 use Stringable;
@@ -21,7 +22,7 @@ use UnitEnum;
 /**
  * One filter of a resource's list, described in `Resource::filters()` and compiled to a `TableFilter` (a select)
  * under the resource's target. A filter is one of the kinds, named as in Filament: `SelectFilter` (a fixed list of
- * values with `options()`, or a `belongsTo` relation's records with `relationship()`), `TernaryFilter` (a yes/no
+ * values with `options()`, or a `belongsTo` or `belongsToMany` relation's records with `relationship()`), `TernaryFilter` (a yes/no
  * attribute) and Hata's own `DateFilter` (a preset range of dates). The same definitions filter a page's table
  * (`Hata\Pages\Page::filters()`), of a model's records or of an array's (each kind but the relation filter has an
  * applier for each).
@@ -51,11 +52,25 @@ abstract class Filter
     protected array $options = [];
 
     /**
-     * The `belongsTo` relation a relation filter reads (by default the filter's name).
+     * The `belongsTo` or `belongsToMany` relation a relation filter reads (by default the filter's name).
      */
     protected ?string $relation = null;
 
     protected string $titleAttribute = 'name';
+
+    /**
+     * Narrows or orders the related records a relation filter offers.
+     *
+     * @var (Closure(Builder<Model>): mixed)|null
+     */
+    protected ?Closure $modifyQuery = null;
+
+    /**
+     * Names each related record of a relation filter (read as models then), instead of the title attribute.
+     *
+     * @var (Closure(Model): string)|null
+     */
+    protected ?Closure $optionLabelFromRecord = null;
 
     /**
      * @param  string  $name  the attribute filtered (a relation filter: its key)
@@ -185,14 +200,35 @@ abstract class Filter
             'toggle' => fn (): array => ['1' => 'hata::resources.filters.toggle.yes', '0' => 'hata::resources.filters.toggle.no'],
             'date' => fn (): array => array_combine(self::DATE_RANGES, array_map(fn (string $range): string => "hata::resources.filters.date.{$range}", self::DATE_RANGES)),
             default => function () use ($owner): array {
-                $relation = $this->belongsTo($owner);
+                $relation = $this->relationOf($owner);
                 $related = $relation->getRelated();
+                $key = $relation instanceof BelongsTo ? $relation->getOwnerKeyName() : $relation->getRelatedKeyName();
+                $query = $related->newQuery();
+
+                if ($this->modifyQuery !== null) {
+                    ($this->modifyQuery)($query);
+                }
+
+                if (($query->getQuery()->orders ?? []) === []) {
+                    $query->orderBy($related->qualifyColumn($this->titleAttribute));
+                }
+
+                $query->limit(self::RELATION_LIMIT);
+                $label = $this->optionLabelFromRecord;
+
+                if ($label !== null) {
+                    $options = [];
+
+                    foreach ($query->get() as $record) {
+                        $options[(string) $record->getAttribute($key)] = (string) $label($record);
+                    }
+
+                    return $options;
+                }
 
                 /** @var array<array-key, string> */
-                return $related->newQuery()
-                    ->orderBy($related->qualifyColumn($this->titleAttribute))
-                    ->limit(self::RELATION_LIMIT)
-                    ->pluck($this->titleAttribute, $relation->getOwnerKeyName())
+                return $query
+                    ->pluck($this->titleAttribute, $key)
                     ->map(fn (mixed $label): string => (string) $label)
                     ->all();
             },
@@ -212,7 +248,16 @@ abstract class Filter
                 $query->where($query->qualifyColumn($this->name), $value === '1');
             },
             'relation' => function (Builder $query, string $value) use ($owner): void {
-                $query->where($query->qualifyColumn($this->belongsTo($owner)->getForeignKeyName()), $value);
+                $relation = $this->relationOf($owner);
+
+                if ($relation instanceof BelongsTo) {
+                    $query->where($query->qualifyColumn($relation->getForeignKeyName()), $value);
+
+                    return;
+                }
+
+                // a `belongsToMany`: the records holding the chosen related record
+                $query->whereHas($relation->getRelationName(), fn (Builder $related) => $related->where($relation->getRelated()->qualifyColumn($relation->getRelatedKeyName()), $value));
             },
             default => function (Builder $query, string $value): void {
                 [$start, $now] = self::dateRange($value);
@@ -233,16 +278,16 @@ abstract class Filter
     }
 
     /**
-     * @return BelongsTo<Model, Model>
+     * @return BelongsTo<Model, Model>|BelongsToMany<Model, Model>
      */
-    private function belongsTo(Resource|Page $owner): BelongsTo
+    private function relationOf(Resource|Page $owner): BelongsTo|BelongsToMany
     {
         $model = $owner->newModel();
         $name = $this->relation ?? $this->name;
         $relation = method_exists($model, $name) ? $model->{$name}() : null;
 
-        if (! $relation instanceof BelongsTo) {
-            throw new InvalidArgumentException("The relation filter [{$this->name}] of [{$owner->key()}] needs a BelongsTo relation [{$name}].");
+        if (! $relation instanceof BelongsTo && ! $relation instanceof BelongsToMany) {
+            throw new InvalidArgumentException("The relation filter [{$this->name}] of [{$owner->key()}] needs a BelongsTo or BelongsToMany relation [{$name}].");
         }
 
         return $relation;

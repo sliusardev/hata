@@ -37,7 +37,7 @@ class LinkTranslation
             throw new AuthorizationException;
         }
 
-        if (! $resource->isTranslatable() || ! $record instanceof $resource::$model || ! $other instanceof $resource::$model
+        if (! $resource->isTranslatable() || ! $record instanceof ($resource::getModel()) || ! $other instanceof ($resource::getModel())
             || ! $record->exists || ! $other->exists || self::trashed($record) || self::trashed($other)
             || $record->getAttribute('translation_group') === $other->getAttribute('translation_group')) {
             throw ProtectedActionException::because('hata::resources.translations.cannot_link');

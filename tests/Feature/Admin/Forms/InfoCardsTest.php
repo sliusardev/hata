@@ -60,12 +60,12 @@ function infoCardForms(): array
 
             return Livewire::test('hata::admin.resources.edit', ['resource' => 'machines', 'record' => $machine->id])->html();
         }, 'record'],
-        'users create' => ['users', fn () => Livewire::test('hata::admin.users.create')->html(), null],
-        'users edit' => ['users', function () {
+        'users create' => ['resources.users', fn () => Livewire::test('hata::admin.resources.create', ['resource' => 'users'])->html(), null],
+        'users edit' => ['resources.users', function () {
             $user = User::factory()->create();
             test()->infoRecord = (string) $user->id;
 
-            return Livewire::test('hata::admin.users.edit', ['user' => $user])->html();
+            return Livewire::test('hata::admin.resources.edit', ['resource' => 'users', 'record' => $user->id])->html();
         }, 'record'],
         'profile' => ['profile', fn () => Livewire::test('hata::settings.profile')->html(), 'actor'],
     ];
@@ -107,12 +107,12 @@ test('the entry form tells an info card the record\'s language', function () {
 
 test('an info card\'s permission hides it', function () {
     infoCardsAdmin();
-    Hata::formCards('users')
+    Hata::formCards('resources.users')
         ->add(infoCard(permission: 'nobody.has-this'))
         ->add(infoCard(permission: fn (?object $actor, FormContext $context): bool => false, key: 'closed'))
         ->add(infoCard(permission: 'users.view', key: 'open'));
 
-    $html = Livewire::test('hata::admin.users.create')->html();
+    $html = Livewire::test('hata::admin.resources.create', ['resource' => 'users'])->html();
 
     expect($html)->not->toContain('data-test="form-card-stock"')
         ->not->toContain('data-test="form-card-closed"')
@@ -133,7 +133,7 @@ test('the top area draws before the form\'s own fields', function (string $targe
 })->with([
     'entry' => ['content.pages', fn () => Livewire::test('hata::admin.content.create', ['type' => 'pages'])->html(), 'wire:model="form.title"'],
     'resource' => ['resources.machines', fn () => Livewire::test('hata::admin.resources.create', ['resource' => 'machines'])->html(), 'wire:model="data.name"'],
-    'user' => ['users', fn () => Livewire::test('hata::admin.users.create')->html(), 'wire:model="form.name"'],
+    'user' => ['resources.users', fn () => Livewire::test('hata::admin.resources.create', ['resource' => 'users'])->html(), 'wire:model="data.name"'],
     'profile' => ['profile', fn () => Livewire::test('hata::settings.profile')->html(), 'wire:model="name"'],
     'register' => ['register', function () {
         config(['hata.panel.registration_enabled' => true]);
@@ -144,7 +144,7 @@ test('the top area draws before the form\'s own fields', function (string $targe
 ]);
 
 test('an info card never enters the form\'s values, validation or save', function () {
-    $context = new FormContext('users', null, null, true);
+    $context = new FormContext('resources.users', null, null, true);
     $cards = [infoCard(), new FormCard('subtitle', SubtitleExtension::class)];
     $extensions = app(FormExtensions::class);
 
@@ -185,9 +185,9 @@ test('a form card refuses an unknown area, and needs an extension or a view', fu
 });
 
 test('an info card is changed and removed through the registry, and hata:admin lists it as one', function () {
-    Hata::formCards('users')->add(infoCard())->add(infoCard(key: 'gone'))->modify('stock', fn (FormCard $card) => $card->with(area: 'top', order: 5))->remove('gone');
+    Hata::formCards('resources.users')->add(infoCard())->add(infoCard(key: 'gone'))->modify('stock', fn (FormCard $card) => $card->with(area: 'top', order: 5))->remove('gone');
 
-    $cards = app(FormCards::class)->for(new FormContext('users', null, null, true));
+    $cards = app(FormCards::class)->for(new FormContext('resources.users', null, null, true));
 
     expect($cards)->toHaveCount(1)
         ->and($cards[0]->area)->toBe('top')

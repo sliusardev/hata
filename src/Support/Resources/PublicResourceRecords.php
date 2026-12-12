@@ -175,7 +175,7 @@ final class PublicResourceRecords
 
         $query = $parentResource->getPublicRecordsQuery($parent);
 
-        if ($query !== null && $query->getModel()::class === $resource::$model) {
+        if ($query !== null && $query->getModel()::class === $resource::getModel()) {
             return $query;
         }
 

@@ -92,8 +92,8 @@ class SaveRecord
      */
     public function handle(HataUser $actor, Resource $resource, ?Model $record, array $data, ?Closure $alsoSave = null, array $children = [], ?NewTranslation $translation = null, ?array $publication = null, ?array $address = null): Model
     {
-        if ($record !== null && ! $record instanceof $resource::$model) {
-            throw new InvalidArgumentException('The record ['.$record::class."] is not a [{$resource::$model}] of the resource [{$resource->key()}].");
+        if ($record !== null && ! $record instanceof ($resource::getModel())) {
+            throw new InvalidArgumentException('The record ['.$record::class.'] is not a ['.$resource::getModel()."] of the resource [{$resource->key()}].");
         }
 
         if (! $resource->allows($record === null ? 'create' : 'edit', $actor, $record)) {
@@ -335,7 +335,7 @@ class SaveRecord
      */
     private function source(Resource $resource, Model $source): Model
     {
-        $found = $source instanceof $resource::$model && $source->exists
+        $found = $source instanceof ($resource::getModel()) && $source->exists
             ? $resource->getEloquentQuery()->whereKey($source->getKey())->first()
             : null;
 

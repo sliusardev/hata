@@ -127,6 +127,10 @@ class Resources
      * reads "View" on its list. Replaced public pages (`getPublicPages()`) and a public address (`publicAddress()`) are
      * checked too (`checkPublicPages()`, `checkPublicAddress()`); a public resource's address is kept, built once.
      *
+     * A core resource (`Resource::isCore()`, Hata's `UserResource`) registers its columns, filters and actions the same
+     * way, but no permissions (Hata's own group of its key holds them), no model checks (its model is resolved when
+     * first asked for) and no public pages.
+     *
      * @throws ResourceRegistrationException
      */
     public function register(Resource $resource): void
@@ -137,26 +141,36 @@ class Resources
             throw ResourceRegistrationException::invalidKey($key);
         }
 
-        $model = isset($resource::$model) ? $resource::$model : '';
+        // A core resource's model is Hata's own (the site's user model), resolved when it is first asked for: a host
+        // whose model is not ready yet (no `IsHataUser`) still boots. Its permissions are Hata's own group.
+        $core = $resource::isCore();
 
-        if (! is_subclass_of($model, Model::class)) {
-            throw ResourceRegistrationException::unknownModel($resource::class, $model);
+        if ($core) {
+            $model = '';
+            $instance = null;
+        } else {
+            $model = isset($resource::$model) ? $resource::getModel() : '';
+
+            if (! is_subclass_of($model, Model::class)) {
+                throw ResourceRegistrationException::unknownModel($resource::class, $model);
+            }
+
+            $instance = new $model;
+
+            if (! $instance->getIncrementing() || ! in_array($instance->getKeyType(), ['int', 'integer'], true)) {
+                throw ResourceRegistrationException::keyNotInteger($key, $model);
+            }
         }
 
-        $instance = new $model;
-
-        if (! $instance->getIncrementing() || ! in_array($instance->getKeyType(), ['int', 'integer'], true)) {
-            throw ResourceRegistrationException::keyNotInteger($key, $model);
-        }
-
-        if (isset($this->resources[$key]) || array_key_exists($key, $this->permissions->groups())) {
+        if (isset($this->resources[$key]) || (! $core && array_key_exists($key, $this->permissions->groups()))) {
             throw ResourceRegistrationException::keyTaken($key);
         }
 
         $declaredTable = $resource->table();
         $layout = LayoutComponent::layoutOf($declaredTable, ContentGrid::for($resource) !== null, "The resource [{$key}]");
         $columns = LayoutComponent::flatten($declaredTable);
-        $searchable = in_array(Searchable::class, class_uses_recursive($model), true);
+        // A core model keeps its own search index (`HasSearchIndex`), which the list searches.
+        $searchable = $core || in_array(Searchable::class, class_uses_recursive($model), true);
 
         foreach ($columns as $column) {
             if ($column->isSearchable() && ! $searchable) {
@@ -180,7 +194,7 @@ class Resources
             }
 
             if ($field->isShared) {
-                $this->ensureMayShare($resource, $instance, $field);
+                $this->ensureMayShare($resource, $instance ?? $resource->newModel(), $field);
             }
 
             if ($field->isSearchable && ! $searchable) {
@@ -219,8 +233,13 @@ class Resources
         }
 
         $address = $resource->publicAddress();
+
+        if ($core && $address !== null) {
+            throw new LogicException("The core resource [{$key}] cannot have public pages.");
+        }
+
         $this->checkPublicPages($resource, $address);
-        $baseOwner = $address === null ? null : $this->checkPublicAddress($resource, $address, $instance);
+        $baseOwner = $address === null || $instance === null ? null : $this->checkPublicAddress($resource, $address, $instance);
 
         $this->resources[$key] = $resource;
 
@@ -233,7 +252,9 @@ class Resources
             $this->baseOwners[$key] = (string) $baseOwner;
         }
 
-        $this->permissions->register($key, $resource->readOnly() ? ['view'] : self::ACTIONS, 'hata_permissions');
+        if (! $core) {
+            $this->permissions->register($key, $resource->readOnly() ? ['view'] : self::ACTIONS, 'hata_permissions');
+        }
 
         if ($resource->readOnly()) {
             Hata::rowActions($resource->target())->modify('edit', fn (RowAction $action): RowAction => $action->with(label: 'hata::resources.actions.view', icon: 'eye'));
@@ -269,7 +290,7 @@ class Resources
     private function checkPublicAddress(Resource $resource, PublicAddress $address, Model $model): string
     {
         foreach ($this->publicResources() as $public) {
-            if ($public::$model === $model::class) {
+            if ($public::getModel() === $model::class) {
                 throw ResourceRegistrationException::modelAlreadyPublic($resource, $public);
             }
         }
@@ -285,7 +306,7 @@ class Resources
                     : "it is not translatable, under [{$parent->key()}], which is: both or neither must have a record per language.");
             }
 
-            $this->checkBelongsTo($resource, $model, (string) $address->parentRelation(), $parent::$model, 'under()');
+            $this->checkBelongsTo($resource, $model, (string) $address->parentRelation(), $parent::getModel(), 'under()');
         }
 
         if ($address->treeRelation() !== null) {
@@ -612,7 +633,7 @@ class Resources
      */
     public function searchable(): array
     {
-        return array_filter($this->resources, fn (Resource $resource): bool => in_array(Searchable::class, class_uses_recursive($resource::$model), true));
+        return array_filter($this->resources, fn (Resource $resource): bool => in_array(Searchable::class, class_uses_recursive($resource::getModel()), true));
     }
 
     /**
@@ -671,16 +692,18 @@ class Resources
     }
 
     /**
-     * An alternation of the resource keys for a route constraint, e.g. "makers|machines". Matches nothing when no
-     * resource is registered.
+     * An alternation of the site's resource keys for the generic routes' constraint, e.g. "makers|machines" (a core
+     * resource has routes of its own, `admin.<key>.*`). Matches nothing when the site has no resource.
      */
     public function pattern(): string
     {
-        if ($this->resources === []) {
+        $keys = array_keys(array_filter($this->resources, fn (Resource $resource): bool => ! $resource::isCore()));
+
+        if ($keys === []) {
             return '(?!)';
         }
 
-        return implode('|', array_map(preg_quote(...), array_keys($this->resources)));
+        return implode('|', array_map(preg_quote(...), $keys));
     }
 
     /**
@@ -693,7 +716,7 @@ class Resources
         $class = $model instanceof Model ? $model::class : $model;
 
         foreach ($this->resources as $resource) {
-            if ($resource::$model === $class) {
+            if ($resource::getModel() === $class) {
                 return $resource;
             }
         }

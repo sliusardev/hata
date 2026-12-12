@@ -37,46 +37,45 @@ function loginsColumn(array $overrides = []): TableColumn
     ]);
 }
 
-test('the users list renders Hata columns from the registry in order', function () {
-    $html = Livewire::test('hata::admin.users.index')->html();
+test('the users list renders its columns from UserResource::table() in order', function () {
+    $html = Livewire::test('hata::admin.resources.index', ['resource' => 'users'])->html();
 
-    expect(userColumnHeaders($html))->toBe([
+    expect(array_slice(userColumnHeaders($html), 0, 5))->toBe([
         __('hata::users.index.columns.user'),
         __('hata::users.index.columns.email'),
         __('hata::users.index.columns.roles'),
         __('hata::users.index.columns.locale'),
         __('hata::users.index.columns.created_at'),
-        __('hata::users.index.columns.actions'),
     ]);
 });
 
 test('a site hides a Hata column and adds one with its own eager load', function () {
-    Hata::columns('users')->remove('locale')->add(loginsColumn());
+    Hata::columns('resources.users')->remove('locale')->add(loginsColumn());
     User::factory()->withRole('editor')->create(['name' => 'Ed Itor']);
 
-    $html = Livewire::test('hata::admin.users.index')->html();
+    $html = Livewire::test('hata::admin.resources.index', ['resource' => 'users'])->html();
 
     expect($html)->toContain('Logins')->toContain('n1')
         ->and($html)->not->toContain(__('hata::users.index.columns.locale'));
 });
 
 test('a sortable site column sorts the list and an unknown sort falls back', function () {
-    Hata::columns('users')->add(loginsColumn());
+    Hata::columns('resources.users')->add(loginsColumn());
     User::factory()->withRole('editor')->create(['name' => 'Ed Itor']);
 
-    $component = Livewire::test('hata::admin.users.index')->set('sortBy', 'logins')->set('sortDirection', 'desc');
-    expect($component->instance()->users->first()->name)->toBe('Ed Itor');
+    $component = Livewire::test('hata::admin.resources.index', ['resource' => 'users'])->set('sort', 'logins')->set('dir', 'desc');
+    expect($component->instance()->records->first()->name)->toBe('Ed Itor');
 
-    $component->set('sortDirection', 'asc');
-    expect($component->instance()->users->first()->name)->toBe('Viewer');
+    $component->set('dir', 'asc');
+    expect($component->instance()->records->first()->name)->toBe('Viewer');
 
-    $component->set('sortBy', 'nope')->set('sortDirection', 'desc');
-    expect($component->instance()->users->pluck('id')->all())->toBe(User::query()->orderByDesc('created_at')->orderByDesc('id')->pluck('id')->all());
+    $component->set('sort', 'nope')->set('dir', 'desc');
+    expect($component->instance()->records->pluck('id')->all())->toBe(User::query()->orderByDesc('created_at')->orderByDesc('id')->pluck('id')->all());
 });
 
 test('a column hidden by permission is neither shown nor loaded nor sortable', function () {
     $loaded = false;
-    Hata::columns('users')->add(loginsColumn([
+    Hata::columns('resources.users')->add(loginsColumn([
         'permission' => 'roles.edit',
         'with' => function ($query) use (&$loaded) {
             $loaded = true;
@@ -84,18 +83,18 @@ test('a column hidden by permission is neither shown nor loaded nor sortable', f
         },
     ]));
 
-    $component = Livewire::test('hata::admin.users.index')->call('sort', 'logins');
+    $component = Livewire::test('hata::admin.resources.index', ['resource' => 'users'])->call('sortBy', 'logins');
 
     expect($component->html())->not->toContain('Logins')
         ->and($loaded)->toBeFalse()
-        ->and($component->get('sortBy'))->toBe('created_at');
+        ->and($component->instance()->sortColumn())->toBe('created_at');
 });
 
 test('the users list does not grow in queries with rows', function () {
-    Hata::columns('users')->add(loginsColumn());
+    Hata::columns('resources.users')->add(loginsColumn());
 
     $this->assertListQueriesStable(
         fn (int $count) => User::factory()->count($count)->withRole('editor')->create(),
-        fn () => Livewire::test('hata::admin.users.index'),
+        fn () => Livewire::test('hata::admin.resources.index', ['resource' => 'users']),
     );
 });

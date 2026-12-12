@@ -1,63 +1,83 @@
-# Users page
+# Users
 
 > The admin address is `config('hata.panel.path')` (env `HATA_PANEL_PATH`, default `admin`); `/admin` in this spec stands for it. Route names stay `admin.*`.
 
-Managing users in the admin panel: list, create, edit, delete.
+Managing users in the admin panel: list, create, edit, delete. The users are Hata's own **core resource**, `Hata\Resources\UserResource` (`docs/specs/resources.md`, "Core resources"): the generic resource pages draw them, and every write goes through `SaveRecord` / `DeleteRecord`.
 
 ## Pages
 
 | Page | Route | Name | Permission |
 |---|---|---|---|
-| List | `/admin/users` | `admin.users.index` | `users.view` |
+| List | `/admin/users` | `admin.users.index` | any of `users.view`, `users.edit`, `users.create` (the resource rule) |
 | Create | `/admin/users/create` | `admin.users.create` | `users.create` |
-| Edit | `/admin/users/{user}/edit` | `admin.users.edit` | `users.edit` |
+| Edit | `/admin/users/{record}/edit` | `admin.users.edit` | `users.edit`, and the actor may edit that user (below) |
 
-Admin group (`routes/admin.php`): `auth, verified, can:admin.access`. Components live in `resources/views/livewire/admin/users/`, and each calls `authorize()` in `mount()` and in every action. The navigation item "Users" is shown only with `users.view`.
+- The pages are `hata::admin.resources.index|create|edit` with the route default `resource = users`; `route('admin.users.edit', $user)` takes the user or its key. The routes sit in the admin group (`auth, verified, can:admin.access`), outside the generic `admin.resources.*` pattern.
+- The edit page of a user the actor may not edit (a super admin, for anyone but a super admin) is a 403, never a read-only form; a missing user is a 404.
+- The menu item "Users" (group `administration`, order 10) is Hata's own, shown with `users.view`.
+- Labels: `hata::users.label` (one) and `hata::users.index.title` (many). The page titles, buttons and toasts are the resource pages' own (`hata::resources.*`).
+
+## A site's own users resource
+
+`config('hata.users.resource')` names the class, by default `UserResource` (the published config names it). A site changes the list or the form with a subclass:
+
+```php
+class SiteUserResource extends \Hata\Resources\UserResource
+{
+    public function form(): array
+    {
+        return [...parent::form(), Section::make('Personal')->schema([TextInput::make('gender')])];
+    }
+}
+```
+
+- A class that is not `UserResource` or a subclass of it is refused when the registry is built (boot), by an `InvalidArgumentException` naming `hata.users.resource`.
+- The key is always `users` (`key()` is final), so the routes, permissions and menu item stay Hata's. The model is always `Hata::userModel()`, resolved when first asked for. A core resource has no public pages.
+- The protection rules stay in `UserResource::can()`, `deleting()` and the roles field, so a subclass that keeps `parent::form()` keeps them. A subclass that drops the roles field drops only the roles from the form; `can()` still holds.
 
 ## List
 
-- Columns: avatar, name (+ "You" badge), email, roles (translated badges), language, created date (`isoFormat('LL')`), actions.
-- Row actions (Edit, Delete) sit in a "⋮" dropdown (`<x-hata::admin.row-actions>`). Each item is shown only when the actor may perform it; with no items the button isn't rendered.
-- The user's name links to the edit page when the actor may edit that user (same check as the Edit item); otherwise it's plain text.
-- Search by name/email with a 300 ms debounce. It ignores case for Cyrillic too: it runs against the `users.search_index` column (lowercased name + email, kept current by the `HasSearchIndex` trait). `%` and `_` in the term are text, not wildcards (`Hata\Support\Search\ContainsTerm`, shared with the media, content and resource searches).
-- Role filter, sorting by `name` / `email` / `created_at` (whitelisted), 25 per page.
-- `search`, `role`, `sortBy`, `sortDirection` and `page` are kept in the URL (`#[Url]`).
-- Empty states: "no users yet" and "nothing found".
-- Roles are eager loaded (`with('roles')`).
-- Deleting goes through `<x-hata::confirm-modal>` with the user's name. The menu item is hidden when deletion isn't allowed.
+- Columns: the user (avatar, name, the "You" badge, the email under it below `md`), email (from `md`), roles (translated badges), language (from `lg`, empty means the site's interface default), created (from `lg`, a date). Name, email and created sort; the default is newest first.
+- Search: the resource search over `users.search_index` (lowercased name and email, kept current by `HasSearchIndex`), so it ignores case for Cyrillic too; `%` and `_` are text.
+- Filter: roles (`SelectFilter::relationship('roles')`, a `BelongsToMany`, option labels from `Role::displayName()`, system roles first).
+- 25 per page. The search, filter, sort, direction and page are in the URL (`q`, `filter`, `sort`, `dir`, `page`).
+- Row actions: Hata's resource Edit (shown only for a user the actor may edit; the name links the same way) and Delete (only when `can('delete')` allows it: never yourself, never the last super admin, a super admin only by a super admin). Bulk Delete is the resources' own: it checks each selected user and keeps the ones the actor may not delete ("N deleted, M kept").
+- **Extension points** (`docs/specs/admin-extensions.md`, target `resources.users`; `resources.*` applies too): columns, filters, row actions, bulk actions and form cards. A site's bulk handler receives whoever was selected, so it applies `AccessRules` itself. A row action's permission is checked per row and must not query.
 
-- **Extension points** (`docs/specs/admin-extensions.md`, target `users`): the columns after the name (email 10, roles 20, language 30, created 40 are Hata's own registry entries), filters after the role filter, "⋮" items after Edit and Delete, and bulk actions with row checkboxes (shown only when a bulk action is visible to the actor) are added from a site. A registered sort never replaces the whitelist: an unknown or hidden `sortBy` falls back to the default. **A bulk handler receives whoever was selected, including super admins and the actor**, so it applies `AccessRules` itself. A row action's permission is checked per user row and must not query.
-- The "last super admin" rule in the list is decided from one count of super admins per render (`AccessRules::superAdminCount()`, passed to `userDeletionDenial()`), not a query per super-admin row.
-
-## Form (create / edit)
-
-Livewire Form object `Hata\Livewire\Forms\UserForm`, shared partial `partials/admin/user-form.blade.php`.
+## Form
 
 | Field | Create | Edit |
 |---|---|---|
-| Name | required, ≤255 | required |
-| Email | required, unique, stored lowercase | required, unique |
-| Password + confirmation | required, `Password::default()` | optional, only to change it |
-| Language | `hata.panel.interface_locales`, default the site's interface default | yes |
-| Roles | checkboxes | checkboxes; locked on your own profile |
-| Email verified | checkbox (sets `email_verified_at`) | shows the state only |
+| Name | required | required |
+| Email | required, email, unique, stored lowercase | same |
+| Password + confirmation | required, `Password::default()`, revealable | optional: blank keeps the current password (not dehydrated) |
+| Interface language | `hata.panel.interface_locales`, default the interface default; empty means the site default | same |
+| Email verified | toggle: on sets `email_verified_at` to now | the state, disabled (kept as stored) |
+| Roles | checkboxes (`CheckboxList::relationship('roles')`) | same; locked on your own profile |
 
-- Roles the actor can't assign are disabled, with an explanation.
-- After saving: redirect to the list plus a toast (`Toast::success`).
-- A protection-rule violation shows up as the `form.roles` error.
-- **Form cards** (target `users`, `docs/specs/admin-extensions.md`): a site's cards are drawn after the form's own blocks in one column and validated and saved with the form. `CreateUser`/`UpdateUser` call each card's `save()` with the user inside their transaction after the roles are synced, so a `ProtectedActionException` or a card's exception rolls everything back and no card value is stored. A card's `ValidationException` is shown under its fields.
+- A role the actor may not assign (rule 5, and the super-admin role for a non-super admin, rule 2) is a disabled option with the reason (`hata::users.form.role_unavailable`); a disabled option keeps its stored state, so a forged value for it is ignored.
+- The roles are saved through `SyncUserRoles` (`saveRelationshipsUsing`, with the form's actor), inside the save's transaction; a rule it refuses is a `ProtectedActionException` on the field `roles`, shown as the `data.roles` error, and nothing is saved.
+- Create redirects to the new user's edit page with the resource's toast; edit stays on the page. Delete on the edit page asks for confirmation and returns to the list.
+- **Form cards** (target `resources.users`): drawn, validated and saved with the form inside the same transaction, after the roles.
 
 ## Actions (`src/Actions/Users`)
 
-| Action | Permission | Protection rules |
+| Action | Permission | What it does |
 |---|---|---|
-| `CreateUser` | `users.create` | roles via `SyncUserRoles` |
-| `UpdateUser` | `users.edit` | only a super admin edits a super admin; roles via `SyncUserRoles` (only if `roles` is passed) |
-| `DeleteUser` | `users.delete` | not yourself (4), not the last super admin (3), only a super admin deletes a super admin |
-| `SyncUserRoles` | the caller authorizes | not your own roles (4), last super admin keeps the role (3), super-admin role only by a super admin (2), only roles whose permissions you all have (5) |
+| `CreateUser` | `users.create` | checks the roles (`SyncUserRoles::check()`), then `SaveRecord` on the users resource |
+| `UpdateUser` | `users.edit`, `userUpdateDenial()` | checks the roles when given, then `SaveRecord` |
+| `DeleteUser` | `users.delete`, `userDeletionDenial()` | `DeleteRecord` |
+| `SyncUserRoles` | the caller authorizes | not your own roles (4), last super admin keeps the role (3), super-admin role only by a super admin (2), only roles whose permissions you all have (5); `check()` applies the rules without saving |
 | `CreateSuperAdmin` | none (CLI and seeder) | — |
 
-Each action takes `HataUser $actor` plus validated data and runs in a transaction. A violation throws `ProtectedActionException` with a translated message. The rules themselves are in `Hata\Support\Permissions\AccessRules`, and the permission checks are in `Hata\Policies\UserPolicy`.
+- `CreateUser` / `UpdateUser` / `DeleteUser` are thin wrappers for code and tests: they take `HataUser $actor` and the data (`email_verified` for the toggle, `password_confirmation` defaults to the password, `roles` as ids), refuse a role by name (`ProtectedActionException`) where the form would keep it silently, and take an optional `alsoSave` closure run with the user inside the transaction.
+- `UserResource::can()`: without a record, `users.<action>` through the Gate; with one, `view` and `edit` need `UserPolicy::update` and no `userUpdateDenial()`, `delete` needs `UserPolicy::delete` and no `userDeletionDenial()`. `deleting()` checks rule 3 once more from the database inside the delete's transaction.
+- The rules are in `Hata\Support\Permissions\AccessRules` (scoped: one per request), the permission checks in `Hata\Policies\UserPolicy`.
+
+## Cost per request
+
+- List: the page and its count, the roles of the page's rows (eager loaded), and one count of super admins for the rows' Delete (`AccessRules::superAdminCount()`, remembered for the request and forgotten after a role change or a delete). A fixed number whatever the rows; held by the users list query tests.
+- Form: the role options (one query) and the roles with their permissions once per actor for the assignable roles (`AccessRules::assignableRoles()`), whatever the number of roles.
 
 ## The user model
 
@@ -71,11 +91,11 @@ class User extends Authenticatable implements HataUser   // Hata\Contracts\HataU
 ```
 
 - `HataUser` extends `HasLocalePreference` and Fortify's `PasskeyUser` and declares `isSuperAdmin()` and `initials()`; it is the type Hata takes and returns for users (`Authenticatable&HataUser` in Eloquent generics).
-- `IsHataUser` brings `HasRoles`, `HasSearchIndex`, `PasskeyAuthenticatable`, `TwoFactorAuthenticatable`, `preferredLocale()` and the methods above, and adds Hata's fillable (`name, email, password, locale`; skipped for an unguarded host model, `$guarded = []`, which already fills every column), hidden (password, 2FA secrets, remember token, `search_index`) and casts (`email_verified_at`, `password` hashed) in `initializeIsHataUser()` on top of the host's own; a cast the host declares for the same column wins.
+- `IsHataUser` brings `HasRoles`, `HasSearchIndex`, `PasskeyAuthenticatable`, `TwoFactorAuthenticatable`, `preferredLocale()` and the methods above, and adds Hata's fillable (`name, email, password, locale`; skipped for an unguarded host model, `$guarded = []`, which already fills every column), hidden (password, 2FA secrets, remember token, `search_index`) and casts (`email_verified_at`, `password` hashed) in `initializeIsHataUser()` on top of the host's own; a cast the host declares for the same column wins. A field a site's subclass of `UserResource` adds must be fillable on the host model (or the model unguarded).
 - `Hata::userModel()` returns the configured class and throws a `LogicException` naming `IsHataUser` unless it extends `Illuminate\Foundation\Auth\User`, implements `HataUser` and uses `IsHataUser` (checked once per class in a process). Queries, creation and relations (`Entry::author`, `Media::uploader`, `MaintenanceRun::user`) go through it.
-- `UserPolicy` is registered for the configured class exactly (when it implements `HataUser`), so a host policy Laravel would guess (`App\Policies\UserPolicy`) never replaces Hata's users checks, and for the `HataUser` interface as the fallback (the Gate matches any class implementing it). Boot never throws for a host without the trait yet. The edit page receives the route's raw key and resolves it with the model's `resolveRouteBinding()` (the host's route key name; 404 when missing), since Livewire binds route models only to a class type.
+- `UserPolicy` is registered for the configured class exactly (when it implements `HataUser`), so a host policy Laravel would guess (`App\Policies\UserPolicy`) never replaces Hata's users checks, and for the `HataUser` interface as the fallback (the Gate matches any class implementing it). Boot never throws for a host without the trait yet. The edit page resolves the route's key through the resource's query (404 when missing).
 - Hata's columns on `users` (2FA, `locale`, `search_index`) come from its own `add_*_to_users_table` migrations.
 
 ## Tests
 
-`tests/Feature/Actions/Users/*` (protection rules), `tests/Feature/Admin/Users/*` (pages, access, search, filter, sorting, URL, N+1), `tests/Feature/Package/HostUserModelTest.php` (the configured model, the missing trait, the host's own fillable and casts, an unguarded host, a guessed host policy, a missing user).
+`tests/Feature/Actions/Users/*` (protection rules), `tests/Feature/Admin/Users/*` (pages, access, search, filter, sorting, URL, bulk Delete, N+1; `UserResourceConfigTest`: a subclass in the config, a wrong class refused, extension columns on `resources.users`), `tests/Feature/Admin/Lists/UserColumnsTest.php`, `tests/Feature/Package/HostUserModelTest.php` (the configured model, the missing trait, the host's own fillable and casts, an unguarded host, a guessed host policy, a missing user).

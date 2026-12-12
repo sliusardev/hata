@@ -8,7 +8,6 @@ use Hata\Support\Admin\Translations\TranslationSlot;
 use Hata\Support\Localization\ContentLocales;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletingScope;
-use Illuminate\Support\Facades\Route;
 use ReflectionMethod;
 
 /**
@@ -100,8 +99,8 @@ final class ResourceTranslations
         $group = $group instanceof TranslationGroup ? $group : new TranslationGroup([], []);
         $locales = app(ContentLocales::class);
         $key = $resource->key();
-        $editable = Route::has('admin.resources.edit');
-        $canCreate = $from !== null && $resource->allows('create', $user) && Route::has('admin.resources.create');
+        $editable = $resource->hasPage('edit');
+        $canCreate = $from !== null && $resource->allows('create', $user) && $resource->hasPage('create');
         $titleAttribute = $resource->recordTitleAttribute();
         $slots = [];
 
@@ -122,8 +121,8 @@ final class ResourceTranslations
                     $language,
                     'missing',
                     $active,
-                    createUrl: $create ? route('admin.resources.create', ['resource' => $key, 'from' => $from->getKey(), 'locale' => $code]) : null,
-                    copyUrl: $create ? route('admin.resources.create', ['resource' => $key, 'from' => $from->getKey(), 'locale' => $code, 'copy' => 1]) : null,
+                    createUrl: $create ? $resource->getUrl('create', ['from' => $from->getKey(), 'locale' => $code]) : null,
+                    copyUrl: $create ? $resource->getUrl('create', ['from' => $from->getKey(), 'locale' => $code, 'copy' => 1]) : null,
                     canChoose: $canLink && $active,
                 );
 
@@ -135,7 +134,7 @@ final class ResourceTranslations
 
             if (method_exists($row, 'trashed') && $row->trashed()) {
                 // Its form opens read-only, with Restore (a hidden one has no link).
-                $slots[] = new TranslationSlot($language, 'trashed', $active, $title, $editable && ! $hidden ? route('admin.resources.edit', ['resource' => $key, 'record' => $row->getKey()]) : null, key: $row->getKey());
+                $slots[] = new TranslationSlot($language, 'trashed', $active, $title, $editable && ! $hidden ? $resource->getUrl('edit', ['record' => $row->getKey()]) : null, key: $row->getKey());
 
                 continue;
             }
@@ -145,7 +144,7 @@ final class ResourceTranslations
                 $resource->publishes() && method_exists($row, 'state') ? strtolower($row->state()->name) : 'published',
                 $active,
                 $title ?? ($hidden ? null : '#'.$row->getKey()),
-                $editable && ! $hidden ? route('admin.resources.edit', ['resource' => $key, 'record' => $row->getKey()]) : null,
+                $editable && ! $hidden ? $resource->getUrl('edit', ['record' => $row->getKey()]) : null,
                 canUnlink: $canLink && ! $hidden && $resource->allows('edit', $user, $row),
                 key: $hidden ? null : $row->getKey(),
             );

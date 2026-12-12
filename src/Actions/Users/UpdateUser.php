@@ -3,28 +3,39 @@
 namespace Hata\Actions\Users;
 
 use Closure;
+use Hata\Actions\Resources\SaveRecord;
 use Hata\Contracts\HataUser;
 use Hata\Exceptions\FormCardFailed;
 use Hata\Exceptions\ProtectedActionException;
+use Hata\Resources\Resources;
 use Hata\Support\Permissions\AccessRules;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Gate;
-use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+use LogicException;
 
+/**
+ * Updates a user from code: the configured `UserResource`'s form through `SaveRecord`, the admin page's save path,
+ * validated as the form is (its required fields too). An empty `password` keeps the stored one; `roles` left out
+ * keeps the roles.
+ */
 class UpdateUser
 {
     public function __construct(
         private AccessRules $rules,
+        private SaveRecord $saveRecord,
         private SyncUserRoles $syncUserRoles,
+        private Resources $resources,
     ) {}
 
     /**
-     * Roles are only synced when the "roles" key is present.
+     * @param  array<string, mixed>  $data  the form's values: `name`, `email`, `locale`, `password` (null or empty: unchanged), `roles` (role ids; left out: unchanged), and a subclass's own fields
+     * @param  (Closure(HataUser): void)|null  $alsoSave  Called with the saved user inside the transaction, after the roles are synced; whatever it throws rolls everything back as a `FormCardFailed`.
      *
-     * @param  array{name: string, email: string, locale: string, password?: string|null, roles?: list<int>}  $data  Validated input.
-     * @param  (Closure(HataUser): void)|null  $alsoSave  Called with the saved user inside the transaction, after the roles are synced (the form's registered cards save there); whatever it throws rolls everything back as a `FormCardFailed`.
-     *
-     * @throws ProtectedActionException
+     * @throws AuthorizationException when the actor may not edit users
+     * @throws ProtectedActionException when the user is a super admin and the actor is not, or a role may not change
+     * @throws ValidationException
      * @throws FormCardFailed when `$alsoSave` throws
      */
     public function handle(HataUser $actor, HataUser $user, array $data, ?Closure $alsoSave = null): HataUser
@@ -35,28 +46,19 @@ class UpdateUser
             throw ProtectedActionException::because($denial);
         }
 
-        return DB::transaction(function () use ($actor, $user, $data, $alsoSave): HataUser {
-            $user->fill([
-                'name' => $data['name'],
-                'email' => Str::lower($data['email']),
-                'locale' => $data['locale'],
-            ]);
+        $data['password_confirmation'] ??= $data['password'] ?? null;
 
-            if (filled($data['password'] ?? null)) {
-                $user->password = $data['password'];
-            }
+        // a role change the rules refuse is refused by name (the form would keep a disabled option as it is)
+        if (is_array($data['roles'] ?? null)) {
+            $this->syncUserRoles->check($actor, $user, array_values(array_map(intval(...), $data['roles'])));
+        }
 
-            $user->save();
+        if (! $user instanceof Model) {
+            throw new LogicException('The user ['.$user::class.'] is not an Eloquent model.');
+        }
 
-            if (array_key_exists('roles', $data)) {
-                $this->syncUserRoles->handle($actor, $user, $data['roles']);
-            }
+        $user = $this->saveRecord->handle($actor, $this->resources->get('users'), $user, $data, CreateUser::cards($alsoSave));
 
-            if ($alsoSave !== null) {
-                FormCardFailed::guard(fn () => $alsoSave($user));
-            }
-
-            return $user;
-        });
+        return $user instanceof HataUser ? $user : throw new LogicException('The users resource saved a ['.$user::class.'], not a HataUser.');
     }
 }

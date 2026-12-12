@@ -19,6 +19,18 @@ use Spatie\Permission\Models\Permission;
 class AccessRules
 {
     /**
+     * The count of super admins, once a list asked for it (`superAdminCount()`); the instance is scoped to the request.
+     */
+    private ?int $superAdmins = null;
+
+    /**
+     * Whether each role may be assigned by the actor, by role id, once asked for (`canAssignRoleId()`), per actor.
+     *
+     * @var array<int|string, array<int, bool>>
+     */
+    private array $assignable = [];
+
+    /**
      * Whether the actor may assign the role to a user, or remove it from one.
      *
      * Only super admins handle the super-admin role (rule 2). Everyone else may only assign
@@ -60,11 +72,57 @@ class AccessRules
     }
 
     /**
-     * How many super admins there are, for userDeletionDenial() in a list.
+     * How many super admins there are, for userDeletionDenial() in a list: counted once per request (the instance is
+     * scoped), so a list's rows cost no query each; `forget()` drops it after a change.
      */
     public function superAdminCount(): int
     {
-        return $this->superAdmins()->count();
+        return $this->superAdmins ??= $this->superAdmins()->count();
+    }
+
+    /**
+     * Whether the actor may assign the role of this id (`canAssignRole()`), for a form that asks per option: the roles
+     * with their permissions read once per actor and request (two queries), whatever the number of options.
+     */
+    public function canAssignRoleId(HataUser $actor, int|string $roleId): bool
+    {
+        return $this->assignableRoles($actor)[(int) $roleId] ?? false;
+    }
+
+    /**
+     * The ids of the roles the actor may not assign (`canAssignRole()`), read as `canAssignRoleId()` reads them.
+     *
+     * @return list<int>
+     */
+    public function unassignableRoleIds(HataUser $actor): array
+    {
+        return array_keys(array_filter($this->assignableRoles($actor), fn (bool $allowed): bool => ! $allowed));
+    }
+
+    /**
+     * @return array<int, bool>
+     */
+    private function assignableRoles(HataUser $actor): array
+    {
+        $key = $actor->getKey();
+
+        if (! is_int($key) && ! is_string($key)) {
+            return [];
+        }
+
+        return $this->assignable[$key] ??= Role::with('permissions')->get()
+            ->mapWithKeys(fn (Role $role): array => [(int) $role->getKey() => $this->canAssignRole($actor, $role)])
+            ->all();
+    }
+
+    /**
+     * Forgets what the instance remembered (the super admins' count, the assignable roles): called after users or
+     * their roles change in the request.
+     */
+    public function forget(): void
+    {
+        $this->superAdmins = null;
+        $this->assignable = [];
     }
 
     /**

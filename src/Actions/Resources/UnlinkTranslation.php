@@ -29,7 +29,7 @@ class UnlinkTranslation
             throw new AuthorizationException;
         }
 
-        if (! $resource->isTranslatable() || ! $record instanceof $resource::$model || ! $record->exists) {
+        if (! $resource->isTranslatable() || ! $record instanceof ($resource::getModel()) || ! $record->exists) {
             throw ProtectedActionException::because('hata::resources.translations.cannot_link');
         }
 

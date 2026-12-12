@@ -68,7 +68,7 @@ class RestoreRecord
      */
     public function handle(HataUser $actor, Resource $resource, Model $record): void
     {
-        if (! $resource->trashes() || ! $record instanceof $resource::$model || ! $resource->allows('edit', $actor, $record)) {
+        if (! $resource->trashes() || ! $record instanceof ($resource::getModel()) || ! $resource->allows('edit', $actor, $record)) {
             throw new AuthorizationException;
         }
 

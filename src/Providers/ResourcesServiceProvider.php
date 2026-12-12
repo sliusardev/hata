@@ -15,6 +15,7 @@ use Hata\Pages\PageEntry;
 use Hata\Pages\Pages;
 use Hata\Resources\Resource;
 use Hata\Resources\Resources;
+use Hata\Resources\UserResource;
 use Hata\Support\Admin\AdminMenu;
 use Hata\Support\Admin\AdminMenuItem;
 use Hata\Support\Admin\Lists\BulkAction;
@@ -35,8 +36,8 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Database\Schema\ColumnDefinition;
 use Illuminate\Support\Facades\Gate;
-use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
+use InvalidArgumentException;
 
 class ResourcesServiceProvider extends ServiceProvider
 {
@@ -55,6 +56,9 @@ class ResourcesServiceProvider extends ServiceProvider
             // resource's bases meet the other resources' in the sources' shared check as it registers.
             $this->app->make(PublicSources::class)->add(new ResourceSource($resources));
 
+            // Hata's own users resource first (`hata.users.resource`: `UserResource` or a site's subclass of it).
+            $resources->register($this->app->make(self::userResourceClass()));
+
             /** @var list<class-string<\Hata\Resources\Resource>> $classes */
             $classes = config('hata.resources') ?? [];
 
@@ -70,6 +74,27 @@ class ResourcesServiceProvider extends ServiceProvider
         $this->app->scoped(ResourcePaths::class);
         // remembers the lists of `resource_records()` for the request
         $this->app->scoped(PublicResourceRecords::class);
+    }
+
+    /**
+     * The users' resource class from `hata.users.resource` (default `UserResource`), refused unless it is
+     * `UserResource` or a subclass of it: the protection rules of users live there.
+     *
+     * @return class-string<UserResource>
+     *
+     * @throws InvalidArgumentException
+     */
+    public static function userResourceClass(): string
+    {
+        $class = config('hata.users.resource') ?? UserResource::class;
+
+        if (! is_string($class) || ! is_a($class, UserResource::class, true)) {
+            $named = is_string($class) ? $class : get_debug_type($class);
+
+            throw new InvalidArgumentException("The config key [hata.users.resource] names [{$named}], which is not ".UserResource::class.' or a subclass of it.');
+        }
+
+        return $class;
     }
 
     /**
@@ -301,10 +326,10 @@ class ResourcesServiceProvider extends ServiceProvider
     }
 
     /**
-     * The group `data` (shown only when it has items), an item per resource and an item per page or cluster, worked out
-     * each time the menu is built: a resource's shown to a user who may open the admin and the list (any of `view`,
-     * `edit`, `create`), a page's to one the page allows (its registered permission). No query: the labels and
-     * permissions come from code.
+     * The group `data` (shown only when it has items), an item per site resource (a core one has Hata's own item) and
+     * an item per page or cluster, worked out each time the menu is built: a resource's shown to a user who may open
+     * the admin and the list (any of `view`, `edit`, `create`), a page's to one the page allows (its registered
+     * permission). No query: the labels and permissions come from code.
      */
     private function registerAdminMenu(): void
     {
@@ -314,6 +339,11 @@ class ResourcesServiceProvider extends ServiceProvider
                 $items = [];
 
                 foreach ($this->app->make(Resources::class)->all() as $key => $resource) {
+                    // a core resource's item is Hata's own (`HataServiceProvider::registerAdminMenu()`)
+                    if ($resource::isCore()) {
+                        continue;
+                    }
+
                     $items[] = new AdminMenuItem(
                         key: 'resources.'.$key,
                         label: $resource->pluralModelLabel(),
@@ -418,8 +448,8 @@ class ResourcesServiceProvider extends ServiceProvider
                 'edit',
                 'hata::resources.actions.edit',
                 'pencil-square',
-                fn (Model $record, ListContext $context): string => route('admin.resources.edit', ['resource' => $context->resource?->key(), 'record' => $record->getKey()]),
-                visibleIn: fn (ListContext $context): bool => ! $context->isTrash() && Route::has('admin.resources.edit'),
+                fn (Model $record, ListContext $context): string => (string) $context->resource?->getUrl('edit', ['record' => $record->getKey()]),
+                visibleIn: fn (ListContext $context): bool => ! $context->isTrash() && $context->resource?->hasPage('edit') === true,
                 permission: fn (HataUser $user, Model $record, ListContext $context): bool => $context->resource !== null
                     && $context->resource->allows('view', $user, $record)
                     && ($context->resource->readOnly() || $context->resource->allows('edit', $user, $record)),

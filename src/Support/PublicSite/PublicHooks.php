@@ -21,7 +21,7 @@ use Hata\Support\Admin\Registry\TargetedRegistry;
 abstract class PublicHooks extends TargetedRegistry
 {
     /**
-     * The admin's plain targets (`users`, …) are no public pages.
+     * The admin's plain targets (`profile`, `register`) are no public pages.
      */
     public const PLAIN_TARGETS = [];
 

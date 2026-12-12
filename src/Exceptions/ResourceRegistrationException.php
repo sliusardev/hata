@@ -39,7 +39,7 @@ class ResourceRegistrationException extends InvalidArgumentException
      */
     public static function sharedWithoutTranslations(Resource $resource, string $field): self
     {
-        return new self("The field [{$field}] of the resource [{$resource->key()}] is shared(), but its model [{$resource::$model}] has no translations: add the Translatable trait and \$table->translatable(), or remove shared().");
+        return new self("The field [{$field}] of the resource [{$resource->key()}] is shared(), but its model [".$resource::getModel().'] has no translations: add the Translatable trait and $table->translatable(), or remove shared().');
     }
 
     /**
@@ -62,7 +62,7 @@ class ResourceRegistrationException extends InvalidArgumentException
 
     public static function notSearchable(Resource $resource, string $hint): self
     {
-        return new self("The resource [{$resource->key()}] has a searchable column or field, but its model [{$resource::$model}] is not searchable. {$hint}.");
+        return new self("The resource [{$resource->key()}] has a searchable column or field, but its model [".$resource::getModel()."] is not searchable. {$hint}.");
     }
 
     public static function relationNotSortable(Resource $resource, string $column): self
@@ -102,7 +102,7 @@ class ResourceRegistrationException extends InvalidArgumentException
      */
     public static function modelAlreadyPublic(Resource $resource, Resource $public): self
     {
-        return new self("The resource [{$resource->key()}] cannot have public pages: its model [{$resource::$model}] already has them through the resource [{$public->key()}], and a record has one address. Give one of them no publicAddress().");
+        return new self("The resource [{$resource->key()}] cannot have public pages: its model [".$resource::getModel()."] already has them through the resource [{$public->key()}], and a record has one address. Give one of them no publicAddress().");
     }
 
     /**

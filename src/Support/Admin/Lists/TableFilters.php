@@ -7,7 +7,7 @@ use Hata\Support\Admin\Registry\Registry;
 use Hata\Support\Admin\Registry\TargetedRegistry;
 
 /**
- * The filters of the admin lists, aimed with `Hata::filters('users')` (or `content.*`, `content.posts`, …).
+ * The filters of the admin lists, aimed with `Hata::filters('resources.users')` (or `content.*`, `content.posts`, …).
  *
  * @extends TargetedRegistry<TableFilterRegistry>
  */

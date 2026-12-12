@@ -7,9 +7,10 @@ use Hata\Content\BlockType;
 use Hata\Support\Content\ContentTypes;
 
 /**
- * A registry whose entries are aimed at a list: `users`, every content list (`content.*`), the lists of records
- * (`content.@records`), of taxonomies (`content.@taxonomies`) or of block types (`content.@blocks`), one content
- * type (`content.posts`), every resource (`resources.*`), one resource (`resources.machines`), every Hata page's table
+ * A registry whose entries are aimed at a list or a form: the profile and registration forms (`profile`, `register`,
+ * for form cards), every content list (`content.*`), the lists of records (`content.@records`), of taxonomies
+ * (`content.@taxonomies`) or of block types (`content.@blocks`), one content type (`content.posts`), every resource
+ * (`resources.*`), one resource (`resources.machines`; Hata's users are `resources.users`), every Hata page's table
  * (`pages.*`) or one page's (`pages.reports`).
  *
  * `add()`, `remove()` and `modify()` are recorded per target, in call order, and nothing is decided until a list asks
@@ -30,7 +31,7 @@ abstract class TargetedRegistry
     /**
      * The targets that are not under `content`. Add a target here to open it to every targeted registry.
      */
-    public const PLAIN_TARGETS = ['users', 'profile', 'register'];
+    public const PLAIN_TARGETS = ['profile', 'register'];
 
     /**
      * @var list<array{string, string, mixed}>

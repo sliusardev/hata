@@ -9,9 +9,11 @@ use Hata\Support\Permissions\AccessRules;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Replace the roles of a user, enforcing the protection rules.
+ * Replace the roles of a user, enforcing the protection rules; a refusal names the form field `roles`, so a resource
+ * form shows it there.
  *
- * Callers authorize the surrounding operation (users.create or users.edit).
+ * Callers authorize the surrounding operation (users.create or users.edit): `UserResource` saves its roles field
+ * through here.
  */
 class SyncUserRoles
 {
@@ -24,40 +26,61 @@ class SyncUserRoles
      */
     public function handle(HataUser $actor, HataUser $user, array $roleIds): HataUser
     {
-        $currentIds = $user->roles()->pluck('id')->map(fn (mixed $id): int => (int) $id)->all();
+        if (! $this->check($actor, $user, $roleIds)) {
+            return $user;
+        }
+
+        $targetIds = array_values(array_unique(array_map('intval', $roleIds)));
+
+        DB::transaction(fn () => $user->syncRoles(Role::whereKey($targetIds)->get()));
+        $this->rules->forget();
+
+        $user->load('roles');
+
+        return $user;
+    }
+
+    /**
+     * Applies the rules to giving the user (null: a user not created yet) these roles, without saving: whether any
+     * role changes. The actions `CreateUser` and `UpdateUser` ask it first, so a role the actor may not give is
+     * refused by name, where the form keeps a disabled option as it is stored.
+     *
+     * @param  list<int>  $roleIds  Validated ids of existing roles.
+     *
+     * @throws ProtectedActionException
+     */
+    public function check(HataUser $actor, ?HataUser $user, array $roleIds): bool
+    {
+        $currentIds = $user === null ? [] : $user->roles()->pluck('id')->map(fn (mixed $id): int => (int) $id)->all();
         $targetIds = array_values(array_unique(array_map('intval', $roleIds)));
 
         $addedIds = array_values(array_diff($targetIds, $currentIds));
         $removedIds = array_values(array_diff($currentIds, $targetIds));
 
         if ($addedIds === [] && $removedIds === []) {
-            return $user;
+            return false;
         }
 
-        if ($actor->getKey() === $user->getKey()) {
-            throw ProtectedActionException::because('hata::users.errors.cannot_change_own_roles');
+        if ($user !== null && $actor->getKey() === $user->getKey()) {
+            throw ProtectedActionException::because('hata::users.errors.cannot_change_own_roles', field: 'roles');
         }
 
         $changedRoles = Role::with('permissions')->whereKey([...$addedIds, ...$removedIds])->get();
 
         foreach ($changedRoles as $role) {
-            if (in_array($role->id, $removedIds, true) && $role->isSuperAdmin() && $this->rules->isLastSuperAdmin($user)) {
-                throw ProtectedActionException::because('hata::users.errors.cannot_remove_last_super_admin');
+            if ($user !== null && in_array($role->id, $removedIds, true) && $role->isSuperAdmin() && $this->rules->isLastSuperAdmin($user)) {
+                throw ProtectedActionException::because('hata::users.errors.cannot_remove_last_super_admin', field: 'roles');
             }
 
             if ($role->isSuperAdmin() && ! $actor->isSuperAdmin()) {
-                throw ProtectedActionException::because('hata::users.errors.cannot_manage_super_admin');
+                throw ProtectedActionException::because('hata::users.errors.cannot_manage_super_admin', field: 'roles');
             }
 
             if (in_array($role->id, $addedIds, true) && ! $this->rules->canAssignRole($actor, $role)) {
-                throw ProtectedActionException::because('hata::users.errors.cannot_assign_role', ['role' => $role->displayName()]);
+                throw ProtectedActionException::because('hata::users.errors.cannot_assign_role', ['role' => $role->displayName()], 'roles');
             }
         }
 
-        DB::transaction(fn () => $user->syncRoles(Role::whereKey($targetIds)->get()));
-
-        $user->load('roles');
-
-        return $user;
+        return true;
     }
 }

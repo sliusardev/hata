@@ -6,7 +6,7 @@ use Hata\Content\ContentType;
 use Hata\Resources\Resource;
 
 /**
- * What a list extension is told about the list it is drawn for: its target (`users`, `content.posts`,
+ * What a list extension is told about the list it is drawn for: its target (`resources.users`, `content.posts`,
  * `content.@blocks`, `resources.machines`), the content type (null for users, a resource, and a list of several
  * types: the Blocks list), the content types whose records the list holds in its current view (one for a content
  * type's list, the block types the Blocks list shows, none for users and a resource), the open tab (`all`, `trash`,

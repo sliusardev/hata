@@ -8,6 +8,7 @@ use Hata\Content\Types\CategoriesType;
 use Hata\Content\Types\PagesType;
 use Hata\Content\Types\PostsType;
 use Hata\Content\Types\TagsType;
+use Hata\Resources\UserResource;
 
 /*
 | Hata's settings. Publish with `php artisan vendor:publish --tag=hata-config`;
@@ -413,6 +414,22 @@ return [
     */
 
     'resources' => [],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Users
+    |--------------------------------------------------------------------------
+    |
+    | The users in the admin are Hata's own resource. To add fields, columns
+    | or filters, write a subclass of Hata\Resources\UserResource (call
+    | parent::form(), parent::table(), parent::filters()) and name it here;
+    | the protection rules stay in the base class.
+    |
+    */
+
+    'users' => [
+        'resource' => UserResource::class,
+    ],
 
     /*
     |--------------------------------------------------------------------------

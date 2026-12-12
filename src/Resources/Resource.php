@@ -24,6 +24,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
 
 /**
@@ -42,11 +43,74 @@ abstract class Resource
     public static string $model;
 
     /**
+     * Whether Hata itself ships the resource (users now, roles next): its pages are at `<admin>/<key>` and named
+     * `admin.<key>.index|create|edit`, its permissions are Hata's own (`config/internal/permissions.php`, not
+     * registered from the resource), its menu item is Hata's own and its model and labels come from Hata. A site's
+     * resource leaves it false; a site changes a core resource by subclassing it (`hata.users.resource`).
+     */
+    protected static bool $core = false;
+
+    /**
      * The traits of the model, read once per resource instance.
      *
      * @var array<string, string>|null
      */
     private ?array $modelTraits = null;
+
+    /**
+     * The Eloquent model the resource edits (Filament's name): `$model`, read through here so a core resource can
+     * resolve its model when it is asked for (`UserResource`: the site's user model).
+     *
+     * @return class-string<Model>
+     */
+    public static function getModel(): string
+    {
+        return static::$model;
+    }
+
+    /**
+     * Whether Hata itself ships the resource (`$core`).
+     */
+    final public static function isCore(): bool
+    {
+        return static::$core;
+    }
+
+    /**
+     * The name of the route of one of the resource's admin pages (`index`, `create`, `edit`): `admin.<key>.<page>` for a
+     * core resource, else the generic `admin.resources.<page>` (which takes the key as `resource`).
+     */
+    public function routeName(string $page): string
+    {
+        return static::$core ? "admin.{$this->key()}.{$page}" : "admin.resources.{$page}";
+    }
+
+    /**
+     * Whether the admin page (`index`, `create`, `edit`) has its route (Hata registers them once every provider has
+     * booted).
+     */
+    public function hasPage(string $page): bool
+    {
+        return Route::has($this->routeName($page));
+    }
+
+    /**
+     * The address of one of the resource's admin pages (Filament's name): `getUrl()`, `getUrl('create')`,
+     * `getUrl('edit', ['record' => $record])`; other parameters go into the query string. A page the resource
+     * replaces (`getPages()`) is at the same address.
+     *
+     * @param  array<string, mixed>  $parameters
+     */
+    public function getUrl(string $name = 'index', array $parameters = []): string
+    {
+        $record = $parameters['record'] ?? null;
+
+        if ($record instanceof Model) {
+            $parameters['record'] = $record->getKey();
+        }
+
+        return route($this->routeName($name), static::$core ? $parameters : ['resource' => $this->key(), ...$parameters]);
+    }
 
     /**
      * The resource's key in addresses, permissions and translations: the kebab plural of the class name without
@@ -245,7 +309,10 @@ abstract class Resource
      */
     final public function contentWidth(string $natural = 'full'): ContentWidth
     {
-        return ContentWidth::resolve('resources.'.$this->key(), $this->maxContentWidth(), $this->contentAlignment(), $natural, "The resource [{$this->key()}]");
+        // a core resource is one of Hata's own sections (`users`), a site's is `resources.<key>`
+        $section = static::$core ? $this->key() : 'resources.'.$this->key();
+
+        return ContentWidth::resolve($section, $this->maxContentWidth(), $this->contentAlignment(), $natural, "The resource [{$this->key()}]");
     }
 
     public function perPage(): int
@@ -583,7 +650,7 @@ abstract class Resource
 
     private function modelUses(string $trait): bool
     {
-        $this->modelTraits ??= class_uses_recursive(static::$model);
+        $this->modelTraits ??= class_uses_recursive(static::getModel());
 
         return isset($this->modelTraits[$trait]);
     }
@@ -595,7 +662,9 @@ abstract class Resource
 
     public function newModel(): Model
     {
-        return new static::$model;
+        $model = static::getModel();
+
+        return new $model;
     }
 
     /**

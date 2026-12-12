@@ -43,7 +43,6 @@ use Illuminate\Database\Eloquent\SoftDeletingScope;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Date;
-use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Computed;
@@ -371,7 +370,7 @@ abstract class ResourceFormPage extends Component
             $slot->language,
             'missing',
             $slot->active,
-            createUrl: route('admin.resources.create', ['resource' => $this->resource->key(), 'from' => $source->getKey(), 'locale' => $slot->language->code, ...($this->copy ? ['copy' => 1] : [])]),
+            createUrl: $this->resource->getUrl('create', ['from' => $source->getKey(), 'locale' => $slot->language->code, ...($this->copy ? ['copy' => 1] : [])]),
         ), $slots);
     }
 
@@ -564,7 +563,7 @@ abstract class ResourceFormPage extends Component
 
         Toast::success($message !== '' ? $message : __('hata::resources.trash.restored', ['title' => $this->resource->getRecordTitle($this->record ?? abort(404))]));
 
-        $this->redirectRoute('admin.resources.edit', ['resource' => $this->resourceKey, 'record' => $this->recordId], navigate: true);
+        $this->redirect($this->resource->getUrl('edit', ['record' => $this->recordId]), navigate: true);
     }
 
     public function confirmForceDelete(): void
@@ -592,7 +591,7 @@ abstract class ResourceFormPage extends Component
 
         Toast::success($message !== '' ? $message : __('hata::resources.trash.deleted', ['title' => $title]));
 
-        $this->redirectRoute('admin.resources.index', ['resource' => $this->resourceKey, 'tab' => 'trash'], navigate: true);
+        $this->redirect($this->resource->getUrl('index', ['tab' => 'trash']), navigate: true);
     }
 
     /**
@@ -611,7 +610,7 @@ abstract class ResourceFormPage extends Component
 
             Toast::success(__('hata::resources.form.created', ['title' => $this->resource->getRecordTitle($saved)]));
 
-            $this->redirectRoute('admin.resources.edit', ['resource' => $this->resourceKey, 'record' => $saved->getKey()], navigate: true);
+            $this->redirect($this->resource->getUrl('edit', ['record' => $saved->getKey()]), navigate: true);
 
             return;
         }
@@ -644,7 +643,7 @@ abstract class ResourceFormPage extends Component
 
         Flux::toast(variant: 'success', text: __('hata::forms.saved'));
 
-        $this->dispatch('form-leave', url: $this->localUrl($url) ?? route('admin.resources.index', ['resource' => $this->resourceKey]));
+        $this->dispatch('form-leave', url: $this->localUrl($url) ?? $this->resource->getUrl());
     }
 
     public function confirmDelete(): void
@@ -689,7 +688,7 @@ abstract class ResourceFormPage extends Component
 
         Toast::success(is_string($message) && $message !== '' ? $message : __('hata::resources.messages.deleted', ['title' => $this->resource->getRecordTitle($record)]));
 
-        $this->redirectRoute('admin.resources.index', ['resource' => $this->resourceKey], navigate: true);
+        $this->redirect($this->resource->getUrl(), navigate: true);
     }
 
     /**
@@ -850,14 +849,14 @@ abstract class ResourceFormPage extends Component
 
         $related = app(Resources::class)->forModel($field->relatedModel($this->resource->newModel()));
         $language = $this->language();
-        $canCreate = $related !== null && $related->allows('create', $this->user()) && Route::has('admin.resources.create');
+        $canCreate = $related !== null && $related->allows('create', $this->user()) && $related->hasPage('create');
 
         return [
             'text' => (string) __('hata::resources.belongs_to.empty_language', [
                 'items' => $related?->pluralModelLabel() ?? $this->form->labelFor($field),
                 'language' => $language->native,
             ]),
-            'url' => $canCreate ? route('admin.resources.create', ['resource' => $related->key(), 'locale' => $language->code]) : null,
+            'url' => $canCreate ? $related->getUrl('create', ['locale' => $language->code]) : null,
         ];
     }
 
@@ -895,7 +894,6 @@ abstract class ResourceFormPage extends Component
             return null;
         }
 
-        $key = $related->key();
         $columns = $field->listColumns($related);
 
         return [
@@ -903,9 +901,9 @@ abstract class ResourceFormPage extends Component
             'columns' => $columns,
             'records' => $field->relatedPage($record, $related, $columns),
             'context' => new ListContext($related->target(), null, resource: $related),
-            'rowUrl' => fn (Model $child): string => route('admin.resources.edit', ['resource' => $key, 'record' => $child->getKey()]),
+            'rowUrl' => fn (Model $child): string => $related->getUrl('edit', ['record' => $child->getKey()]),
             'createUrl' => $related->allows('create', $user)
-                ? route('admin.resources.create', ['resource' => $key, $relation->getForeignKeyName() => $record->getKey(), ...$this->childLocale($related, $record)])
+                ? $related->getUrl('create', [$relation->getForeignKeyName() => $record->getKey(), ...$this->childLocale($related, $record)])
                 : null,
         ];
     }
@@ -970,7 +968,7 @@ abstract class ResourceFormPage extends Component
             ->first();
 
         if ($existing !== null) {
-            $this->redirectRoute('admin.resources.edit', ['resource' => $this->resourceKey, 'record' => $existing->getKey()], navigate: true);
+            $this->redirect($this->resource->getUrl('edit', ['record' => $existing->getKey()]), navigate: true);
 
             return false;
         }

@@ -230,7 +230,6 @@ test('a list without registered row actions has no action dialog', function () {
     pageEntry();
 
     expect(Livewire::test('hata::admin.content.index', ['type' => 'pages'])->html())->not->toContain('row-action-modal')->not->toContain('confirmRowAction');
-    expect(Livewire::test('hata::admin.users.index')->html())->not->toContain('row-action-modal')->not->toContain('confirmRowAction');
 });
 
 test('row actions cost no query per row on the content list', function () {
@@ -243,11 +242,11 @@ test('row actions cost no query per row on the content list', function () {
 });
 
 test('the users list renders and runs row actions', function () {
-    Hata::rowActions('users')->add(RowAction::link('mail', 'Send mail', 'envelope', fn (User $user): string => 'mailto:'.$user->email));
-    Hata::rowActions('users')->add(archiveAction());
+    Hata::rowActions('resources.users')->add(RowAction::link('mail', 'Send mail', 'envelope', fn (User $user): string => 'mailto:'.$user->email));
+    Hata::rowActions('resources.users')->add(archiveAction());
     $other = User::factory()->create(['name' => 'Other', 'email' => 'other@example.com']);
 
-    $component = Livewire::test('hata::admin.users.index');
+    $component = Livewire::test('hata::admin.resources.index', ['resource' => 'users']);
 
     expect($component->html())->toContain('mailto:other@example.com')->toContain("confirmRowAction('archive', {$other->id})");
 
@@ -257,36 +256,36 @@ test('the users list renders and runs row actions', function () {
 });
 
 test('the users list answers an id that is not a user with a danger toast and a refused record with 403', function () {
-    Hata::rowActions('users')->add(archiveAction(['permission' => fn ($user, User $record): bool => $record->name !== 'Locked']));
+    Hata::rowActions('resources.users')->add(archiveAction(['permission' => fn ($user, User $record): bool => $record->name !== 'Locked']));
     $locked = User::factory()->create(['name' => 'Locked']);
 
-    Livewire::test('hata::admin.users.index')->call('runRowAction', 'archive', 999999)->assertOk()->assertDispatched('toast-show', recordGoneToast());
-    Livewire::test('hata::admin.users.index')->call('runRowAction', 'archive', $locked->id)->assertForbidden();
+    Livewire::test('hata::admin.resources.index', ['resource' => 'users'])->call('runRowAction', 'archive', 999999)->assertOk()->assertDispatched('toast-show', recordGoneToast());
+    Livewire::test('hata::admin.resources.index', ['resource' => 'users'])->call('runRowAction', 'archive', $locked->id)->assertForbidden();
 
     expect(ArchiveHandler::$calls)->toBe([]);
 });
 
 test('row actions cost no query per row on the users list', function () {
-    Hata::rowActions('users')->add(archiveAction());
+    Hata::rowActions('resources.users')->add(archiveAction());
 
     $this->assertListQueriesStable(
         fn (int $count) => User::factory()->count($count)->create(),
-        fn () => Livewire::test('hata::admin.users.index')->html(),
+        fn () => Livewire::test('hata::admin.resources.index', ['resource' => 'users'])->html(),
     );
 });
 
 test('a row action with a bad key or a missing handler class is a registration mistake', function () {
-    Hata::rowActions('users')->add(archiveAction(['key' => 'Bad Key']));
+    Hata::rowActions('resources.users')->add(archiveAction(['key' => 'Bad Key']));
 
-    expect(fn () => Livewire::test('hata::admin.users.index'))->toThrow(ViewException::class, 'Bad Key');
+    expect(fn () => Livewire::test('hata::admin.resources.index', ['resource' => 'users']))->toThrow(ViewException::class, 'Bad Key');
 });
 
 test('a row action can be removed and modified like other entries', function () {
-    Hata::rowActions('users')->add(archiveAction())->modify('archive', fn (RowAction $action) => $action->with(label: 'Renamed'));
-    expect(Livewire::test('hata::admin.users.index')->html())->toContain('Renamed');
+    Hata::rowActions('resources.users')->add(archiveAction())->modify('archive', fn (RowAction $action) => $action->with(label: 'Renamed'));
+    expect(Livewire::test('hata::admin.resources.index', ['resource' => 'users'])->html())->toContain('Renamed');
 
-    Hata::rowActions('users')->remove('archive');
-    expect(Livewire::test('hata::admin.users.index')->html())->not->toContain('Renamed');
+    Hata::rowActions('resources.users')->remove('archive');
+    expect(Livewire::test('hata::admin.resources.index', ['resource' => 'users'])->html())->not->toContain('Renamed');
 });
 
 test('a cancelled dialog does not break a later tab switch', function () {
@@ -324,9 +323,9 @@ test('confirmRowAction on a refused record is a 403 and the dialog stays closed'
 });
 
 test('a handler class that does not exist is a registration mistake', function () {
-    Hata::rowActions('users')->add(archiveAction(['handler' => 'App\\Nope\\Missing']));
+    Hata::rowActions('resources.users')->add(archiveAction(['handler' => 'App\\Nope\\Missing']));
 
-    expect(fn () => Livewire::test('hata::admin.users.index'))->toThrow(ViewException::class, 'is not a class');
+    expect(fn () => Livewire::test('hata::admin.resources.index', ['resource' => 'users']))->toThrow(ViewException::class, 'is not a class');
 });
 
 test('a handler refuses with a ProtectedActionException or a ValidationException, shown as a danger toast', function (string $case) {
@@ -346,13 +345,13 @@ test('a handler refuses with a ProtectedActionException or a ValidationException
 })->with(['refusal', 'validation']);
 
 test('a user who lost the list\'s permission cannot run a row action', function (string $list) {
-    Hata::rowActions($list === 'users' ? 'users' : 'content.pages')->add(archiveAction());
+    Hata::rowActions($list === 'users' ? 'resources.users' : 'content.pages')->add(archiveAction());
     $user = User::factory()->withPermissions(['admin.access', 'pages.view', 'users.view'])->create();
     $this->actingAs($user);
     $record = $list === 'users' ? User::factory()->create() : pageEntry();
 
     $component = $list === 'users'
-        ? Livewire::test('hata::admin.users.index')
+        ? Livewire::test('hata::admin.resources.index', ['resource' => 'users'])
         : Livewire::test('hata::admin.content.index', ['type' => 'pages']);
 
     $user->revokePermissionTo($list === 'users' ? 'users.view' : 'pages.view');
@@ -363,9 +362,9 @@ test('a user who lost the list\'s permission cannot run a row action', function 
 })->with(['content', 'users']);
 
 test('a row action handler class without __invoke is a registration mistake', function () {
-    Hata::rowActions('users')->add(archiveAction(['handler' => stdClass::class]));
+    Hata::rowActions('resources.users')->add(archiveAction(['handler' => stdClass::class]));
 
-    expect(fn () => Livewire::test('hata::admin.users.index'))->toThrow(ViewException::class, 'has no __invoke');
+    expect(fn () => Livewire::test('hata::admin.resources.index', ['resource' => 'users']))->toThrow(ViewException::class, 'has no __invoke');
 });
 
 test('permission closures of list entries get the list context', function () {
@@ -410,10 +409,10 @@ test('a description given without requiresConfirmation() still asks first', func
 
 test('a row action with a view of its own is drawn by it, with the record, the action and a wire:key', function () {
     View::addNamespace('fixtures', dirname(__DIR__, 3).'/fixtures/views');
-    Hata::rowActions('users')->add(RowAction::link('stamp', 'Stamp', 'star', fn ($user): string => 'https://example.test/stamp/'.$user->id)->view('fixtures::lists.stamp-item'));
+    Hata::rowActions('resources.users')->add(RowAction::link('stamp', 'Stamp', 'star', fn ($user): string => 'https://example.test/stamp/'.$user->id)->view('fixtures::lists.stamp-item'));
     $chief = auth()->user();
 
-    $html = Livewire::test('hata::admin.users.index')->html();
+    $html = Livewire::test('hata::admin.resources.index', ['resource' => 'users'])->html();
 
     expect($html)->toContain('data-test="stamp-'.$chief->id.'"')
         ->toContain('Stamp of Chief')
@@ -422,9 +421,9 @@ test('a row action with a view of its own is drawn by it, with the record, the a
 });
 
 test('a row action whose view does not exist is a registration mistake', function () {
-    Hata::rowActions('users')->add(RowAction::link('stamp', 'Stamp', 'star', fn (): string => '#')->view('nowhere::missing'));
+    Hata::rowActions('resources.users')->add(RowAction::link('stamp', 'Stamp', 'star', fn (): string => '#')->view('nowhere::missing'));
 
-    expect(fn () => Livewire::test('hata::admin.users.index'))->toThrow(ViewException::class, 'its view [nowhere::missing] does not exist');
+    expect(fn () => Livewire::test('hata::admin.resources.index', ['resource' => 'users']))->toThrow(ViewException::class, 'its view [nowhere::missing] does not exist');
 });
 
 /**

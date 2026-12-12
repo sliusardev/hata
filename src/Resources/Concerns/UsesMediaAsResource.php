@@ -8,7 +8,6 @@ use Hata\Resources\Resource;
 use Hata\Resources\ResourceForm;
 use Hata\Resources\Resources;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Support\Facades\Route;
 
 /**
  * `UsesMedia` for a resource's model with media fields (`MediaFile`, `Gallery`, `RichEditor`): the media library names
@@ -42,11 +41,11 @@ trait UsesMediaAsResource
     {
         $resource = $this->mediaResource();
 
-        if ($resource === null || $viewer === null || ! Route::has('admin.resources.edit') || ! $resource->allows('view', $viewer, $this)) {
+        if ($resource === null || $viewer === null || ! $resource->hasPage('edit') || ! $resource->allows('view', $viewer, $this)) {
             return null;
         }
 
-        return route('admin.resources.edit', ['resource' => $resource->key(), 'record' => $this->getKey()]);
+        return $resource->getUrl('edit', ['record' => $this->getKey()]);
     }
 
     /**

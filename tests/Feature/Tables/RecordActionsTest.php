@@ -280,11 +280,11 @@ it('names every one of Hata\'s own row actions of a resource in OWN_ROW_ACTIONS'
 });
 
 it('draws an inline action as a menu item on a list that draws its own rows, and runs its closure', function () {
-    Hata::rowActions('users')->add(new RowAction(key: 'wave', label: 'Wave', icon: 'hand-raised', action: fn (Model $record): string => 'Waved', display: 'button'));
+    Hata::rowActions('resources.users')->add(new RowAction(key: 'wave', label: 'Wave', icon: 'hand-raised', action: fn (Model $record): string => 'Waved', display: 'button'));
     $other = User::factory()->create();
     test()->actingAs(User::factory()->withPermissions(['admin.access', 'users.view'])->create());
 
-    $component = Livewire::test('hata::admin.users.index');
+    $component = Livewire::test('hata::admin.resources.index', ['resource' => 'users']);
 
     expect($component->html())->toContain("confirmRowAction('wave', {$other->id})");
     $component->call('runRowAction', 'wave', $other->id)->assertDispatched('toast-show', recordActionToast('success', 'Waved'));

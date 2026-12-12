@@ -91,7 +91,7 @@
     <form wire:submit="save" x-ref="form" class="space-y-6" novalidate>
         <x-hata::admin.page-header
             :heading="$record !== null ? $resource->getRecordTitle($record) : __('hata::resources.form.new', ['label' => $resource->modelLabel()])"
-            :back-url="route('admin.resources.index', ['resource' => $resource->key()])"
+            :back-url="$resource->getUrl()"
             :back-label="$resource->pluralModelLabel()"
         >
             @if ($trashed || ($translates && $this->translationSlots !== []) || ($recordState !== null && $recordState !== Hata\Enums\EntryState::Published))

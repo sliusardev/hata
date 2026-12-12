@@ -18,10 +18,10 @@ beforeEach(function () {
 });
 
 it('answers a forged text key on an integer list as a gone record', function (string $key) {
-    Hata::rowActions('users')->add(new RowAction(key: 'wave', label: 'Wave', icon: 'hand-raised', action: fn (Model $record): string => 'Waved'));
+    Hata::rowActions('resources.users')->add(new RowAction(key: 'wave', label: 'Wave', icon: 'hand-raised', action: fn (Model $record): string => 'Waved'));
     test()->actingAs(User::factory()->withPermissions(['admin.access', 'users.view'])->create());
 
-    Livewire::test('hata::admin.users.index')
+    Livewire::test('hata::admin.resources.index', ['resource' => 'users'])
         ->call('runRowAction', 'wave', $key)->assertOk()->assertDispatched('toast-show', recordGoneToast())
         ->call('confirmRowAction', 'wave', $key)->assertOk()->assertDispatched('toast-show', recordGoneToast());
 })->with(['abc', '1abc', '1.5', '99999999999999999999']);

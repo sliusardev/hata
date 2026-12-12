@@ -212,7 +212,13 @@ class ResourceGenerator
             throw new InvalidArgumentException("The file [{$classFile}] already exists.");
         }
 
-        if (array_key_exists($key, $this->resources->all())) {
+        $existing = $this->resources->all()[$key] ?? null;
+
+        if ($existing !== null && $existing::isCore()) {
+            throw new InvalidArgumentException("The key [{$key}] is Hata's own resource: change it with a subclass of ".$existing::class.' named in config/hata.php.');
+        }
+
+        if ($existing !== null) {
             throw new InvalidArgumentException("The resource [{$key}] is already registered.");
         }
 

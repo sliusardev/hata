@@ -475,7 +475,7 @@ class ResourcePaths
     public function publicResourceOf(Model $record): ?Resource
     {
         foreach ($this->resources->publicResources() as $resource) {
-            if ($resource::$model === $record::class) {
+            if ($resource::getModel() === $record::class) {
                 return $resource;
             }
         }

@@ -116,7 +116,7 @@ class AdminRegistriesCommand extends Command
     }
 
     /**
-     * One table per target that received a call (`users`, `content.*`, `content.posts`, `resources.*`, ...): the
+     * One table per target that received a call (`resources.users`, `content.*`, `content.posts`, `resources.*`, ...): the
      * entries that target's list or form resolves, Hata's own included. A registered resource's own target is left
      * to the Resources block.
      *

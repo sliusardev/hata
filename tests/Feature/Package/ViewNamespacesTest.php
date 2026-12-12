@@ -13,14 +13,14 @@ it('renders an admin page through the hata livewire namespace', function () {
     seedRolesAndPermissions();
     $this->actingAs(User::factory()->withRole('super-admin')->create());
 
-    // The page is `hata::admin.users.index`, in the layout `hata::layouts.app` (the sidebar's logout button).
+    // The page is `hata::admin.resources.index` (users are a core resource), in the layout `hata::layouts.app` (the sidebar's logout button).
     $this->get(route('admin.users.index'))
         ->assertOk()
         ->assertSee(__('hata::users.index.title'))
         ->assertSee('data-test="logout-button"', escape: false);
 
-    expect(app('livewire.finder')->resolveSingleFileComponentPath('hata::admin.users.index'))
-        ->toBe(Hata::path('resources/views/livewire/admin/users/index.blade.php'));
+    expect(app('livewire.finder')->resolveSingleFileComponentPath('hata::admin.resources.index'))
+        ->toBe(Hata::path('resources/views/livewire/admin/resources/index.blade.php'));
 });
 
 it('renders hata\'s anonymous components and layouts under the hata prefix', function () {

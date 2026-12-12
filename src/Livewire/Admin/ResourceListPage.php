@@ -10,6 +10,7 @@ use Hata\Actions\Resources\PruneRecordTrash;
 use Hata\Contracts\HataUser;
 use Hata\Enums\EntryState;
 use Hata\Livewire\Admin\Concerns\HasListExtensions;
+use Hata\Models\Concerns\HasSearchIndex;
 use Hata\Resources\Concerns\Searchable;
 use Hata\Resources\Resource;
 use Hata\Resources\Resources;
@@ -27,7 +28,6 @@ use Illuminate\Database\Query\Expression;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\Route;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\Url;
@@ -209,12 +209,15 @@ abstract class ResourceListPage extends Component
     }
 
     /**
-     * Whether the model keeps a search index, so the list offers search.
+     * Whether the model keeps a search index (a resource's `Searchable`, or Hata's own `HasSearchIndex` on a core
+     * resource's model), so the list offers search; both answer the `search` scope.
      */
     #[Computed]
     public function searchable(): bool
     {
-        return in_array(Searchable::class, class_uses_recursive($this->resource::$model), true);
+        $traits = class_uses_recursive($this->resource::getModel());
+
+        return isset($traits[Searchable::class]) || isset($traits[HasSearchIndex::class]);
     }
 
     /**
@@ -651,12 +654,11 @@ abstract class ResourceListPage extends Component
     protected function rowUrl(): Closure
     {
         $resource = $this->resource;
-        $key = $resource->key();
-        $exists = Route::has('admin.resources.edit');
+        $exists = $resource->hasPage('edit');
         $user = $this->listUser();
 
         return fn (Model $record): ?string => $exists && $resource->allows('view', $user, $record)
-            ? route('admin.resources.edit', ['resource' => $key, 'record' => $record->getKey()])
+            ? $resource->getUrl('edit', ['record' => $record->getKey()])
             : null;
     }
 

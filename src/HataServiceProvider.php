@@ -82,6 +82,7 @@ use Hata\Support\Localization\ContentLocales;
 use Hata\Support\Localization\LanguageCatalog;
 use Hata\Support\Media\DirectServing;
 use Hata\Support\Media\MediaLookup;
+use Hata\Support\Permissions\AccessRules;
 use Hata\Support\Permissions\PermissionRegistry;
 use Hata\Support\PublicSite\PublicMetaHooks;
 use Hata\Support\PublicSite\PublicSources;
@@ -167,6 +168,8 @@ class HataServiceProvider extends ServiceProvider
         );
 
         $this->app->singleton(SiteSettings::class);
+        // one per request: it remembers the count of super admins a list asks for on every row
+        $this->app->scoped(AccessRules::class);
         $this->defineSettings();
 
         // Before any provider's boot(), so a site's remove() or modify() meets Hata's entries (order-independent anyway).
@@ -430,18 +433,10 @@ class HataServiceProvider extends ServiceProvider
     }
 
     /**
-     * Hata's own list columns: the users list's.
+     * Hata's own list columns: the content lists' (the users list's are `UserResource::table()`).
      */
     private function registerListColumns(): void
     {
-        $views = 'hata::partials.admin.lists.columns.users.';
-
-        $this->app->make(TableColumns::class)->on('users')
-            ->add(new TableColumn('email', 'hata::users.index.columns.email', $views.'email', sort: fn ($query, string $direction) => $query->orderBy('email', $direction), order: 10, visibleFrom: 'md'))
-            ->add(new TableColumn('roles', 'hata::users.index.columns.roles', $views.'roles', with: ['roles'], order: 20))
-            ->add(new TableColumn('locale', 'hata::users.index.columns.locale', $views.'locale', order: 30, visibleFrom: 'lg'))
-            ->add(new TableColumn('created_at', 'hata::users.index.columns.created_at', $views.'created_at', sort: fn ($query, string $direction) => $query->orderBy('created_at', $direction), order: 40, visibleFrom: 'lg'));
-
         $views = 'hata::partials.admin.lists.columns.content.';
         $hasTaxonomies = function (ListContext $context): bool {
             $types = $this->app->make(ContentTypes::class);

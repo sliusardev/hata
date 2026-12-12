@@ -73,7 +73,7 @@ class CheckboxList extends Field
     public bool $isBulkToggleable = false;
 
     /**
-     * @var (Closure(Model, array<int, int|string>): void)|null
+     * @var (Closure(Model, array<int, int|string>, ?FormContext): void)|null
      */
     public ?Closure $saveRelationshipsCallback = null;
 
@@ -185,11 +185,11 @@ class CheckboxList extends Field
 
     /**
      * Saves the relation itself instead of `sync()` (Filament's name): called by `SaveRecord` after the record is
-     * saved, inside its transaction, with by name `$record` and `$state` (the checked keys, disabled options already
-     * kept as stored; ints for an integer key). A `ProtectedActionException` thrown here rolls the save back and
-     * shows on the form.
+     * saved, inside its transaction, with by name `$record`, `$state` (the checked keys, disabled options already
+     * kept as stored; ints for an integer key) and `$context` (the form's `FormContext`: the actor is
+     * `$context->actor`). A `ProtectedActionException` thrown here rolls the save back and shows on the form.
      *
-     * @param  Closure(Model, array<int, int|string>): void  $callback
+     * @param  Closure(Model, array<int, int|string>, ?FormContext): void  $callback
      */
     public function saveRelationshipsUsing(Closure $callback): static
     {
@@ -337,7 +337,7 @@ class CheckboxList extends Field
         $keys = array_map(fn (string $key): int|string => $integer && ctype_digit($key) ? (int) $key : $key, $checked);
 
         if ($this->saveRelationshipsCallback !== null) {
-            self::evaluate($this->saveRelationshipsCallback, ['record' => $record, 'state' => $keys]);
+            self::evaluate($this->saveRelationshipsCallback, ['record' => $record, 'state' => $keys, 'context' => $context]);
         } else {
             $relation->sync($keys);
         }

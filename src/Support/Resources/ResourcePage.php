@@ -22,7 +22,6 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Routing\Router;
-use Illuminate\Support\Facades\Route;
 use Livewire\Component;
 use Livewire\Features\SupportPageComponents\PageComponentConfig;
 use Livewire\Features\SupportPageComponents\SupportPageComponents;
@@ -297,13 +296,7 @@ class ResourcePage
             return null;
         }
 
-        $replaced = "admin.resources.pages.{$resource->key()}.edit";
-
-        return match (true) {
-            Route::has($replaced) => route($replaced, ['record' => $record->getKey()]),
-            Route::has('admin.resources.edit') => route('admin.resources.edit', ['resource' => $resource->key(), 'record' => $record->getKey()]),
-            default => null,
-        };
+        return $resource->hasPage('edit') ? $resource->getUrl('edit', ['record' => $record->getKey()]) : null;
     }
 
     /**

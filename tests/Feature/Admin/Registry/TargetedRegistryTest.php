@@ -20,13 +20,13 @@ function targetedKeys(FakeTargetedRegistry $registry, string $target): array
     return array_map(fn (FakeEntry $entry): string => $entry->key, $registry->resolve($target)->all());
 }
 
-test('an entry added to content.* shows on every content target and not on users', function () {
+test('an entry added to content.* shows on every content target and not on profile', function () {
     $registry = (new FakeTargetedRegistry);
     $registry->on('content.*')->add(new FakeEntry('a'));
 
     expect(targetedKeys($registry, 'content.pages'))->toBe(['a'])
         ->and(targetedKeys($registry, 'content.categories'))->toBe(['a'])
-        ->and(targetedKeys($registry, 'users'))->toBe([]);
+        ->and(targetedKeys($registry, 'profile'))->toBe([]);
 });
 
 test('a narrower target overrides the same key', function () {
@@ -57,7 +57,7 @@ test('group targets reach taxonomies or records only', function () {
     expect(targetedKeys($registry, 'content.categories'))->toBe(['t'])
         ->and(targetedKeys($registry, 'content.pages'))->toBe(['r'])
         ->and($registry->chain('content.categories'))->toBe(['content.*', 'content.@taxonomies', 'content.categories'])
-        ->and($registry->chain('users'))->toBe(['users']);
+        ->and($registry->chain('profile'))->toBe(['profile']);
 });
 
 test('the order of calls does not matter', function () {
@@ -71,20 +71,20 @@ test('the order of calls does not matter', function () {
 
 test('several targets at once', function () {
     $registry = new FakeTargetedRegistry;
-    $registry->on(['users', 'content.*'])->add(new FakeEntry('a'));
+    $registry->on(['profile', 'content.*'])->add(new FakeEntry('a'));
 
-    expect(targetedKeys($registry, 'users'))->toBe(['a'])
+    expect(targetedKeys($registry, 'profile'))->toBe(['a'])
         ->and(targetedKeys($registry, 'content.posts'))->toBe(['a'])
-        ->and($registry->targets())->toBe(['users', 'content.*']);
+        ->and($registry->targets())->toBe(['profile', 'content.*']);
 });
 
 test('a call made after a resolve is seen by the next one', function () {
     $registry = new FakeTargetedRegistry;
-    $registry->on('users')->add(new FakeEntry('a'));
-    $registry->resolve('users');
-    $registry->on('users')->add(new FakeEntry('b'));
+    $registry->on('profile')->add(new FakeEntry('a'));
+    $registry->resolve('profile');
+    $registry->on('profile')->add(new FakeEntry('b'));
 
-    expect(targetedKeys($registry, 'users'))->toBe(['a', 'b']);
+    expect(targetedKeys($registry, 'profile'))->toBe(['a', 'b']);
 });
 
 test('a bad target is a registration mistake', function (string $target) {

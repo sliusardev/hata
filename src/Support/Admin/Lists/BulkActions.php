@@ -7,7 +7,7 @@ use Hata\Support\Admin\Registry\Registry;
 use Hata\Support\Admin\Registry\TargetedRegistry;
 
 /**
- * The bulk bar buttons of the admin lists, aimed with `Hata::bulkActions('users')` (or `content.*`, `content.posts`, …).
+ * The bulk bar buttons of the admin lists, aimed with `Hata::bulkActions('resources.users')` (or `content.*`, `content.posts`, …).
  *
  * @extends TargetedRegistry<BulkActionRegistry>
  */

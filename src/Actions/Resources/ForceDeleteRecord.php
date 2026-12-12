@@ -77,7 +77,7 @@ class ForceDeleteRecord
      */
     public function handle(HataUser $actor, Resource $resource, Model $record): void
     {
-        if (! $resource->trashes() || ! $record instanceof $resource::$model || ! $resource->allows('delete', $actor, $record)) {
+        if (! $resource->trashes() || ! $record instanceof ($resource::getModel()) || ! $resource->allows('delete', $actor, $record)) {
             throw new AuthorizationException;
         }
 

@@ -95,6 +95,18 @@ listed by `php artisan hata:content-check`. `content.prefix_default` (default fa
 (`content_prefix_default`): whether the default language's addresses carry its prefix. Which variant a language uses
 is chosen in Site settings → Languages and stored in `content.locales`. See `docs/specs/languages.md`.
 
+### What changed for v0.16.0 (users as a resource)
+
+- The users pages are Hata's core resource `Hata\Resources\UserResource` on the generic resource pages
+  (`hata::admin.resources.index|create|edit`); the addresses and route names (`admin.users.*`) are unchanged.
+  `hata::admin.users.*`, `Hata\Livewire\Forms\UserForm`, `partials/admin/user-form` and
+  `partials/admin/lists/columns/users/*` are gone; a site that overrode one of those views moves to a subclass of
+  `UserResource` named in `config/hata.php` → `users.resource`.
+- The extension target `users` is now `resources.users` (`Hata::columns('resources.users')`, and the same for
+  `filters()`, `rowActions()`, `bulkActions()` and `formCards()`); `users` is refused as a target. Entries on
+  `resources.*` reach the users list and form too, and the users list has Hata's bulk Delete.
+- The user form's fields are `data.*` (was `form.*`); create redirects to the new user's edit page, edit stays.
+
 ### What changed for v0.14.0 (the admin on Hata's own API)
 
 Hata's own Themes page is a Hata page (`Hata\Livewire\Admin\ThemesPage extends Hata\Pages\Page`, registered in
@@ -678,7 +690,8 @@ A bad value throws an `InvalidArgumentException` naming the reason. Route names 
 One published file, `config/hata.php` (tag `hata-config`), sections `panel` (the admin panel: its path, interface
 languages, registration, default role, timezone, colors, logo, first super admin, the content width
 `max_content_width` and alignment `content_alignment`, and `card_width`, the width of a fixed-width card grid's card,
-default `'22rem'`, a page's or a resource's `cardWidth()` overriding it; named `admin` before 0.9), `content`, `media`, `seo`, `resources`
+default `'22rem'`, a page's or a resource's `cardWidth()` overriding it; named `admin` before 0.9), `content`, `media`, `seo`, `users`
+(`users.resource`, the users resource class: `Hata\Resources\UserResource` or a site's subclass, [users](users.md)), `resources`
 (the site's resource classes, [resources](resources.md)), `pages` (the site's Hata page classes,
 [hata-pages](hata-pages.md)) and `themes` (`themes.path`, the themes folder, default `base_path('themes')`).
 `Hata\Support\Config\HataConfig::merge()` puts the site's file over the package's defaults: nested maps merge key by
@@ -846,8 +859,8 @@ register through it.
   `Hata::dashboard()` (widgets extending `Hata\Widgets\Widget`; `php artisan hata:dashboard-widget` writes one to
   `app/Hata/Widgets` with its view in `resources/views/hata/widgets`), `Hata::settings()`, `Hata::pages()`,
   `Hata::resources()` and `Hata::assets()`. Every registry has `add`, `remove`, `modify`, `has` and `find`, and
-  `php artisan hata:admin` lists what they hold (`docs/specs/admin-extensions.md`). Aimed at a target (`users`,
-  `content.*`, `content.posts`, `profile`, `register`, `resources.*`, `resources.<key>`): `Hata::columns()`,
+  `php artisan hata:admin` lists what they hold (`docs/specs/admin-extensions.md`). Aimed at a target
+  (`content.*`, `content.posts`, `profile`, `register`, `resources.*`, `resources.<key>`, `resources.users`): `Hata::columns()`,
   `filters()`, `rowActions()`, `bulkActions()` and `formCards()` (with `FormCard::info()` for a card that only shows a
   view, in the area `top`, `main` or `side`); a content type switches parts of its form off with `without()`.
 - **The site's folders and files under "hata".** What Hata writes into a site, or a site writes for Hata, is named

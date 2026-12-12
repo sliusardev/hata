@@ -321,7 +321,7 @@ Several of a list of options, one checkbox each (`Hata\Forms\Components\Checkbox
 | `descriptions(array\|Closure $descriptions)` | a line under an option, `value => text` (a translation key or plain text), or a closure giving them (`$record`, `$context`, `$operation`): for one, why an option is disabled |
 | `columns(int\|array $columns)` | a grid: a number of columns from the `lg` breakpoint up (Filament's), or per breakpoint (`['default' => 1, 'sm' => 2, 'xl' => 3]`, breakpoints `default`, `sm`, `md`, `lg`, `xl`, `2xl`, 1 to 12; anything else throws) |
 | `bulkToggleable(bool $condition = true)` | a "Select all" checkbox above the options (`flux:checkbox.all`, `hata::forms.checkbox_list.all`), drawn with two options or more |
-| `saveRelationshipsUsing(Closure $callback)` | a relationship field: saves the relation itself instead of `sync()`, told by name `$record` and `$state` (below) |
+| `saveRelationshipsUsing(Closure $callback)` | a relationship field: saves the relation itself instead of `sync()`, told by name `$record`, `$state` and `$context` (the form's `FormContext`, with the actor; below) |
 
 - **Form value** a list of the checked values as strings; **stores** that list (fixed options: in the column, JSON with
   an `array` cast, or the content type's `fields`). **Validates** `array` (`required` means at least one checked) and
@@ -343,7 +343,7 @@ its fields are read, that the relation is a `belongsToMany` of the model (an `In
   resource whose query eager loads it pays nothing), else one query of the keys (`allRelatedIds()`); a new record none.
 - **Saves** after the record, inside `SaveRecord`'s transaction, after the relationship `Repeater`s' rows and before the
   form cards (`$alsoSave`) and `saved()`: `sync()` of the checked keys (ints for an integer key), or the
-  `saveRelationshipsUsing()` closure with `$record` and `$state` (the keys). The record's loaded relation is dropped, so
+  `saveRelationshipsUsing()` closure with `$record`, `$state` (the keys) and `$context` (the form's `FormContext`, null outside a form). The record's loaded relation is dropped, so
   the form refills from the database. Never written to an attribute. A field the data does not hold, one that is
   `disabled()` or one whose `dehydrated()` says no is not written at all.
 - **A disabled option keeps its stored state.** With `disableOptionWhen()`, the save reads the options and the stored

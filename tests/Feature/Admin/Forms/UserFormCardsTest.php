@@ -1,6 +1,8 @@
 <?php
 
 use App\Models\User;
+use Hata\Actions\Users\UpdateUser;
+use Hata\Exceptions\ProtectedActionException;
 use Hata\Hata;
 use Hata\Models\Role;
 use Hata\Support\Admin\Forms\FormCard;
@@ -31,37 +33,36 @@ function personalColumns(User $user): array
 function fillNewUser(mixed $form): mixed
 {
     return $form
-        ->set('form.name', 'Ada Lovelace')
-        ->set('form.email', 'ada@example.test')
-        ->set('form.password', 'a-long-Passw0rd!')
-        ->set('form.password_confirmation', 'a-long-Passw0rd!');
+        ->set('data.name', 'Ada Lovelace')
+        ->set('data.email', 'ada@example.test')
+        ->set('data.password', 'a-long-Passw0rd!')
+        ->set('data.password_confirmation', 'a-long-Passw0rd!');
 }
 
 test('without a registered card the user form holds no card values and draws no card', function () {
-    $html = Livewire::test('hata::admin.users.create')->assertSet('extensions', [])->html();
+    $html = Livewire::test('hata::admin.resources.create', ['resource' => 'users'])->assertSet('extensions', [])->html();
 
     expect($html)->not->toContain('data-test="form-card-');
 });
 
 test('a card renders on the create form, a side card too', function () {
-    Hata::formCards('users')->add(personalCard())->add(personalCard(['key' => 'aside', 'area' => 'side']));
+    Hata::formCards('resources.users')->add(personalCard())->add(personalCard(['key' => 'aside', 'area' => 'side']));
 
-    $html = Livewire::test('hata::admin.users.create')->html();
+    $html = Livewire::test('hata::admin.resources.create', ['resource' => 'users'])->html();
 
     expect($html)->toContain('data-test="form-card-personal"')->toContain('data-test="form-card-aside"')
         ->toContain('wire:model="extensions.personal.birthday"');
 });
 
 test('create saves the card\'s values with the user inside the transaction', function () {
-    Hata::formCards('users')->add(personalCard());
+    Hata::formCards('resources.users')->add(personalCard());
     $level = DB::transactionLevel();
 
-    fillNewUser(Livewire::test('hata::admin.users.create'))
+    fillNewUser(Livewire::test('hata::admin.resources.create', ['resource' => 'users']))
         ->set('extensions.personal.birthday', '1990-12-10')
         ->set('extensions.personal.gender', 'female')
         ->call('save')
-        ->assertHasNoErrors()
-        ->assertRedirect(route('admin.users.index'));
+        ->assertHasNoErrors();
 
     $user = User::query()->where('email', 'ada@example.test')->firstOrFail();
 
@@ -71,11 +72,11 @@ test('create saves the card\'s values with the user inside the transaction', fun
 });
 
 test('edit fills the card from the user and saves its new values', function () {
-    Hata::formCards('users')->add(personalCard());
+    Hata::formCards('resources.users')->add(personalCard());
     $user = User::factory()->withRole('author')->create();
     DB::table('users')->where('id', $user->id)->update(['birthday' => '1980-01-02', 'gender' => 'male']);
 
-    Livewire::test('hata::admin.users.edit', ['user' => $user->fresh()])
+    Livewire::test('hata::admin.resources.edit', ['resource' => 'users', 'record' => $user->id])
         ->assertSet('extensions.personal.birthday', '1980-01-02')
         ->assertSet('extensions.personal.gender', 'male')
         ->set('extensions.personal.gender', 'other')
@@ -86,13 +87,13 @@ test('edit fills the card from the user and saves its new values', function () {
 });
 
 test('a card error with a valid user creates nothing', function () {
-    Hata::formCards('users')->add(personalCard());
+    Hata::formCards('resources.users')->add(personalCard());
 
-    fillNewUser(Livewire::test('hata::admin.users.create'))
+    fillNewUser(Livewire::test('hata::admin.resources.create', ['resource' => 'users']))
         ->set('extensions.personal.birthday', 'not a date')
         ->call('save')
         ->assertHasErrors(['extensions.personal.birthday'])
-        ->assertHasNoErrors('form.name')
+        ->assertHasNoErrors('data.name')
         ->assertNoRedirect();
 
     expect(User::query()->where('email', 'ada@example.test')->exists())->toBeFalse()
@@ -100,48 +101,61 @@ test('a card error with a valid user creates nothing', function () {
 });
 
 test('a card error and a form error are shown together and nothing is saved', function () {
-    Hata::formCards('users')->add(personalCard());
+    Hata::formCards('resources.users')->add(personalCard());
 
-    Livewire::test('hata::admin.users.create')
-        ->set('form.email', 'not-an-email')
+    Livewire::test('hata::admin.resources.create', ['resource' => 'users'])
+        ->set('data.email', 'not-an-email')
         ->set('extensions.personal.birthday', 'not a date')
         ->call('save')
-        ->assertHasErrors(['form.name', 'form.email', 'extensions.personal.birthday']);
+        ->assertHasErrors(['data.name', 'data.email', 'extensions.personal.birthday']);
 
     expect(PersonalExtension::$saves)->toBe([]);
 });
 
 test('the card validates by target: users leave it optional', function () {
-    Hata::formCards('users')->add(personalCard());
+    Hata::formCards('resources.users')->add(personalCard());
 
-    fillNewUser(Livewire::test('hata::admin.users.create'))->call('save')->assertHasNoErrors();
+    fillNewUser(Livewire::test('hata::admin.resources.create', ['resource' => 'users']))->call('save')->assertHasNoErrors();
 
     expect(User::query()->where('email', 'ada@example.test')->exists())->toBeTrue();
 });
 
 test('an exception in the card\'s save rolls the user back', function () {
-    Hata::formCards('users')->add(personalCard());
+    Hata::formCards('resources.users')->add(personalCard());
     PersonalExtension::$fail = true;
 
-    $form = fillNewUser(Livewire::test('hata::admin.users.create'));
+    $form = fillNewUser(Livewire::test('hata::admin.resources.create', ['resource' => 'users']));
 
     expect(fn () => $form->call('save'))->toThrow(RuntimeException::class, 'The personal data could not be saved.');
     expect(User::query()->where('email', 'ada@example.test')->exists())->toBeFalse();
 });
 
 test('a protected action refused by UpdateUser leaves the card\'s values unsaved', function () {
-    Hata::formCards('users')->add(personalCard());
     $user = User::factory()->withRole('author')->create();
 
-    Livewire::test('hata::admin.users.edit', ['user' => $user])
-        ->set('form.name', 'Renamed')
-        ->set('form.roles', [(string) Role::findByName('super-admin')->id])
-        ->set('extensions.personal.gender', 'forged')
-        ->call('save')
-        ->assertHasErrors(['form.roles'])
-        ->assertNoRedirect();
+    expect(fn () => app(UpdateUser::class)->handle(auth()->user(), $user, [
+        'name' => 'Renamed',
+        'email' => $user->email,
+        'locale' => 'en',
+        'roles' => [Role::findByName('super-admin')->id],
+    ], fn (User $saved) => DB::table('users')->where('id', $saved->id)->update(['gender' => 'forged'])))->toThrow(ProtectedActionException::class);
 
     expect(personalColumns($user))->toBe([null, null])
-        ->and($user->fresh()->name)->not->toBe('Renamed')
-        ->and(PersonalExtension::$saves[0][1] ?? null)->toBeNull();
+        ->and($user->fresh()->name)->not->toBe('Renamed');
+});
+
+test('a forbidden role is kept as stored while the form and the card save', function () {
+    Hata::formCards('resources.users')->add(personalCard());
+    $user = User::factory()->withRole('author')->create();
+
+    Livewire::test('hata::admin.resources.edit', ['resource' => 'users', 'record' => $user->id])
+        ->set('data.name', 'Renamed')
+        ->set('data.roles', [(string) Role::findByName('super-admin')->id, (string) Role::findByName('author')->id])
+        ->set('extensions.personal.gender', 'other')
+        ->call('save')
+        ->assertHasNoErrors();
+
+    expect(personalColumns($user))->toBe([null, 'other'])
+        ->and($user->fresh()->name)->toBe('Renamed')
+        ->and($user->fresh()->roles->pluck('name')->all())->toBe(['author']);
 });

@@ -70,8 +70,9 @@ class HataProvider extends ServiceProvider
         // Hata::dashboard()->add(new DashboardWidget(key: 'orders', component: \App\Hata\Widgets\OrdersWidget::class, permission: 'orders.view', width: 'half', order: 30));
         // Hata::dashboard()->remove('recent-changes');
 
-        // Lists: the targets are `users`, `content.*` (every content list), `content.@records`, `content.@taxonomies`,
-        // `content.@blocks` and `content.<type key>` (for example `content.posts`).
+        // Lists: the targets are `content.*` (every content list), `content.@records`, `content.@taxonomies`,
+        // `content.@blocks`, `content.<type key>` (for example `content.posts`), `resources.*` and `resources.<key>`
+        // (Hata's users list is `resources.users`), `pages.*` and `pages.<key>`.
         //
         // A column after the fixed first column; `with` loads what it shows once per page, never per row. A content
         // row is a narrow select (no `fields`, `body`, `excerpt`, ...): add what the value reads through `with`.
@@ -89,7 +90,7 @@ class HataProvider extends ServiceProvider
 
         // A filter drawn as a select; `apply` runs only for a value that is one of the options.
         //
-        // Hata::filters('users')->add(new TableFilter(
+        // Hata::filters('resources.users')->add(new TableFilter(
         //     key: 'verified',
         //     label: 'Email',
         //     options: fn () => ['yes' => 'Verified', 'no' => 'Not verified'],
@@ -100,10 +101,10 @@ class HataProvider extends ServiceProvider
         // the actor (to refuse, it throws Hata\Exceptions\ProtectedActionException; its message is shown).
         //
         // Hata::rowActions('content.posts')->add(RowAction::link('open-shop', 'Open in shop', 'arrow-top-right-on-square', fn ($record) => 'https://example.com/'.$record->path, newTab: true));
-        // Hata::rowActions('users')->add(RowAction::handler('send-welcome', 'Send welcome email', 'envelope', \App\Hata\Actions\SendWelcome::class, permission: 'users.edit')->requiresConfirmation('Send the welcome email?'));
+        // Hata::rowActions('resources.users')->add(RowAction::handler('send-welcome', 'Send welcome email', 'envelope', \App\Hata\Actions\SendWelcome::class, permission: 'users.edit')->requiresConfirmation('Send the welcome email?'));
 
-        // A button of the bulk bar: the handler gets the selected records and the actor (on `users`, it applies
-        // Hata\Support\Permissions\AccessRules itself).
+        // A button of the bulk bar: the handler gets the selected records and the actor (on `resources.users`, it
+        // applies Hata\Support\Permissions\AccessRules itself).
         //
         // Hata::bulkActions('content.posts')->add(new BulkAction(
         //     key: 'feature',
@@ -113,10 +114,11 @@ class HataProvider extends ServiceProvider
         //     permission: 'posts.edit',
         // ));
 
-        // Form cards: a card on the entry form (`content.*`, `content.posts`, ...), the user form (`users`), the profile page
-        // (`profile`) and registration (`register`). The extension extends Hata\Support\Admin\Forms\FormExtension.
+        // Form cards: a card on the entry form (`content.*`, `content.posts`, ...), the user form (`resources.users`),
+        // the profile page (`profile`) and registration (`register`). The extension extends
+        // Hata\Support\Admin\Forms\FormExtension.
         //
-        // Hata::formCards(['users', 'profile', 'register'])->add(new FormCard('birthday', \App\Hata\Cards\BirthdayCard::class, order: 50));
+        // Hata::formCards(['resources.users', 'profile', 'register'])->add(new FormCard('birthday', \App\Hata\Cards\BirthdayCard::class, order: 50));
         // Hata::formCards('content.posts')->add(new FormCard('seo-extra', \App\Hata\Cards\SeoExtraCard::class, permission: 'posts.edit', area: 'side'));
 
         // Settings: a section of Site settings is added with Hata::settings(); see "Adding a settings section"

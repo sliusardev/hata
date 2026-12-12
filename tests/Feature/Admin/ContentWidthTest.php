@@ -320,7 +320,7 @@ describe('Hata\'s own pages', function () {
     })->with([
         'dashboard' => [fn () => route('admin.dashboard'), 'dashboard', 'max-w-7xl', 'full'],
         'users' => [fn () => route('admin.users.index'), 'users', 'max-w-7xl', 'full'],
-        'new user' => [fn () => route('admin.users.create'), 'users', 'max-w-2xl', 'left'],
+        'new user' => [fn () => route('admin.users.create'), 'users', 'max-w-3xl', 'left'],
         'roles' => [fn () => route('admin.roles.index'), 'roles', 'max-w-7xl', 'full'],
         'new role' => [fn () => route('admin.roles.create'), 'roles', 'max-w-3xl', 'left'],
         'site settings' => [fn () => route('admin.settings.edit'), 'settings', 'max-w-5xl', 'left'],

@@ -113,22 +113,24 @@ test('an action that is not shown cannot be run', function () {
 });
 
 test('the users list has checkboxes and the bar only with a visible bulk action', function () {
-    $without = Livewire::test('hata::admin.users.index')->html();
+    // Hata's own bulk Delete of every resource's list, removed here
+    Hata::bulkActions('resources.users')->remove('delete');
+    $without = Livewire::test('hata::admin.resources.index', ['resource' => 'users'])->html();
 
     expect($without)->not->toContain('data-test="bulk-bar"')->not->toContain('type="checkbox"')->not->toContain('data-row-check');
 
-    Hata::bulkActions('users')->add(archiveBulk());
-    $with = Livewire::test('hata::admin.users.index')->html();
+    Hata::bulkActions('resources.users')->add(archiveBulk());
+    $with = Livewire::test('hata::admin.resources.index', ['resource' => 'users'])->html();
 
     expect($with)->toContain('data-test="bulk-bar"')->toContain('data-row-check')->toContain('data-test="select-all"')->toContain('bulk-action-archive');
 });
 
 test('a bulk action on users gets the selected users and the selection clears on search', function () {
-    Hata::bulkActions('users')->add(archiveBulk());
+    Hata::bulkActions('resources.users')->add(archiveBulk());
     $other = User::factory()->create();
     $actor = auth()->user();
 
-    $component = Livewire::test('hata::admin.users.index')
+    $component = Livewire::test('hata::admin.resources.index', ['resource' => 'users'])
         ->set('selected', [(string) $other->id, (string) $actor->id])
         ->set('search', 'x')
         ->assertSet('selected', [])
@@ -169,16 +171,16 @@ test('a user who lost the list\'s permission cannot run a bulk action', function
 });
 
 test('a bulk action handler class without __invoke is a registration mistake', function () {
-    Hata::bulkActions('users')->add(archiveBulk(['handler' => stdClass::class]));
+    Hata::bulkActions('resources.users')->add(archiveBulk(['handler' => stdClass::class]));
 
-    expect(fn () => Livewire::test('hata::admin.users.index'))->toThrow(ViewException::class, 'has no __invoke');
+    expect(fn () => Livewire::test('hata::admin.resources.index', ['resource' => 'users']))->toThrow(ViewException::class, 'has no __invoke');
 });
 
 test('the users list clears its selection on a page change', function () {
-    Hata::bulkActions('users')->add(archiveBulk());
+    Hata::bulkActions('resources.users')->add(archiveBulk());
     User::factory()->count(30)->create();
 
-    Livewire::test('hata::admin.users.index')
+    Livewire::test('hata::admin.resources.index', ['resource' => 'users'])
         ->set('selected', ['1', '2'])
         ->call('gotoPage', 2)
         ->assertSet('selected', []);

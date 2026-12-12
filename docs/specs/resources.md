@@ -81,6 +81,10 @@ on the model (below).
 | Method | Meaning |
 |---|---|
 | `static string $model` | the Eloquent model the resource edits |
+| `getModel()` | the model's class (Filament's name): `$model` by default; Hata reads the model only through it, so a resource may resolve it when asked (Hata's `UserResource` returns `Hata::userModel()`) |
+| `getUrl(string $name = 'index', array $parameters = [])` | the address of one of the resource's admin pages: `getUrl()`, `getUrl('create')`, `getUrl('edit', ['record' => $record])` (a model or its key); other parameters go into the query string. A replaced page is at the same address |
+| `hasPage(string $page)`, `routeName(string $page)` | whether the page's route is registered, and its name (`admin.resources.<page>`, or `admin.<key>.<page>` for a core resource) |
+| `isCore()` (final) | whether the resource is one of Hata's own (`protected static bool $core`; below) |
 | `key()` | the address segment, the permission group and the label prefix: the kebab plural of the class name without `Resource` (`EquipmentResource` → `equipment`, `QuoteRequestResource` → `quote-requests`); lowercase letters, digits and hyphens |
 | `modelLabel()`, `pluralModelLabel()` | the site's `hata_resources.<key>.label` (one record) and `.plural` (the menu item, the list's heading) |
 | `navigationIcon()` | a Heroicon name for the menu item, `table-cells` by default |
@@ -400,12 +404,12 @@ The first column links to the record's edit page, for a user that page opens for
 |---|---|
 | `SelectFilter::make('status')->options(['new' => 'New', 'done' => 'Done'])` | the attribute equal to one of the values (labels: translation keys or plain strings) |
 | `TernaryFilter::make('featured')` | a boolean attribute, yes or no |
-| `SelectFilter::make('category')->relationship('category', 'name')` | a `belongsTo` relation's records by their title attribute, at most **200** options |
+| `SelectFilter::make('category')->relationship('category', 'name', $modifyQueryUsing = null)` | a `belongsTo` relation's records by their title attribute, at most **200** options; a `belongsToMany` relation (`roles`) narrows to the records related to the chosen one (`whereHas`). `$modifyQueryUsing(Builder $query)` orders or narrows the options; `getOptionLabelFromRecordUsing(fn (Model $record) => ...)` labels them |
 | `DateFilter::make('created_at')` | today, the last 7 days, the last 30 days or this year, in the admin's timezone (Hata's own: Filament has no preset range filter) |
 
 Only a value that is one of a filter's options narrows the list; anything else in the address is ignored.
 
-**Search.** The search box shows when the model uses `Searchable`. The match is one `LIKE` on the `search_index`
+**Search.** The search box shows when the model uses `Searchable` (or, for a core resource's model, `HasSearchIndex`). The match is one `LIKE` on the `search_index`
 column, which holds the lowercased text of the fields and columns marked `searchable()` (a `Select`: `searchableInList()`). So it ignores case the same
 way on SQLite, MySQL and PostgreSQL, Cyrillic included (decisions 20 and 84). See "The search index" below.
 
@@ -656,6 +660,29 @@ class Equipment extends Model implements UsesMedia
   `ResourceFormPage` reads the record twice.
 - **A host route can shadow them.** A site's own catch-all route with several segments under the admin path,
   registered before the resource routes, answers their addresses first.
+
+## Core resources
+
+A core resource is one of Hata's own sections drawn by the resource pages: `protected static bool $core = true` on the
+class. Hata's `UserResource` is the first (`docs/specs/users.md`); `RoleResource` is next. Hata registers its core
+resources before the config's (`ResourcesServiceProvider`); a site never lists one in `resources`, and changes it by
+naming a subclass in its own config key (`hata.users.resource`, refused at boot unless it is `UserResource` or a
+subclass).
+
+| | A site's resource | A core resource |
+|---|---|---|
+| Address and route names | `<admin>/resources/<key>`, `admin.resources.index\|create\|edit` | `<admin>/<key>`, `admin.<key>.index\|create\|edit` (the same Livewire pages, with the route default `resource = <key>`); outside `Resources::pattern()` |
+| Permissions | `<key>.*`, registered by the resource | Hata's own group of the key (`users.*`), not registered again; the key may be a permission group |
+| Menu item | `resources.<key>`, lazy, in `navigationGroup()` | Hata's own item (`users` in `administration`) |
+| Labels | `hata_resources.<key>.*` | Hata's own (`hata::users.*`) |
+| Model | `$model`, checked when it registers | `getModel()`, resolved when first asked for; not checked at registration |
+| Search | needs the `Searchable` trait | the model's search index (`HasSearchIndex`, `search_index`) counts as searchable |
+| Public pages | optional | none: `publicAddress()` is refused |
+| Content width section | `resources.<key>` | the key (`users`), as before |
+| Extension target | `resources.<key>` and `resources.*` | the same: `resources.users` |
+
+The generic pages, actions and registries build addresses through `getUrl()` / `hasPage()`, never by route name.
+`hata:resource` refuses the key of a core resource and points at the subclass.
 
 ## Read-only resources
 

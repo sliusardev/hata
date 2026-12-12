@@ -51,15 +51,15 @@ test('it lists the columns of the users list and of a content type a site change
     Hata::columns('content.posts')->add(new TableColumn('views', 'Views', fn () => '1', order: 45));
     Hata::columns('content.posts')->remove('author');
     Hata::columns('content.posts')->modify('nope', fn ($column) => $column);
-    Hata::rowActions('users')->add(RowAction::link('profile', 'Profile', 'user', fn ($user) => '/u/'.$user->id));
+    Hata::rowActions('resources.users')->add(RowAction::link('profile', 'Profile', 'user', fn ($user) => '/u/'.$user->id));
 
     $this->artisan('hata:admin')
-        ->expectsOutputToContain('List columns [users]')
+        ->expectsOutputToContain('List columns [resources.users]')
         ->expectsOutputToContain('created_at')
         ->expectsOutputToContain('List columns [content.posts]')
         ->expectsOutputToContain('views')
         ->expectsOutputToContain('Unmatched: modify [nope]')
-        ->expectsOutputToContain('Row actions [users]')
+        ->expectsOutputToContain('Row actions [resources.users]')
         ->assertSuccessful();
 });
 

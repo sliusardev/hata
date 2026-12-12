@@ -122,9 +122,9 @@ final class Hata
     }
 
     /**
-     * The columns of a list: `Hata::columns('users')->add(new TableColumn(...))`; targets are `users`, `content.*`,
+     * The columns of a list: `Hata::columns('resources.users')->add(new TableColumn(...))`; targets are `content.*`,
      * `content.@records`, `content.@taxonomies`, `content.@blocks`, `content.<type key>`, `resources.*` and
-     * `resources.<resource key>`.
+     * `resources.<resource key>` (Hata's users: `resources.users`).
      *
      * @param  string|list<string>  $targets
      */
@@ -134,7 +134,7 @@ final class Hata
     }
 
     /**
-     * The filters of a list: `Hata::filters('users')->add(new TableFilter(...))`; the targets are the columns' targets.
+     * The filters of a list: `Hata::filters('resources.users')->add(new TableFilter(...))`; the targets are the columns' targets.
      *
      * @param  string|list<string>  $targets
      */
@@ -144,7 +144,7 @@ final class Hata
     }
 
     /**
-     * The "⋮" menu items of a list: `Hata::rowActions('users')->add(RowAction::link(...))`; the targets are the columns' targets.
+     * The "⋮" menu items of a list: `Hata::rowActions('resources.users')->add(RowAction::link(...))`; the targets are the columns' targets.
      *
      * @param  string|list<string>  $targets
      */
@@ -154,7 +154,7 @@ final class Hata
     }
 
     /**
-     * The buttons of a list's bulk bar: `Hata::bulkActions('users')->add(new BulkAction(...))`; the targets are the columns' targets.
+     * The buttons of a list's bulk bar: `Hata::bulkActions('resources.users')->add(new BulkAction(...))`; the targets are the columns' targets.
      *
      * @param  string|list<string>  $targets
      */
@@ -166,8 +166,8 @@ final class Hata
     /**
      * The cards a site or module adds to a form: `Hata::formCards('content.posts')->add(new FormCard(...))`; the
      * targets are the entry forms (`content.*`, `content.@records`, `content.@taxonomies`, `content.@blocks`,
-     * `content.<type key>`), the user form (`users`), the signed-in user's profile (`profile`), registration
-     * (`register`) and the resource forms (`resources.*`, `resources.<resource key>`).
+     * `content.<type key>`), the signed-in user's profile (`profile`), registration (`register`) and the resource
+     * forms (`resources.*`, `resources.<resource key>`; the user form is `resources.users`).
      *
      * @param  string|list<string>  $targets
      */

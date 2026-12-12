@@ -14,7 +14,7 @@ new #[Layout('hata::layouts.app')] class extends ResourceListPage {
     $resource = $this->resource;
     $abilities = $this->abilities;
     $records = $this->records;
-    $canCreate = $abilities['create'] && \Illuminate\Support\Facades\Route::has('admin.resources.create');
+    $canCreate = $abilities['create'] && $resource->hasPage('create');
     $tabs = $this->tabs();
     $trashes = $resource->trashes();
     $trashDays = (int) config('hata.content.trash_days');
@@ -27,7 +27,7 @@ new #[Layout('hata::layouts.app')] class extends ResourceListPage {
     >
         @if ($canCreate)
             <x-slot:actions>
-                <flux:button variant="primary" icon="plus" :href="route('admin.resources.create', ['resource' => $resource->key()])" wire:navigate data-test="create-record">
+                <flux:button variant="primary" icon="plus" :href="$resource->getUrl('create')" wire:navigate data-test="create-record">
                     {{ __('hata::resources.list.create') }}
                 </flux:button>
             </x-slot:actions>
