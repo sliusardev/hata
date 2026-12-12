@@ -1177,7 +1177,15 @@ A complete worked example, with its tests, is `tests/fixtures/ShopSettingsSectio
 - Tests: `composer test` (Pint, PHPStan level 7, Pest on Testbench). Suites `Unit`, `Feature`, `AdminPath`, `SeoRoutesOff`, `Install`.
   MySQL: `DB_CONNECTION=mysql DB_HOST=127.0.0.1 DB_DATABASE=hata_testing DB_USERNAME=root vendor/bin/pest`;
   PostgreSQL: `DB_CONNECTION=pgsql DB_HOST=127.0.0.1 DB_PORT=5432 DB_DATABASE=hata_testing DB_USERNAME=root vendor/bin/pest`.
-  Run one database's suite at a time; `pest --parallel` is broken in this setup.
+  The suite migrates once per process, not once per test: SQLite stays `:memory:`, and `Tests\TestCase` turns off
+  Testbench's reset of the in-memory database after each test (`setUpInteractsWithMigrations()`,
+  `tearDownInteractsWithMigrations()`), so `RefreshDatabase` keeps the migrated connection and wraps every test in a
+  transaction that is rolled back, as it already did on MySQL and PostgreSQL. Every test case shares one schema; a test
+  that needs a different one changes it inside its test (DDL is transactional on SQLite and PostgreSQL; on MySQL it
+  commits, so such a test drops its own tables after). Each `pest` process has its own storage and public folders
+  (`<system temp>/hata-tests-<pid>`, set before the config loads and removed when the process ends), so the three
+  databases' suites may run at the same time; a test's own temp folders go under `storage_path()` or carry a random
+  part, and its cleanup never globs a folder another process may own. `pest --parallel` is broken in this setup.
 - CI (`.github/workflows/tests.yml`, push to `main` and pull requests): Pint and PHPStan; on PHP 8.5 a job that runs
   `npm ci && npm run build` and fails when `dist/` changes; the suite on PHP 8.4/8.5 × SQLite/MySQL 8/PostgreSQL 18 with
   `composer install` only.

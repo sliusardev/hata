@@ -15,7 +15,7 @@ beforeEach(function () {
 });
 
 afterEach(function () {
-    foreach (glob(sys_get_temp_dir().'/storage-link-*') ?: [] as $dir) {
+    foreach (glob(storage_path('framework/testing/storage-link-*')) ?: [] as $dir) {
         File::deleteDirectory($dir);
     }
 });
@@ -26,7 +26,7 @@ afterEach(function () {
  */
 function storageLinkSandbox(bool $parentExists = true): string
 {
-    $base = sys_get_temp_dir().'/storage-link-'.bin2hex(random_bytes(4));
+    $base = storage_path('framework/testing/storage-link-').bin2hex(random_bytes(4));
     File::ensureDirectoryExists($base.'/root');
 
     if ($parentExists) {

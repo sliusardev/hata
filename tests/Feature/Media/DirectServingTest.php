@@ -19,7 +19,7 @@ uses(RefreshDatabase::class);
  */
 function linkPublicDiskInTempDir(bool $link = true, ?string $target = null): string
 {
-    $base = sys_get_temp_dir().'/direct-serving-'.bin2hex(random_bytes(4));
+    $base = storage_path('framework/testing/direct-serving-').bin2hex(random_bytes(4));
     File::ensureDirectoryExists($base.'/root');
 
     config([
@@ -43,7 +43,7 @@ function freshDirectServing(): DirectServing
 }
 
 afterEach(function () {
-    foreach (glob(sys_get_temp_dir().'/direct-serving-*') ?: [] as $dir) {
+    foreach (glob(storage_path('framework/testing/direct-serving-*')) ?: [] as $dir) {
         File::deleteDirectory($dir);
     }
 });

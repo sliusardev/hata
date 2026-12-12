@@ -24,7 +24,7 @@ beforeEach(function () {
 });
 
 afterEach(function () {
-    foreach (glob(sys_get_temp_dir().'/direct-check-*') ?: [] as $dir) {
+    foreach (glob(storage_path('framework/testing/direct-check-*')) ?: [] as $dir) {
         File::deleteDirectory($dir);
     }
 });
@@ -34,7 +34,7 @@ afterEach(function () {
  */
 function linkPublicDiskForCheck(): void
 {
-    $base = sys_get_temp_dir().'/direct-check-'.bin2hex(random_bytes(4));
+    $base = storage_path('framework/testing/direct-check-').bin2hex(random_bytes(4));
     File::ensureDirectoryExists($base.'/root');
     symlink($base.'/root', $base.'/link');
 

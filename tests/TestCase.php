@@ -10,6 +10,7 @@ use Hata\Pages\Pages;
 use Hata\Resources\Resources;
 use Hata\Support\Content\ContentTypes;
 use Hata\Support\Permissions\PermissionRegistry;
+use Illuminate\Filesystem\Filesystem;
 use Illuminate\Foundation\Application;
 use Illuminate\Testing\TestResponse;
 use Laravel\Fortify\Features;
@@ -34,6 +35,72 @@ abstract class TestCase extends BaseTestCase
      * @var bool
      */
     protected $enablesPackageDiscoveries = true;
+
+    /**
+     * This process's own storage and public folders (Testbench's skeleton is shared by every `pest` process), so
+     * suites on SQLite, MySQL and PostgreSQL may run at the same time: faked disks, compiled views, logs and
+     * published files never meet another run's. Made on the first application, removed when the process ends.
+     */
+    private static ?string $processPath = null;
+
+    /**
+     * The application is pointed at this process's folders before its configuration loads, so every path the config
+     * derives from `storage_path()` (disks, compiled views, logs) is the process's own.
+     *
+     * @return Application
+     */
+    protected function resolveApplication()
+    {
+        $app = parent::resolveApplication();
+
+        $path = self::processPath();
+        $app->useStoragePath("{$path}/storage");
+        $app->usePublicPath("{$path}/public");
+
+        return $app;
+    }
+
+    private static function processPath(): string
+    {
+        if (self::$processPath !== null) {
+            return self::$processPath;
+        }
+
+        $path = sys_get_temp_dir().'/hata-tests-'.getmypid();
+        $files = new Filesystem;
+        $files->deleteDirectory($path);
+
+        foreach (['storage/app/private', 'storage/app/public', 'storage/framework/cache/data', 'storage/framework/sessions', 'storage/framework/testing', 'storage/framework/views', 'storage/logs', 'public'] as $folder) {
+            $files->ensureDirectoryExists("{$path}/{$folder}");
+        }
+
+        $pid = getmypid();
+        register_shutdown_function(static function () use ($files, $path, $pid): void {
+            if (getmypid() === $pid) {
+                $files->deleteDirectory($path);
+            }
+        });
+
+        return self::$processPath = $path;
+    }
+
+    /**
+     * Migrate once per process, not once per test: Testbench forgets the migrated in-memory SQLite database after
+     * every test (and every class), so RefreshDatabase would run `migrate:fresh` before each one. Every test case of
+     * the suite shares one schema, so the kept connection and its per-test transaction are enough, as on MySQL and
+     * PostgreSQL. A test that loses its transaction still makes the next one migrate again (RefreshDatabase's own rule).
+     */
+    protected function setUpInteractsWithMigrations(): void
+    {
+        //
+    }
+
+    protected function tearDownInteractsWithMigrations(): void
+    {
+        foreach ($this->cachedTestMigratorProcessors as $migrator) {
+            $migrator->rollback();
+        }
+    }
 
     protected function setUp(): void
     {
