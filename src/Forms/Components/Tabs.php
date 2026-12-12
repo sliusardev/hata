@@ -51,15 +51,26 @@ class Tabs
     /**
      * @param  array<mixed>  $tabs
      *
-     * @throws InvalidArgumentException when an item is not a `Tab`
+     * @throws InvalidArgumentException when an item is not a `Tab`, or two tabs are given the same `id()`
      */
     public function tabs(array $tabs): static
     {
         $this->tabs = [];
+        $ids = [];
 
         foreach ($tabs as $tab) {
             if (! $tab instanceof Tab) {
                 throw new InvalidArgumentException("The tabs [{$this->name()}] hold Tab components only.");
+            }
+
+            $id = $tab->getId();
+
+            if ($id !== null && in_array($id, $ids, true)) {
+                throw new InvalidArgumentException("The tabs [{$this->name()}] hold two tabs with the id [{$id}].");
+            }
+
+            if ($id !== null) {
+                $ids[] = $id;
             }
 
             $this->tabs[] = $tab;
@@ -138,24 +149,36 @@ class Tabs
     }
 
     /**
+     * The id of the tab open on load: the `activeTab()`'s, the first tab's when there are fewer tabs.
+     */
+    public function activeId(): ?string
+    {
+        $ids = $this->ids();
+
+        return $ids[$this->activeTab - 1] ?? $ids[0] ?? null;
+    }
+
+    /**
      * Each tab's id, in order: its own `id()`, else the slug of its label, else its place counted from 1 when the
-     * slug is empty or an earlier tab already has it. Code only.
+     * slug is empty or another tab already has it (an earlier one, or any one by its `id()`). Code only.
      *
      * @return list<string>
      */
     public function ids(): array
     {
         $ids = [];
+        $explicit = array_values(array_filter(array_map(fn (Tab $tab): ?string => $tab->getId(), $this->tabs)));
 
         foreach ($this->tabs as $index => $tab) {
             $id = $tab->getId();
 
             if ($id === null) {
+                $taken = [...$ids, ...$explicit];
                 $slug = Str::slug($tab->labelText());
-                $id = preg_match(self::ID_FORMAT, $slug) === 1 && ! in_array($slug, $ids, true) ? $slug : (string) ($index + 1);
+                $id = preg_match(self::ID_FORMAT, $slug) === 1 && ! in_array($slug, $taken, true) ? $slug : (string) ($index + 1);
 
                 // A label `2` before an unnamed second tab: the place gets a suffix rather than repeat the id.
-                while (in_array($id, $ids, true)) {
+                while (in_array($id, $taken, true)) {
                     $id .= '-'.($index + 1);
                 }
             }

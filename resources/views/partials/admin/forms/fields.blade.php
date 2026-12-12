@@ -4,6 +4,9 @@
     'side'); the form's page may also pass $groups, $images, $locale, $record, $context and $card (the cards' frame),
     which are otherwise read from the component. A field's view gets $field, $model (`data.<name>`), $readOnly (the
     component's fieldReadOnly()), $images, $locale, $fieldLabel (a Placeholder's heading), $record and $context.
+    A `Tabs` in the layout is drawn by forms/tabs, whose panels draw their components here again with $groups, $path
+    (the ids of the tabs they sit in), $keyPrefix (their wire:keys) and $bare (in a contained tab: the fields between
+    sections without a card of their own, the tab's frame being theirs).
 --}}
 @php
     $groups ??= $form->groups($column);
@@ -12,11 +15,20 @@
     $record ??= null;
     $context ??= null;
     $card ??= 'rounded-xl border border-zinc-200 bg-white shadow-xs dark:border-zinc-700 dark:bg-zinc-900/40';
+    $keyPrefix ??= 'form-'.$column;
+    $path ??= [];
+    $bare ??= false;
+    // Inside a contained tab a section is framed by a plain border, not a second raised card.
+    $sectionCard = $bare ? 'rounded-lg border border-zinc-200 dark:border-zinc-700' : $card;
 @endphp
 @foreach ($groups as $group)
+    @if (isset($group['tabs']))
+        @include('hata::partials.admin.forms.tabs', ['tabs' => $group['tabs'], 'key' => $keyPrefix.'-tabs-'.$loop->index, 'path' => $path])
+        @continue
+    @endif
     <div
-        class="{{ $card }} p-5"
-        wire:key="form-{{ $column }}-group-{{ $loop->index }}"
+        @class([$card.' p-5' => ! $bare, $sectionCard.' p-5' => $bare && $group['section'] !== null])
+        wire:key="{{ $keyPrefix }}-group-{{ $loop->index }}"
         @if ($group['section'] !== null) data-test="form-section-{{ Illuminate\Support\Str::slug($group['section']->labelText()) }}" @endif
     >
         @if ($group['section'] !== null)

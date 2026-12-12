@@ -13,4 +13,8 @@ return [
         'submit' => 'Leave without saving',
         'save' => 'Save and go',
     ],
+    'tabs' => [
+        'label' => 'Form sections',
+        'errors' => ':count error|:count errors',
+    ],
 ];

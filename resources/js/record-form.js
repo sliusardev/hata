@@ -71,7 +71,9 @@ export default function recordForm({ readonly, leaveModal, values }) {
          */
         scrollToError() {
             requestAnimationFrame(() => {
-                const error = this.$root.querySelector('[data-flux-error]:not(.hidden)');
+                // An error in a tab that stayed closed is skipped for one that is shown.
+                const errors = Array.from(this.$root.querySelectorAll('[data-flux-error]:not(.hidden)'));
+                const error = errors.find((element) => element.checkVisibility?.() ?? true) ?? errors[0];
 
                 if (!error) {
                     return;

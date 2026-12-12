@@ -20,6 +20,8 @@ use Hata\Support\Content\BodySanitizer;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\MessageBag;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 use Livewire\Component;
@@ -239,10 +241,21 @@ class Form implements Htmlable
      */
     public function groups(string $column): array
     {
+        return self::groupsOf($this->layout()[$column]);
+    }
+
+    /**
+     * The cards of a list of components, as `groups()` gives them (a tab's components too). Code only.
+     *
+     * @param  list<Field|Section|Tabs>  $components
+     * @return list<array{section: Section|null, fields: list<Field>, tabs?: Tabs}>
+     */
+    public static function groupsOf(array $components): array
+    {
         $groups = [];
         $loose = [];
 
-        foreach ($this->layout()[$column] as $item) {
+        foreach ($components as $item) {
             if ($item instanceof Field) {
                 $loose[] = $item;
 
@@ -283,6 +296,42 @@ class Form implements Htmlable
         }
 
         return $paths;
+    }
+
+    /**
+     * The number of errors of each tab after a failed save (one per error key, so a field with two messages counts
+     * once and each repeater row's field once), by its tab path joined with `.` (`['y' => 1, 'y.z' => 1]`:
+     * a nested tab's errors count into its outer tab too); a tab without errors is not listed. An error counts for
+     * the field its key names (`data.<name>`, a repeater row's `data.<name>.0.city` too). Code only.
+     *
+     * @return array<string, int>
+     */
+    public function tabErrors(MessageBag $errors): array
+    {
+        if ($errors->isEmpty()) {
+            return [];
+        }
+
+        $paths = $this->tabPaths();
+        $counts = [];
+
+        foreach ($errors->keys() as $key) {
+            $name = explode('.', Str::after($key, self::STATE_PATH.'.'), 2)[0];
+
+            if (! str_starts_with($key, self::STATE_PATH.'.') || ! isset($paths[$name])) {
+                continue;
+            }
+
+            $path = [];
+
+            foreach ($paths[$name] as $id) {
+                $path[] = $id;
+                $joined = implode('.', $path);
+                $counts[$joined] = ($counts[$joined] ?? 0) + 1;
+            }
+        }
+
+        return $counts;
     }
 
     /**
@@ -741,7 +790,9 @@ class Form implements Htmlable
             return $item;
         }
 
-        // The kept tabs keep the ids they had among all of them, so a dropped tab never renames another.
+        // The kept tabs keep the ids they had among all of them, so a dropped tab never renames another. A tab kept
+        // whole is still the declared object (a resource's form is declared once and narrowed per user), so it is
+        // cloned before its id is set; a tab narrowed above is already this form's own copy and is set in place.
         foreach ($tabs as $index => $tab) {
             $tabs[$index] = $tab === $item->tabs[$index] ? (clone $tab)->id($ids[$index]) : $tab->id($ids[$index]);
         }

@@ -569,9 +569,9 @@ type [notes] holds fields only, not [Hata\Forms\Components\Tabs]…").
 
 | `Tabs` method | Meaning |
 |---|---|
-| `tabs(array $tabs)` | the tabs; anything that is not a `Tab` throws ("The tabs [label] hold Tab components only.") |
+| `tabs(array $tabs)` | the tabs; anything that is not a `Tab` throws ("The tabs [label] hold Tab components only."), and so do two tabs with the same `id()` ("The tabs [label] hold two tabs with the id [prices].") |
 | `vertical(bool $condition = true)` | the bar as a list on the left (from `md` up; a scrolling row on a phone) |
-| `activeTab(int $tab)` | the tab open on load, counted from 1 (default 1; below 1 throws) |
+| `activeTab(int $tab)` | the tab open on load, counted from 1 (default 1; below 1 throws; above the number of tabs drawn, the first opens) |
 | `persistTabInQueryString(?string $key = null)` | keeps the open tab in the address, `?<key>=<tab id>` (key `tab` by default) |
 | `contained(bool $condition = true)` | the tabs in a card of their own (the default) or bare |
 | `aside()` | refused: the side column is too narrow for tabs |
@@ -586,11 +586,40 @@ type [notes] holds fields only, not [Hata\Forms\Components\Tabs]…").
 | `id(string $id)` | the tab's id in the address and in the tab paths; a slug (`seo-meta`), else it throws |
 
 A tab's id (`Tabs::ids()`) is its `id()`, else the slug of its label, else its place counted from 1 when the slug is
-empty or an earlier tab already has it (`Prices`, `Prices`, `—` → `prices`, `2`, `3`). `Form::tabPaths()` maps each
+empty or another tab already has it (an earlier one, or any one by its `id()`) (`Prices`, `Prices`, `—` → `prices`,
+`2`, `3`). `Form::tabPaths()` maps each
 field inside tabs to the ids of the tabs it sits in, outer to inner (`['price' => ['prices']]`); the admin uses it to
 mark and open the tab of a field with an error. When the form does not keep a field (a resource's related list), it
 is dropped from its tab, a tab left empty is dropped, and a `Tabs` left with no tab is dropped (as a section is); a kept
-tab keeps its id. `Form::groups()` gives each `Tabs` as a group of its own (`tabs`, with all its fields in `fields`).
+tab keeps its id. `Form::groups()` gives each `Tabs` as a group of its own (`tabs`, with all its fields in `fields`);
+`Form::groupsOf()` does the same for a tab's components.
+
+**Drawing.** `partials/admin/forms/fields` draws a `Tabs` group with `partials/admin/forms/tabs`: the tab bar and one
+panel per tab, each drawing its fields, sections and further tabs through `forms/fields` again. The bar is
+`<x-hata::admin.tabs>`, the one tab bar of the admin (Flux free has no tabs): a scrolling row with an underline on the
+current item (Flux's navbar look) or, `vertical()`, a side list from `md` up (Flux's navlist look) with the same row
+below `md`. Its props: `items` (a list of `['id', 'label', 'icon'?, 'badge'?, 'badgeColor'?, 'href'?, 'current'?,
+'errors'?]`; an item with `href` is a link with `wire:navigate`, one without a button that sets the caller's Alpine
+state, `model`, `open` by default), `vertical`, `label` (the bar's aria-label; a form's `Tabs` label, else "Form
+sections") and `name` (test ids: the bar `<name>s`, an item `<name>-<id>`; under a side list the row is `<name>s-row`,
+its items without ids). `contained()` (the default) frames the bar and the panels in one card, the fields between
+sections sharing the frame and a section inside drawn with a plain border; `contained(false)` draws the bar and the
+panels bare, each section and group of fields in its own card as elsewhere. In the HTML: `data-test="form-tabs-<first
+id>"` on a `Tabs`, `data-test="form-tab-<id>"` and `data-tab-errors="<n>"` on a bar item, `data-tab-panel="<id>"` on a
+panel.
+
+**Switching** is the Alpine component `formTabs({ ids, active, queryKey })` (`resources/js/form-tabs.js`), no request:
+every panel is in the DOM (`x-show`, so `wire:model` keeps every value for the one Save). The server opens the tab the
+address names (`?<queryKey>=<id>`, when the tabs persist it and the id is known), else the active one; in the browser
+a switch is written back with `history.replaceState`. An unknown id opens the active tab. The open tab is Alpine state
+on the tabs' root, which keeps its `wire:key` and config across renders, so a Livewire morph (a failed save, a
+repeater row added) keeps it.
+
+**Errors.** After a failed save `Form::tabErrors(MessageBag)` counts the error keys of each tab's fields (a repeater
+row's `data.rows.0.city` counts for `rows`), keyed by the tab path joined with `.` (`['y' => 1, 'y.z' => 1]`: a nested
+tab's errors count into its outer tab). Each tab with errors shows a red mark with the count (read out as "1 error"),
+and on `record-form-invalid` every `Tabs` opens its first marked tab (outer, then the nested ones inside it), before
+`adminForm` scrolls to the first error it can see.
 
 ```php
 Tabs::make()->tabs([
@@ -776,7 +805,9 @@ Declaring fields is code only: no query, no file read. What a form costs when it
   files are read with the pickers' (the same one query).
 - **Refusals** (`problemIn()`): code only, when a resource or content type registers, a theme's manifest is read or a
   page's form is built.
-- **`Tabs`**: code only; a form without tabs is laid out exactly as before.
+- **`Tabs`**: code only; a form without tabs is laid out and drawn exactly as before. With tabs: no request to switch
+  (Alpine), every tab's fields in the DOM, and the error counts read from the error bag while the form renders (code
+  only).
 - **A Hata page's form**: as a resource's for the fields above; building it is code only, and a page without a form
   pays nothing ([hata-pages](hata-pages.md), "Cost per request").
 - **Theme settings** on a public page: none (`theme('x')` reads the settings already loaded, and a field's `default()`
