@@ -591,6 +591,7 @@ On the resources' lists, the users list included, Hata's own actions are entries
 | Registry | Target | Key | Order | What |
 |---|---|---|---|---|
 | row actions | `resources.*` | `edit` | 10 | a link to the edit page, for a user who may `view` and `edit` the record (on a read-only resource it reads "View" and needs `view`), not in a trash |
+| row actions | `resources.*` | `show` | 11 | "View": a link to the same page, read-only, for a user who may `view` the record but not `edit` it (not on a read-only resource), not in a trash |
 | row actions | `resources.*` | `view` | 18 | "View on site" in a new tab (`Resource::getPublicUrl()`; drawn by its `view`, the language-off note in a switched-off language), for a public record (to a user who may `edit` when the resource narrows its public query), only on a resource with public pages or its own `getPublicUrl()`; its label, icon, new tab and url may be modified; not in a trash ([resources](resources.md), "View on site") |
 | row actions | `resources.*` | `delete` | 20 | `DeleteRecord`, danger, confirmed in the list's dialog naming the record; on a `SoftDeletes` model it moves the record to the trash; not in a trash |
 | bulk actions | `resources.*` | `delete` | 10 | `DeleteRecord` for each selected record, danger, not in a trash; on a `SoftDeletes` model its dialog says the records go to the trash (`resources.trash.move_many_*`, `ResourceListPage::bulkActionTexts()`) |

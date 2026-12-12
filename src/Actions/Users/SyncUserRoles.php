@@ -68,7 +68,8 @@ class SyncUserRoles
         $changedRoles = Role::with('permissions')->whereKey([...$addedIds, ...$removedIds])->get();
 
         foreach ($changedRoles as $role) {
-            if ($user !== null && in_array($role->id, $removedIds, true) && $role->isSuperAdmin() && $this->rules->isLastSuperAdmin($user)) {
+            // inside a save's transaction the super admins' rows are locked first, so two removals cannot both pass
+            if ($user !== null && in_array($role->id, $removedIds, true) && $role->isSuperAdmin() && $this->rules->isLastSuperAdminLocked($user)) {
                 throw ProtectedActionException::because('hata::users.errors.cannot_remove_last_super_admin', field: 'roles');
             }
 
@@ -76,8 +77,11 @@ class SyncUserRoles
                 throw ProtectedActionException::because('hata::users.errors.cannot_manage_super_admin', field: 'roles');
             }
 
-            if (in_array($role->id, $addedIds, true) && ! $this->rules->canAssignRole($actor, $role)) {
-                throw ProtectedActionException::because('hata::users.errors.cannot_assign_role', ['role' => $role->displayName()], 'roles');
+            // rule 5 both ways: a role the actor could not give is not taken away by them either
+            if (! $this->rules->canAssignRole($actor, $role)) {
+                $added = in_array($role->id, $addedIds, true);
+
+                throw ProtectedActionException::because($added ? 'hata::users.errors.cannot_assign_role' : 'hata::users.errors.cannot_remove_role', ['role' => $role->displayName()], 'roles');
             }
         }
 

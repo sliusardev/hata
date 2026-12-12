@@ -21,6 +21,7 @@ return [
     ],
     'checkbox_list' => [
         'all' => 'Вибрати все',
+        'none' => 'Зняти все',
         'empty' => 'Немає з чого вибрати.',
     ],
     'confirmation' => ':label ще раз',

@@ -86,13 +86,14 @@ class UserResource extends Resource
     }
 
     /**
-     * Every user with the roles (the list's badges, the Delete rule and the form's roles read them).
+     * Every user with the roles and their permissions and the direct permissions (the list's badges, the Edit and
+     * Delete rules and the form's roles read them: three queries per page, whatever the number of rows).
      *
      * @return Builder<Model>
      */
     public function getEloquentQuery(): Builder
     {
-        return parent::getEloquentQuery()->with('roles');
+        return parent::getEloquentQuery()->with(['roles.permissions', 'permissions']);
     }
 
     /**
@@ -197,10 +198,11 @@ class UserResource extends Resource
 
     /**
      * `view`, `create`, `edit` and `delete` through `UserPolicy` (a site's narrowing of it counts), and the rules of
-     * `AccessRules`: only a super admin edits a super admin (`userUpdateDenial()`), nobody deletes themselves or the
-     * last super admin (`userDeletionDenial()`, with the super admins counted once per request). With a record,
-     * `view` is `edit`: the edit page of a user the actor may not edit is a 403, never a read-only form, and the list
-     * links only the users the actor may edit.
+     * `AccessRules`: only a super admin edits a super admin and nobody edits a user stronger than themselves
+     * (`userUpdateDenial()`), nobody deletes themselves, the last super admin or a stronger user
+     * (`userDeletionDenial()`, with the super admins counted once per request). With a record, `view` is
+     * `UserPolicy::view` or `update`: a user the actor may view but not edit opens in the read-only view, and the list
+     * offers View instead of Edit. No query per row: the rules read the row's eager-loaded roles and permissions.
      */
     public function can(string $action, HataUser $user, ?Model $record = null): bool
     {
@@ -213,7 +215,8 @@ class UserResource extends Resource
         $rules = app(AccessRules::class);
 
         return match ($action) {
-            'view', 'edit' => $gate->allows('update', $record) && $rules->userUpdateDenial($user, $record) === null,
+            'view' => $gate->allows('view', $record) || $gate->allows('update', $record),
+            'edit' => $gate->allows('update', $record) && $rules->userUpdateDenial($user, $record) === null,
             'delete' => $gate->allows('delete', $record) && $rules->userDeletionDenial($user, $record, $rules->superAdminCount()) === null,
             default => $gate->allows($this->permission($action)),
         };
@@ -221,7 +224,10 @@ class UserResource extends Resource
 
     /**
      * Rule 3 once more, inside the delete's transaction and from the database: the user is not the last super admin
-     * (the rules that depend on the actor were checked by `can()` just before). Then forgets the request's count.
+     * (the rules that depend on the actor were checked by `can()` just before). The super admins' role rows are locked
+     * first (`AccessRules::isLastSuperAdminLocked()`, one query, only when the user is a super admin), so two deletes
+     * of the last two super admins at once run one after the other and the second is refused. Then forgets the
+     * request's count.
      *
      * @throws ProtectedActionException
      */
@@ -229,7 +235,7 @@ class UserResource extends Resource
     {
         $rules = app(AccessRules::class);
 
-        if ($record instanceof HataUser && $rules->isLastSuperAdmin($record)) {
+        if ($record instanceof HataUser && $record->isSuperAdmin() && $rules->isLastSuperAdminLocked($record)) {
             throw ProtectedActionException::because('hata::users.errors.cannot_delete_last_super_admin');
         }
 

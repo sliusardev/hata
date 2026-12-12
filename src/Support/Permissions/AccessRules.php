@@ -8,6 +8,7 @@ use Hata\Hata;
 use Hata\Models\Role;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Foundation\Auth\User as Authenticatable;
+use Illuminate\Support\Facades\DB;
 use Spatie\Permission\Models\Permission;
 
 /**
@@ -29,6 +30,13 @@ class AccessRules
      * @var array<int|string, array<int, bool>>
      */
     private array $assignable = [];
+
+    /**
+     * Each actor's permission names, once asked for (`permissionNamesOf()`), by the actor's key.
+     *
+     * @var array<int|string, list<string>>
+     */
+    private array $names = [];
 
     /**
      * Whether the actor may assign the role to a user, or remove it from one.
@@ -69,6 +77,63 @@ class AccessRules
         }
 
         return $this->superAdmins()->whereKeyNot($user->getKey())->doesntExist();
+    }
+
+    /**
+     * Rule 3 as a delete or a role removal must ask it, inside its transaction: locks the super-admin role's rows of
+     * users (the pivot `model_has_roles`) first, so two such changes run one after the other, then says from the locked
+     * rows whether the user is the only super admin. One query; the second change waits for the first to commit and
+     * then reads the rows as the first left them, so the last super admin is never removed by two changes at once. On
+     * SQLite, which has no row locks, the database's single writer gives the same order.
+     */
+    public function isLastSuperAdminLocked(HataUser $user): bool
+    {
+        $tables = config('permission.table_names');
+        $columns = config('permission.column_names');
+        $pivot = is_array($tables) && is_string($tables['model_has_roles'] ?? null) ? $tables['model_has_roles'] : 'model_has_roles';
+        $modelKey = is_array($columns) && is_string($columns['model_morph_key'] ?? null) ? $columns['model_morph_key'] : 'model_id';
+        $roleKey = is_array($columns) && is_string($columns['role_pivot_key'] ?? null) ? $columns['role_pivot_key'] : 'role_id';
+        $model = Hata::userModel();
+
+        $holders = DB::table($pivot)
+            ->where('model_type', (new $model)->getMorphClass())
+            ->whereIn($roleKey, Role::query()->select('id')->where('name', SystemRole::SuperAdmin->value))
+            ->lockForUpdate()
+            ->pluck($modelKey)
+            ->map(fn (mixed $key): string => is_scalar($key) ? (string) $key : '')
+            ->all();
+        $key = $user->getKey();
+        $own = is_scalar($key) ? (string) $key : '';
+
+        return in_array($own, $holders, true) && array_diff($holders, [$own]) === [];
+    }
+
+    /**
+     * Whether the user holds a permission the actor does not (the user's permissions, directly and through roles, are
+     * not a subset of the actor's), or is a super admin the actor is not: such a user is only viewed by the actor
+     * (`userUpdateDenial()`, `userDeletionDenial()`). Never for a super-admin actor. Reads the user's loaded
+     * `permissions` and `roles.permissions` (the users list eager loads them, so no query per row) and the actor's
+     * names once per request.
+     */
+    public function isStrongerThan(HataUser $actor, HataUser $user): bool
+    {
+        if ($actor->isSuperAdmin()) {
+            return false;
+        }
+
+        if ($user->isSuperAdmin()) {
+            return true;
+        }
+
+        $own = array_flip($this->permissionNamesOf($actor));
+
+        foreach ($user->getAllPermissions() as $permission) {
+            if (! isset($own[$permission->name])) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -123,19 +188,24 @@ class AccessRules
     {
         $this->superAdmins = null;
         $this->assignable = [];
+        $this->names = [];
     }
 
     /**
      * The translation key explaining why the actor may not edit the user, or null when allowed.
      *
      * Only super admins edit super admins: changing their email or password would let
-     * anyone else take over the account (follows from rule 2).
+     * anyone else take over the account (follows from rule 2). Likewise nobody else edits a user
+     * stronger than themselves (`isStrongerThan()`, rule 8): the user's page opens for viewing only.
      */
     public function userUpdateDenial(HataUser $actor, HataUser $user): ?string
     {
-        return $user->isSuperAdmin() && ! $actor->isSuperAdmin()
-            ? 'hata::users.errors.cannot_manage_super_admin'
-            : null;
+        return match (true) {
+            $actor->isSuperAdmin() => null,
+            $user->isSuperAdmin() => 'hata::users.errors.cannot_manage_super_admin',
+            $this->isStrongerThan($actor, $user) => 'hata::users.errors.cannot_manage_stronger',
+            default => null,
+        };
     }
 
     /**
@@ -154,6 +224,7 @@ class AccessRules
             $actor->getKey() === $user->getKey() => 'hata::users.errors.cannot_delete_self',
             $isLastSuperAdmin => 'hata::users.errors.cannot_delete_last_super_admin',
             $user->isSuperAdmin() && ! $actor->isSuperAdmin() => 'hata::users.errors.cannot_manage_super_admin',
+            $this->isStrongerThan($actor, $user) => 'hata::users.errors.cannot_manage_stronger',
             default => null,
         };
     }
@@ -187,7 +258,14 @@ class AccessRules
      */
     private function permissionNamesOf(HataUser $user): array
     {
-        return $user->getAllPermissions()->map(fn (Permission $permission): string => $permission->name)->all();
+        $key = $user->getKey();
+        $names = fn (): array => array_values($user->getAllPermissions()->map(fn (Permission $permission): string => $permission->name)->all());
+
+        if (! is_int($key) && ! is_string($key)) {
+            return $names();
+        }
+
+        return $this->names[$key] ??= $names();
     }
 
     /**

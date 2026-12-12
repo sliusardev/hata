@@ -37,6 +37,11 @@ abstract class Field
      */
     public ?Closure $dehydrateStateCallback = null;
 
+    /**
+     * Gives the form state of the stored value (`formatStateUsing()`).
+     */
+    public ?Closure $formatStateCallback = null;
+
     public bool $isSearchable = false;
 
     public bool $isTranslatable = false;
@@ -325,6 +330,31 @@ abstract class Field
     }
 
     /**
+     * Gives the form's state of the field when it fills (Filament's name): the closure gets by name `$state` (the
+     * stored value: the record's attribute, the array's key; null where there is none), `$record` (the saved record,
+     * null on a create form and a page form), `$operation` and `$context`, and returns the stored-shape value the form
+     * starts with (then through the field's `toForm()`). For a value the record holds elsewhere:
+     * `->formatStateUsing(fn (?Model $record) => $record?->permissions->pluck('name')->all() ?? [])`. A resource's and
+     * a page's field only (`problemIn()`).
+     */
+    public function formatStateUsing(?Closure $callback): static
+    {
+        $this->formatStateCallback = $callback;
+
+        return $this;
+    }
+
+    /**
+     * The stored value through `formatStateUsing()`, as it is without one.
+     */
+    public function formatState(mixed $state, ?Model $record = null, ?FormContext $context = null): mixed
+    {
+        return $this->formatStateCallback !== null
+            ? self::evaluate($this->formatStateCallback, ['state' => $state, 'record' => $record, 'operation' => self::operation($record, $context), 'context' => $context])
+            : $state;
+    }
+
+    /**
      * Whether `dehydrated()` or `dehydrateStateUsing()` was called with something that changes the write, for the
      * places that refuse them.
      */
@@ -463,6 +493,7 @@ abstract class Field
             $this->declaresDisabled() && ($content || $theme) => "uses disabled(): only a resource's or a page's field may (a {$noun} has no rule yet for keeping a disabled field's stored value). Remove disabled().",
             $this->requiredCondition !== null && ($content || $theme) => "uses required() with a closure: only a resource's or a page's field may (a {$noun}'s form has no create or edit operation). Use required() or required(false).",
             $this->declaresDehydration() && ($content || $theme) => "uses dehydrated() or dehydrateStateUsing(): only a resource's or a page's field may (a {$noun} stores every value as it is). Remove them.",
+            $this->formatStateCallback !== null && ($content || $theme) => "uses formatStateUsing(): only a resource's or a page's field may (a {$noun} fills its form with the values as stored). Remove formatStateUsing().",
             default => null,
         };
     }
@@ -481,6 +512,7 @@ abstract class Field
             $this->declaresDisabled() => 'uses disabled() (a row\'s fields are always editable). Remove disabled()',
             $this->requiredCondition !== null => 'uses required() with a closure (a row has no create or edit operation). Use required()',
             $this->declaresDehydration() => 'uses dehydrated() or dehydrateStateUsing() (a row stores its fields as they are). Remove them',
+            $this->formatStateCallback !== null => 'uses formatStateUsing() (a row fills its fields as they are stored). Remove formatStateUsing()',
             default => null,
         };
     }

@@ -5,6 +5,7 @@ use Hata\Actions\Resources\SaveRecord;
 use Hata\Exceptions\ProtectedActionException;
 use Hata\Forms\Components\Field;
 use Hata\Forms\Components\Repeater;
+use Hata\Forms\Components\Select;
 use Hata\Forms\Components\TextInput;
 use Hata\Forms\Form;
 use Hata\Forms\FormPlace;
@@ -270,4 +271,58 @@ it('shows a refusal of a save hook under the field it names, else as a toast, an
     expect(Machine::query()->count())->toBe(1)
         ->and($machine->refresh()->name)->toBe('Press')
         ->and(ResourceForm::for(app(Resources::class)->get('secret-machines'))->stateFor($machine)['name'])->toBe('Press');
+});
+
+it('writes a password only when one was typed without being told, unless dehydrated() says otherwise', function () {
+    $field = TextInput::make('model')->password();
+
+    expect($field->isDehydrated('', null, null))->toBeFalse()
+        ->and($field->isDehydrated(null, null, null))->toBeFalse()
+        ->and($field->isDehydrated('typed', null, null))->toBeTrue()
+        ->and(TextInput::make('model')->password()->dehydrated()->isDehydrated('', null, null))->toBeTrue()
+        ->and(TextInput::make('model')->dehydrated(false)->password()->isDehydrated('typed', null, null))->toBeFalse();
+
+    secretMachines([TextInput::make('name')->required(), TextInput::make('model')->password()]);
+    $machine = Machine::query()->forceCreate(['name' => 'Press', 'model' => 'old']);
+
+    Livewire::test('hata::admin.resources.edit', ['resource' => 'secret-machines', 'record' => $machine->id])
+        ->set('data.name', 'Press 2')
+        ->call('save')
+        ->assertHasNoErrors();
+
+    expect($machine->refresh()->model)->toBe('old');
+});
+
+it('checks unique() against the value as it is stored, so a case-changed duplicate is refused before the write', function () {
+    secretMachines([
+        TextInput::make('name')->required(),
+        TextInput::make('model')->unique()->dehydrateStateUsing(fn (?string $state): ?string => $state === null ? null : Str::lower($state)),
+    ]);
+    $taken = Machine::query()->forceCreate(['name' => 'Press', 'model' => 'mx-1']);
+
+    Livewire::test('hata::admin.resources.create', ['resource' => 'secret-machines'])
+        ->set('data.name', 'Lathe')
+        ->set('data.model', 'MX-1')
+        ->call('save')
+        ->assertHasErrors(['data.model']);
+
+    // the record itself keeps its value in another case
+    Livewire::test('hata::admin.resources.edit', ['resource' => 'secret-machines', 'record' => $taken->id])
+        ->set('data.model', 'MX-1')
+        ->call('save')
+        ->assertHasNoErrors();
+
+    expect(Machine::query()->count())->toBe(1)->and($taken->refresh()->model)->toBe('mx-1');
+});
+
+it('draws a field with a required() closure as the form resolves it', function () {
+    secretMachines([
+        TextInput::make('name')->required(),
+        Select::make('maker_id')->relationship('maker', 'name')->required(fn (string $operation): bool => $operation === 'create'),
+    ]);
+    $machine = Machine::query()->forceCreate(['name' => 'Press']);
+    $none = __('hata::resources.belongs_to.none');
+
+    expect(Livewire::test('hata::admin.resources.create', ['resource' => 'secret-machines'])->html())->not->toContain($none)
+        ->and(Livewire::test('hata::admin.resources.edit', ['resource' => 'secret-machines', 'record' => $machine->id])->html())->toContain($none);
 });

@@ -1,6 +1,8 @@
 <?php
 
 use App\Models\User;
+use Hata\Actions\Users\SyncUserRoles;
+use Hata\Exceptions\ProtectedActionException;
 use Hata\Models\Role;
 use Illuminate\Support\Facades\Hash;
 use Livewire\Features\SupportTesting\Testable;
@@ -13,25 +15,89 @@ function userEditForm(User $user): Testable
     return Livewire::test('hata::admin.resources.edit', ['resource' => 'users', 'record' => $user->id]);
 }
 
-test('it returns 403 without the users.edit permission', function () {
+test('it opens read-only with users.view but not users.edit, and a forged save is refused', function () {
     $this->actingAs(User::factory()->withPermissions(['admin.access', 'users.view'])->create());
-    $user = User::factory()->create();
+    $user = User::factory()->create(['name' => 'Kept']);
 
-    $this->get(route('admin.users.edit', $user))->assertForbidden();
+    $this->get(route('admin.users.edit', $user))->assertOk()->assertSeeHtml('data-test="read-only-callout"');
+
+    userEditForm($user)->set('data.name', 'Forged')->call('save')->assertForbidden();
+
+    expect($user->fresh()->name)->toBe('Kept');
+});
+
+test('it returns 403 without users.view and users.edit', function () {
+    $this->actingAs(User::factory()->withPermissions(['admin.access', 'users.create'])->create());
+
+    $this->get(route('admin.users.edit', User::factory()->create()))->assertForbidden();
 });
 
 test('it is displayed with the users.edit permission', function () {
     $this->actingAs(User::factory()->withPermissions(['admin.access', 'users.edit'])->create());
     $user = User::factory()->create();
 
-    $this->get(route('admin.users.edit', $user))->assertOk()->assertSee($user->email);
+    $this->get(route('admin.users.edit', $user))->assertOk()->assertSee($user->email)->assertDontSeeHtml('data-test="read-only-callout"');
 });
 
-test('it returns 403 when a non super admin opens a super admin', function () {
+test('a non super admin sees a super admin read-only, and a forged save or delete is refused', function () {
     $this->actingAs(User::factory()->withRole('admin')->create());
-    $superAdmin = User::factory()->withRole('super-admin')->create();
+    $superAdmin = User::factory()->withRole('super-admin')->create(['name' => 'Boss']);
 
-    $this->get(route('admin.users.edit', $superAdmin))->assertForbidden();
+    $this->get(route('admin.users.edit', $superAdmin))->assertOk()->assertSeeHtml('data-test="read-only-callout"');
+
+    userEditForm($superAdmin)->set('data.name', 'Forged')->call('save')->assertForbidden();
+    userEditForm($superAdmin)->call('confirmDelete')->assertForbidden();
+
+    expect($superAdmin->fresh()->name)->toBe('Boss');
+});
+
+describe('a user stronger than the actor (rule 8)', function () {
+    test('is shown read-only, with View instead of Edit and no Delete in the list', function () {
+        $actor = User::factory()->withPermissions(['admin.access', 'users.view', 'users.edit', 'users.delete'])->create();
+        $this->actingAs($actor);
+        $stronger = User::factory()->withPermissions(['admin.access', 'settings.edit'])->create(['name' => 'Strong']);
+        $weaker = User::factory()->withPermissions(['admin.access', 'users.view'])->create();
+
+        Livewire::test('hata::admin.resources.index', ['resource' => 'users'])
+            ->assertSeeHtml('data-test="row-action-show-'.$stronger->id.'"')
+            ->assertDontSeeHtml('data-test="row-action-edit-'.$stronger->id.'"')
+            ->assertDontSeeHtml('data-test="row-action-delete-'.$stronger->id.'"')
+            ->assertSeeHtml('data-test="row-action-edit-'.$weaker->id.'"')
+            ->assertSeeHtml('data-test="row-action-delete-'.$weaker->id.'"')
+            ->assertDontSeeHtml('data-test="row-action-show-'.$weaker->id.'"');
+
+        $this->get(route('admin.users.edit', $stronger))->assertOk()->assertSeeHtml('data-test="read-only-callout"');
+    });
+
+    test('a forged save or delete is refused', function () {
+        $this->actingAs(User::factory()->withPermissions(['admin.access', 'users.view', 'users.edit', 'users.delete'])->create());
+        $stronger = User::factory()->withRole('editor')->create(['name' => 'Strong']);
+
+        userEditForm($stronger)->set('data.name', 'Forged')->call('save')->assertForbidden();
+        userEditForm($stronger)->call('confirmDelete')->assertForbidden();
+        Livewire::test('hata::admin.resources.index', ['resource' => 'users'])->call('deleteRecord', $stronger->id)->assertForbidden();
+
+        expect($stronger->fresh())->not->toBeNull()->and($stronger->fresh()->name)->toBe('Strong');
+    });
+
+    test('a user with the same permissions or fewer stays editable', function () {
+        $this->actingAs(User::factory()->withRole('admin')->create());
+        $equal = User::factory()->withRole('admin')->create(['name' => 'Peer']);
+
+        userEditForm($equal)->set('data.name', 'Renamed')->call('save')->assertHasNoErrors();
+
+        expect($equal->fresh()->name)->toBe('Renamed');
+    });
+
+    test('removing a role the actor could not assign is refused', function () {
+        $actor = User::factory()->withPermissions(['admin.access', 'users.view', 'users.edit'])->create();
+        $user = User::factory()->withRole('editor')->create();
+
+        expect(fn () => app(SyncUserRoles::class)->handle($actor, $user, []))
+            ->toThrow(ProtectedActionException::class, __('hata::users.errors.cannot_remove_role', ['role' => Role::findByName('editor')->displayName()]));
+
+        expect($user->fresh()->roles->pluck('name')->all())->toBe(['editor']);
+    });
 });
 
 test('a missing user is a 404', function () {

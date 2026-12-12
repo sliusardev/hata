@@ -58,7 +58,7 @@ class Resources
      * The keys of Hata's own row actions on every resource's list (`ResourcesServiceProvider`): a resource's
      * `recordActions()` may not take them. A test checks the list against the registry.
      */
-    public const array OWN_ROW_ACTIONS = ['edit', 'view', 'publish', 'unpublish', 'delete', 'restore', 'force-delete'];
+    public const array OWN_ROW_ACTIONS = ['edit', 'show', 'view', 'publish', 'unpublish', 'delete', 'restore', 'force-delete'];
 
     /**
      * @var array<string, \Hata\Resources\Resource>
@@ -127,9 +127,10 @@ class Resources
      * reads "View" on its list. Replaced public pages (`getPublicPages()`) and a public address (`publicAddress()`) are
      * checked too (`checkPublicPages()`, `checkPublicAddress()`); a public resource's address is kept, built once.
      *
-     * A core resource (`Resource::isCore()`, Hata's `UserResource`) registers its columns, filters and actions the same
-     * way, but no permissions (Hata's own group of its key holds them), no model checks (its model is resolved when
-     * first asked for) and no public pages.
+     * A core resource (`Resource::isCore()`, Hata's `UserResource` and `RoleResource`) registers its columns, filters
+     * and actions the same way, but no permissions (Hata's own group of its key holds them) and no public pages; of
+     * its model only the key is checked (an auto-incrementing integer, as its pages address records by id), and only
+     * when the model can be read yet (a host whose user model is not ready still boots).
      *
      * @throws ResourceRegistrationException
      */
@@ -148,6 +149,12 @@ class Resources
         if ($core) {
             $model = '';
             $instance = null;
+            $coreModel = self::coreModel($resource);
+
+            // its pages address a record by an integer id: a ULID or UUID key would 404 on every edit page
+            if ($coreModel !== null && (! ($probe = new $coreModel)->getIncrementing() || ! in_array($probe->getKeyType(), ['int', 'integer'], true))) {
+                throw ResourceRegistrationException::coreKeyNotInteger($resource, $coreModel);
+            }
         } else {
             $model = isset($resource::$model) ? $resource::getModel() : '';
 
@@ -689,6 +696,23 @@ class Resources
                 throw ResourceRegistrationException::relatedListWithoutResource($resource, $field->relation, $related);
             }
         }
+    }
+
+    /**
+     * The model class of a core resource, or null while it cannot be read (the site's user model not set up yet:
+     * `Hata::userModel()` refuses it, and the pages say so when they open).
+     *
+     * @return class-string<Model>|null
+     */
+    private static function coreModel(Resource $resource): ?string
+    {
+        try {
+            $model = $resource::getModel();
+        } catch (LogicException) {
+            return null;
+        }
+
+        return is_subclass_of($model, Model::class) ? $model : null;
     }
 
     /**

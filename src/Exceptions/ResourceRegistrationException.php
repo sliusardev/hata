@@ -35,6 +35,17 @@ class ResourceRegistrationException extends InvalidArgumentException
     }
 
     /**
+     * A core resource whose model (the site's user model for `users`) has no auto-incrementing integer key: its pages
+     * address a record by an integer id (`<admin>/<key>/{record}/edit`).
+     */
+    public static function coreKeyNotInteger(Resource $resource, string $model): self
+    {
+        $key = $resource->key();
+
+        return new self("The core resource [{$key}] (".$resource::class.", config hata.{$key}.resource) edits the model [{$model}], which has no auto-incrementing integer key: Hata's {$key} pages address a record by an integer id (<admin>/{$key}/{id}/edit). Give the model an auto-incrementing integer key.");
+    }
+
+    /**
      * A `shared()` field on a resource whose model has no record per language.
      */
     public static function sharedWithoutTranslations(Resource $resource, string $field): self

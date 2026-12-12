@@ -426,7 +426,8 @@ class ResourcesServiceProvider extends ServiceProvider
     }
 
     /**
-     * Hata's own actions of every resource's list: Edit (once the edit page exists), View on site (`view`, order 18,
+     * Hata's own actions of every resource's list: Edit (once the edit page exists), Show (`show`, labelled "View": the
+     * same page, read-only, for a record the user may view but not edit, as `can()` decides per record), View on site (`view`, order 18,
      * for a resource with public pages or its own `getPublicUrl()`: a public record's address in a new tab, or the
      * language-off note, ViewOnSite::rowAllows(), from the row's columns; drawn by its view with its own label, icon,
      * new tab and url, so a site's modify() of them applies) and Delete in the "⋮" menu, and
@@ -454,6 +455,19 @@ class ResourcesServiceProvider extends ServiceProvider
                     && $context->resource->allows('view', $user, $record)
                     && ($context->resource->readOnly() || $context->resource->allows('edit', $user, $record)),
                 order: 10,
+            ))
+            // a record the user may view but not edit (a stronger user, the super-admin role) opens read-only
+            ->add(RowAction::link(
+                'show',
+                'hata::resources.actions.view',
+                'eye',
+                fn (Model $record, ListContext $context): string => (string) $context->resource?->getUrl('edit', ['record' => $record->getKey()]),
+                visibleIn: fn (ListContext $context): bool => ! $context->isTrash() && $context->resource?->hasPage('edit') === true,
+                permission: fn (HataUser $user, Model $record, ListContext $context): bool => $context->resource !== null
+                    && ! $context->resource->readOnly()
+                    && $context->resource->allows('view', $user, $record)
+                    && ! $context->resource->allows('edit', $user, $record),
+                order: 11,
             ))
             ->add(RowAction::link(
                 'view',

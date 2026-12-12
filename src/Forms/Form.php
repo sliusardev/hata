@@ -516,7 +516,7 @@ class Form implements Htmlable
                 $rules = [...$rules, ...$field->rulesAt($path)];
 
                 if ($field instanceof CheckboxList) {
-                    $rules["{$path}.*"] = [$field->optionRule($record, $context)];
+                    $rules = self::withOptionRules($rules, $path, $field->optionRules($record, $context));
                 }
 
                 continue;
@@ -526,7 +526,7 @@ class Form implements Htmlable
                 $at = $field->rulesAt("{$path}.{$language->code}");
 
                 if ($field instanceof CheckboxList) {
-                    $at["{$path}.{$language->code}.*"] = [$field->optionRule($record, $context)];
+                    $at = self::withOptionRules($at, "{$path}.{$language->code}", $field->optionRules($record, $context));
                 }
 
                 if ($index > 0 && ($at["{$path}.{$language->code}"][0] ?? null) === 'required') {
@@ -536,6 +536,24 @@ class Form implements Htmlable
                 $rules = [...$rules, ...$at];
             }
         }
+
+        return $rules;
+    }
+
+    /**
+     * The rules with a `CheckboxList`'s option rules of this form in place of the ones `rulesAt()` gave without a
+     * record: the list's last rule (its size) and each value's.
+     *
+     * @param  array<string, list<mixed>>  $rules
+     * @param  array{Closure, Closure}  $optionRules
+     * @return array<string, list<mixed>>
+     */
+    private static function withOptionRules(array $rules, string $path, array $optionRules): array
+    {
+        $list = $rules[$path] ?? [];
+        array_pop($list);
+        $rules[$path] = [...$list, $optionRules[0]];
+        $rules["{$path}.*"] = [$optionRules[1]];
 
         return $rules;
     }
@@ -571,7 +589,8 @@ class Form implements Htmlable
      * A `translatable()` field's state is `locale => value` for every content language: with nothing stored for the
      * field (or a stored value that is not a map), the default language takes the `default()` and the others stay
      * empty, as they fall back to it; with a stored map, a language it lacks (one added since) stays empty too, so a
-     * save never stores the default as that language's own value.
+     * save never stores the default as that language's own value. A field with `formatStateUsing()` takes what its
+     * closure gives of the stored value.
      *
      * @param  array<string, mixed>|Model|null  $stored
      * @return array<string, mixed>
@@ -586,6 +605,10 @@ class Form implements Htmlable
                 is_array($stored) => [$stored[$field->name] ?? null, array_key_exists($field->name, $stored)],
                 default => [null, false],
             };
+
+            if ($field->formatStateCallback !== null) {
+                $value = $field->formatState($value, $stored instanceof Model && $stored->exists ? $stored : null, $this->contextOr(null));
+            }
 
             $state[$field->name] = $field->isTranslatable ? $this->languageStateOf($field, $value, $isStored) : $field->formValueOf($value, $isStored);
 
@@ -649,7 +672,8 @@ class Form implements Htmlable
      * The stored values of the state's value fields (each through its field's `toStorage()`: rich text cleaned, numbers
      * cast, empty → null; a `translatable()` field's per content language, kept as the map `locale => value`, other
      * keys dropped), for the keys the state holds; a disabled field is left out, whatever the state holds, and so is
-     * one whose `dehydrated()` says no for its value; then `dehydrateStateUsing()` changes the stored value (per
+     * one whose `dehydrated()` says no for its value; a `CheckboxList`'s disabled options keep their stored state
+     * (`keptOptions()`); then `dehydrateStateUsing()` changes the stored value (per
      * language for a `translatable()` field). With a saved record, a `DatePicker` on the day the record already holds
      * is left out, so a time the attribute keeps is not cut to midnight.
      *
@@ -662,7 +686,15 @@ class Form implements Htmlable
         $context = $this->contextOr($context);
 
         foreach ($this->enabledValueFields($record, $context) as $field) {
-            if (! array_key_exists($field->name, $state) || ! $field->isDehydrated($state[$field->name], $record, $context)) {
+            if (! array_key_exists($field->name, $state)) {
+                continue;
+            }
+
+            if ($field instanceof CheckboxList && $field->disableOptionWhenCallback !== null && ! $field->savesRelationship()) {
+                $state[$field->name] = $this->keptOptions($field, $state[$field->name], $record, $context);
+            }
+
+            if (! $field->isDehydrated($state[$field->name], $record, $context)) {
                 continue;
             }
 
@@ -687,6 +719,52 @@ class Form implements Htmlable
         }
 
         return $stored;
+    }
+
+    /**
+     * A `CheckboxList`'s values as a save keeps them (`CheckboxList::keepDisabled()`): its disabled options keep the
+     * state stored before, which is the saved record's (`storedStateOf()`), else what the bound page form was filled
+     * with (`fill()` keeps it in the component's locked `formStored`), else nothing (a new record never gets a disabled
+     * option). Per content language for a `translatable()` list.
+     */
+    protected function keptOptions(CheckboxList $field, mixed $state, ?Model $record, ?FormContext $context): mixed
+    {
+        $saved = $record !== null && $record->exists ? $record : null;
+        $options = $field->getOptions($saved, $context);
+        $stored = fn (): mixed => $saved !== null
+            ? $field->formatState($this->modelValue($field, $saved)[0], $saved, $context)
+            : $this->filledState($field->name);
+
+        if (! $field->isTranslatable) {
+            return $field->keepDisabled($state, $stored, $options, $saved, $context);
+        }
+
+        $kept = [];
+
+        foreach (is_array($state) ? $state : [] as $locale => $value) {
+            $kept[$locale] = $field->keepDisabled($value, function () use ($stored, $locale): mixed {
+                $map = $stored();
+
+                return is_array($map) ? ($map[$locale] ?? []) : [];
+            }, $options, $saved, $context);
+        }
+
+        return $kept;
+    }
+
+    /**
+     * The value a bound component's form was last filled with for the field (`fill()`), kept in its locked
+     * `formStored`; null when the form is not bound or kept nothing for the field.
+     */
+    protected function filledState(string $name): mixed
+    {
+        $component = $this->livewire;
+
+        if ($component === null || ! property_exists($component, 'formStored') || ! is_array($component->formStored)) {
+            return null;
+        }
+
+        return $component->formStored[$name] ?? null;
     }
 
     /**
@@ -820,7 +898,22 @@ class Form implements Htmlable
      */
     public function fill(array|Model|null $state = null): static
     {
-        $this->getLivewire()->fill([self::STATE_PATH => $this->stateFor($state)]);
+        $component = $this->getLivewire();
+        $filled = $this->stateFor($state);
+        $component->fill([self::STATE_PATH => $filled]);
+
+        // What a disabled option keeps on the next save of a page form (`keptOptions()`), out of the browser's reach.
+        if (property_exists($component, 'formStored')) {
+            $kept = [];
+
+            foreach ($this->valueFields() as $field) {
+                if ($field instanceof CheckboxList && $field->disableOptionWhenCallback !== null && ! $field->savesRelationship()) {
+                    $kept[$field->name] = $filled[$field->name] ?? [];
+                }
+            }
+
+            $component->formStored = $kept;
+        }
 
         return $this;
     }

@@ -10,10 +10,11 @@ Managing users in the admin panel: list, create, edit, delete. The users are Hat
 |---|---|---|---|
 | List | `/admin/users` | `admin.users.index` | any of `users.view`, `users.edit`, `users.create` (the resource rule) |
 | Create | `/admin/users/create` | `admin.users.create` | `users.create` |
-| Edit | `/admin/users/{record}/edit` | `admin.users.edit` | `users.edit`, and the actor may edit that user (below) |
+| Edit | `/admin/users/{record}/edit` | `admin.users.edit` | `users.view` or `users.edit`; read-only unless the actor may edit that user (below) |
 
 - The pages are `hata::admin.resources.index|create|edit` with the route default `resource = users`; `route('admin.users.edit', $user)` takes the user or its key. The routes sit in the admin group (`auth, verified, can:admin.access`), outside the generic `admin.resources.*` pattern.
-- The edit page of a user the actor may not edit (a super admin, for anyone but a super admin) is a 403, never a read-only form; a missing user is a 404.
+- The edit page of a user the actor may view but not edit (without `users.edit`, a super admin seen by anyone but a super admin, a stronger user: rule 8) opens in the resource's read-only view (the "view only" callout, no Save, no Delete), and every write from it is a 403; a missing user is a 404.
+- The user model needs an auto-incrementing integer key (the pages address a user by id): a ULID or UUID key is refused when the registry is built, by a `ResourceRegistrationException` naming `hata.users.resource` and the model (a known limit).
 - The menu item "Users" (group `administration`, order 10) is Hata's own, shown with `users.view`.
 - Labels: `hata::users.label` (one) and `hata::users.index.title` (many). The page titles, buttons and toasts are the resource pages' own (`hata::resources.*`).
 
@@ -41,7 +42,7 @@ class SiteUserResource extends \Hata\Resources\UserResource
 - Search: the resource search over `users.search_index` (lowercased name and email, kept current by `HasSearchIndex`), so it ignores case for Cyrillic too; `%` and `_` are text.
 - Filter: roles (`SelectFilter::relationship('roles')`, a `BelongsToMany`, option labels from `Role::displayName()`, system roles first).
 - 25 per page. The search, filter, sort, direction and page are in the URL (`q`, `filter`, `sort`, `dir`, `page`).
-- Row actions: Hata's resource Edit (shown only for a user the actor may edit; the name links the same way) and Delete (only when `can('delete')` allows it: never yourself, never the last super admin, a super admin only by a super admin). Bulk Delete is the resources' own: it checks each selected user and keeps the ones the actor may not delete ("N deleted, M kept").
+- Row actions: Hata's resource Edit for a user the actor may edit, else View (`show`, the same page read-only) for one the actor may only view; the name links to the page either way. Delete only when `can('delete')` allows it: never yourself, never the last super admin, a super admin only by a super admin, never a stronger user (rule 8). Bulk Delete is the resources' own: it checks each selected user and keeps the ones the actor may not delete ("N deleted, M kept").
 - **Extension points** (`docs/specs/admin-extensions.md`, target `resources.users`; `resources.*` applies too): columns, filters, row actions, bulk actions and form cards. A site's bulk handler receives whoever was selected, so it applies `AccessRules` itself. A row action's permission is checked per row and must not query.
 
 ## Form
@@ -49,8 +50,8 @@ class SiteUserResource extends \Hata\Resources\UserResource
 | Field | Create | Edit |
 |---|---|---|
 | Name | required | required |
-| Email | required, email, unique, stored lowercase | same |
-| Password + confirmation | required, `Password::default()`, revealable | optional: blank keeps the current password (not dehydrated) |
+| Email | required, email, unique (checked lowercased, as stored: `A@x.com` against a stored `a@x.com` is a validation error), stored lowercase | same |
+| Password + confirmation | required, `Password::default()`, revealable | optional: blank keeps the current password (`password()` writes only what was typed) |
 | Interface language | `hata.panel.interface_locales`, default the interface default; empty means the site default | same |
 | Email verified | toggle: on sets `email_verified_at` to now | the state, disabled (kept as stored) |
 | Roles | checkboxes (`CheckboxList::relationship('roles')`) | same; locked on your own profile |
@@ -60,6 +61,23 @@ class SiteUserResource extends \Hata\Resources\UserResource
 - Create redirects to the new user's edit page with the resource's toast; edit stays on the page. Delete on the edit page asks for confirmation and returns to the list.
 - **Form cards** (target `resources.users`): drawn, validated and saved with the form inside the same transaction, after the roles.
 
+## Protection rules (`AccessRules`)
+
+The numbers are the decisions' rules (decisions 21–31). They bind super admins too, except where a rule names them.
+
+| Rule | What | Where |
+|---|---|---|
+| 2 | only a super admin gives, removes or edits the super-admin role and edits a super admin | `SyncUserRoles`, `userUpdateDenial()` |
+| 3 | the last super admin is never deleted nor loses the role | `userDeletionDenial()` (the list's count), `UserResource::deleting()` and `SyncUserRoles` (locked rows) |
+| 4 | nobody changes their own roles; nobody deletes themselves | `SyncUserRoles`, `userDeletionDenial()` |
+| 5 | a role is given or removed only by an actor who holds every permission of it (`canAssignRole()`) | `SyncUserRoles`, the form's disabled options |
+| 8 | **a stronger user is view-only**: a non-super-admin actor edits or deletes another user only when that user's permissions (direct and through roles) are a subset of the actor's own (`isStrongerThan()`); a super admin is always stronger than a non-super-admin. Otherwise `can('edit')` and `can('delete')` are false (`hata::users.errors.cannot_manage_stronger`) and the user's page opens read-only | `userUpdateDenial()`, `userDeletionDenial()` |
+
+- **The last super admin under concurrency.** `AccessRules::isLastSuperAdminLocked()` locks the super-admin role's
+  rows of `model_has_roles` (`SELECT … FOR UPDATE`, one query) inside the delete's or the save's transaction and
+  answers from the locked rows, so two deletes (or role removals) of the last two super admins at once run one after
+  the other and the second is refused. SQLite has no row locks; its single writer orders them.
+
 ## Actions (`src/Actions/Users`)
 
 | Action | Permission | What it does |
@@ -67,16 +85,17 @@ class SiteUserResource extends \Hata\Resources\UserResource
 | `CreateUser` | `users.create` | checks the roles (`SyncUserRoles::check()`), then `SaveRecord` on the users resource |
 | `UpdateUser` | `users.edit`, `userUpdateDenial()` | checks the roles when given, then `SaveRecord` |
 | `DeleteUser` | `users.delete`, `userDeletionDenial()` | `DeleteRecord` |
-| `SyncUserRoles` | the caller authorizes | not your own roles (4), last super admin keeps the role (3), super-admin role only by a super admin (2), only roles whose permissions you all have (5); `check()` applies the rules without saving |
+| `SyncUserRoles` | the caller authorizes | not your own roles (4), last super admin keeps the role (3, read from locked rows), super-admin role only by a super admin (2), only roles whose permissions you all have, added or removed (5: `cannot_assign_role`, `cannot_remove_role`); `check()` applies the rules without saving |
 | `CreateSuperAdmin` | none (CLI and seeder) | — |
 
 - `CreateUser` / `UpdateUser` / `DeleteUser` are thin wrappers for code and tests: they take `HataUser $actor` and the data (`email_verified` for the toggle, `password_confirmation` defaults to the password, `roles` as ids), refuse a role by name (`ProtectedActionException`) where the form would keep it silently, and take an optional `alsoSave` closure run with the user inside the transaction.
-- `UserResource::can()`: without a record, `users.<action>` through the Gate; with one, `view` and `edit` need `UserPolicy::update` and no `userUpdateDenial()`, `delete` needs `UserPolicy::delete` and no `userDeletionDenial()`. `deleting()` checks rule 3 once more from the database inside the delete's transaction.
+- `UserResource::can()`: without a record, `users.<action>` through the Gate; with one, `view` needs `UserPolicy::view` or `update`, `edit` needs `UserPolicy::update` and no `userUpdateDenial()`, `delete` needs `UserPolicy::delete` and no `userDeletionDenial()`. `deleting()` checks rule 3 once more inside the delete's transaction, from locked rows (below).
 - The rules are in `Hata\Support\Permissions\AccessRules` (scoped: one per request), the permission checks in `Hata\Policies\UserPolicy`.
 
 ## Cost per request
 
-- List: the page and its count, the roles of the page's rows (eager loaded), and one count of super admins for the rows' Delete (`AccessRules::superAdminCount()`, remembered for the request and forgotten after a role change or a delete). A fixed number whatever the rows; held by the users list query tests.
+- List: the page and its count, the roles of the page's rows with their permissions and the rows' direct permissions (eager loaded, three queries: rule 8 compares them with the actor's permission names, read once per request), and one count of super admins for the rows' Delete (`AccessRules::superAdminCount()`, remembered for the request and forgotten after a role change or a delete). A fixed number whatever the rows; held by the users list query tests.
+- Delete: one locking query for rule 3 when the user is a super admin.
 - Form: the role options (one query) and the roles with their permissions once per actor for the assignable roles (`AccessRules::assignableRoles()`), whatever the number of roles.
 
 ## The user model
@@ -98,4 +117,4 @@ class User extends Authenticatable implements HataUser   // Hata\Contracts\HataU
 
 ## Tests
 
-`tests/Feature/Actions/Users/*` (protection rules), `tests/Feature/Admin/Users/*` (pages, access, search, filter, sorting, URL, bulk Delete, N+1; `UserResourceConfigTest`: a subclass in the config, a wrong class refused, extension columns on `resources.users`), `tests/Feature/Admin/Lists/UserColumnsTest.php`, `tests/Feature/Package/HostUserModelTest.php` (the configured model, the missing trait, the host's own fillable and casts, an unguarded host, a guessed host policy, a missing user).
+`tests/Feature/Actions/Users/*` (protection rules), `tests/Feature/Admin/Users/*` (pages, access, view mode, rule 8 in the list, the page and forged requests, search, filter, sorting, URL, bulk Delete, N+1; `UserResourceConfigTest`: a subclass in the config, a wrong class refused, a ULID user model refused, extension columns on `resources.users`, the locked last-super-admin read), `tests/Feature/Admin/Lists/UserColumnsTest.php`, `tests/Feature/Package/HostUserModelTest.php` (the configured model, the missing trait, the host's own fillable and casts, an unguarded host, a guessed host policy, a missing user).

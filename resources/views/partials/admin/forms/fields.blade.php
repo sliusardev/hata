@@ -5,7 +5,8 @@
     which are otherwise read from the component. A field's view gets $field, $model (`data.<name>`), $readOnly (the
     component's fieldReadOnly()), $images, $locale, $fieldLabel (a Placeholder's heading), $record and $context; a
     translatable() field draws one such view per content language, with `data.<name>.<locale>`, that language's code
-    as $locale and "<label> · <language>" as $fieldLabel. A select's view also gets $optionLabel (Form::optionLabels(),
+    as $locale and "<label> · <language>" as $fieldLabel. A field with a `required()` closure is drawn as resolved for
+    the form (`Field::resolvedFor()`), so its view reads `isRequired` as the form validates it. A select's view also gets $optionLabel (Form::optionLabels(),
     null unless the form reads its option labels itself).
     A `Tabs` in the layout is drawn by forms/tabs, whose panels draw their components here again with $groups, $path
     (the ids of the tabs they sit in), $keyPrefix (their wire:keys) and $bare (in a contained tab: the fields between
@@ -40,6 +41,8 @@
         @endif
         <div class="space-y-6">
             @foreach ($group['fields'] as $field)
+                {{-- a `required()` closure answered for this form, so the views read `isRequired` as it applies here --}}
+                @php($field = $field->resolvedFor($record, $context))
                 @if ($field->isTranslatable)
                     {{-- A value per content language: one input each, `data.<name>.<locale>`, in that language. --}}
                     <div class="space-y-4" wire:key="field-{{ $field->name }}" data-test="field-{{ $field->name }}">

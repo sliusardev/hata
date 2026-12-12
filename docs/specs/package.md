@@ -106,6 +106,15 @@ is chosen in Site settings → Languages and stored in `content.locales`. See `d
   `filters()`, `rowActions()`, `bulkActions()` and `formCards()`); `users` is refused as a target. Entries on
   `resources.*` reach the users list and form too, and the users list has Hata's bulk Delete.
 - The user form's fields are `data.*` (was `form.*`); create redirects to the new user's edit page, edit stays.
+- A user the actor may view but not edit (no `users.edit`, a super admin seen by a non-super-admin, or a user with a
+  permission the actor lacks: rule 8) opens read-only, with "View" in the list (Hata's row action `show`), instead of a
+  403. A non-super-admin may no longer remove a role they could not assign (`cannot_remove_role`).
+- The user model must have an auto-incrementing integer key; any other is refused at boot, naming `hata.users.resource`.
+- Forms: `TextInput::password()` writes only what was typed unless `dehydrated()` says otherwise; `unique()` checks the
+  value as it is stored (after `dehydrateStateUsing()`); a `required()` closure is drawn as resolved; a `CheckboxList`
+  keeps its disabled options as stored on every form (a page form's from its last `fill()`), takes option groups
+  (nested `options()`), "Select all"/"Clear all" touch only enabled options (a server call, no longer
+  `flux:checkbox.all`), and caps the values at the options' count. `Field::formatStateUsing()` is new.
 
 ### What changed for v0.14.0 (the admin on Hata's own API)
 

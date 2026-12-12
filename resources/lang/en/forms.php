@@ -21,6 +21,7 @@ return [
     ],
     'checkbox_list' => [
         'all' => 'Select all',
+        'none' => 'Clear all',
         'empty' => 'Nothing to choose from.',
     ],
     'confirmation' => ':label again',

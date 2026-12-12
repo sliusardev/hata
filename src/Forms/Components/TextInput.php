@@ -52,13 +52,18 @@ class TextInput extends Field
 
     /**
      * A password (Filament's name): a masked input (`autocomplete="new-password"`) that never shows the stored value
-     * (the form starts empty), stored as typed (not trimmed; empty → null). Pair it with `dehydrated(fn (?string
-     * $state) => filled($state))` so an empty input leaves the stored one, and hash it in the model (the `hashed`
-     * cast) or with `dehydrateStateUsing()`. A resource's and a page's field only.
+     * (the form starts empty), stored as typed (not trimmed; empty → null), and written only when something was typed:
+     * it is `dehydrated(fn (?string $state) => filled($state))` unless a `dehydrated()` of a condition of its own was
+     * called before, or one is called after, so an empty input never wipes the stored one. Hash it in the model (the `hashed` cast) or with
+     * `dehydrateStateUsing()`. A resource's and a page's field only.
      */
     public function password(bool $condition = true): static
     {
         $this->isPassword = $condition;
+
+        if ($condition && $this->dehydratedCondition === true) {
+            $this->dehydratedCondition = static fn (mixed $state): bool => filled($state);
+        }
 
         return $this;
     }

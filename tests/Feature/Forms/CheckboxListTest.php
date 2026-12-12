@@ -16,6 +16,7 @@ use Hata\Support\Admin\Forms\FormContext;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
 use Livewire\Livewire;
 use Tests\Fixtures\Resources\Machine;
 use Tests\Fixtures\Resources\Tag;
@@ -23,6 +24,7 @@ use Tests\Fixtures\Resources\Tag;
 beforeEach(function () {
     seedRolesAndPermissions();
     CheckboxListPage::$fields = [];
+    CheckboxListPage::$filled = null;
 });
 
 /**
@@ -109,6 +111,20 @@ class CheckboxListPage extends Page
     /** @var array<string, mixed>|null */
     public ?array $stored = null;
 
+    /**
+     * What the page fills its form with when it opens, if anything.
+     *
+     * @var array<string, mixed>|null
+     */
+    public static ?array $filled = null;
+
+    public function mount(): void
+    {
+        if (self::$filled !== null) {
+            $this->form->fill(self::$filled);
+        }
+    }
+
     public function key(): string
     {
         return 'company';
@@ -142,7 +158,7 @@ it('stores the checked options of a page form as a list, and refuses a value tha
     $page->set('data.colors', ['red', 'black'])->call('save')->assertHasErrors(['data.colors.1']);
 });
 
-it('draws a checkbox per option with its description, a disabled option, columns and "Select all"', function () {
+it('draws a checkbox per option with its description, a disabled option, columns, "Select all" and "Clear all"', function () {
     CheckboxListPage::$fields = [
         CheckboxList::make('colors')
             ->options(fn (): array => ['red' => 'Red', 'green' => 'Green', 'blue' => 'Blue'])
@@ -157,7 +173,9 @@ it('draws a checkbox per option with its description, a disabled option, columns
 
     expect($html)->toContain('data-test="checkbox-list"')
         ->toContain('data-test="checkbox-list-all"')
+        ->toContain('data-test="checkbox-list-none"')
         ->toContain(__('hata::forms.checkbox_list.all'))
+        ->toContain(__('hata::forms.checkbox_list.none'))
         ->toContain('sm:grid-cols-2')
         ->toContain('xl:grid-cols-3')
         ->toContain('Out of stock')
@@ -165,10 +183,107 @@ it('draws a checkbox per option with its description, a disabled option, columns
         ->not->toMatch('~<ui-checkbox[^>]*value="red"[^>]*disabled~');
 });
 
-it('keeps a disabled option of a page form as the request cannot change it', function () {
-    $field = CheckboxList::make('colors')->options(['red' => 'Red', 'green' => 'Green'])->disableOptionWhen(fn (string $value, string $label): bool => $label === 'Green');
+it('keeps a disabled option of a page form as it was filled, whatever a forged request sends', function () {
+    CheckboxListPage::$fields = [
+        CheckboxList::make('colors')
+            ->options(['red' => 'Red', 'green' => 'Green', 'blue' => 'Blue'])
+            ->disableOptionWhen(fn (string $value, string $label): bool => in_array($label, ['Green', 'Blue'], true)),
+    ];
+    test()->actingAs(User::factory()->withPermissions(['admin.access', 'company.view'])->create());
 
-    expect($field->disabledValues($field->getOptions()))->toBe(['green']);
+    CheckboxListPage::$filled = ['colors' => ['green']];
+    $page = Livewire::test(CheckboxListPage::class)->assertSet('data.colors', ['green']);
+    CheckboxListPage::$filled = null;
+
+    // unchecking the disabled stored green and checking the disabled blue change nothing
+    $page->set('data.colors', ['red', 'blue'])->call('save')->assertHasNoErrors();
+    expect($page->get('stored'))->toBe(['colors' => ['red', 'green']]);
+
+    // the kept state is out of the browser's reach
+    expect(fn () => $page->set('formStored', ['colors' => ['blue']]))->toThrow(CannotUpdateLockedPropertyException::class);
+
+    // a form filled with nothing never gets a disabled option
+    $fresh = Livewire::test(CheckboxListPage::class)->set('data.colors', ['blue', 'red'])->call('save');
+    expect($fresh->get('stored'))->toBe(['colors' => ['red']]);
+});
+
+it('keeps a disabled fixed option of a resource\'s form as stored, whatever a forged request sends', function () {
+    taggedMachines([
+        TextInput::make('name')->required(),
+        CheckboxList::make('gallery')->options(['1' => 'One', '2' => 'Two', '3' => 'Three'])->disableOptionWhen(fn (string $value): bool => $value !== '1'),
+    ]);
+    $machine = Machine::query()->forceCreate(['name' => 'Press', 'gallery' => ['2']]);
+
+    Livewire::test('hata::admin.resources.edit', ['resource' => 'tagged-machines', 'record' => $machine->id])
+        ->assertSet('data.gallery', ['2'])
+        ->set('data.gallery', ['1', '3'])
+        ->call('save')
+        ->assertHasNoErrors();
+
+    expect($machine->fresh()->gallery)->toBe(['1', '2']);
+
+    // a new record never gets a disabled option
+    Livewire::test('hata::admin.resources.create', ['resource' => 'tagged-machines'])
+        ->set('data.name', 'Lathe')
+        ->set('data.gallery', ['1', '2'])
+        ->call('save')
+        ->assertHasNoErrors();
+
+    expect(Machine::query()->where('name', 'Lathe')->first()?->gallery)->toBe(['1']);
+});
+
+it('keeps a disabled related option as stored when a forged request is sent to the edit page', function () {
+    $ids = tags(['Heavy', 'Locked']);
+    taggedMachines([
+        TextInput::make('name')->required(),
+        CheckboxList::make('tags')->relationship()->disableOptionWhen(fn (string $value): bool => $value === (string) $ids['Locked']),
+    ]);
+    $machine = Machine::query()->forceCreate(['name' => 'Press']);
+    $machine->tags()->sync([$ids['Locked']]);
+
+    Livewire::test('hata::admin.resources.edit', ['resource' => 'tagged-machines', 'record' => $machine->id])
+        ->set('data.tags', [(string) $ids['Heavy']])
+        ->call('save')
+        ->assertHasNoErrors();
+
+    expect(machineTagIds($machine))->toBe([$ids['Heavy'], $ids['Locked']]);
+});
+
+it('checks and clears only the options that are not disabled, per group', function () {
+    CheckboxListPage::$fields = [
+        CheckboxList::make('colors')
+            ->options(['Warm' => ['red' => 'Red', 'orange' => 'Orange'], 'Cold' => ['blue' => 'Blue', 'cyan' => 'Cyan']])
+            ->disableOptionWhen(fn (string $value): bool => in_array($value, ['orange', 'cyan'], true))
+            ->bulkToggleable(),
+    ];
+    test()->actingAs(User::factory()->withPermissions(['admin.access', 'company.view'])->create());
+
+    $page = Livewire::test(CheckboxListPage::class);
+
+    expect($page->html())->toContain('Warm')->toContain('Cold')
+        ->toContain('data-test="checkbox-list-all-0"')->toContain('data-test="checkbox-list-none-1"');
+
+    $page->set('data.colors', ['cyan'])
+        ->call('toggleCheckboxListOptions', 'colors', true, 0)
+        ->assertSet('data.colors', ['cyan', 'red'])
+        ->call('toggleCheckboxListOptions', 'colors', true)
+        ->assertSet('data.colors', ['cyan', 'red', 'blue'])
+        ->call('toggleCheckboxListOptions', 'colors', false, 1)
+        ->assertSet('data.colors', ['cyan', 'red'])
+        ->call('toggleCheckboxListOptions', 'colors', false)
+        ->assertSet('data.colors', ['cyan']);
+});
+
+it('refuses more values than there are options', function () {
+    $field = CheckboxList::make('colors')->options(['red' => 'Red', 'green' => 'Green']);
+    [$list] = $field->optionRules();
+    $failed = null;
+
+    $list('data.colors', ['red', 'green', 'red'], function (string $message) use (&$failed): void {
+        $failed = $message;
+    });
+
+    expect($failed)->toBe(__('validation.max.array', ['max' => 2]));
 });
 
 it('refuses a relationship CheckboxList outside a resource, in rows, shared or searched', function () {

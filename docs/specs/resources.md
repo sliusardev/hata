@@ -228,11 +228,12 @@ the resources' own:
   the field disabled (a media field as its read-only list, a relationship `Repeater` without its row actions) and
   `SaveRecord` never validates it nor takes it from the request: a saved record keeps its stored value, a new one gets
   the field's `default()` (else nothing is written, so the column's own default applies). A forged value is ignored.
-- `unique()` (`TextInput`): no other record of the model may hold the value (the record itself excepted), through
+- `unique()` (`TextInput`): no other record of the model may hold the value as it would be stored (after
+  `dehydrateStateUsing()`, so a lowercased e-mail is checked lowercased; the record itself excepted), through
   `scopeFor()`.
 - `required(fn (string $operation) => $operation === 'create')` is required on the create page only (`$operation` is
   `'create'` or `'edit'`, from the form's `FormContext`); `dehydrated(fn (?string $state) => filled($state))` leaves
-  the stored value when the input is empty (a password on edit), and `dehydrateStateUsing()` changes the value before
+  the stored value when the input is empty (`password()`'s own default), and `dehydrateStateUsing()` changes the value before
   `forceFill` (a lowercased e-mail). A `TextInput::password()` never shows the stored value; `confirmed()` adds
   `data.<name>_confirmation`, never written ([forms](forms.md), "TextInput").
 - `CheckboxList::make('tags')->relationship()` sets a `belongsToMany` relation: the checked keys are synced into the
@@ -420,6 +421,7 @@ way on SQLite, MySQL and PostgreSQL, Cyrillic included (decisions 20 and 84). Se
 | Registry | Key | Order | What |
 |---|---|---|---|
 | row actions | `edit` | 10 | the edit page, for a user who may `view` and `edit` (on a read-only resource: "View", for `view`) |
+| row actions | `show` | 11 | "View" (eye icon): the same page, read-only, for a user who may `view` the record but not `edit` it (`can()` decides per record: a stronger user, the super-admin role); not on a read-only resource, whose `edit` is already "View" |
 | row actions | `view` | 18 | "View on site", in a new tab: a public record's `getPublicUrl()` (or the language-off note), for a resource with public pages or its own `getPublicUrl()` only; on a resource that narrows its public query, for a user who may `edit` ("View on site" below) |
 | row actions | `delete` | 20 | confirmed in a dialog that names the record |
 | bulk actions | `delete` | 10 | deletes each selected record the user may delete and that is free; the toast counts the deleted and the kept ones |
@@ -446,7 +448,7 @@ public function recordActions(): array
 They are compiled when the resource registers into `Hata::rowActions('resources.<key>')` with the orders 200, 210, …,
 so in the "⋮" menu they come after Hata's own (Edit, View on site, Publish, Unpublish, Delete; in the trash Restore and
 Delete for good), labelled by the site's `hata_resources.<key>.actions.<name>` unless they set one. A name that is one
-of Hata's own row actions (`Resources::OWN_ROW_ACTIONS`: `edit`, `view`, `publish`, `unpublish`, `delete`, `restore`,
+of Hata's own row actions (`Resources::OWN_ROW_ACTIONS`: `edit`, `show`, `view`, `publish`, `unpublish`, `delete`, `restore`,
 `force-delete`) refuses the resource (`ResourceRegistrationException`); Hata's own are changed only through the
 registry. Their closures run with the `Resource` as `$this` (it holds no state). Like every row action they are not
 shown in the trash. A record deleted or moved out of the tab since the list was drawn answers any row action (Hata's
@@ -675,7 +677,7 @@ subclass).
 | Permissions | `<key>.*`, registered by the resource | Hata's own group of the key (`users.*`), not registered again; the key may be a permission group |
 | Menu item | `resources.<key>`, lazy, in `navigationGroup()` | Hata's own item (`users` in `administration`) |
 | Labels | `hata_resources.<key>.*` | Hata's own (`hata::users.*`) |
-| Model | `$model`, checked when it registers | `getModel()`, resolved when first asked for; not checked at registration |
+| Model | `$model`, checked when it registers | `getModel()`, resolved when first asked for; at registration only its key is checked, when the model can be read yet: an auto-incrementing integer, as the pages address a record by id (a ULID or UUID user model is refused with a message naming `hata.users.resource` and the model) |
 | Search | needs the `Searchable` trait | the model's search index (`HasSearchIndex`, `search_index`) counts as searchable |
 | Public pages | optional | none: `publicAddress()` is refused |
 | Content width section | `resources.<key>` | the key (`users`), as before |

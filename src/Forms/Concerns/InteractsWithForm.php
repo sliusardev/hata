@@ -2,6 +2,7 @@
 
 namespace Hata\Forms\Concerns;
 
+use Hata\Forms\Components\CheckboxList;
 use Hata\Forms\Components\Field;
 use Hata\Forms\Components\Repeater;
 use Hata\Forms\Components\Section;
@@ -14,6 +15,7 @@ use Hata\Support\Localization\ContentLocales;
 use Hata\Support\Media\MediaLookup;
 use Illuminate\Database\Eloquent\Model;
 use Livewire\Attributes\Computed;
+use Livewire\Attributes\Locked;
 use LogicException;
 use ReflectionMethod;
 
@@ -45,6 +47,15 @@ trait InteractsWithForm
      * @var array<string, mixed>
      */
     public array $data = [];
+
+    /**
+     * What `Form::fill()` last filled the `CheckboxList`s with disabled options with, so a save keeps their disabled
+     * options as they were (`Form::keptOptions()`); locked, out of the browser's reach.
+     *
+     * @var array<string, mixed>
+     */
+    #[Locked]
+    public array $formStored = [];
 
     /**
      * Set when the page is about to leave after a save or a delete, so the leave-page warning stays quiet.
@@ -245,6 +256,43 @@ trait InteractsWithForm
     public function fieldReadOnly(Field $field): bool
     {
         return $this->formReadOnly() || $this->form->isFieldDisabled($field, $this->formRecord());
+    }
+
+    /**
+     * "Select all" (`$checked` true) or "Clear all" of a `bulkToggleable()` `CheckboxList`: checks or unchecks its
+     * options, or only those of its group at `$group` (the index in `CheckboxList::getOptionGroups()`), that are not
+     * disabled; a disabled option keeps its state. `$locale` names the language of a `translatable()` list. Does
+     * nothing on a field that is no such list or is read-only. Reads the options once (one query for a relationship).
+     */
+    public function toggleCheckboxListOptions(string $name, bool $checked, ?int $group = null, ?string $locale = null): void
+    {
+        $field = $this->form->field($name);
+
+        if (! $field instanceof CheckboxList || ! $field->isBulkToggleable || $this->fieldReadOnly($field)) {
+            return;
+        }
+
+        $path = Form::STATE_PATH.'.'.$name;
+
+        if ($field->isTranslatable) {
+            if (! in_array($locale, array_map(fn ($language): string => $language->code, $this->form->languages()), true)) {
+                return;
+            }
+
+            $path .= '.'.$locale;
+        }
+
+        $record = $this->formRecord();
+        $context = $this->formContext();
+        $options = [];
+
+        foreach ($field->getOptionGroups($record, $context) as $index => $optionGroup) {
+            if ($group === null || $group === $index) {
+                $options += $optionGroup['options'];
+            }
+        }
+
+        data_set($this->data, substr($path, strlen(Form::STATE_PATH) + 1), $field->toggled(data_get($this, $path), $options, $field->disabledValues($options, $record, $context), $checked));
     }
 
     protected function editableRepeater(string $name): ?Repeater

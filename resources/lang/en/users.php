@@ -43,6 +43,8 @@ return [
         'cannot_manage_super_admin' => 'Only a super admin can manage super admins.',
         'cannot_change_own_roles' => 'You cannot change your own roles.',
         'cannot_assign_role' => 'You cannot assign the role ":role" because it has permissions you do not have.',
+        'cannot_remove_role' => 'You cannot remove the role ":role" because it has permissions you do not have.',
+        'cannot_manage_stronger' => 'This user has permissions you do not have, so you can only view them.',
     ],
 
 ];

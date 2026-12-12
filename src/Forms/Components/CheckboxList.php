@@ -12,13 +12,15 @@ use InvalidArgumentException;
 use LogicException;
 
 /**
- * A list of checkboxes (Filament's name): several of fixed options (`options()`), stored as a list of their values,
- * or, in a resource's form, the related records of the model's `belongsToMany` relation (`relationship()`), saved by
- * `SaveRecord` into the pivot table after the record. An option may be disabled for the form (`disableOptionWhen()`):
- * whatever the request sends, a disabled option keeps its stored state. `descriptions()` puts a line under an option,
- * `columns()` lays them out in a grid, `bulkToggleable()` adds "Select all".
+ * A list of checkboxes (Filament's name): several of fixed options (`options()`, in groups when nested), stored as a
+ * list of their values, or, in a resource's form, the related records of the model's `belongsToMany` relation
+ * (`relationship()`), saved by `SaveRecord` into the pivot table after the record (a list of fixed options with
+ * `saveRelationshipsUsing()` is saved after the record too, by the closure). An option may be disabled for the form
+ * (`disableOptionWhen()`): whatever the request sends, a disabled option keeps its stored state (`keepDisabled()`).
+ * `descriptions()` puts a line under an option, `columns()` lays them out in a grid, `bulkToggleable()` adds "Select
+ * all" and "Clear all" (per group), which touch only the options not disabled.
  *
- * The form value is a list of the checked values as strings; the values must be options (`optionRule()`).
+ * The form value is a list of the checked values as strings; the values must be options (`optionRules()`).
  */
 class CheckboxList extends Field
 {
@@ -28,9 +30,10 @@ class CheckboxList extends Field
     public const array BREAKPOINTS = ['default', 'sm', 'md', 'lg', 'xl', '2xl'];
 
     /**
-     * `value => label` (a label is a translation key or plain text), or a closure giving them.
+     * `value => label` (a label is a translation key or plain text), groups of them (`group label => [value =>
+     * label]`), or a closure giving them.
      *
-     * @var array<array-key, string>|Closure
+     * @var array<array-key, string|array<array-key, string>>|Closure
      */
     public array|Closure $options = [];
 
@@ -78,10 +81,12 @@ class CheckboxList extends Field
     public ?Closure $saveRelationshipsCallback = null;
 
     /**
-     * The options, `value => label`: a label is a translation key or plain text. A `Closure` gives them when the form
-     * draws or validates, told by name `$record` (null on a create form), `$context` and `$operation`.
+     * The options, `value => label`: a label is a translation key or plain text. A nested array is a group, as in
+     * Filament's `Select`: `['hata::permissions.groups.users' => ['users.view' => '…', 'users.edit' => '…']]` draws
+     * the group's label above its options (a group label is a translation key or plain text). A `Closure` gives them
+     * when the form draws or validates, told by name `$record` (null on a create form), `$context` and `$operation`.
      *
-     * @param  array<array-key, string>|Closure  $options
+     * @param  array<array-key, string|array<array-key, string>>|Closure  $options
      */
     public function options(array|Closure $options): static
     {
@@ -174,7 +179,8 @@ class CheckboxList extends Field
     }
 
     /**
-     * A "Select all" checkbox above the options (Filament's name).
+     * "Select all" and "Clear all" above the options, or above each group's (Filament's name); they check and uncheck
+     * only the options that are not disabled (`InteractsWithForm::toggleCheckboxListOptions()`).
      */
     public function bulkToggleable(bool $condition = true): static
     {
@@ -188,6 +194,10 @@ class CheckboxList extends Field
      * saved, inside its transaction, with by name `$record`, `$state` (the checked keys, disabled options already
      * kept as stored; ints for an integer key) and `$context` (the form's `FormContext`: the actor is
      * `$context->actor`). A `ProtectedActionException` thrown here rolls the save back and shows on the form.
+     *
+     * On a list of fixed options (a resource's form only) it makes the list one that is saved after the record, never
+     * written to an attribute: the closure gets the checked values as strings, and the stored state is read with
+     * `formatStateUsing()` (`fn (?Model $record) => $record?->permissions->pluck('name')->all() ?? []`).
      *
      * @param  Closure(Model, array<int, int|string>, ?FormContext): void  $callback
      */
@@ -207,6 +217,15 @@ class CheckboxList extends Field
     }
 
     /**
+     * Whether the list is saved after the record rather than written to an attribute: a relationship, or fixed options
+     * with `saveRelationshipsUsing()`.
+     */
+    public function savesRelationship(): bool
+    {
+        return $this->relation !== null || $this->saveRelationshipsCallback !== null;
+    }
+
+    /**
      * The options for the form, `value => label` with string values: the fixed ones (a closure called), or the related
      * records (one query), read from `$record`, else from a new model of the context's resource.
      *
@@ -222,16 +241,60 @@ class CheckboxList extends Field
             return $this->relatedOptions($model);
         }
 
-        $options = $this->options instanceof Closure
-            ? self::evaluate($this->options, ['record' => $record, 'context' => $context, 'operation' => self::operation($record, $context)])
-            : $this->options;
         $list = [];
 
-        foreach (is_array($options) ? $options : [] as $value => $label) {
-            $list[(string) $value] = is_scalar($label) ? (string) $label : '';
+        foreach ($this->getOptionGroups($record, $context) as $group) {
+            $list += $group['options'];
         }
 
         return $list;
+    }
+
+    /**
+     * The options in their groups, in order: a nested array of `options()` is a group with its label, the options
+     * outside any group are groups without a label (each run of them one group). A relationship field's are one group.
+     *
+     * @return list<array{label: ?string, options: array<string, string>}>
+     */
+    public function getOptionGroups(?Model $record = null, ?FormContext $context = null): array
+    {
+        if ($this->isRelationship()) {
+            return [['label' => null, 'options' => $this->getOptions($record, $context)]];
+        }
+
+        $options = $this->options instanceof Closure
+            ? self::evaluate($this->options, ['record' => $record, 'context' => $context, 'operation' => self::operation($record, $context)])
+            : $this->options;
+        $groups = [];
+        $loose = null;
+
+        foreach (is_array($options) ? $options : [] as $value => $label) {
+            if (is_array($label)) {
+                if ($loose !== null) {
+                    $groups[] = $loose;
+                    $loose = null;
+                }
+
+                $grouped = [];
+
+                foreach ($label as $optionValue => $optionLabel) {
+                    $grouped[(string) $optionValue] = is_scalar($optionLabel) ? (string) $optionLabel : '';
+                }
+
+                $groups[] = ['label' => (string) $value, 'options' => $grouped];
+
+                continue;
+            }
+
+            $loose ??= ['label' => null, 'options' => []];
+            $loose['options'][(string) $value] = is_scalar($label) ? (string) $label : '';
+        }
+
+        if ($loose !== null) {
+            $groups[] = $loose;
+        }
+
+        return $groups;
     }
 
     /**
@@ -280,20 +343,88 @@ class CheckboxList extends Field
     }
 
     /**
-     * The rule that each checked value is an option of the form (`validation.in`): the options read once, the first
-     * time a value is checked (one query for a relationship field).
+     * The rules of the list's values in the form of the record and context: the list holds at most as many values as
+     * there are options (`validation.max.array`), and each value is an option (`validation.in`). The options are read
+     * once, the first time either rule runs (one query for a relationship field), into a set looked up by key, so the
+     * check costs one lookup per value.
+     *
+     * @return array{Closure, Closure} the list's rule and each value's
+     */
+    public function optionRules(?Model $record = null, ?FormContext $context = null): array
+    {
+        $set = null;
+        $options = function () use ($record, $context, &$set): array {
+            return $set ??= array_fill_keys(array_map(strval(...), array_keys($this->getOptions($record, $context))), true);
+        };
+
+        return [
+            function (string $attribute, mixed $value, Closure $fail) use ($options): void {
+                $max = count($options());
+
+                if (is_array($value) && count($value) > $max) {
+                    $fail(__('validation.max.array', ['max' => $max]));
+                }
+            },
+            function (string $attribute, mixed $value, Closure $fail) use ($options): void {
+                if (! is_scalar($value) || ! isset($options()[(string) $value])) {
+                    $fail(__('validation.in'));
+                }
+            },
+        ];
+    }
+
+    /**
+     * The rule that each checked value is an option of the form (`optionRules()`' second).
      */
     public function optionRule(?Model $record = null, ?FormContext $context = null): Closure
     {
-        $values = null;
+        return $this->optionRules($record, $context)[1];
+    }
 
-        return function (string $attribute, mixed $value, Closure $fail) use ($record, $context, &$values): void {
-            $values ??= array_keys($this->getOptions($record, $context));
+    /**
+     * The values a save keeps of the list (Hata's guard of `disableOptionWhen()`): what the request sent without the
+     * disabled options, and the disabled options the stored state holds; so a disabled option keeps its stored state
+     * whatever the request sends, and a new record (nothing stored) never gets one. `$options` are the form's options;
+     * `$stored` may be a closure giving the stored state, called only when some option is disabled.
+     *
+     * @param  array<string, string>  $options
+     * @return list<string>
+     */
+    public function keepDisabled(mixed $state, mixed $stored, array $options, ?Model $record = null, ?FormContext $context = null): array
+    {
+        $checked = self::values($state);
 
-            if (! is_scalar($value) || ! in_array((string) $value, array_map(strval(...), $values), true)) {
-                $fail(__('validation.in'));
-            }
-        };
+        if ($this->disableOptionWhenCallback === null) {
+            return $checked;
+        }
+
+        $disabled = $this->disabledValues($options, $record, $context);
+
+        if ($disabled === []) {
+            return $checked;
+        }
+
+        $stored = $stored instanceof Closure ? $stored() : $stored;
+
+        return array_values(array_unique([...array_diff($checked, $disabled), ...array_intersect(self::values($stored), $disabled)]));
+    }
+
+    /**
+     * The values a bulk toggle sets (`bulkToggleable()`): the checked ones with every option of `$options` that is
+     * not disabled checked (`$checked` true) or unchecked; a disabled option stays as it is.
+     *
+     * @param  array<string, string>  $options
+     * @param  list<string>  $disabled
+     * @return list<string>
+     */
+    public function toggled(mixed $state, array $options, array $disabled, bool $checked): array
+    {
+        $current = self::values($state);
+        $enabled = array_values(array_diff(array_map(strval(...), array_keys($options)), $disabled));
+
+        return $checked
+            ? array_values(array_unique([...$current, ...$enabled]))
+            : array_values(array_diff($current, $enabled));
     }
 
     /**
@@ -314,24 +445,41 @@ class CheckboxList extends Field
 
     /**
      * Writes the checked keys into the relation of the saved record (`SaveRecord`, inside its transaction): a disabled
-     * option keeps its stored state (one query for the options and one for the stored keys, only when some option is
-     * disabled), then `saveRelationshipsUsing()` or `sync()`. The record's loaded relation is dropped, so it is read
-     * fresh.
+     * option keeps its stored state (`keepDisabled()`: one query for the options and one for the stored keys, only
+     * when some option may be disabled), then `saveRelationshipsUsing()` or `sync()`. The record's loaded relation is
+     * dropped, so it is read fresh. A list of fixed options hands the kept values to `saveRelationshipsUsing()`, its
+     * stored state read with `formatStateUsing()`.
      */
     public function saveRelationship(Model $record, mixed $state, bool $isNew, ?FormContext $context = null): void
     {
-        $relation = $this->relationOf($record);
-        $checked = self::values($state);
+        $formRecord = $isNew ? null : $record;
 
-        if ($this->disableOptionWhenCallback !== null) {
-            $formRecord = $isNew ? null : $record;
-            $disabled = $this->disabledValues($this->relatedOptions($record), $formRecord, $context);
-
-            if ($disabled !== []) {
-                $stored = $isNew ? [] : self::values($relation->allRelatedIds()->all());
-                $checked = array_values(array_unique([...array_diff($checked, $disabled), ...array_intersect($stored, $disabled)]));
+        if (! $this->isRelationship()) {
+            if ($this->saveRelationshipsCallback === null) {
+                return;
             }
+
+            $checked = $this->disableOptionWhenCallback === null ? self::values($state) : $this->keepDisabled(
+                $state,
+                fn (): mixed => $isNew ? [] : $this->formatState(null, $record, $context),
+                $this->getOptions($formRecord, $context),
+                $formRecord,
+                $context,
+            );
+
+            self::evaluate($this->saveRelationshipsCallback, ['record' => $record, 'state' => $checked, 'context' => $context]);
+
+            return;
         }
+
+        $relation = $this->relationOf($record);
+        $checked = $this->disableOptionWhenCallback === null ? self::values($state) : $this->keepDisabled(
+            $state,
+            fn (): array => $isNew ? [] : $relation->allRelatedIds()->all(),
+            $this->relatedOptions($record),
+            $formRecord,
+            $context,
+        );
 
         $integer = in_array($relation->getRelated()->getKeyType(), ['int', 'integer'], true);
         $keys = array_map(fn (string $key): int|string => $integer && ctype_digit($key) ? (int) $key : $key, $checked);
@@ -394,7 +542,9 @@ class CheckboxList extends Field
      */
     public function rulesAt(string $attribute): array
     {
-        return [$attribute => $this->validationRules(), "{$attribute}.*" => [$this->optionRule()]];
+        [$list, $value] = $this->optionRules();
+
+        return [$attribute => [...$this->validationRules(), $list], "{$attribute}.*" => [$value]];
     }
 
     public function toStorage(mixed $formValue): mixed
@@ -418,7 +568,7 @@ class CheckboxList extends Field
      */
     public function problemIn(FormPlace $place): ?string
     {
-        if ($this->isRelationship() && $place === FormPlace::Resource) {
+        if ($this->savesRelationship() && $place === FormPlace::Resource) {
             if ($this->isShared) {
                 return 'uses shared() on a relationship (its related records are rows of a pivot table, not a column of the record). Remove shared().';
             }
@@ -433,17 +583,17 @@ class CheckboxList extends Field
 
     public function canBeNested(): bool
     {
-        return ! $this->isRelationship();
+        return ! $this->savesRelationship();
     }
 
     public function usableInThemeSettings(): bool
     {
-        return ! $this->isRelationship();
+        return ! $this->savesRelationship();
     }
 
     public function onlyInResources(): bool
     {
-        return $this->isRelationship();
+        return $this->savesRelationship();
     }
 
     public function view(): string

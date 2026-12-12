@@ -18,9 +18,7 @@ use Hata\Support\Localization\ContentLocales;
 use Hata\Support\Translation\VendorTranslations;
 use Hata\Tables\Columns\Column;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\Lang;
-use Illuminate\Validation\Rule;
 use InvalidArgumentException;
 use LogicException;
 use UnitEnum;
@@ -117,14 +115,15 @@ class ResourceForm extends Form
     }
 
     /**
-     * The `CheckboxList` fields that set a `belongsToMany` relation (`relationship()`): validated and filled like the
-     * other value fields, but never written to an attribute; `SaveRecord` saves them after the record.
+     * The `CheckboxList` fields saved after the record (`CheckboxList::savesRelationship()`: a `belongsToMany`
+     * relation, or fixed options with `saveRelationshipsUsing()`): validated and filled like the other value fields,
+     * but never written to an attribute; `SaveRecord` saves them after the record.
      *
      * @return list<CheckboxList>
      */
     public function relationshipLists(): array
     {
-        return array_values(array_filter($this->fields(), fn (Field $field): bool => $field instanceof CheckboxList && $field->isRelationship()));
+        return array_values(array_filter($this->fields(), fn (Field $field): bool => $field instanceof CheckboxList && $field->savesRelationship()));
     }
 
     /**
@@ -146,7 +145,9 @@ class ResourceForm extends Form
 
     /**
      * A relationship `CheckboxList` reads the keys of its related records (`CheckboxList::relatedKeys()`: the loaded
-     * relation, else one query of the keys), a new record none; every other field its attribute.
+     * relation, else one query of the keys), a new record none; a `CheckboxList` of fixed options saved by
+     * `saveRelationshipsUsing()` reads nothing (its `formatStateUsing()` gives its state); every other field its
+     * attribute.
      *
      * @return array{mixed, bool}
      */
@@ -154,6 +155,11 @@ class ResourceForm extends Form
     {
         if ($field instanceof CheckboxList && $field->isRelationship()) {
             return $model->exists ? [$field->relatedKeys($model), true] : [null, false];
+        }
+
+        // fixed options saved by `saveRelationshipsUsing()`: no attribute to read, `formatStateUsing()` gives the state
+        if ($field instanceof CheckboxList && $field->savesRelationship()) {
+            return [null, $model->exists];
         }
 
         return parent::modelValue($field, $model);
@@ -228,7 +234,7 @@ class ResourceForm extends Form
 
         foreach ($this->enabledValueFields($record, $context) as $field) {
             if ($field instanceof TextInput && $field->isUnique) {
-                $rules[self::STATE_PATH.".{$field->name}"][] = $this->uniqueRule($field, $language);
+                $rules[self::STATE_PATH.".{$field->name}"][] = $this->uniqueRule($field, $language, $context);
             }
 
             if ($field instanceof BelongsToSelect) {
@@ -431,11 +437,13 @@ class ResourceForm extends Form
     }
 
     /**
-     * The rule that no other record holds the value, within `scopeFor()`; on a `Translatable` model within the record's
-     * language (an unsaved record carries the language of the new one; without one, the site's default), trashed rows
-     * counted as a database unique index would.
+     * The rule that no other record holds the value as it would be stored (`validation.unique`): the value through
+     * the field's `toStorage()` and `dehydrateStateUsing()` (a lowercased e-mail is checked lowercased), within
+     * `scopeFor()`; on a `Translatable` model within the record's language (an unsaved record carries the language of
+     * the new one; without one, the site's default), trashed rows counted as a database unique index would. One query
+     * when the value is not empty.
      */
-    private function uniqueRule(Field $field, ?Model $record): mixed
+    private function uniqueRule(Field $field, ?Model $record, ?FormContext $context): Closure
     {
         $model = $this->resource->newModel();
         $saved = $record !== null && $record->exists ? $record : null;
@@ -446,14 +454,26 @@ class ResourceForm extends Form
             $locale = is_string($locale) && $locale !== '' ? $locale : app(ContentLocales::class)->defaultCode();
         }
 
-        return Rule::unique($model::class, $field->name)
-            ->ignore($saved?->getKey(), $model->getKeyName())
-            ->where(function (Builder $query) use ($model, $saved, $locale): void {
-                if ($locale !== null) {
-                    $query->where($model->qualifyColumn('locale'), $locale);
-                }
+        return function (string $attribute, mixed $value, Closure $fail) use ($field, $model, $saved, $locale, $context): void {
+            $stored = $field->dehydrateState($field->toStorage($value), $saved, $context);
 
-                $this->resource->scopeFor($model->newModelQuery()->setQuery($query), $saved);
-            });
+            if ($stored === null || $stored === '' || ! is_scalar($stored)) {
+                return;
+            }
+
+            $query = $model->newModelQuery()->where($model->qualifyColumn($field->name), $stored);
+
+            if ($saved !== null) {
+                $query->whereKeyNot($saved->getKey());
+            }
+
+            if ($locale !== null) {
+                $query->where($model->qualifyColumn('locale'), $locale);
+            }
+
+            if ($this->resource->scopeFor($query, $saved)->exists()) {
+                $fail(__('validation.unique'));
+            }
+        };
     }
 }

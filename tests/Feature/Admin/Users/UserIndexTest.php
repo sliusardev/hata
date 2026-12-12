@@ -259,17 +259,17 @@ describe('deleting from the list', function () {
         $this->assertModelExists($user);
     });
 
-    test('the row actions menu is hidden for the current user and shown for another', function () {
+    test('the actor\'s own row offers no Delete, another user\'s does', function () {
         $actor = User::factory()->withPermissions(['admin.access', 'users.view', 'users.delete'])->create();
         $this->actingAs($actor);
         $other = User::factory()->create();
 
         usersList()
-            ->assertSeeHtml('data-test="record-actions-'.$other->id.'"')
-            ->assertDontSeeHtml('data-test="record-actions-'.$actor->id.'"');
+            ->assertSeeHtml('data-test="row-action-delete-'.$other->id.'"')
+            ->assertDontSeeHtml('data-test="row-action-delete-'.$actor->id.'"');
     });
 
-    test('the user name links to the edit page only when the actor may edit the user', function () {
+    test('the user name links to the user\'s page for an actor who may view users, read-only where they may not edit', function () {
         $editor = User::factory()->withPermissions(['admin.access', 'users.view', 'users.edit'])->create();
         $other = User::factory()->create();
         $superAdmin = User::factory()->withRole('super-admin')->create();
@@ -277,10 +277,9 @@ describe('deleting from the list', function () {
         $this->actingAs($editor);
         usersList()
             ->assertSeeHtml('href="'.route('admin.users.edit', $other).'"')
-            ->assertDontSeeHtml('href="'.route('admin.users.edit', $superAdmin).'"');
-
-        $this->actingAs(usersViewer());
-        usersList()->assertDontSeeHtml('href="'.route('admin.users.edit', $other).'"');
+            ->assertSeeHtml('data-test="row-action-edit-'.$other->id.'"')
+            ->assertSeeHtml('data-test="row-action-show-'.$superAdmin->id.'"')
+            ->assertDontSeeHtml('data-test="row-action-edit-'.$superAdmin->id.'"');
     });
 
     test('deleting oneself is refused', function () {
