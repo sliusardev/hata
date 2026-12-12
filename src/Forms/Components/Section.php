@@ -9,7 +9,7 @@ use InvalidArgumentException;
 
 /**
  * A group of a resource's fields, drawn as a card with a heading (`Section::make('hata_resources.machines.sections.main')
- * ->schema([...])`), in the main column or, with `aside()`, in the side one. It only arranges the form: its fields
+ * ->schema([...])`) and, with `description()`, a line under it, in the main column or, with `aside()`, in the side one. It only arranges the form: its fields
  * are the resource's fields as if they were listed one by one. `visibleJs()`/`hiddenJs()` show or hide the whole card in
  * the browser; its fields stay in the form. `columns()` lays its fields out in a grid, each one column wide unless its
  * `columnSpan()` says otherwise.
@@ -24,6 +24,11 @@ class Section
     public array $fields = [];
 
     public bool $isAside = false;
+
+    /**
+     * A translation key or a plain string drawn under the heading (`description()`), or null.
+     */
+    public ?string $descriptionKey = null;
 
     /**
      * The grid's columns per breakpoint (`columns()`); none stacks the fields.
@@ -60,6 +65,24 @@ class Section
         }
 
         return $this;
+    }
+
+    /**
+     * A line under the card's heading (Filament's name): a translation key or a plain string.
+     */
+    public function description(?string $key): static
+    {
+        $this->descriptionKey = $key === null || trim($key) === '' ? null : $key;
+
+        return $this;
+    }
+
+    /**
+     * The text under the heading, or null.
+     */
+    public function descriptionText(): ?string
+    {
+        return $this->descriptionKey === null ? null : VendorTranslations::label($this->descriptionKey);
     }
 
     /**

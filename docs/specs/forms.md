@@ -18,7 +18,7 @@ introduction is the guide page "Forms and fields" on the documentation site.
 |---|---|---|---|
 | A resource's form | `Resource::form()`: fields, `Section`s and `Tabs` | every field but `Link`, `MenuItems` and a `Repeater` with a `Link` in its rows; plus `Select::relationship()`, `Repeater::relationship()` and `CheckboxList::relationship()`, which only a resource accepts | the model's own attributes: the field's name is the attribute (written with `forceFill` by `SaveRecord`); a relationship `Repeater`'s rows are rows of the related table; a relationship `CheckboxList`'s keys are rows of the pivot table; a `shared()` field (on a `Translatable` model) is a column of every row of the record's group |
 | A content type's form (and a block type's) | `ContentType::fields()`: fields only, no `Section` or `Tabs` | every field but the relationship ones; no `translatable()` field | the record's JSON column `entries.fields`, or `entry_groups.shared` for a `shared()` field; no migration needed |
-| A theme's settings | the manifest's `settings` (a list, or tabs of lists) | `TextInput`, `Textarea`, `RichEditor`, `DatePicker`, `Toggle`, `Select`, `MediaFile`, `Gallery`, `ColorPicker` and a site's own field kind; not `Repeater`, `MenuItems`, `Link`, `Placeholder` or a relationship field | one row of the `settings` table per theme (`theme.<key>`), a JSON object of the fields' stored values; a `translatable()` field holds `locale => value` |
+| A theme's settings | the manifest's `settings` (a list, or tabs of lists) | `TextInput`, `Textarea`, `RichEditor`, `DatePicker`, `Toggle`, `Select`, `Radio`, `Slider`, `MediaFile`, `Gallery`, `ColorPicker` and a site's own field kind; not `Repeater`, `MenuItems`, `Link`, `Placeholder` or a relationship field | one row of the `settings` table per theme (`theme.<key>`), a JSON object of the fields' stored values; a `translatable()` field holds `locale => value` |
 | A Hata page's form | `Page::form()`: fields, `Section`s and `Tabs` | the fields a resource accepts, without the relationship ones, `unique()` and `searchable()` (refused, see "Where each method applies"); plus `translatable()` | wherever the page's `save()` puts the values `$this->form->getState()` returns (a model with `forceFill`, a settings row, …); a `translatable()` field's value is the map `locale => value` |
 
 A wrong field is refused where it is declared, never on a later request. Which methods apply in which place is one
@@ -368,6 +368,43 @@ empty choice ("None", or "Choose…" on a required one) in the select and on the
 
 Details: [resources](resources.md), "A relationship `Select`".
 
+### Radio
+
+A choice of fixed options drawn as radio buttons (Filament's name). It **is a `Select`** underneath (`Radio extends
+Select`): the same `options()` (labels are translation keys, translated as a select's; a theme's through its texts),
+`disableOptionWhen()`, value rules (one of the options; a disabled one only when it is the value the form started with)
+and storage (the option's value as a string), so every place that reads a select's value (a list column, the public
+fields, a theme's stored settings, shared values) reads a radio's too. It has no empty choice and no dropdown:
+`placeholder()` and `searchable()` mean nothing, `getSearchResultsUsing()` is refused.
+
+| Method | Meaning |
+|---|---|
+| `inline(bool $condition = true)` | the options in a row instead of stacked (Filament's name) |
+| `descriptions(array $descriptions)` | a line under an option: `value => translation key or text` (Filament's name) |
+| `cards(bool $condition = true)` | the options as selectable cards: each card holds the option's swatches, label and description, the chosen one ringed in the accent colour; the native radio stays in it (hidden), so the arrow keys and Tab work as on any radio group |
+| `columns(int\|array $columns)` | the cards' grid, as `Section::columns()` takes it (`['default' => 2, 'sm' => 3]`); none for one card per row |
+| `swatches(array $swatches)` | **Hata's own, no Filament counterpart**: colour dots in an option's card, `value => ['#2563eb', 'oklch(0.6 0.2 250)', …]`; a hex colour or a CSS colour function only (anything else throws: the colours are printed into a `style` attribute) |
+
+- **Stores** the option's value as a string, null when none is chosen. **Validates** `in` the options, and the disabled
+  options as a `Select` does.
+- **Everywhere** a `Select` applies: a resource's and a page's form, a content type, a theme's settings (a manifest
+  declares it as any field) and a repeater's rows; `disableOptionWhen()` where a select's is allowed.
+- Drawn as native radio inputs sharing one name in a `role="radiogroup"` labelled by the field's label (its
+  `aria-label` with `label(false)`). No query.
+
+```php
+Radio::make('color_scheme')
+    ->options(['blue' => 'theme::settings.blue', 'rose' => 'theme::settings.rose'])
+    ->cards()
+    ->columns(['default' => 2, 'sm' => 3])
+    ->swatches(['blue' => ['#2563eb', '#eff6ff'], 'rose' => ['#e11d48', '#fff1f2']]);
+
+Radio::make('media_format')
+    ->options(['webp' => 'WebP', 'original' => 'Keep the original', 'avif' => 'AVIF'])
+    ->descriptions(['avif' => 'not available yet'])
+    ->disableOptionWhen(fn (string $value): bool => $value === 'avif');
+```
+
 ### CheckboxList
 
 Several of a list of options, one checkbox each (`Hata\Forms\Components\CheckboxList`, Filament's name).
@@ -477,6 +514,25 @@ the pair.
 
 ```php
 ColorPicker::make('accent');
+```
+
+### Slider
+
+A number on a range input (Filament 4's name), its current value beside the label following the thumb in the browser
+(no request).
+
+| Method | Meaning |
+|---|---|
+| `range(int\|float $minValue, int\|float $maxValue)` | the smallest and the largest value (Filament's name); 0 to 100 by default; a minimum not below the maximum throws |
+| `step(int\|float $step)` | the step between two values, 1 by default (Filament's name); zero or less throws |
+| `rangeLabels(?string $min, ?string $max)` | Hata's own: a word under each end (translation keys or text), e.g. "Smaller file" … "Better quality" |
+
+- **Stores** an int (a float when the step or the minimum is a fraction), null when empty. **Validates** `numeric`,
+  `integer` for a whole step, and `between:<min>,<max>`.
+- **Everywhere**.
+
+```php
+Slider::make('quality')->range(50, 100)->rangeLabels('hata::site_settings.media.quality_smaller', 'hata::site_settings.media.quality_better');
 ```
 
 ### RichEditor
@@ -706,6 +762,7 @@ area `main`. The side column, drawn only when it holds something, has the fields
 | Method | Meaning |
 |---|---|
 | `schema(array $fields)` | the section's fields; anything that is not a `Field` (another section) throws |
+| `description(?string $key)` | a line under the card's heading (Filament's name): a translation key or a plain string |
 | `aside()` | the card goes to the side column |
 | `columns(int\|array $columns)` | a grid of the fields (Filament's name): a number of columns from the `lg` breakpoint up, one below it (a phone stacks them), or a number per breakpoint (`['default' => 1, 'md' => 2]`, breakpoints `default`, `sm`, `md`, `lg`, `xl`, `2xl`, 1 to 12; anything else throws). Without it the fields stack as before |
 
@@ -956,20 +1013,21 @@ details are not fixed yet.
 | Filament | Hata today |
 |---|---|
 | `TextInput` | `TextInput` (with `numeric()`/`integer()`, `email()`, `url()`) |
-| `Textarea`, `Toggle`, `Select`, `DatePicker`, `ColorPicker`, `RichEditor`, `Repeater`, `Section`, `Placeholder` | the same names |
+| `Textarea`, `Toggle`, `Select`, `DatePicker`, `ColorPicker`, `RichEditor`, `Repeater`, `Section` (with `description()`), `Placeholder` | the same names |
 | `FileUpload` | `MediaFile` (one file) and `Gallery` (images): files are chosen from, or uploaded into, the media library; no upload straight into a column |
 | `Select::multiple()` | planned |
 | `Checkbox` | `Toggle`; planned |
 | `CheckboxList` | the same name (fixed options, or `relationship()` on a `belongsToMany`) |
-| `Radio` | `Select`; planned |
-| `ToggleButtons` | `Select`; planned |
+| `Radio` | the same name (a `Select` underneath; with Hata's `cards()` and `swatches()`) |
+| `ToggleButtons` | `Radio::cards()` |
 | `TagsInput` | planned (a content type files records under terms through a taxonomy) |
 | `KeyValue` | a `Repeater` with two `TextInput`s; planned |
 | `DateTimePicker`, `TimePicker` | planned; no date-time field today ([resources](resources.md), "Known limits") |
 | `Hidden` | planned |
 | `MarkdownEditor` | `RichEditor` (with its HTML mode) |
 | `Builder` | a `Repeater` per kind of row, or blocks ([blocks](blocks.md)) |
-| `CodeEditor`, `Slider` | not in Hata |
+| `Slider` | the same name (`range()`, `step()`; no `tooltips()` or `pips()`) |
+| `CodeEditor` | not in Hata |
 | `Tabs` | the same name (resources and Hata pages; not in a content type) |
 | `Fieldset`, `Grid`, `Wizard` | `Section`, `Tabs` and `aside()` |
 | `Select::relationship()` on `belongsToMany` (`multiple()`) | `CheckboxList::relationship()` |
@@ -984,13 +1042,14 @@ details are not fixed yet.
 
 Hata's own, with no Filament counterpart: `MediaFile`, `Gallery`, `Link`, `MenuItems`, `shared()`, `translatable()`,
 `aside()`, `Placeholder::blade()`, `Repeater::relationship()->asList()`, `Select::searchableInList()`,
-`Textarea::recommendedLength()` and the automatic search of a long `Select`.
+`Textarea::recommendedLength()`, `Radio::cards()`/`swatches()`, `Slider::rangeLabels()` and the automatic search of a long
+`Select`.
 
 ## Cost per request
 
 Declaring fields is code only: no query, no file read. What a form costs when it draws and saves:
 
-- **Plain fields** (`TextInput`, `Textarea`, `Select` with options, `Toggle`, `DatePicker`, `ColorPicker`): none.
+- **Plain fields** (`TextInput`, `Textarea`, `Select` with options, `Radio`, `Slider`, `Toggle`, `DatePicker`, `ColorPicker`): none.
 - **Media** (`MediaFile`, `Gallery`, media in a repeater's rows): every picker of the form reads its files through the
   request's `MediaLookup`, so all of them cost **one query** together (a slider's form opens in the same queries with
   one slide or five). The images inside `RichEditor` fields and the body: one query. On save, one query per media

@@ -1,6 +1,6 @@
 {{--
     The cards of one column of a form (Hata\Forms\Form), drawn inside a component that uses InteractsWithForm: each
-    Section a card with its heading, the fields between sections sharing one. Receives $form and $column ('main' or
+    Section a card with its heading (its description() under it), the fields between sections sharing one. Receives $form and $column ('main' or
     'side'); the form's page may also pass $groups, $images, $locale, $record, $context and $card (the cards' frame),
     which are otherwise read from the component. A field's view gets $field, $model (`data.<name>`), $readOnly (the
     component's fieldReadOnly()), $images, $locale, $fieldLabel (a Placeholder's heading), $record and $context; a
@@ -47,7 +47,10 @@
         @if ($group['section']?->xShow() !== null) x-show="{{ $group['section']->xShow() }}" x-cloak @endif
     >
         @if ($group['section'] !== null)
-            <flux:heading level="2" class="mb-5">{{ $group['section']->labelText() }}</flux:heading>
+            <flux:heading level="2" @class(['mb-5' => $group['section']->descriptionText() === null])>{{ $group['section']->labelText() }}</flux:heading>
+            @if ($group['section']->descriptionText() !== null)
+                <flux:text class="mt-1 mb-5" data-test="form-section-description">{{ $group['section']->descriptionText() }}</flux:text>
+            @endif
         @endif
         <div class="{{ $group['section']?->gridClasses() ?? 'space-y-6' }}">
             @foreach ($shownFields as $field)
