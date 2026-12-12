@@ -56,6 +56,15 @@ trait InteractsWithMediaSettings
     public bool $showS3ChangeModal = false;
 
     /**
+     * The "optimize existing" card's count and estimated saving, read once per page load (the card's two sums), so a
+     * re-render of the page (a connection test, the direct-serving refresh) never repeats them.
+     *
+     * @var array{count: int, saving: string}|null
+     */
+    #[Locked]
+    public ?array $optimizationTotals = null;
+
+    /**
      * The last "Test connection" result, null until one runs or after a connection field changes.
      *
      * @var array{ok: bool, message: string}|null
@@ -188,6 +197,10 @@ trait InteractsWithMediaSettings
             return ['enabled' => true, 'run' => $run, 'count' => 0, 'saving' => ''];
         }
 
+        if ($this->optimizationTotals !== null) {
+            return ['enabled' => true, 'run' => null, ...$this->optimizationTotals];
+        }
+
         $totals = Media::query()
             ->optimizationCandidates($fingerprint)
             ->reorder()
@@ -199,7 +212,9 @@ trait InteractsWithMediaSettings
 
         $saving = (int) round((float) $totals->fresh_size * 0.85 + (float) $totals->old_size * 0.20);
 
-        return ['enabled' => true, 'run' => null, 'count' => (int) $totals->total, 'saving' => Media::formatBytes($saving)];
+        $this->optimizationTotals = ['count' => (int) $totals->total, 'saving' => Media::formatBytes($saving)];
+
+        return ['enabled' => true, 'run' => null, ...$this->optimizationTotals];
     }
 
     #[Computed]

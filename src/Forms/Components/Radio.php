@@ -26,7 +26,7 @@ class Radio extends Select
      * Matches a colour a swatch may hold: a hex colour or a CSS colour function (`oklch(0.6 0.2 250)`), nothing that
      * could end the `style` attribute's declaration.
      */
-    public const string SWATCH_PATTERN = '/^(#[0-9a-fA-F]{3,8}|[a-z-]+\([0-9a-zA-Z.,%\s\/-]*\))$/D';
+    public const string SWATCH_PATTERN = '/^(#[0-9a-fA-F]{3,8}|(?!url\()[a-z-]+\([0-9a-zA-Z.,%\s\/-]*\))$/D';
 
     public bool $isInline = false;
 
@@ -157,6 +157,10 @@ class Radio extends Select
     {
         if ($this->searchResultsCallback !== null) {
             return 'uses getSearchResultsUsing(): a radio draws every option it has. Use a Select for a search.';
+        }
+
+        if ($this->searchableOptions === true) {
+            return 'uses searchable(): a radio draws every option it has, with no dropdown to search. Remove searchable(), or use a Select.';
         }
 
         return parent::problemIn($place);

@@ -355,3 +355,11 @@ it('offers the schemes as cards with their colour dots, the saved one checked', 
         ->toMatch('/<input type="radio" name="data.color_scheme" value="rose" wire:model="data.color_scheme" checked class="sr-only"/')
         ->toContain(__('hata::site_settings.colors.schemes.custom'));
 });
+
+it('previews a crafted array value as an unset one, not as an error', function () {
+    $this->actingAs(User::factory()->withRole('admin')->create());
+
+    $page = Livewire::test(AppearanceSettingsPage::class)->set('data.color_scheme', ['x']);
+
+    expect($page->call('previewCss')->effects['returns'][0] ?? null)->toBeString();
+});

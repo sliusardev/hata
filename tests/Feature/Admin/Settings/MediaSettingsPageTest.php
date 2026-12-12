@@ -8,6 +8,7 @@ use Hata\Models\Setting;
 use Hata\Support\Media\OptimizationRun;
 use Hata\Support\Media\OptimizationRunStore;
 use Hata\Support\Media\ServerCapabilities;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
 
@@ -281,4 +282,13 @@ describe('optimize existing card', function () {
         Livewire::test(MediaSettingsPage::class)
             ->assertSeeHtml('data-test="field-media_optimize_existing"  x-show="'.e("((\$get) => (\$get('media_optimize'))"));
     });
+});
+
+it('reads the optimize-existing totals once per page load, not on every re-render', function () {
+    config(['hata.media.optimize.enabled' => true]);
+    DB::enableQueryLog();
+
+    Livewire::test(MediaSettingsPage::class)->call('$refresh')->call('$refresh');
+
+    expect(collect(DB::getQueryLog())->filter(fn (array $query): bool => str_contains($query['query'], 'fresh_size'))->count())->toBe(1);
 });

@@ -640,3 +640,17 @@ it('validates the form once per Media save request, also when confirming the s3 
     $page->call('confirmS3Change');
     expect($made)->toBe(1);
 });
+
+it('does not count a public url or prefix from .env with slashes at its ends as a change', function () {
+    config(['filesystems.disks.s3.url' => 'https://cdn.example.com/', 'filesystems.disks.s3.root' => 'prod/']);
+    $test = fakeMediaPageConnectionTest();
+
+    Livewire::test(MediaSettingsPage::class)
+        ->assertSet('data.media_s3_public_url', 'https://cdn.example.com')
+        ->set('data.media_quality', 70)
+        ->call('save')
+        ->assertHasNoErrors();
+
+    expect(Setting::query()->where('key', 'like', 'media_s3_%')->exists())->toBeFalse()
+        ->and($test->calls)->toBe([]);
+});

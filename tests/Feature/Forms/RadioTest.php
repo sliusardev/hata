@@ -121,5 +121,7 @@ it('refuses a server-side search, a colour that is no colour and a bad grid', fu
     expect(Radio::make('a')->options(['x' => 'X'])->getSearchResultsUsing(fn (): array => [])->getOptionLabelUsing(fn (): string => 'X')->problemIn(FormPlace::Page))
         ->toContain('uses getSearchResultsUsing()')
         ->and(fn () => Radio::make('a')->swatches(['x' => ['red; background: url(x)']]))->toThrow(InvalidArgumentException::class)
-        ->and(fn () => Radio::make('a')->columns(['huge' => 2]))->toThrow(InvalidArgumentException::class);
+        ->and(fn () => Radio::make('a')->swatches(['x' => ['url(//example.com/x.png)']]))->toThrow(InvalidArgumentException::class)
+        ->and(fn () => Radio::make('a')->columns(['huge' => 2]))->toThrow(InvalidArgumentException::class)
+        ->and(Radio::make('a')->options(['x' => 'X'])->searchable()->problemIn(FormPlace::Page))->toContain('searchable()');
 });

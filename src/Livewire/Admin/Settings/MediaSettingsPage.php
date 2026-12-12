@@ -151,7 +151,7 @@ final class MediaSettingsPage extends SettingsPage
 
     /**
      * The longest side as its option (`none` for no scaling), the storage as "This server" unless the disk is s3
-     * (the private `local` mode of `.env` included).
+     * (the private `local` mode of `.env` included), the public URL and the prefix without slashes at their ends.
      */
     protected function mutateFormDataBeforeFill(array $data): array
     {
@@ -159,6 +159,13 @@ final class MediaSettingsPage extends SettingsPage
 
         $data['media_max_side'] = is_int($maxSide) && $maxSide > 0 ? (string) $maxSide : 'none';
         $data['media_storage'] = ($data['media_storage'] ?? null) === 's3' ? 's3' : 'public';
+
+        // as Save trims them, so an untouched `AWS_URL=https://cdn.example.com/` never looks changed
+        foreach (['media_s3_public_url', 'media_s3_prefix'] as $key) {
+            if (is_string($data[$key] ?? null)) {
+                $data[$key] = trim($data[$key], '/');
+            }
+        }
 
         return $data;
     }

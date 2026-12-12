@@ -226,9 +226,9 @@ final class AppearanceSettingsPage extends SettingsPage
     public function previewCss(): string
     {
         return ColorScheme::resolve(
-            (string) ($this->data['color_scheme'] ?? ''),
+            $this->formText('color_scheme', ''),
             is_string($this->data['color_accent'] ?? null) ? $this->data['color_accent'] : '',
-            (string) ($this->data['color_gray'] ?? ''),
+            $this->formText('color_gray', ''),
             (bool) ($this->data['color_tint_sidebar'] ?? false),
         )->css(includeStock: true);
     }
@@ -299,7 +299,7 @@ final class AppearanceSettingsPage extends SettingsPage
 
         foreach ([...array_keys(ColorScheme::PRESETS), ColorScheme::CUSTOM] as $key) {
             $scheme = $key === ColorScheme::CUSTOM
-                ? ColorScheme::resolve($key, (string) ($this->data['color_accent'] ?? config('hata.panel.colors.accent')), (string) ($this->data['color_gray'] ?? config('hata.panel.colors.gray')), true)
+                ? ColorScheme::resolve($key, $this->formText('color_accent', config('hata.panel.colors.accent')), $this->formText('color_gray', config('hata.panel.colors.gray')), true)
                 : ColorScheme::resolve($key, null, null, true);
             $variables = $scheme->variables(includeStock: true);
 
@@ -315,5 +315,15 @@ final class AppearanceSettingsPage extends SettingsPage
             ->label("hata::site_settings.logo.{$variant}")
             ->accept('image')
             ->extensions(SiteLogo::EXTENSIONS);
+    }
+
+    /**
+     * A text value of the form as the browser sent it; anything else (an array crafted in a request) counts as unset.
+     */
+    private function formText(string $key, mixed $default): string
+    {
+        $value = $this->data[$key] ?? $default;
+
+        return is_string($value) ? $value : (is_string($default) ? $default : '');
     }
 }
