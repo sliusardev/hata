@@ -72,11 +72,12 @@ final class MaintenanceLogsPage extends Page
     }
 
     /**
-     * The viewer of an open log is wider (7xl) than the list of files (5xl).
+     * One width (7xl) for the list and the viewer alike: opening and closing a log are Livewire actions that redraw the
+     * page but not the layout's cluster bar, which keeps the width of the first render.
      */
     protected function naturalContentWidth(): string
     {
-        return $this->openedLog !== null ? '7xl' : '5xl';
+        return '7xl';
     }
 
     public function updatedFile(): void

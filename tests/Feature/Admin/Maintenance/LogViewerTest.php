@@ -416,11 +416,11 @@ describe('page', function () {
         expect($files->listed)->toBe(0);
     });
 
-    it('widens the page and the cluster bar above it to 7xl while a log is open', function () {
+    it('keeps the page and the cluster bar above it at 7xl, with the list and with a log open', function () {
         logFile('laravel.log');
         $this->actingAs(logReader());
 
-        foreach (['' => 'max-w-5xl', 'laravel.log' => 'max-w-7xl'] as $file => $width) {
+        foreach (['' => 'max-w-7xl', 'laravel.log' => 'max-w-7xl'] as $file => $width) {
             $html = (string) $this->get(route('admin.pages.maintenance-logs', $file !== '' ? ['file' => $file] : []))->assertOk()->getContent();
 
             expect($html)->toContain('<div class="w-full '.$width.' mb-6" data-content-width="hata.content-width.pages.maintenance-logs" data-cluster-position="top">')

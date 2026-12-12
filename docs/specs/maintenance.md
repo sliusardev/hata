@@ -26,7 +26,8 @@ see what the command printed and who ran what.
   - **Journal**: `MaintenanceJournalPage`, `admin.pages.maintenance-journal` at `/admin/maintenance/journal`;
   - **Logs**: `MaintenanceLogsPage`, `admin.pages.maintenance-logs` at `/admin/maintenance/logs` (`?file=` opens one).
   The tab bar is the cluster's (drawn by `layouts/app.blade.php`), titles are `hata::maintenance.tabs.*`. Each page's
-  central area is `$this->contentWidth($this->naturalContentWidth())`: 5xl by nature (Logs 7xl while a log is open),
+  central area is `$this->contentWidth($this->naturalContentWidth())`: 5xl by nature (Logs 7xl, the list and the
+  viewer alike: opening a log is a Livewire action that does not redraw the bar),
   the cluster's `maxContentWidth()`/`contentAlignment()` and the panel's settings applying, so the bar above it has the
   same width and the same toggle key (`hata.content-width.pages.maintenance-<tab>`). A site or
   module may remove a page (`Hata::pages()->remove('maintenance-actions')`) or change its menu data, never its

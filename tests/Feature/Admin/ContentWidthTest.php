@@ -329,7 +329,7 @@ describe('Hata\'s own pages', function () {
         'themes' => [fn () => route('admin.pages.themes'), 'themes', 'max-w-7xl', 'left'],
         'maintenance actions' => [fn () => route('admin.pages.maintenance-actions'), 'pages.maintenance-actions', 'max-w-5xl', 'left'],
         'maintenance journal' => [fn () => route('admin.pages.maintenance-journal'), 'pages.maintenance-journal', 'max-w-5xl', 'left'],
-        'maintenance logs' => [fn () => route('admin.pages.maintenance-logs'), 'pages.maintenance-logs', 'max-w-5xl', 'left'],
+        'maintenance logs' => [fn () => route('admin.pages.maintenance-logs'), 'pages.maintenance-logs', 'max-w-7xl', 'left'],
         'blocks' => [fn () => route('admin.blocks'), 'blocks', 'max-w-7xl', 'full'],
         'block positions' => [fn () => route('admin.blocks.positions'), 'blocks', 'max-w-5xl', 'left'],
     ]);
@@ -352,6 +352,6 @@ describe('Hata\'s own pages', function () {
     })->with([
         'actions' => ['admin.pages.maintenance-actions', 'max-w-5xl'],
         'journal' => ['admin.pages.maintenance-journal', 'max-w-5xl'],
-        'logs' => ['admin.pages.maintenance-logs', 'max-w-5xl'],
+        'logs' => ['admin.pages.maintenance-logs', 'max-w-7xl'],
     ]);
 });
