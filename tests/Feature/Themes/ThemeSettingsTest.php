@@ -216,16 +216,16 @@ it('keeps the usages of a deleted theme working: the raw name as the label, and 
 });
 
 it('validates a colour as #rrggbb and stores it lowercase', function () {
-    $rules = themeSettings()->rules(nyam());
-    $valid = fn (mixed $value): bool => Validator::make(['values' => ['accent' => $value]], ['values.accent' => $rules['values.accent']])->passes();
+    $rules = themeSettings()->form(nyam())->rules();
+    $valid = fn (mixed $value): bool => Validator::make(['data' => ['accent' => $value]], ['data.accent' => $rules['data.accent']])->passes();
 
     expect($valid('#1A2b3c'))->toBeTrue()
         ->and($valid('red'))->toBeFalse()
         ->and($valid('#12345'))->toBeFalse()
-        ->and($rules)->toHaveKeys(['values.phone', 'values.footer_text.uk', 'values.footer_text.en', 'values.hero_image'])
-        ->and($rules)->not->toHaveKey('values.footer_text')
-        ->and($rules['values.footer_text.uk'][0])->toBe('required')
-        ->and($rules['values.footer_text.en'][0])->toBe('nullable');
+        ->and($rules)->toHaveKeys(['data.phone', 'data.footer_text.uk', 'data.footer_text.en', 'data.hero_image'])
+        ->and($rules)->not->toHaveKey('data.footer_text')
+        ->and($rules['data.footer_text.uk'][0])->toBe('required')
+        ->and($rules['data.footer_text.en'][0])->toBe('nullable');
 
     themeSettings()->put(nyam(), ['accent' => '#1A2b3c']);
 
@@ -384,11 +384,23 @@ it('stores one tab\'s fields and keeps the stored values of the others, file usa
         ->and(MediaUsage::query()->where('media_id', $media->id)->count())->toBe(1);
 });
 
-it('gives the rules of the named fields only', function () {
-    expect(array_keys(themeSettings()->rules(nyam(), ['footer_text', 'accent'])))
-        ->toBe(['values.footer_text.uk', 'values.footer_text.en', 'values.accent'])
-        ->and(array_keys(themeSettings()->rules(nyam())))
-        ->toBe(['values.phone', 'values.footer_text.uk', 'values.footer_text.en', 'values.hero_image', 'values.accent']);
+it('gives the form the rules of every field, in every tab', function () {
+    expect(array_keys(themeSettings()->form(nyam())->rules()))
+        ->toBe(['data.phone', 'data.footer_text.uk', 'data.footer_text.en', 'data.hero_image', 'data.accent']);
+
+    useThemesFolder(['tabbed' => <<<'PHP'
+        <?php
+
+        use Hata\Forms\Components\TextInput;
+
+        return ['name' => 'Tabbed', 'settings' => [
+            'one' => ['label' => 'One', 'fields' => [TextInput::make('a')]],
+            'two' => ['label' => 'Two', 'fields' => [TextInput::make('b')->required()]],
+        ]];
+        PHP]);
+
+    expect(themeSettings()->form(app(ThemeRepository::class)->find('tabbed'))->rules())
+        ->toBe(['data.a' => ['nullable', 'string', 'max:255'], 'data.b' => ['required', 'string', 'max:255']]);
 });
 
 const DEFAULTS_MANIFEST = <<<'PHP'
@@ -443,14 +455,32 @@ it('shows a setting\'s default in the form while nothing is stored', function ()
     $this->actingAs(User::factory()->withPermissions(['admin.access', 'themes.manage'])->create());
 
     Livewire::test('hata::admin.themes.settings', ['key' => 'defaults'])
-        ->assertSet('values.accent', '#2563eb')
-        ->assertSet('values.show_prices', true)
-        ->assertSet('values.tagline.uk', 'Fresh bread daily')
-        ->assertSet('values.tagline.en', '')
-        ->assertSet('values.phone', '');
+        ->assertSet('data.accent', '#2563eb')
+        ->assertSet('data.show_prices', true)
+        ->assertSet('data.tagline.uk', 'Fresh bread daily')
+        ->assertSet('data.tagline.en', '')
+        ->assertSet('data.phone', '');
 
     themeSettings()->put(app(ThemeRepository::class)->find('defaults'), ['accent' => '#111111']);
 
     Livewire::test('hata::admin.themes.settings', ['key' => 'defaults'])
-        ->assertSet('values.accent', '#111111');
+        ->assertSet('data.accent', '#111111');
+});
+
+it('leaves a content language added after the values were stored empty in the form, so Save never stores the default as its value', function () {
+    useThemesFolder(['defaults' => DEFAULTS_MANIFEST]);
+    $theme = app(ThemeRepository::class)->find('defaults');
+    app(SiteSettings::class)->put(['content_locales' => [['code' => 'uk', 'active' => true]], 'content_default_locale' => 'uk']);
+    themeSettings()->put($theme, ['tagline' => ['uk' => 'Хліб щодня']]);
+    app(SiteSettings::class)->put(['content_locales' => [['code' => 'uk', 'active' => true], ['code' => 'en', 'active' => true]]]);
+    $this->actingAs(User::factory()->withPermissions(['admin.access', 'themes.manage'])->create());
+
+    Livewire::test('hata::admin.themes.settings', ['key' => 'defaults'])
+        ->assertSet('data.tagline.uk', 'Хліб щодня')
+        ->assertSet('data.tagline.en', '')
+        ->call('save')
+        ->assertHasNoErrors();
+
+    expect(themeSettings()->all($theme)['tagline'])->toBe(['uk' => 'Хліб щодня'])
+        ->and(themeSettings()->get($theme, 'tagline', 'en'))->toBe('Хліб щодня');
 });

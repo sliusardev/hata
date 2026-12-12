@@ -288,46 +288,51 @@ options().`).
   clean and comes back as it was; the cost is one sanitizer pass per rich text value read). A
   translatable field holds a map `code => value`, keeping only the languages whose value fits; a plain value stored
   for it before it became translatable counts as not stored (it is not taken as the default language's).
-- `rules($theme, $names = null)`: `values.<name>` => the field's rules, or `values.<name>.<code>` per content language
-  for a translatable field, required (when the field is) only in the default language, since the others fall back to
-  it (the settings page validates with it); given names, only those fields' rules (the open tab).
+- `form($theme)`: the settings form on the shared form core (`Hata\Forms\Form`, place `FormPlace::ThemeSettings`,
+  see [forms](forms.md)): the manifest's fields as listed, or one vertical `Tabs` with a `Tab` per manifest tab (its
+  id the manifest key, `persistTabInQueryString('tab')`), labels and option labels as the page shows them (below).
+  Its `rules()` are the form core's: `data.<name>`, or `data.<name>.<code>` per content language for a translatable
+  field, required (when the field is) only in the default language, since the others fall back to it. Code only.
 
 ### The settings page
 
 `/admin/themes/{key}` (`admin.pages.themes.settings`, a route under the Themes page's so its menu item stays current;
 `hata::admin.themes.settings`, logic in
-`Hata\Livewire\Admin\ThemeSettingsPage`), behind `themes.manage` (route middleware, and again in `mount()` and
-`save()`). The route accepts only a key (`[a-z0-9]+(-[a-z0-9]+)*`), so `Nyam` or `..` is the router's 404; a key that
+`Hata\Livewire\Admin\ThemeSettingsPage`), behind `themes.manage` (route middleware, and again on every Livewire request). The route accepts only a key (`[a-z0-9]+(-[a-z0-9]+)*`), so `Nyam` or `..` is the router's 404; a key that
 is not a listed theme, a broken theme and a theme without settings are 404 too (also when the theme goes away while the
 page is open). It works for an inactive theme, under a note that its settings apply once it is activated.
 
-- **Tabs.** A manifest with tabs gets the Site settings layout: the tabs as a `flux:navlist` at the side from a tablet
-  up (`md`), a scrolling `flux:navbar` row on a phone, each with its icon and its label (read as the theme's texts).
-  The open tab is `?tab=<key>` (`#[Url]`, `#[Locked]`: set on mount, never by a later request); a missing or unknown
-  tab opens the first. The open tab's label heads its card. Switching tabs is navigation (`wire:navigate`), and the
-  page loads only the open tab's fields into the form. A list-shaped manifest shows no tab bar and one card.
-- **Unsaved changes.** The form keeps the copy it was loaded or last saved as (`saved`, locked); leaving the page or
-  switching tabs with a changed field asks first (a Flux modal for navigation, the browser's own prompt for a reload
-  or a closed tab), the same guard as the Site settings page; Back and Forward are not guarded.
-- **One card** with the open tab's fields (every field for a list), drawn with the entry form's field views
-  (`partials/admin/content/fields/*`, `model` `values.<name>`); a translatable field once per content language
-  (`ContentLocales::all()`, the site's order), model `values.<name>.<code>`, labelled ":label (:language native
-  name)" (`hata::themes.settings_page.in_language`). The field views take two optional variables for this page:
-  `$fieldLabel` (the label as shown) and `$optionLabel` (a closure for a `Select`'s option labels); a media picker's
-  key is `field-picker-<model>`, so one per language never collide. A rich text field gets the editor's images
-  (one query when there are any) and the detached image picker.
+- **One form.** The page uses the shared form (`InteractsWithForm`, drawn by `{{ $this->form }}` like a Hata page's
+  form, decision 96) built by `ThemeSettings::form()`: the cards, the sticky Save bar, the leave-without-saving
+  guard, Ctrl/Cmd+S, scrolling to the first error and, with rich text, the editor's images (one query when there are
+  any) and the detached image picker are the form core's; the page keeps its own header, the inactive note and the
+  back link. State is `data.<name>` (`data.<name>.<code>` for a translatable field, one input per content language in
+  the site's order, labelled "<label> · <language>", `hata::forms.in_language`).
+- **Tabs.** A manifest with tabs draws one `Tabs` (`vertical()`: a side list from a tablet up, a scrolling row on a
+  phone; the tab bar `<x-hata::admin.tabs>`), each tab with its icon (left out when Flux lacks it, so a misspelt icon
+  never breaks the page) and its label read as the theme's texts. Every tab's fields are in the one form; switching
+  is in the browser (no request). `?tab=<key>` opens that tab on the first render; a missing or unknown tab opens the
+  first. A list-shaped manifest shows no tab bar.
 - **Labels** never load the theme: a `theme::group.key` label or option is read from the theme's own lang files as
   data (`Hata\Themes\ThemeTexts`, the same reader as the themes page's names); another key goes through the
   translator; a field without a label uses the site's `hata_content.fields.<name>` (its `lang/<locale>/hata_content.php`,
   decision 91) or Hata's `hata::content.fields.<name>` when one exists, else its name in words ("footer_text" →
-  "Footer text"); the media library's usage labels read the same lines.
-- **Defaults.** A field with nothing stored opens with its `default()` (a translatable one in the default language,
-  which the others fall back to), the value the public side answers for it. The page never puts the theme in use (no `functions.php`, `src/` or class).
-- **Save** validates the open tab's fields with `ThemeSettings::rules($theme, $names)` (errors under each field, named
-  by its label; nothing stored when any fails; another tab's required field is not checked), stores only those fields
-  with `put()`, merged into the stored row so the other tabs keep their values (a value of another tab's field sent
-  with the request is ignored) (its `too_large` refusal shows under the card), shows a success toast and stays on
-  the page.
+  "Footer text"); a `Select`'s `theme::` option labels the same way (`Form::optionLabelsUsing()`); the media
+  library's usage labels read the same lines.
+- **Defaults.** A field with nothing stored opens with its `default()` (a translatable one in the default language
+  only, the others empty as they fall back to it), the value the public side answers for it; a content language added
+  after a translatable field's values were stored opens empty too, so a Save never stores the default as its value. The page never puts the theme in use (no `functions.php`, `src/` or class).
+- **Save** (one, over every tab; decision 86's save of the open tab only is superseded) validates every field
+  through `$this->form->getState()` (errors under each field, named by its label, the tabs holding one marked and the
+  first of them opened; nothing stored when any fails), hands the cleaned values to `put()`, whose lock and merge keep
+  what the form does not hold (a concurrent save's fields), shows a success toast and stays on the page. A field the
+  manifest no longer declares is not in the form and its stored value goes on that save, as `put()` drops it. `put()`'s
+  `too_large` refusal (`values`) shows above the form.
+- **Authorization.** `themes.manage` on the route and in `boot()`, so on every Livewire request (a repeater row, a
+  media pick, the Save).
+- **Cost.** The manifest is read from `ThemeRepository` (already cached per request); the stored row from the
+  settings already loaded (no query); the theme's lang files once per file for its labels; one query for the editor's
+  images when a rich text holds any; the save is `put()`'s transaction.
 
 Each theme's row is read and written only for that theme: settings of one theme never touch another's, and the values
 of an inactive theme are kept when another is activated. The row of a deleted or broken theme is inert (never read on

@@ -77,16 +77,18 @@ it('gives rules and labels per language', function () {
     ]);
 });
 
-it('fills and returns the map', function () {
-    expect(sloganForm()->stateFor(['slogan' => ['uk' => 'А']]))->toBe(['slogan' => ['uk' => 'А', 'en' => 'Hi']])
-        ->and(sloganForm()->stateFor(null))->toBe(['slogan' => ['uk' => 'Hi', 'en' => 'Hi']])
-        ->and(sloganForm()->stateFor(['slogan' => 'plain']))->toBe(['slogan' => ['uk' => 'Hi', 'en' => 'Hi']]);
+it('fills and returns the map, the default in the default language only while nothing is stored', function () {
+    // a language the stored map lacks (added since) stays empty and falls back to the default language when read
+    expect(sloganForm()->stateFor(['slogan' => ['uk' => 'А']]))->toBe(['slogan' => ['uk' => 'А', 'en' => '']])
+        ->and(sloganForm()->stateFor(['slogan' => ['en' => 'B']]))->toBe(['slogan' => ['uk' => '', 'en' => 'B']])
+        ->and(sloganForm()->stateFor(null))->toBe(['slogan' => ['uk' => 'Hi', 'en' => '']])
+        ->and(sloganForm()->stateFor(['slogan' => 'plain']))->toBe(['slogan' => ['uk' => 'Hi', 'en' => '']]);
 
     $page = Livewire::test(TabbedFormPage::class);
     $page->instance()->form->fill(['slogan' => ['uk' => 'А']]);
 
-    expect($page->instance()->data)->toBe(['slogan' => ['uk' => 'А', 'en' => 'Hi']])
-        ->and($page->instance()->form->getState())->toBe(['slogan' => ['uk' => 'А', 'en' => 'Hi']]);
+    expect($page->instance()->data)->toBe(['slogan' => ['uk' => 'А', 'en' => '']])
+        ->and($page->instance()->form->getState())->toBe(['slogan' => ['uk' => 'А', 'en' => null]]);
 });
 
 it('walks the map for media and editor images', function () {

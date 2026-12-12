@@ -5,7 +5,8 @@
     which are otherwise read from the component. A field's view gets $field, $model (`data.<name>`), $readOnly (the
     component's fieldReadOnly()), $images, $locale, $fieldLabel (a Placeholder's heading), $record and $context; a
     translatable() field draws one such view per content language, with `data.<name>.<locale>`, that language's code
-    as $locale and "<label> · <language>" as $fieldLabel.
+    as $locale and "<label> · <language>" as $fieldLabel. A select's view also gets $optionLabel (Form::optionLabels(),
+    null unless the form reads its option labels itself).
     A `Tabs` in the layout is drawn by forms/tabs, whose panels draw their components here again with $groups, $path
     (the ids of the tabs they sit in), $keyPrefix (their wire:keys) and $bare (in a contained tab: the fields between
     sections without a card of their own, the tab's frame being theirs).
@@ -21,6 +22,7 @@
     $path ??= [];
     $bare ??= false;
     // Inside a contained tab a section is framed by a plain border, not a second raised card.
+    $optionLabel = $form->optionLabels();
     $sectionCard = $bare ? 'rounded-lg border border-zinc-200 dark:border-zinc-700' : $card;
 @endphp
 @foreach ($groups as $group)
@@ -50,6 +52,7 @@
                                     'images' => $images,
                                     'locale' => $language->code,
                                     'fieldLabel' => $form->languageLabel($field, $language),
+                                    'optionLabel' => $optionLabel,
                                     'record' => $record,
                                     'context' => $context,
                                 ])
@@ -66,6 +69,7 @@
                         'images' => $images,
                         'locale' => $locale,
                         'fieldLabel' => $field instanceof Hata\Forms\Components\Placeholder ? $form->headingFor($field) : $form->labelFor($field),
+                        'optionLabel' => $optionLabel,
                         'record' => $record,
                         'context' => $context,
                     ])

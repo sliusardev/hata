@@ -2,6 +2,7 @@
 
 namespace Hata\Themes;
 
+use Flux\Flux;
 use Hata\Contracts\HataUser;
 use Hata\Forms\Components\ColorPicker;
 use Hata\Forms\Components\DatePicker;
@@ -10,17 +11,23 @@ use Hata\Forms\Components\Gallery;
 use Hata\Forms\Components\MediaFile;
 use Hata\Forms\Components\RichEditor;
 use Hata\Forms\Components\Select;
+use Hata\Forms\Components\Tab;
+use Hata\Forms\Components\Tabs;
 use Hata\Forms\Components\Textarea;
 use Hata\Forms\Components\TextInput;
 use Hata\Forms\Components\Toggle;
+use Hata\Forms\Form;
+use Hata\Forms\FormPlace;
 use Hata\Models\MediaUsage;
 use Hata\Models\Setting;
 use Hata\Support\Content\BodySanitizer;
 use Hata\Support\Localization\ContentLocales;
 use Hata\Support\Settings\SiteSettings;
+use Hata\Support\Translation\VendorTranslations;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Lang;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -98,7 +105,7 @@ final readonly class ThemeSettings
     /**
      * Store the form values of a theme's declared fields (keyed by name; a translatable field's value keyed by
      * language code): each through the field's toStorage(), undeclared names and unknown languages dropped, a null
-     * value removed. Fields not given keep their stored value (a save of one tab gives only that tab's fields); values whose field left the manifest are dropped. One
+     * value removed. Fields not given keep their stored value (a module's own save may give only some); values whose field left the manifest are dropped. One
      * row and its file usages, in one transaction; the settings cache is read again after it commits.
      *
      * @param  array<string, mixed>  $values
@@ -284,40 +291,44 @@ final readonly class ThemeSettings
     }
 
     /**
-     * Validation rules of the settings form: `values.<name>`, or `values.<name>.<locale>` per content language for a
-     * translatable field (required, when the field is, only in the default language: the others fall back to it).
-     * Given names, only those fields' rules (the open tab of the settings page).
-     *
-     * @param  list<string>|null  $names
-     * @return array<string, mixed>
+     * The settings form of a theme (the shared form core, place `ThemeSettings`): its fields as the manifest lists
+     * them, or one vertical `Tabs` with a `Tab` per manifest tab (the tab's id its manifest key, so `?tab=<key>` opens it; its
+     * label read from the theme's texts; its icon only when Flux has it, so a misspelt icon never breaks the page).
+     * Labels and option labels are the theme's: a `theme::` line from its lang files (read as data, the theme is
+     * never put in use), another key through the translator, else the content field label when one exists, else the
+     * field's name in words. Code only, with the theme's lang files read once each.
      */
-    public function rules(ThemeManifest $theme, ?array $names = null): array
+    public function form(ThemeManifest $theme): Form
     {
-        $rules = [];
-        $locales = app(ContentLocales::class);
-        $default = $locales->defaultCode();
+        $texts = new ThemeTexts;
+        $text = fn (string $line): string => (string) $texts->text($theme, $line);
 
-        foreach ($theme->settings as $field) {
-            if ($names !== null && ! in_array($field->name, $names, true)) {
-                continue;
+        if ($theme->settingTabs === []) {
+            $components = $theme->settings;
+        } else {
+            $tabs = [];
+
+            foreach ($theme->settingTabs as $key => $tab) {
+                $icon = $tab['icon'] !== null && Flux::componentExists('icon.'.$tab['icon']) ? $tab['icon'] : null;
+                $tabs[] = Tab::make($text($tab['label']))->id((string) $key)->icon($icon)->schema($theme->settingsOf((string) $key));
             }
 
-            if ($field->isTranslatable) {
-                foreach ($locales->codes() as $code) {
-                    $fieldRules = $field->validationRules();
-
-                    if ($code !== $default && ($fieldRules[0] ?? null) === 'required') {
-                        $fieldRules[0] = 'nullable';
-                    }
-
-                    $rules["values.{$field->name}.{$code}"] = $fieldRules;
-                }
-            } else {
-                $rules["values.{$field->name}"] = $field->validationRules();
-            }
+            $components = [Tabs::make()->tabs($tabs)->vertical()->persistTabInQueryString('tab')];
         }
 
-        return $rules;
+        return Form::make($components, FormPlace::ThemeSettings, "the theme [{$theme->key}]")
+            ->labelsUsing(function (Field $field) use ($text): string {
+                if ($field->labelKey !== null) {
+                    return str_starts_with($field->labelKey, 'theme::') ? $text($field->labelKey) : $field->labelText();
+                }
+
+                if (Lang::has("hata_content.fields.{$field->name}") || Lang::has("hata::content.fields.{$field->name}")) {
+                    return $field->labelText();
+                }
+
+                return Str::ucfirst(str_replace(['_', '-'], ' ', $field->name));
+            })
+            ->optionLabelsUsing(fn (string $label): string => str_starts_with($label, 'theme::') ? $text($label) : VendorTranslations::label($label));
     }
 
     /**

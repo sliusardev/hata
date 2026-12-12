@@ -74,6 +74,11 @@ class Form implements Htmlable
      */
     private ?Closure $heading = null;
 
+    /**
+     * @var (Closure(string): string)|null
+     */
+    private ?Closure $optionLabel = null;
+
     private ?Component $livewire = null;
 
     /**
@@ -143,6 +148,29 @@ class Form implements Htmlable
         $this->heading = $heading;
 
         return $this;
+    }
+
+    /**
+     * How a `Select`'s option labels are read, for a form whose labels are not the site's translations (a theme's
+     * settings read `theme::` lines from the theme's own files); by default the select view translates them.
+     *
+     * @param  Closure(string): string  $label
+     */
+    public function optionLabelsUsing(Closure $label): static
+    {
+        $this->optionLabel = $label;
+
+        return $this;
+    }
+
+    /**
+     * The option label reader set by `optionLabelsUsing()`, null when the select view translates them itself.
+     *
+     * @return (Closure(string): string)|null
+     */
+    public function optionLabels(): ?Closure
+    {
+        return $this->optionLabel;
     }
 
     /**
@@ -487,8 +515,10 @@ class Form implements Htmlable
      * The form state of stored values: a model's attributes (read through `storedValue()`) or an array's keys, each
      * through its field's `toForm()`. Where nothing is stored (no values, a new model without the attribute, a key the
      * array lacks) a field takes its `default()`, else its empty form value; a key the array holds as null stays empty.
-     * A `translatable()` field's state is `locale => value` for every content language, each language the map lacks
-     * (or every one, when the stored value is not a map) taking the default the same way.
+     * A `translatable()` field's state is `locale => value` for every content language: with nothing stored for the
+     * field (or a stored value that is not a map), the default language takes the `default()` and the others stay
+     * empty, as they fall back to it; with a stored map, a language it lacks (one added since) stays empty too, so a
+     * save never stores the default as that language's own value.
      *
      * @param  array<string, mixed>|Model|null  $stored
      * @return array<string, mixed>
@@ -504,24 +534,27 @@ class Form implements Htmlable
                 default => [null, false],
             };
 
-            $state[$field->name] = $field->isTranslatable ? $this->languageStateOf($field, $value) : $field->formValueOf($value, $isStored);
+            $state[$field->name] = $field->isTranslatable ? $this->languageStateOf($field, $value, $isStored) : $field->formValueOf($value, $isStored);
         }
 
         return $state;
     }
 
     /**
-     * A `translatable()` field's form state of its stored map: the form value of every content language.
+     * A `translatable()` field's form state of its stored map: the form value of every content language; only the
+     * default language of a field with no map stored takes the field's `default()`.
      *
      * @return array<string, mixed>
      */
-    private function languageStateOf(Field $field, mixed $stored): array
+    private function languageStateOf(Field $field, mixed $stored, bool $isStored): array
     {
-        $map = is_array($stored) && ! array_is_list($stored) ? $stored : [];
+        $isMap = is_array($stored) && $stored !== [] && ! array_is_list($stored);
+        $map = $isMap ? $stored : [];
+        $default = app(ContentLocales::class)->defaultCode();
         $state = [];
 
         foreach ($this->languages() as $language) {
-            $state[$language->code] = $field->formValueOf($map[$language->code] ?? null, array_key_exists($language->code, $map));
+            $state[$language->code] = $field->formValueOf($map[$language->code] ?? null, ($isStored && $isMap) || $language->code !== $default);
         }
 
         return $state;

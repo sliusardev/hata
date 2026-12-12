@@ -650,8 +650,10 @@ through `Hata::formCards()` ([admin-extensions](admin-extensions.md)).
 
 ### Theme settings
 
-One card with the fields in order, or one card per tab when the manifest declares tabs ([themes](themes.md), "The
-settings page"). A `translatable()` field is drawn once per content language.
+The shared form (`ThemeSettings::form()`, place `FormPlace::ThemeSettings`, drawn and saved through
+`InteractsWithForm`): one card with the fields in order, or one vertical `Tabs` with a `Tab` per manifest tab, all
+saved by one Save ([themes](themes.md), "The settings page"). A `translatable()` field is drawn once per content
+language. Labels and `Select` option labels are the theme's (`labelsUsing()`, `optionLabelsUsing()`).
 
 ### A value per language
 
@@ -662,7 +664,9 @@ bound to `data.<name>.<locale>`, drawn in that language (`$locale`, a rich text 
 "<label> · <language>" (`hata::forms.in_language`, the language's own name). `rules()` gives the field's rules per
 language, `required` in the default language only (the others fall back to it), named "<label> (<language>)"
 (`hata::forms.in_language_attribute`) in the messages. `stateFor()` gives every content language a value: the stored
-map's, else the field's `default()` (a stored value that is not a map counts as none); `dehydrate()` keeps the map,
+map's; with nothing stored for the field (or a stored value that is not a map) the default language takes the field's
+`default()` and the others stay empty, as they fall back to it; a language the stored map lacks (added since) stays
+empty too, so a save never stores the default as that language's own value; `dehydrate()` keeps the map,
 each language's value through `toStorage()` and a language the site does not have dropped. The media pickers' files,
 the editors' images and `recordMediaUsages()` read every language's value. The languages are read once per request
 (`ContentLocales`); a form without a `translatable()` field does no more than before. A field inside a `Tab` works the
@@ -682,7 +686,7 @@ of that a resource adds `unique()`'s rule, a relationship `Select`'s `exists` ch
 | Resource | `data.<name>`, rows `children.<relation>.*.<field>` | under each field, named by its label (`ResourceForm::attributeLabels()`); validated again by `SaveRecord` on the server (`ResourceForm` refuses `validateState()`, which would leave its rows out) |
 | Page | `data.<name>`, rows `data.<name>.*.<field>`, a `translatable()` field's `data.<name>.<locale>` | under each field, named by its label ("Slogan (English)" for one language of a `translatable()` field); the first error is scrolled into view (`record-form-invalid`); validated by `getState()` in the page's `save()` |
 | Content type | `fields.<name>`, rows `fields.<name>.<n>.<field>` (in the form `form.fields.…`) | under each field; the first error is scrolled into view (`entry-form-invalid`); validated by `EntryInput` |
-| Theme settings | `values.<name>`, `values.<name>.<locale>` | under each field; a required translatable field is required in the default language only |
+| Theme settings | `data.<name>`, `data.<name>.<locale>` | under each field, the tabs holding one marked; a required translatable field is required in the default language only; validated by `getState()` in the page's `save()` |
 
 Nothing is stored when any rule fails. A rule object or closure in `rules()` is checked like any Laravel rule:
 
@@ -734,8 +738,8 @@ class Rating extends Field
 `view()` naming a view with a dot or a namespace (`admin.fields.rating`, `shop::fields.price`) draws that view; any
 other name is one of Hata's partials under `hata::partials.admin.content.fields` (`viewName()`). The view gets
 `$field`, `$model` (the Livewire property to bind with `wire:model`), `$readOnly`, `$images`, `$locale`, `$record`
-(null on a create form) and `$context` (the form's `FormContext`); a resource's form adds `$fieldLabel`, the theme
-settings page `$fieldLabel` and `$optionLabel`. Print the label as `$fieldLabel ?? $field->labelText()` and the error
+(null on a create form) and `$context` (the form's `FormContext`); the shared form adds `$fieldLabel` and `$optionLabel`
+(a closure for a `Select`'s option labels, null unless the form sets `optionLabelsUsing()`, as a theme's settings do). Print the label as `$fieldLabel ?? $field->labelText()` and the error
 with `<flux:error :name="$model" />`.
 
 What a field kind may override:

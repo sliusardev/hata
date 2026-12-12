@@ -7,7 +7,6 @@ use Hata\Support\Settings\SiteSettings;
 use Hata\Themes\ThemeRepository;
 use Hata\Themes\ThemeSettings;
 use Illuminate\Support\Facades\File;
-use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
 use Livewire\Livewire;
 
 const SETTINGS_PAGE_MANIFEST = <<<'PHP'
@@ -77,10 +76,10 @@ it('draws the fields of an inactive theme, a translatable one once per language,
         ->assertOk()
         ->assertSee('Nyam look')
         ->assertSee('Phone number')
-        ->assertSee('wire:model="values.phone"', escape: false)
-        ->assertSee('wire:model="values.accent"', escape: false)
-        ->assertSee('wire:model="values.footer_text.uk"', escape: false)
-        ->assertSee('wire:model="values.footer_text.en"', escape: false)
+        ->assertSee('wire:model="data.phone"', escape: false)
+        ->assertSee('wire:model="data.accent"', escape: false)
+        ->assertSee('wire:model="data.footer_text.uk"', escape: false)
+        ->assertSee('wire:model="data.footer_text.en"', escape: false)
         ->assertSee('data-test="theme-settings-inactive"', escape: false);
 
     expect(app(SiteSettings::class)->value('theme'))->toBeNull();
@@ -96,7 +95,7 @@ it('gives an empty colour a white picker under an empty swatch, never an empty v
         ->toMatch('/<span\s+x-show="hex === null"\s+aria-hidden="true"/');
 
     $filled = Livewire::test('hata::admin.themes.settings', ['key' => 'nyam'])
-        ->set('values.accent', '#1A2B3C')
+        ->set('data.accent', '#1A2B3C')
         ->html();
 
     expect($filled)->toMatch('/type="color"\s+value="#1a2b3c"/')
@@ -107,10 +106,10 @@ it('saves a text, a colour and a translatable field, which the theme then answer
     $this->actingAs(themeSettingsManager());
 
     Livewire::test('hata::admin.themes.settings', ['key' => 'nyam'])
-        ->set('values.phone', '+380 44 000')
-        ->set('values.accent', '#1A2B3C')
-        ->set('values.footer_text.uk', 'Київ')
-        ->set('values.footer_text.en', 'Kyiv')
+        ->set('data.phone', '+380 44 000')
+        ->set('data.accent', '#1A2B3C')
+        ->set('data.footer_text.uk', 'Київ')
+        ->set('data.footer_text.en', 'Kyiv')
         ->call('save')
         ->assertHasNoErrors()
         ->assertNoRedirect()
@@ -133,22 +132,22 @@ it('shows the stored values when the page opens again', function () {
     $this->actingAs(themeSettingsManager());
 
     Livewire::test('hata::admin.themes.settings', ['key' => 'nyam'])
-        ->assertSet('values.phone', '123')
-        ->assertSet('values.footer_text.en', 'Kyiv')
-        ->assertSet('values.footer_text.uk', null);
+        ->assertSet('data.phone', '123')
+        ->assertSet('data.footer_text.en', 'Kyiv')
+        ->assertSet('data.footer_text.uk', null);
 });
 
 it('shows an invalid colour under its field, once, and stores nothing', function () {
     $this->actingAs(themeSettingsManager());
 
     $html = Livewire::test('hata::admin.themes.settings', ['key' => 'nyam'])
-        ->set('values.phone', 'kept back')
-        ->set('values.accent', 'red')
+        ->set('data.phone', 'kept back')
+        ->set('data.accent', 'red')
         ->call('save')
-        ->assertHasErrors(['values.accent'])
+        ->assertHasErrors(['data.accent'])
         ->html();
 
-    // The card's own `values` error (the settings too large) does not repeat a field's error.
+    // The page's own `values` error (the settings too large) does not repeat a field's error.
     expect(substr_count($html, __('hata::content.form.color_invalid')))->toBe(1);
 
     expect(Setting::query()->where('key', 'theme.nyam')->exists())->toBeFalse();
@@ -163,10 +162,11 @@ it('is forbidden without themes.manage, also in the action', function () {
     $this->get(route('admin.pages.themes.settings', ['key' => 'nyam']))->assertForbidden();
 
     $this->actingAs(themeSettingsManager());
-    $component = Livewire::test('hata::admin.themes.settings', ['key' => 'nyam']);
+    $component = Livewire::test('hata::admin.themes.settings', ['key' => 'nyam'])->set('data.phone', '1');
 
+    // every request is authorized, a repeater row's or a media pick's too, not only the save
     $this->actingAs(User::factory()->withPermissions(['admin.access'])->create());
-    $component->set('values.phone', '1')->call('save')->assertForbidden();
+    $component->call('save')->assertForbidden();
 
     expect(Setting::query()->where('key', 'theme.nyam')->exists())->toBeFalse();
 });
@@ -187,33 +187,39 @@ it('links the theme card and a file usage to the page', function () {
         ->toBeNull();
 });
 
-it('draws a tabbed theme with the tabs at the side, the theme\'s tab labels, and only the open tab\'s fields', function (?string $tab) {
+it('draws a tabbed theme with the tabs at the side, the theme\'s tab labels, and every tab\'s fields, the first tab open', function (?string $tab) {
     $path = config('hata.themes.path').'/tabbed';
     File::ensureDirectoryExists("{$path}/lang/en");
     File::put("{$path}/lang/en/settings.php", "<?php\n\nreturn ['tabs' => ['contacts' => 'Contacts and phones']];\n");
 
-    $this->actingAs(themeSettingsManager())
+    $html = $this->actingAs(themeSettingsManager())
         ->get(route('admin.pages.themes.settings', array_filter(['key' => 'tabbed', 'tab' => $tab])))
         ->assertOk()
-        ->assertSee('data-test="theme-settings-tabs"', escape: false)
-        ->assertSee('data-test="theme-settings-tab-look"', escape: false)
+        ->assertSee('data-test="form-tabs"', escape: false)
+        ->assertSee('data-test="form-tab-look"', escape: false)
         ->assertSee('Contacts and phones')
-        ->assertSee(route('admin.pages.themes.settings', ['key' => 'tabbed', 'tab' => 'footer']))
-        ->assertSee('wire:model="values.phone"', escape: false)
-        ->assertSee('wire:model="values.email"', escape: false)
-        ->assertDontSee('wire:model="values.accent"', escape: false)
-        ->assertDontSee('wire:model="values.footer_text.uk"', escape: false);
+        ->assertSee('wire:model="data.phone"', escape: false)
+        ->assertSee('wire:model="data.email"', escape: false)
+        ->assertSee('wire:model="data.accent"', escape: false)
+        ->assertSee('wire:model="data.footer_text.uk"', escape: false)
+        ->getContent();
+
+    expect($html)->toMatch('/data-tab-panel="contacts"(?![^>]*display: none)[^>]*>/')
+        ->and($html)->toMatch('/data-tab-panel="look"[^>]*style="display: none;"/');
 })->with(['no tab' => null, 'an unknown tab' => 'nope', 'not a key' => '../x']);
 
 it('opens the tab named in the address, drawing a tab whose icon Flux lacks without one', function () {
-    $this->actingAs(themeSettingsManager())
-        ->get(route('admin.pages.themes.settings', ['key' => 'tabbed', 'tab' => 'look']))
+    $html = $this->actingAs(themeSettingsManager())
+        ->get(route('admin.pages.themes.settings', ['key' => 'tabbed', 'tab' => 'footer']))
         ->assertOk()
-        ->assertSee('wire:model="values.accent"', escape: false)
-        ->assertDontSee('wire:model="values.phone"', escape: false);
+        ->getContent();
+
+    expect($html)->toMatch('/data-tab-panel="footer"(?![^>]*display: none)[^>]*>/')
+        ->and($html)->toMatch('/data-tab-panel="contacts"[^>]*style="display: none;"/')
+        ->and($html)->not->toContain('no-such-icon-anywhere');
 });
 
-it('validates and saves only the open tab, keeping the other tabs\' stored values and ignoring a forged value of theirs', function () {
+it('saves every tab with one Save', function () {
     $settings = app(ThemeSettings::class);
     $theme = app(ThemeRepository::class)->find('tabbed');
     $settings->put($theme, ['phone' => '123', 'footer_text' => ['uk' => 'Київ']]);
@@ -221,40 +227,66 @@ it('validates and saves only the open tab, keeping the other tabs\' stored value
 
     Livewire::withQueryParams(['tab' => 'look'])
         ->test('hata::admin.themes.settings', ['key' => 'tabbed'])
-        ->assertSet('tab', 'look')
-        ->assertSet('values', ['accent' => null])
-        ->set('values.accent', '#1A2B3C')
-        ->set('values.phone', 'forged')
-        ->set('values.footer_text', ['uk' => 'forged'])
+        ->assertSet('data.phone', '123')
+        ->set('data.accent', '#1A2B3C')
+        ->set('data.phone', '456')
+        ->set('data.footer_text.en', 'Kyiv')
         ->call('save')
         ->assertHasNoErrors()
-        ->assertSet('saved.accent', '#1A2B3C')
+        ->assertDispatched('record-saved')
         ->assertDispatched('toast-show', fn (string $name, array $params): bool => ($params['dataset']['variant'] ?? null) === 'success');
 
     expect(Setting::query()->where('key', 'theme.tabbed')->sole()->value)
-        ->toBe(['phone' => '123', 'footer_text' => ['uk' => 'Київ'], 'accent' => '#1a2b3c']);
+        ->toBe(['phone' => '456', 'footer_text' => ['uk' => 'Київ', 'en' => 'Kyiv'], 'accent' => '#1a2b3c']);
 });
 
-it('does not validate the other tabs\' fields, and keeps the open tab fixed for the page', function () {
+it('validates every tab\'s fields with one Save, marking the tab of the error', function () {
     File::put(config('hata.themes.path').'/tabbed/theme.php', str_replace("TextInput::make('email')", "TextInput::make('email')->required()", TABBED_SETTINGS_MANIFEST));
     $this->actingAs(themeSettingsManager());
 
-    $component = Livewire::withQueryParams(['tab' => 'look'])
+    $html = Livewire::withQueryParams(['tab' => 'look'])
         ->test('hata::admin.themes.settings', ['key' => 'tabbed'])
-        ->set('values.accent', '#000000')
+        ->set('data.accent', '#000000')
+        ->call('save')
+        ->assertHasErrors(['data.email' => 'required'])
+        ->assertDispatched('record-form-invalid')
+        ->html();
+
+    expect($html)->toMatch('/data-tab-panel="contacts"[^>]*data-tab-errors="1"/')
+        ->and(Setting::query()->where('key', 'theme.tabbed')->exists())->toBeFalse();
+});
+
+it('keeps a field the manifest dropped out of the form, and saves the declared fields after a tab was added', function () {
+    $theme = app(ThemeRepository::class)->find('tabbed');
+    app(ThemeSettings::class)->put($theme, ['phone' => '123', 'accent' => '#000000']);
+    Setting::query()->where('key', 'theme.tabbed')->update(['value' => json_encode(['phone' => '123', 'accent' => '#000000', 'old_field' => 'kept?'])]);
+    app(SiteSettings::class)->forgetStored();
+
+    // the theme's update removed `accent` and added a tab
+    File::put(config('hata.themes.path').'/tabbed/theme.php', str_replace(
+        "'look' => ['label' => 'Look', 'icon' => 'no-such-icon-anywhere', 'fields' => [ColorPicker::make('accent')]],",
+        "'extra' => ['label' => 'Extra', 'fields' => [TextInput::make('slogan')]],",
+        TABBED_SETTINGS_MANIFEST,
+    ));
+    app()->forgetInstance(ThemeRepository::class);
+    $this->actingAs(themeSettingsManager());
+
+    Livewire::test('hata::admin.themes.settings', ['key' => 'tabbed'])
+        ->assertSet('data', ['phone' => '123', 'email' => null, 'slogan' => null, 'footer_text' => ['uk' => null, 'en' => null]])
+        ->set('data.slogan', 'Fresh')
         ->call('save')
         ->assertHasNoErrors();
 
-    expect(fn () => $component->set('tab', 'contacts'))->toThrow(CannotUpdateLockedPropertyException::class);
+    // put() keeps only declared fields, as it always has: the undeclared values go on this save
+    expect(Setting::query()->where('key', 'theme.tabbed')->sole()->value)->toBe(['phone' => '123', 'slogan' => 'Fresh']);
 });
 
 it('draws a theme whose settings are a list without a tab bar', function () {
     $this->actingAs(themeSettingsManager())
         ->get(route('admin.pages.themes.settings', ['key' => 'nyam']))
         ->assertOk()
-        ->assertDontSee('data-test="theme-settings-tabs"', escape: false)
-        ->assertDontSee('data-test="theme-settings-tabs-row"', escape: false)
-        ->assertSee('data-theme-settings-form', escape: false);
+        ->assertDontSee('data-test="form-tabs"', escape: false)
+        ->assertSee('data-test="page-form-root"', escape: false);
 });
 
 it('keeps the Themes item of the sidebar current, and links back to the themes page', function () {

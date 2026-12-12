@@ -109,15 +109,7 @@ return [
     'settings_page' => [
         'title' => 'Settings of :name',
         'description' => 'What the theme lets you change: texts, colours, images. Saved together.',
-        'description_tabs' => 'What the theme lets you change: texts, colours, images. Each tab is saved on its own.',
-        'tabs' => 'Settings tabs',
-        'unsaved' => [
-            'heading' => 'Unsaved changes',
-            'leave_body' => 'This tab has unsaved changes. If you leave it, they will be lost.',
-            'leave' => 'Leave without saving',
-        ],
         'inactive' => 'The theme ":name" is not active. Its settings are kept and apply as soon as it is activated, so you can prepare them now.',
-        'in_language' => ':label (:language)',
         'saved' => 'The theme settings are saved.',
     ],
 ];

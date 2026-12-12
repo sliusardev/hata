@@ -111,6 +111,14 @@ The Maintenance page is a Hata page the same way (`Hata\Livewire\Admin\Maintenan
 [resources](resources.md). The config gets `panel.card_width` (default `'22rem'`), the card width of a fixed-width grid
 (`contentGrid('cards')`); a site's older `config/hata.php` gets it from the defaults, nothing to change.
 
+#### Renamed in 0.15.0
+
+| Old | New |
+|---|---|
+| a theme's settings page: Save of the open tab only, tabs switched by navigation, state `values.<name>` | one Save over every tab of the shared form, tabs switched in the browser (`?tab=<key>` still opens one), state `data.<name>` (`data.<name>.<locale>`) |
+| `ThemeSettings::rules($theme, $names)` (`values.<name>`) | `ThemeSettings::form($theme)->rules()` (`data.<name>`) |
+| keys `hata::themes.settings_page.description_tabs`, `.tabs`, `.unsaved.*`, `.in_language` | removed (the shared form's `hata::forms.*`) |
+
 #### Renamed in 0.14.0
 
 Every old name stops working; update the site's files (a theme's own layout, a link in a view).
