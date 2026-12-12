@@ -1,8 +1,10 @@
 <?php
 
 use Hata\Database\Seeders\RoleSeeder;
+use Hata\Enums\SystemRole;
 use Hata\Models\Media;
 use Hata\Support\Media\DirectServing;
+use Hata\Support\Permissions\PermissionRegistry;
 use Illuminate\Container\Container;
 use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -11,6 +13,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Facade;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
+use Spatie\Permission\PermissionRegistrar;
 use Tests\Fixtures\CustomAdminPathTestCase;
 use Tests\Fixtures\RecordingDisk;
 use Tests\Fixtures\SeoRoutesOffTestCase;
@@ -86,8 +89,57 @@ expect()->extend('toBeOne', function () {
 
 /**
  * Create the registered permissions and the system roles, as HataSeeder does.
+ *
+ * Over empty tables (nearly every test) the same rows are written in five queries instead of the command's and the
+ * seeder's ~120 (about 60 ms a test, minutes a run); SeedRolesAndPermissionsTest holds the two paths equal. Over
+ * tables that already hold rows the command and the seeder run themselves.
  */
 function seedRolesAndPermissions(): void
+{
+    $tables = config('permission.table_names');
+
+    if (DB::table($tables['permissions'])->exists() || DB::table($tables['roles'])->exists()) {
+        seedRolesAndPermissionsThroughSeeder();
+
+        return;
+    }
+
+    $registry = app(PermissionRegistry::class);
+    $declared = $registry->all();
+    $grantable = array_values(array_diff($declared, config('hata.permissions.reserved', [])));
+    $now = now();
+    $row = fn (string $name): array => ['name' => $name, 'guard_name' => 'web', 'created_at' => $now, 'updated_at' => $now];
+
+    DB::table($tables['permissions'])->insert(array_map($row, $declared));
+    DB::table($tables['roles'])->insert(array_map(
+        fn (SystemRole $role): array => [...$row($role->value), 'is_system' => true],
+        SystemRole::cases(),
+    ));
+
+    $permissionIds = DB::table($tables['permissions'])->pluck('id', 'name');
+    $roleIds = DB::table($tables['roles'])->pluck('id', 'name');
+    $grants = [];
+
+    foreach (SystemRole::cases() as $role) {
+        $defaults = config("hata.permissions.roles.{$role->value}", []);
+        $permissions = in_array('*', $defaults, true) ? $grantable : array_intersect($defaults, $declared);
+
+        foreach (array_unique($permissions) as $permission) {
+            $grants[] = ['permission_id' => $permissionIds[$permission], 'role_id' => $roleIds[$role->value]];
+        }
+    }
+
+    if ($grants !== []) {
+        DB::table($tables['role_has_permissions'])->insert($grants);
+    }
+
+    app(PermissionRegistrar::class)->forgetCachedPermissions();
+}
+
+/**
+ * The way a site seeds them: `hata:permissions-sync`, then RoleSeeder.
+ */
+function seedRolesAndPermissionsThroughSeeder(): void
 {
     test()->artisan('hata:permissions-sync');
     test()->seed(RoleSeeder::class);

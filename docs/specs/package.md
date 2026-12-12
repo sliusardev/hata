@@ -1186,6 +1186,10 @@ A complete worked example, with its tests, is `tests/fixtures/ShopSettingsSectio
   (`<system temp>/hata-tests-<pid>`, set before the config loads and removed when the process ends), so the three
   databases' suites may run at the same time; a test's own temp folders go under `storage_path()` or carry a random
   part, and its cleanup never globs a folder another process may own. `pest --parallel` is broken in this setup.
+  `seedRolesAndPermissions()` writes the permissions and system roles over empty tables in five batched queries (the
+  command and `RoleSeeder` take ~120, ~60 ms a test); over tables that already hold rows it runs
+  `hata:permissions-sync` and `RoleSeeder` themselves (`seedRolesAndPermissionsThroughSeeder()`), and
+  `tests/Feature/Database/SeedRolesAndPermissionsTest.php` holds the two paths equal.
 - CI (`.github/workflows/tests.yml`, push to `main` and pull requests): Pint and PHPStan; on PHP 8.5 a job that runs
   `npm ci && npm run build` and fails when `dist/` changes; the suite on PHP 8.4/8.5 × SQLite/MySQL 8/PostgreSQL 18 with
   `composer install` only.
