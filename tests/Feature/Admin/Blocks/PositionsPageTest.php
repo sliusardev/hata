@@ -183,14 +183,14 @@ it('explains that the built-in look has no positions, and still lists what is st
 
     expect($html)->toContain('data-test="positions-no-theme"')
         ->not->toContain('data-test="position-footer"')
-        ->toContain('href="'.route('admin.themes.index').'"')
+        ->toContain('href="'.route('admin.pages.themes').'"')
         ->and(positionRows($html, 'missing-position-footer'))->toBe([$footer->entry_group_id]);
 
     // without themes.manage there is no link to the Themes page
     $editor = User::factory()->withPermissions(['admin.access', 'text.view'])->create();
 
     expect(positionsHtml($editor))->toContain('data-test="positions-no-theme"')
-        ->not->toContain('href="'.route('admin.themes.index').'"');
+        ->not->toContain('href="'.route('admin.pages.themes').'"');
 });
 
 it('moves a block up and down, renumbering the whole position', function () {

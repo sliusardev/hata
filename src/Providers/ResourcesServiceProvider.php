@@ -341,6 +341,8 @@ class ResourcesServiceProvider extends ServiceProvider
                         && $this->app->make(Pages::class)->allows($user, $page),
                     group: $page->page->navigationGroup(),
                     order: $page->order,
+                    // current on the page and on the routes named under it (`admin.pages.<key>.*`)
+                    activePattern: $page->route().'|'.$page->route().'.*',
                     parent: $page->page->navigationParentItem(),
                 ),
                 $this->app->make(Pages::class)->all(),

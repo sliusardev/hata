@@ -294,7 +294,8 @@ options().`).
 
 ### The settings page
 
-`/admin/themes/{key}` (`admin.themes.settings`, `hata::admin.themes.settings`, logic in
+`/admin/themes/{key}` (`admin.pages.themes.settings`, a route under the Themes page's so its menu item stays current;
+`hata::admin.themes.settings`, logic in
 `Hata\Livewire\Admin\ThemeSettingsPage`), behind `themes.manage` (route middleware, and again in `mount()` and
 `save()`). The route accepts only a key (`[a-z0-9]+(-[a-z0-9]+)*`), so `Nyam` or `..` is the router's 404; a key that
 is not a listed theme, a broken theme and a theme without settings are 404 too (also when the theme goes away while the
@@ -339,7 +340,7 @@ being a `theme::` label read from the theme's lang files as data (`ThemeTexts`, 
 else the field's `labelText()` when it names a label or a content translation has one, else the raw `<key>.<name>`
 (also when a `theme::` line is missing)
 (also when the theme or the field is gone: "Theme setting: nyam.hero_image"); it links to the theme's settings page
-(`admin.themes.settings`) for a viewer with `themes.manage` while the theme is there. Deleting the file empties that
+(`admin.pages.themes.settings`) for a viewer with `themes.manage` while the theme is there. Deleting the file empties that
 value inside the delete's transaction (`Setting::forgetMedia()` → `ThemeSettings::forgetMedia()`: the field's
 `withoutMedia()`, or, when the theme or field is gone, the id taken out of the stored value as it is); the library
 never errors on a deleted theme's usage.
@@ -682,21 +683,35 @@ query; one manifest read per request.
 
 ## The Themes page
 
-`/admin/themes` (`admin.themes.index`, `hata::admin.themes.index`, logic in `Hata\Livewire\Admin\ThemesPage`), behind
-`themes.manage` (the group `themes` in `config/internal/permissions.php`; an ordinary permission, so the `admin` role
-gets it through `*`). Menu item `themes` in the group `administration`, order 35, icon `swatch`.
+`/admin/themes` (`admin.pages.themes`): Hata's own page, built on the API a site's page uses
+(`Hata\Livewire\Admin\ThemesPage extends Hata\Pages\Page`, decision 90; see [hata-pages](hata-pages.md) → Hata's own
+pages). It is registered in the `Pages` registry before the site's pages (so no site page can take the key `themes`),
+with `permission()` `themes.manage` (the group `themes` in `config/internal/permissions.php`; an ordinary permission,
+so the `admin` role gets it through `*`), which no `modify()` may change. Its menu item (`pages.themes`, from the
+registry) is in the group `administration`, order 35, icon `swatch`, current on the page and on its routes under it
+(`admin.pages.themes.*`: the settings page, the preview's Stop). A site or a module may remove the page
+(`Hata::pages()->remove('themes')`): its route and menu item go; the settings page and the preview's Stop stay, the
+strip's "Activate" and the settings page's link back are left out.
 
-- **Cards**, each a fixed 22rem wide (the full width on a phone), as many to a row as fit and the rest wrapping onto the
-  next row, so a wide or full-width page shows more cards rather than larger ones: "Hata (built-in)" first (it stands
-  for no theme), then `ThemeRepository::all()` (sorted by name). A card shows the screenshot (through
+- **Cards** are the shared table's card grid (`contentGrid()` `'cards'`: each the panel's `card_width`, 22rem by
+  default, the full width on a phone, as many to a row as fit and the rest wrapping onto the next row, so a wide or
+  full-width page shows more cards rather than larger ones; `data-test="list-grid"`, a card `card-<key>`). The rows are
+  `records()` (no query; `perPage()` 1000, kept in the array's order): "Hata (built-in)" first, key `@builtin`
+  (`ThemesPage::BUILTIN`; it stands for no theme), then `ThemeRepository::all()` (sorted by name), each with `name`,
+  `meta` (version · author), `description`, `screenshot`, `builtin`, `active` (`ok`, `broken` or null), `problem`,
+  `problem_kind` (`broken` or `failed`), `fallbacks`, `settings_url`, `previewable` and `activatable`, read once per
+  request. The columns (`table()`): the screenshot as the card's cover (`ImageColumn` 100% wide, 3:2, through
   `route('theme.asset', …)` with `?v=` its mtime, only when the manifest names an allowed path inside `assets/` that
-  exists; otherwise a neutral placeholder), the name, version, author and description, an "Active" badge on the stored
-  theme, and the kinds of page (records, lists, terms, home page, error pages, resource pages) that fall back to the
-  built-in views (`ThemeViews::coverage()`), or "Draws every kind of page itself". A broken theme shows its reason
-  (English, technical) under a translated heading in a danger callout and has no Activate button. "Settings" links to
-  `admin.themes.settings` for an unbroken theme that declares settings; "Preview" (a plain form posting to
-  `admin.themes.preview.start`) shows on an unbroken theme that is not the stored one and not already previewed. While
-  the user previews a theme, a callout at the top names it, with "Open the site" and "Stop preview".
+  exists; otherwise the Hata mark on the built-in card and a swatch with "No preview image" on a theme's: a per-record
+  `placeholder()`), the name with an "Active" badge (green, or red for a stored theme that cannot be used) in a
+  `Split`, the version and author, the description, and the status (`ViewColumn` `hata::partials.admin.themes.card-status`):
+  the kinds of page (records, lists, terms, home page, error pages, resource pages) that fall back to the built-in
+  views (`ThemeViews::coverage()`), or "Draws every kind of page itself", or for a broken theme its reason (English,
+  technical) under a translated heading in a danger callout. The card in use has the accent ring (`recordClasses()`:
+  `ring-2 ring-accent`). The record actions are inline buttons: **Settings** (a link to `admin.pages.themes.settings`
+  for an unbroken theme that declares settings), **Preview** (an unbroken theme that is not the stored one and not
+  already previewed) and **Activate** (primary). While the user previews a theme, a callout at the top names it, with
+  "Open the site" and "Stop preview".
 - **Listing loads no theme code**: only each manifest (in its own guard) and the theme's folder are read. A manifest
   text written as `theme::group.key` is looked up in the theme's own `lang/<locale>/<group>.php` (interface language,
   then the fallback locale), required as data inside a guard with its output dropped, without registering the
@@ -716,17 +731,20 @@ gets it through `*`). Menu item `themes` in the group `administration`, order 35
   `x-circle` icon, and an Activate button, so after a fix the admin activates it again; a successful activate
   removes the record (`Themes::forgetFailure()`), and so does a successful preview start. The record is not cleared
   by every successful `use()`, which would write to the cache on each public request; it expires after a day.
-- **Activate** (`confirmActivate()` opens `<x-hata::confirm-modal>`, `activate(string $key)`, `''` = built-in):
-  authorizes `themes.manage` on every call, refuses (danger toast, setting unchanged) a key that is not a listed,
-  unbroken theme (`Not-A-Key`, `../full`, a missing folder, a broken manifest), puts the theme in use first
+- **Activate** (the record action `activate`: `requiresConfirmation()`, its dialog worded by `hata::themes.confirm.*`,
+  the built-in text on `@builtin`, which activates `''`): the page's guard checks `themes.manage` on every request; a
+  key that is not a card (`Not-A-Key`, `../full`, a missing folder) gets the shared "no longer there" danger toast, and
+  a card that draws no Activate (a broken manifest, the stored theme while it works) is a 403, as any forged hidden
+  record action; the setting stays unchanged. It puts the theme in use first
   (`Themes::use()`, the guard) and refuses with its reason when that fails (`Themes::failure()`; the reason shows on
   the card), then stores `theme` with `SiteSettings::put()` (null for the built-in), flashes the success toast
   (`Hata\Support\Toast`, decision 8) and redirects to the page (`navigate`), so no admin view renders in the request
-  that ran the candidate's `boot()` and composers. The confirmation's button is primary (`<x-hata::confirm-modal
-  variant="primary">`; the component's `variant` defaults to `danger`). It refuses too if another theme's code was
+  that ran the candidate's `boot()` and composers. The confirmation's button is primary (the shared dialog confirms a
+  `primary` record action with a primary button; `<x-hata::confirm-modal>`'s `variant` defaults to `danger`). It refuses too if another theme's code was
   already put in use in the request (a safeguard: the admin loads none).
-- **The strip's "Activate"** opens `admin.themes.index?activate=<key>`: `mount()` calls `confirmActivate()` with it,
-  so the usual confirmation opens (or a danger toast for a key that is not a listed, unbroken theme).
+- **The strip's "Activate"** opens `admin.pages.themes?activate=<key>`: `mount()` calls `confirmRowAction('activate',
+  <key>)` with it, so the usual confirmation opens (or a "not available" danger toast for a key whose card has no
+  Activate or is not there).
 - **Asset links** card: whether `public/themes/<key>` links the active theme's `assets/` (or that it has none, or that
   no theme is active), and "Link assets", which runs `hata:themes-link` through `ArtisanRunner`. When the command fails
   (no links on the hosting) or the active theme's assets stay unlinked (the link scan refused its folder), a calm
@@ -737,18 +755,20 @@ gets it through `*`). Menu item `themes` in the group `administration`, order 35
 A user with `themes.manage` opens the site drawn by an inactive theme, for them only (`Hata\Themes\ThemePreview`,
 stateless; the state is the session value `hata.theme_preview`, `ThemePreview::SESSION_KEY`).
 
-- **Start**: `POST admin/themes/preview` (`admin.themes.preview.start`, `ThemePreviewController::store`, `key` in the
-  body), behind `themes.manage`. `start($user, $key)` refuses a user without `themes.manage`, the stored theme's key,
+- **Start**: the Preview record action of a theme's card (`runRowAction('preview', <key>)` on the Themes page, behind
+  its guard; a card that draws no Preview is a 403, a key that is not a card the shared danger toast).
+  `ThemePreview::start($user, $key)` refuses a user without `themes.manage`, the stored theme's key,
   anything that is not a listed, unbroken theme (`Not-A-Key`, `../full`, a missing folder, a broken manifest), and a
   request in which another theme's code was already put in use; then it puts the theme in use behind the guard
   (`Themes::use()`), so a theme that fails to boot is refused with its reason (recorded by `Themes::failure()`, shown
   on its card). Only then is the key stored in the session, and a failure recorded earlier is removed
   (`Themes::forgetFailure()`), so a fixed theme previews at once: the themes page keeps the preview and the card loses
   the old reason. A started preview flashes a success toast and redirects to
-  the site's home; a refusal flashes a danger toast and redirects to the themes page. The request that loaded the
+  the site's home (a full page load); a refusal flashes a danger toast and redirects to the themes page, drawn afresh. The request that loaded the
   candidate's code only redirects.
-- **Stop**: `DELETE admin/themes/preview` (`admin.themes.preview.stop`, `ThemePreviewController::destroy`) forgets the
-  session value, flashes a toast and redirects to the themes page. Posted by the strip and by the themes page.
+- **Stop**: `DELETE admin/themes/preview` (`admin.pages.themes.preview.stop`, `ThemePreviewController`) forgets the
+  session value, flashes a toast and redirects to the themes page (the site's home when a site removed that page).
+  Posted by the strip and by the themes page; registered whether or not the page is.
 - **Deciding**: `ThemePreview::key($request)` answers the key only when the request came with the session cookie
   (`config('session.cookie')`), its session has started, the stored value is a key, and the user may manage themes;
   it never starts a session, reads the session only with the cookie, and resolves the user only when the session holds
@@ -758,7 +778,7 @@ stateless; the state is the session value `hata.theme_preview`, `ThemePreview::S
   (`ThemePreview::forgetUnusable()`, which also drops a theme with a failure to boot recorded in the last day). A
   previewed theme that fails to boot mid-session leaves the page on the built-in views but still a preview: the strip
   says the theme could not be loaded (with "Stop preview", no "Activate"), `noindex` and `no-store`. The start
-  request's refusal says "could not be loaded" only when `use()` failed in that request (`failedNow()`), else "not
+  action's refusal says "could not be loaded" only when `use()` failed in that request (`failedNow()`), else "not
   available". The strip names the theme as the admin does (`ThemePreview::name()`: a `theme::` line read as data, else
   the folder key). The admin's record form (`Themes::current()`) offers the previewed theme's
   templates while previewing (see "A template for one record").

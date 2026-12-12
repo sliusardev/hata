@@ -2,6 +2,8 @@
 
 namespace Hata\Tables\Columns;
 
+use Closure;
+use Illuminate\Database\Eloquent\Model;
 use InvalidArgumentException;
 
 /**
@@ -66,9 +68,13 @@ class ImageColumn extends Column
 
     /**
      * Drawn when the record has no image and there is no default one: a Flux icon's name and a short text (a
-     * translation key or a plain string), sized as the image.
+     * translation key or a plain string), sized as the image. Either may be a `Closure(Model)` for one per record
+     * (read from what the page already loaded).
+     *
+     * @param  string|Closure(Model): string  $icon
+     * @param  string|(Closure(Model): ?string)|null  $text
      */
-    public function placeholder(string $icon, ?string $text = null): static
+    public function placeholder(string|Closure $icon, string|Closure|null $text = null): static
     {
         $this->placeholder = [$icon, $text];
 

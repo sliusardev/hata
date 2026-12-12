@@ -1,13 +1,16 @@
 <?php
 
 use App\Models\User;
+use Hata\Livewire\Admin\ThemesPage;
 use Hata\Models\Entry;
+use Hata\Support\Localization\ContentLocales;
 use Hata\Support\Settings\SiteSettings;
 use Hata\Themes\ThemePreview;
 use Hata\Themes\Themes;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Testing\TestResponse;
+use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 
 beforeEach(function () {
@@ -17,6 +20,14 @@ beforeEach(function () {
 function previewManager(): User
 {
     return User::factory()->withPermissions(['admin.access', 'themes.manage'])->create();
+}
+
+/**
+ * Previews a theme as its card's Preview button does (the page's `preview` record action).
+ */
+function startPreview(string $key): Testable
+{
+    return Livewire::test(ThemesPage::class)->call('runRowAction', 'preview', $key);
 }
 
 /**
@@ -38,9 +49,10 @@ describe('starting', function () {
     it('shows the previewing user the theme, with the strip, noindex and no-store, while the site keeps its theme', function () {
         previewBrowseAs(previewManager());
 
-        $this->post(route('admin.themes.preview.start'), ['key' => 'full'])->assertRedirect();
+        startPreview('full')->assertRedirect(app(ContentLocales::class)->route('home'));
 
         expect(session(ThemePreview::SESSION_KEY))->toBe('full')
+            ->and(session('toast.text'))->toBe(__('hata::themes.preview.started', ['name' => 'Full']))
             ->and(app(SiteSettings::class)->value('theme'))->toBeNull();
 
         $home = $this->get('/')->assertOk()->assertSee('THEME full: home')->assertSee('Full');
@@ -68,7 +80,16 @@ describe('starting', function () {
         expect(app(ThemePreview::class)->start($user, $key))->toBeFalse()
             ->and(session()->has(ThemePreview::SESSION_KEY))->toBeFalse();
 
-        $this->post(route('admin.themes.preview.start'), ['key' => $key])->assertRedirect(route('admin.themes.index'));
+        $action = startPreview($key);
+
+        match ($key) {
+            // a theme whose manifest is fine is tried, and the fresh page tells why it failed
+            'boot-fails' => $action->assertRedirect(route('admin.pages.themes')),
+            // a broken theme's card draws no Preview: a forged action
+            'broken' => $action->assertForbidden(),
+            // not a card of the page at all
+            default => $action->assertNoRedirect()->assertDispatched('toast-show', fn (string $name, array $params): bool => ($params['dataset']['variant'] ?? null) === 'danger'),
+        };
 
         expect(session()->has(ThemePreview::SESSION_KEY))->toBeFalse();
     })->with(['boot fails' => 'boot-fails', 'broken' => 'broken', 'not a key' => 'Not-A-Key', 'missing' => 'gone', 'a path' => '../full']);
@@ -78,10 +99,11 @@ describe('starting', function () {
         Cache::put(Themes::FAILURE_CACHE_PREFIX.'full', 'An old failure.', 3600);
         previewBrowseAs(previewManager());
 
-        $this->post(route('admin.themes.preview.start'), ['key' => 'full'])->assertRedirect(route('admin.themes.index'));
-        expect(session('toast.text'))->toBe(__('hata::themes.not_available'));
+        // the active theme's card draws no Preview
+        startPreview('full')->assertForbidden();
+        expect(session()->has(ThemePreview::SESSION_KEY))->toBeFalse();
 
-        $this->post(route('admin.themes.preview.start'), ['key' => 'boot-fails'])->assertRedirect(route('admin.themes.index'));
+        startPreview('boot-fails')->assertRedirect(route('admin.pages.themes'));
         expect(session('toast.text'))->toBe(__('hata::themes.preview.failed', ['name' => 'Boot fails']));
     });
 
@@ -90,11 +112,11 @@ describe('starting', function () {
         Cache::put(Themes::FAILURE_CACHE_PREFIX.'full', 'It failed before the fix.', 3600);
         previewBrowseAs(previewManager());
 
-        $this->post(route('admin.themes.preview.start'), ['key' => 'full'])->assertRedirect();
+        startPreview('full')->assertRedirect();
 
         expect(Cache::get(Themes::FAILURE_CACHE_PREFIX.'full'))->toBeNull();
 
-        $this->get(route('admin.themes.index'))->assertOk()->assertDontSee('It failed before the fix.');
+        $this->get(route('admin.pages.themes'))->assertOk()->assertDontSee('It failed before the fix.');
 
         expect(session(ThemePreview::SESSION_KEY))->toBe('full')
             ->and(isPreviewPage($this->get('/')->assertOk()->assertSee('THEME full: home')))->toBeTrue();
@@ -105,7 +127,7 @@ describe('starting', function () {
         previewBrowseAs($user);
 
         expect(app(ThemePreview::class)->start($user, 'full'))->toBeFalse();
-        $this->post(route('admin.themes.preview.start'), ['key' => 'full'])->assertForbidden();
+        Livewire::test(ThemesPage::class)->assertForbidden();
 
         expect(session()->has(ThemePreview::SESSION_KEY))->toBeFalse();
     });
@@ -114,7 +136,7 @@ describe('starting', function () {
 describe('everyone else', function () {
     it('gives a guest during the preview the site\'s theme, and a cookieless 404 starts no session', function () {
         previewBrowseAs(previewManager());
-        $this->post(route('admin.themes.preview.start'), ['key' => 'full']);
+        startPreview('full');
         app(SiteSettings::class)->put(['theme' => 'partial']);
 
         // the same test client as a guest: no user, no cookie
@@ -165,7 +187,7 @@ describe('everyone else', function () {
 
         expect(isPreviewPage($page))->toBeFalse();
 
-        $this->get(route('admin.themes.index'))->assertOk();
+        $this->get(route('admin.pages.themes'))->assertOk();
 
         expect(session()->has(ThemePreview::SESSION_KEY))->toBeFalse();
     })->with(['not a key' => 'Not-A-Key', 'missing' => 'gone', 'broken' => 'broken', 'a path' => '../full']);
@@ -183,7 +205,7 @@ describe('a previewed theme that fails to boot', function () {
 
         expect(isPreviewPage($home))->toBeTrue();
 
-        $this->get(route('admin.themes.index'))->assertOk();
+        $this->get(route('admin.pages.themes'))->assertOk();
 
         expect(session()->has(ThemePreview::SESSION_KEY))->toBeFalse();
     });
@@ -203,9 +225,9 @@ it('names the theme in the strip by its folder key when its theme:: name has no 
 describe('stopping', function () {
     it('ends the preview', function () {
         previewBrowseAs(previewManager());
-        $this->post(route('admin.themes.preview.start'), ['key' => 'full']);
+        startPreview('full');
 
-        $this->delete(route('admin.themes.preview.stop'))->assertRedirect(route('admin.themes.index'));
+        $this->delete(route('admin.pages.themes.preview.stop'))->assertRedirect(route('admin.pages.themes'));
 
         expect(session()->has(ThemePreview::SESSION_KEY))->toBeFalse();
         $home = $this->get('/')->assertOk()->assertDontSee('THEME full');
@@ -218,15 +240,17 @@ describe('the themes page', function () {
         app(SiteSettings::class)->put(['theme' => 'partial']);
         previewBrowseAs(previewManager());
 
-        $this->get(route('admin.themes.index'))
-            ->assertSee('data-test="theme-preview-full"', escape: false)
-            ->assertDontSee('data-test="theme-preview-partial"', escape: false)
-            ->assertDontSee('data-test="theme-preview-broken"', escape: false)
+        $this->get(route('admin.pages.themes'))
+            ->assertSee('data-test="row-action-preview-full"', escape: false)
+            ->assertDontSee('data-test="row-action-preview-partial"', escape: false)
+            ->assertDontSee('data-test="row-action-preview-broken"', escape: false)
             ->assertDontSee('data-test="themes-previewing"', escape: false);
 
         session()->put(ThemePreview::SESSION_KEY, 'full');
 
-        $this->get(route('admin.themes.index'))->assertSee('data-test="themes-previewing"', escape: false);
+        $this->get(route('admin.pages.themes'))
+            ->assertSee('data-test="themes-previewing"', escape: false)
+            ->assertDontSee('data-test="row-action-preview-full"', escape: false);
     });
 
     it('still shows the stored theme\'s status while another theme is previewed', function () {
@@ -238,15 +262,36 @@ describe('the themes page', function () {
 
         expect(app(Themes::class)->brokenReason())->toBe('The broken theme fails on purpose.');
 
-        $this->get(route('admin.themes.index'))->assertSee('data-test="themes-active-unusable"', escape: false);
+        $this->get(route('admin.pages.themes'))->assertSee('data-test="themes-active-unusable"', escape: false);
     });
 
     it('opens the activate confirmation from the strip\'s link', function () {
         previewBrowseAs(previewManager());
 
         Livewire::withQueryParams(['activate' => 'full'])
-            ->test('hata::admin.themes.index')
-            ->assertSet('confirming', 'full')
-            ->assertSet('showActivateModal', true);
+            ->test(ThemesPage::class)
+            ->assertSet('rowActionKey', 'activate')
+            ->assertSet('rowActionId', 'full')
+            ->assertSet('showRowActionModal', true);
+    });
+
+    it('says a theme from the strip\'s link is not available when it cannot be activated, never an error', function (string $key) {
+        app(SiteSettings::class)->put(['theme' => 'full']);
+        previewBrowseAs(previewManager());
+
+        Livewire::withQueryParams(['activate' => $key])
+            ->test(ThemesPage::class)
+            ->assertOk()
+            ->assertSet('showRowActionModal', false)
+            ->assertDispatched('toast-show', fn (string $name, array $params): bool => ($params['dataset']['variant'] ?? null) === 'danger');
+    })->with(['broken' => 'broken', 'the active one' => 'full', 'missing' => 'gone', 'not a key' => '../full']);
+
+    it('links the strip\'s Stop and Activate to the themes page', function () {
+        previewBrowseAs(previewManager());
+        session()->put(ThemePreview::SESSION_KEY, 'full');
+
+        $this->get('/')->assertOk()
+            ->assertSee('action="'.route('admin.pages.themes.preview.stop').'"', escape: false)
+            ->assertSee('href="'.e(route('admin.pages.themes', ['activate' => 'full'])).'"', escape: false);
     });
 });

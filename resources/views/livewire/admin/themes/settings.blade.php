@@ -45,9 +45,11 @@ new #[Layout('hata::layouts.app')] class extends ThemeSettingsPage {
     x-on:beforeunload.window="if (! leaving && isDirty()) { $event.preventDefault(); $event.returnValue = ''; }"
 >
     <div class="space-y-3">
-        <flux:button size="sm" variant="ghost" icon="arrow-left" :href="route('admin.themes.index')" wire:navigate class="-ms-2" data-test="theme-settings-back">
-            {{ __('hata::themes.title') }}
-        </flux:button>
+        @if (\Illuminate\Support\Facades\Route::has('admin.pages.themes'))
+            <flux:button size="sm" variant="ghost" icon="arrow-left" :href="route('admin.pages.themes')" wire:navigate class="-ms-2" data-test="theme-settings-back">
+                {{ __('hata::themes.title') }}
+            </flux:button>
+        @endif
 
         <div class="flex flex-wrap items-end justify-between gap-4">
             <div class="min-w-0">
@@ -74,7 +76,7 @@ new #[Layout('hata::layouts.app')] class extends ThemeSettingsPage {
         {{-- The tabs: a list at the side from a tablet up, a row that scrolls on a phone. --}}
         <flux:navbar scrollable class="-mx-3 border-b border-zinc-200 px-0 md:hidden dark:border-zinc-700" data-test="theme-settings-tabs-row">
             @foreach ($tabs as $item)
-                <flux:navbar.item :icon="$item['icon']" :href="route('admin.themes.settings', ['key' => $key, 'tab' => $item['key']])" :current="$tab === $item['key']" wire:navigate wire:key="theme-tab-row-{{ $item['key'] }}">
+                <flux:navbar.item :icon="$item['icon']" :href="route('admin.pages.themes.settings', ['key' => $key, 'tab' => $item['key']])" :current="$tab === $item['key']" wire:navigate wire:key="theme-tab-row-{{ $item['key'] }}">
                     {{ $item['label'] }}
                 </flux:navbar.item>
             @endforeach
@@ -86,7 +88,7 @@ new #[Layout('hata::layouts.app')] class extends ThemeSettingsPage {
             <div class="sticky top-4 w-52 shrink-0 max-md:hidden">
                 <flux:navlist aria-label="{{ __('hata::themes.settings_page.tabs') }}" data-test="theme-settings-tabs">
                     @foreach ($tabs as $item)
-                        <flux:navlist.item :icon="$item['icon']" :href="route('admin.themes.settings', ['key' => $key, 'tab' => $item['key']])" :current="$tab === $item['key']" wire:navigate wire:key="theme-tab-{{ $item['key'] }}" data-test="theme-settings-tab-{{ $item['key'] }}">
+                        <flux:navlist.item :icon="$item['icon']" :href="route('admin.pages.themes.settings', ['key' => $key, 'tab' => $item['key']])" :current="$tab === $item['key']" wire:navigate wire:key="theme-tab-{{ $item['key'] }}" data-test="theme-settings-tab-{{ $item['key'] }}">
                             {{ $item['label'] }}
                         </flux:navlist.item>
                     @endforeach

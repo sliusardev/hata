@@ -95,6 +95,27 @@ listed by `php artisan hata:content-check`. `content.prefix_default` (default fa
 (`content_prefix_default`): whether the default language's addresses carry its prefix. Which variant a language uses
 is chosen in Site settings → Languages and stored in `content.locales`. See `docs/specs/languages.md`.
 
+### What changed for v0.14.0 (the admin on Hata's own API)
+
+Hata's own Themes page is a Hata page (`Hata\Livewire\Admin\ThemesPage extends Hata\Pages\Page`, registered in
+`Hata::pages()` before the site's pages): its cards are the shared table's card grid and Settings, Preview and Activate
+are record actions. A site may remove it (`Hata::pages()->remove('themes')`) or move its menu item, never change its
+permission; no site page can take the key `themes`. The menu item's key is `pages.themes` (was `themes`).
+
+#### Renamed in 0.14.0
+
+Every old name stops working; update the site's files (a theme's own layout, a link in a view).
+
+| Old | New |
+|---|---|
+| route `admin.themes.index` | `admin.pages.themes` |
+| route `admin.themes.settings` | `admin.pages.themes.settings` |
+| route `admin.themes.preview.stop` | `admin.pages.themes.preview.stop` |
+| route `admin.themes.preview.start` (`POST admin/themes/preview`, `ThemePreviewController::store`) | removed: Preview is the record action `preview` of the Themes page |
+| Livewire component `hata::admin.themes.index` | `Hata\Livewire\Admin\ThemesPage` (view `hata::admin.themes.index`) |
+| admin menu item `themes` (`Hata::menu()->modify('themes', …)`) | `pages.themes`, or `Hata::pages()->modify('themes', …)` |
+| `ThemesPage::confirmActivate()`, `activate()` | `confirmRowAction('activate', $key)`, `runPendingRowAction()` (`@builtin` for the built-in views) |
+
 ### What changed for v0.12.0 (resource translations, publishing and trash)
 
 A site's own models get what content records have: a record per language with the language card and chips, draft,

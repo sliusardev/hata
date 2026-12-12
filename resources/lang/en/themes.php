@@ -9,6 +9,15 @@ return [
     'author' => 'By :author',
     'no_screenshot' => 'No preview image',
 
+    'columns' => [
+        'screenshot' => 'Preview image',
+        'name' => 'Name',
+        'active' => 'In use',
+        'meta' => 'Version and author',
+        'description' => 'Description',
+        'problem' => 'Status',
+    ],
+
     'builtin' => [
         'name' => 'Hata (built-in)',
         'description' => 'The plain, readable look that comes with Hata. It is used while no theme is chosen, and for every kind of page a theme does not draw itself.',

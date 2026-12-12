@@ -73,7 +73,7 @@ it('draws the fields of an inactive theme, a translatable one once per language,
     File::put(config('hata.themes.path').'/nyam/functions.php', "<?php\n\nthrow new RuntimeException('functions.php must not load on the settings page');\n");
 
     $this->actingAs(themeSettingsManager())
-        ->get(route('admin.themes.settings', ['key' => 'nyam']))
+        ->get(route('admin.pages.themes.settings', ['key' => 'nyam']))
         ->assertOk()
         ->assertSee('Nyam look')
         ->assertSee('Phone number')
@@ -160,7 +160,7 @@ it('is 404 for a theme without settings, a missing theme and what is not a key',
 
 it('is forbidden without themes.manage, also in the action', function () {
     $this->actingAs(User::factory()->withPermissions(['admin.access', 'settings.edit'])->create());
-    $this->get(route('admin.themes.settings', ['key' => 'nyam']))->assertForbidden();
+    $this->get(route('admin.pages.themes.settings', ['key' => 'nyam']))->assertForbidden();
 
     $this->actingAs(themeSettingsManager());
     $component = Livewire::test('hata::admin.themes.settings', ['key' => 'nyam']);
@@ -173,16 +173,16 @@ it('is forbidden without themes.manage, also in the action', function () {
 
 it('links the theme card and a file usage to the page', function () {
     $this->actingAs(themeSettingsManager())
-        ->get(route('admin.themes.index'))
+        ->get(route('admin.pages.themes'))
         ->assertOk()
-        ->assertSee('data-test="theme-settings-nyam"', escape: false)
-        ->assertSee(route('admin.themes.settings', ['key' => 'nyam']))
-        ->assertDontSee('data-test="theme-settings-bare"', escape: false);
+        ->assertSee('data-test="row-action-settings-nyam"', escape: false)
+        ->assertSee(route('admin.pages.themes.settings', ['key' => 'nyam']))
+        ->assertDontSee('data-test="row-action-settings-bare"', escape: false);
 
     $setting = Setting::query()->create(['key' => 'theme.nyam', 'value' => []]);
 
     expect(app(ThemeSettings::class)->usageUrl($setting, 'theme.nyam.hero', themeSettingsManager()))
-        ->toBe(route('admin.themes.settings', ['key' => 'nyam']))
+        ->toBe(route('admin.pages.themes.settings', ['key' => 'nyam']))
         ->and(app(ThemeSettings::class)->usageUrl($setting, 'theme.nyam.hero', User::factory()->withPermissions(['admin.access'])->create()))
         ->toBeNull();
 });
@@ -193,12 +193,12 @@ it('draws a tabbed theme with the tabs at the side, the theme\'s tab labels, and
     File::put("{$path}/lang/en/settings.php", "<?php\n\nreturn ['tabs' => ['contacts' => 'Contacts and phones']];\n");
 
     $this->actingAs(themeSettingsManager())
-        ->get(route('admin.themes.settings', array_filter(['key' => 'tabbed', 'tab' => $tab])))
+        ->get(route('admin.pages.themes.settings', array_filter(['key' => 'tabbed', 'tab' => $tab])))
         ->assertOk()
         ->assertSee('data-test="theme-settings-tabs"', escape: false)
         ->assertSee('data-test="theme-settings-tab-look"', escape: false)
         ->assertSee('Contacts and phones')
-        ->assertSee(route('admin.themes.settings', ['key' => 'tabbed', 'tab' => 'footer']))
+        ->assertSee(route('admin.pages.themes.settings', ['key' => 'tabbed', 'tab' => 'footer']))
         ->assertSee('wire:model="values.phone"', escape: false)
         ->assertSee('wire:model="values.email"', escape: false)
         ->assertDontSee('wire:model="values.accent"', escape: false)
@@ -207,7 +207,7 @@ it('draws a tabbed theme with the tabs at the side, the theme\'s tab labels, and
 
 it('opens the tab named in the address, drawing a tab whose icon Flux lacks without one', function () {
     $this->actingAs(themeSettingsManager())
-        ->get(route('admin.themes.settings', ['key' => 'tabbed', 'tab' => 'look']))
+        ->get(route('admin.pages.themes.settings', ['key' => 'tabbed', 'tab' => 'look']))
         ->assertOk()
         ->assertSee('wire:model="values.accent"', escape: false)
         ->assertDontSee('wire:model="values.phone"', escape: false);
@@ -250,9 +250,24 @@ it('does not validate the other tabs\' fields, and keeps the open tab fixed for 
 
 it('draws a theme whose settings are a list without a tab bar', function () {
     $this->actingAs(themeSettingsManager())
-        ->get(route('admin.themes.settings', ['key' => 'nyam']))
+        ->get(route('admin.pages.themes.settings', ['key' => 'nyam']))
         ->assertOk()
         ->assertDontSee('data-test="theme-settings-tabs"', escape: false)
         ->assertDontSee('data-test="theme-settings-tabs-row"', escape: false)
         ->assertSee('data-theme-settings-form', escape: false);
+});
+
+it('keeps the Themes item of the sidebar current, and links back to the themes page', function () {
+    $html = (string) $this->actingAs(themeSettingsManager())
+        ->get(route('admin.pages.themes.settings', ['key' => 'nyam']))
+        ->assertOk()
+        ->getContent();
+
+    $document = new DOMDocument;
+    @$document->loadHTML('<?xml encoding="utf-8"?>'.$html);
+    $link = (new DOMXPath($document))->query('//a[@data-flux-sidebar-item][@href="'.route('admin.pages.themes', absolute: false).'"]')->item(0);
+
+    expect($link)->toBeInstanceOf(DOMElement::class)
+        ->and($link?->hasAttribute('data-current'))->toBeTrue()
+        ->and($html)->toContain('href="'.route('admin.pages.themes').'"');
 });

@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\User;
+use Hata\Livewire\Admin\ThemesPage;
 use Hata\Models\Role;
 use Hata\Support\Maintenance\ArtisanRunner;
 use Hata\Support\Settings\SiteSettings;
@@ -8,6 +9,7 @@ use Hata\Themes\Themes;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Str;
 use Livewire\Livewire;
 
 beforeEach(function () {
@@ -60,14 +62,36 @@ function themeWithHome(string $key, string $extraManifest = ''): void
     File::put("{$path}/home.blade.php", "<p>THEME {$key}: home</p>\n");
 }
 
+/**
+ * The markup of one theme's card in the page's grid: from its card to the next one (or the end of the page).
+ */
+function themeCard(string $html, string $key): string
+{
+    $start = strpos($html, 'wire:key="card-'.$key.'"');
+
+    expect($start)->not->toBeFalse("The card of [{$key}] is not drawn.");
+
+    $next = strpos($html, 'wire:key="card-', (int) $start + 1);
+
+    return substr($html, (int) $start, $next === false ? null : $next - (int) $start);
+}
+
+/**
+ * Whether a theme's card carries the "Active" badge (the `active` column, drawn only for the stored theme).
+ */
+function themeCardIsActive(string $html, string $key): bool
+{
+    return str_contains(themeCard($html, $key), 'data-column="active"');
+}
+
 describe('access', function () {
     it('is forbidden without themes.manage, and the menu has no item', function () {
         $user = User::factory()->withPermissions(['admin.access', 'settings.edit'])->create();
         $this->actingAs($user);
 
-        $this->get(route('admin.themes.index'))->assertForbidden();
-        Livewire::test('hata::admin.themes.index')->assertForbidden();
-        $this->get(route('admin.dashboard'))->assertOk()->assertDontSee('href="'.route('admin.themes.index', absolute: false).'"', escape: false);
+        $this->get(route('admin.pages.themes'))->assertForbidden();
+        Livewire::test(ThemesPage::class)->assertForbidden();
+        $this->get(route('admin.dashboard'))->assertOk()->assertDontSee('href="'.route('admin.pages.themes', absolute: false).'"', escape: false);
     });
 
     it('gives the permission to the admin role through "*", with the sidebar item', function () {
@@ -75,51 +99,73 @@ describe('access', function () {
 
         expect(Role::findByName('admin')->hasPermissionTo('themes.manage'))->toBeTrue();
 
-        $this->actingAs($admin)->get(route('admin.themes.index'))
+        $this->actingAs($admin)->get(route('admin.pages.themes'))
             ->assertOk()
             ->assertSee(__('hata::themes.title'))
-            ->assertSee('href="'.route('admin.themes.index', absolute: false).'"', escape: false);
+            ->assertSee('href="'.route('admin.pages.themes', absolute: false).'"', escape: false);
     });
 });
 
 describe('the list', function () {
     it('lists the built-in card first, then the themes with their manifest, broken ones with the reason', function () {
-        $this->actingAs(themesManager())->get(route('admin.themes.index'))
+        $this->actingAs(themesManager())->get(route('admin.pages.themes'))
             ->assertOk()
             ->assertSeeInOrder([
-                'data-test="theme-card-builtin"',
-                'data-test="theme-card-boot-fails"',
-                'data-test="theme-card-broken"',
-                'data-test="theme-card-full"',
-                'data-test="theme-card-partial"',
-                'data-test="theme-card-with-code"',
+                'data-test="card-@builtin"',
+                'data-test="card-boot-fails"',
+                'data-test="card-broken"',
+                'data-test="card-full"',
+                'data-test="card-partial"',
+                'data-test="card-with-code"',
             ], escape: false)
             ->assertSee(__('hata::themes.builtin.name'))
             ->assertSee('Every manifest entry.')
             ->assertSee('1.2.0')
             ->assertSee('Studio')
             ->assertSee(route('theme.asset', ['key' => 'full', 'path' => 'screenshot.png']), escape: false)
-            ->assertSee('data-test="theme-placeholder-partial"', escape: false)
             ->assertSee(__('hata::themes.broken.heading'))
             ->assertSee('The broken theme fails on purpose.')
-            ->assertDontSee('data-test="theme-activate-broken"', escape: false)
-            ->assertSee('data-test="theme-activate-full"', escape: false)
-            ->assertDontSee('data-test="theme-activate-builtin"', escape: false)
+            ->assertDontSee('data-test="row-action-activate-broken"', escape: false)
+            ->assertSee('data-test="row-action-activate-full"', escape: false)
+            ->assertDontSee('data-test="row-action-activate-@builtin"', escape: false)
             ->assertDontSee('Not a key');
+
+        $html = (string) $this->get(route('admin.pages.themes'))->getContent();
+
+        expect(themeCard($html, 'partial'))->toContain('data-test="image-placeholder"')->toContain(__('hata::themes.no_screenshot'))
+            ->and(themeCard($html, 'full'))->not->toContain('data-test="image-placeholder"')
+            ->and(themeCard($html, '@builtin'))->toContain('data-test="image-placeholder"')->not->toContain(__('hata::themes.no_screenshot'));
+    });
+
+    it('draws the themes as cards of the shared table, the built-in one first, with the active one ringed', function () {
+        app(SiteSettings::class)->put(['theme' => 'full']);
+
+        $html = (string) $this->actingAs(themesManager())->get(route('admin.pages.themes'))->assertOk()->getContent();
+
+        expect($html)->toContain('data-test="list-grid"')
+            ->and(strpos($html, 'data-test="card-'))->toBe(strpos($html, 'data-test="card-@builtin"'))
+            ->and(themeCard($html, 'full'))->toContain('ring-accent')
+            ->and(themeCard($html, '@builtin'))->not->toContain('ring-accent')
+            ->and(themeCard($html, 'full'))->toContain('data-test="row-action-settings-full"')
+            ->and(themeCard($html, 'partial'))->toContain('data-test="row-action-preview-partial"')->toContain('data-test="row-action-activate-partial"');
     });
 
     it('marks the active theme', function () {
         app(SiteSettings::class)->put(['theme' => 'full']);
 
-        $this->actingAs(themesManager())->get(route('admin.themes.index'))
+        $html = (string) $this->actingAs(themesManager())->get(route('admin.pages.themes'))
             ->assertOk()
-            ->assertSee('data-test="theme-active-full"', escape: false)
-            ->assertDontSee('data-test="theme-activate-full"', escape: false)
-            ->assertSee('data-test="theme-activate-builtin"', escape: false);
+            ->assertDontSee('data-test="row-action-activate-full"', escape: false)
+            ->assertSee('data-test="row-action-activate-@builtin"', escape: false)
+            ->getContent();
+
+        expect(themeCardIsActive($html, 'full'))->toBeTrue()
+            ->and(themeCardIsActive($html, '@builtin'))->toBeFalse()
+            ->and(themeCardIsActive($html, 'partial'))->toBeFalse();
     });
 
     it('lists the kinds of page a theme leaves to the built-in views', function () {
-        $page = $this->actingAs(themesManager())->get(route('admin.themes.index'))->assertOk();
+        $page = $this->actingAs(themesManager())->get(route('admin.pages.themes'))->assertOk();
 
         foreach (['list', 'term', 'home', 'error'] as $kind) {
             $page->assertSee("data-test=\"theme-fallback-partial-{$kind}\"", escape: false);
@@ -133,7 +179,7 @@ describe('the list', function () {
     it('says why the chosen theme cannot be used when its manifest throws, without breaking the page', function () {
         app(SiteSettings::class)->put(['theme' => 'broken']);
 
-        $this->actingAs(themesManager())->get(route('admin.themes.index'))
+        $this->actingAs(themesManager())->get(route('admin.pages.themes'))
             ->assertOk()
             ->assertSee('data-test="themes-active-unusable"', escape: false)
             ->assertSee('The broken theme fails on purpose.');
@@ -143,7 +189,7 @@ describe('the list', function () {
         $user = themesManager();
         $user->forceFill(['locale' => 'uk'])->save();
 
-        $this->actingAs($user)->get(route('admin.themes.index'))
+        $this->actingAs($user)->get(route('admin.pages.themes'))
             ->assertOk()
             ->assertSee(__('hata::themes.title', [], 'uk'))
             ->assertDontSee('hata::themes.');
@@ -158,7 +204,7 @@ describe('the list', function () {
         File::put("{$path}/lang/en/meta.php", "<?php\n\nreturn ['name' => 'Local look'];\n");
         File::put("{$path}/functions.php", "<?php\n\nthrow new RuntimeException('functions.php must not load on the themes page');\n");
 
-        $this->actingAs(themesManager())->get(route('admin.themes.index'))
+        $this->actingAs(themesManager())->get(route('admin.pages.themes'))
             ->assertOk()
             ->assertSee('Local look')
             ->assertSee('theme::meta.missing');
@@ -174,7 +220,7 @@ it('shows a theme:: text as written when its lang file holds code', function () 
     File::ensureDirectoryExists("{$path}/lang/en");
     File::put("{$path}/lang/en/meta.php", "<?php\n\nfunction {$function}(): string { return 'Coded look'; }\n\nreturn ['name' => {$function}()];\n");
 
-    $this->actingAs(themesManager())->get(route('admin.themes.index'))
+    $this->actingAs(themesManager())->get(route('admin.pages.themes'))
         ->assertOk()
         ->assertSee('theme::meta.name')
         ->assertDontSee('Coded look');
@@ -188,7 +234,7 @@ it('shows a theme:: text as written when its lang file exits or runs a shell com
     File::ensureDirectoryExists("{$path}/lang/en");
     File::put("{$path}/lang/en/meta.php", "<?php\n\n{$code}\n\nreturn ['name' => 'Coded look'];\n");
 
-    $this->actingAs(themesManager())->get(route('admin.themes.index'))
+    $this->actingAs(themesManager())->get(route('admin.pages.themes'))
         ->assertOk()
         ->assertSee('theme::meta.name')
         ->assertDontSee('Coded look');
@@ -210,12 +256,19 @@ describe('activating', function () {
     it('stores the theme, and the public site uses it', function () {
         $this->actingAs(themesManager());
 
-        Livewire::test('hata::admin.themes.index')
-            ->call('confirmActivate', 'full')
-            ->assertSet('confirming', 'full')
-            ->call('activate', 'full')
+        $component = Livewire::test(ThemesPage::class)
+            ->call('confirmRowAction', 'activate', 'full')
+            ->assertSet('rowActionKey', 'activate')
+            ->assertSet('rowActionId', 'full')
+            ->assertSet('showRowActionModal', true)
+            ->assertSee(__('hata::themes.confirm.heading'))
+            ->assertSee(__('hata::themes.confirm.text', ['name' => 'Full']));
+
+        expect(Str::between($component->html(), 'data-test="row-action-modal"', '</dialog>'))->not->toContain('bg-red-500');
+
+        $component->call('runPendingRowAction')
             ->assertHasNoErrors()
-            ->assertRedirect(route('admin.themes.index'));
+            ->assertRedirect(route('admin.pages.themes'));
 
         expect(storedTheme())->toBe('full')
             ->and(session('toast'))->not->toBeNull();
@@ -227,8 +280,8 @@ describe('activating', function () {
         app(SiteSettings::class)->put(['theme' => 'partial']);
         $this->actingAs(themesManager());
 
-        Livewire::test('hata::admin.themes.index')
-            ->call('activate', 'boot-fails')
+        Livewire::test(ThemesPage::class)
+            ->call('runRowAction', 'activate', 'boot-fails')
             ->assertDispatched('toast-show', fn (string $name, array $params): bool => ($params['dataset']['variant'] ?? null) === 'danger')
             ->assertSee('The theme fails to boot on purpose.');
 
@@ -239,18 +292,31 @@ describe('activating', function () {
         app(SiteSettings::class)->put(['theme' => 'partial']);
         $this->actingAs(themesManager());
 
-        Livewire::test('hata::admin.themes.index')
-            ->call('activate', $key)
+        Livewire::test(ThemesPage::class)
+            ->call('runRowAction', 'activate', $key)
             ->assertDispatched('toast-show', fn (string $name, array $params): bool => ($params['dataset']['variant'] ?? null) === 'danger');
 
         expect(storedTheme())->toBe('partial');
-    })->with(['not a key' => 'Not-A-Key', 'a missing folder' => 'missing', 'a path' => '../full', 'broken' => 'broken']);
+    })->with(['not a key' => 'Not-A-Key', 'a missing folder' => 'missing', 'a path' => '../full']);
 
-    it('goes back to the built-in views with an empty key', function () {
+    it('refuses a broken theme, whose card draws no Activate, as a forged action', function () {
+        app(SiteSettings::class)->put(['theme' => 'partial']);
+        $this->actingAs(themesManager());
+
+        Livewire::test(ThemesPage::class)->call('runRowAction', 'activate', 'broken')->assertForbidden();
+
+        expect(storedTheme())->toBe('partial');
+    });
+
+    it('goes back to the built-in views from the built-in card', function () {
         app(SiteSettings::class)->put(['theme' => 'full']);
         $this->actingAs(themesManager());
 
-        Livewire::test('hata::admin.themes.index')->call('activate', '')->assertRedirect(route('admin.themes.index'));
+        Livewire::test(ThemesPage::class)
+            ->call('confirmRowAction', 'activate', '@builtin')
+            ->assertSee(__('hata::themes.confirm.builtin_text'))
+            ->call('runPendingRowAction')
+            ->assertRedirect(route('admin.pages.themes'));
 
         expect(storedTheme())->toBeNull()
             ->and(app(SiteSettings::class)->has('theme'))->toBeFalse();
@@ -258,10 +324,10 @@ describe('activating', function () {
 
     it('is refused in the action without the permission', function () {
         $this->actingAs(themesManager());
-        $component = Livewire::test('hata::admin.themes.index');
+        $component = Livewire::test(ThemesPage::class);
 
         $this->actingAs(User::factory()->withPermissions(['admin.access'])->create());
-        $component->call('activate', 'full')->assertForbidden();
+        $component->call('runRowAction', 'activate', 'full')->assertForbidden();
 
         expect(storedTheme())->toBeNull();
     });
@@ -277,10 +343,12 @@ describe('activating', function () {
         app(SiteSettings::class)->put(['theme' => 'alpha']);
         $this->actingAs(themesManager());
 
-        Livewire::test('hata::admin.themes.index')
-            ->assertSee('data-test="theme-active-alpha"', escape: false)
-            ->call('activate', 'beta')
-            ->assertRedirect(route('admin.themes.index'));
+        $component = Livewire::test(ThemesPage::class);
+
+        expect(themeCardIsActive($component->html(), 'alpha'))->toBeTrue();
+
+        $component->call('runRowAction', 'activate', 'beta')
+            ->assertRedirect(route('admin.pages.themes'));
 
         expect(storedTheme())->toBe('beta')->and(function_exists($function))->toBeTrue();
     });
@@ -292,13 +360,16 @@ describe('a stored theme that fails to boot', function () {
 
         $this->get('/')->assertOk();
 
-        $this->actingAs(themesManager())->get(route('admin.themes.index'))
+        $html = (string) $this->actingAs(themesManager())->get(route('admin.pages.themes'))
             ->assertOk()
             ->assertSee('data-test="themes-active-unusable"', escape: false)
             ->assertSee('The theme fails to boot on purpose.')
             ->assertSee('data-test="theme-broken-boot-fails"', escape: false)
-            ->assertSee('data-test="theme-activate-boot-fails"', escape: false)
-            ->assertSee('data-test="theme-active-boot-fails"', escape: false);
+            ->assertSee('data-test="row-action-activate-boot-fails"', escape: false)
+            ->getContent();
+
+        expect(themeCardIsActive($html, 'boot-fails'))->toBeTrue()
+            ->and(themeCard($html, 'boot-fails'))->not->toContain('ring-accent');
     });
 
     it('clears the recorded failure once the theme is activated successfully', function () {
@@ -308,12 +379,12 @@ describe('a stored theme that fails to boot', function () {
         Cache::put(Themes::FAILURE_CACHE_PREFIX.'alpha', 'It failed yesterday.', 60);
         $this->actingAs(themesManager());
 
-        $this->get(route('admin.themes.index'))->assertSee('It failed yesterday.');
+        $this->get(route('admin.pages.themes'))->assertSee('It failed yesterday.');
 
-        Livewire::test('hata::admin.themes.index')->call('activate', 'alpha')->assertRedirect(route('admin.themes.index'));
+        Livewire::test(ThemesPage::class)->call('runRowAction', 'activate', 'alpha')->assertRedirect(route('admin.pages.themes'));
 
         expect(Cache::get(Themes::FAILURE_CACHE_PREFIX.'alpha'))->toBeNull();
-        $this->get(route('admin.themes.index'))->assertDontSee('It failed yesterday.')->assertDontSee('data-test="themes-active-unusable"', escape: false);
+        $this->get(route('admin.pages.themes'))->assertDontSee('It failed yesterday.')->assertDontSee('data-test="themes-active-unusable"', escape: false);
     });
 });
 
@@ -330,11 +401,13 @@ describe('theme independence', function () {
 
         $this->get('/')->assertOk()->assertSee('THEME alpha: home');
 
-        $this->actingAs(themesManager())->get(route('admin.themes.index'))
+        $html = (string) $this->actingAs(themesManager())->get(route('admin.pages.themes'))
             ->assertOk()
-            ->assertSee('data-test="theme-active-alpha"', escape: false)
-            ->assertDontSee('data-test="theme-card-beta"', escape: false)
-            ->assertDontSee('data-test="themes-active-unusable"', escape: false);
+            ->assertDontSee('data-test="card-beta"', escape: false)
+            ->assertDontSee('data-test="themes-active-unusable"', escape: false)
+            ->getContent();
+
+        expect(themeCardIsActive($html, 'alpha'))->toBeTrue();
     });
 
     it('uses the built-in views when the active theme is deleted, and lets the admin pick another', function () {
@@ -342,13 +415,13 @@ describe('theme independence', function () {
 
         $this->get('/')->assertOk()->assertDontSee('THEME alpha')->assertDontSee('THEME beta');
 
-        $this->actingAs(themesManager())->get(route('admin.themes.index'))
+        $this->actingAs(themesManager())->get(route('admin.pages.themes'))
             ->assertOk()
             ->assertSee('data-test="themes-active-missing"', escape: false)
-            ->assertSee('data-test="theme-card-beta"', escape: false)
-            ->assertSee('data-test="theme-activate-beta"', escape: false);
+            ->assertSee('data-test="card-beta"', escape: false)
+            ->assertSee('data-test="row-action-activate-beta"', escape: false);
 
-        Livewire::test('hata::admin.themes.index')->call('activate', 'beta')->assertRedirect(route('admin.themes.index'));
+        Livewire::test(ThemesPage::class)->call('runRowAction', 'activate', 'beta')->assertRedirect(route('admin.pages.themes'));
 
         expect(storedTheme())->toBe('beta');
     });
@@ -359,7 +432,7 @@ describe('asset links', function () {
         $fake = fakeThemesArtisan();
         $this->actingAs(themesManager());
 
-        Livewire::test('hata::admin.themes.index')->call('linkAssets');
+        Livewire::test(ThemesPage::class)->call('linkAssets');
 
         expect($fake->calls)->toBe(['hata:themes-link']);
     });
@@ -369,7 +442,7 @@ describe('asset links', function () {
         fakeThemesArtisan(exitCode: 1);
         $this->actingAs(themesManager());
 
-        Livewire::test('hata::admin.themes.index')
+        Livewire::test(ThemesPage::class)
             ->call('linkAssets')
             ->assertNotDispatched('toast-show', fn (string $name, array $params): bool => ($params['dataset']['variant'] ?? null) === 'danger')
             ->assertSee(__('hata::themes.links.served_by_app'));
@@ -379,7 +452,7 @@ describe('asset links', function () {
 test('theme cards keep one fixed width and wrap onto the next row', function () {
     $this->actingAs(themesManager());
 
-    expect(Livewire::test('hata::admin.themes.index')->html())
-        ->toContain('data-test="themes-grid"')
-        ->toContain('grid-cols-[repeat(auto-fill,minmax(min(100%,22rem),22rem))]');
+    expect(Livewire::test(ThemesPage::class)->html())
+        ->toContain('data-test="list-grid"')
+        ->toContain('grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 22rem))');
 });

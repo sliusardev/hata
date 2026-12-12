@@ -414,7 +414,7 @@ it('labels a setting from the site\'s hata_content line', function () {
     useThemesFolder(['defaults' => DEFAULTS_MANIFEST]);
     $this->actingAs(User::factory()->withPermissions(['admin.access', 'themes.manage'])->create());
 
-    $this->get(route('admin.themes.settings', ['key' => 'defaults']))
+    $this->get(route('admin.pages.themes.settings', ['key' => 'defaults']))
         ->assertOk()
         ->assertSee('Phone for callers');
 });

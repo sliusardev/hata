@@ -125,9 +125,15 @@ registered (a `modify()` of its entry applies).
   `InvalidArgumentException`, since its route and permission would otherwise be half made: a class that is not a
   `Page`; a key that is not lowercase letters, digits and hyphens; a key another page has; a key that is a first
   segment of the admin's own pages (`Pages::RESERVED`: `content`, `blocks`, `media`, `users`, `roles`, `settings`,
-  `themes`, `maintenance`, `resources`, and those of every admin route registered so far, a module's too); and a
+  `maintenance`, `resources`, and those of every admin route registered so far, a module's too, the routes named
+  `admin.pages.*` left out); and a
   default permission whose group already exists (a resource's, a content type's). The route's segment is checked
   once more when the routes register.
+- **Hata's own pages** (`Pages::OWN`: `themes`, the Themes page, [themes](themes.md)) are Pages too, added when the
+  registry is built, before the config's, so a site's page cannot take their keys (it is refused as "already the
+  page …"). A site or a module may `remove()` one or `modify()` its menu entry (order, …), but a `modify()` that changes
+  its `permission` throws at once (`InvalidArgumentException`: "The permission of Hata's own page [themes] cannot be
+  changed."): the permission guards the page's routes and actions.
 - With the default `permission()` Hata registers the group `<key>` with the action `view`, labelled by the site's
   `hata_permissions.php`. Another ability is registered by its owner; null opens the page to every user of the admin.
 - Its `table()` columns and `filters()` are compiled (`toTableColumn()`, `toTableFilter()`) before the page is added,
@@ -148,8 +154,11 @@ registered (a `modify()` of its entry applies).
 - **Route:** `<admin path>/<key>`, named `admin.pages.<key>`, with the admin middleware (`web`, `auth`, `verified`,
   `can:admin.access`). Registered once every provider has booted, so a page a module adds in its `boot()` gets its
   route. A cached route list holds them.
+- **Routes under a page:** a page's further routes are named `admin.pages.<key>.<name>` (Hata's own: the Themes page's
+  `admin.pages.themes.settings` and `admin.pages.themes.preview.stop`, registered in `routes/admin.php`, which stay
+  when the page is removed). The segment check of a page's key leaves them out.
 - **Menu:** one lazy item per page, key `pages.<key>`, with the page's `title()`, `navigationIcon()`, `navigationGroup()`, `navigationSort()` and `navigationParentItem()`. It shows
-  to a user the page allows.
+  to a user the page allows, and is current on `admin.pages.<key>` and `admin.pages.<key>.*`.
 - **Authorization:** the trait `Hata\Pages\Concerns\GuardsPage` checks `allows()` on every request of the page, its
   first load and each Livewire update (a 403 otherwise), and sets the title from `title()`. Both are Livewire trait
   hooks, so a page's own `boot()` or `rendering()` neither skips nor replaces them. The base declares
@@ -585,7 +594,7 @@ public function recordActions(): array
   (`GuardsPage`), finds the action among those the list shows (a forged name, a link's name: 404), finds the record
   (`findListRecord()`: the page's `getEloquentQuery()` by key, or the `records()` array), checks `authorize()`,
   `visible()` and `hidden()` again (403), then opens the shared confirmation dialog (`requiresConfirmation()` or a
-  description) or runs it. The closure gets the record, the user and the list's context. It may return a text (a
+  description; its confirm button is primary for an action `color('primary')`, else danger) or runs it. The closure gets the record, the user and the list's context. It may return a text (a
   success toast) or a `RedirectResponse` (followed with `wire:navigate`), or throw
   `ProtectedActionException`/`ValidationException` (a danger toast). The table is read again after it
   (`forgetList()`; an array table calls `records()` again).

@@ -179,6 +179,11 @@ class HataServiceProvider extends ServiceProvider
             $this->app->make(ContentTypes::class);
             $pages = new Pages($this->app->make(PermissionRegistry::class));
 
+            // Hata's own pages first, so a site's page cannot take their keys
+            foreach (Pages::OWN as $class) {
+                $pages->add($class);
+            }
+
             /** @var list<class-string<Page>> $classes a config cache built before the key existed has none */
             $classes = config('hata.pages') ?? [];
 
@@ -371,7 +376,6 @@ class HataServiceProvider extends ServiceProvider
             ->add(new AdminMenuItem('users', 'hata::navigation.users', 'users', 'admin.users.index', $admin('users.view'), 'administration', 10, 'admin.users.*'))
             ->add(new AdminMenuItem('roles', 'hata::navigation.roles', 'shield-check', 'admin.roles.index', $admin('roles.view'), 'administration', 20, 'admin.roles.*'))
             ->add(new AdminMenuItem('settings', 'hata::navigation.site_settings', 'adjustments-horizontal', 'admin.settings.edit', fn (HataUser $user): bool => $admin()($user) && $this->app->make(SettingsSections::class)->visibleTo($user), 'administration', 30, 'admin.settings.*'))
-            ->add(new AdminMenuItem('themes', 'hata::navigation.themes', 'swatch', 'admin.themes.index', $admin('themes.manage'), 'administration', 35, 'admin.themes.*'))
             ->add(new AdminMenuItem('maintenance', 'hata::navigation.maintenance', 'wrench-screwdriver', 'admin.maintenance', $admin('maintenance.run'), 'administration', 40))
             ->add(new AdminMenuItem('profile', 'hata::navigation.my_profile', 'user-circle', 'profile.edit', null, 'account', 10, 'profile.edit|language.edit|security.edit|appearance.edit'));
     }

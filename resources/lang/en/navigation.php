@@ -16,7 +16,6 @@ return [
     'users' => 'Users',
     'site_settings' => 'Site settings',
     'maintenance' => 'Maintenance',
-    'themes' => 'Themes',
     'content' => 'Content',
     'blocks' => 'Blocks',
     'media' => 'Media',

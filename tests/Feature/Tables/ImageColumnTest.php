@@ -35,6 +35,22 @@ it('draws the placeholder for no image, or for a state that is not an image addr
         ->toContain('data-test="image-placeholder"');
 })->with([null, '', 'javascript:alert(1)', 'screenshot.png']);
 
+it('takes a placeholder per record from closures', function () {
+    $column = ImageColumn::make('screenshot')->placeholder(
+        fn (Record $record): string => $record->getAttribute('own') === true ? 'hata' : 'swatch',
+        fn (Record $record): ?string => $record->getAttribute('own') === true ? null : 'No screenshot',
+    );
+
+    expect(imageCell($column, ['screenshot' => null, 'own' => false]))->toContain('No screenshot')
+        ->and(imageCell($column, ['screenshot' => null, 'own' => true]))->toContain('data-test="image-placeholder"')->toContain('viewBox="0 0 40 40"')->not->toContain('No screenshot');
+});
+
+it('fills a square or round box with the image, and keeps a box of a free shape whole', function () {
+    expect(imageCell(ImageColumn::make('avatar')->imageHeight(64)->square(), ['avatar' => '/a.png']))->toContain('object-cover')
+        ->and(imageCell(ImageColumn::make('avatar')->imageWidth(64)->circular(), ['avatar' => '/a.png']))->toContain('object-cover')
+        ->and(imageCell(ImageColumn::make('avatar')->imageWidth(64), ['avatar' => '/a.png']))->not->toContain('object-cover');
+});
+
 it('draws the default image when there is none', function () {
     $html = imageCell(ImageColumn::make('screenshot')->defaultImageUrl('/images/none.png'), ['screenshot' => null]);
 

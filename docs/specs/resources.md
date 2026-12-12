@@ -329,9 +329,9 @@ removed by key.
 | `->labels(['in_work' => 'hata_resources.orders.statuses.in_work'])` | the text drawn per stored value, a translation key or a plain string; a value without one is drawn as stored |
 | `ImageColumn::make('photo_id')` | a media id column, drawn as the file's thumbnail; the page's files are read in one query. A string state that is a URL (`http://`, `https://`) or a site path (`/…`) is drawn as it is, a lazy `<img>`; anything else counts as no image |
 | `->imageWidth(64)`, `->imageHeight('3rem')` | the image's size: pixels or a length (`px`, `rem`, `em`, `ch`, `%`, `auto`); 40px square by default. `imageWidth('100%')` first in a card spans the card's top ([hata-pages](hata-pages.md) → Card grid) |
-| `->square()`, `->circular()` | as wide as high; `circular()` round |
+| `->square()`, `->circular()` | as wide as high, the image filling it (`object-cover`); `circular()` round |
 | `->defaultImageUrl('/images/none.png')` | drawn when the record has no image |
-| `->placeholder('swatch', 'hata_resources.themes.no_screenshot')` | drawn when there is no image and no default: a Flux icon and a short text, sized as the image (the text shown when it is 100% wide, else the tooltip) |
+| `->placeholder('swatch', 'hata_resources.themes.no_screenshot')` | drawn when there is no image and no default: a Flux icon and a short text, sized as the image (the text shown when it is 100% wide, else the tooltip); either may be a `Closure(Model)` for one per record |
 | `->extraImgAttributes(['class' => 'aspect-[3/2] object-cover'])` | more `<img>` attributes; a class is added to Hata's own and taken by the placeholder |
 | `TextColumn::make('name')->weight('semibold')` | the text's weight: `medium`, `semibold`, `bold` |
 | `->size('sm')` | the text's size: `xs`, `sm`, `base`, `lg` |

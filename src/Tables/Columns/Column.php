@@ -113,7 +113,7 @@ abstract class Column
     protected ?string $defaultImageUrl = null;
 
     /**
-     * @var array{0: string, 1: ?string}|null
+     * @var array{0: string|Closure(Model): string, 1: string|(Closure(Model): ?string)|null}|null
      */
     protected ?array $placeholder = null;
 
@@ -551,6 +551,13 @@ abstract class Column
         }
 
         $url ??= $this->defaultImageUrl;
+        $placeholder = null;
+
+        if ($url === null && $this->placeholder !== null) {
+            [$icon, $text] = $this->placeholder;
+            $placeholder = [$icon instanceof Closure ? $icon($record) : $icon, $text instanceof Closure ? $text($record) : $text];
+        }
+
         $sized = $this->imageWidth !== null || $this->imageHeight !== null;
         $equal = $this->square || $this->circular;
         $width = $this->imageWidth ?? ($equal ? $this->imageHeight : null) ?? 'auto';
@@ -565,8 +572,10 @@ abstract class Column
                 default => 'rounded-md',
             },
             'sized' => $sized,
+            // a box of the image's own shape fills it; a free one (a width or a height alone) keeps the image whole
+            'cover' => ! $sized || $equal,
             'wide' => $this->imageWidth === '100%',
-            'placeholder' => $this->placeholder,
+            'placeholder' => $placeholder,
             'attributes' => $this->extraImgAttributes,
         ];
     }

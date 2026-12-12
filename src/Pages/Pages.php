@@ -2,7 +2,9 @@
 
 namespace Hata\Pages;
 
+use Closure;
 use Hata\Hata;
+use Hata\Livewire\Admin\ThemesPage;
 use Hata\Support\Admin\Registry\Entry;
 use Hata\Support\Admin\Registry\Registry;
 use Hata\Support\Permissions\PermissionRegistry;
@@ -36,6 +38,10 @@ use InvalidArgumentException;
  * resource's, a content type's) exists already. `remove()` and `modify()` work as in `Registry` (a removed page has no
  * route and no menu item; its permission stays registered).
  *
+ * Hata's own pages (`OWN`: the Themes page) are added when the singleton is built, before the config's, so a site's
+ * page cannot take their keys; a site or a module may remove them or change their menu entry, never their permission
+ * (`modify()` refuses a change of it at once).
+ *
  * @extends Registry<PageEntry>
  */
 final class Pages extends Registry
@@ -45,7 +51,14 @@ final class Pages extends Registry
      *
      * @var list<string>
      */
-    public const array RESERVED = ['content', 'blocks', 'media', 'users', 'roles', 'settings', 'themes', 'maintenance', 'resources'];
+    public const array RESERVED = ['content', 'blocks', 'media', 'users', 'roles', 'settings', 'maintenance', 'resources'];
+
+    /**
+     * Hata's own pages, by key, added before the site's (HataServiceProvider).
+     *
+     * @var array<string, class-string<Page>>
+     */
+    public const array OWN = ['themes' => ThemesPage::class];
 
     /**
      * The card layouts of the pages whose `table()` arranges its columns with layout components, by key.
@@ -68,6 +81,29 @@ final class Pages extends Registry
     public function name(): string
     {
         return 'page';
+    }
+
+    /**
+     * As `Registry::modify()`; a change of the permission of one of Hata's own pages is refused at once (the change is
+     * tried on the entry as it stands): its permission is what guards its routes and actions.
+     *
+     * @param  Closure(PageEntry): PageEntry  $change
+     *
+     * @throws InvalidArgumentException when the change gives one of Hata's own pages another permission
+     */
+    public function modify(string $key, Closure $change): static
+    {
+        $entry = isset(self::OWN[$key]) ? $this->find($key) : null;
+
+        if ($entry !== null && $entry->class === self::OWN[$key]) {
+            $changed = $change($entry);
+
+            if ($changed->permission !== $entry->permission) {
+                throw new InvalidArgumentException("The permission of Hata's own page [{$key}] cannot be changed.");
+            }
+        }
+
+        return parent::modify($key, $change);
     }
 
     public function describe(Entry $entry): string

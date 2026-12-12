@@ -3,6 +3,7 @@
 use App\Models\User;
 use Hata\Hata;
 use Hata\Livewire\Admin\Concerns\WithRecordTable;
+use Hata\Livewire\Admin\ThemesPage;
 use Hata\Pages\Page;
 use Hata\Pages\Pages;
 use Hata\Support\Admin\AdminMenu;
@@ -16,10 +17,15 @@ use Hata\Support\Permissions\PermissionRegistry;
 use Hata\Tables\Columns\Column;
 use Hata\Tables\Columns\TextColumn;
 use Hata\Testing\AssertsListQueries;
+use Hata\Themes\ThemePreview;
+use Illuminate\Container\Container;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Facade;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
 use Livewire\Component;
 use Livewire\Livewire;
@@ -27,6 +33,7 @@ use Spatie\Permission\PermissionRegistrar;
 use Tests\Fixtures\Pages\ReportsPage;
 use Tests\Fixtures\Resources\Machine;
 use Tests\Fixtures\Resources\Maker;
+use Tests\TestCase;
 
 uses(AssertsListQueries::class);
 
@@ -189,6 +196,25 @@ class PagesTestResourcesPage extends Page
     }
 }
 
+class PagesTestThemesPage extends Page
+{
+    public function key(): string
+    {
+        return 'themes';
+    }
+}
+
+/**
+ * A module that takes Hata's own Themes page out of its admin.
+ */
+class PagesTestWithoutThemesProvider extends ServiceProvider
+{
+    public function boot(): void
+    {
+        Hata::pages()->remove('themes');
+    }
+}
+
 class PagesTestSecondReportsPage extends Page
 {
     public function key(): string
@@ -310,7 +336,82 @@ test('a page is refused at registration when it is not usable', function (string
     'a key another page has' => [PagesTestSecondReportsPage::class, 'key [reports] is already the page '.ReportsPage::class],
     'a key of the admin\'s own section' => [PagesTestUsersPage::class, 'key [users] is the first segment of the admin\'s own pages'],
     'a key of the resources\' section' => [PagesTestResourcesPage::class, 'key [resources] is the first segment of the admin\'s own pages'],
+    'the key of Hata\'s own page' => [PagesTestThemesPage::class, 'key [themes] is already the page '.ThemesPage::class],
 ]);
+
+test('Hata\'s own pages are registered before the site\'s, so a page of the config cannot take their key', function () {
+    config(['hata.pages' => [PagesTestThemesPage::class]]);
+    app()->forgetInstance(PermissionRegistry::class);
+    app()->forgetInstance(ContentTypes::class);
+    app()->forgetInstance(Pages::class);
+
+    expect(fn () => app(Pages::class))
+        ->toThrow(InvalidArgumentException::class, 'key [themes] is already the page '.ThemesPage::class);
+});
+
+test('Hata\'s own pages are in the registry, at their route', function () {
+    $themes = Hata::pages()->find('themes');
+
+    expect($themes?->class)->toBe(ThemesPage::class)
+        ->and($themes?->permission)->toBe('themes.manage')
+        ->and($themes?->route())->toBe('admin.pages.themes')
+        ->and(route('admin.pages.themes', absolute: false))->toBe('/admin/themes');
+});
+
+test('the permission of Hata\'s own page cannot be changed, its other parts can', function () {
+    expect(fn () => Hata::pages()->modify('themes', fn ($entry) => $entry->with(permission: null)))
+        ->toThrow(InvalidArgumentException::class, 'The permission of Hata\'s own page [themes] cannot be changed.');
+
+    expect(fn () => Hata::pages()->modify('themes', fn ($entry) => $entry->with(permission: 'settings.edit')))
+        ->toThrow(InvalidArgumentException::class, 'The permission of Hata\'s own page [themes] cannot be changed.');
+
+    Hata::pages()->modify('themes', fn ($entry) => $entry->with(order: 5));
+
+    expect(Hata::pages()->find('themes')?->order)->toBe(5)
+        ->and(Hata::pages()->find('themes')?->permission)->toBe('themes.manage');
+});
+
+test('a module may remove Hata\'s own page: its route goes, the preview\'s Stop stays for the public strip', function () {
+    seedRolesAndPermissions();
+    $manager = User::factory()->withPermissions(['admin.access', 'themes.manage'])->create();
+    $pdo = DB::connection()->getPdo();
+
+    TestCase::$moduleProviders = [PagesTestWithoutThemesProvider::class];
+
+    try {
+        // A second application, booted with the module's provider after Hata's, over this test's database.
+        $app = $this->createApplication();
+        $app['db']->connection()->setPdo($pdo);
+        $app['router']->getRoutes()->refreshNameLookups();
+
+        expect($app->make(Pages::class)->has('themes'))->toBeFalse()
+            ->and($app['router']->has('admin.pages.themes'))->toBeFalse()
+            ->and($app['router']->has('admin.pages.themes.preview.stop'))->toBeTrue()
+            ->and($app['router']->has('admin.pages.themes.settings'))->toBeTrue()
+            ->and(collect($app->make(AdminMenu::class)->for($manager)['administration']['items'] ?? [])->pluck('key')->all())->not->toContain('pages.themes');
+
+        // the strip over a previewed public page: Stop, and no Activate, the page it opens being gone
+        $session = $app['session']->driver();
+        $session->start();
+        $session->put(ThemePreview::SESSION_KEY, 'full');
+        $request = Request::create('/');
+        $request->cookies->set((string) $app['config']->get('session.cookie'), 'a-session');
+        $request->setLaravelSession($session);
+        $app->instance('request', $request);
+        $app['auth']->guard()->setUser($manager);
+
+        $strip = $app['view']->make('hata::partials.site.theme-preview-strip')->render();
+
+        expect($strip)->toContain('data-test="theme-preview-strip"')
+            ->toContain('action="'.$app['url']->route('admin.pages.themes.preview.stop').'"')
+            ->not->toContain('data-test="theme-preview-activate"');
+    } finally {
+        TestCase::$moduleProviders = [];
+        Facade::clearResolvedInstances();
+        Facade::setFacadeApplication($this->app);
+        Container::setInstance($this->app);
+    }
+});
 
 test('a page whose default permission is another part\'s group is refused', function () {
     $page = new class extends Page

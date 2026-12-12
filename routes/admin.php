@@ -57,11 +57,12 @@ Route::middleware(['auth', 'verified', 'can:admin.access'])
         Route::livewire('roles/{role}/edit', 'hata::admin.roles.edit')->name('roles.edit');
 
         Route::livewire('settings', 'hata::admin.settings.edit')->name('settings.edit');
-        Route::livewire('themes', 'hata::admin.themes.index')->middleware('can:themes.manage')->name('themes.index');
-        Route::post('themes/preview', [ThemePreviewController::class, 'store'])->middleware('can:themes.manage')->name('themes.preview.start');
-        Route::delete('themes/preview', [ThemePreviewController::class, 'destroy'])->middleware('can:themes.manage')->name('themes.preview.stop');
+        // The Themes page itself is Hata's own page (`Hata\Livewire\Admin\ThemesPage`, `admin.pages.themes`, registered with
+        // the pages below); these are its routes under it, named `admin.pages.themes.*` so its menu item stays current on
+        // them. They stay when a site removes the page: the public preview strip posts Stop here.
+        Route::delete('themes/preview', ThemePreviewController::class)->middleware('can:themes.manage')->name('pages.themes.preview.stop');
         // the key is the theme's folder name; anything else never reaches the page
-        Route::livewire('themes/{key}', 'hata::admin.themes.settings')->where('key', '[a-z0-9]+(-[a-z0-9]+)*')->middleware('can:themes.manage')->name('themes.settings');
+        Route::livewire('themes/{key}', 'hata::admin.themes.settings')->where('key', '[a-z0-9]+(-[a-z0-9]+)*')->middleware('can:themes.manage')->name('pages.themes.settings');
         Route::livewire('maintenance', 'hata::admin.maintenance.index')->middleware('can:maintenance.run')->name('maintenance');
         Route::post('maintenance/run', MaintenanceRunController::class)->middleware('can:maintenance.run')->name('maintenance.run');
         Route::get('maintenance/logs/{key}', MaintenanceLogChunkController::class)->where('key', '[a-f0-9]{32}')->middleware('can:maintenance.run')->name('maintenance.logs.chunk');

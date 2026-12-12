@@ -326,7 +326,7 @@ describe('Hata\'s own pages', function () {
         'site settings' => [fn () => route('admin.settings.edit'), 'settings', 'max-w-5xl', 'left'],
         'media' => [fn () => route('admin.media.index'), 'media', 'max-w-7xl', 'full'],
         'optimizing media' => [fn () => route('admin.media.optimize'), 'media', 'max-w-3xl', 'left'],
-        'themes' => [fn () => route('admin.themes.index'), 'themes', 'max-w-7xl', 'left'],
+        'themes' => [fn () => route('admin.pages.themes'), 'themes', 'max-w-7xl', 'left'],
         'maintenance' => [fn () => route('admin.maintenance'), 'maintenance', 'max-w-5xl', 'left'],
         'blocks' => [fn () => route('admin.blocks'), 'blocks', 'max-w-7xl', 'full'],
         'block positions' => [fn () => route('admin.blocks.positions'), 'blocks', 'max-w-5xl', 'left'],

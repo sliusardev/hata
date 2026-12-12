@@ -340,11 +340,11 @@ final readonly class ThemeSettings
     {
         [$key] = $this->parse($setting, $usage);
 
-        if ($key === null || ! Route::has('admin.themes.settings') || ! $viewer?->can('themes.manage') || $this->repository->find($key) === null) {
+        if ($key === null || ! Route::has('admin.pages.themes.settings') || ! $viewer?->can('themes.manage') || $this->repository->find($key) === null) {
             return null;
         }
 
-        return route('admin.themes.settings', ['key' => $key]);
+        return route('admin.pages.themes.settings', ['key' => $key]);
     }
 
     /**
