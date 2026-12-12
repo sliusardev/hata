@@ -155,8 +155,7 @@ class UserResource extends Resource
                         : 'hata::users.form.roles_description',
                 ),
                 CheckboxList::make('roles')
-                    ->label('hata::users.form.roles')
-                    ->hiddenLabel()
+                    ->label(false)
                     ->relationship('roles', 'name', fn (Builder $query) => $query->orderByDesc('is_system')->orderBy('name'))
                     ->getOptionLabelFromRecordUsing(fn (Model $record): string => $record instanceof Role ? $record->displayName() : (string) $record->getAttribute('name'))
                     // rule 5 (and 2): a role the actor may not assign keeps its state, and says why

@@ -6,7 +6,7 @@
     theme's settings).
 --}}
 <x-hata::admin.searchable-select :searchable="$field->searchableOptions ?? null">
-    <flux:select wire:model="{{ $model }}" :label="($fieldLabel ?? $field->labelText())" :description:trailing="$field->getHelperText()" :disabled="$readOnly" class="max-w-xs">
+    <flux:select wire:model="{{ $model }}" :label="$field->isLabelHidden ? null : ($fieldLabel ?? $field->labelText())" :aria-label="$field->isLabelHidden ? ($fieldLabel ?? $field->labelText()) : null" :description:trailing="$field->getHelperText()" :disabled="$readOnly" class="max-w-xs">
         <flux:select.option value="">{{ (method_exists($field, 'getPlaceholder') ? $field->getPlaceholder() : null) ?? __('hata::content.form.select_none') }}</flux:select.option>
         @foreach ($field->options as $value => $optionKey)
             <flux:select.option :value="$value" wire:key="{{ $model }}-{{ $value }}">{{ isset($optionLabel) ? $optionLabel($optionKey) : __($optionKey) }}</flux:select.option>

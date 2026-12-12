@@ -27,7 +27,7 @@
 @endphp
 @if ($checkboxOptions === [])
     <flux:field>
-        <flux:label>{{ $fieldLabel ?? $field->labelText() }}</flux:label>
+        @unless ($field->isLabelHidden)<flux:label>{{ $fieldLabel ?? $field->labelText() }}</flux:label>@endunless
         <flux:text>{{ __('hata::forms.checkbox_list.empty') }}</flux:text>
     </flux:field>
 @else

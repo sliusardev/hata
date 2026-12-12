@@ -19,7 +19,7 @@
     <x-hata::admin.searchable-select :searchable="$field->searchableOptions">
         <flux:select
             wire:model="{{ $model }}"
-            :label="$fieldLabel"
+            :label="$field->isLabelHidden ? null : $fieldLabel" :aria-label="$field->isLabelHidden ? $fieldLabel : null"
             :description:trailing="$field->getHelperText()"
             :disabled="$readOnly"
             :placeholder="$field->isRequired ? ($field->getPlaceholder() ?? __('hata::resources.belongs_to.choose')) : null"
@@ -57,7 +57,7 @@
         $noneLabel = $field->getPlaceholder() ?? ($field->isRequired ? __('hata::resources.belongs_to.choose') : __('hata::resources.belongs_to.none'));
     @endphp
     <flux:field>
-        <flux:label>{{ $fieldLabel }}</flux:label>
+        @unless ($field->isLabelHidden)<flux:label>{{ $fieldLabel }}</flux:label>@endunless
         <div
             x-data="{
                 label: @js($chosenLabel),

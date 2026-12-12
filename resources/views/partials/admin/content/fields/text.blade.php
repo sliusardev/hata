@@ -13,7 +13,7 @@
 @if ($field->isConfirmed ?? false)
 <div class="space-y-6">
 @endif
-<flux:input wire:model="{{ $model }}" :type="$inputType" :label="$inputLabel" :description:trailing="$field->getHelperText()" :placeholder="(method_exists($field, 'getPlaceholder') ? $field->getPlaceholder() : null)" :disabled="$readOnly" :viewable="$revealable" :autocomplete="$isPassword ? 'new-password' : null" maxlength="255" />
+<flux:input wire:model="{{ $model }}" :type="$inputType" :label="$field->isLabelHidden ? null : $inputLabel" :aria-label="$field->isLabelHidden ? $inputLabel : null" :description:trailing="$field->getHelperText()" :placeholder="(method_exists($field, 'getPlaceholder') ? $field->getPlaceholder() : null)" :disabled="$readOnly" :viewable="$revealable" :autocomplete="$isPassword ? 'new-password' : null" maxlength="255" />
 @if ($field->isConfirmed ?? false)
     <flux:input wire:model="{{ $model }}_confirmation" :type="$inputType" :label="$confirmationLabel" :disabled="$readOnly" :viewable="$revealable" :autocomplete="$isPassword ? 'new-password' : null" maxlength="255" data-test="confirmation-input" />
 </div>

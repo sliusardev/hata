@@ -4,7 +4,7 @@
     of the menu items.
 --}}
 <div class="space-y-2" role="group" aria-label="{{ $fieldLabel ?? $field->labelText() }}" data-test="field-link-{{ $field->name }}">
-    <flux:label>{{ $fieldLabel ?? $field->labelText() }}</flux:label>
+    @unless ($field->isLabelHidden)<flux:label>{{ $fieldLabel ?? $field->labelText() }}</flux:label>@endunless
     @include('hata::partials.admin.content.fields.link-editor', [
         'model' => $model,
         'readOnly' => $readOnly,

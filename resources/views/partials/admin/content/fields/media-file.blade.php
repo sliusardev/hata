@@ -4,9 +4,9 @@
     $fieldKey: the picker's key when the model path alone does not name the input (a repeater's row).
 --}}
 @if ($readOnly)
-    @include('hata::partials.admin.content.fields.read-only-media', ['label' => ($fieldLabel ?? $field->labelText()), 'ids' => $field->mediaIds(data_get($this, $model))])
+    @include('hata::partials.admin.content.fields.read-only-media', ['label' => ($fieldLabel ?? $field->labelText()), 'hideLabel' => $field->isLabelHidden, 'ids' => $field->mediaIds(data_get($this, $model))])
 @else
-    <livewire:hata::media-picker wire:model="{{ $model }}" :accept="$field->accept" :label="($fieldLabel ?? $field->labelText())" :key="'field-picker-'.($fieldKey ?? $model)" />
+    <livewire:hata::media-picker wire:model="{{ $model }}" :accept="$field->accept" :label="$field->isLabelHidden ? null : ($fieldLabel ?? $field->labelText())" :key="'field-picker-'.($fieldKey ?? $model)" />
     <flux:error :name="$model" />
 @endif
 @if ($field->getHelperText() !== null)

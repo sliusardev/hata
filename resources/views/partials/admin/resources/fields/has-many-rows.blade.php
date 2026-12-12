@@ -16,7 +16,9 @@
 
 <div class="space-y-3" role="group" aria-label="{{ $label }}" data-test="has-many-{{ $relation }}">
     <div class="flex items-center justify-between gap-3">
-        <flux:label>{{ $label }}</flux:label>
+        @unless ($field->isLabelHidden)
+            <flux:label>{{ $label }}</flux:label>
+        @endunless
         <flux:text class="text-xs tabular-nums">{{ __('hata::content.form.repeater.count', ['count' => count($rows), 'max' => $field->maxRows]) }}</flux:text>
     </div>
 

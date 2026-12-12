@@ -146,8 +146,7 @@ class RoleResource extends Resource
                     ->content(fn (): HtmlString => new HtmlString('<strong>'.e(__('hata::roles.form.super_admin_heading')).'</strong><br>'.e(__('hata::roles.form.super_admin_description'))))
                     ->visible(fn (?Model $record): bool => self::isSuperAdmin($record)),
                 CheckboxList::make('permissions')
-                    ->label('hata::roles.form.permissions')
-                    ->hiddenLabel()
+                    ->label(false)
                     ->helperText('hata::roles.form.permissions_description')
                     ->options(fn (): array => self::permissionOptions())
                     ->columns(['default' => 1, 'sm' => 2])

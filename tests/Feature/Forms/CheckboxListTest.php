@@ -495,12 +495,21 @@ it('throws ValidationException from SaveRecord for a forged value', function () 
         ->toThrow(ValidationException::class);
 });
 
-it('draws a hidden label for screen readers only', function () {
+it('draws no visible label with label(false), the field\'s label going to screen readers', function () {
     tags(['Heavy']);
-    taggedMachines([TextInput::make('name')->required(), CheckboxList::make('tags')->relationship()->label('Machine tags')->hiddenLabel()]);
+    taggedMachines([TextInput::make('name')->required(), CheckboxList::make('tags')->relationship()->label(false)]);
 
     $html = Livewire::test('hata::admin.resources.create', ['resource' => 'tagged-machines'])->html();
 
-    expect($html)->toContain('aria-label="Machine tags"')
-        ->and(preg_match('/<ui-checkbox-group[^>]*\slabel="Machine tags"/', $html))->toBe(0);
+    expect(preg_match('/<ui-checkbox-group[^>]*\saria-label="[^"]+"/', $html))->toBe(1)
+        ->and(preg_match('/<ui-checkbox-group[^>]*\slabel="/', $html))->toBe(0);
+});
+
+it('draws a text input without a visible label with label(false)', function () {
+    taggedMachines([TextInput::make('name')->label(false)->required()]);
+
+    $html = Livewire::test('hata::admin.resources.create', ['resource' => 'tagged-machines'])->html();
+
+    expect($html)->toMatch('/<input[^>]*aria-label="[^"]+"[^>]*wire:model="data\.name"|<input[^>]*wire:model="data\.name"[^>]*aria-label="[^"]+"/')
+        ->and(preg_match('/<label[^>]*>\s*[^<]*\s*<\/label>\s*(<[^>]+>\s*)*<input[^>]*wire:model="data\.name"/', $html))->toBe(0);
 });
