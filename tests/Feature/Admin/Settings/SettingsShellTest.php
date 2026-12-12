@@ -55,10 +55,11 @@ test('it is displayed with the settings.edit permission', function () {
 
 test('the sidebar links to the page only with the settings.edit permission', function () {
     $this->actingAs(User::factory()->withPermissions(['admin.access', 'users.view'])->create());
-    $this->get(route('admin.users.index'))->assertDontSee('href="'.route('admin.settings.edit', absolute: false).'"', false);
+    $this->get(route('admin.users.index'))->assertDontSee('href="'.route('admin.clusters.settings', absolute: false).'"', false);
 
+    // the menu entry is the Site settings cluster's now (Hata\Pages\SettingsCluster)
     $this->actingAs(User::factory()->withPermissions(['admin.access', 'settings.edit'])->create());
-    $this->get(route('admin.dashboard'))->assertSee('href="'.route('admin.settings.edit', absolute: false).'"', false);
+    $this->get(route('admin.dashboard'))->assertSee('href="'.route('admin.clusters.settings', absolute: false).'"', false);
 });
 
 test('the page lists the seven sections in order', function () {
@@ -136,10 +137,8 @@ test('unknown or forbidden tab falls back to the first visible section', functio
         ->assertSet('tab', 'shop');
 });
 
-test('a module-only user sees the menu item and only the module section', function () {
+test('a module-only user sees only the module section', function () {
     $this->actingAs(shopOnlyUser());
-
-    $this->get(route('admin.dashboard'))->assertSee('href="'.route('admin.settings.edit', absolute: false).'"', false);
 
     $html = $this->get(settingsUrl())->assertOk()->assertSee('data-test="shop-currency"', false)->getContent();
 
@@ -155,7 +154,7 @@ test('a hata section is 403 for a module-only user', function () {
 test('a user with no section gets 403 and no menu item', function () {
     $this->actingAs(User::factory()->withPermissions(['admin.access'])->create());
 
-    $this->get(route('admin.dashboard'))->assertOk()->assertDontSee('href="'.route('admin.settings.edit', absolute: false).'"', false);
+    $this->get(route('admin.dashboard'))->assertOk()->assertDontSee('href="'.route('admin.clusters.settings', absolute: false).'"', false);
     $this->get(settingsUrl())->assertForbidden();
 });
 

@@ -260,6 +260,47 @@ A cluster groups pages shown as one menu entry and a bar of tabs, each tab its o
   cluster page and a page outside one); a page's `navigationIcon()` in the bar costs one `Flux::componentExists()`
   view-finder lookup per tab (no query).
 
+### Site settings: `SettingsCluster` and `SettingsPage`
+
+Hata's own Site settings are a cluster (`Hata\Pages\SettingsCluster`, key `settings`: `/admin/settings` redirects to
+the first tab the user may open; title `hata::site_settings.title`, icon `adjustments-horizontal`, group
+`administration`, sort 30, `SubNavigationPosition::Start`), registered with `addOwnCluster()`. Its pages so far are
+`Hata\Livewire\Admin\Settings\SiteSettingsPage` (`site-settings`, `/admin/settings/site`), `AccessSettingsPage`
+(`access-settings`, `/access`) and `MailSettingsPage` (`mail-settings`, `/mail`), Hata's own pages; the remaining
+sections still live in the old shell (parked at `/admin/settings-sections`, `admin.settings.edit`) until they move.
+Details of each section: [site-settings](site-settings.md).
+
+`Hata\Pages\SettingsPage` (Filament's name, from its spatie-settings plugin) is the base of a page whose form edits
+site settings: each value field is named by a site setting key (`SiteSettings::define()`). Its defaults:
+`cluster()` `SettingsCluster`, `permission()` `settings.edit`, `slug()` the key without `-settings`
+(`ShopSettingsPage` → key `shop-settings` at `/admin/settings/shop`), `naturalContentWidth()` `3xl`.
+
+- **Opening.** `mount()` fills the form with the values in effect (a key over a config path: that config, with the
+  stored settings already applied; a stored-only key: `SiteSettings::value()`), through
+  `mutateFormDataBeforeFill(array $data): array`, and keeps what it started with, in `getState()`'s shape, in the
+  locked `$loaded`. A `TextInput::password()` field is never read nor filled.
+- **Saving.** `save()`: `$this->form->getState()` (validation, the fields' casts), `mutateFormDataBeforeSave(array
+  $data): array`, then `changedData(array $data): array`: the keys whose value differs from `$loaded` (compared as
+  text, arrays as JSON) plus every typed secret (a `password()` field reaches the state only when something was typed),
+  a blank as null (the row goes, `.env` takes over). `beforeSave(array $changed): bool` may stop it (a confirmation
+  dialog); `persist(array $changed): void` stores it (`SiteSettings::put()` by default; Hata's pages call their
+  actions), inside one transaction: a field error thrown there (`data.<name>`) rolls everything back. Then the secrets
+  go back to empty, `$loaded` follows, the success toast `hata::site_settings.messages.saved`, and a full redirect to
+  the page itself (the layout shows a new site name). Nothing changed: nothing written, the same toast. "Save and go"
+  saves without the redirect and goes on. A page that stores keys together overrides `changedData()` (Email adds
+  the whole SMTP connection when SMTP is chosen).
+- **Checks while the form is built** (`formComponents()`, the page's form components before `Form::make()`): a value
+  field whose name is not a defined key is a `LogicException` in `local` and `testing`, elsewhere it is left out of
+  the form and a warning is logged once per process; an encrypted key on a field that is not a `TextInput::password()`
+  is always a `LogicException`, so a secret never reaches the browser.
+- **Adding a section.** A site or a module writes a `SettingsPage` (or any `Page` whose `cluster()` is
+  `SettingsCluster::class`), defines its keys and lists the page in `config/hata.php` → `pages` or adds it with
+  `Hata::pages()->add()`; it removes or changes Hata's own through the registry's `remove()`/`modify()`. The fixture
+  `tests/fixtures/ShopSettingsPage.php` is one.
+- **Cost.** The form is built on the page's own requests only; filling reads config and the settings already cached
+  for the request (no query of the base's own). Each page adds its own: General one query for the home page's options,
+  one for the stored share image and one for the preview; Access one for the roles with their permissions; Email none.
+
 ## A page with a view of its own
 
 A page that draws more than a table overrides `render()`. The shared pieces are there for it:

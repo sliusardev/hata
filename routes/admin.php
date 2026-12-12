@@ -49,7 +49,9 @@ Route::middleware(['auth', 'verified', 'can:admin.access'])
         Route::livewire('media/{media}/crop', 'hata::admin.media.crop')->middleware('can:update,media')->name('media.crop');
         Route::get('media/{media}/source', MediaSourcePreviewController::class)->middleware('can:update,media')->name('media.source');
 
-        Route::livewire('settings', 'hata::admin.settings.edit')->name('settings.edit');
+        // The old site settings shell, parked here until its sections are all pages of the Site settings cluster
+        // (`Hata\Pages\SettingsCluster`, `<admin>/settings`), which took its address and its menu entry.
+        Route::livewire('settings-sections', 'hata::admin.settings.edit')->name('settings.edit');
         // The Themes page itself is Hata's own page (`Hata\Livewire\Admin\ThemesPage`, `admin.pages.themes`, registered with
         // the pages below); these are its routes under it, named `admin.pages.themes.*` so its menu item stays current on
         // them. They stay when a site removes the page: the public preview strip posts Stop here.

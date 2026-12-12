@@ -52,7 +52,7 @@ final class Pages extends Registry
      *
      * @var list<string>
      */
-    public const array RESERVED = ['content', 'blocks', 'media', 'users', 'roles', 'settings', 'resources'];
+    public const array RESERVED = ['content', 'blocks', 'media', 'users', 'roles', 'settings-sections', 'resources'];
 
     /**
      * Hata's own pages (`addOwn()`), by key: their class and the permission it declares.

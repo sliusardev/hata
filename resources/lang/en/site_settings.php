@@ -32,6 +32,7 @@ return [
     'seo' => [
         'heading' => 'Search and social networks',
         'description' => 'How the site is described in search results and in links shared in messengers and social networks. A page without its own description uses this text.',
+        'description_field' => 'Description',
         'description_label' => 'Description (:language)',
         'description_placeholder' => 'One or two sentences about the site',
         'image' => 'Image for sharing',

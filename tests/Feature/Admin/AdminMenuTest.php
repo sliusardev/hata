@@ -114,7 +114,7 @@ it('marks the current item of each section', function (string $url, string $labe
     'a content list' => ['/admin/content/pages', 'Pages'],
     'a media page' => ['/admin/media', 'Media'],
     'a users page' => ['/admin/users/create', 'Users'],
-    'a settings page' => ['/admin/settings', 'Site settings'],
+    'a settings page' => ['/admin/settings/site', 'Site settings'],
     'a resource list' => ['/admin/resources/machines', 'Machines'],
     'a resource list the site replaced' => ['/admin/resources/makers', 'Makers'],
     'the profile' => ['/settings/profile', 'My profile'],

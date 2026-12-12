@@ -40,6 +40,9 @@ use Hata\Livewire\Admin\Maintenance\MaintenanceActionsPage;
 use Hata\Livewire\Admin\Maintenance\MaintenanceCluster;
 use Hata\Livewire\Admin\Maintenance\MaintenanceJournalPage;
 use Hata\Livewire\Admin\Maintenance\MaintenanceLogsPage;
+use Hata\Livewire\Admin\Settings\AccessSettingsPage;
+use Hata\Livewire\Admin\Settings\MailSettingsPage;
+use Hata\Livewire\Admin\Settings\SiteSettingsPage;
 use Hata\Livewire\Admin\ThemesPage;
 use Hata\Models\BlockPlacement;
 use Hata\Models\Entry;
@@ -50,6 +53,7 @@ use Hata\Pages\BrowserCalls;
 use Hata\Pages\ClusterNavigation;
 use Hata\Pages\Page;
 use Hata\Pages\Pages;
+use Hata\Pages\SettingsCluster;
 use Hata\Policies\UserPolicy;
 use Hata\Providers\ContentServiceProvider;
 use Hata\Providers\FortifyServiceProvider;
@@ -144,7 +148,7 @@ class HataServiceProvider extends ServiceProvider
      *
      * @var list<class-string<Page>>
      */
-    private const array OWN_PAGES = [ThemesPage::class, MaintenanceActionsPage::class, MaintenanceJournalPage::class, MaintenanceLogsPage::class];
+    private const array OWN_PAGES = [ThemesPage::class, MaintenanceActionsPage::class, MaintenanceJournalPage::class, MaintenanceLogsPage::class, SiteSettingsPage::class, AccessSettingsPage::class, MailSettingsPage::class];
 
     /**
      * The layouts (`resources/views/layouts`) that are also Blade components, `<x-hata::layouts.…>`.
@@ -201,6 +205,7 @@ class HataServiceProvider extends ServiceProvider
 
             // Hata's own clusters and pages first, so a site's page cannot take their keys
             $pages->addOwnCluster(MaintenanceCluster::class);
+            $pages->addOwnCluster(SettingsCluster::class);
 
             foreach (self::OWN_PAGES as $class) {
                 $pages->addOwn($class);
@@ -401,7 +406,6 @@ class HataServiceProvider extends ServiceProvider
             ->add(new AdminMenuItem('media', 'hata::navigation.media', 'photo', 'admin.media.index', $admin('media.view'), 'content', 900, 'admin.media.*'))
             ->add(new AdminMenuItem('users', 'hata::navigation.users', 'users', 'admin.users.index', $admin('users.view'), 'administration', 10, 'admin.users.*'))
             ->add(new AdminMenuItem('roles', 'hata::navigation.roles', 'shield-check', 'admin.roles.index', $admin('roles.view'), 'administration', 20, 'admin.roles.*'))
-            ->add(new AdminMenuItem('settings', 'hata::navigation.site_settings', 'adjustments-horizontal', 'admin.settings.edit', fn (HataUser $user): bool => $admin()($user) && $this->app->make(SettingsSections::class)->visibleTo($user), 'administration', 30, 'admin.settings.*'))
             ->add(new AdminMenuItem('profile', 'hata::navigation.my_profile', 'user-circle', 'profile.edit', null, 'account', 10, 'profile.edit|language.edit|security.edit|appearance.edit'));
     }
 
