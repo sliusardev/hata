@@ -53,7 +53,7 @@ class SiteUserResource extends \Hata\Resources\UserResource
 | Email | required, email, unique (checked lowercased, as stored: `A@x.com` against a stored `a@x.com` is a validation error), stored lowercase | same |
 | Password + confirmation | required, `Password::default()`, revealable | optional: blank keeps the current password (`password()` writes only what was typed) |
 | Interface language | `hata.panel.interface_locales`, default the interface default; empty means the site default | same |
-| Email verified | toggle: on sets `email_verified_at` to now | the state, disabled (kept as stored) |
+| Email verified | toggle (`visible()` on create): on sets `email_verified_at` to now | a line (`Placeholder`, `visible()` on edit): "Verified on <date>" in the display timezone, or "Not verified yet"; never written |
 | Roles | checkboxes (`CheckboxList::relationship('roles')`) | same; locked on your own profile |
 
 - A role the actor may not assign (rule 5, and the super-admin role for a non-super admin, rule 2) is a disabled option with the reason (`hata::users.form.role_unavailable`); a disabled option keeps its stored state, so a forged value for it is ignored.

@@ -14,7 +14,8 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\QueryException;
 
 /**
- * Deletes one record of a resource: the resource's `deleting()` hook, the record's media usages and the row, in one
+ * Deletes one record of a resource (refused with the resource's `deletionDenial()` when it gives one): the resource's
+ * `deleting()` hook, the record's media usages and the row, in one
  * transaction. A row other rows still point at (a foreign key refuses the delete) is kept, and the refusal says the
  * record is in use. On a resource with a trash (a `SoftDeletes` model, `Resource::trashes()`) it moves the record to
  * the trash instead: the hook runs, the media usages and the record's translations stay (`ForceDeleteRecord` and
@@ -68,12 +69,19 @@ class DeleteRecord
 
     /**
      * @throws AuthorizationException when the user may not delete the record, or the resource is read-only
-     * @throws ProtectedActionException when other records still refer to it (a resource without a trash)
+     * @throws ProtectedActionException with the resource's `deletionDenial()`, or when other records still refer to it
+     *                                  (a resource without a trash)
      */
     public function handle(HataUser $actor, Resource $resource, Model $record): void
     {
         if (! $resource->allows('delete', $actor, $record)) {
             throw new AuthorizationException;
+        }
+
+        $denial = $resource->deletionDenial($record, $actor);
+
+        if ($denial !== null) {
+            throw new ProtectedActionException($denial);
         }
 
         if ($resource->trashes()) {

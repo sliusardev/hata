@@ -15,6 +15,7 @@ use Hata\Pages\PageEntry;
 use Hata\Pages\Pages;
 use Hata\Resources\Resource;
 use Hata\Resources\Resources;
+use Hata\Resources\RoleResource;
 use Hata\Resources\UserResource;
 use Hata\Support\Admin\AdminMenu;
 use Hata\Support\Admin\AdminMenuItem;
@@ -56,8 +57,10 @@ class ResourcesServiceProvider extends ServiceProvider
             // resource's bases meet the other resources' in the sources' shared check as it registers.
             $this->app->make(PublicSources::class)->add(new ResourceSource($resources));
 
-            // Hata's own users resource first (`hata.users.resource`: `UserResource` or a site's subclass of it).
+            // Hata's own users and roles resources first (`hata.users.resource`, `hata.roles.resource`: Hata's class
+            // or a site's subclass of it).
             $resources->register($this->app->make(self::userResourceClass()));
+            $resources->register($this->app->make(self::roleResourceClass()));
 
             /** @var list<class-string<\Hata\Resources\Resource>> $classes */
             $classes = config('hata.resources') ?? [];
@@ -86,12 +89,40 @@ class ResourcesServiceProvider extends ServiceProvider
      */
     public static function userResourceClass(): string
     {
-        $class = config('hata.users.resource') ?? UserResource::class;
+        return self::coreResourceClass('users', UserResource::class);
+    }
 
-        if (! is_string($class) || ! is_a($class, UserResource::class, true)) {
+    /**
+     * The roles' resource class from `hata.roles.resource` (default `RoleResource`), refused unless it is
+     * `RoleResource` or a subclass of it: the protection rules of roles live there.
+     *
+     * @return class-string<RoleResource>
+     *
+     * @throws InvalidArgumentException
+     */
+    public static function roleResourceClass(): string
+    {
+        return self::coreResourceClass('roles', RoleResource::class);
+    }
+
+    /**
+     * A core resource's class from `hata.<key>.resource`, Hata's own when the key is empty.
+     *
+     * @template TResource of \Hata\Resources\Resource
+     *
+     * @param  class-string<TResource>  $base
+     * @return class-string<TResource>
+     *
+     * @throws InvalidArgumentException
+     */
+    private static function coreResourceClass(string $key, string $base): string
+    {
+        $class = config("hata.{$key}.resource") ?? $base;
+
+        if (! is_string($class) || ! is_a($class, $base, true)) {
             $named = is_string($class) ? $class : get_debug_type($class);
 
-            throw new InvalidArgumentException("The config key [hata.users.resource] names [{$named}], which is not ".UserResource::class.' or a subclass of it.');
+            throw new InvalidArgumentException("The config key [hata.{$key}.resource] names [{$named}], which is not {$base} or a subclass of it.");
         }
 
         return $class;

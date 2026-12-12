@@ -258,7 +258,7 @@ A **targeted** registry (`Hata\Support\Admin\Registry\TargetedRegistry`) holds e
 | `content.@blocks` | the Blocks list (All blocks: every block type in one list) and the forms of block types (since v0.7.0; [blocks](blocks.md)). The list resolves `content.*` and `content.@blocks` only, so **an entry aimed at one block type (`content.<key>`) reaches that type's form, never the list**. A block has no address, so an entry built on `Entry::url()` belongs on `content.@records`, which blocks never read |
 | `content.<type key>` | one type (`content.posts`), key `[a-z0-9_-]+` |
 | `resources.*` | every resource's list and form ([resources](resources.md)) |
-| `resources.<key>` | one resource's list and form (`resources.equipment`), key `[a-z0-9-]+`; Hata's users list and user form (create and edit) are `resources.users` (a core resource, [users](users.md)) |
+| `resources.<key>` | one resource's list and form (`resources.equipment`), key `[a-z0-9-]+`; Hata's users list and user form (create and edit) are `resources.users` (a core resource, [users](users.md)), the roles list and role form `resources.roles` ([roles](roles.md)) |
 | `pages.*` | every Hata page's table ([hata-pages](hata-pages.md)); columns, filters and row actions only: a page's table selects no rows, so `Hata::bulkActions('pages.…')` is a registration mistake |
 | `pages.<key>` | one Hata page's table (`pages.reports`), key as a page's (lowercase letters, digits and single hyphens): its `table()` and `filters()` are compiled here when the page registers, so a module adds, changes or removes a page's columns and filters as a resource's |
 

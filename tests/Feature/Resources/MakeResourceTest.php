@@ -303,7 +303,8 @@ test('it refuses an unusable resource and changes nothing', function (array $arg
     'a name that is no class name' => [['name' => '123'], 'cannot be a class name'],
     'a key another resource has' => [['name' => 'Maker', '--migration' => true], 'The resource [makers] is already registered.'],
     'the key of Hata\'s own users resource' => [['name' => 'User', '--migration' => true], 'The key [users] is Hata\'s own resource'],
-    'a key that is a permission group' => [['name' => 'Role', '--migration' => true], 'The key [roles] is already a permission group'],
+    'the key of Hata\'s own roles resource' => [['name' => 'Role', '--migration' => true], 'The key [roles] is Hata\'s own resource'],
+    'a key that is a permission group' => [['name' => 'Setting', '--migration' => true], 'The key [settings] is already a permission group'],
     'an existing class file' => [['name' => 'Equipment', '--migration' => true], 'already exists', function () {
         File::ensureDirectoryExists($this->root.'/app/Hata/Resources');
         File::put($this->root.'/app/Hata/Resources/EquipmentResource.php', '<?php // mine');

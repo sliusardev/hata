@@ -12,7 +12,8 @@ use InvalidArgumentException;
 /**
  * Replace the permissions of a role, enforcing the protection rules.
  *
- * Callers authorize the surrounding operation (roles.create or roles.edit).
+ * Callers authorize the surrounding operation (roles.create or roles.edit): `RoleResource` saves its permission
+ * matrix through here. A permission the actor may not grant is refused on the form field `permissions`.
  */
 class SyncRolePermissions
 {
@@ -38,18 +39,32 @@ class SyncRolePermissions
             throw new InvalidArgumentException('Unknown permissions: '.implode(', ', $unknown));
         }
 
-        $current = $role->permissions()->pluck('name')->all();
-
-        foreach (array_diff($target, $current) as $added) {
-            if (! $this->rules->canGrantPermission($actor, $added)) {
-                throw ProtectedActionException::because('hata::roles.errors.cannot_grant_permission', [
-                    'permission' => $this->registry->permissionLabel($added),
-                ]);
-            }
-        }
+        $this->check($actor, $role, $target);
 
         $role->syncPermissions($target);
 
         return $role->load('permissions');
+    }
+
+    /**
+     * Rule 5 without saving: every permission the role would gain (a role not created yet gains them all) is one the
+     * actor may grant. The actions `CreateRole` and `UpdateRole` ask it first, so a permission is refused by name where
+     * the form keeps a disabled option as it is stored.
+     *
+     * @param  list<string>  $permissions
+     *
+     * @throws ProtectedActionException on the field `permissions`
+     */
+    public function check(HataUser $actor, ?Role $role, array $permissions): void
+    {
+        $current = $role === null ? [] : $role->permissions()->pluck('name')->all();
+
+        foreach (array_diff(array_values(array_unique($permissions)), $current) as $added) {
+            if (! $this->rules->canGrantPermission($actor, $added)) {
+                throw ProtectedActionException::because('hata::roles.errors.cannot_grant_permission', [
+                    'permission' => $this->registry->permissionLabel($added),
+                ], 'permissions');
+            }
+        }
     }
 }

@@ -2,35 +2,41 @@
 
 namespace Hata\Actions\Roles;
 
+use Hata\Actions\Resources\SaveRecord;
 use Hata\Contracts\HataUser;
 use Hata\Exceptions\ProtectedActionException;
 use Hata\Models\Role;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Gate;
+use Hata\Resources\Resources;
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Validation\ValidationException;
+use LogicException;
 
+/**
+ * Creates a role from code (a site's command, a module): the configured `RoleResource`'s form through `SaveRecord`,
+ * the admin page's save path, so the form's rules and the protection rules apply.
+ */
 class CreateRole
 {
-    public function __construct(private SyncRolePermissions $syncRolePermissions) {}
+    public function __construct(
+        private SaveRecord $saveRecord,
+        private SyncRolePermissions $syncRolePermissions,
+        private Resources $resources,
+    ) {}
 
     /**
-     * @param  array{label: string, name: string, permissions: list<string>}  $data  Validated input.
+     * @param  array{label: string, name?: string|null, permissions?: list<string>}  $data  the form's values; an empty `name` is made from the label
      *
-     * @throws ProtectedActionException
+     * @throws AuthorizationException when the actor may not create roles
+     * @throws ProtectedActionException when a permission may not be granted (rule 5)
+     * @throws ValidationException
      */
     public function handle(HataUser $actor, array $data): Role
     {
-        Gate::forUser($actor)->authorize('create', Role::class);
+        // a permission the actor may not grant is refused by name (the form would keep it unchecked)
+        $this->syncRolePermissions->check($actor, null, $data['permissions'] ?? []);
 
-        return DB::transaction(function () use ($actor, $data): Role {
-            $role = new Role([
-                'name' => $data['name'],
-                'label' => $data['label'],
-                'guard_name' => 'web',
-                'is_system' => false,
-            ]);
-            $role->save();
+        $role = $this->saveRecord->handle($actor, $this->resources->get('roles'), null, $data);
 
-            return $this->syncRolePermissions->handle($actor, $role, $data['permissions']);
-        });
+        return $role instanceof Role ? $role->load('permissions') : throw new LogicException('The roles resource saved a ['.$role::class.'], not a Role.');
     }
 }

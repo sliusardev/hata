@@ -70,6 +70,16 @@ abstract class Field
     public bool|Closure $disabledCondition = false;
 
     /**
+     * Whether the field is left out of the form (`hidden()`): a bool, or a closure asked per form.
+     */
+    public bool|Closure $hiddenCondition = false;
+
+    /**
+     * Whether the field is in the form (`visible()`): a bool, or a closure asked per form.
+     */
+    public bool|Closure $visibleCondition = true;
+
+    /**
      * Rules added with `rules()`, checked after the field's own.
      *
      * @var list<mixed>
@@ -194,6 +204,59 @@ abstract class Field
     public function declaresDisabled(): bool
     {
         return $this->disabledCondition !== false;
+    }
+
+    /**
+     * Leaves the field out of the form (Filament's name): it is neither drawn, validated nor written (a resource
+     * keeps the record's value; a page form's `getState()` leaves the key out). A `Closure` decides per form, given by
+     * name `$record` (null on a create form and a page form), `$operation` and `$context`: `->hidden(fn (?Model
+     * $record) => $record?->is_system)`. With `visible()` the field shows only when it is visible and not hidden. A
+     * resource's and a page's field only (`problemIn()`).
+     */
+    public function hidden(bool|Closure $condition = true): static
+    {
+        $this->hiddenCondition = $condition;
+
+        return $this;
+    }
+
+    /**
+     * Keeps the field in the form only when the condition holds (Filament's name), the opposite of `hidden()`: `->
+     * visible(fn (string $operation) => $operation === 'create')`.
+     */
+    public function visible(bool|Closure $condition = true): static
+    {
+        $this->visibleCondition = $condition;
+
+        return $this;
+    }
+
+    /**
+     * Whether the field is left out of the form of the record (null on a create form or a page form) and context:
+     * `hidden()` says so or `visible()` does not.
+     */
+    public function isHidden(?Model $record = null, ?FormContext $context = null): bool
+    {
+        if ($this->hiddenCondition === false && $this->visibleCondition === true) {
+            return false;
+        }
+
+        $named = ['record' => $record, 'operation' => self::operation($record, $context), 'context' => $context];
+        $hidden = $this->hiddenCondition instanceof Closure ? (bool) self::evaluate($this->hiddenCondition, $named) : $this->hiddenCondition;
+
+        if ($hidden) {
+            return true;
+        }
+
+        return ! ($this->visibleCondition instanceof Closure ? (bool) self::evaluate($this->visibleCondition, $named) : $this->visibleCondition);
+    }
+
+    /**
+     * Whether `hidden()` or `visible()` was called with something that may leave the field out.
+     */
+    public function declaresVisibility(): bool
+    {
+        return $this->hiddenCondition !== false || $this->visibleCondition !== true;
     }
 
     /**
@@ -494,6 +557,7 @@ abstract class Field
             $this->requiredCondition !== null && ($content || $theme) => "uses required() with a closure: only a resource's or a page's field may (a {$noun}'s form has no create or edit operation). Use required() or required(false).",
             $this->declaresDehydration() && ($content || $theme) => "uses dehydrated() or dehydrateStateUsing(): only a resource's or a page's field may (a {$noun} stores every value as it is). Remove them.",
             $this->formatStateCallback !== null && ($content || $theme) => "uses formatStateUsing(): only a resource's or a page's field may (a {$noun} fills its form with the values as stored). Remove formatStateUsing().",
+            $this->declaresVisibility() && ($content || $theme) => "uses hidden() or visible(): only a resource's or a page's field may (a {$noun} draws every field). Remove them.",
             default => null,
         };
     }
@@ -513,6 +577,7 @@ abstract class Field
             $this->requiredCondition !== null => 'uses required() with a closure (a row has no create or edit operation). Use required()',
             $this->declaresDehydration() => 'uses dehydrated() or dehydrateStateUsing() (a row stores its fields as they are). Remove them',
             $this->formatStateCallback !== null => 'uses formatStateUsing() (a row fills its fields as they are stored). Remove formatStateUsing()',
+            $this->declaresVisibility() => 'uses hidden() or visible() (a row draws every field). Remove them',
             default => null,
         };
     }

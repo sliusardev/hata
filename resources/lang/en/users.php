@@ -34,6 +34,8 @@ return [
         'own_roles_locked' => 'You cannot change your own roles.',
         'email_verified' => 'Email verified',
         'email_verified_description' => 'Mark the email address as verified.',
+        'email_verified_on' => 'Verified on :date.',
+        'email_not_verified' => 'Not verified yet.',
     ],
 
     'errors' => [

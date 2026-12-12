@@ -49,10 +49,6 @@ Route::middleware(['auth', 'verified', 'can:admin.access'])
         Route::livewire('media/{media}/crop', 'hata::admin.media.crop')->middleware('can:update,media')->name('media.crop');
         Route::get('media/{media}/source', MediaSourcePreviewController::class)->middleware('can:update,media')->name('media.source');
 
-        Route::livewire('roles', 'hata::admin.roles.index')->name('roles.index');
-        Route::livewire('roles/create', 'hata::admin.roles.create')->name('roles.create');
-        Route::livewire('roles/{role}/edit', 'hata::admin.roles.edit')->name('roles.edit');
-
         Route::livewire('settings', 'hata::admin.settings.edit')->name('settings.edit');
         // The Themes page itself is Hata's own page (`Hata\Livewire\Admin\ThemesPage`, `admin.pages.themes`, registered with
         // the pages below); these are its routes under it, named `admin.pages.themes.*` so its menu item stays current on
@@ -83,7 +79,7 @@ Route::middleware(['auth', 'verified', 'can:admin.access'])
 | `admin.resources.pages.<key>.<page>` so the menu marks the resource's item as current; `route('admin.resources.index',
 | $key)` still builds the address. `AuthorizeResourcePage` checks the resource's permissions on it as Hata's page does,
 | whatever the component extends. Read once while the routes register: a cached route list holds them all and runs
-| none of this. No query: `all()` and `getPages()` are code. A core resource (Hata's own, `Resource::isCore()`: users)
+| none of this. No query: `all()` and `getPages()` are code. A core resource (Hata's own, `Resource::isCore()`: users, roles)
 | is at `<admin>/<key>` instead, named `admin.<key>.index|create|edit`, outside the generic routes' pattern.
 */
 app()->booted(function () use ($adminPath): void {

@@ -46,15 +46,25 @@ new #[Layout('hata::layouts.app')] class extends ResourceListPage {
 
     {{ $this->table }}
 
-    @php($deletingTitle = $this->deletingRecord !== null ? $resource->getRecordTitle($this->deletingRecord) : '')
+    @php
+        $deletingRecord = $this->deletingRecord;
+        $deletingTitle = $deletingRecord !== null ? $resource->getRecordTitle($deletingRecord) : '';
+        // why this record may not be deleted (`Resource::deletionDenial()`): the dialog says so and offers no confirm
+        $deletingDenial = $deletingRecord !== null && $showDeleteModal ? $resource->deletionDenial($deletingRecord, auth()->user()) : null;
+    @endphp
     <x-hata::confirm-modal
         wire:model.self="showDeleteModal"
         :heading="$trashes ? __('hata::resources.trash.move_heading') : __('hata::resources.actions.delete_heading')"
         :confirm-label="$trashes ? __('hata::resources.trash.move') : __('hata::resources.actions.delete')"
         confirm-action="deleteRecord({{ \Illuminate\Support\Js::from($deletingId ?? 0) }})"
+        :confirmable="$deletingDenial === null"
         data-test="delete-record-modal"
     >
-        {{ $trashes ? trans_choice('hata::resources.trash.move_confirm', $trashDays, ['title' => $deletingTitle]) : __('hata::resources.actions.delete_confirm', ['title' => $deletingTitle]) }}
+        @if ($deletingDenial !== null)
+            <span data-test="delete-denial">{{ $deletingDenial }}</span>
+        @else
+            {{ $trashes ? trans_choice('hata::resources.trash.move_confirm', $trashDays, ['title' => $deletingTitle]) : __('hata::resources.actions.delete_confirm', ['title' => $deletingTitle]) }}
+        @endif
     </x-hata::confirm-modal>
 
     @if ($trashes && $abilities['delete'])

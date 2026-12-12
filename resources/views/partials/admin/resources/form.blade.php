@@ -213,14 +213,21 @@
     </form>
 
     @if ($canDelete)
+        {{-- why the record may not be deleted (`Resource::deletionDenial()`), asked only while the dialog is open --}}
+        @php($deleteDenial = $this->showDeleteModal ? $resource->deletionDenial($record, auth()->user()) : null)
         <x-hata::confirm-modal
             wire:model.self="showDeleteModal"
             :heading="$resource->trashes() ? __('hata::resources.trash.move_heading') : __('hata::resources.actions.delete_heading')"
             :confirm-label="$resource->trashes() ? __('hata::resources.trash.move') : __('hata::resources.actions.delete')"
             confirm-action="delete"
+            :confirmable="$deleteDenial === null"
             data-test="delete-record-modal"
         >
-            {{ $resource->trashes() ? trans_choice('hata::resources.trash.move_confirm', (int) config('hata.content.trash_days'), ['title' => $resource->getRecordTitle($record)]) : __('hata::resources.actions.delete_confirm', ['title' => $resource->getRecordTitle($record)]) }}
+            @if ($deleteDenial !== null)
+                <span data-test="delete-denial">{{ $deleteDenial }}</span>
+            @else
+                {{ $resource->trashes() ? trans_choice('hata::resources.trash.move_confirm', (int) config('hata.content.trash_days'), ['title' => $resource->getRecordTitle($record)]) : __('hata::resources.actions.delete_confirm', ['title' => $resource->getRecordTitle($record)]) }}
+            @endif
         </x-hata::confirm-modal>
     @endif
 

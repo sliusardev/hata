@@ -2,6 +2,7 @@
 
 namespace Hata\Resources;
 
+use DateTimeInterface;
 use Hata\Actions\Users\SyncUserRoles;
 use Hata\Contracts\HataUser;
 use Hata\Exceptions\ProtectedActionException;
@@ -135,12 +136,16 @@ class UserResource extends Resource
                     ->options((array) config('hata.panel.interface_locales'))
                     ->placeholder('hata::users.form.locale_default')
                     ->default(fn (): string => app(ContentLocales::class)->interfaceDefault()),
-                // set on create (now); on edit the state, kept as stored
+                // set on create (now); on edit only its state is shown, never written
                 Toggle::make('email_verified_at')
                     ->label('hata::users.form.email_verified')
                     ->helperText('hata::users.form.email_verified_description')
-                    ->disabled(fn (?Model $record): bool => $record !== null)
+                    ->visible(fn (string $operation): bool => $operation === 'create')
                     ->dehydrateStateUsing(fn (mixed $state): mixed => $state ? Date::now() : null),
+                Placeholder::make('email_verified_state')
+                    ->label('hata::users.form.email_verified')
+                    ->content(fn (?Model $record): string => self::verifiedState($record))
+                    ->visible(fn (string $operation): bool => $operation === 'edit'),
             ]),
             Section::make('hata::users.form.roles')->schema([
                 Placeholder::make('roles_note')->content(
@@ -240,6 +245,18 @@ class UserResource extends Resource
         }
 
         $rules->forget();
+    }
+
+    /**
+     * The user's e-mail verification as the edit form shows it: the date in the site's display timezone, or "not yet".
+     */
+    protected static function verifiedState(?Model $record): string
+    {
+        $verified = $record?->getAttribute('email_verified_at');
+
+        return $verified instanceof DateTimeInterface
+            ? (string) __('hata::users.form.email_verified_on', ['date' => Date::instance($verified)->tz((string) config('hata.panel.timezone'))->isoFormat('LL')])
+            : (string) __('hata::users.form.email_not_verified');
     }
 
     /**

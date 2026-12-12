@@ -115,6 +115,18 @@ is chosen in Site settings → Languages and stored in `content.locales`. See `d
   keeps its disabled options as stored on every form (a page form's from its last `fill()`), takes option groups
   (nested `options()`), "Select all"/"Clear all" touch only enabled options (a server call, no longer
   `flux:checkbox.all`), and caps the values at the options' count. `Field::formatStateUsing()` is new.
+- The roles pages are Hata's core resource `Hata\Resources\RoleResource` the same way (addresses and route names
+  `admin.roles.*` unchanged; config `roles.resource` names a subclass). `hata::admin.roles.*`,
+  `Hata\Livewire\Admin\RoleFormPage`, `Hata\Livewire\Forms\RoleForm` and `partials/admin/permission-matrix` are gone;
+  the role form's fields are `data.*`, the roles are listed by `id` (system first, as seeded), and the extension target
+  is `resources.roles`. `CreateRole`/`UpdateRole`/`DeleteRole` keep their signatures and run through
+  `SaveRecord`/`DeleteRecord`. A role's technical name left empty is made from its label on save (was: filled in as the
+  label was typed).
+- `Field::hidden()` / `visible()` (a bool or a closure given `$record`, `$operation`, `$context`): a hidden field is
+  neither drawn, validated nor written; resources and page forms only. The user form shows "Email verified" as a
+  toggle on create only and as a line with the date on edit.
+- `Resource::deletionDenial()`: a reason the delete dialog shows instead of its confirm button, and `DeleteRecord`
+  refuses with.
 
 ### What changed for v0.14.0 (the admin on Hata's own API)
 

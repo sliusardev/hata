@@ -6,13 +6,18 @@ Managing roles and assigning permissions to them. Permissions are declared in co
 
 ## Pages
 
+The roles are Hata's core resource `Hata\Resources\RoleResource` ([resources](resources.md#core-resources)) on the
+generic resource pages (`hata::admin.resources.index|create|edit`, route default `resource = roles`).
+
 | Page | Route | Name | Permission |
 |---|---|---|---|
 | List | `/admin/roles` | `admin.roles.index` | `roles.view` |
 | Create | `/admin/roles/create` | `admin.roles.create` | `roles.create` |
-| Edit | `/admin/roles/{role}/edit` | `admin.roles.edit` | `roles.edit`; with only `roles.view` it opens in view mode |
+| Edit | `/admin/roles/{role}/edit` | `admin.roles.edit` | `roles.edit`; with only `roles.view`, and always for the super-admin role, it opens in view mode |
 
-Components: `resources/views/livewire/admin/roles/`. The create and edit pages extend `Hata\Livewire\Admin\RoleFormPage` (form plus permission matrix). The navigation item "Roles" is shown only with `roles.view`.
+The navigation item "Roles" (Hata's own, `administration`, order 20) is shown only with `roles.view`. A site changes
+the resource by naming a subclass of `RoleResource` in `config/hata.php` → `roles.resource` (refused at boot unless it
+is `RoleResource` or a subclass); its extension target is `resources.roles` (and `resources.*`).
 
 ## Permissions
 
@@ -39,30 +44,54 @@ Components: `resources/views/livewire/admin/roles/`. The create and edit pages e
 
 ## List
 
-- Columns: name (+ "System" badge), technical name, user count, permission count ("All" for super-admin), actions.
-- Counts come from `withCount(['users', 'permissions'])`.
-- Row actions sit in a "⋮" dropdown (`<x-hata::admin.row-actions>`): Edit (or View when the actor can't edit the role, and always for super-admin) and Delete.
-- The role name links to the role page (edit or view mode) whenever the actor may view it.
-- Delete only for custom roles. If the role has users, the dialog shows how many and has no confirm button.
+- Columns (`RoleResource::table()`): name (`label`, a `ViewColumn` of `partials/admin/roles/name-cell`: the display name
+  and a "System" badge), technical name (`name`, from `md`), users (`users_count`, `counts('users')`), permissions
+  (`permissions_count`, `counts('permissions')`, "All" for super-admin, from `md`).
+- Sorted by `id` (the system roles first, as seeded, then the site's in the order they were made); every column but the
+  name sorts by its header.
+- Cost: two queries whatever the number of rows (the page with both counts as subqueries, the page's count); the row
+  actions read only what the row holds and the actor's permissions (cached).
+- Row actions in the "⋮" dropdown: Edit when the actor may edit the role, else View (Hata's `show` action; always for
+  super-admin), and Delete only for custom roles with `roles.delete`. The name links to the role page whenever the
+  actor may view it.
+- Delete of a role with users: the dialog says how many (`Resource::deletionDenial()`, asked only for the record whose
+  dialog is open) and has no confirm button; a forged delete is refused with the same text.
 
 ## Form
 
-- **Label:** required for custom roles, ≤255. System roles have no label field; their name is translated.
-- **Technical name:** a slug of the label (transliterated) until edited by hand, `^[a-z0-9]+(-[a-z0-9]+)*$`, unique, set only at creation.
-- **Permission matrix:** groups from the registry with translated labels and "Select all / Clear all" per group. Permissions the actor doesn't have are disabled, and select/clear only touch the grantable ones.
-- **super-admin:** shows "has every permission" and nothing can be edited.
+- **Label** (`label`): required, ≤255, for custom roles. Hidden for system roles (`hidden()`), whose name is
+  translated; a note says so instead.
+- **Technical name** (`name`): optional on create, `^[a-z0-9]+(-[a-z0-9]+)*$`, unique within the `web` guard; left
+  empty it is made from the label on save (a transliterated `Str::slug`: "Головний редактор" → `golovnii-redaktor`;
+  refused on `name` when the slug is empty or taken). Disabled on edit: set only at creation.
+- **Permission matrix** (`permissions`): a `CheckboxList` of the registry's permissions in their groups (translated
+  group and permission labels), "Select all / Clear all" per group (`bulkToggleable()`). A permission the actor does
+  not hold (rule 5) is disabled with "You do not have this permission" under it; it keeps its stored state, and the
+  group buttons touch only the grantable ones. The actor's permissions are read once per request (`AccessRules`), so
+  the matrix costs no query per option. Saved after the role through `SyncRolePermissions`.
+- **super-admin:** opens in view mode (`can('edit')` is false), shows "This role has every permission" instead of the
+  matrix, and nothing can be saved.
+- `RoleResource::saving()` refuses a change to super-admin (rule 1) inside the save's transaction;
+  `deleting()` checks rules 1, 6 and 7 again from the database.
 
 ## Actions (`src/Actions/Roles`)
 
+`CreateRole`, `UpdateRole` and `DeleteRole` are code entry points over the resource's save and delete
+(`SaveRecord`/`DeleteRecord` on the configured `RoleResource`), so code and the admin go through the same form rules
+and protection rules.
+
 | Action | Permission | Protection rules |
 |---|---|---|
-| `CreateRole` | `roles.create` | permissions via `SyncRolePermissions` |
-| `UpdateRole` | `roles.edit` | super-admin can't change (1); system roles keep their name (6) |
-| `DeleteRole` | `roles.delete` | not super-admin (1), not a system role (6), not a role with users (7) |
-| `SyncRolePermissions` | the caller authorizes | not super-admin (1); only permissions the actor has can be added (5) |
+| `CreateRole::handle($actor, ['label', 'name'?, 'permissions'])` | `roles.create` | only permissions the actor has (5), refused by name before anything is written |
+| `UpdateRole::handle($actor, $role, ['label'?, 'permissions'])` | `roles.edit` | super-admin can't change (1); a system role keeps its label (6); rule 5 by name |
+| `DeleteRole::handle($actor, $role)` | `roles.delete` | not super-admin (1), not a system role (6), not a role with users (7) |
+| `SyncRolePermissions` | the caller authorizes | not super-admin (1); only permissions the actor has can be added (5, on the field `permissions`); `check()` tests rule 5 without saving |
 
-The rules are in `Hata\Support\Permissions\AccessRules`, and the permission checks are in `Hata\Policies\RolePolicy` (`assign()` decides which roles may be given to users). Spatie clears its cache on role and permission changes.
+The rules are in `Hata\Support\Permissions\AccessRules` (`roleUpdateDenial()`, `roleDeletionDenial()`,
+`grantablePermissions()`), and the permission checks are in `Hata\Policies\RolePolicy` (`view` is `roles.view` or
+`roles.edit`; `assign()` decides which roles may be given to users). Spatie clears its cache on role and permission
+changes.
 
 ## Tests
 
-`tests/Feature/Actions/Roles/*` (rules 1, 5, 6, 7), `tests/Feature/Admin/Roles/*` (pages, access, matrix, view mode), `tests/Feature/Console/SyncPermissionsTest.php`, `tests/Feature/Database/RoleSeederTest.php`, `tests/Feature/Support/Permissions/PermissionRegistryTest.php`.
+`tests/Feature/Actions/Roles/*` (rules 1, 5, 6, 7), `tests/Feature/Admin/Roles/*` (pages, access, matrix, view mode, delete dialog, the list's query count), `tests/Feature/Console/SyncPermissionsTest.php`, `tests/Feature/Database/RoleSeederTest.php`, `tests/Feature/Support/Permissions/PermissionRegistryTest.php`.

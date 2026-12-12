@@ -8,6 +8,7 @@ use Hata\Content\Types\CategoriesType;
 use Hata\Content\Types\PagesType;
 use Hata\Content\Types\PostsType;
 use Hata\Content\Types\TagsType;
+use Hata\Resources\RoleResource;
 use Hata\Resources\UserResource;
 
 /*
@@ -429,6 +430,22 @@ return [
 
     'users' => [
         'resource' => UserResource::class,
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Roles
+    |--------------------------------------------------------------------------
+    |
+    | The roles in the admin are Hata's own resource, as the users are. To add
+    | fields or columns, write a subclass of Hata\Resources\RoleResource
+    | (call parent::form(), parent::table()) and name it here; the
+    | protection rules stay in the base class.
+    |
+    */
+
+    'roles' => [
+        'resource' => RoleResource::class,
     ],
 
     /*

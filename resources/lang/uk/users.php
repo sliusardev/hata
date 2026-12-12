@@ -34,6 +34,8 @@ return [
         'own_roles_locked' => 'Ви не можете змінювати власні ролі.',
         'email_verified' => 'Email підтверджено',
         'email_verified_description' => 'Позначити адресу email як підтверджену.',
+        'email_verified_on' => 'Підтверджено :date.',
+        'email_not_verified' => 'Ще не підтверджено.',
     ],
 
     'errors' => [

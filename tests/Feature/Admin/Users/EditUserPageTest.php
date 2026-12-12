@@ -4,6 +4,7 @@ use App\Models\User;
 use Hata\Actions\Users\SyncUserRoles;
 use Hata\Exceptions\ProtectedActionException;
 use Hata\Models\Role;
+use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\Hash;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
@@ -157,12 +158,17 @@ test('the email verification is shown on edit and never changed there', function
     $user = User::factory()->unverified()->create();
 
     userEditForm($user)
-        ->assertSet('data.email_verified_at', false)
+        ->assertSee(__('hata::users.form.email_not_verified'))
+        ->assertDontSeeHtml('wire:model="data.email_verified_at"')
         ->set('data.email_verified_at', true)
         ->call('save')
         ->assertHasNoErrors();
 
     expect($user->fresh()->email_verified_at)->toBeNull();
+
+    $user->forceFill(['email_verified_at' => '2026-03-05 10:00:00'])->save();
+
+    userEditForm($user)->assertSee(__('hata::users.form.email_verified_on', ['date' => Date::parse('2026-03-05 10:00:00')->tz((string) config('hata.panel.timezone'))->isoFormat('LL')]));
 });
 
 test('the roles block is locked on the own account and roles stay unchanged', function () {

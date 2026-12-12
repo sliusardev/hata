@@ -26,7 +26,7 @@ rule, `Field::problemIn(FormPlace $place)` (the table "Where each method applies
 of a one-line sentence naming the method and the fix, and each place refuses on it.
 
 - **A content type** with a field `problemIn()` refuses (a relationship field, `translatable()`, `aside()`,
-  `unique()`, `disabled()`, `password()`, `confirmed()`, a `required()` closure, `dehydrated()`/`dehydrateStateUsing()`, `formatStateUsing()`), a `shared()` field whose values belong to each translation (`Repeater`, `MenuItems`), or a
+  `unique()`, `disabled()`, `hidden()`/`visible()`, `password()`, `confirmed()`, a `required()` closure, `dehydrated()`/`dehydrateStateUsing()`, `formatStateUsing()`), a `shared()` field whose values belong to each translation (`Repeater`, `MenuItems`), or a
   `Placeholder` that shows nothing: `ContentTypes::register()` throws an `InvalidArgumentException`:
   `The field [code] of the content type [notes] uses unique(): only a resource's field may (it checks the resource's table). Remove unique().`
 - **A resource** with a field `problemIn()` refuses (`Link`, `MenuItems`, a `Repeater` with a `Link` sub-field,
@@ -41,7 +41,7 @@ of a one-line sentence naming the method and the fix, and each place refuses on 
   A relationship `Select` named otherwise than its relation's foreign key throws the first time the form is drawn or
   saved, naming the right name.
 - **A theme** with a field `problemIn()` refuses (a relationship field, `shared()`, `aside()`, `unique()`,
-  `searchable()`, `disabled()`, `password()`, `confirmed()`, a `required()` closure, `dehydrated()`/`dehydrateStateUsing()`, `formatStateUsing()`) or a field the settings page cannot edit: the manifest is marked broken with a one-line
+  `searchable()`, `disabled()`, `hidden()`/`visible()`, `password()`, `confirmed()`, a `required()` closure, `dehydrated()`/`dehydrateStateUsing()`, `formatStateUsing()`) or a field the settings page cannot edit: the manifest is marked broken with a one-line
   reason (`settings: the field "phone" uses aside(): only a resource's or a page's form has a side column. Remove aside().`);
   nothing is thrown, a public page never fails on it ([themes](themes.md), "Broken themes").
 - **A Hata page** with a field `problemIn()` refuses (a relationship field, `Link`, `MenuItems`, a `Repeater` with a
@@ -51,7 +51,7 @@ of a one-line sentence naming the method and the fix, and each place refuses on 
   (`The field [name] of the page [company] uses unique(): …`); a page's `form()` is never read when the page registers
   ([hata-pages](hata-pages.md), "A page with a form").
 - **A repeater's sub-field** (a `Repeater`'s or a relationship `Repeater`'s) with `aside()`, `disabled()`, `unique()`,
-  `password()`, `confirmed()`, a `required()` closure, `dehydrated()`/`dehydrateStateUsing()`, `formatStateUsing()` or the search index
+  `password()`, `confirmed()`, a `required()` closure, `dehydrated()`/`dehydrateStateUsing()`, `formatStateUsing()`, `hidden()`/`visible()` or the search index
   (`searchable()`, a `Select`'s `searchableInList()`), or a relationship field (`CheckboxList::relationship()`):
   `schema()` throws at once (`The sub-field [title] of the repeater [slides] uses aside() (a row has no side column). Remove aside().`),
   a relationship `Repeater` when its resource registers.
@@ -68,6 +68,7 @@ of a one-line sentence naming the method and the fix, and each place refuses on 
 | `searchable()` (the index; on a `Select`: `searchableInList()`) | yes (the model needs `Searchable`) | yes | refused | refused |
 | `Select::searchable()` (the dropdown's search) | yes | yes | yes | yes |
 | `disabled()` | yes | refused | refused | yes |
+| `hidden()`, `visible()` | yes | refused | refused | yes |
 | `required(Closure)` (per operation) | yes | refused | refused | yes (always `'edit'`) |
 | `dehydrated()`, `dehydrateStateUsing()` | yes | refused | refused | yes |
 | `TextInput::password()`, `confirmed()` | yes | refused | refused | yes (`confirmed()` not with `translatable()`) |
@@ -158,6 +159,7 @@ Every field extends `Hata\Forms\Components\Field`. These methods return the fiel
 | `default(mixed $state): static` | the value the field starts with where nothing is stored, in its stored shape (`'ua'`, `true`, `'2026-01-02'`), or a `Closure` giving it, called when the form fills | all: a resource's create page; a content type's new record (not a new translation, which copies its source); a repeater's new row (a relationship `Repeater`'s too); a page form's `fill()` without the field's key (a key given as null stays empty); a theme setting while nothing is stored, in the settings form and on the public side (`theme('x')`: the stored value, else the default, else the call's own fallback) |
 | `placeholder(string $key): static` | a translation key or plain text shown inside the empty input; on a `Select` the label of the empty choice instead of "None" | `TextInput` (text and number), `Textarea`, `Select` (a relationship one too) only: on another kind the method does not exist; all places |
 | `disabled(bool\|Closure $condition = true): static` | the field is drawn disabled (a muted background, flat border and muted text in both modes; a media field as its read-only list), is never validated and never takes its value from the request: a page form's `getState()` leaves it out, a resource keeps the record's stored value (a new record gets the field's `default()`, else nothing). A `Closure(?Model $record, ?FormContext $context): bool` decides per form: `->disabled(fn (?Model $record) => $record !== null)` is editable on create only (`$context->creating` says the same) | resource, page form; refused elsewhere |
+| `hidden(bool\|Closure $condition = true): static`, `visible(bool\|Closure $condition = true): static` | Filament's names: the field is left out of the form, neither drawn, validated nor written (a resource keeps the record's value, a page form's `getState()` leaves the key out); a card left with no field is not drawn. A `Closure` is given by name `$record` (null on create and on a page form), `$operation` and `$context`: `->hidden(fn (?Model $record) => $record?->is_system)`, `->visible(fn (string $operation) => $operation === 'create')`. With both, the field shows when it is visible and not hidden. Works on a `Placeholder` too | resource, page form; refused elsewhere and in a row |
 | `required(bool\|Closure $condition = true): static` | the value may not be empty (Laravel's `required`; a `Toggle` ignores it, a `Repeater` then needs one row, a `Link` a kind, a `CheckboxList` one checked option). A `Closure` decides per form, given by name (below) `$operation` (`'create'` or `'edit'`; a page form is always `'edit'`), `$record` (null on create) and `$context`: `->required(fn (string $operation) => $operation === 'create')`, Filament's form; the views draw the field as the form resolves it (`Field::resolvedFor()`: a relationship `Select` required on create only has no empty choice there) | all; a closure in a resource and a page form only |
 | `dehydrated(bool\|Closure $condition = true): static` | Filament's name: whether the value is written. `false` leaves it out of the stored values (a resource keeps the record's value, a page's `getState()` leaves the key out); a `Closure` decides per save, given by name `$state` (the form value), `$operation` and `$record`: `->dehydrated(fn (?string $state) => filled($state))` writes a password only when one was typed. The value is still validated | resource, page form; refused elsewhere and in a row |
 | `formatStateUsing(?Closure $callback): static` | Filament's name: the form state the field starts with, given by name `$state` (the stored value: the record's attribute, the array's key; null where none), `$record` (the saved record; null on create and on a page form), `$operation` and `$context`, returning the stored-shape value (then through the kind's `toForm()`): `->formatStateUsing(fn (?Model $record) => $record?->permissions->pluck('name')->all() ?? [])` | resource, page form; refused elsewhere and in a row |

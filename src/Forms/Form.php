@@ -485,18 +485,27 @@ class Form implements Htmlable
     }
 
     /**
-     * The value fields that take their value from the form (not disabled in the form of the record).
+     * Whether the field is left out of the form of the record (`hidden()`/`visible()`), with the context given or
+     * else the bound form's.
+     */
+    public function isFieldHidden(Field $field, ?Model $record = null, ?FormContext $context = null): bool
+    {
+        return $field->declaresVisibility() && $field->isHidden($record, $this->contextOr($context));
+    }
+
+    /**
+     * The value fields that take their value from the form (neither disabled nor hidden in the form of the record).
      *
      * @return list<Field>
      */
     public function enabledValueFields(?Model $record = null, ?FormContext $context = null): array
     {
-        return array_values(array_filter($this->valueFields(), fn (Field $field): bool => ! $this->isFieldDisabled($field, $record, $context)));
+        return array_values(array_filter($this->valueFields(), fn (Field $field): bool => ! $this->isFieldDisabled($field, $record, $context) && ! $this->isFieldHidden($field, $record, $context)));
     }
 
     /**
-     * The rules of the value fields that are not disabled, keyed by their place in the state (`data.<name>`, and
-     * deeper for a field holding rows): a disabled field is never validated. A `translatable()` field's are per content
+     * The rules of the value fields that are neither disabled nor hidden, keyed by their place in the state
+     * (`data.<name>`, and deeper for a field holding rows): a disabled or hidden field is never validated. A `translatable()` field's are per content
      * language (`data.<name>.<locale>`), `required` in the default language only: the others fall back to it. A
      * `required()` closure is asked here, with the form's operation; a `CheckboxList`'s items must be its options as
      * this form offers them (`CheckboxList::optionRule()`).
@@ -671,7 +680,7 @@ class Form implements Htmlable
     /**
      * The stored values of the state's value fields (each through its field's `toStorage()`: rich text cleaned, numbers
      * cast, empty → null; a `translatable()` field's per content language, kept as the map `locale => value`, other
-     * keys dropped), for the keys the state holds; a disabled field is left out, whatever the state holds, and so is
+     * keys dropped), for the keys the state holds; a disabled or hidden field is left out, whatever the state holds, and so is
      * one whose `dehydrated()` says no for its value; a `CheckboxList`'s disabled options keep their stored state
      * (`keptOptions()`); then `dehydrateStateUsing()` changes the stored value (per
      * language for a `translatable()` field). With a saved record, a `DatePicker` on the day the record already holds

@@ -243,7 +243,7 @@ class ResourceForm extends Form
         }
 
         foreach ($this->inlineChildren() as $field) {
-            if ($this->isFieldDisabled($field, $record, $context)) {
+            if ($this->isFieldDisabled($field, $record, $context) || $this->isFieldHidden($field, $record, $context)) {
                 continue;
             }
 

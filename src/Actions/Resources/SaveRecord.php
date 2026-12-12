@@ -44,7 +44,7 @@ class SaveRecord
      * Authorizes `create` (no record) or `edit`, validates the data and the rows against the form's rules (errors
      * keyed `data.<name>` and `children.<relation>.<index>.<sub>`), then in one transaction: the resource's
      * `saving()`, the declared fields that the data holds written in their stored form (a `DatePicker` on the day the
-     * record already holds is left as it is, keeping a time; a `disabled()` field is never validated nor taken from the
+     * record already holds is left as it is, keeping a time; a `hidden()` field is neither validated nor written; a `disabled()` field is never validated nor taken from the
      * data: a saved record keeps its value, a new one gets the field's `default()`), the search index (a `Searchable` model), `save()`,
      * the rows of each `HasManyRepeater` that `$children` holds (`writeRows()`), the related records of each
      * relationship `CheckboxList` the data holds (`CheckboxList::saveRelationship()`: `sync()` or its
@@ -167,7 +167,7 @@ class SaveRecord
             // A disabled field never takes the request's value: a saved record keeps its own, a new one gets the default.
             if ($isNew) {
                 foreach ($form->valueFields() as $field) {
-                    if ($field->hasDefault() && $form->isFieldDisabled($field, null, $context) && ! in_array($field, $form->relationshipLists(), true)) {
+                    if ($field->hasDefault() && $form->isFieldDisabled($field, null, $context) && ! $form->isFieldHidden($field, null, $context) && ! in_array($field, $form->relationshipLists(), true)) {
                         $stored[$field->name] = $field->toStorage($field->formValueOf(null, false));
                     }
                 }
@@ -190,16 +190,16 @@ class SaveRecord
                 : $this->insertOrSave($resource, $record, $isNew, $public);
 
             foreach ($form->inlineChildren() as $field) {
-                if (is_array($rows[$field->relation] ?? null) && ! $form->isFieldDisabled($field, $isNew ? null : $record, $context)) {
+                if (is_array($rows[$field->relation] ?? null) && ! $form->isFieldDisabled($field, $isNew ? null : $record, $context) && ! $form->isFieldHidden($field, $isNew ? null : $record, $context)) {
                     $this->writeRows($form, $field, $record, $isNew, array_values($rows[$field->relation]));
                 }
             }
 
-            // A relationship `CheckboxList` the data holds (and the form does not disable) sets its pivot rows now.
+            // A relationship `CheckboxList` the data holds (and the form neither disables nor hides) sets its pivot rows now.
             foreach ($form->relationshipLists() as $field) {
                 $formRecord = $isNew ? null : $record;
 
-                if (array_key_exists($field->name, $values) && ! $form->isFieldDisabled($field, $formRecord, $context) && $field->isDehydrated($values[$field->name], $formRecord, $context)) {
+                if (array_key_exists($field->name, $values) && ! $form->isFieldDisabled($field, $formRecord, $context) && ! $form->isFieldHidden($field, $formRecord, $context) && $field->isDehydrated($values[$field->name], $formRecord, $context)) {
                     $field->saveRelationship($record, $values[$field->name], $isNew, $context);
                 }
             }

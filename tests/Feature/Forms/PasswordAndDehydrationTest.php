@@ -326,3 +326,47 @@ it('draws a field with a required() closure as the form resolves it', function (
     expect(Livewire::test('hata::admin.resources.create', ['resource' => 'secret-machines'])->html())->not->toContain($none)
         ->and(Livewire::test('hata::admin.resources.edit', ['resource' => 'secret-machines', 'record' => $machine->id])->html())->toContain($none);
 });
+
+it('leaves a hidden() field out of the form: not drawn, not validated, not written', function () {
+    secretMachines([
+        TextInput::make('name')->required(),
+        TextInput::make('model')->required()->hidden(fn (?Model $record): bool => $record !== null),
+    ]);
+    $machine = Machine::query()->forceCreate(['name' => 'Press', 'model' => 'old']);
+
+    expect(Livewire::test('hata::admin.resources.create', ['resource' => 'secret-machines'])->html())->toContain('wire:model="data.model"');
+
+    $edit = Livewire::test('hata::admin.resources.edit', ['resource' => 'secret-machines', 'record' => $machine->id]);
+
+    expect($edit->html())->not->toContain('wire:model="data.model"');
+
+    $edit->set('data.name', 'Press 2')->set('data.model', '')->call('save')->assertHasNoErrors();
+
+    expect($machine->refresh()->only('name', 'model'))->toBe(['name' => 'Press 2', 'model' => 'old']);
+});
+
+it('keeps a visible() field only where its condition holds, and a page form leaves a hidden one out of getState', function () {
+    secretMachines([
+        TextInput::make('name')->required(),
+        TextInput::make('model')->visible(fn (string $operation): bool => $operation === 'create'),
+    ]);
+
+    expect(Livewire::test('hata::admin.resources.create', ['resource' => 'secret-machines'])->html())->toContain('wire:model="data.model"');
+
+    PasswordFormPage::$fields = [TextInput::make('pin')->required()->hidden(), TextInput::make('city')];
+    test()->actingAs(User::factory()->withPermissions(['admin.access', 'company.view'])->create());
+
+    $page = Livewire::test(PasswordFormPage::class);
+
+    expect($page->html())->not->toContain('wire:model="data.pin"');
+
+    $page->set('data.pin', '1234')->set('data.city', 'Kyiv')->call('save')->assertHasNoErrors();
+
+    expect($page->get('stored'))->toBe(['city' => 'Kyiv']);
+});
+
+it('refuses hidden() and visible() where every field is drawn', function () {
+    expect(TextInput::make('model')->hidden()->problemIn(FormPlace::ContentType))->toContain('hidden()')
+        ->and(TextInput::make('model')->visible(false)->problemIn(FormPlace::ThemeSettings))->toContain('hidden()')
+        ->and(TextInput::make('model')->hidden()->problemIn(FormPlace::Resource))->toBeNull();
+});

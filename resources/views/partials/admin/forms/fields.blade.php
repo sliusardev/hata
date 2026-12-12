@@ -6,7 +6,8 @@
     component's fieldReadOnly()), $images, $locale, $fieldLabel (a Placeholder's heading), $record and $context; a
     translatable() field draws one such view per content language, with `data.<name>.<locale>`, that language's code
     as $locale and "<label> · <language>" as $fieldLabel. A field with a `required()` closure is drawn as resolved for
-    the form (`Field::resolvedFor()`), so its view reads `isRequired` as the form validates it. A select's view also gets $optionLabel (Form::optionLabels(),
+    the form (`Field::resolvedFor()`), so its view reads `isRequired` as the form validates it. A `hidden()` field
+    (or one `visible()` refuses) is not drawn, and a card left without a field is not drawn at all. A select's view also gets $optionLabel (Form::optionLabels(),
     null unless the form reads its option labels itself).
     A `Tabs` in the layout is drawn by forms/tabs, whose panels draw their components here again with $groups, $path
     (the ids of the tabs they sit in), $keyPrefix (their wire:keys) and $bare (in a contained tab: the fields between
@@ -31,6 +32,9 @@
         @include('hata::partials.admin.forms.tabs', ['tabs' => $group['tabs'], 'key' => $keyPrefix.'-tabs-'.$loop->index, 'path' => $path])
         @continue
     @endif
+    {{-- a hidden() field is not drawn; a card left with none is not drawn either --}}
+    @php($shownFields = array_values(array_filter($group['fields'], fn ($groupField) => ! $form->isFieldHidden($groupField, $record, $context))))
+    @continue($shownFields === [] && $group['fields'] !== [])
     <div
         @class([$card.' p-5' => ! $bare, $sectionCard.' p-5' => $bare && $group['section'] !== null])
         wire:key="{{ $keyPrefix }}-group-{{ $loop->index }}"
@@ -40,7 +44,7 @@
             <flux:heading level="2" class="mb-5">{{ $group['section']->labelText() }}</flux:heading>
         @endif
         <div class="space-y-6">
-            @foreach ($group['fields'] as $field)
+            @foreach ($shownFields as $field)
                 {{-- a `required()` closure answered for this form, so the views read `isRequired` as it applies here --}}
                 @php($field = $field->resolvedFor($record, $context))
                 @if ($field->isTranslatable)

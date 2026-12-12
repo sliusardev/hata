@@ -99,6 +99,7 @@ on the model (below).
 | `getRecordTitle(Model $record)` | what names a record in headers, confirmations and toasts: the value of `recordTitleAttribute()`, else `#<key>` |
 | `recordTitleAttribute()` | the column of a record's title (Filament's `$recordTitleAttribute`): the form's first `TextInput` that is not `numeric()` (in a section too), else null; what the translation chips and the language card read of the other translations, and what the translation picker searches without a search index |
 | `saving(Model $record, array $data)`, `saved(Model $record)`, `deleting(Model $record)` | hooks, inside the save's or the delete's transaction |
+| `deletionDenial(Model $record, HataUser $user): ?string` | why Delete, although offered (`can('delete')`), cannot go through: a translated text, or null (default). The delete dialog (the list's row Delete and the edit page's) shows it with no confirm button, and `DeleteRecord` refuses with it (`ProtectedActionException`). Asked only for the record whose dialog is open and on the delete, so it may run a query: `RoleResource` counts the role's users |
 | `readOnly()` | the resource only shows its records (below); false by default |
 | `can(string $action, HataUser $user, ?Model $record = null)` | whether the user may `view`, `create`, `edit` or `delete`: the permission `<key>.<action>` by default; a site narrows it here |
 | `allows(...)` (final) | what Hata asks before it shows or takes an action: `can()`, and only `view` on a read-only resource, even for a super admin |
@@ -666,22 +667,22 @@ class Equipment extends Model implements UsesMedia
 ## Core resources
 
 A core resource is one of Hata's own sections drawn by the resource pages: `protected static bool $core = true` on the
-class. Hata's `UserResource` is the first (`docs/specs/users.md`); `RoleResource` is next. Hata registers its core
-resources before the config's (`ResourcesServiceProvider`); a site never lists one in `resources`, and changes it by
-naming a subclass in its own config key (`hata.users.resource`, refused at boot unless it is `UserResource` or a
-subclass).
+class. Hata's are `UserResource` (`docs/specs/users.md`) and `RoleResource` (`docs/specs/roles.md`). Hata registers
+its core resources before the config's (`ResourcesServiceProvider`: users, then roles); a site never lists one in
+`resources`, and changes it by naming a subclass in its own config key (`hata.users.resource`, `hata.roles.resource`,
+refused at boot unless it is Hata's class or a subclass of it).
 
 | | A site's resource | A core resource |
 |---|---|---|
 | Address and route names | `<admin>/resources/<key>`, `admin.resources.index\|create\|edit` | `<admin>/<key>`, `admin.<key>.index\|create\|edit` (the same Livewire pages, with the route default `resource = <key>`); outside `Resources::pattern()` |
-| Permissions | `<key>.*`, registered by the resource | Hata's own group of the key (`users.*`), not registered again; the key may be a permission group |
-| Menu item | `resources.<key>`, lazy, in `navigationGroup()` | Hata's own item (`users` in `administration`) |
-| Labels | `hata_resources.<key>.*` | Hata's own (`hata::users.*`) |
+| Permissions | `<key>.*`, registered by the resource | Hata's own group of the key (`users.*`, `roles.*`), not registered again; the key may be a permission group |
+| Menu item | `resources.<key>`, lazy, in `navigationGroup()` | Hata's own item (`users`, `roles` in `administration`) |
+| Labels | `hata_resources.<key>.*` | Hata's own (`hata::users.*`, `hata::roles.*`) |
 | Model | `$model`, checked when it registers | `getModel()`, resolved when first asked for; at registration only its key is checked, when the model can be read yet: an auto-incrementing integer, as the pages address a record by id (a ULID or UUID user model is refused with a message naming `hata.users.resource` and the model) |
 | Search | needs the `Searchable` trait | the model's search index (`HasSearchIndex`, `search_index`) counts as searchable |
 | Public pages | optional | none: `publicAddress()` is refused |
-| Content width section | `resources.<key>` | the key (`users`), as before |
-| Extension target | `resources.<key>` and `resources.*` | the same: `resources.users` |
+| Content width section | `resources.<key>` | the key (`users`, `roles`), as before |
+| Extension target | `resources.<key>` and `resources.*` | the same: `resources.users`, `resources.roles` |
 
 The generic pages, actions and registries build addresses through `getUrl()` / `hasPage()`, never by route name.
 `hata:resource` refuses the key of a core resource and points at the subclass.

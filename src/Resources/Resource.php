@@ -367,6 +367,18 @@ abstract class Resource
     public function deleting(Model $record): void {}
 
     /**
+     * Why the user may not delete the record although Delete is offered (`can('delete')`), as a text to show, or null
+     * (the default) when nothing stands in the way. With a reason, the delete dialog (the list's row Delete and the
+     * edit page's) shows it with no confirm button, and `DeleteRecord` refuses with it (`ProtectedActionException`):
+     * a role still assigned to users. Asked when the dialog opens and on the delete, never per row, so it may query
+     * (once).
+     */
+    public function deletionDenial(Model $record, HataUser $user): ?string
+    {
+        return null;
+    }
+
+    /**
      * Whether the resource only shows its records: no Add, no Delete, no bulk actions, its form opens for viewing
      * only, and every write is refused whatever the user's permissions (`allows()`). Only `<key>.view` is
      * registered for it.

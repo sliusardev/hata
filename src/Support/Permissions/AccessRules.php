@@ -68,6 +68,19 @@ class AccessRules
     }
 
     /**
+     * The registered permissions the actor may add to a role (rule 5): every one for a super admin, else those the
+     * actor holds. The actor's names are read once per request.
+     *
+     * @return list<string>
+     */
+    public function grantablePermissions(HataUser $actor): array
+    {
+        $all = app(PermissionRegistry::class)->all();
+
+        return $actor->isSuperAdmin() ? $all : array_values(array_intersect($all, $this->permissionNamesOf($actor)));
+    }
+
+    /**
      * Whether the user is the only remaining super admin (rule 3).
      */
     public function isLastSuperAdmin(HataUser $user): bool
