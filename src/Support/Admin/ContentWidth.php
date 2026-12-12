@@ -2,6 +2,7 @@
 
 namespace Hata\Support\Admin;
 
+use Hata\Pages\Cluster;
 use InvalidArgumentException;
 
 /**
@@ -9,7 +10,8 @@ use InvalidArgumentException;
  * sidebar or the top bar), drawn by `<x-hata::admin.content>`.
  *
  * Two settings, where the more specific one wins: `maxContentWidth()` (`'full'` or one of `SIZES`) and
- * `contentAlignment()` (`'left'` or `'center'`) of a resource, a content type or a page, else the panel's
+ * `contentAlignment()` (`'left'` or `'center'`) of a resource, a content type or a page, else (for a page in a
+ * cluster) the cluster's, else the panel's
  * `hata.panel.max_content_width` and `hata.panel.content_alignment`, else the page's own width (a list is full, a
  * two-column form `7xl`, a one-column form `3xl`) aligned left. Together they give the page's starting state: `full`,
  * or the alignment at the bounded width. The header's toggle cycles left → center → full in the browser and keeps the
@@ -64,17 +66,30 @@ final readonly class ContentWidth
     ) {}
 
     /**
-     * Resolves a page's width: its own declaration (a resource's, a content type's or a page's), else the panel's,
-     * else `$natural`, the width the page has by its nature (`full`, a `SIZES` key or `2xl`).
+     * Resolves a page's width: its own declaration (a resource's, a content type's or a page's), else its cluster's
+     * (a page in a cluster), else the panel's, else `$natural`, the width the page has by its nature (`full`, a
+     * `SIZES` key or `2xl`). Width and alignment fall back each on its own.
      *
      * @param  string  $owner  names the declaration in the error ("The resource [equipment]")
      *
      * @throws InvalidArgumentException when a declared or configured value is not allowed
      */
-    public static function resolve(string $section, ?string $width, ?string $alignment, string $natural = 'full', string $owner = 'The page'): self
+    public static function resolve(string $section, ?string $width, ?string $alignment, string $natural = 'full', string $owner = 'The page', ?Cluster $cluster = null): self
     {
-        $width = $width !== null ? self::checkedWidth($width, "{$owner} maxContentWidth()") : self::panelWidth();
-        $alignment = $alignment !== null ? self::checkedAlignment($alignment, "{$owner} contentAlignment()") : self::panelAlignment();
+        $clusterOwner = $cluster !== null ? "The cluster [{$cluster->key()}]" : '';
+        $clusterWidth = $cluster?->maxContentWidth();
+        $clusterAlignment = $cluster?->contentAlignment();
+
+        $width = match (true) {
+            $width !== null => self::checkedWidth($width, "{$owner} maxContentWidth()"),
+            $clusterWidth !== null => self::checkedWidth($clusterWidth, "{$clusterOwner} maxContentWidth()"),
+            default => self::panelWidth(),
+        };
+        $alignment = match (true) {
+            $alignment !== null => self::checkedAlignment($alignment, "{$owner} contentAlignment()"),
+            $clusterAlignment !== null => self::checkedAlignment($clusterAlignment, "{$clusterOwner} contentAlignment()"),
+            default => self::panelAlignment(),
+        };
 
         if (! isset(self::SIZES[$natural]) && ! isset(self::OWN_SIZES[$natural]) && $natural !== 'full') {
             throw new InvalidArgumentException("The natural width [{$natural}] is not one of Hata's widths.");

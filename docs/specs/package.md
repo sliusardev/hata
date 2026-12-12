@@ -707,7 +707,8 @@ Every command Hata ships is `hata:<thing>` (decision 91; no aliases).
 | `hata:permissions-sync [--prune]` | stores the registered permissions; `--prune` deletes those no longer registered |
 | `hata:content-type {name} [--key=] [--base=] [--tree] [--block] [--icon=]` | writes a content or block type ([content](content.md)) |
 | `hata:resource {name} [--model=] [--migration]` | writes a resource ([resources](resources.md)) |
-| `hata:page {name}` | writes a Hata page ([hata-pages](hata-pages.md)) |
+| `hata:page {name} [--cluster=]` | writes a Hata page, with `--cluster` a tab of that cluster ([hata-pages](hata-pages.md)) |
+| `hata:cluster {name}` | writes a cluster of Hata pages into `app/Hata/Clusters` ([hata-pages](hata-pages.md)) |
 | `hata:dashboard-widget {name} [--width=]` | writes a dashboard widget ([admin-extensions](admin-extensions.md)) |
 | `hata:theme {key} [--name=]` | writes a starter theme ([themes](themes.md)) |
 | `hata:themes-link [--remove]` | links the themes' `assets/` into `public/themes` |

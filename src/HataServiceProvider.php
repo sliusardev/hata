@@ -12,6 +12,7 @@ use Hata\Console\Commands\CheckContentAddresses;
 use Hata\Console\Commands\CreateAdmin;
 use Hata\Console\Commands\InstallCommand;
 use Hata\Console\Commands\LinkThemes;
+use Hata\Console\Commands\MakeCluster;
 use Hata\Console\Commands\MakeContentType;
 use Hata\Console\Commands\MakeDashboardWidget;
 use Hata\Console\Commands\MakePage;
@@ -43,6 +44,7 @@ use Hata\Models\EntryGroup;
 use Hata\Models\Role;
 use Hata\Models\Setting;
 use Hata\Pages\BrowserCalls;
+use Hata\Pages\ClusterNavigation;
 use Hata\Pages\Page;
 use Hata\Pages\Pages;
 use Hata\Policies\UserPolicy;
@@ -219,6 +221,7 @@ class HataServiceProvider extends ServiceProvider
         ));
 
         $this->app->scoped(PageMeta::class);
+        $this->app->scoped(ClusterNavigation::class);
         $this->app->scoped(HomePage::class);
         $this->app->scoped(PublicRecords::class);
         $this->app->scoped(BlockContext::class);
@@ -344,6 +347,7 @@ class HataServiceProvider extends ServiceProvider
             LinkThemes::class,
             MakeContentType::class,
             MakeDashboardWidget::class,
+            MakeCluster::class,
             MakePage::class,
             MakeResource::class,
             MakeTheme::class,

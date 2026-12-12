@@ -346,11 +346,36 @@ abstract class Page extends Component
 
     /**
      * The page's resolved width and alignment, for `<x-hata::admin.content>` (the default view draws it; a page with a
-     * view of its own wraps its markup in `<x-hata::admin.content :width="$this->contentWidth()">`).
+     * view of its own wraps its markup in `<x-hata::admin.content :width="$this->contentWidth()">`): the page's own
+     * `maxContentWidth()`/`contentAlignment()`, else its cluster's, else the panel's, else `$natural`.
      */
     final public function contentWidth(string $natural = 'full'): ContentWidth
     {
-        return ContentWidth::resolve($this->target(), $this->maxContentWidth(), $this->contentAlignment(), $natural, "The page [{$this->key()}]");
+        return ContentWidth::resolve($this->target(), $this->maxContentWidth(), $this->contentAlignment(), $natural, "The page [{$this->key()}]", $this->registeredEntry()?->cluster);
+    }
+
+    /**
+     * The width the page's default view has by its nature: a form with a side column 7xl, another form 3xl, else
+     * full. A cluster's tab bar above the page takes the page's width from it; a page with a view of its own whose
+     * area is narrower overrides it, so the bar lines up with the page.
+     */
+    protected function naturalContentWidth(): string
+    {
+        if (! $this->hasForm()) {
+            return 'full';
+        }
+
+        return $this->form->groups('side') !== [] ? '7xl' : '3xl';
+    }
+
+    /**
+     * The page's entry in the registry (a `modify()` of it applied), or null while the page is not registered.
+     */
+    protected function registeredEntry(): ?PageEntry
+    {
+        $entry = app(Pages::class)->find($this->key());
+
+        return $entry !== null && $entry->class === static::class ? $entry : null;
     }
 
     public function perPage(): int
@@ -395,11 +420,10 @@ abstract class Page extends Component
             return false;
         }
 
-        $pages = app(Pages::class);
-        $entry = $pages->find($this->key());
+        $entry = $this->registeredEntry();
 
-        if ($entry !== null && $entry->class === static::class) {
-            return $pages->allows($user, $entry);
+        if ($entry !== null) {
+            return app(Pages::class)->allows($user, $entry);
         }
 
         $permission = $this->permission();

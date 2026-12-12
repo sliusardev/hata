@@ -188,8 +188,7 @@ registered (a `modify()` of its entry applies).
 ## Clusters
 
 A cluster groups pages shown as one menu entry and a bar of tabs, each tab its own page with its own permission
-(Filament's cluster). The menu entry and the tab bar are drawn by the layout (next step of the work); this section is the
-declaration, the registry, the routes and the lock.
+(Filament's cluster).
 
 - **Declaring.** A cluster is a class extending `Hata\Pages\Cluster`: `key()` (by default from the class name,
   `ReportsCluster` → `reports`), `title()` (abstract; a translation key or plain text), `navigationIcon()`
@@ -219,9 +218,44 @@ declaration, the registry, the routes and the lock.
   does an `add()` of a `PageEntry` of its class with another cluster. `Pages::addOwnCluster($class)` (`@internal`,
   HataServiceProvider's, before the site's pages) locks a Hata cluster's key for good: another cluster class with that
   key is refused ("its cluster's key [key] is Hata's own cluster …"), and so is a page with that key.
+- **Two pages at one address.** `add()` refuses a second slug in a cluster, but a site's `modify()` can still move a
+  page into a cluster where its slug is taken (`$entry->with(cluster: new ReportsCluster)`); the routes then refuse it
+  while they register ("The page [X] cannot have its route: its address [reports/sales] is already the page [Y].").
+- **The menu entry.** One `AdminMenu` item per cluster replaces its pages' items: key the cluster's key
+  (`Hata::menu()->modify('reports', …)` reaches it), label `title()`, icon, group and order the cluster's, route
+  `admin.clusters.<key>` (the redirect above), shown to a user with `admin.access` who may open at least one of its
+  pages (none: no item, and the address is 403), current on every page of the cluster and the routes named under them
+  (`admin.pages.<key>` and `admin.pages.<key>.*`). A page in a cluster takes its place in the menu from the cluster:
+  its own `navigationGroup()`, `navigationIcon()` and `navigationParentItem()` are not read; its `navigationSort()`
+  orders the tabs.
+- **The tab bar.** The page's `GuardsPage` hands its entry to the request's `Hata\Pages\ClusterNavigation` (scoped)
+  when it renders; the app layout (`resources/views/layouts/app.blade.php`) draws `<x-hata::admin.tabs>` (name
+  `cluster-tab`: the bar `data-test="cluster-tabs"`, each tab `cluster-tab-<page key>`) from it: the cluster's pages
+  the user may open (`Pages::allows()`), in the menu's order, each a `wire:navigate` link to its page, the page shown
+  current. With `SubNavigationPosition::Top` the bar stands above the page at the page's width and alignment
+  (`data-cluster-position="top"`); with `Start` it is a side list beside the page from `md` up and a scrolling row
+  below (`data-cluster-position="start"`). With one tab the user may open no bar is drawn. A page's own view does
+  nothing to get it. `<x-hata::admin.page-header>` shows the cluster's title above the page's
+  (`data-test="page-cluster"`, as Filament's breadcrumb; not on a header with a link back), with one tab too.
+- **Width.** A page in a cluster takes its width and alignment from its own `maxContentWidth()`/`contentAlignment()`,
+  else the cluster's, else the panel's (`hata.panel.*`), else its natural width (`ContentWidth::resolve()` with the
+  cluster). The bar above the page lines up with it: it takes the page's resolved width at the page's
+  `naturalContentWidth()` (protected: a form with a side column 7xl, another form 3xl, else full; a page with a view
+  of its own whose area is narrower overrides it).
+- **`hata:cluster {name}`** writes `app/Hata/Clusters/<Name>Cluster.php` (`App\Hata\Clusters`, from
+  `stubs/cluster.stub`; a trailing `Cluster` is dropped from the name) with `title()` the name as plain text (to be
+  replaced by a translation key, such as `hata_pages.<key>.label`, on a site with several interface languages). It
+  refuses a name that is no class name, an existing file, and a key that is a page's, a cluster's or a first segment
+  of the admin's own pages; it edits no other file (a cluster is reached through its pages' `cluster()`).
+  `hata:page {name} --cluster=Reports` writes the page with `cluster()` returning `ReportsCluster::class`
+  (`App\Hata\Clusters\ReportsCluster`, or the class named with its namespace) and prints its address under the
+  cluster.
 - **Cost.** The cluster is made once per class while the registry is built, its checks code only (the registry and the
-  route list); `clusters()` and `pagesOf()` read the entries, no query. A page outside a cluster costs nothing more.
-  The cluster's redirect runs the permission checks of its pages until one allows.
+  route list); `clusters()` and `pagesOf()` read the entries, no query. A page outside a cluster costs nothing more
+  (one registry lookup when it renders). The cluster's redirect runs the permission checks of its pages until one
+  allows. A cluster page costs its page's cost plus the bar: one `Pages::all()` and one permission check per page of
+  the cluster, on the user already loaded, and the menu entry's checks; no query (a test compares the queries of a
+  cluster page and a page outside one).
 
 ## A page with a view of its own
 
@@ -715,7 +749,9 @@ of a resource (layout, sort select, selection, trash, chips, refusals), `tests/U
 grid's classes and refusals, `tests/Feature/Tables/ImageColumnTest.php` the image column's addresses and options.
 `tests/Feature/Pages/ClustersTest.php` (fixtures `tests/fixtures/Pages/Clusters/{ReportsCluster,SalesReportPage,StockReportPage}.php`,
 added by a module provider of a second application, the fixture `ReportsPage` removed to free the key `reports`) checks
-the clusters' routes, redirect, refusals and lock.
+the clusters' routes, redirect, refusals and lock; `ClusterNavigationTest.php` the menu entry, the tab bar (hidden
+tabs, one tab, `Start`), the width, the cost and two pages at one address, and
+`tests/Feature/Console/MakeClusterTest.php` `hata:cluster` and `hata:page --cluster`.
 `tests/Feature/Pages/PageCallsTest.php` checks the browser calls (the base's API refused, its actions and a page's own
 `save()` allowed), `tests/Feature/Tables/ForgedKeyTest.php` a forged text key on an integer list (run it on
 PostgreSQL too), and `RecordActionsTest.php` a closure of an abstract base page (`BaseToolPage.php`, `ToolPage.php`).

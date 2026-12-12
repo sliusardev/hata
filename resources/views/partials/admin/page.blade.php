@@ -4,14 +4,14 @@
     when the page's target (`pages.<key>`) has columns (its table(), compiled when it registered, and a module's), the
     shared table of its records with its filters, its row actions (recordActions() and a module's: inline ones and the
     "⋮" menu) and their confirmation dialog, as a resource's list draws them (`{{ $this->table }}`, the page's
-    TableView). With a form the central area is 7xl when the form has a side column, else 3xl, as a resource's form;
-    the page's maxContentWidth() decides first.
+    TableView). With a form the central area is 7xl when the form has a side column, else 3xl, as a resource's form
+    (naturalContentWidth()); the page's maxContentWidth(), then its cluster's, decide first.
 --}}
 @php
     $hasForm = $this->hasForm();
     $columns = $this->listColumns;
     $records = $columns !== [] ? $this->getTableRecords() : null;
-    $width = $hasForm ? $this->contentWidth($this->form->groups('side') !== [] ? '7xl' : '3xl') : $this->contentWidth();
+    $width = $this->contentWidth($this->naturalContentWidth());
 @endphp
 
 <x-hata::admin.content :width="$width" class="space-y-6" data-test="page-{{ $this->key() }}">

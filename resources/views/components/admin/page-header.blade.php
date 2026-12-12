@@ -3,7 +3,8 @@
     list a form belongs to) above it, and the page's actions on the right (`<x-slot:actions>`). Shared by the resource
     list, create and edit pages and the pages (`Hata\Pages\Page`), so they read as one admin. Before the actions, the
     content width toggle of the page's <x-hata::admin.content> (`:width-toggle="false"` leaves it out). Under the
-    title, `<x-slot:below>` holds anything that belongs to it (a record's translation chips).
+    title, `<x-slot:below>` holds anything that belongs to it (a record's translation chips). On a page in a cluster
+    (Hata\Pages\ClusterNavigation) the cluster's title stands above the page's, as Filament's breadcrumb.
 
     `heading`, `description`, `back-url` with `back-label`, `width-toggle`.
 --}}
@@ -15,6 +16,8 @@
     'widthToggle' => true,
 ])
 
+@php($clusterTitle = app(\Hata\Pages\ClusterNavigation::class)->title())
+
 <div {{ $attributes->class(['flex flex-wrap justify-between gap-4', 'items-end' => $backUrl !== null, 'items-start' => $backUrl === null]) }} data-test="page-header">
     <div class="min-w-0">
         @if ($backUrl !== null)
@@ -23,7 +26,10 @@
                 {{ $backLabel }}
             </a>
         @endif
-        <flux:heading size="xl" level="1" :class="$backUrl !== null ? 'mt-1 min-w-0 break-words' : 'min-w-0 break-words'">{{ $heading }}</flux:heading>
+        @if ($clusterTitle !== null && $backUrl === null)
+            <flux:text class="text-sm" data-test="page-cluster">{{ $clusterTitle }}</flux:text>
+        @endif
+        <flux:heading size="xl" level="1" :class="$backUrl !== null || $clusterTitle !== null ? 'mt-1 min-w-0 break-words' : 'min-w-0 break-words'">{{ $heading }}</flux:heading>
         @if (filled($description))
             <flux:subheading>{{ $description }}</flux:subheading>
         @endif

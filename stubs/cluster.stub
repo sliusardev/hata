@@ -1,0 +1,27 @@
+<?php
+
+namespace App\Hata\Clusters;
+
+use Hata\Pages\Cluster;
+
+/**
+ * A cluster of pages at <admin path>/{{ key }}: one menu entry and a bar of tabs, each tab one of its pages. A page
+ * joins it by returning `{{ class }}::class` from its `cluster()` (`php artisan hata:page <Name> --cluster={{ name }}`).
+ * The cluster has no permission of its own: a user sees it when they may open one of its pages.
+ */
+class {{ class }} extends Cluster
+{
+    /**
+     * The menu entry's label and the heading over the tabs: plain text, or a translation key of the site's
+     * language files (such as 'hata_pages.{{ key }}.label').
+     */
+    public function title(): string
+    {
+        return '{{ title }}';
+    }
+
+    public function navigationIcon(): string
+    {
+        return 'squares-2x2';
+    }
+}

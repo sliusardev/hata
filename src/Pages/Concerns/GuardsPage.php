@@ -3,7 +3,9 @@
 namespace Hata\Pages\Concerns;
 
 use Hata\Contracts\HataUser;
+use Hata\Pages\ClusterNavigation;
 use Hata\Pages\Page;
+use Hata\Support\Admin\ContentWidth;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\View\View;
 
@@ -27,9 +29,17 @@ trait GuardsPage
 
     /**
      * The layout's title is the page's label; a title the page's `render()` set stays (Livewire keeps the first one).
+     * A page in a cluster hands its entry to `ClusterNavigation`, for the layout's tab bar and the header's cluster
+     * title (one registry lookup; the bar's width is resolved only when the layout draws the bar).
      */
     public function renderingGuardsPage(View $view): void
     {
         $view->title($this->title());
+
+        $entry = $this->registeredEntry();
+
+        if ($entry?->cluster !== null) {
+            app(ClusterNavigation::class)->use($entry, fn (): ContentWidth => $this->contentWidth($this->naturalContentWidth()));
+        }
     }
 }

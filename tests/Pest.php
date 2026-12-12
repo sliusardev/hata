@@ -3,9 +3,12 @@
 use Hata\Database\Seeders\RoleSeeder;
 use Hata\Models\Media;
 use Hata\Support\Media\DirectServing;
+use Illuminate\Container\Container;
 use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Facade;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
 use Tests\Fixtures\CustomAdminPathTestCase;
@@ -247,4 +250,34 @@ function recordGoneToast(): Closure
 {
     return fn (string $event, array $params): bool => ($params['dataset']['variant'] ?? null) === 'danger'
         && $params['slots']['text'] === __('hata::common.actions.record_gone');
+}
+
+/**
+ * Runs the test against a second application booted with the module providers after Hata's (so their pages get their
+ * routes), over this test's database, and puts the first one back after.
+ *
+ * @param  list<class-string>  $providers
+ */
+function withClusterModules(TestCase $case, array $providers, Closure $test): void
+{
+    (function () use ($providers, $test): void {
+        $original = $this->app;
+        $pdo = DB::connection()->getPdo();
+
+        TestCase::$moduleProviders = $providers;
+
+        try {
+            $this->app = $this->createApplication();
+            $this->app['db']->connection()->setPdo($pdo);
+            $this->app['router']->getRoutes()->refreshNameLookups();
+
+            $test();
+        } finally {
+            $this->app = $original;
+            TestCase::$moduleProviders = [];
+            Facade::clearResolvedInstances();
+            Facade::setFacadeApplication($original);
+            Container::setInstance($original);
+        }
+    })->call($case);
 }

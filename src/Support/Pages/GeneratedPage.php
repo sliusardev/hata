@@ -14,6 +14,7 @@ final readonly class GeneratedPage
      * @param  list<string>  $created  Files made besides the class: the published config, missing language files.
      * @param  list<string>  $updated  Files that received their lines.
      * @param  list<array{file: string, lines: string}>  $manual  Lines to add by hand, with the file they belong to.
+     * @param  string  $path  The page's address under the admin: its key, or `<cluster key>/<key>` in a cluster.
      */
     public function __construct(
         public string $key,
@@ -22,5 +23,6 @@ final readonly class GeneratedPage
         public array $created,
         public array $updated,
         public array $manual,
+        public string $path,
     ) {}
 }

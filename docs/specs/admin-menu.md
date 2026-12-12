@@ -59,6 +59,18 @@ the browser kept it open: the open parents are a list of item keys in `localStor
 applied by the sidebar's inline script before paint. A child whose parent is hidden from the user is a row of its own,
 with no toggle. One partial (`hata::partials.admin.menu-items`) draws the rows of both group kinds. No server cost.
 
+## Clusters of pages
+
+A Hata page in a cluster ([hata-pages](hata-pages.md) → Clusters) has no item of its own: its cluster has one, made by
+the pages' lazy items in `ResourcesServiceProvider::pageMenuItems()` (one `Pages::all()` per menu build). Its key is
+the cluster's key (`reports`; reach it with `Hata::menu()->modify('reports', …)` or `remove('reports')`), its label,
+icon, group and order the cluster's `title()`, `navigationIcon()`, `navigationGroup()` and `navigationSort()`, its
+route `admin.clusters.<key>` (a redirect to the first tab the user may open). It is shown to a user with
+`admin.access` who may open at least one of the cluster's pages, and is current on all of them and on the routes
+named under them (`activePattern` `admin.clusters.<key>|admin.pages.<page key>|admin.pages.<page key>.*|…`). The pages'
+own `navigationGroup()`, `navigationIcon()` and `navigationParentItem()` are not read; a page outside a cluster keeps
+its item `pages.<key>`. No query: the checks run on the user already loaded.
+
 ## The Blocks item
 
 The block types ([blocks](blocks.md)) are never items of the menu of their own: `ContentServiceProvider` adds one item

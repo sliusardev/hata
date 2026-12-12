@@ -3,6 +3,7 @@
 namespace Hata\Support\Pages;
 
 use Hata\Hata;
+use Hata\Pages\Cluster;
 use Hata\Pages\Page;
 use Hata\Pages\Pages;
 use Hata\Support\Install\ConfigFileEdits;
@@ -28,6 +29,8 @@ use Throwable;
 class PageGenerator
 {
     private const string PAGES_NAMESPACE = 'App\\Hata\\Pages';
+
+    private const string CLUSTERS_NAMESPACE = 'App\\Hata\\Clusters';
 
     /**
      * The columns the page starts with, with their labels.
@@ -57,11 +60,15 @@ class PageGenerator
 
     /**
      * @param  string  $name  The page's name, such as `Reports` or `SalesSummary` (a trailing `Page` is dropped).
+     * @param  string|null  $cluster  The cluster the page is a tab of: a name in `app/Hata/Clusters` (`Reports` or
+     *                                `ReportsCluster`) or a class name with its namespace; the page then declares `cluster()`.
      *
-     * @throws InvalidArgumentException when the name is unusable, the class file exists or the key is taken
+     * @throws InvalidArgumentException when a name is unusable, the class file exists or the key is taken
      */
-    public function generate(string $name): GeneratedPage
+    public function generate(string $name, ?string $cluster = null): GeneratedPage
     {
+        $clusterClass = $cluster !== null ? $this->clusterClass($cluster) : null;
+
         $studly = Str::studly(preg_replace('/Page\z/', '', trim($name)) ?? '');
 
         if (preg_match('/\A[A-Z][A-Za-z0-9]*\z/', $studly) !== 1) {
@@ -87,7 +94,7 @@ class PageGenerator
             $this->files->ensureFiles($edits, $this->configFile, ['hata_permissions.php' => ['groups', 'items']], $created);
 
             File::ensureDirectoryExists(dirname($classFile));
-            File::put($classFile, $this->classSource($class, $key));
+            File::put($classFile, $this->classSource($class, $key, $clusterClass));
 
             foreach ($edits as $edit) {
                 if ($this->files->apply($edit, $originals)) {
@@ -110,8 +117,45 @@ class PageGenerator
             throw $exception;
         }
 
+        $path = $clusterClass !== null ? $this->clusterKey($clusterClass).'/'.$key : $key;
+
         /** @var class-string<Page> $fqcn */
-        return new GeneratedPage($key, $fqcn, $classFile, $created, $updated, $manual);
+        return new GeneratedPage($key, $fqcn, $classFile, $created, $updated, $manual, $path);
+    }
+
+    /**
+     * The class of the cluster `--cluster` names: as given when it has a namespace, else `App\Hata\Clusters\<Name>Cluster`.
+     *
+     * @throws InvalidArgumentException when it cannot be a class name
+     */
+    private function clusterClass(string $cluster): string
+    {
+        $given = ltrim(trim($cluster), '\\');
+
+        if (str_contains($given, '\\')) {
+            $class = $given;
+        } else {
+            $studly = Str::studly(preg_replace('/Cluster\z/', '', $given) ?? '');
+            $class = $studly !== '' ? self::CLUSTERS_NAMESPACE.'\\'.$studly.'Cluster' : '';
+        }
+
+        if (preg_match('/\A([A-Z_a-z][A-Za-z0-9_]*\\\\)*[A-Z_a-z][A-Za-z0-9_]*\z/', $class) !== 1) {
+            throw new InvalidArgumentException("The cluster [{$cluster}] cannot be a class name. Use the cluster's name, such as Reports.");
+        }
+
+        return $class;
+    }
+
+    /**
+     * The cluster's key: its own `key()` when the class is loaded, else the default one from its name.
+     */
+    private function clusterKey(string $class): string
+    {
+        if (is_subclass_of($class, Cluster::class)) {
+            return app($class)->key();
+        }
+
+        return Str::kebab(Str::beforeLast(class_basename($class), 'Cluster'));
     }
 
     /**
@@ -189,23 +233,37 @@ class PageGenerator
         return $edits;
     }
 
-    private function classSource(string $class, string $key): string
+    private function classSource(string $class, string $key, ?string $cluster = null): string
     {
         $namespace = self::PAGES_NAMESPACE;
         $model = Hata::userModel();
         $modelName = class_basename($model);
+        $address = $cluster !== null ? $this->clusterKey($cluster).'/'.$key : $key;
+        $clusterImport = $cluster !== null ? "use {$cluster};\n" : '';
+        $clusterName = $cluster !== null ? class_basename($cluster) : '';
+        $clusterMethod = $cluster !== null ? <<<PHP
+
+
+                /**
+                 * The cluster the page is a tab of; the page is served at <admin path>/{$address}.
+                 */
+                public function cluster(): ?string
+                {
+                    return {$clusterName}::class;
+                }
+            PHP : '';
 
         return <<<PHP
             <?php
 
             namespace {$namespace};
 
-            use {$model};
+            {$clusterImport}use {$model};
             use Hata\\Pages\\Page;
             use Hata\\Tables\\Columns\\TextColumn;
 
             /**
-             * The page at <admin path>/{$key}, shown to users with the permission {$key}.view, declared as a resource is. Its
+             * The page at <admin path>/{$address}, shown to users with the permission {$key}.view, declared as a resource is. Its
              * labels are `hata_pages.{$key}.*` in the language files. It starts as a table of the site's users: replace the
              * model, the columns and the query (`getEloquentQuery()`, `filters()`, `defaultSort()`) with the page's own data, or
              * override `render()` with a view of the page's own.
@@ -229,7 +287,7 @@ class PageGenerator
                 public function defaultSort(): array
                 {
                     return ['created_at', 'desc'];
-                }
+                }{$clusterMethod}
             }
 
             PHP;

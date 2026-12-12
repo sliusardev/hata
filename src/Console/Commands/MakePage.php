@@ -10,7 +10,8 @@ use InvalidArgumentException;
 use Throwable;
 
 #[Signature('hata:page
-    {name : The name of the page, such as Reports or SalesSummary}')]
+    {name : The name of the page, such as Reports or SalesSummary}
+    {--cluster= : The cluster the page is a tab of, such as Reports (app/Hata/Clusters/ReportsCluster) or a class name}')]
 #[Description('Create a page of the admin (a report, a tool): its class, its config entry and its language lines')]
 class MakePage extends Command
 {
@@ -23,7 +24,7 @@ class MakePage extends Command
         }
 
         try {
-            $page = $generator->generate((string) $this->argument('name'));
+            $page = $generator->generate((string) $this->argument('name'), $this->option('cluster') !== null ? (string) $this->option('cluster') : null);
         } catch (InvalidArgumentException $exception) {
             $this->components->error($exception->getMessage());
 
@@ -34,7 +35,7 @@ class MakePage extends Command
             return self::FAILURE;
         }
 
-        $this->components->info("Page [{$page->key}] created at /".config('hata.panel.path')."/{$page->key}.");
+        $this->components->info("Page [{$page->key}] created at /".config('hata.panel.path')."/{$page->path}.");
         $this->components->twoColumnDetail($this->relative($page->classFile), 'created');
 
         foreach ($page->created as $file) {

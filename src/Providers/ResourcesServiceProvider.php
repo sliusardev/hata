@@ -301,7 +301,7 @@ class ResourcesServiceProvider extends ServiceProvider
     }
 
     /**
-     * The group `data` (shown only when it has items), an item per resource and an item per page, worked out
+     * The group `data` (shown only when it has items), an item per resource and an item per page or cluster, worked out
      * each time the menu is built: a resource's shown to a user who may open the admin and the list (any of `view`,
      * `edit`, `create`), a page's to one the page allows (its registered permission). No query: the labels and
      * permissions come from code.
@@ -331,22 +331,68 @@ class ResourcesServiceProvider extends ServiceProvider
 
                 return $items;
             })
-            ->lazy(fn (): array => array_map(
-                fn (PageEntry $page): AdminMenuItem => new AdminMenuItem(
-                    key: 'pages.'.$page->key,
-                    label: $page->page->title(),
-                    icon: $page->page->navigationIcon(),
-                    route: $page->route(),
-                    permission: fn (HataUser $user): bool => Gate::forUser($user)->allows('admin.access')
-                        && $this->app->make(Pages::class)->allows($user, $page),
-                    group: $page->page->navigationGroup(),
-                    order: $page->order,
-                    // current on the page and on the routes named under it (`admin.pages.<key>.*`)
-                    activePattern: $page->route().'|'.$page->route().'.*',
-                    parent: $page->page->navigationParentItem(),
-                ),
-                $this->app->make(Pages::class)->all(),
-            ));
+            ->lazy(fn (): array => $this->pageMenuItems());
+    }
+
+    /**
+     * The menu items of the pages (`Hata\Pages\Pages`, read once): one per page outside a cluster (`pages.<key>`),
+     * and one per cluster in place of its pages' (key: the cluster's key; its title, icon, group and order; its
+     * address `admin.clusters.<key>`, which opens the first tab the user may open), shown to a user who may open any
+     * of its pages and current on every one of them and the routes named under them. A page in a cluster takes its
+     * place in the menu from the cluster: its own group, icon and parent item are not read.
+     *
+     * @return list<AdminMenuItem>
+     */
+    private function pageMenuItems(): array
+    {
+        $registry = $this->app->make(Pages::class);
+        $items = [];
+        $clusters = [];
+
+        foreach ($registry->all() as $page) {
+            if ($page->cluster !== null) {
+                $clusters[$page->cluster->key()][] = $page;
+
+                continue;
+            }
+
+            $items[] = new AdminMenuItem(
+                key: 'pages.'.$page->key,
+                label: $page->page->title(),
+                icon: $page->page->navigationIcon(),
+                route: $page->route(),
+                permission: fn (HataUser $user): bool => Gate::forUser($user)->allows('admin.access') && $registry->allows($user, $page),
+                group: $page->page->navigationGroup(),
+                order: $page->order,
+                // current on the page and on the routes named under it (`admin.pages.<key>.*`)
+                activePattern: $page->route().'|'.$page->route().'.*',
+                parent: $page->page->navigationParentItem(),
+            );
+        }
+
+        foreach ($clusters as $key => $pages) {
+            $cluster = $pages[0]->cluster;
+            $patterns = ["admin.clusters.{$key}"];
+
+            foreach ($pages as $page) {
+                $patterns[] = $page->route();
+                $patterns[] = $page->route().'.*';
+            }
+
+            $items[] = new AdminMenuItem(
+                key: $key,
+                label: $cluster->title(),
+                icon: $cluster->navigationIcon(),
+                route: "admin.clusters.{$key}",
+                permission: fn (HataUser $user): bool => Gate::forUser($user)->allows('admin.access')
+                    && array_any($pages, fn (PageEntry $page): bool => $registry->allows($user, $page)),
+                group: $cluster->navigationGroup(),
+                order: $cluster->navigationSort(),
+                activePattern: implode('|', $patterns),
+            );
+        }
+
+        return $items;
     }
 
     /**

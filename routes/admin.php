@@ -98,14 +98,23 @@ app()->booted(function () use ($adminPath): void {
         Route::middleware(['web', 'auth', 'verified', 'can:admin.access'])
             ->prefix($adminPath)
             ->group(function () use ($registry, $pages, $taken) {
+                $paths = [];
+
                 foreach ($pages as $page) {
-                    $segment = explode('/', $page->path())[0];
+                    $path = $page->path();
+                    $segment = explode('/', $path)[0];
 
                     if (in_array($segment, $taken, true)) {
                         throw new InvalidArgumentException("The page [{$page->class}] cannot have its route: its first segment [{$segment}] is the first segment of another admin route.");
                     }
 
-                    Route::livewire($page->path(), $page->class)->name($page->route());
+                    // two pages at one address: a modify() moved a page into a cluster where its slug is taken
+                    if (isset($paths[$path])) {
+                        throw new InvalidArgumentException("The page [{$page->class}] cannot have its route: its address [{$path}] is already the page [{$paths[$path]}].");
+                    }
+
+                    $paths[$path] = $page->class;
+                    Route::livewire($path, $page->class)->name($page->route());
                 }
 
                 foreach (array_keys($registry->clusters()) as $cluster) {
