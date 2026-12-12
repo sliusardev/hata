@@ -3,6 +3,7 @@
 use App\Models\User;
 use Hata\Content\ContentType;
 use Hata\Exceptions\ResourceRegistrationException;
+use Hata\Forms\Components\CheckboxList;
 use Hata\Forms\Components\Field;
 use Hata\Forms\Components\Link;
 use Hata\Forms\Components\Repeater;
@@ -230,4 +231,14 @@ it('accepts every method where it applies', function () {
         ->and(app(Resources::class)->find('place-machines'))->not->toBeNull()
         ->and(app(ContentTypes::class)->find('place-notes'))->not->toBeNull()
         ->and($page->fields())->toHaveCount(2);
+});
+
+it('refuses disableOptionWhen() on a content type field and a theme setting, where values are stored as they are', function () {
+    $list = fn () => CheckboxList::make('colors')->options(['red' => 'Red', 'blue' => 'Blue'])->disableOptionWhen(fn (string $value): bool => $value === 'red');
+
+    expect(fn () => app(ContentTypes::class)->register(placesType([$list()])))
+        ->toThrow(InvalidArgumentException::class, "The field [colors] of the content type [place-notes] uses disableOptionWhen(): only a resource's or a page's field may (a content type has no rule yet for keeping a disabled option's stored state). Remove disableOptionWhen().")
+        ->and($list()->problemIn(FormPlace::ThemeSettings))->toBe("uses disableOptionWhen(): only a resource's or a page's field may (a theme setting has no rule yet for keeping a disabled option's stored state). Remove disableOptionWhen().")
+        ->and($list()->problemIn(FormPlace::Resource))->toBeNull()
+        ->and($list()->problemIn(FormPlace::Page))->toBeNull();
 });

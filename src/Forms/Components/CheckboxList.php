@@ -130,6 +130,7 @@ class CheckboxList extends Field
      * Disables the options the closure says yes to (Filament's name), told by name `$value` (the option's value, a
      * string), `$label`, `$record` (null on a create form), `$context` (the actor is `$context->actor`) and
      * `$operation`. A disabled option is drawn disabled, and a save keeps its stored state whatever the request sends.
+     * A resource's and a page's field only (`problemIn()`).
      */
     public function disableOptionWhen(Closure $callback): static
     {
@@ -576,6 +577,12 @@ class CheckboxList extends Field
             if ($this->isSearchable) {
                 return 'uses searchable() on a relationship (its related records are no column of the record to index). Remove searchable().';
             }
+        }
+
+        if ($this->disableOptionWhenCallback !== null && ($place === FormPlace::ContentType || $place === FormPlace::ThemeSettings)) {
+            $noun = $place === FormPlace::ContentType ? 'content type' : 'theme setting';
+
+            return "uses disableOptionWhen(): only a resource's or a page's field may (a {$noun} has no rule yet for keeping a disabled option's stored state). Remove disableOptionWhen().";
         }
 
         return parent::problemIn($place);

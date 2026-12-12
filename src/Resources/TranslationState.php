@@ -31,11 +31,16 @@ final class TranslationState
         foreach ($form->valueFields() as $field) {
             $name = $field->name;
 
+            // hidden in the new record's form: not in its state
+            if (! array_key_exists($name, $blank)) {
+                continue;
+            }
+
             $data[$name] = match (true) {
-                $field->isShared => $copied[$name],
+                $field->isShared => $copied[$name] ?? $blank[$name],
                 $field instanceof BelongsToSelect && $field->followsLanguage($resource) => $field->toForm($field->translationKeyFor($resource, $source, $locale)),
                 $field instanceof TextInput && $field->isUnique => $blank[$name],
-                $copy => $copied[$name],
+                $copy => $copied[$name] ?? $blank[$name],
                 default => $blank[$name],
             };
         }

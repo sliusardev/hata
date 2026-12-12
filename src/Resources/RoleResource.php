@@ -152,12 +152,15 @@ class RoleResource extends Resource
                     ->columns(['default' => 1, 'sm' => 2])
                     ->bulkToggleable()
                     // rule 5: a permission the actor does not hold keeps its state, and says why
-                    ->disableOptionWhen(fn (string $value, ?FormContext $context): bool => ! in_array($value, self::grantable($context), true))
+                    ->disableOptionWhen(fn (string $value, ?FormContext $context): bool => ! isset(self::grantable($context)[$value]))
                     ->descriptions(fn (?FormContext $context): array => array_fill_keys(
-                        array_values(array_diff(app(PermissionRegistry::class)->all(), self::grantable($context))),
+                        array_values(array_diff(app(PermissionRegistry::class)->all(), array_keys(self::grantable($context)))),
                         'hata::roles.form.permission_unavailable',
                     ))
-                    ->formatStateUsing(fn (?Model $record): array => $record instanceof Role ? $record->permissions->pluck('name')->all() : [])
+                    // a permission no longer registered (stale, `hata:permissions-sync`) is left out: a save drops it
+                    ->formatStateUsing(fn (?Model $record): array => $record instanceof Role
+                        ? array_values(array_intersect($record->permissions->pluck('name')->all(), app(PermissionRegistry::class)->all()))
+                        : [])
                     ->saveRelationshipsUsing(function (Model $record, array $state, ?FormContext $context): void {
                         if (! $record instanceof Role || ! $context?->actor instanceof HataUser) {
                             return;
@@ -174,11 +177,12 @@ class RoleResource extends Resource
     {
         return [
             ViewColumn::make('label')->view('hata::partials.admin.roles.name-cell')->label('hata::roles.index.columns.name'),
-            TextColumn::make('name')->label('hata::roles.index.columns.technical_name')->visibleFrom('md'),
-            TextColumn::make('users_count')->counts('users')->label('hata::roles.index.columns.users'),
+            TextColumn::make('name')->label('hata::roles.index.columns.technical_name')->sortable()->visibleFrom('md'),
+            TextColumn::make('users_count')->counts('users')->label('hata::roles.index.columns.users')->sortable(),
             TextColumn::make('permissions_count')
                 ->counts('permissions')
                 ->label('hata::roles.index.columns.permissions')
+                ->sortable()
                 ->formatStateUsing(fn (mixed $state, Model $record): mixed => $record instanceof Role && $record->isSuperAdmin() ? __('hata::roles.all_permissions') : $state)
                 ->visibleFrom('md'),
         ];
@@ -255,6 +259,7 @@ class RoleResource extends Resource
         }
 
         $record->setAttribute('is_system', false);
+        $record->setAttribute('guard_name', 'web');
 
         if (filled($data['name'] ?? null)) {
             return;
@@ -289,6 +294,8 @@ class RoleResource extends Resource
         if ($denial !== null) {
             throw ProtectedActionException::because($denial, ['users' => trans_choice('hata::users.count', $record->users()->count())]);
         }
+
+        app(AccessRules::class)->forget();
     }
 
     /**
@@ -315,10 +322,11 @@ class RoleResource extends Resource
     }
 
     /**
-     * The permissions the form's actor may grant (rule 5): the actor's own permission names, read once per request
-     * (`AccessRules`), every permission for a super admin.
+     * The permissions the form's actor may grant (rule 5), as a set `name => true`: the actor's own permission names,
+     * every permission for a super admin, worked out once per actor and request (`AccessRules::grantableSet()`), so
+     * the matrix asks it per option at no cost.
      *
-     * @return list<string>
+     * @return array<string, true>
      */
     protected static function grantable(?FormContext $context): array
     {
@@ -328,7 +336,7 @@ class RoleResource extends Resource
             return [];
         }
 
-        return app(AccessRules::class)->grantablePermissions($actor);
+        return app(AccessRules::class)->grantableSet($actor);
     }
 
     protected static function isSystem(?Model $record): bool

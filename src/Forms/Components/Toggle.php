@@ -6,7 +6,7 @@ class Toggle extends Field
 {
     public function validationRules(): array
     {
-        return ['boolean', ...$this->addedRules];
+        return ['boolean', ...$this->addedRules()];
     }
 
     public function toStorage(mixed $formValue): mixed

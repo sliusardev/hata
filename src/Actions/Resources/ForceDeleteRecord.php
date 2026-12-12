@@ -23,7 +23,8 @@ use Illuminate\Database\QueryException;
  * site's own foreign keys. A record with public pages first detaches the children the database would orphan (a
  * nullable foreign key with no constraint or `ON DELETE SET NULL`) to the base, through its model's `deleting` event
  * (`HasPublicAddress`, `ResourcePaths::deleting()`); a cascade or a restriction applies as before. Needs
- * `delete`. Also the handler of Hata's row and bulk `force-delete` in a resource's Trash tab, and the purge
+ * `delete`, and is refused with the resource's `deletionDenial()` when it gives one (as `DeleteRecord` is); the
+ * purge of `EmptyRecordTrash` and `PruneRecordTrash` bypasses it, as it bypasses the model events. Also the handler of Hata's row and bulk `force-delete` in a resource's Trash tab, and the purge
  * `EmptyRecordTrash` and `PruneRecordTrash` share (`purge()`).
  */
 class ForceDeleteRecord
@@ -73,7 +74,8 @@ class ForceDeleteRecord
 
     /**
      * @throws AuthorizationException when the resource has no trash, the record is not its model, or the user may not delete it
-     * @throws ProtectedActionException when the record is not in the trash, or other records still refer to it
+     * @throws ProtectedActionException when the record is not in the trash, the resource's `deletionDenial()` gives a
+     *                                  reason, or other records still refer to it
      */
     public function handle(HataUser $actor, Resource $resource, Model $record): void
     {
@@ -83,6 +85,12 @@ class ForceDeleteRecord
 
         if (! RecordTrash::isTrashed($record)) {
             throw ProtectedActionException::because('hata::resources.trash.not_trashed');
+        }
+
+        $denial = $resource->deletionDenial($record, $actor);
+
+        if ($denial !== null) {
+            throw new ProtectedActionException($denial);
         }
 
         try {
@@ -106,7 +114,7 @@ class ForceDeleteRecord
 
     /**
      * Deletes for good the rows of these keys that are still in the trash, with their media usages, without
-     * authorization and without model events (for `EmptyRecordTrash` and `PruneRecordTrash`): one transaction for
+     * authorization, without the resource's `deletionDenial()` and without model events (for `EmptyRecordTrash` and `PruneRecordTrash`): one transaction for
      * them all, three queries (more for a resource with public pages: the children the database would orphan leave
      * for the base and the redirects to the rows go first, `ResourcePaths::purging()`, as the model event would do).
      * When a foreign key refuses the batch, each row is tried in its own transaction and the ones still referred to

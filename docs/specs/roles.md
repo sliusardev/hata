@@ -11,9 +11,9 @@ generic resource pages (`hata::admin.resources.index|create|edit`, route default
 
 | Page | Route | Name | Permission |
 |---|---|---|---|
-| List | `/admin/roles` | `admin.roles.index` | `roles.view` |
+| List | `/admin/roles` | `admin.roles.index` | any of `roles.view`, `roles.edit`, `roles.create` (the resource rule) |
 | Create | `/admin/roles/create` | `admin.roles.create` | `roles.create` |
-| Edit | `/admin/roles/{role}/edit` | `admin.roles.edit` | `roles.edit`; with only `roles.view`, and always for the super-admin role, it opens in view mode |
+| Edit | `/admin/roles/{record}/edit` | `admin.roles.edit` | `roles.edit`; with only `roles.view`, and always for the super-admin role, it opens in view mode |
 
 The navigation item "Roles" (Hata's own, `administration`, order 20) is shown only with `roles.view`. A site changes
 the resource by naming a subclass of `RoleResource` in `config/hata.php` → `roles.resource` (refused at boot unless it
@@ -48,7 +48,8 @@ is `RoleResource` or a subclass); its extension target is `resources.roles` (and
   and a "System" badge), technical name (`name`, from `md`), users (`users_count`, `counts('users')`), permissions
   (`permissions_count`, `counts('permissions')`, "All" for super-admin, from `md`).
 - Sorted by `id` (the system roles first, as seeded, then the site's in the order they were made); every column but the
-  name sorts by its header.
+  name (a system role's is translated) sorts by its header: the technical name, and the two counts by their
+  `withCount` subqueries (no query more).
 - Cost: two queries whatever the number of rows (the page with both counts as subqueries, the page's count); the row
   actions read only what the row holds and the actor's permissions (cached).
 - Row actions in the "⋮" dropdown: Edit when the actor may edit the role, else View (Hata's `show` action; always for
@@ -68,10 +69,15 @@ is `RoleResource` or a subclass); its extension target is `resources.roles` (and
   group and permission labels), "Select all / Clear all" per group (`bulkToggleable()`). A permission the actor does
   not hold (rule 5) is disabled with "You do not have this permission" under it; it keeps its stored state, and the
   group buttons touch only the grantable ones. The actor's permissions are read once per request (`AccessRules`), so
-  the matrix costs no query per option. Saved after the role through `SyncRolePermissions`.
+  the matrix costs no query per option (the grantable set is worked out once per actor and request,
+  `AccessRules::grantableSet()`). Saved after the role through `SyncRolePermissions`, which then forgets what
+  `AccessRules` remembered of the users' permissions (as a role's delete does).
+- **Stale permissions:** a permission the role holds that is no longer registered (a module removed, before
+  `hata:permissions-sync --prune`) is not in the matrix's state, so saving the role drops it.
 - **super-admin:** opens in view mode (`can('edit')` is false), shows "This role has every permission" instead of the
   matrix, and nothing can be saved.
-- `RoleResource::saving()` refuses a change to super-admin (rule 1) inside the save's transaction;
+- `RoleResource::saving()` refuses a change to super-admin (rule 1) inside the save's transaction, and gives a new
+  role `is_system = false` and the `web` guard (`guard_name`, whatever the default guard);
   `deleting()` checks rules 1, 6 and 7 again from the database.
 
 ## Actions (`src/Actions/Roles`)
@@ -94,4 +100,4 @@ changes.
 
 ## Tests
 
-`tests/Feature/Actions/Roles/*` (rules 1, 5, 6, 7), `tests/Feature/Admin/Roles/*` (pages, access, matrix, view mode, delete dialog, the list's query count), `tests/Feature/Console/SyncPermissionsTest.php`, `tests/Feature/Database/RoleSeederTest.php`, `tests/Feature/Support/Permissions/PermissionRegistryTest.php`.
+`tests/Feature/Actions/Roles/*` (rules 1, 5, 6, 7), `tests/Feature/Admin/Roles/*` (pages, access, matrix, view mode, delete dialog, the list's query count; `RoleResourceRulesTest`: the `web` guard, stale permissions dropped, the rules forgotten after a change, the grantable set once per render, sorting), `tests/Feature/Console/SyncPermissionsTest.php`, `tests/Feature/Database/RoleSeederTest.php`, `tests/Feature/Support/Permissions/PermissionRegistryTest.php`.

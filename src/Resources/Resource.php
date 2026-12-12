@@ -635,11 +635,14 @@ abstract class Resource
     }
 
     /**
-     * Whether a deleted record goes to the trash (Laravel's `SoftDeletes` trait).
+     * Whether a deleted record goes to the trash (Laravel's `SoftDeletes` trait). Never for a core resource (`$core`):
+     * its model is the host's (a site's user model may soft-delete), and Hata keeps no trash of it, so no Trash tab,
+     * Empty trash, delete for good or prune touches the host's soft-deleted rows; a delete is the model's own
+     * `delete()`, soft or not.
      */
     final public function trashes(): bool
     {
-        return $this->modelUses(SoftDeletes::class);
+        return ! static::$core && $this->modelUses(SoftDeletes::class);
     }
 
     /**

@@ -106,7 +106,7 @@ class Placeholder extends Field
         throw $this->refused('required');
     }
 
-    public function rules(array $rules): static
+    public function rules(array|Closure $rules): static
     {
         throw $this->refused('given rules');
     }

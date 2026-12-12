@@ -145,6 +145,7 @@ class Resources
         // A core resource's model is Hata's own (the site's user model), resolved when it is first asked for: a host
         // whose model is not ready yet (no `IsHataUser`) still boots. Its permissions are Hata's own group.
         $core = $resource::isCore();
+        $coreModel = null;
 
         if ($core) {
             $model = '';
@@ -176,12 +177,17 @@ class Resources
         $declaredTable = $resource->table();
         $layout = LayoutComponent::layoutOf($declaredTable, ContentGrid::for($resource) !== null, "The resource [{$key}]");
         $columns = LayoutComponent::flatten($declaredTable);
-        // A core model keeps its own search index (`HasSearchIndex`), which the list searches.
-        $searchable = $core || in_array(Searchable::class, class_uses_recursive($model), true);
+        // Only a `Searchable` model's index is filled from the resource's `searchable()` columns and fields (`SaveRecord`).
+        // A core model with Hata's own `HasSearchIndex` (the user model) fills its index itself, which the list still
+        // searches, so its resource may not declare them; a core model not readable yet is checked when it is.
+        $searchable = $core && $coreModel === null ? true : in_array(Searchable::class, class_uses_recursive($coreModel ?? $model), true);
+        $searchHint = $core
+            ? 'A core resource\'s model fills its own search index (HasSearchIndex), which these do not reach: remove searchable() and searchableInList(), or add the Searchable trait and $table->searchable() to the model'
+            : 'Add $table->searchable() to its migration and the Searchable trait to the model';
 
         foreach ($columns as $column) {
             if ($column->isSearchable() && ! $searchable) {
-                throw ResourceRegistrationException::notSearchable($resource, 'Add $table->searchable() to its migration and the Searchable trait to the model');
+                throw ResourceRegistrationException::notSearchable($resource, $searchHint);
             }
 
             if ($column->isSortable() && $column->isRelated()) {
@@ -205,7 +211,7 @@ class Resources
             }
 
             if ($field->isSearchable && ! $searchable) {
-                throw ResourceRegistrationException::notSearchable($resource, 'Add $table->searchable() to its migration and the Searchable trait to the model');
+                throw ResourceRegistrationException::notSearchable($resource, $searchHint);
             }
 
             $problem = $field instanceof HasManyRepeater ? $field->problemWithSubFields() : null;

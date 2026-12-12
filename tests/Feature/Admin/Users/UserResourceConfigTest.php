@@ -2,6 +2,7 @@
 
 use App\Models\User;
 use Hata\Exceptions\ResourceRegistrationException;
+use Hata\Forms\Components\Select;
 use Hata\Hata;
 use Hata\Providers\ResourcesServiceProvider;
 use Hata\Resources\Resources;
@@ -9,6 +10,7 @@ use Hata\Resources\UserResource;
 use Hata\Support\Admin\Lists\TableColumn;
 use Hata\Support\Permissions\AccessRules;
 use Hata\Support\Permissions\PermissionRegistry;
+use Hata\Tables\Columns\TextColumn;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
@@ -113,3 +115,35 @@ class UlidKeyedUser extends User
 
     protected $table = 'users';
 }
+
+test('a core resource whose model fills its own search index refuses searchable() columns and searchableInList() fields', function (Closure $declare) {
+    $resource = new class extends UserResource
+    {
+        public ?Closure $declare = null;
+
+        public function table(): array
+        {
+            return [...parent::table(), ...(($this->declare)()['table'] ?? [])];
+        }
+
+        public function form(): array
+        {
+            return [...parent::form(), ...(($this->declare)()['form'] ?? [])];
+        }
+    };
+    $resource->declare = $declare;
+
+    expect(fn () => (new Resources(app(PermissionRegistry::class)))->register($resource))
+        ->toThrow(ResourceRegistrationException::class, "A core resource's model fills its own search index (HasSearchIndex)");
+})->with([
+    'a column' => [fn (): array => ['table' => [TextColumn::make('nickname')->searchable()]]],
+    'a field' => [fn (): array => ['form' => [Select::make('locale_alt')->options(['a' => 'A'])->searchableInList()]]],
+]);
+
+test('the users list still searches the user model\'s own index', function () {
+    User::factory()->create(['name' => 'Ярина Коваль']);
+
+    Livewire::withQueryParams(['q' => 'ЯРИНА'])->test('hata::admin.resources.index', ['resource' => 'users'])
+        ->assertSee('Ярина Коваль')
+        ->assertDontSee('Chief');
+});

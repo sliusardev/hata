@@ -7,6 +7,7 @@ use Hata\Enums\SystemRole;
 use Hata\Hata;
 use Hata\Models\Role;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Support\Facades\DB;
 use Spatie\Permission\Models\Permission;
@@ -37,6 +38,20 @@ class AccessRules
      * @var array<int|string, list<string>>
      */
     private array $names = [];
+
+    /**
+     * The permissions each actor may grant, as a set, once asked for (`grantableSet()`), by the actor's key.
+     *
+     * @var array<int|string, array<string, true>>
+     */
+    private array $grantable = [];
+
+    /**
+     * Whether each user is stronger than each actor, once asked for (`isStrongerThan()`), by `actor|user` keys.
+     *
+     * @var array<string, bool>
+     */
+    private array $stronger = [];
 
     /**
      * Whether the actor may assign the role to a user, or remove it from one.
@@ -81,6 +96,24 @@ class AccessRules
     }
 
     /**
+     * `grantablePermissions()` as a set `name => true`, worked out once per actor and request: a form that asks per
+     * option looks each one up.
+     *
+     * @return array<string, true>
+     */
+    public function grantableSet(HataUser $actor): array
+    {
+        $key = $actor->getKey();
+        $set = fn (): array => array_fill_keys($this->grantablePermissions($actor), true);
+
+        if (! is_int($key) && ! is_string($key)) {
+            return $set();
+        }
+
+        return $this->grantable[$key] ??= $set();
+    }
+
+    /**
      * Whether the user is the only remaining super admin (rule 3).
      */
     public function isLastSuperAdmin(HataUser $user): bool
@@ -97,7 +130,9 @@ class AccessRules
      * users (the pivot `model_has_roles`) first, so two such changes run one after the other, then says from the locked
      * rows whether the user is the only super admin. One query; the second change waits for the first to commit and
      * then reads the rows as the first left them, so the last super admin is never removed by two changes at once. On
-     * SQLite, which has no row locks, the database's single writer gives the same order.
+     * SQLite, which has no row locks, the database's single writer gives the same order. A user model with
+     * `SoftDeletes` leaves its trashed holders out, as `superAdminCount()` does (its query has the trait's scope): one
+     * more query, only then.
      */
     public function isLastSuperAdminLocked(HataUser $user): bool
     {
@@ -115,6 +150,13 @@ class AccessRules
             ->pluck($modelKey)
             ->map(fn (mixed $key): string => is_scalar($key) ? (string) $key : '')
             ->all();
+
+        if ($holders !== [] && in_array(SoftDeletes::class, class_uses_recursive($model), true)) {
+            $holders = $model::query()->whereKey($holders)->pluck((new $model)->getKeyName())
+                ->map(fn (mixed $key): string => is_scalar($key) ? (string) $key : '')
+                ->all();
+        }
+
         $key = $user->getKey();
         $own = is_scalar($key) ? (string) $key : '';
 
@@ -126,7 +168,8 @@ class AccessRules
      * not a subset of the actor's), or is a super admin the actor is not: such a user is only viewed by the actor
      * (`userUpdateDenial()`, `userDeletionDenial()`). Never for a super-admin actor. Reads the user's loaded
      * `permissions` and `roles.permissions` (the users list eager loads them, so no query per row) and the actor's
-     * names once per request.
+     * names once per request; the answer is remembered per actor and user for the request (a row's Edit, View and
+     * Delete ask it more than once).
      */
     public function isStrongerThan(HataUser $actor, HataUser $user): bool
     {
@@ -134,6 +177,21 @@ class AccessRules
             return false;
         }
 
+        $actorKey = $actor->getKey();
+        $userKey = $user->getKey();
+
+        if ((! is_int($actorKey) && ! is_string($actorKey)) || (! is_int($userKey) && ! is_string($userKey))) {
+            return $this->holdsMoreThan($actor, $user);
+        }
+
+        return $this->stronger["{$actorKey}|{$userKey}"] ??= $this->holdsMoreThan($actor, $user);
+    }
+
+    /**
+     * Whether the user is a super admin or holds a permission the actor does not.
+     */
+    private function holdsMoreThan(HataUser $actor, HataUser $user): bool
+    {
         if ($user->isSuperAdmin()) {
             return true;
         }
@@ -194,14 +252,17 @@ class AccessRules
     }
 
     /**
-     * Forgets what the instance remembered (the super admins' count, the assignable roles): called after users or
-     * their roles change in the request.
+     * Forgets what the instance remembered (the super admins' count, the assignable roles, the permission names, the
+     * grantable sets, who is stronger): called after users, their roles or the roles' permissions change in the
+     * request.
      */
     public function forget(): void
     {
         $this->superAdmins = null;
         $this->assignable = [];
         $this->names = [];
+        $this->grantable = [];
+        $this->stronger = [];
     }
 
     /**

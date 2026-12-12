@@ -112,7 +112,8 @@ is chosen in Site settings → Languages and stored in `content.locales`. See `d
 - The user model must have an auto-incrementing integer key; any other is refused at boot, naming `hata.users.resource`.
 - Forms: `TextInput::password()` writes only what was typed unless `dehydrated()` says otherwise; `unique()` checks the
   value as it is stored (after `dehydrateStateUsing()`); a `required()` closure is drawn as resolved; a `CheckboxList`
-  keeps its disabled options as stored on every form (a page form's from its last `fill()`), takes option groups
+  keeps its disabled options as stored on a resource's and a page's form (a page form's from its last `fill()`;
+  `disableOptionWhen()` is refused in a content type and a theme setting), takes option groups
   (nested `options()`), "Select all"/"Clear all" touch only enabled options (a server call, no longer
   `flux:checkbox.all`), and caps the values at the options' count. `Field::formatStateUsing()` is new.
 - The roles pages are Hata's core resource `Hata\Resources\RoleResource` the same way (addresses and route names

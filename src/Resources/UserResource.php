@@ -126,7 +126,8 @@ class UserResource extends Resource
                     ->password()
                     ->revealable()
                     ->confirmed()
-                    ->rules([Password::default()])
+                    // read on each validation, after the site's `Password::defaults()` is set
+                    ->rules(fn (): array => [Password::default()])
                     ->required(fn (string $operation): bool => $operation === 'create')
                     ->dehydrated(fn (?string $state): bool => filled($state))
                     ->helperText('hata::users.form.password_keep'),

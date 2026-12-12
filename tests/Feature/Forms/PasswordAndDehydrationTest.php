@@ -370,3 +370,59 @@ it('refuses hidden() and visible() where every field is drawn', function () {
         ->and(TextInput::make('model')->visible(false)->problemIn(FormPlace::ThemeSettings))->toContain('hidden()')
         ->and(TextInput::make('model')->hidden()->problemIn(FormPlace::Resource))->toBeNull();
 });
+
+it('never fills a hidden() field\'s stored value into the page, and a save keeps it', function () {
+    secretMachines([
+        TextInput::make('name')->required(),
+        TextInput::make('model')->hidden(fn (?Model $record): bool => $record !== null),
+    ]);
+    $machine = Machine::query()->forceCreate(['name' => 'Press', 'model' => 'top-secret-model']);
+
+    $edit = Livewire::test('hata::admin.resources.edit', ['resource' => 'secret-machines', 'record' => $machine->id]);
+
+    expect($edit->get('data'))->not->toHaveKey('model')
+        ->and($edit->html())->not->toContain('top-secret-model')
+        ->and(json_encode($edit->snapshot))->not->toContain('top-secret-model');
+
+    $edit->set('data.name', 'Press 2')->call('save')->assertHasNoErrors();
+
+    expect($machine->refresh()->only('name', 'model'))->toBe(['name' => 'Press 2', 'model' => 'top-secret-model'])
+        ->and(json_encode($edit->snapshot))->not->toContain('top-secret-model');
+});
+
+it('calls a rules() closure when the rules are built, with the record, the operation and the context', function () {
+    $seen = [];
+    $field = TextInput::make('code')
+        ->rules(['alpha_dash'])
+        ->rules(function (?Model $record, string $operation, ?FormContext $context) use (&$seen): array {
+            $seen[] = [$record?->getKey(), $operation, $context?->target];
+
+            return [$operation === 'create' ? 'min:3' : 'min:5'];
+        });
+    $machine = Machine::query()->forceCreate(['name' => 'Press']);
+    $form = Form::make([$field], FormPlace::Page);
+
+    expect($seen)->toBe([])
+        ->and($field->resolvedFor(null, new FormContext('x', null, null, true))->validationRules())->toBe(['nullable', 'string', 'max:255', 'alpha_dash', 'min:3'])
+        ->and($field->resolvedFor($machine, new FormContext('x', null, null, false))->validationRules())->toBe(['nullable', 'string', 'max:255', 'alpha_dash', 'min:5'])
+        ->and($form->rules(null, new FormContext('pages.company', null, null, false))['data.code'])->toBe(['nullable', 'string', 'max:255', 'alpha_dash', 'min:5'])
+        ->and($seen)->toBe([[null, 'create', 'x'], [$machine->id, 'edit', 'x'], [null, 'edit', 'pages.company']]);
+});
+
+it('reads a rules() closure on each save, so a policy set after the form was declared applies', function () {
+    $minimum = 4;
+    secretMachines([
+        TextInput::make('name')->required(),
+        TextInput::make('model')->rules(function () use (&$minimum): array {
+            return ['min:'.$minimum];
+        }),
+    ]);
+
+    Livewire::test('hata::admin.resources.create', ['resource' => 'secret-machines'])
+        ->set('data.name', 'Press')->set('data.model', 'abcde')->call('save')->assertHasNoErrors();
+
+    $minimum = 8;
+
+    Livewire::test('hata::admin.resources.create', ['resource' => 'secret-machines'])
+        ->set('data.name', 'Drill')->set('data.model', 'abcde')->call('save')->assertHasErrors(['data.model']);
+});

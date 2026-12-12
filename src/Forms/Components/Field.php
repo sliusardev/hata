@@ -87,6 +87,13 @@ abstract class Field
     protected array $addedRules = [];
 
     /**
+     * Closures given to `rules()`, each returning a list of rules, called when the form's rules are built.
+     *
+     * @var list<Closure>
+     */
+    protected array $rulesCallbacks = [];
+
+    /**
      * The parameter names of each closure `evaluate()` has called.
      *
      * @var WeakMap<Closure, list<array{name: string, default: mixed, optional: bool}>>|null
@@ -330,18 +337,21 @@ abstract class Field
     }
 
     /**
-     * The field as the form of the record and context validates it: itself, or with a `required()` closure a copy
-     * whose `isRequired` is the closure's answer (the declared field is shared by every form of its resource).
+     * The field as the form of the record and context validates it: itself, or with a `required()` or `rules()` closure
+     * a copy whose `isRequired` is the closure's answer and whose added rules hold the closures' (the declared field is
+     * shared by every form of its resource).
      */
     public function resolvedFor(?Model $record = null, ?FormContext $context = null): static
     {
-        if ($this->requiredCondition === null) {
+        if ($this->requiredCondition === null && $this->rulesCallbacks === []) {
             return $this;
         }
 
         $field = clone $this;
         $field->isRequired = $this->isRequiredIn($record, $context);
         $field->requiredCondition = null;
+        $field->addedRules = $this->addedRules($record, $context);
+        $field->rulesCallbacks = [];
 
         return $field;
     }
@@ -483,15 +493,42 @@ abstract class Field
     }
 
     /**
-     * Adds validation rules, checked after the field's own (`['max:5']`, a rule object).
+     * Adds validation rules, checked after the field's own (`['max:5']`, a rule object). A `Closure` returning the list
+     * is called when the form's rules are built (each validation), told by name `$record` (null on a create form),
+     * `$operation` and `$context` (Filament's form): `->rules(fn (): array => [Password::default()])` reads the site's
+     * password policy then, not when the form is declared.
      *
-     * @param  list<mixed>  $rules
+     * @param  list<mixed>|Closure  $rules
      */
-    public function rules(array $rules): static
+    public function rules(array|Closure $rules): static
     {
+        if ($rules instanceof Closure) {
+            $this->rulesCallbacks[] = $rules;
+
+            return $this;
+        }
+
         $this->addedRules = [...$this->addedRules, ...$rules];
 
         return $this;
+    }
+
+    /**
+     * The rules added with `rules()`: the lists, then each closure's, called with the record and context given (a
+     * field not resolved for a form, `resolvedFor()`, calls them with neither).
+     *
+     * @return list<mixed>
+     */
+    protected function addedRules(?Model $record = null, ?FormContext $context = null): array
+    {
+        $rules = $this->addedRules;
+
+        foreach ($this->rulesCallbacks as $callback) {
+            $given = self::evaluate($callback, ['record' => $record, 'operation' => self::operation($record, $context), 'context' => $context]);
+            $rules = [...$rules, ...(is_array($given) ? array_values($given) : [$given])];
+        }
+
+        return $rules;
     }
 
     /**
@@ -501,7 +538,7 @@ abstract class Field
      */
     public function validationRules(): array
     {
-        return [$this->isRequired ? 'required' : 'nullable', ...$this->typeRules(), ...$this->addedRules];
+        return [$this->isRequired ? 'required' : 'nullable', ...$this->typeRules(), ...$this->addedRules()];
     }
 
     /**

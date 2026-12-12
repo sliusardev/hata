@@ -99,7 +99,7 @@ on the model (below).
 | `getRecordTitle(Model $record)` | what names a record in headers, confirmations and toasts: the value of `recordTitleAttribute()`, else `#<key>` |
 | `recordTitleAttribute()` | the column of a record's title (Filament's `$recordTitleAttribute`): the form's first `TextInput` that is not `numeric()` (in a section too), else null; what the translation chips and the language card read of the other translations, and what the translation picker searches without a search index |
 | `saving(Model $record, array $data)`, `saved(Model $record)`, `deleting(Model $record)` | hooks, inside the save's or the delete's transaction |
-| `deletionDenial(Model $record, HataUser $user): ?string` | why Delete, although offered (`can('delete')`), cannot go through: a translated text, or null (default). The delete dialog (the list's row Delete and the edit page's) shows it with no confirm button, and `DeleteRecord` refuses with it (`ProtectedActionException`). Asked only for the record whose dialog is open and on the delete, so it may run a query: `RoleResource` counts the role's users |
+| `deletionDenial(Model $record, HataUser $user): ?string` | why Delete, although offered (`can('delete')`), cannot go through: a translated text, or null (default). The delete dialog (the list's row Delete and the edit page's) shows it with no confirm button, and `DeleteRecord` and `ForceDeleteRecord` refuse with it (`ProtectedActionException`; Empty trash and the prune do not ask it). Asked only for the record whose dialog is open and on the delete, so it may run a query: `RoleResource` counts the role's users |
 | `readOnly()` | the resource only shows its records (below); false by default |
 | `can(string $action, HataUser $user, ?Model $record = null)` | whether the user may `view`, `create`, `edit` or `delete`: the permission `<key>.<action>` by default; a site narrows it here |
 | `allows(...)` (final) | what Hata asks before it shows or takes an action: `can()`, and only `view` on a read-only resource, even for a super admin |
@@ -679,7 +679,8 @@ refused at boot unless it is Hata's class or a subclass of it).
 | Menu item | `resources.<key>`, lazy, in `navigationGroup()` | Hata's own item (`users`, `roles` in `administration`) |
 | Labels | `hata_resources.<key>.*` | Hata's own (`hata::users.*`, `hata::roles.*`) |
 | Model | `$model`, checked when it registers | `getModel()`, resolved when first asked for; at registration only its key is checked, when the model can be read yet: an auto-incrementing integer, as the pages address a record by id (a ULID or UUID user model is refused with a message naming `hata.users.resource` and the model) |
-| Search | needs the `Searchable` trait | the model's search index (`HasSearchIndex`, `search_index`) counts as searchable |
+| Search | needs the `Searchable` trait | the list searches the model's own index (`HasSearchIndex`, which fills `search_index` itself); a `searchable()` column or `searchableInList()` field is refused at registration unless the model uses `Searchable` (only that index is filled from them), checked when the model can be read |
+| Trash | a `SoftDeletes` model has one | never (`trashes()` is false): a soft-deleting host model deletes through its own `delete()`, and no Trash tab, Empty trash, delete for good or prune touches its rows |
 | Public pages | optional | none: `publicAddress()` is refused |
 | Content width section | `resources.<key>` | the key (`users`, `roles`), as before |
 | Extension target | `resources.<key>` and `resources.*` | the same: `resources.users`, `resources.roles` |
@@ -1051,7 +1052,9 @@ none of it. The days a record stays in the trash are `hata.content.trash_days` (
   unique index of `$table->translatable()` counts trashed rows, so Hata's own actions never get there, but hand-made
   columns without the index may.
 - **`ForceDeleteRecord::handle($actor, $resource, $record): void`**: needs `delete` and a record in the trash
-  (`resources.trash.not_trashed`); its media usages and the row (the model's `forceDelete()`, so its events run; the
+  (`resources.trash.not_trashed`), and is refused with the resource's `deletionDenial()` when it gives one
+  (`ProtectedActionException`, as `DeleteRecord`); Empty trash and the prune bypass `deletionDenial()`, as they
+  bypass the model events. Its media usages and the row (the model's `forceDelete()`, so its events run; the
   `deleting()` hook ran when it was trashed) in one transaction. A foreign key that still refuses is the "in use"
   refusal (`resources.messages.in_use`) and the record stays in the trash; what points at it otherwise follows the
   site's own foreign keys.

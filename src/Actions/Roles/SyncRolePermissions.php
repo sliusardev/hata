@@ -42,6 +42,8 @@ class SyncRolePermissions
         $this->check($actor, $role, $target);
 
         $role->syncPermissions($target);
+        // the users' permissions changed: what the rules remembered of them is stale
+        $this->rules->forget();
 
         return $role->load('permissions');
     }

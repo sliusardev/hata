@@ -1,9 +1,11 @@
 <?php
 
 use App\Models\User;
+use Hata\Actions\Resources\EmptyRecordTrash;
 use Hata\Actions\Resources\ForceDeleteRecord;
 use Hata\Actions\Resources\PruneRecordTrash;
 use Hata\Actions\Resources\RestoreRecord;
+use Hata\Contracts\HataUser;
 use Hata\Exceptions\ProtectedActionException;
 use Hata\Models\Media;
 use Hata\Models\MediaUsage;
@@ -11,6 +13,7 @@ use Hata\Resources\Resources;
 use Hata\Support\Settings\SiteSettings;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -399,4 +402,27 @@ it('says that a bulk Delete moves the records to the trash', function () {
         ->call('runPendingBulkAction');
 
     expect(Product::onlyTrashed()->count())->toBe(2);
+});
+
+it('refuses a delete for good with the resource\'s deletionDenial(), which Empty trash does not ask', function () {
+    $actor = actingAsTrashUser();
+    $product = trashedProduct('Drill');
+    $resource = new class extends ProductResource
+    {
+        public function key(): string
+        {
+            return 'products';
+        }
+
+        public function deletionDenial(Model $record, HataUser $user): ?string
+        {
+            return 'Still on order';
+        }
+    };
+
+    expect(fn () => app(ForceDeleteRecord::class)->handle($actor, $resource, $product))
+        ->toThrow(ProtectedActionException::class, 'Still on order')
+        ->and(Product::onlyTrashed()->find($product->id))->not->toBeNull()
+        ->and(app(EmptyRecordTrash::class)->handle($actor, $resource))->toBe(1)
+        ->and(Product::withTrashed()->find($product->id))->toBeNull();
 });

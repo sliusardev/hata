@@ -599,7 +599,9 @@ class Form implements Htmlable
      * field (or a stored value that is not a map), the default language takes the `default()` and the others stay
      * empty, as they fall back to it; with a stored map, a language it lacks (one added since) stays empty too, so a
      * save never stores the default as that language's own value. A field with `formatStateUsing()` takes what its
-     * closure gives of the stored value.
+     * closure gives of the stored value. A field `hidden()` in the form of the record (a saved model, else none) has no
+     * key: its stored value never reaches the page's state, so never the browser (a save neither validates nor writes
+     * it, and a disabled field's default on create is the server's, `SaveRecord`).
      *
      * @param  array<string, mixed>|Model|null  $stored
      * @return array<string, mixed>
@@ -607,8 +609,13 @@ class Form implements Htmlable
     public function stateFor(array|Model|null $stored): array
     {
         $state = [];
+        $record = $stored instanceof Model && $stored->exists ? $stored : null;
 
         foreach ($this->valueFields() as $field) {
+            if ($this->isFieldHidden($field, $record)) {
+                continue;
+            }
+
             [$value, $isStored] = match (true) {
                 $stored instanceof Model => $this->modelValue($field, $stored),
                 is_array($stored) => [$stored[$field->name] ?? null, array_key_exists($field->name, $stored)],
@@ -616,7 +623,7 @@ class Form implements Htmlable
             };
 
             if ($field->formatStateCallback !== null) {
-                $value = $field->formatState($value, $stored instanceof Model && $stored->exists ? $stored : null, $this->contextOr(null));
+                $value = $field->formatState($value, $record, $this->contextOr(null));
             }
 
             $state[$field->name] = $field->isTranslatable ? $this->languageStateOf($field, $value, $isStored) : $field->formValueOf($value, $isStored);
