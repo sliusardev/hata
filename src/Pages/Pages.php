@@ -107,7 +107,9 @@ final class Pages extends Registry
 
     /**
      * Adds one of Hata's own pages (HataServiceProvider, before the site's): its key stays its class's, and its
-     * permission its own, for good.
+     * permission its own, for good. For Hata's own pages only: a site or a module adds its pages with `add()`.
+     *
+     * @internal
      *
      * @param  class-string<Page>  $class
      *

@@ -138,7 +138,8 @@ registered (a `modify()` of its entry applies).
   changed."), and so does an `add()` of a `PageEntry` of its class with another permission: the permission guards
   the page's routes and actions. Its key stays its own after a `remove()`, since its routes under it stay: another
   class keyed like it is refused ("its key [themes] is Hata's own page …"). The registry does not name Hata's
-  pages; it keeps what `addOwn()` was given.
+  pages; it keeps what `addOwn()` was given. `addOwn()` is public only because the service provider calls it: it is
+  `@internal`, for Hata's own pages alone; a site's or a module's page is added with `add()` (or the config).
 - With the default `permission()` Hata registers the group `<key>` with the action `view`, labelled by the site's
   `hata_permissions.php`. Another ability is registered by its owner; null opens the page to every user of the admin.
 - Its `table()` columns and `filters()` are compiled (`toTableColumn()`, `toTableFilter()`) before the page is added,

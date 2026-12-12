@@ -101,6 +101,15 @@ Hata's own Themes page is a Hata page (`Hata\Livewire\Admin\ThemesPage extends H
 `Hata::pages()` before the site's pages): its cards are the shared table's card grid and Settings, Preview and Activate
 are record actions. A site may remove it (`Hata::pages()->remove('themes')`) or move its menu item, never change its
 permission; no site page can take the key `themes`. The menu item's key is `pages.themes` (was `themes`).
+The Maintenance page is a Hata page the same way (`Hata\Livewire\Admin\MaintenancePage`, key `maintenance`, menu item
+`pages.maintenance`), its permission `maintenance.run` locked (decision 54). Decision 101.
+
+**New.** A page's table takes records from an array (`records()`, each shown record wrapped in the unsaved model
+`Hata\Tables\Record`), any page or resource table is drawn by `{{ $this->table }}`, switches to a card grid with
+`contentGrid()` (`Stack`/`Split` arrange a card) and declares record actions with `recordActions()`
+(`Hata\Tables\Actions\Action`) and row classes with `recordClasses()`; see [hata-pages](hata-pages.md) and
+[resources](resources.md). The config gets `panel.card_width` (default `'22rem'`), the card width of a fixed-width grid
+(`contentGrid('cards')`); a site's older `config/hata.php` gets it from the defaults, nothing to change.
 
 #### Renamed in 0.14.0
 
@@ -121,6 +130,10 @@ Every old name stops working; update the site's files (a theme's own layout, a l
 | Livewire component `hata::admin.maintenance.index` | `Hata\Livewire\Admin\MaintenancePage` (view `hata::admin.maintenance.index`) |
 | admin menu item `maintenance` (`Hata::menu()->modify('maintenance', …)`) | `pages.maintenance`, or `Hata::pages()->modify('maintenance', …)` |
 | `Pages::OWN` | removed: Hata's own pages are added with `Pages::addOwn()` |
+| `Page::$records` (the computed page of `$model`'s records) | `getTableRecords()` (also for `records()`; a page's own view draws `{{ $this->table }}`) |
+| `confirmRowAction(string $key, int $id)`, `runRowAction(string $key, int $id)` | `int\|string $id`: a record's key may be a string (an array record's key, a ULID); a list extension that overrides them follows |
+| lang key `hata::navigation.themes` | removed: the menu label is the page's `title()` (`hata::themes.title`) |
+| lang key `hata::navigation.maintenance` | removed: the menu label is the page's `title()` (`hata::maintenance.title`) |
 
 ### What changed for v0.12.0 (resource translations, publishing and trash)
 

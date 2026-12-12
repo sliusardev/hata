@@ -430,6 +430,33 @@ test('a module may remove the Maintenance page: its route goes, the run and log 
     }
 });
 
+test('without the Maintenance page a run goes back to the page that posted, not to a missing route', function () {
+    $maintainer = User::factory()->withRole('super-admin')->create();
+    $pdo = DB::connection()->getPdo();
+    $original = $this->app;
+
+    TestCase::$moduleProviders = [PagesTestWithoutMaintenanceProvider::class];
+
+    try {
+        $this->app = $this->createApplication();
+        $this->app['db']->connection()->setPdo($pdo);
+        $this->app['router']->getRoutes()->refreshNameLookups();
+
+        expect($this->app['router']->has('admin.pages.maintenance'))->toBeFalse();
+
+        $this->actingAs($maintainer)
+            ->from('/admin/reports')
+            ->post(route('admin.pages.maintenance.run'), ['action' => 'seed', 'seeder' => 'NoSuchSeeder'])
+            ->assertRedirect('/admin/reports');
+    } finally {
+        $this->app = $original;
+        TestCase::$moduleProviders = [];
+        Facade::clearResolvedInstances();
+        Facade::setFacadeApplication($this->app);
+        Container::setInstance($this->app);
+    }
+});
+
 test('the permission of Hata\'s own page cannot be changed, its other parts can', function () {
     expect(fn () => Hata::pages()->modify('themes', fn ($entry) => $entry->with(permission: null)))
         ->toThrow(InvalidArgumentException::class, 'The permission of Hata\'s own page [themes] cannot be changed.');
