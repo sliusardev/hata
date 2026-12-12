@@ -3,8 +3,10 @@
 use App\Models\User;
 use Hata\Hata;
 use Hata\Livewire\Admin\Concerns\WithRecordTable;
+use Hata\Livewire\Admin\MaintenancePage;
 use Hata\Livewire\Admin\ThemesPage;
 use Hata\Pages\Page;
+use Hata\Pages\PageEntry;
 use Hata\Pages\Pages;
 use Hata\Support\Admin\AdminMenu;
 use Hata\Support\Admin\Lists\SortColumn;
@@ -215,6 +217,25 @@ class PagesTestWithoutThemesProvider extends ServiceProvider
     }
 }
 
+class PagesTestMaintenancePage extends Page
+{
+    public function key(): string
+    {
+        return 'maintenance';
+    }
+}
+
+/**
+ * A module that takes Hata's own Maintenance page out of its admin.
+ */
+class PagesTestWithoutMaintenanceProvider extends ServiceProvider
+{
+    public function boot(): void
+    {
+        Hata::pages()->remove('maintenance');
+    }
+}
+
 class PagesTestSecondReportsPage extends Page
 {
     public function key(): string
@@ -337,6 +358,7 @@ test('a page is refused at registration when it is not usable', function (string
     'a key of the admin\'s own section' => [PagesTestUsersPage::class, 'key [users] is the first segment of the admin\'s own pages'],
     'a key of the resources\' section' => [PagesTestResourcesPage::class, 'key [resources] is the first segment of the admin\'s own pages'],
     'the key of Hata\'s own page' => [PagesTestThemesPage::class, 'key [themes] is already the page '.ThemesPage::class],
+    'the key of Hata\'s own Maintenance page' => [PagesTestMaintenancePage::class, 'key [maintenance] is already the page '.MaintenancePage::class],
 ]);
 
 test('Hata\'s own pages are registered before the site\'s, so a page of the config cannot take their key', function () {
@@ -356,6 +378,56 @@ test('Hata\'s own pages are in the registry, at their route', function () {
         ->and($themes?->permission)->toBe('themes.manage')
         ->and($themes?->route())->toBe('admin.pages.themes')
         ->and(route('admin.pages.themes', absolute: false))->toBe('/admin/themes');
+});
+
+test('the Maintenance page is Hata\'s own page, at its route, with its permission locked', function () {
+    $maintenance = Hata::pages()->find('maintenance');
+
+    expect($maintenance?->class)->toBe(MaintenancePage::class)
+        ->and($maintenance?->permission)->toBe('maintenance.run')
+        ->and($maintenance?->route())->toBe('admin.pages.maintenance')
+        ->and(route('admin.pages.maintenance', absolute: false))->toBe('/admin/maintenance')
+        ->and(route('admin.pages.maintenance.run', absolute: false))->toBe('/admin/maintenance/run');
+
+    expect(fn () => Hata::pages()->modify('maintenance', fn ($entry) => $entry->with(permission: 'settings.edit')))
+        ->toThrow(InvalidArgumentException::class, 'The permission of Hata\'s own page [maintenance] cannot be changed.');
+});
+
+test('a removed own page cannot come back with another permission, nor its key go to another page', function () {
+    Hata::pages()->remove('themes')->remove('maintenance');
+
+    expect(fn () => Hata::pages()->add(new PageEntry('themes', ThemesPage::class, app(ThemesPage::class), 'settings.edit')))
+        ->toThrow(InvalidArgumentException::class, 'The permission of Hata\'s own page [themes] cannot be changed.');
+
+    expect(fn () => Hata::pages()->add(PagesTestThemesPage::class))
+        ->toThrow(InvalidArgumentException::class, 'its key [themes] is Hata\'s own page '.ThemesPage::class);
+
+    expect(fn () => Hata::pages()->add(PagesTestMaintenancePage::class))
+        ->toThrow(InvalidArgumentException::class, 'its key [maintenance] is Hata\'s own page '.MaintenancePage::class);
+});
+
+test('a module may remove the Maintenance page: its route goes, the run and log routes stay', function () {
+    $maintainer = User::factory()->withRole('super-admin')->create();
+    $pdo = DB::connection()->getPdo();
+
+    TestCase::$moduleProviders = [PagesTestWithoutMaintenanceProvider::class];
+
+    try {
+        $app = $this->createApplication();
+        $app['db']->connection()->setPdo($pdo);
+        $app['router']->getRoutes()->refreshNameLookups();
+
+        expect($app->make(Pages::class)->has('maintenance'))->toBeFalse()
+            ->and($app['router']->has('admin.pages.maintenance'))->toBeFalse()
+            ->and($app['router']->has('admin.pages.maintenance.run'))->toBeTrue()
+            ->and($app['router']->has('admin.pages.maintenance.logs.chunk'))->toBeTrue()
+            ->and(collect($app->make(AdminMenu::class)->for($maintainer)['administration']['items'] ?? [])->pluck('key')->all())->not->toContain('pages.maintenance');
+    } finally {
+        TestCase::$moduleProviders = [];
+        Facade::clearResolvedInstances();
+        Facade::setFacadeApplication($this->app);
+        Container::setInstance($this->app);
+    }
 });
 
 test('the permission of Hata\'s own page cannot be changed, its other parts can', function () {

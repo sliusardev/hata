@@ -5,6 +5,7 @@ use Hata\Actions\Maintenance\RunMaintenanceAction;
 use Hata\Actions\Media\MoveMediaToDisk;
 use Hata\Enums\MaintenanceAction;
 use Hata\Enums\MaintenanceStatus;
+use Hata\Livewire\Admin\MaintenancePage;
 use Hata\Models\MaintenanceRun;
 use Hata\Models\Role;
 use Hata\Resources\Resources;
@@ -74,7 +75,7 @@ function fakeArtisan(array|Throwable $result = ['exit_code' => 0, 'output' => 'D
  */
 function runMaintenance(string $action, ?string $seeder = null, ?User $as = null): TestResponse
 {
-    return test()->actingAs($as ?? maintainer())->post(route('admin.maintenance.run'), ['action' => $action, 'seeder' => $seeder]);
+    return test()->actingAs($as ?? maintainer())->post(route('admin.pages.maintenance.run'), ['action' => $action, 'seeder' => $seeder]);
 }
 
 function maintainer(): User
@@ -111,8 +112,8 @@ describe('access', function () {
         $user = User::factory()->withPermissions(['admin.access', 'settings.edit'])->create();
         $this->actingAs($user);
 
-        $this->get(route('admin.maintenance'))->assertForbidden();
-        Livewire::test('hata::admin.maintenance.index')->assertForbidden();
+        $this->get(route('admin.pages.maintenance'))->assertForbidden();
+        Livewire::test(MaintenancePage::class)->assertForbidden();
         runMaintenance('clear_caches', as: $user)->assertForbidden();
 
         expect($fake->calls)->toBe([])->and(MaintenanceRun::count())->toBe(0);
@@ -125,17 +126,17 @@ describe('access', function () {
             ->and(Role::findByName('admin')->hasPermissionTo('settings.edit'))->toBeTrue()
             ->and($admin->can('maintenance.run'))->toBeFalse();
 
-        $this->actingAs($admin)->get(route('admin.settings.edit'))->assertOk()->assertDontSee(route('admin.maintenance'));
+        $this->actingAs($admin)->get(route('admin.settings.edit'))->assertOk()->assertDontSee(route('admin.pages.maintenance'));
     });
 
     it('opens for a super admin and for a role that was given the permission, with the sidebar item', function () {
-        $this->actingAs(maintainer())->get(route('admin.maintenance'))
+        $this->actingAs(maintainer())->get(route('admin.pages.maintenance'))
             ->assertOk()
             ->assertSee(__('hata::maintenance.title'))
-            ->assertSee(route('admin.maintenance'));
+            ->assertSee(route('admin.pages.maintenance'));
 
         $this->actingAs(User::factory()->withPermissions(['admin.access', 'maintenance.run'])->create())
-            ->get(route('admin.maintenance'))
+            ->get(route('admin.pages.maintenance'))
             ->assertOk();
     });
 
@@ -149,14 +150,14 @@ describe('access', function () {
     });
 
     it('sends guests to the login page', function () {
-        $this->get(route('admin.maintenance'))->assertRedirect(route('login'));
-        $this->post(route('admin.maintenance.run'), ['action' => 'migrate'])->assertRedirect(route('login'));
+        $this->get(route('admin.pages.maintenance'))->assertRedirect(route('login'));
+        $this->post(route('admin.pages.maintenance.run'), ['action' => 'migrate'])->assertRedirect(route('login'));
     });
 });
 
 describe('migrations', function () {
     it('says everything is applied and offers nothing to run', function () {
-        Livewire::actingAs(maintainer())->test('hata::admin.maintenance.index')
+        Livewire::actingAs(maintainer())->test(MaintenancePage::class)
             ->assertSeeHtml('data-test="maintenance-nothing-pending"')
             ->assertDontSeeHtml('data-test="maintenance-run-migrate"')
             ->call('confirm', 'migrate')
@@ -167,17 +168,17 @@ describe('migrations', function () {
         $name = pendingMigration();
         $fake = fakeArtisan(['exit_code' => 0, 'output' => "INFO  Running migrations.\n{$name} ... DONE"]);
 
-        Livewire::actingAs(maintainer())->test('hata::admin.maintenance.index')
+        Livewire::actingAs(maintainer())->test(MaintenancePage::class)
             ->assertSee($name)
             ->assertSeeHtml('data-test="maintenance-pending-count"')
             ->call('confirm', 'migrate')
             ->assertSet('showConfirmModal', true)
             ->assertSee(trans_choice('hata::maintenance.actions.migrate.confirm', 1, ['count' => 1]))
-            ->assertSeeHtml('action="'.route('admin.maintenance.run').'"')
+            ->assertSeeHtml('action="'.route('admin.pages.maintenance.run').'"')
             ->assertSeeHtml('name="action" value="migrate"');
 
         runMaintenance('migrate')
-            ->assertRedirect(route('admin.maintenance'))
+            ->assertRedirect(route('admin.pages.maintenance'))
             ->assertSessionHas(Toast::SESSION_KEY, fn (array $toast): bool => $toast['variant'] === 'success');
 
         $run = MaintenanceRun::query()->sole();
@@ -191,7 +192,7 @@ describe('migrations', function () {
             ->and(session('maintenance.last_run'))->toBe($run->id);
 
         // The page the redirect lands on shows the run.
-        Livewire::actingAs(maintainer())->test('hata::admin.maintenance.index')
+        Livewire::actingAs(maintainer())->test(MaintenancePage::class)
             ->assertSet('lastRunId', $run->id)
             ->assertSeeHtml('data-test="maintenance-last-result"')
             ->assertSee('Running migrations.')
@@ -216,10 +217,10 @@ describe('migrations', function () {
         $actor = maintainer();
         Schema::drop('maintenance_runs');
 
-        Livewire::actingAs($actor)->test('hata::admin.maintenance.index')->assertOk()->set('tab', 'journal')->assertOk();
+        Livewire::actingAs($actor)->test(MaintenancePage::class)->assertOk()->set('tab', 'journal')->assertOk();
 
         runMaintenance('clear_caches', as: $actor)
-            ->assertRedirect(route('admin.maintenance'))
+            ->assertRedirect(route('admin.pages.maintenance'))
             ->assertSessionHas(Toast::SESSION_KEY, fn (array $toast): bool => $toast['text'] === __('hata::maintenance.errors.migrate_first'));
 
         $run = app(RunMaintenanceAction::class)->handle($actor, MaintenanceAction::Migrate);
@@ -243,7 +244,7 @@ describe('seeders', function () {
     it('runs the chosen seeder by its full class name', function () {
         $fake = fakeArtisan();
 
-        Livewire::actingAs(maintainer())->test('hata::admin.maintenance.index')
+        Livewire::actingAs(maintainer())->test(MaintenancePage::class)
             ->assertSet('seeder', 'DatabaseSeeder')
             ->set('seeder', 'DemoSeeder')
             ->call('confirm', 'seed')
@@ -253,7 +254,7 @@ describe('seeders', function () {
             ->set('seeder', 'DatabaseSeeder')
             ->assertSeeHtml('name="seeder" value="DemoSeeder"');
 
-        runMaintenance('seed', 'DemoSeeder')->assertRedirect(route('admin.maintenance'));
+        runMaintenance('seed', 'DemoSeeder')->assertRedirect(route('admin.pages.maintenance'));
 
         expect($fake->calls)->toBe([['db:seed', ['--class' => 'Database\Seeders\DemoSeeder', '--force' => true]]])
             ->and(MaintenanceRun::query()->sole()->title())->toBe(__('hata::maintenance.actions.seed.title').': DemoSeeder');
@@ -263,13 +264,13 @@ describe('seeders', function () {
         $fake = fakeArtisan();
         $actor = maintainer();
 
-        Livewire::actingAs($actor)->test('hata::admin.maintenance.index')
+        Livewire::actingAs($actor)->test(MaintenancePage::class)
             ->set('seeder', $tampered)
             ->call('confirm', 'seed')
             ->assertSet('showConfirmModal', false);
 
         runMaintenance('seed', $tampered, $actor)
-            ->assertRedirect(route('admin.maintenance'))
+            ->assertRedirect(route('admin.pages.maintenance'))
             ->assertSessionHas(Toast::SESSION_KEY, fn (array $toast): bool => $toast['text'] === __('hata::maintenance.errors.unknown_seeder'));
 
         expect($fake->calls)->toBe([])->and(MaintenanceRun::count())->toBe(0);
@@ -280,12 +281,12 @@ describe('search index', function () {
     it('rebuilds the search index of the content records and shows its card', function () {
         $fake = fakeArtisan();
 
-        Livewire::actingAs(maintainer())->test('hata::admin.maintenance.index')
+        Livewire::actingAs(maintainer())->test(MaintenancePage::class)
             ->assertSeeHtml('data-test="maintenance-run-reindex_search"')
             ->call('confirm', 'reindex_search')
             ->assertSee(__('hata::maintenance.actions.reindex_search.confirm'));
 
-        runMaintenance('reindex_search')->assertRedirect(route('admin.maintenance'));
+        runMaintenance('reindex_search')->assertRedirect(route('admin.pages.maintenance'));
 
         expect($fake->calls)->toBe([['hata:content-reindex-search', []]])
             ->and(MaintenanceRun::query()->latest('id')->first()->action)->toBe(MaintenanceAction::ReindexSearch);
@@ -294,12 +295,12 @@ describe('search index', function () {
     it('rebuilds the search index of the resources\' records and shows its card while a resource is searchable', function () {
         $fake = fakeArtisan();
 
-        Livewire::actingAs(maintainer())->test('hata::admin.maintenance.index')
+        Livewire::actingAs(maintainer())->test(MaintenancePage::class)
             ->assertSeeHtml('data-test="maintenance-run-reindex_resource_search"')
             ->call('confirm', 'reindex_resource_search')
             ->assertSee(__('hata::maintenance.actions.reindex_resource_search.confirm'));
 
-        runMaintenance('reindex_resource_search')->assertRedirect(route('admin.maintenance'));
+        runMaintenance('reindex_resource_search')->assertRedirect(route('admin.pages.maintenance'));
 
         expect($fake->calls)->toBe([['hata:resources-reindex-search', []]])
             ->and(MaintenanceRun::query()->latest('id')->first()->action)->toBe(MaintenanceAction::ReindexResourceSearch);
@@ -309,7 +310,7 @@ describe('search index', function () {
         config(['hata.resources' => []]);
         app()->forgetInstance(Resources::class);
 
-        Livewire::actingAs(maintainer())->test('hata::admin.maintenance.index')
+        Livewire::actingAs(maintainer())->test(MaintenancePage::class)
             ->assertSeeHtml('data-test="maintenance-run-reindex_search"')
             ->assertDontSeeHtml('data-test="maintenance-reindex_resource_search"');
     });
@@ -319,7 +320,7 @@ describe('caches', function () {
     it('clears the caches', function () {
         $fake = fakeArtisan();
 
-        runMaintenance('clear_caches')->assertRedirect(route('admin.maintenance'));
+        runMaintenance('clear_caches')->assertRedirect(route('admin.pages.maintenance'));
 
         expect($fake->calls)->toBe([['optimize:clear', []]])->and($fake->suspended)->toBe([false]);
     });
@@ -330,7 +331,7 @@ describe('caches', function () {
         $lock->get();
 
         runMaintenance('clear_caches')
-            ->assertRedirect(route('admin.maintenance'))
+            ->assertRedirect(route('admin.pages.maintenance'))
             ->assertSessionHas(Toast::SESSION_KEY, fn (array $toast): bool => $toast['text'] === __('hata::maintenance.errors.media_batch_running'))
             ->assertSessionMissing('maintenance.last_run');
 
@@ -342,7 +343,7 @@ describe('caches', function () {
     it('rebuilds the caches with the stored site settings switched off', function () {
         $fake = fakeArtisan();
 
-        runMaintenance('rebuild_caches')->assertRedirect(route('admin.maintenance'));
+        runMaintenance('rebuild_caches')->assertRedirect(route('admin.pages.maintenance'));
 
         expect($fake->calls)->toBe([['optimize', []]])
             ->and($fake->suspended)->toBe([true])
@@ -398,7 +399,7 @@ describe('caches', function () {
             $resolver = Model::getConnectionResolver();
 
             runMaintenance('rebuild_caches')
-                ->assertRedirect(route('admin.maintenance'))
+                ->assertRedirect(route('admin.pages.maintenance'))
                 ->assertSessionHas(Toast::SESSION_KEY, fn (array $toast): bool => $toast['variant'] === 'success');
 
             $run = MaintenanceRun::query()->sole();
@@ -424,7 +425,7 @@ describe('caches', function () {
     });
 
     it('warns more strongly about rebuilding in a local environment', function () {
-        $page = Livewire::actingAs(maintainer())->test('hata::admin.maintenance.index');
+        $page = Livewire::actingAs(maintainer())->test(MaintenancePage::class);
 
         $page->call('confirm', 'rebuild_caches')->assertDontSeeHtml('data-test="maintenance-local-warning"');
 
@@ -437,7 +438,7 @@ describe('running and the journal', function () {
     it('refuses an action that is not on the list', function (string $action) {
         $fake = fakeArtisan();
 
-        Livewire::actingAs(maintainer())->test('hata::admin.maintenance.index')
+        Livewire::actingAs(maintainer())->test(MaintenancePage::class)
             ->call('confirm', $action)
             ->assertSet('showConfirmModal', false);
 
@@ -450,7 +451,7 @@ describe('running and the journal', function () {
         fakeArtisan(['exit_code' => 1, 'output' => 'SQLSTATE[42S01]: table already exists']);
 
         runMaintenance('clear_caches')
-            ->assertRedirect(route('admin.maintenance'))
+            ->assertRedirect(route('admin.pages.maintenance'))
             ->assertSessionHas(Toast::SESSION_KEY, fn (array $toast): bool => $toast['variant'] === 'danger');
 
         expect(MaintenanceRun::query()->sole())
@@ -458,7 +459,7 @@ describe('running and the journal', function () {
             ->exit_code->toBe(1)
             ->slot->toBeNull();
 
-        Livewire::actingAs(maintainer())->test('hata::admin.maintenance.index')
+        Livewire::actingAs(maintainer())->test(MaintenancePage::class)
             ->assertSee('SQLSTATE[42S01]')
             ->assertSee(MaintenanceStatus::Failed->label());
     });
@@ -534,7 +535,7 @@ describe('running and the journal', function () {
             'output' => 'Seeder exploded',
         ]);
 
-        Livewire::actingAs(maintainer())->test('hata::admin.maintenance.index')
+        Livewire::actingAs(maintainer())->test(MaintenancePage::class)
             ->assertDontSee('Olena')
             ->set('tab', 'journal')
             ->assertSeeHtml('data-test="maintenance-journal-tab"')
@@ -566,7 +567,7 @@ describe('running and the journal', function () {
         $queries = function (string $tab): Collection {
             DB::flushQueryLog();
             DB::enableQueryLog();
-            Livewire::withQueryParams(['tab' => $tab])->actingAs(maintainer())->test('hata::admin.maintenance.index');
+            Livewire::withQueryParams(['tab' => $tab])->actingAs(maintainer())->test(MaintenancePage::class);
             DB::disableQueryLog();
 
             return collect(DB::getQueryLog())->pluck('query');
@@ -575,7 +576,7 @@ describe('running and the journal', function () {
         expect($queries('actions')->filter(fn (string $query): bool => str_contains($query, 'maintenance_runs')))->toBeEmpty()
             ->and($queries('journal')->filter(fn (string $query): bool => str_contains($query, '"migrations"') || str_contains($query, '`migrations`')))->toBeEmpty();
 
-        Livewire::withQueryParams(['tab' => 'database'])->actingAs(maintainer())->test('hata::admin.maintenance.index')
+        Livewire::withQueryParams(['tab' => 'database'])->actingAs(maintainer())->test(MaintenancePage::class)
             ->assertSet('tab', 'actions')
             ->assertSeeHtml('data-test="maintenance-migrate"');
     });
@@ -583,7 +584,7 @@ describe('running and the journal', function () {
     it('does not load outputs for the journal list', function () {
         MaintenanceRun::factory()->count(3)->create(['output' => 'big output']);
 
-        $runs = Livewire::actingAs(maintainer())->test('hata::admin.maintenance.index')->set('tab', 'journal')->instance()->runs;
+        $runs = Livewire::actingAs(maintainer())->test(MaintenancePage::class)->set('tab', 'journal')->instance()->runs;
 
         expect($runs->first()->getAttributes())->not->toHaveKey('output');
     });

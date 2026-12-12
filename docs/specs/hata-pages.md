@@ -119,21 +119,26 @@ registered (a `modify()` of its entry applies).
   page's key is checked against theirs).
 - A module adds its own with `Hata::pages()->add(ReportsPage::class)` in its provider's `boot()`.
 - The registry is on the shared base ([admin-extensions](admin-extensions.md)): `remove()` and `modify()` work as for
-  the other registries. A removed page has no route and no menu item; its permission stays registered. Its entry is a
+  the other registries (a `modify()` closure runs whenever the registry is read, every `find()` and `all()`, so it
+  must be pure). A removed page has no route and no menu item; its permission stays registered. Its entry is a
   `PageEntry` (`key`, `class`, `page`, `permission`, `order`).
 - Unlike the other registries, a page that cannot be registered is refused **at once** with an
   `InvalidArgumentException`, since its route and permission would otherwise be half made: a class that is not a
   `Page`; a key that is not lowercase letters, digits and hyphens; a key another page has; a key that is a first
   segment of the admin's own pages (`Pages::RESERVED`: `content`, `blocks`, `media`, `users`, `roles`, `settings`,
-  `maintenance`, `resources`, and those of every admin route registered so far, a module's too, the routes named
+  `resources`, and those of every admin route registered so far, a module's too, the routes named
   `admin.pages.*` left out); and a
   default permission whose group already exists (a resource's, a content type's). The route's segment is checked
   once more when the routes register.
-- **Hata's own pages** (`Pages::OWN`: `themes`, the Themes page, [themes](themes.md)) are Pages too, added when the
-  registry is built, before the config's, so a site's page cannot take their keys (it is refused as "already the
-  page …"). A site or a module may `remove()` one or `modify()` its menu entry (order, …), but a `modify()` that changes
-  its `permission` throws at once (`InvalidArgumentException`: "The permission of Hata's own page [themes] cannot be
-  changed."): the permission guards the page's routes and actions.
+- **Hata's own pages** (`themes`, the Themes page, [themes](themes.md); `maintenance`, the Maintenance page,
+  [maintenance](maintenance.md)) are Pages too, added by HataServiceProvider with `Pages::addOwn()` when the registry
+  is built, before the config's, so a site's page cannot take their keys (it is refused as "already the page …"). A
+  site or a module may `remove()` one or `modify()` its menu entry (order, …), but a `modify()` that changes its
+  `permission` throws at once (`InvalidArgumentException`: "The permission of Hata's own page [themes] cannot be
+  changed."), and so does an `add()` of a `PageEntry` of its class with another permission: the permission guards
+  the page's routes and actions. Its key stays its own after a `remove()`, since its routes under it stay: another
+  class keyed like it is refused ("its key [themes] is Hata's own page …"). The registry does not name Hata's
+  pages; it keeps what `addOwn()` was given.
 - With the default `permission()` Hata registers the group `<key>` with the action `view`, labelled by the site's
   `hata_permissions.php`. Another ability is registered by its owner; null opens the page to every user of the admin.
 - Its `table()` columns and `filters()` are compiled (`toTableColumn()`, `toTableFilter()`) before the page is added,
@@ -155,8 +160,9 @@ registered (a `modify()` of its entry applies).
   `can:admin.access`). Registered once every provider has booted, so a page a module adds in its `boot()` gets its
   route. A cached route list holds them.
 - **Routes under a page:** a page's further routes are named `admin.pages.<key>.<name>` (Hata's own: the Themes page's
-  `admin.pages.themes.settings` and `admin.pages.themes.preview.stop`, registered in `routes/admin.php`, which stay
-  when the page is removed). The segment check of a page's key leaves them out.
+  `admin.pages.themes.settings` and `admin.pages.themes.preview.stop`, the Maintenance page's
+  `admin.pages.maintenance.run` and `admin.pages.maintenance.logs.chunk`, registered in `routes/admin.php`, which
+  stay when the page is removed). The segment check of a page's key leaves them out.
 - **Menu:** one lazy item per page, key `pages.<key>`, with the page's `title()`, `navigationIcon()`, `navigationGroup()`, `navigationSort()` and `navigationParentItem()`. It shows
   to a user the page allows, and is current on `admin.pages.<key>` and `admin.pages.<key>.*`.
 - **Authorization:** the trait `Hata\Pages\Concerns\GuardsPage` checks `allows()` on every request of the page, its

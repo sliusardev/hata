@@ -63,9 +63,10 @@ Route::middleware(['auth', 'verified', 'can:admin.access'])
         Route::delete('themes/preview', ThemePreviewController::class)->middleware('can:themes.manage')->name('pages.themes.preview.stop');
         // the key is the theme's folder name; anything else never reaches the page
         Route::livewire('themes/{key}', 'hata::admin.themes.settings')->where('key', '[a-z0-9]+(-[a-z0-9]+)*')->middleware('can:themes.manage')->name('pages.themes.settings');
-        Route::livewire('maintenance', 'hata::admin.maintenance.index')->middleware('can:maintenance.run')->name('maintenance');
-        Route::post('maintenance/run', MaintenanceRunController::class)->middleware('can:maintenance.run')->name('maintenance.run');
-        Route::get('maintenance/logs/{key}', MaintenanceLogChunkController::class)->where('key', '[a-f0-9]{32}')->middleware('can:maintenance.run')->name('maintenance.logs.chunk');
+        // The Maintenance page is Hata's own page too (`Hata\Livewire\Admin\MaintenancePage`, `admin.pages.maintenance`);
+        // its run and log routes are named under it and stay when a site removes the page.
+        Route::post('maintenance/run', MaintenanceRunController::class)->middleware('can:maintenance.run')->name('pages.maintenance.run');
+        Route::get('maintenance/logs/{key}', MaintenanceLogChunkController::class)->where('key', '[a-f0-9]{32}')->middleware('can:maintenance.run')->name('pages.maintenance.logs.chunk');
     });
 
 /*

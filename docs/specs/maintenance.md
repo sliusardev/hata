@@ -14,9 +14,14 @@ see what the command printed and who ran what.
 
 ## Page
 
-- `GET /admin/maintenance` (`admin.maintenance`, Livewire SFC `hata::admin.maintenance.index`), admin group
-  plus `can:maintenance.run`; `mount()` authorizes again. Sidebar item "Maintenance" under Administration,
-  after "Site settings", shown with the permission.
+- `GET /admin/maintenance` (`admin.pages.maintenance`): Hata's own page, `Hata\Livewire\Admin\MaintenancePage
+  extends Hata\Pages\Page` with a view of its own (`hata::admin.maintenance.index`) and no table, registered in the
+  Pages registry before the site's pages (`Pages::addOwn()`, see [Hata pages](hata-pages.md)): `key()`
+  `maintenance`, `permission()` `maintenance.run` (the page's guard checks it with `admin.access` on every request;
+  `mount()` authorizes again), menu item `pages.maintenance` "Maintenance" under Administration (sort 40, after
+  "Themes"), shown with the permission and current on `admin.pages.maintenance.*`. A site or module may remove the
+  page (`Hata::pages()->remove('maintenance')`) or change its menu entry, never its permission; its run and log
+  routes stay when it is removed (the run then redirects back to the page that posted).
 - Tabs like Site settings (`flux:navbar`; `#[Url] tab`, `TABS` in the page; an unknown value falls back to `actions`): **Actions**, **Journal** and **Logs**. Each tab loads only its own data: the Actions tab never queries the journal, the Journal tab never reads the migration state, and only the Logs tab lists the logs folder. The user asked for tabs because database tools will be added later as another tab.
 - Actions tab: four cards, each with what the action does:
   - **Run migrations**: the names `migrate` would run now (`PendingMigrations::names()`, read through the
@@ -74,7 +79,7 @@ see what the command printed and who ran what.
 
 ## Running: a plain request, never a Livewire one
 
-`POST /admin/maintenance/run` (`admin.maintenance.run`, `Admin\MaintenanceRunController`, admin group plus
+`POST /admin/maintenance/run` (`admin.pages.maintenance.run`, `Admin\MaintenanceRunController`, admin group plus
 `can:maintenance.run`) validates `action` against the enum, calls the action and redirects to the page. A
 refusal (`MaintenanceException`) becomes a danger toast; a finished run becomes a success or danger toast
 (`Hata\Support\Toast`) and its id is flashed (`LAST_RUN_KEY`), which the page's `mount()` reads for "Last
@@ -136,7 +141,7 @@ as they are, in a viewer with highlighting, every file of the folder, view and d
   the tab closes it): a dark monospace panel that shows the file in file order, opened scrolled to the end,
   where the newest lines are. The content is **not** rendered by Livewire: the panel (`wire:ignore`) fetches
   it from `GET admin/maintenance/logs/{key}?before={offset}` (the file's key, not its name: a name may hold
-  `#`, `?` or `%`, and a web server may refuse a path ending in `.log`) (`admin.maintenance.logs.chunk`,
+  `#`, `?` or `%`, and a web server may refuse a path ending in `.log`) (`admin.pages.maintenance.logs.chunk`,
   `Admin\MaintenanceLogChunkController`, admin group plus `can:maintenance.run`, `no-store`), so a log never
   travels in the component's responses. "Load earlier lines" fetches the chunk above and keeps the scroll
   position.

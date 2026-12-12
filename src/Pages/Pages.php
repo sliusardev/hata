@@ -4,7 +4,6 @@ namespace Hata\Pages;
 
 use Closure;
 use Hata\Hata;
-use Hata\Livewire\Admin\ThemesPage;
 use Hata\Support\Admin\Registry\Entry;
 use Hata\Support\Admin\Registry\Registry;
 use Hata\Support\Permissions\PermissionRegistry;
@@ -38,9 +37,11 @@ use InvalidArgumentException;
  * resource's, a content type's) exists already. `remove()` and `modify()` work as in `Registry` (a removed page has no
  * route and no menu item; its permission stays registered).
  *
- * Hata's own pages (`OWN`: the Themes page) are added when the singleton is built, before the config's, so a site's
- * page cannot take their keys; a site or a module may remove them or change their menu entry, never their permission
- * (`modify()` refuses a change of it at once).
+ * Hata's own pages (the Themes and Maintenance pages) are added with `addOwn()` by HataServiceProvider when the
+ * singleton is built, before the config's, so a site's page cannot take their keys. A site or a module may remove them
+ * or change their menu entry, never their permission (`modify()` refuses a change of it at once, and so does `add()`
+ * of an entry of their class with another one), and their keys stay theirs after a `remove()`, since the routes under
+ * them (`admin.pages.<key>.*`) stay.
  *
  * @extends Registry<PageEntry>
  */
@@ -51,14 +52,14 @@ final class Pages extends Registry
      *
      * @var list<string>
      */
-    public const array RESERVED = ['content', 'blocks', 'media', 'users', 'roles', 'settings', 'maintenance', 'resources'];
+    public const array RESERVED = ['content', 'blocks', 'media', 'users', 'roles', 'settings', 'resources'];
 
     /**
-     * Hata's own pages, by key, added before the site's (HataServiceProvider).
+     * Hata's own pages (`addOwn()`), by key: their class and the permission it declares.
      *
-     * @var array<string, class-string<Page>>
+     * @var array<string, array{class: class-string<Page>, permission: string|null}>
      */
-    public const array OWN = ['themes' => ThemesPage::class];
+    private array $own = [];
 
     /**
      * The card layouts of the pages whose `table()` arranges its columns with layout components, by key.
@@ -84,8 +85,9 @@ final class Pages extends Registry
     }
 
     /**
-     * As `Registry::modify()`; a change of the permission of one of Hata's own pages is refused at once (the change is
-     * tried on the entry as it stands): its permission is what guards its routes and actions.
+     * As `Registry::modify()`: the change closure runs whenever the registry is read (every `find()` and `all()`), so it
+     * must be pure. A change of the permission of one of Hata's own pages is refused at once (the closure is tried on
+     * the entry as it stands): its permission is what guards its routes and actions.
      *
      * @param  Closure(PageEntry): PageEntry  $change
      *
@@ -93,17 +95,32 @@ final class Pages extends Registry
      */
     public function modify(string $key, Closure $change): static
     {
-        $entry = isset(self::OWN[$key]) ? $this->find($key) : null;
+        $own = $this->own[$key] ?? null;
+        $entry = $own !== null ? $this->find($key) : null;
 
-        if ($entry !== null && $entry->class === self::OWN[$key]) {
-            $changed = $change($entry);
-
-            if ($changed->permission !== $entry->permission) {
-                throw new InvalidArgumentException("The permission of Hata's own page [{$key}] cannot be changed.");
-            }
+        if ($own !== null && $entry !== null && $entry->class === $own['class'] && $change($entry)->permission !== $own['permission']) {
+            throw self::ownPermissionLocked($key);
         }
 
         return parent::modify($key, $change);
+    }
+
+    /**
+     * Adds one of Hata's own pages (HataServiceProvider, before the site's): its key stays its class's, and its
+     * permission its own, for good.
+     *
+     * @param  class-string<Page>  $class
+     *
+     * @throws InvalidArgumentException when the page cannot be registered
+     */
+    public function addOwn(string $class): static
+    {
+        return $this->register($class, true);
+    }
+
+    private static function ownPermissionLocked(string $key): InvalidArgumentException
+    {
+        return new InvalidArgumentException("The permission of Hata's own page [{$key}] cannot be changed.");
     }
 
     public function describe(Entry $entry): string
@@ -119,6 +136,16 @@ final class Pages extends Registry
      * @throws InvalidArgumentException when the page cannot be registered
      */
     public function add(Entry|string $page): static
+    {
+        return $this->register($page, false);
+    }
+
+    /**
+     * @param  PageEntry|class-string<Page>  $page
+     *
+     * @throws InvalidArgumentException when the page cannot be registered
+     */
+    private function register(Entry|string $page, bool $own): static
     {
         $class = is_string($page) ? $page : $page->class;
 
@@ -141,6 +168,16 @@ final class Pages extends Registry
 
         if ($taken !== null) {
             throw new InvalidArgumentException("The page [{$class}] cannot be registered: its key [{$key}] is already the page {$taken->class}.");
+        }
+
+        $owner = $this->own[$key] ?? null;
+
+        if ($owner !== null && $class !== $owner['class']) {
+            throw new InvalidArgumentException("The page [{$class}] cannot be registered: its key [{$key}] is Hata's own page {$owner['class']}.");
+        }
+
+        if ($owner !== null && $page instanceof PageEntry && $page->permission !== $owner['permission']) {
+            throw self::ownPermissionLocked($key);
         }
 
         if (in_array($key, self::takenSegments(), true)) {
@@ -185,6 +222,10 @@ final class Pages extends Registry
         }
 
         parent::add($page instanceof PageEntry ? $page : new PageEntry($key, $class, $instance, $permission, $instance->navigationSort()));
+
+        if ($own) {
+            $this->own[$key] = ['class' => $class, 'permission' => $permission];
+        }
 
         if ($ownsPermission) {
             $this->permissions->register($key, ['view'], 'hata_permissions');

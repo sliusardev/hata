@@ -115,6 +115,12 @@ Every old name stops working; update the site's files (a theme's own layout, a l
 | Livewire component `hata::admin.themes.index` | `Hata\Livewire\Admin\ThemesPage` (view `hata::admin.themes.index`) |
 | admin menu item `themes` (`Hata::menu()->modify('themes', …)`) | `pages.themes`, or `Hata::pages()->modify('themes', …)` |
 | `ThemesPage::confirmActivate()`, `activate()` | `confirmRowAction('activate', $key)`, `runPendingRowAction()` (`@builtin` for the built-in views) |
+| route `admin.maintenance` | `admin.pages.maintenance` |
+| route `admin.maintenance.run` | `admin.pages.maintenance.run` |
+| route `admin.maintenance.logs.chunk` | `admin.pages.maintenance.logs.chunk` |
+| Livewire component `hata::admin.maintenance.index` | `Hata\Livewire\Admin\MaintenancePage` (view `hata::admin.maintenance.index`) |
+| admin menu item `maintenance` (`Hata::menu()->modify('maintenance', …)`) | `pages.maintenance`, or `Hata::pages()->modify('maintenance', …)` |
+| `Pages::OWN` | removed: Hata's own pages are added with `Pages::addOwn()` |
 
 ### What changed for v0.12.0 (resource translations, publishing and trash)
 
@@ -829,7 +835,7 @@ register through it.
   `<x-hata::app-logo>`, `<x-hata::settings.layout>`, …; layouts `<x-hata::layouts.app>`, `…app.sidebar`,
   `…app.header`, `…auth` (`.simple`, `.card`, `.split`), `…focus`; views `hata::layouts.app`, `hata::layouts.focus`,
   `hata::layouts.site`.
-- **Livewire:** pages `hata::admin.{users,roles,content,blocks,media,settings,themes,maintenance,resources}.*`, `hata::settings.*`;
+- **Livewire:** pages `hata::admin.{users,roles,content,blocks,media,settings,themes,resources}.*`, `hata::settings.*`, and Hata's own Hata pages `Hata\Livewire\Admin\{ThemesPage,MaintenancePage}`;
   components `hata::media-picker`, `hata::translation-picker`.
 - **Themes:** the look of the public pages is a theme in `themes/<key>/` (see "Making a theme" below and
   `docs/specs/themes.md`); a theme never edits or overrides a Hata file.

@@ -727,8 +727,9 @@ strip's "Activate" and the settings page's link back are left out.
   reason. `Themes::fail()` (the failure path of the guard only; a healthy request neither reads nor writes it) keeps
   the readable reason a day under the cache key `hata.theme_failure.<key>`, and `Themes::failure($key)` returns it,
   so a `functions.php`, class or `boot()` failure seen by a public request shows on the page. Such a theme (active
-  or not) shows the reason on its card under "This theme could not be put in use", a red "Active" badge with an
-  `x-circle` icon, and an Activate button, so after a fix the admin activates it again; a successful activate
+  or not) shows the reason on its card under "This theme could not be put in use" and an Activate button, and, when it
+  is the active theme, its "Active" badge is red (a badge without an icon), so after a fix the admin activates it
+  again; a successful activate
   removes the record (`Themes::forgetFailure()`), and so does a successful preview start. The record is not cleared
   by every successful `use()`, which would write to the cache on each public request; it expires after a day.
 - **Activate** (the record action `activate`: `requiresConfirmation()`, its dialog worded by `hata::themes.confirm.*`,

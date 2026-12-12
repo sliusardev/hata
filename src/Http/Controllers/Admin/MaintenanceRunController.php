@@ -11,6 +11,7 @@ use Hata\Http\Controllers\Controller;
 use Hata\Support\Toast;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Validation\Rule;
 
 class MaintenanceRunController extends Controller
@@ -45,7 +46,7 @@ class MaintenanceRunController extends Controller
         } catch (MaintenanceException $exception) {
             Toast::danger($exception->getMessage());
 
-            return to_route('admin.maintenance');
+            return $this->toPage();
         }
 
         $succeeded = $run->status === MaintenanceStatus::Succeeded;
@@ -53,6 +54,14 @@ class MaintenanceRunController extends Controller
 
         $succeeded ? Toast::success($text) : Toast::danger($text);
 
-        return to_route('admin.maintenance')->with(self::LAST_RUN_KEY, $run->id);
+        return $this->toPage()->with(self::LAST_RUN_KEY, $run->id);
+    }
+
+    /**
+     * Back to the Maintenance page, or, when a site removed it (this route stays), to the page that posted.
+     */
+    private function toPage(): RedirectResponse
+    {
+        return Route::has('admin.pages.maintenance') ? to_route('admin.pages.maintenance') : back();
     }
 }
