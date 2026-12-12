@@ -25,7 +25,7 @@
 
         {{-- Beside the select, not around it: the select's own expressions are evaluated without this component's names. --}}
         <div
-            x-data="searchableSelect({ searchable: {{ $searchable ? 'true' : 'null' }}, threshold: {{ Hata\Forms\Components\Select::SEARCH_THRESHOLD }}, search: @js($search), texts: { search: @js(__('hata::forms.search')), nothingFound: @js(__('hata::forms.nothing_found')), searching: @js(__('hata::forms.searching')) } })"
+            x-data="searchableSelect({ searchable: {{ $searchable ? 'true' : 'null' }}, threshold: {{ Hata\Forms\Components\Select::SEARCH_THRESHOLD }}, search: @js($search), texts: { search: @js(__('hata::forms.search')), nothingFound: @js(__('hata::forms.nothing_found')), searching: @js($search !== null ? __('hata::forms.searching') : '') } })"
             x-id="['hata-searchable-list']"
             x-on:focusout="onFocusOut($event)"
             wire:ignore
