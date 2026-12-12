@@ -33,7 +33,7 @@ it('draws the placeholder for no image, or for a state that is not an image addr
     expect($html)->not->toContain('<img')
         ->toContain('No screenshot')
         ->toContain('data-test="image-placeholder"');
-})->with([null, '', 'javascript:alert(1)', 'screenshot.png']);
+})->with([null, '', 'javascript:alert(1)', 'screenshot.png', '//evil.test/a.png', '/\\evil.test/a.png']);
 
 it('takes a placeholder per record from closures', function () {
     $column = ImageColumn::make('screenshot')->placeholder(

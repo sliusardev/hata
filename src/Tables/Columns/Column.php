@@ -543,7 +543,7 @@ abstract class Column
         $state = data_get($record, $this->name);
         $url = null;
 
-        if (is_string($state) && preg_match('~\A(https?://|/(?!/))~i', $state) === 1) {
+        if (is_string($state) && preg_match('~\A(https?://|/(?![/\\\\]))~i', $state) === 1) {
             $url = $state;
         } elseif (is_numeric($state)) {
             $media = $record->getRelationValue($this->mediaRelation());

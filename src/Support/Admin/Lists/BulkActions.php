@@ -32,6 +32,20 @@ final class BulkActions extends TargetedRegistry
         ));
     }
 
+    /**
+     * A Hata page's table selects no rows, so `pages.*` and `pages.<page key>` take no bulk action.
+     */
+    protected function validTarget(string $target): bool
+    {
+        return ! str_starts_with($target, 'pages.') && parent::validTarget($target);
+    }
+
+    protected function validTargets(): string
+    {
+        return implode(', ', [...self::PLAIN_TARGETS, 'content.*', 'content.@records', 'content.@taxonomies', 'content.@blocks', 'content.<type key>', 'resources.*', 'resources.<resource key>'])
+            .' (a Hata page\'s table selects no rows, so pages.* and pages.<page key> take no bulk action)';
+    }
+
     protected function newRegistry(): Registry
     {
         return new BulkActionRegistry;

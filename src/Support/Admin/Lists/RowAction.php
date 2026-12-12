@@ -196,7 +196,8 @@ final readonly class RowAction implements Entry
             return $closure;
         }
 
+        // The closure keeps the scope it was declared in (a base page's private helpers stay reachable).
         /** @var TClosure */
-        return Closure::bind($closure, $live, $live::class);
+        return $closure->bindTo($live) ?? $closure;
     }
 }

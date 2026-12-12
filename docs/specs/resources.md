@@ -327,7 +327,7 @@ removed by key.
 | `->badge(['new' => 'sky', 'done' => 'green'])` | the value in a badge, coloured by value (zinc for the others) |
 | `->formatStateUsing(fn ($state, Order $order) => …)` | the text drawn for the value (Filament's name): the closure receives the stored value and the record; text, badge and count columns |
 | `->labels(['in_work' => 'hata_resources.orders.statuses.in_work'])` | the text drawn per stored value, a translation key or a plain string; a value without one is drawn as stored |
-| `ImageColumn::make('photo_id')` | a media id column, drawn as the file's thumbnail; the page's files are read in one query. A string state that is a URL (`http://`, `https://`) or a site path (`/…`) is drawn as it is, a lazy `<img>`; anything else counts as no image |
+| `ImageColumn::make('photo_id')` | a media id column, drawn as the file's thumbnail; the page's files are read in one query. A string state that is a URL (`http://`, `https://`) or a site path (`/…`, not `//…` or `/\…`, which a browser reads as another host) is drawn as it is, a lazy `<img>`; anything else counts as no image |
 | `->imageWidth(64)`, `->imageHeight('3rem')` | the image's size: pixels or a length (`px`, `rem`, `em`, `ch`, `%`, `auto`); 40px square by default. `imageWidth('100%')` first in a card spans the card's top ([hata-pages](hata-pages.md) → Card grid) |
 | `->square()`, `->circular()` | as wide as high, the image filling it (`object-cover`); `circular()` round |
 | `->defaultImageUrl('/images/none.png')` | drawn when the record has no image |

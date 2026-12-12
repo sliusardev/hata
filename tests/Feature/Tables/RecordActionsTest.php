@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Cache;
 use Livewire\Livewire;
 use Tests\Fixtures\Pages\ActionsPage;
+use Tests\Fixtures\Pages\ToolPage;
 use Tests\Fixtures\Resources\Note;
 use Tests\Fixtures\Resources\NoteResource;
 
@@ -244,6 +245,32 @@ describe('on a resource', function () {
 
         expect(fn () => app(Resources::class)->register($resource))->toThrow(ResourceRegistrationException::class, "The record action [{$name}] of the resource [own-named]");
     })->with(Resources::OWN_ROW_ACTIONS);
+
+    it('takes record actions in a keyed array, ordered as declared', function () {
+        app(Resources::class)->register(new class extends NoteResource
+        {
+            public function key(): string
+            {
+                return 'keyed-notes';
+            }
+
+            public function recordActions(): array
+            {
+                return [
+                    'pin' => Action::make('pin')->action(fn () => null),
+                    'star' => Action::make('star')->action(fn () => null),
+                ];
+            }
+        });
+
+        $orders = [];
+
+        foreach (app(RowActions::class)->resolve('resources.keyed-notes')->all() as $action) {
+            $orders[$action->key] = $action->order;
+        }
+
+        expect($orders['pin'])->toBe(200)->and($orders['star'])->toBe(210);
+    });
 });
 
 it('names every one of Hata\'s own row actions of a resource in OWN_ROW_ACTIONS', function () {
@@ -261,4 +288,13 @@ it('draws an inline action as a menu item on a list that draws its own rows, and
 
     expect($component->html())->toContain("confirmRowAction('wave', {$other->id})");
     $component->call('runRowAction', 'wave', $other->id)->assertDispatched('toast-show', recordActionToast('success', 'Waved'));
+});
+
+it('runs a closure declared on an abstract base page in the base\'s scope, so it reaches the base\'s private helpers', function () {
+    Hata::pages()->add(ToolPage::class);
+
+    Livewire::test(ToolPage::class)
+        ->call('runRowAction', 'stamp', 'anvil')
+        ->assertDispatched('toast-show', recordActionToast('success', 'Stamped'))
+        ->assertSet('stamped', 'anvil');
 });

@@ -9,6 +9,7 @@ use Illuminate\Validation\ValidationException;
 use Illuminate\View\ViewException;
 use Livewire\Livewire;
 use Tests\Fixtures\Lists\ArchiveBulkHandler;
+use Tests\Fixtures\Pages\ArrayReportPage;
 
 beforeEach(function () {
     seedRolesAndPermissions();
@@ -187,4 +188,18 @@ test('a description given without requiresConfirmation() still asks first', func
     expect(archiveBulk()->isConfirmationRequired())->toBeFalse()
         ->and(archiveBulk(['modalDescription' => 'Archive them all?'])->isConfirmationRequired())->toBeTrue()
         ->and(archiveBulk()->modalDescription('Archive them all?')->isConfirmationRequired())->toBeTrue();
+});
+
+test('a Hata page\'s table takes no bulk action: pages targets are a registration mistake', function (string $target) {
+    expect(fn () => Hata::bulkActions($target)->add(archiveBulk()))
+        ->toThrow(LogicException::class, "The bulk action target [{$target}] is not valid");
+})->with(['pages.*', 'pages.reports']);
+
+test('a forged bulk call on a Hata page is a 404, never an error', function () {
+    ArrayReportPage::$rows = ArrayReportPage::defaultRows();
+    Hata::pages()->add(ArrayReportPage::class);
+
+    Livewire::test(ArrayReportPage::class)->set('selected', ['a'])->call('runBulkAction', 'archive')->assertNotFound();
+    Livewire::test(ArrayReportPage::class)->set('selected', ['a'])->call('confirmBulkAction', 'archive')->assertNotFound();
+    Livewire::test(ArrayReportPage::class)->call('runPendingBulkAction')->assertNotFound();
 });

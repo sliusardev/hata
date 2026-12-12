@@ -209,12 +209,13 @@ class Resources
 
         $actions = [];
 
-        foreach ($resource->recordActions() as $index => $action) {
+        // Ordered by position, whatever the array's keys (a site may key its actions by name).
+        foreach ($resource->recordActions() as $action) {
             if (in_array($action->name, self::OWN_ROW_ACTIONS, true)) {
                 throw ResourceRegistrationException::ownRowAction($resource, $action->name);
             }
 
-            $actions[] = $action->toRowAction($resource, 200 + $index * 10);
+            $actions[] = $action->toRowAction($resource, 200 + count($actions) * 10);
         }
 
         $address = $resource->publicAddress();
@@ -242,8 +243,10 @@ class Resources
             Hata::columns($resource->target())->add($column->toTableColumn($resource, ($index + 1) * 10));
         }
 
-        foreach ($resource->filters() as $index => $filter) {
-            Hata::filters($resource->target())->add($filter->toTableFilter($resource, ($index + 1) * 10));
+        $order = 0;
+
+        foreach ($resource->filters() as $filter) {
+            Hata::filters($resource->target())->add($filter->toTableFilter($resource, $order += 10));
         }
 
         foreach ($actions as $action) {
