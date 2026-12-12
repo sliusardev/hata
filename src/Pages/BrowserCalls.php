@@ -42,6 +42,7 @@ final class BrowserCalls
         'removeRepeaterRow',
         'moveRepeaterRow',
         'toggleCheckboxListOptions',
+        'searchFormSelect',
     ];
 
     /**

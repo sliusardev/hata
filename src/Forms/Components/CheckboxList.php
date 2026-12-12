@@ -3,6 +3,7 @@
 namespace Hata\Forms\Components;
 
 use Closure;
+use Hata\Forms\Components\Concerns\ResponsiveColumns;
 use Hata\Forms\FormPlace;
 use Hata\Support\Admin\Forms\FormContext;
 use Illuminate\Database\Eloquent\Builder;
@@ -27,7 +28,7 @@ class CheckboxList extends Field
     /**
      * The breakpoints `columns()` accepts, Tailwind's, `default` meaning every width.
      */
-    public const array BREAKPOINTS = ['default', 'sm', 'md', 'lg', 'xl', '2xl'];
+    public const array BREAKPOINTS = ResponsiveColumns::BREAKPOINTS;
 
     /**
      * `value => label` (a label is a translation key or plain text), groups of them (`group label => [value =>
@@ -162,18 +163,7 @@ class CheckboxList extends Field
      */
     public function columns(int|array $columns): static
     {
-        $columns = is_int($columns) ? ['lg' => $columns] : $columns;
-
-        foreach ($columns as $breakpoint => $count) {
-            if (! in_array($breakpoint, self::BREAKPOINTS, true)) {
-                throw new InvalidArgumentException("The CheckboxList [{$this->name}] has columns at the breakpoint [{$breakpoint}]: use default, sm, md, lg, xl or 2xl.");
-            }
-
-            if ($count < 1 || $count > 12) {
-                throw new InvalidArgumentException("The CheckboxList [{$this->name}] has [{$count}] columns at {$breakpoint}: use 1 to 12.");
-            }
-        }
-
+        $columns = ResponsiveColumns::columns($columns, "The CheckboxList [{$this->name}]'s columns()");
         $this->columns = $columns;
 
         return $this;
@@ -504,13 +494,7 @@ class CheckboxList extends Field
         }
 
         // The group's own margin between checkboxes gives way to the grid's gaps.
-        $classes = ['grid', 'gap-x-6', 'gap-y-3', '*:data-flux-field:mb-0!', isset($this->columns['default']) ? '' : 'grid-cols-1'];
-
-        foreach (self::BREAKPOINTS as $breakpoint) {
-            if (isset($this->columns[$breakpoint])) {
-                $classes[] = ($breakpoint === 'default' ? '' : "{$breakpoint}:").'grid-cols-'.$this->columns[$breakpoint];
-            }
-        }
+        $classes = ['grid', 'gap-x-6', 'gap-y-3', '*:data-flux-field:mb-0!', isset($this->columns['default']) ? '' : 'grid-cols-1', ...ResponsiveColumns::classes($this->columns, 'grid-cols')];
 
         return implode(' ', array_filter($classes));
     }

@@ -9,6 +9,8 @@ return [
     'in_language' => ':label · :language',
     'in_language_attribute' => ':label (:language)',
     'nothing_found' => 'Nothing found',
+    'searching' => 'Searching…',
+    'option_unavailable' => 'This option is not available.',
     'leave' => [
         'title' => 'Leave without saving?',
         'body' => 'The changes you made on this page will be lost.',

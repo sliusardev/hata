@@ -6,18 +6,30 @@
  * `x-on:change` and the rest behave as they do with the native select. The options are read from the select again
  * whenever Livewire morphs them. Unless forced, a select of `threshold` options or fewer (the empty choice not
  * counted) is left as it is. No request and no query: the filter runs on the options already in the page.
+ *
+ * With `search` (a form field's name, `Select::getSearchResultsUsing()`) the list is the page's results instead: the
+ * select holds only the chosen option, and the list asks `$wire.searchFormSelect(search, term)` when it opens and
+ * after each pause in typing (`DEBOUNCE` ms), one Livewire call each, the last answer winning. A chosen result the
+ * select does not hold yet is added to it as an option, so `wire:model` takes its value.
  */
 
 /** The list's tallest height in px, and the room kept between the list and the window's edge. */
 const LIST_MAX = 256;
 const EDGE = 8;
 
+/** The pause in typing, in ms, before a server-side search is asked. */
+const DEBOUNCE = 250;
+
 /**
- * @param {{searchable: boolean|null, threshold: number, texts: {search: string, nothingFound: string}}} config
+ * @param {{searchable: boolean|null, search: string|null, threshold: number, texts: {search: string, nothingFound: string, searching: string}}} config
  */
-export default function searchableSelect({ searchable = null, threshold = 7, texts = {} } = {}) {
+export default function searchableSelect({ searchable = null, search = null, threshold = 7, texts = {} } = {}) {
     return {
         texts,
+        results: [],
+        loading: false,
+        timer: null,
+        asked: 0,
         select: null,
         active: false,
         open: false,
@@ -68,6 +80,7 @@ export default function searchableSelect({ searchable = null, threshold = 7, tex
         },
 
         destroy() {
+            clearTimeout(this.timer);
             this.watcher?.disconnect();
             this.resizer?.disconnect();
             this.unhook?.();
@@ -181,6 +194,13 @@ export default function searchableSelect({ searchable = null, threshold = 7, tex
         },
 
         get filtered() {
+            if (search !== null) {
+                // The empty choice (the placeholder, "None") stays first while nothing is typed.
+                const empty = this.term.trim() === '' ? this.options.filter((option) => option.value === '') : [];
+
+                return [...empty, ...this.results];
+            }
+
             const term = this.term.trim().toLocaleLowerCase();
 
             return term === '' ? this.options : this.options.filter((option) => option.label.toLocaleLowerCase().includes(term));
@@ -197,6 +217,12 @@ export default function searchableSelect({ searchable = null, threshold = 7, tex
 
             this.value = this.select.value;
             this.term = term;
+
+            if (search !== null) {
+                this.results = [];
+                this.ask();
+            }
+
             this.highlighted = Math.max(0, this.filtered.findIndex((option) => option.value === this.value));
             this.open = true;
             this.placePanel();
@@ -216,6 +242,10 @@ export default function searchableSelect({ searchable = null, threshold = 7, tex
                 return;
             }
 
+            clearTimeout(this.timer);
+            this.asked++;
+            this.loading = false;
+
             this.open = false;
             this.$refs.panel?.hidePopover();
             window.removeEventListener('scroll', this.reposition, true);
@@ -228,9 +258,43 @@ export default function searchableSelect({ searchable = null, threshold = 7, tex
             }
         },
 
+        /** Asks the page for the results of the term now; an answer to an older question is dropped. */
+        ask() {
+            clearTimeout(this.timer);
+            const asked = ++this.asked;
+            this.loading = true;
+
+            this.$wire.searchFormSelect(search, this.term).then((results) => {
+                if (asked === this.asked) {
+                    this.results = (Array.isArray(results) ? results : []).map((result) => ({ value: String(result.value), label: String(result.label), disabled: false }));
+                    this.loading = false;
+                    this.move(0);
+                }
+            }, () => {
+                if (asked === this.asked) {
+                    this.loading = false;
+                }
+            });
+        },
+
+        onInput() {
+            this.move(0);
+
+            if (search !== null) {
+                clearTimeout(this.timer);
+                this.loading = true;
+                this.timer = setTimeout(() => this.ask(), DEBOUNCE);
+            }
+        },
+
         choose(option) {
             if (! option || option.disabled) {
                 return;
+            }
+
+            // A server-side result the select does not hold yet becomes its option, so the value can be set.
+            if (! Array.from(this.select.options).some((held) => held.value === option.value)) {
+                this.select.add(new Option(option.label, option.value));
             }
 
             this.select.value = option.value;

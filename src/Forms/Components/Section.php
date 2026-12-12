@@ -3,6 +3,7 @@
 namespace Hata\Forms\Components;
 
 use Hata\Forms\Components\Concerns\HasJsVisibility;
+use Hata\Forms\Components\Concerns\ResponsiveColumns;
 use Hata\Support\Translation\VendorTranslations;
 use InvalidArgumentException;
 
@@ -10,7 +11,8 @@ use InvalidArgumentException;
  * A group of a resource's fields, drawn as a card with a heading (`Section::make('hata_resources.machines.sections.main')
  * ->schema([...])`), in the main column or, with `aside()`, in the side one. It only arranges the form: its fields
  * are the resource's fields as if they were listed one by one. `visibleJs()`/`hiddenJs()` show or hide the whole card in
- * the browser; its fields stay in the form.
+ * the browser; its fields stay in the form. `columns()` lays its fields out in a grid, each one column wide unless its
+ * `columnSpan()` says otherwise.
  */
 class Section
 {
@@ -22,6 +24,13 @@ class Section
     public array $fields = [];
 
     public bool $isAside = false;
+
+    /**
+     * The grid's columns per breakpoint (`columns()`); none stacks the fields.
+     *
+     * @var array<string, int>
+     */
+    public array $columns = [];
 
     final public function __construct(public readonly string $labelKey) {}
 
@@ -61,6 +70,35 @@ class Section
         $this->isAside = true;
 
         return $this;
+    }
+
+    /**
+     * Lays the fields out in columns (Filament's name): a number of columns from the `lg` breakpoint up (one below, so a
+     * phone stacks them), or a number per breakpoint (`['default' => 1, 'md' => 2, 'xl' => 3]`), 1 to 12. A field
+     * takes one column, or what its `columnSpan()` says.
+     *
+     * @param  int|array<string, int>  $columns
+     *
+     * @throws InvalidArgumentException for an unknown breakpoint or a count outside 1 to 12
+     */
+    public function columns(int|array $columns): static
+    {
+        $columns = ResponsiveColumns::columns($columns, "The section [{$this->labelKey}]'s columns()");
+        $this->columns = $columns;
+
+        return $this;
+    }
+
+    /**
+     * The classes of the box holding the fields: a grid with `columns()`, else the fields stacked.
+     */
+    public function gridClasses(): string
+    {
+        if ($this->columns === []) {
+            return 'space-y-6';
+        }
+
+        return implode(' ', ['grid', 'gap-6', ...(isset($this->columns['default']) ? [] : ['grid-cols-1']), ...ResponsiveColumns::classes($this->columns, 'grid-cols')]);
     }
 
     public function labelText(): string

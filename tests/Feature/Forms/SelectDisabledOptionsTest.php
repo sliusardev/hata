@@ -88,3 +88,25 @@ it('fills an integer key as its digits', function () {
     expect(Select::make('id')->toForm(5))->toBe('5')
         ->and(Select::make('id')->toForm(null))->toBe('');
 });
+
+it('refuses a disabled option with "This option is not available.", or the message given', function () {
+    SelectDisabledOptionsPage::$filled = '';
+
+    $form = Livewire::test(SelectDisabledOptionsPage::class)->set('data.plan', 'pro')->call('save');
+
+    expect($form->errors()->first('data.plan'))->toBe(__('hata::forms.option_unavailable'))
+        ->and(__('hata::forms.option_unavailable', [], 'en'))->toBe('This option is not available.');
+
+    $rule = Select::make('plan')->options(['pro' => 'Pro'])->disableOptionWhen(fn (): bool => true, 'hata::site_settings.messages.role_unavailable')->disabledOptionRule('');
+    $messages = [];
+    $rule('data.plan', 'pro', function (string $message) use (&$messages) {
+        $messages[] = $message;
+
+        return new class
+        {
+            public function translate(): void {}
+        };
+    });
+
+    expect($messages)->toBe(['hata::site_settings.messages.role_unavailable']);
+});

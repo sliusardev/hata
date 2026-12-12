@@ -62,15 +62,16 @@ final class MailSettingsPage extends SettingsPage
                 ->label('hata::site_settings.mail.mailer')
                 ->options(['server' => 'hata::site_settings.mail.mailer_server', 'smtp' => 'hata::site_settings.mail.mailer_smtp'])
                 ->required(),
-            Section::make('hata::site_settings.mail.mailer_smtp')->visibleJs($smtp)->schema([
-                TextInput::make('mail_host')->label('hata::site_settings.mail.host')->placeholder('smtp.example.com')->rules([$requiredWithSmtp]),
-                TextInput::make('mail_port')->label('hata::site_settings.mail.port')->placeholder('587')->integer()->rules([$requiredWithSmtp, 'between:1,65535']),
+            Section::make('hata::site_settings.mail.mailer_smtp')->visibleJs($smtp)->columns(6)->schema([
+                TextInput::make('mail_host')->label('hata::site_settings.mail.host')->placeholder('smtp.example.com')->rules([$requiredWithSmtp])->columnSpan(3),
+                TextInput::make('mail_port')->label('hata::site_settings.mail.port')->placeholder('587')->integer()->rules([$requiredWithSmtp, 'between:1,65535'])->columnSpan(1),
                 Select::make('mail_scheme')
                     ->label('hata::site_settings.mail.scheme')
                     ->options(['smtp' => 'hata::site_settings.mail.scheme_starttls', 'smtps' => 'hata::site_settings.mail.scheme_ssl'])
-                    ->rules([$requiredWithSmtp]),
-                TextInput::make('mail_username')->label('hata::site_settings.mail.username'),
-                $this->passwordField(),
+                    ->rules([$requiredWithSmtp])
+                    ->columnSpan(2),
+                TextInput::make('mail_username')->label('hata::site_settings.mail.username')->columnSpan(3),
+                $this->passwordField()->columnSpan(3),
             ]),
             Section::make('hata::site_settings.mail.send_test')->schema([
                 Placeholder::make('send_test_email')->blade('hata::partials.admin.settings.test-email'),

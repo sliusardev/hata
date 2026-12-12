@@ -49,14 +49,15 @@ it('offers the roles the actor cannot assign disabled, and refuses them', functi
     $this->actingAs(User::factory()->withPermissions(['admin.access', 'settings.edit'])->create());
     Role::create(['name' => 'manager', 'guard_name' => 'web'])->givePermissionTo('users.delete');
 
-    Livewire::test(AccessSettingsPage::class)
+    $form = Livewire::test(AccessSettingsPage::class)
         ->assertSee(__('hata::site_settings.access.role_unavailable'))
         ->set('data.default_role', 'manager')
         ->call('save')
         ->assertHasErrors(['data.default_role'])
         ->assertNoRedirect();
 
-    expect(Setting::count())->toBe(0);
+    expect($form->errors()->first('data.default_role'))->toBe(__('hata::site_settings.messages.role_unavailable'))
+        ->and(Setting::count())->toBe(0);
 });
 
 it('keeps a stored role the actor cannot assign when another setting is saved', function () {

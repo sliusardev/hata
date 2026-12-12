@@ -9,6 +9,8 @@ return [
     'in_language' => ':label · :language',
     'in_language_attribute' => ':label (:language)',
     'nothing_found' => 'Нічого не знайдено',
+    'searching' => 'Пошук…',
+    'option_unavailable' => 'Цей варіант недоступний.',
     'leave' => [
         'title' => 'Піти без збереження?',
         'body' => 'Зміни, зроблені на цій сторінці, буде втрачено.',

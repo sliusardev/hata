@@ -298,8 +298,17 @@ site settings: each value field is named by a site setting key (`SiteSettings::d
   `Hata::pages()->add()`; it removes or changes Hata's own through the registry's `remove()`/`modify()`. The fixture
   `tests/fixtures/ShopSettingsPage.php` is one.
 - **Cost.** The form is built on the page's own requests only; filling reads config and the settings already cached
-  for the request (no query of the base's own). Each page adds its own: General one query for the home page's options,
-  one for the stored share image and one for the preview; Access one for the roles with their permissions; Email none.
+  for the request (no query of the base's own). Each page adds its own: General one query for the chosen home page's
+  label (by key; again when saving, to validate it), one for the stored share image and one for the preview, and its
+  home page dropdown searches on the server (`Select::getSearchResultsUsing()`: one Livewire call per pause in typing,
+  one query of at most 20 live pages of the default language, by title or slug, each), so the page never loads every
+  page; Access one for the roles with their permissions; Email none.
+- **Messages.** A home page trashed or gone (or another type's record) passes the form (its label reads "no longer
+  available") and is refused by `UpdateSiteSettings` with `hata::site_settings.home.unavailable` on `data.home_page`; a
+  role the user may not assign is refused by the form with `hata::site_settings.messages.role_unavailable`
+  (`disableOptionWhen()`'s message). The SMTP card is a six-column grid (`Section::columns(6)`: host 3, port 1,
+  encryption 2, then login 3 and password 3; one column on a phone), and the site description counts "N / 160"
+  (`Textarea::recommendedLength(160)`).
 
 ## A page with a view of its own
 

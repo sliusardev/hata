@@ -26,7 +26,7 @@ rule, `Field::problemIn(FormPlace $place)` (the table "Where each method applies
 of a one-line sentence naming the method and the fix, and each place refuses on it.
 
 - **A content type** with a field `problemIn()` refuses (a relationship field, `translatable()`, `aside()`,
-  `unique()`, `disabled()`, `disableOptionWhen()`, `hidden()`/`visible()`, `password()`, `confirmed()`, a `required()` closure, `dehydrated()`/`dehydrateStateUsing()`, `formatStateUsing()`), a `shared()` field whose values belong to each translation (`Repeater`, `MenuItems`), or a
+  `unique()`, `disabled()`, `disableOptionWhen()`, `getSearchResultsUsing()`, `columnSpan()`, `hidden()`/`visible()`, `password()`, `confirmed()`, a `required()` closure, `dehydrated()`/`dehydrateStateUsing()`, `formatStateUsing()`), a `shared()` field whose values belong to each translation (`Repeater`, `MenuItems`), or a
   `Placeholder` that shows nothing: `ContentTypes::register()` throws an `InvalidArgumentException`:
   `The field [code] of the content type [notes] uses unique(): only a resource's field may (it checks the resource's table). Remove unique().`
 - **A resource** with a field `problemIn()` refuses (`Link`, `MenuItems`, a `Repeater` with a `Link` sub-field,
@@ -41,7 +41,7 @@ of a one-line sentence naming the method and the fix, and each place refuses on 
   A relationship `Select` named otherwise than its relation's foreign key throws the first time the form is drawn or
   saved, naming the right name.
 - **A theme** with a field `problemIn()` refuses (a relationship field, `shared()`, `aside()`, `unique()`,
-  `searchable()`, `disabled()`, `disableOptionWhen()`, `hidden()`/`visible()`, `password()`, `confirmed()`, a `required()` closure, `dehydrated()`/`dehydrateStateUsing()`, `formatStateUsing()`) or a field the settings page cannot edit: the manifest is marked broken with a one-line
+  `searchable()`, `disabled()`, `disableOptionWhen()`, `getSearchResultsUsing()`, `columnSpan()`, `hidden()`/`visible()`, `password()`, `confirmed()`, a `required()` closure, `dehydrated()`/`dehydrateStateUsing()`, `formatStateUsing()`) or a field the settings page cannot edit: the manifest is marked broken with a one-line
   reason (`settings: the field "phone" uses aside(): only a resource's or a page's form has a side column. Remove aside().`);
   nothing is thrown, a public page never fails on it ([themes](themes.md), "Broken themes").
 - **A Hata page** with a field `problemIn()` refuses (a relationship field, `Link`, `MenuItems`, a `Repeater` with a
@@ -71,6 +71,8 @@ of a one-line sentence naming the method and the fix, and each place refuses on 
 | `hidden()`, `visible()` | yes | refused | refused | yes |
 | `visibleJs()`, `hiddenJs()` (a field's and a `Section`'s) | yes | refused | refused | yes |
 | `CheckboxList::disableOptionWhen()`, `Select::disableOptionWhen()` | yes | refused | refused | yes (a `Select`'s not with `translatable()`) |
+| `Select::getSearchResultsUsing()`, `getOptionLabelUsing()` | yes (not on a relationship `Select`) | refused | refused | yes (not with `translatable()`) |
+| `columnSpan()` (and `Section::columns()`) | yes | refused | refused | yes |
 | `required(Closure)` (per operation) | yes | refused | refused | yes (always `'edit'`) |
 | `dehydrated()`, `dehydrateStateUsing()` | yes | refused | refused | yes |
 | `TextInput::password()`, `confirmed()` | yes | refused | refused | yes (`confirmed()` not with `translatable()`) |
@@ -189,14 +191,17 @@ $operation)`, `fn (?Model $record, array $state)`); a parameter of another name 
 documented order (`fn ($value, $label)` for `disableOptionWhen()`), else its default. Each closure's parameters are
 read once per request. `disabled()` and `default()` keep their positional form (`$record`, `$context`).
 
-What Hata does **not** have (Filament's `live()`, `columnSpan()` and the like) is listed under "Not yet in Hata";
+What Hata does **not** have (Filament's `live()`, `prefix()` and the like) is listed under "Not yet in Hata";
 `hidden()`/`visible()` are in Hata (a resource's and a page's field), and so are `visibleJs()`/`hiddenJs()` (below).
 
 **`visibleJs()` / `hiddenJs()`** (Filament 4's names; `Hata\Forms\Components\Concerns\HasJsVisibility`, on every field and
 on `Section`): a JavaScript expression the browser evaluates, with `$get('name')` reading the form's current state
 (`$wire.data`; a dotted path reads deeper, `$get('site_description.en')`). It is drawn as Alpine's `x-show` on the
 field's wrapper (`data-test="field-<name>"`) or the section's card, so the field shows and hides as the user types,
-with no request. On the server nothing changes: the field stays in the form, filled, validated and saved; a requirement
+with no request. The wrapper also carries `x-cloak`, so a component its condition hides never shows on the first paint
+(one that shows appears when Alpine starts, as in Filament). A Livewire update keeps it right: Alpine removes
+`x-cloak` from the new markup while it copies the old state onto it, before the morph compares them (checked in a
+browser against Livewire 4's morph: a field shown by the user's choice stays shown after another field's update). On the server nothing changes: the field stays in the form, filled, validated and saved; a requirement
 that depends on another field goes through the rules (`rules(['required_if:data.mail_mailer,smtp'])`), as in Filament.
 Both on one component show it while `visibleJs` is true and `hiddenJs` false. The expression is the developer's code,
 printed into the page as it is: never build it from what a user typed. A resource's and a page's form only (a content
@@ -277,9 +282,13 @@ Several lines of plain text.
 - **Stores** the text trimmed, null when empty. **Validates** `string|max:5000`.
 - **Everywhere** (as `TextInput`). A view prints it escaped; `displayFields()` marks it `multiline` (print with
   `white-space: pre-line`).
+- **`recommendedLength(?int $length)`** (Hata's own; Filament has no such method, its limits are `maxLength()` and
+  rules): "N / <length>" under the field, amber past the length, counted by Alpine from the field's state as one
+  types (characters, not bytes; no request). A recommendation, not a rule: a hard limit goes through `rules()`.
 
 ```php
 Textarea::make('address');
+Textarea::make('site_description')->recommendedLength(160)->rules(['max:300']);
 ```
 
 ### Select
@@ -289,7 +298,9 @@ A choice among fixed options.
 | Method | Meaning |
 |---|---|
 | `options(array $options)` | `value => label`; a label is a translation key or a plain string; an integer key (a record's id) is compared as its digits, and a stored int fills the field as that string |
-| `disableOptionWhen(Closure $callback)` | draws the options the closure says yes to disabled (told by name `$value`, a string, `$label`, `$record`, `$context`, `$operation`, as `CheckboxList`'s); the form refuses a disabled option (`validation.in`) unless it is the value the form started with (the saved record's, a page form's `fill()`, kept in the locked `formStored`), so a value set earlier stays savable. Not with `relationship()` (a `LogicException`) nor `translatable()` |
+| `disableOptionWhen(Closure $callback, ?string $message = null)` | draws the options the closure says yes to disabled (told by name `$value`, a string, `$label`, `$record`, `$context`, `$operation`, as `CheckboxList`'s); the form refuses a disabled option with "This option is not available." (`hata::forms.option_unavailable`), or the translation key `$message` (Hata's own argument), unless it is the value the form started with (the saved record's, a page form's `fill()`, kept in the locked `formStored`), so a value set earlier stays savable. Not with `relationship()` (a `LogicException`) nor `translatable()` |
+| `getSearchResultsUsing(Closure $callback)` | the dropdown searches on the server (Filament's name): the closure gets by name `$search` (the typed text, trimmed, at most 100 characters), `$record`, `$context`, `$operation` and returns `value => label`; the first `Select::SEARCH_RESULTS_LIMIT` (50) are shown. Needs `getOptionLabelUsing()`; not with `disableOptionWhen()`, `translatable()` or `relationship()` (below) |
+| `getOptionLabelUsing(Closure $callback)` | the label of a value `options()` does not hold (Filament's name): told by name `$value` (a string), `$record`, `$context`, `$operation`; null means the value may not be chosen, and the form refuses it (`validation.in`; when validating, `$record` and `$context` are null) |
 | `searchable(bool $condition = true)` | a search field in the dropdown that filters the options as one types; `false` keeps the plain native select; unset, a select of more than 7 options gets one on its own (below) |
 | `searchableInList()` | the value is kept in the record's search index, so the admin list's search finds the record by it (what `searchable()` means on other fields) |
 | `relationship(string $name, string $titleAttribute = 'name')` | resource only: the record the model belongs to (below) |
@@ -308,6 +319,24 @@ A choice among fixed options.
   (the Blade wrapper `<x-hata::admin.searchable-select :searchable>` and the Alpine `searchableSelect`; the same
   wrapper serves Hata's own long selects: parent, author, language, time zone, list filters, link and block
   positions). A short select stays native, with the phone's own picker.
+- **A search on the server** (`getSearchResultsUsing()` + `getOptionLabelUsing()`), for a choice among more records
+  than a page should hold. The page draws only the chosen value's option, labelled by `getOptionLabelUsing()` (one
+  lookup per render, and one when the form validates); the dropdown always has its search field and lists what the
+  page answers: one Livewire call (`InteractsWithForm::searchFormSelect($name, $search)`, `#[Renderless]`, in
+  `BrowserCalls::ACTIONS`) when it opens and after each pause in typing (250 ms), the last answer winning; "Searching…"
+  shows while one is on its way. The call runs under the page's own guard (a Hata page's `GuardsPage`, a resource
+  page's permission check) and answers nothing for a field that is no such select, is hidden or is read-only. A chosen
+  result the select does not hold yet becomes its option in the browser, so `wire:model` takes its value. The value is
+  valid when `options()` holds it or `getOptionLabelUsing()` names it, so the label closure is also the rule: return
+  null for a value that may not be chosen, or a label (say "no longer available") to let a later check refuse it with
+  its own message. A relationship `Select` keeps its own search dialog (`searchRelated()`, its own query and
+  `BelongsToSelect::SEARCH_LIMIT`); it could move onto this one later, and is not converted here.
+
+```php
+Select::make('home_page')
+    ->getSearchResultsUsing(fn (string $search): array => Entry::query()->ofType('pages')->search($search)->orderBy('path')->limit(20)->pluck('title', 'id')->all())
+    ->getOptionLabelUsing(fn (string $value): ?string => Entry::query()->ofType('pages')->whereKey((int) $value)->value('title'));
+```
 
 ```php
 Select::make('status')->options([
@@ -678,6 +707,22 @@ area `main`. The side column, drawn only when it holds something, has the fields
 |---|---|
 | `schema(array $fields)` | the section's fields; anything that is not a `Field` (another section) throws |
 | `aside()` | the card goes to the side column |
+| `columns(int\|array $columns)` | a grid of the fields (Filament's name): a number of columns from the `lg` breakpoint up, one below it (a phone stacks them), or a number per breakpoint (`['default' => 1, 'md' => 2]`, breakpoints `default`, `sm`, `md`, `lg`, `xl`, `2xl`, 1 to 12; anything else throws). Without it the fields stack as before |
+
+A field in such a grid takes one column, or what its **`columnSpan(int|string|array $span)`** says (Filament's name):
+a number from `lg` up, `'full'` for the whole row at every width, or a value per breakpoint (`['md' => 2, 'xl' => 1]`).
+A resource's and a page's field only (a content type, a theme setting and a repeater's row refuse it). The classes are
+whole Tailwind names kept in Hata's build (`resources/css/app.css`), so any count from 1 to 12 works; no cost.
+
+```php
+Section::make('SMTP')->columns(6)->schema([
+    TextInput::make('mail_host')->columnSpan(3),
+    TextInput::make('mail_port')->columnSpan(1),
+    Select::make('mail_scheme')->options([...])->columnSpan(2),
+    TextInput::make('mail_username')->columnSpan(3),
+    TextInput::make('mail_password')->password()->columnSpan(3),
+]),
+```
 
 A section only arranges the form: its fields are the resource's fields as if they were listed one by one (names,
 rules, values). A field's own `aside()` inside a section is ignored. A section that held only related lists is
@@ -931,13 +976,15 @@ details are not fixed yet.
 | `TextInput::password()`, `revealable()`, `confirmed()`, `dehydrated()`, `dehydrateStateUsing()` | the same names |
 | `hidden()`/`visible()` | the same names (a resource's and a page's field) |
 | `visibleJs()`/`hiddenJs()` | the same names (a resource's and a page's field, and `Section`) |
-| `Select::disableOptionWhen()` | the same name |
-| `live()`, `columnSpan()`, `prefix()`/`suffix()` | not in Hata; length and range limits go through `rules()`; a field that shows or hides with another one's value uses `visibleJs()` |
+| `Select::disableOptionWhen()` | the same name (with Hata's optional refusal message) |
+| `Select::getSearchResultsUsing()`, `getOptionLabelUsing()` | the same names (a resource's and a page's field) |
+| `Section::columns()`, `columnSpan()` | the same names (a resource's and a page's form) |
+| `live()`, `prefix()`/`suffix()` | not in Hata; length and range limits go through `rules()`; a field that shows or hides with another one's value uses `visibleJs()` |
 | `DatePicker::placeholder()` | not in Hata: the native date input shows no placeholder |
 
 Hata's own, with no Filament counterpart: `MediaFile`, `Gallery`, `Link`, `MenuItems`, `shared()`, `translatable()`,
-`aside()`, `Placeholder::blade()`, `Repeater::relationship()->asList()`, `Select::searchableInList()` and the
-automatic search of a long `Select`.
+`aside()`, `Placeholder::blade()`, `Repeater::relationship()->asList()`, `Select::searchableInList()`,
+`Textarea::recommendedLength()` and the automatic search of a long `Select`.
 
 ## Cost per request
 
@@ -970,6 +1017,9 @@ Declaring fields is code only: no query, no file read. What a form costs when it
   save (each closure's parameters are read by reflection once per request).
 - **`password()`, `confirmed()`**: none.
 - **A `Select`'s dropdown search**: none (the options already in the page, filtered in the browser).
+- **A `Select` that searches on the server**: one label lookup per render (`getOptionLabelUsing()`, for the chosen
+  value only) and one when the form validates; one Livewire call per opening and per pause in typing, each running the
+  search closure once (one query for a closure that reads records), no render.
 - **`searchable()`** (a `Select`'s `searchableInList()`): nothing more on save (the index is written with the record) and one `LIKE` on one column in the
   list's search, whatever the number of searchable fields.
 - **A `Placeholder`**: none, unless its closure or view makes one.

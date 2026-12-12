@@ -74,7 +74,7 @@ final class AccessSettingsPage extends SettingsPage
                 ->helperText('hata::site_settings.access.default_role_description')
                 ->placeholder('hata::site_settings.access.no_role')
                 ->options($options)
-                ->disableOptionWhen(fn (string $value): bool => in_array($value, $unassignable, true)),
+                ->disableOptionWhen(fn (string $value): bool => in_array($value, $unassignable, true), 'hata::site_settings.messages.role_unavailable'),
             Placeholder::make('default_role_opens_admin')
                 ->blade('hata::partials.admin.settings.admin-access-warning')
                 ->visibleJs(json_encode($openAdmin, JSON_THROW_ON_ERROR).".includes(\$get('default_role'))"),

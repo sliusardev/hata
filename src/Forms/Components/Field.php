@@ -5,11 +5,13 @@ namespace Hata\Forms\Components;
 use Closure;
 use Hata\Blocks\MenuLink;
 use Hata\Forms\Components\Concerns\HasJsVisibility;
+use Hata\Forms\Components\Concerns\ResponsiveColumns;
 use Hata\Forms\FormPlace;
 use Hata\Support\Admin\Forms\FormContext;
 use Hata\Support\Translation\VendorTranslations;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Lang;
+use InvalidArgumentException;
 use ReflectionFunction;
 use ReflectionParameter;
 use WeakMap;
@@ -53,6 +55,13 @@ abstract class Field
      * Drawn in the side column of a resource's form.
      */
     public bool $isAside = false;
+
+    /**
+     * The columns the field spans in its section's grid, per breakpoint (`columnSpan()`).
+     *
+     * @var array<string, int|string>
+     */
+    public array $columnSpan = [];
 
     public ?string $labelKey = null;
 
@@ -507,6 +516,30 @@ abstract class Field
     }
 
     /**
+     * The columns the field spans in its section's `columns()` grid (Filament's name): a number from the `lg`
+     * breakpoint up, `'full'` for the whole row at every width, or a value per breakpoint (`['md' => 2, 'xl' => 3]`).
+     * A resource's and a page's field only (`problemIn()`).
+     *
+     * @param  int|string|array<string, int|string>  $span
+     *
+     * @throws InvalidArgumentException for an unknown breakpoint or a span other than 1 to 12 or 'full'
+     */
+    public function columnSpan(int|string|array $span): static
+    {
+        $this->columnSpan = ResponsiveColumns::spans($span, "The field [{$this->name}]'s columnSpan()");
+
+        return $this;
+    }
+
+    /**
+     * The classes of `columnSpan()` (`lg:col-span-3`), empty without it.
+     */
+    public function columnSpanClasses(): string
+    {
+        return implode(' ', ResponsiveColumns::classes($this->columnSpan, 'col-span'));
+    }
+
+    /**
      * Adds validation rules, checked after the field's own (`['max:5']`, a rule object). A `Closure` returning the list
      * is called when the form's rules are built (each validation), told by name `$record` (null on a create form),
      * `$operation` and `$context` (Filament's form): `->rules(fn (): array => [Password::default()])` reads the site's
@@ -610,6 +643,7 @@ abstract class Field
             $this->formatStateCallback !== null && ($content || $theme) => "uses formatStateUsing(): only a resource's or a page's field may (a {$noun} fills its form with the values as stored). Remove formatStateUsing().",
             $this->declaresVisibility() && ($content || $theme) => "uses hidden() or visible(): only a resource's or a page's field may (a {$noun} draws every field). Remove them.",
             $this->declaresJsVisibility() && ($content || $theme) => "uses visibleJs() or hiddenJs(): only a resource's or a page's field may (a {$noun} draws every field). Remove them.",
+            $this->columnSpan !== [] && ($content || $theme) => "uses columnSpan(): only a resource's or a page's field may (a {$noun}'s fields are drawn one under another). Remove columnSpan().",
             default => null,
         };
     }
@@ -631,6 +665,7 @@ abstract class Field
             $this->formatStateCallback !== null => 'uses formatStateUsing() (a row fills its fields as they are stored). Remove formatStateUsing()',
             $this->declaresVisibility() => 'uses hidden() or visible() (a row draws every field). Remove them',
             $this->declaresJsVisibility() => 'uses visibleJs() or hiddenJs() (a row draws every field). Remove them',
+            $this->columnSpan !== [] => 'uses columnSpan() (a row lays out its fields itself). Remove columnSpan()',
             default => null,
         };
     }

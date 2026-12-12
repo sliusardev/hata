@@ -22,6 +22,7 @@ use Hata\Pages\SettingsPage;
 use Hata\Support\Localization\ContentLocales;
 use Hata\Support\Seo\PageMeta;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Computed;
@@ -32,8 +33,9 @@ use Livewire\Attributes\Computed;
  * language and the image for sharing. Everything is stored together or not at all: a refused image or home page
  * rolls the other fields back.
  *
- * Cost: on the page's own requests, one query for the home page's options (id, title, path of the default
- * language's live pages), one for the stored share image while filling, and one for the chosen image's preview.
+ * Cost: on the page's own requests, one query for the chosen home page's label (by key; again when saving, to
+ * validate it), one for the stored share image while filling, and one for the chosen image's preview. The home page's
+ * dropdown searches on the server: one Livewire call per pause in typing, one query of at most 20 rows each.
  *
  * @property-read Media|null $chosenImage
  */
@@ -62,8 +64,8 @@ final class SiteSettingsPage extends SettingsPage
                     ->label(false)
                     ->helperText('hata::site_settings.home.description')
                     ->placeholder('hata::site_settings.home.options.builtin')
-                    ->options($this->homePageOptions())
-                    ->searchable(),
+                    ->getSearchResultsUsing(fn (string $search): array => $this->homePages($search))
+                    ->getOptionLabelUsing(fn (string $value): ?string => $this->homePageLabel($value)),
             ]),
             Section::make('hata::site_settings.seo.heading')->schema([
                 Textarea::make('site_description')
@@ -71,6 +73,7 @@ final class SiteSettingsPage extends SettingsPage
                     ->helperText('hata::site_settings.seo.description')
                     ->placeholder('hata::site_settings.seo.description_placeholder')
                     ->translatable()
+                    ->recommendedLength(160)
                     ->rules(['max:300']),
                 MediaFile::make('og_image')
                     ->label('hata::site_settings.seo.image')
@@ -194,33 +197,55 @@ final class SiteSettingsPage extends SettingsPage
     }
 
     /**
-     * The live pages of the default content language, by path, as "title — /path"; a stored home page that is no
-     * longer one of them stays an option, marked as unavailable, so the form opens with it. Keyed by id (PHP keeps
-     * a numeric key an int; the select compares them as strings).
+     * Up to 20 live pages of the default content language matching the typed text (title or path), by path, as
+     * "title — /path" keyed by id. One query.
      *
-     * @return array<int|string, string>
+     * @return array<int, string>
      */
-    private function homePageOptions(): array
+    private function homePages(string $search): array
     {
         $options = [];
 
-        $pages = Entry::query()
-            ->ofType(PagesType::KEY)
-            ->where('locale', app(ContentLocales::class)->defaultCode())
+        $pages = $this->homePageQuery()
+            ->when($search !== '', fn (Builder $query) => $query->search($search))
             ->orderBy('path')
+            ->limit(20)
             ->get(['id', 'title', 'path', 'locale', 'type']);
 
         foreach ($pages as $page) {
-            $options[(string) $page->id] = "{$page->title} — /{$page->path}";
-        }
-
-        $stored = config('hata.content.home_page');
-
-        if (is_numeric($stored) && ! isset($options[(string) (int) $stored])) {
-            $options[(string) (int) $stored] = (string) __('hata::site_settings.home.missing');
+            $options[$page->id] = self::homePageText($page);
         }
 
         return $options;
+    }
+
+    /**
+     * The label of a chosen home page: "title — /path" for a live page of the default language, "unavailable" for any
+     * other id (a page trashed or gone since: the form still opens with it, and Save leaves the check to
+     * `UpdateSiteSettings`, which names it), null for a value that is no id. One query.
+     */
+    private function homePageLabel(string $value): ?string
+    {
+        if (! ctype_digit($value) || (int) $value < 1) {
+            return null;
+        }
+
+        $page = $this->homePageQuery()->whereKey((int) $value)->first(['id', 'title', 'path', 'locale', 'type']);
+
+        return $page instanceof Entry ? self::homePageText($page) : (string) __('hata::site_settings.home.missing');
+    }
+
+    /**
+     * @return Builder<Entry>
+     */
+    private function homePageQuery(): Builder
+    {
+        return Entry::query()->ofType(PagesType::KEY)->where('locale', app(ContentLocales::class)->defaultCode());
+    }
+
+    private static function homePageText(Entry $page): string
+    {
+        return "{$page->title} — /{$page->path}";
     }
 
     /**

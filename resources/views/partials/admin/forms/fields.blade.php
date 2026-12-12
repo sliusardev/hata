@@ -9,8 +9,11 @@
     the form (`Field::resolvedFor()`), so its view reads `isRequired` as the form validates it. A `hidden()` field
     (or one `visible()` refuses) is not drawn, and a card left without a field is not drawn at all. A field's wrapper and a
     section's card with `visibleJs()`/`hiddenJs()` carry Alpine's `x-show` (HasJsVisibility::xShow()): drawn, hidden in
-    the browser while the condition says so. A select's view also gets $optionLabel (Form::optionLabels(),
+    the browser while the condition says so, and `x-cloak` until Alpine has decided, so a hidden one never shows on the
+    first paint (a morph keeps it off: Alpine drops `x-cloak` from the new markup when it clones the old state in). A select's view also gets $optionLabel (Form::optionLabels(),
     null unless the form reads its option labels itself).
+    A section with `columns()` lays its fields out in that grid (Section::gridClasses()), each spanning its
+    `columnSpan()` (Field::columnSpanClasses()); without it they stack as before.
     A `Tabs` in the layout is drawn by forms/tabs, whose panels draw their components here again with $groups, $path
     (the ids of the tabs they sit in), $keyPrefix (their wire:keys) and $bare (in a contained tab: the fields between
     sections without a card of their own, the tab's frame being theirs).
@@ -41,18 +44,18 @@
         @class([$card.' p-5' => ! $bare, $sectionCard.' p-5' => $bare && $group['section'] !== null])
         wire:key="{{ $keyPrefix }}-group-{{ $loop->index }}"
         @if ($group['section'] !== null) data-test="form-section-{{ Illuminate\Support\Str::slug($group['section']->labelText()) }}" @endif
-        @if ($group['section']?->xShow() !== null) x-show="{{ $group['section']->xShow() }}" @endif
+        @if ($group['section']?->xShow() !== null) x-show="{{ $group['section']->xShow() }}" x-cloak @endif
     >
         @if ($group['section'] !== null)
             <flux:heading level="2" class="mb-5">{{ $group['section']->labelText() }}</flux:heading>
         @endif
-        <div class="space-y-6">
+        <div class="{{ $group['section']?->gridClasses() ?? 'space-y-6' }}">
             @foreach ($shownFields as $field)
                 {{-- a `required()` closure answered for this form, so the views read `isRequired` as it applies here --}}
                 @php($field = $field->resolvedFor($record, $context))
                 @if ($field->isTranslatable)
                     {{-- A value per content language: one input each, `data.<name>.<locale>`, in that language. --}}
-                    <div class="space-y-4" wire:key="field-{{ $field->name }}" data-test="field-{{ $field->name }}" @if ($field->xShow() !== null) x-show="{{ $field->xShow() }}" @endif>
+                    <div @class(['space-y-4', $field->columnSpanClasses()]) wire:key="field-{{ $field->name }}" data-test="field-{{ $field->name }}" @if ($field->xShow() !== null) x-show="{{ $field->xShow() }}" x-cloak @endif>
                         @foreach ($form->languages() as $language)
                             <div wire:key="field-{{ $field->name }}-{{ $language->code }}" data-test="field-{{ $field->name }}-{{ $language->code }}">
                                 @include($field->viewName(), [
@@ -71,7 +74,7 @@
                     </div>
                     @continue
                 @endif
-                <div wire:key="field-{{ $field->name }}" data-test="field-{{ $field->name }}" @if ($field->xShow() !== null) x-show="{{ $field->xShow() }}" @endif>
+                <div @if ($field->columnSpanClasses() !== '') class="{{ $field->columnSpanClasses() }}" @endif wire:key="field-{{ $field->name }}" data-test="field-{{ $field->name }}" @if ($field->xShow() !== null) x-show="{{ $field->xShow() }}" x-cloak @endif>
                     @include($field->viewName(), [
                         'field' => $field,
                         'model' => Hata\Forms\Form::STATE_PATH.'.'.$field->name,

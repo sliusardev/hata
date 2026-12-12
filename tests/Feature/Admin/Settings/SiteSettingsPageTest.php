@@ -8,6 +8,7 @@ use Hata\Models\MediaUsage;
 use Hata\Models\Setting;
 use Hata\Support\Settings\SiteSettings;
 use Hata\Support\Toast;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 
@@ -117,9 +118,10 @@ test('a trashed page or a post is refused as the home page', function (string $c
         ? Entry::factory()->create(['deleted_at' => now()])->id
         : Entry::factory()->create(['type' => 'posts'])->id;
 
-    Livewire::test(SiteSettingsPage::class)->set('data.home_page', (string) $id)->call('save')->assertHasErrors('data.home_page');
+    $form = Livewire::test(SiteSettingsPage::class)->set('data.home_page', (string) $id)->call('save')->assertHasErrors('data.home_page');
 
-    expect(Setting::count())->toBe(0);
+    expect($form->errors()->first('data.home_page'))->toBe(__('hata::site_settings.home.unavailable'))
+        ->and(Setting::count())->toBe(0);
 })->with(['trashed', 'post']);
 
 test('a home page trashed while the form was open is refused', function () {
@@ -131,7 +133,8 @@ test('a home page trashed while the form was open is refused', function () {
 
     $form->call('save')->assertHasErrors(['data.home_page']);
 
-    expect(Setting::count())->toBe(0);
+    expect($form->errors()->first('data.home_page'))->toBe(__('hata::site_settings.home.unavailable'))
+        ->and(Setting::count())->toBe(0);
 });
 
 test('choosing the built-in home page stores nothing for it again', function () {
@@ -149,22 +152,66 @@ test('choosing the built-in home page stores nothing for it again', function () 
         ->and(config('hata.content.home_page'))->toBeNull();
 });
 
-test('the home page options are the live pages of the default language, and a stored one gone stays marked', function () {
+test('the home page search finds live pages of the default language by title or slug, at most 20, in one query', function () {
     $this->actingAs(siteSettingsAdmin());
-    $about = Entry::factory()->published()->inLocale('uk')->create(['title' => 'Про нас']);
+    $about = Entry::factory()->published()->inLocale('uk')->create(['title' => 'Про нас', 'slug' => 'about', 'path' => 'about']);
+    $contacts = Entry::factory()->published()->inLocale('uk')->create(['title' => 'Контакти', 'slug' => 'contacts', 'path' => 'contacts']);
     config(['hata.content.default_locale' => 'uk', 'hata.content.locales' => [['code' => 'uk', 'active' => true], ['code' => 'en', 'active' => true]]]);
-    $english = Entry::factory()->published()->create(['title' => 'Про English']);
-    $post = Entry::factory()->inLocale('uk')->create(['type' => 'posts', 'title' => 'Про пост']);
-    $trashed = Entry::factory()->inLocale('uk')->create(['title' => 'Про видалену', 'deleted_at' => now()]);
-    config(['hata.content.home_page' => $trashed->id]);
+    Entry::factory()->published()->create(['title' => 'Про English']);
+    Entry::factory()->inLocale('uk')->create(['type' => 'posts', 'title' => 'Про пост']);
+    Entry::factory()->inLocale('uk')->create(['title' => 'Про видалену', 'deleted_at' => now()]);
 
-    $options = Livewire::test(SiteSettingsPage::class)
-        ->assertSet('data.home_page', (string) $trashed->id)
-        ->instance()->form->field('home_page')->options;
+    $form = Livewire::test(SiteSettingsPage::class);
 
-    expect(array_keys($options))->toBe([$about->id, $trashed->id])
-        ->and($options[$trashed->id])->toBe(__('hata::site_settings.home.missing'))
-        ->and(array_keys($options))->not->toContain($english->id, $post->id);
+    DB::enableQueryLog();
+    $found = $form->instance()->searchFormSelect('home_page', 'про');
+    $queries = count(DB::getQueryLog());
+    DB::disableQueryLog();
+
+    expect($found)->toBe([['value' => (string) $about->id, 'label' => 'Про нас — /about']])
+        ->and($queries)->toBe(1)
+        ->and(array_column($form->instance()->searchFormSelect('home_page', ''), 'value'))->toBe([(string) $about->id, (string) $contacts->id])
+        ->and(array_column($form->instance()->searchFormSelect('home_page', 'contacts'), 'value'))->toBe([(string) $contacts->id]);
+
+    Entry::factory()->published()->inLocale('uk')->count(25)->create();
+
+    expect($form->instance()->searchFormSelect('home_page', ''))->toHaveCount(20);
+});
+
+test('the page holds only the chosen home page as an option, and a stored one gone stays marked', function () {
+    $this->actingAs(siteSettingsAdmin());
+    $chosen = Entry::factory()->published()->create(['title' => 'Welcome', 'path' => 'welcome']);
+    $other = Entry::factory()->published()->create(['title' => 'Other page', 'path' => 'other']);
+    config(['hata.content.home_page' => $chosen->id]);
+
+    Livewire::test(SiteSettingsPage::class)
+        ->assertSet('data.home_page', (string) $chosen->id)
+        ->assertSeeHtml('Welcome — /welcome')
+        ->assertDontSeeHtml('Other page')
+        ->assertSeeHtml("search: 'home_page'");
+
+    $chosen->delete();
+
+    Livewire::test(SiteSettingsPage::class)
+        ->assertSet('data.home_page', (string) $chosen->id)
+        ->assertSee(__('hata::site_settings.home.missing'));
+});
+
+test('a value that is no page id is refused by the form', function () {
+    $this->actingAs(siteSettingsAdmin());
+
+    Livewire::test(SiteSettingsPage::class)->set('data.home_page', 'about')->call('save')->assertHasErrors(['data.home_page']);
+
+    expect(Setting::count())->toBe(0);
+});
+
+test('the description shows a counter of the recommended 160 characters', function () {
+    $this->actingAs(siteSettingsAdmin());
+    config(['hata.seo.description' => ['en' => 'A site']]);
+
+    Livewire::test(SiteSettingsPage::class)
+        ->assertSeeHtml('data-test="recommended-length"')
+        ->assertSeeHtml('>6</span> / 160');
 });
 
 test('descriptions are stored by active language, blanks removed and off languages kept', function () {

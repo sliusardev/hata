@@ -4,8 +4,10 @@
     default) gives it to a select of more than Select::SEARCH_THRESHOLD options, decided in the browser from the
     options the select holds. The select keeps its wire:model, its handlers and its look; a transparent button lies
     over it and opens the list. Classes on the wrapper size it where the select sat in a row (a filter's width).
+    `:search`: a form field's name makes the list the page's search results for it (Select::getSearchResultsUsing(),
+    one Livewire call per pause in typing, InteractsWithForm::searchFormSelect()) instead of the select's options.
 --}}
-@props(['searchable' => null])
+@props(['searchable' => null, 'search' => null])
 
 @php
     $searchMode = match ($searchable) {
@@ -23,7 +25,7 @@
 
         {{-- Beside the select, not around it: the select's own expressions are evaluated without this component's names. --}}
         <div
-            x-data="searchableSelect({ searchable: {{ $searchable ? 'true' : 'null' }}, threshold: {{ Hata\Forms\Components\Select::SEARCH_THRESHOLD }}, texts: { search: @js(__('hata::forms.search')), nothingFound: @js(__('hata::forms.nothing_found')) } })"
+            x-data="searchableSelect({ searchable: {{ $searchable ? 'true' : 'null' }}, threshold: {{ Hata\Forms\Components\Select::SEARCH_THRESHOLD }}, search: @js($search), texts: { search: @js(__('hata::forms.search')), nothingFound: @js(__('hata::forms.nothing_found')), searching: @js(__('hata::forms.searching')) } })"
             x-id="['hata-searchable-list']"
             x-on:focusout="onFocusOut($event)"
             wire:ignore
@@ -60,7 +62,7 @@
                                 type="text"
                                 x-ref="search"
                                 x-model="term"
-                                x-on:input="move(0)"
+                                x-on:input="onInput()"
                                 x-on:keydown="onSearchKey($event)"
                                 x-bind:placeholder="texts.search"
                                 x-bind:aria-label="texts.search"
@@ -105,7 +107,7 @@
                             </template>
                         </ul>
 
-                        <p x-show="filtered.length === 0" class="px-3 pt-2 pb-3 text-sm text-zinc-500 dark:text-zinc-400" x-text="texts.nothingFound"></p>
+                        <p x-show="filtered.length === 0" class="px-3 pt-2 pb-3 text-sm text-zinc-500 dark:text-zinc-400" x-text="loading ? texts.searching : texts.nothingFound"></p>
                     </div>
                 </div>
             </template>

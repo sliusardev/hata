@@ -6,6 +6,7 @@ use Hata\Forms\Components\CheckboxList;
 use Hata\Forms\Components\Field;
 use Hata\Forms\Components\Repeater;
 use Hata\Forms\Components\Section;
+use Hata\Forms\Components\Select;
 use Hata\Forms\Components\Tabs;
 use Hata\Forms\Form;
 use Hata\Livewire\Admin\Concerns\HasRepeaterRows;
@@ -16,6 +17,7 @@ use Hata\Support\Media\MediaLookup;
 use Illuminate\Database\Eloquent\Model;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Locked;
+use Livewire\Attributes\Renderless;
 use LogicException;
 use ReflectionMethod;
 
@@ -294,6 +296,29 @@ trait InteractsWithForm
         }
 
         data_set($this->data, substr($path, strlen(Form::STATE_PATH) + 1), $field->toggled(data_get($this, $path), $options, $field->disabledValues($options, $record, $context), $checked));
+    }
+
+    /**
+     * The dropdown search of a `Select` that searches on the server (`getSearchResultsUsing()`): its first
+     * `Select::SEARCH_RESULTS_LIMIT` results for the typed text, as `[value, label]` pairs. Called by the dropdown
+     * once per pause in typing; no render. Nothing for a field that is no such select, is hidden or is read-only. The
+     * page's own guard (a Hata page's, a resource's) has authorized the request; the cost is the field's closure (one
+     * query for a closure that reads records).
+     *
+     * @return list<array{value: string, label: string}>
+     */
+    #[Renderless]
+    public function searchFormSelect(string $name, string $search): array
+    {
+        $field = $this->form->field($name);
+        $record = $this->formRecord();
+        $context = $this->formContext();
+
+        if (! $field instanceof Select || ! $field->searchesOnServer() || $field->isTranslatable || $this->fieldReadOnly($field) || $this->form->isFieldHidden($field, $record, $context)) {
+            return [];
+        }
+
+        return $field->getSearchResults($search, $record, $context);
     }
 
     protected function editableRepeater(string $name): ?Repeater
