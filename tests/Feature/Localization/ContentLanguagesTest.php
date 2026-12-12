@@ -6,6 +6,7 @@ use Hata\Actions\Settings\RemoveContentLocale;
 use Hata\Actions\Settings\SetContentLocaleActive;
 use Hata\Actions\Settings\SetDefaultContentLocale;
 use Hata\Exceptions\ContentLocaleException;
+use Hata\Livewire\Admin\Settings\LanguagesSettingsPage;
 use Hata\Models\Entry;
 use Hata\Models\Setting;
 use Hata\Support\Localization\ContentLocales;
@@ -451,7 +452,7 @@ describe('languages tab', function () {
     it('lists the site\'s languages and offers the rest of the catalogue', function () {
         siteLanguages(['en' => true, 'uk' => false], 'en');
 
-        Livewire::actingAs(languagesAdmin())->test('hata::admin.settings.sections.languages')
+        Livewire::actingAs(languagesAdmin())->test(LanguagesSettingsPage::class)
             ->assertSeeHtml('data-test="site-language-en"')
             ->assertSeeHtml('data-test="site-language-uk"')
             ->assertSee('Українська')
@@ -463,9 +464,9 @@ describe('languages tab', function () {
     });
 
     it('adds a language and reloads the tab', function () {
-        Livewire::actingAs(languagesAdmin())->test('hata::admin.settings.sections.languages')
+        Livewire::actingAs(languagesAdmin())->test(LanguagesSettingsPage::class)
             ->call('addLanguage', 'de')
-            ->assertRedirect(route('admin.settings.edit', ['tab' => 'languages']));
+            ->assertRedirect(route('admin.pages.languages-settings'));
 
         expect(app(ContentLocales::class)->has('de'))->toBeTrue()
             ->and(app(ContentLocales::class)->isActive('de'))->toBeFalse()
@@ -473,7 +474,7 @@ describe('languages tab', function () {
     });
 
     it('refuses an unknown language with a message and stores nothing', function () {
-        Livewire::actingAs(languagesAdmin())->test('hata::admin.settings.sections.languages')
+        Livewire::actingAs(languagesAdmin())->test(LanguagesSettingsPage::class)
             ->call('addLanguage', '../etc')
             ->assertNoRedirect();
 
@@ -482,9 +483,9 @@ describe('languages tab', function () {
 
     it('turns a language on at once and off only after the confirmation', function () {
         siteLanguages(['en' => true, 'uk' => false], 'en');
-        $page = fn () => Livewire::actingAs(languagesAdmin())->test('hata::admin.settings.sections.languages');
+        $page = fn () => Livewire::actingAs(languagesAdmin())->test(LanguagesSettingsPage::class);
 
-        $page()->call('toggleLanguage', 'uk')->assertRedirect(route('admin.settings.edit', ['tab' => 'languages']));
+        $page()->call('toggleLanguage', 'uk')->assertRedirect(route('admin.pages.languages-settings'));
         expect(app(ContentLocales::class)->isActive('uk'))->toBeTrue();
 
         $confirming = $page()->call('toggleLanguage', 'uk')
@@ -493,20 +494,20 @@ describe('languages tab', function () {
             ->assertSee(__('hata::site_settings.languages.confirm.off.heading', ['language' => 'Ukrainian']));
         expect(app(ContentLocales::class)->isActive('uk'))->toBeTrue();
 
-        $confirming->call('runLanguageAction')->assertRedirect(route('admin.settings.edit', ['tab' => 'languages']));
+        $confirming->call('runLanguageAction')->assertRedirect(route('admin.pages.languages-settings'));
         expect(app(ContentLocales::class)->isActive('uk'))->toBeFalse();
     });
 
     it('makes a language the default, with the interface following unless unticked', function (bool $alsoInterface, string $interface) {
         siteLanguages(['en' => true, 'uk' => true], 'en');
 
-        Livewire::actingAs(languagesAdmin())->test('hata::admin.settings.sections.languages')
+        Livewire::actingAs(languagesAdmin())->test(LanguagesSettingsPage::class)
             ->call('confirmLanguage', 'default', 'uk')
             ->assertSet('languageAlsoInterface', true)
             ->assertSee(__('hata::site_settings.languages.confirm.default.also_interface'))
             ->set('languageAlsoInterface', $alsoInterface)
             ->call('runLanguageAction')
-            ->assertRedirect(route('admin.settings.edit', ['tab' => 'languages']));
+            ->assertRedirect(route('admin.pages.languages-settings'));
 
         expect(app(ContentLocales::class)->defaultCode())->toBe('uk')
             ->and(app(ContentLocales::class)->interfaceDefault())->toBe($interface);
@@ -515,7 +516,7 @@ describe('languages tab', function () {
     it('offers no interface checkbox for a language the admin is not translated into', function () {
         siteLanguages(['en' => true, 'de' => true], 'en');
 
-        Livewire::actingAs(languagesAdmin())->test('hata::admin.settings.sections.languages')
+        Livewire::actingAs(languagesAdmin())->test(LanguagesSettingsPage::class)
             ->call('confirmLanguage', 'default', 'de')
             ->assertSet('showLanguageModal', true)
             ->assertDontSee(__('hata::site_settings.languages.confirm.default.also_interface'));
@@ -524,27 +525,27 @@ describe('languages tab', function () {
     it('removes a language after the confirmation', function () {
         siteLanguages(['en' => true, 'uk' => true], 'en');
 
-        Livewire::actingAs(languagesAdmin())->test('hata::admin.settings.sections.languages')
+        Livewire::actingAs(languagesAdmin())->test(LanguagesSettingsPage::class)
             ->call('confirmLanguage', 'remove', 'uk')
             ->assertSet('showLanguageModal', true)
             ->call('runLanguageAction')
-            ->assertRedirect(route('admin.settings.edit', ['tab' => 'languages']));
+            ->assertRedirect(route('admin.pages.languages-settings'));
 
         expect(app(ContentLocales::class)->has('uk'))->toBeFalse();
     });
 
     it('drops an unsaved choice of the interface language when the list changes, so the page can reload', function () {
-        Livewire::actingAs(languagesAdmin())->test('hata::admin.settings.sections.languages')
-            ->set('values.default_locale', 'uk')
+        Livewire::actingAs(languagesAdmin())->test(LanguagesSettingsPage::class)
+            ->set('data.default_locale', 'uk')
             ->call('addLanguage', 'de')
-            ->assertSet('values.default_locale', 'en')
-            ->assertRedirect(route('admin.settings.edit', ['tab' => 'languages']));
+            ->assertSet('data.default_locale', 'en')
+            ->assertRedirect(route('admin.pages.languages-settings'));
 
         expect(app(ContentLocales::class)->interfaceDefault())->toBe('en');
     });
 
     it('ignores a confirmation for an unknown action or language', function () {
-        Livewire::actingAs(languagesAdmin())->test('hata::admin.settings.sections.languages')
+        Livewire::actingAs(languagesAdmin())->test(LanguagesSettingsPage::class)
             ->call('confirmLanguage', 'destroy', 'en')
             ->assertSet('showLanguageModal', false)
             ->call('confirmLanguage', 'remove', 'pl')
@@ -556,14 +557,14 @@ describe('languages tab', function () {
     it('shows the site\'s interface default in the field, not the administrator\'s own language', function () {
         $admin = User::factory()->withPermissions(['admin.access', 'settings.edit'])->create(['locale' => 'uk']);
 
-        $this->actingAs($admin)->get(route('admin.settings.edit', ['tab' => 'languages']))
+        $this->actingAs($admin)->get(route('admin.pages.languages-settings'))
             ->assertOk()
             ->assertSee('<html lang="uk"', escape: false);
 
         app()->setLocale('uk');
 
-        Livewire::actingAs($admin)->test('hata::admin.settings.sections.languages')
-            ->assertSet('values.default_locale', 'en');
+        Livewire::actingAs($admin)->test(LanguagesSettingsPage::class)
+            ->assertSet('data.default_locale', 'en');
     });
 });
 

@@ -16,7 +16,6 @@ use Hata\Support\Admin\Lists\RowActions;
 use Hata\Support\Admin\Lists\TableColumns;
 use Hata\Support\Admin\Lists\TableFilters;
 use Hata\Support\Admin\Registry\TargetScope;
-use Hata\Support\Admin\SettingsSections;
 use Hata\Support\PublicSite\PublicMetaHooks;
 use Hata\Support\PublicSite\PublicSources;
 use Hata\Support\PublicSite\PublicViewData;
@@ -91,11 +90,6 @@ final class Hata
     public static function topbar(): AdminTopbar
     {
         return app(AdminTopbar::class);
-    }
-
-    public static function settings(): SettingsSections
-    {
-        return app(SettingsSections::class);
     }
 
     public static function dashboard(): DashboardWidgets

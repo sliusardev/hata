@@ -323,7 +323,7 @@ describe('Hata\'s own pages', function () {
         'new user' => [fn () => route('admin.users.create'), 'users', 'max-w-3xl', 'left'],
         'roles' => [fn () => route('admin.roles.index'), 'roles', 'max-w-7xl', 'full'],
         'new role' => [fn () => route('admin.roles.create'), 'roles', 'max-w-3xl', 'left'],
-        'site settings' => [fn () => route('admin.settings.edit'), 'settings', 'max-w-5xl', 'left'],
+        'site settings' => [fn () => route('admin.pages.site-settings'), 'pages.site-settings', 'max-w-3xl', 'left'],
         'media' => [fn () => route('admin.media.index'), 'media', 'max-w-7xl', 'full'],
         'optimizing media' => [fn () => route('admin.media.optimize'), 'media', 'max-w-3xl', 'left'],
         'themes' => [fn () => route('admin.pages.themes'), 'themes', 'max-w-7xl', 'left'],

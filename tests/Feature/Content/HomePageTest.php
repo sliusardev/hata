@@ -102,7 +102,7 @@ describe('the Hata introduction, while no page is chosen', function () {
             ->assertSee('data-test="home-hint"', escape: false)
             ->assertSee('class="hata-strip hata-strip--home-hint ', escape: false)
             ->assertSeeText(__('hata::content.public.home.choose', [], 'uk'))
-            ->assertSee(route('admin.settings.edit', ['tab' => 'site']), escape: false);
+            ->assertSee(route('admin.pages.site-settings'), escape: false);
     });
 });
 

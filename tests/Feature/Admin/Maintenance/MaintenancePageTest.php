@@ -127,7 +127,7 @@ describe('access', function () {
             ->and(Role::findByName('admin')->hasPermissionTo('settings.edit'))->toBeTrue()
             ->and($admin->can('maintenance.run'))->toBeFalse();
 
-        $this->actingAs($admin)->get(route('admin.settings.edit'))->assertOk()->assertDontSee(route('admin.pages.maintenance-actions'));
+        $this->actingAs($admin)->get(route('admin.pages.site-settings'))->assertOk()->assertDontSee(route('admin.pages.maintenance-actions'));
     });
 
     it('opens for a super admin and for a role that was given the permission, with the sidebar item', function () {

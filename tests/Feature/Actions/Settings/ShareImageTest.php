@@ -96,5 +96,5 @@ it('shows the usage in the media details with a link to the Site section', funct
     Livewire::test('hata::admin.media.index')
         ->call('select', $media->id)
         ->assertSee(__('hata::site_settings.seo.usage'))
-        ->assertSeeHtml('href="'.route('admin.settings.edit', ['tab' => 'site']).'"');
+        ->assertSeeHtml('href="'.route('admin.pages.site-settings').'"');
 });

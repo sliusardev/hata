@@ -60,7 +60,7 @@ it('links to the media settings when optimization is off', function () {
     $this->get(route('admin.media.optimize'))
         ->assertOk()
         ->assertSee(__('hata::media.optimize.disabled'))
-        ->assertSee(route('admin.settings.edit', ['tab' => 'media']), escape: false);
+        ->assertSee(route('admin.pages.media-settings'), escape: false);
 });
 
 it('processes files in the browser when there is no queue', function () {

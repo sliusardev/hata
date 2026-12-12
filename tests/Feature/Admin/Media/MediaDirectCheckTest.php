@@ -221,12 +221,12 @@ describe('probe config in the layout', function () {
         Exceptions::fake();
         Storage::shouldReceive('disk')->andThrow(new RuntimeException('read-only'));
 
-        $this->get(route('admin.settings.edit'))->assertOk()->assertDontSee('mediaDirectProbe', false);
-        $this->get(route('admin.settings.edit'))->assertOk()->assertDontSee('mediaDirectProbe', false);
+        $this->get(route('admin.pages.media-settings'))->assertOk()->assertDontSee('mediaDirectProbe', false);
+        $this->get(route('admin.pages.media-settings'))->assertOk()->assertDontSee('mediaDirectProbe', false);
         Exceptions::assertReportedCount(1);
 
         $this->travel(61)->minutes();
-        $this->get(route('admin.settings.edit'))->assertOk();
+        $this->get(route('admin.pages.media-settings'))->assertOk();
         Exceptions::assertReportedCount(2);
     });
 });

@@ -54,7 +54,7 @@ class Setting extends Model implements UsesMedia
             return app(ThemeSettings::class)->usageUrl($this, $field, $viewer);
         }
 
-        return $viewer?->can('settings.edit') ? route('admin.settings.edit', ['tab' => $field === 'og_image' ? 'site' : 'appearance']) : null;
+        return $viewer?->can('settings.edit') ? route($field === 'og_image' ? 'admin.pages.site-settings' : 'admin.pages.appearance-settings') : null;
     }
 
     /**

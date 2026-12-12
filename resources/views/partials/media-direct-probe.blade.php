@@ -6,7 +6,7 @@
 --}}
 @php
     $mediaDirectProbe = null;
-    $forceMediaDirectProbe = $forceMediaDirectProbe ?? request()->routeIs('admin.settings.edit', 'admin.pages.media-settings');
+    $forceMediaDirectProbe = $forceMediaDirectProbe ?? request()->routeIs('admin.pages.media-settings');
 
     if (auth()->user()?->can('settings.edit')
         && \Hata\Support\Media\MediaDisks::publishes((string) config('hata.media.disk'))

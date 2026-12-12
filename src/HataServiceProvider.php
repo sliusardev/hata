@@ -42,6 +42,8 @@ use Hata\Livewire\Admin\Maintenance\MaintenanceJournalPage;
 use Hata\Livewire\Admin\Maintenance\MaintenanceLogsPage;
 use Hata\Livewire\Admin\Settings\AccessSettingsPage;
 use Hata\Livewire\Admin\Settings\AppearanceSettingsPage;
+use Hata\Livewire\Admin\Settings\ContentTypesSettingsPage;
+use Hata\Livewire\Admin\Settings\LanguagesSettingsPage;
 use Hata\Livewire\Admin\Settings\MailSettingsPage;
 use Hata\Livewire\Admin\Settings\MediaSettingsPage;
 use Hata\Livewire\Admin\Settings\SiteSettingsPage;
@@ -73,8 +75,6 @@ use Hata\Support\Admin\Lists\RowActions;
 use Hata\Support\Admin\Lists\TableColumn;
 use Hata\Support\Admin\Lists\TableColumns;
 use Hata\Support\Admin\Lists\TableFilters;
-use Hata\Support\Admin\SettingsSection;
-use Hata\Support\Admin\SettingsSections;
 use Hata\Support\Admin\TopbarItem;
 use Hata\Support\Assets\HataAssets;
 use Hata\Support\Assets\HataVite;
@@ -150,7 +150,7 @@ class HataServiceProvider extends ServiceProvider
      *
      * @var list<class-string<Page>>
      */
-    private const array OWN_PAGES = [ThemesPage::class, MaintenanceActionsPage::class, MaintenanceJournalPage::class, MaintenanceLogsPage::class, SiteSettingsPage::class, AccessSettingsPage::class, MailSettingsPage::class, AppearanceSettingsPage::class, MediaSettingsPage::class];
+    private const array OWN_PAGES = [ThemesPage::class, MaintenanceActionsPage::class, MaintenanceJournalPage::class, MaintenanceLogsPage::class, SiteSettingsPage::class, AccessSettingsPage::class, MailSettingsPage::class, LanguagesSettingsPage::class, ContentTypesSettingsPage::class, AppearanceSettingsPage::class, MediaSettingsPage::class];
 
     /**
      * The layouts (`resources/views/layouts`) that are also Blade components, `<x-hata::layouts.…>`.
@@ -182,7 +182,6 @@ class HataServiceProvider extends ServiceProvider
         $this->app->booting(function (): void {
             $this->registerAdminMenu();
             $this->registerAdminTopbar();
-            $this->registerSettingsSections();
             $this->registerDashboardWidgets();
             $this->registerListColumns();
             $this->app->make(PublicSources::class)->add(new ContentSource);
@@ -198,7 +197,6 @@ class HataServiceProvider extends ServiceProvider
         $this->app->singleton(PublicSources::class);
         $this->app->singleton(PublicViewData::class);
         $this->app->singleton(PublicMetaHooks::class);
-        $this->app->singleton(SettingsSections::class);
         $this->app->singleton(DashboardWidgets::class);
         $this->app->singleton(Pages::class, function (): Pages {
             // The content types first, so a page keyed like one (`pages`, `tags`) meets its permission group and is refused.
@@ -488,17 +486,6 @@ class HataServiceProvider extends ServiceProvider
     /**
      * Hata's own sections of the site settings page; all registered here.
      */
-    private function registerSettingsSections(): void
-    {
-        $this->app->make(SettingsSections::class)
-            ->add(new SettingsSection('site', 'hata::site_settings.site.heading', 'cog-6-tooth', 'hata::admin.settings.sections.site', 'settings.edit', 10))
-            ->add(new SettingsSection('languages', 'hata::site_settings.languages.heading', 'language', 'hata::admin.settings.sections.languages', 'settings.edit', 20))
-            ->add(new SettingsSection('content', 'hata::site_settings.content.heading', 'squares-2x2', 'hata::admin.settings.sections.content', 'settings.edit', 30))
-            ->add(new SettingsSection('access', 'hata::site_settings.access.heading', 'lock-closed', 'hata::admin.settings.sections.access', 'settings.edit', 40))
-            ->add(new SettingsSection('mail', 'hata::site_settings.mail.heading', 'envelope', 'hata::admin.settings.sections.mail', 'settings.edit', 50))
-            ->add(new SettingsSection('appearance', 'hata::site_settings.appearance.heading', 'swatch', 'hata::admin.settings.sections.appearance', 'settings.edit', 60))
-            ->add(new SettingsSection('media', 'hata::site_settings.media.heading', 'adjustments-horizontal', 'hata::admin.settings.sections.media', 'settings.edit', 70));
-    }
 
     /**
      * Hata's models stored in a `*_type` column (`media_usages.usable_type`) get short names, so the database never

@@ -4,6 +4,7 @@ use App\Models\User;
 use Hata\Actions\Settings\SetContentTypeActive;
 use Hata\Content\Types\Blocks\TextBlock;
 use Hata\Exceptions\ProtectedActionException;
+use Hata\Livewire\Admin\Settings\ContentTypesSettingsPage;
 use Hata\Models\Entry;
 use Hata\Models\Media;
 use Hata\Models\MediaUsage;
@@ -97,34 +98,34 @@ test('the settings tab lists the types and switches them, asking before switchin
     $this->actingAs(typesAdmin());
     Entry::factory()->count(2)->create(['type' => 'products']);
 
-    $page = Livewire::test('hata::admin.settings.sections.content')
+    $page = Livewire::test(ContentTypesSettingsPage::class)
         ->assertSeeHtml('data-test="content-type-pages" data-active="true"')
         ->assertSeeHtml('data-test="content-type-products" data-active="true"')
         ->assertDontSeeHtml('data-test="content-type-switch-pages"')
-        ->assertDontSeeHtml('data-test="settings-section-save"')
+        ->assertDontSeeHtml('data-test="save-page"')
         ->assertSee(trans_choice('hata::site_settings.content.records', 2))
         ->call('toggleContentType', 'products')
         ->assertSet('showContentTypeModal', true);
 
     expect(app(ContentTypes::class)->isActive('products'))->toBeTrue();
 
-    $page->call('turnOffContentType')->assertRedirect(route('admin.settings.edit', ['tab' => 'content']));
+    $page->call('turnOffContentType')->assertRedirect(route('admin.pages.content-types-settings'));
 
     expect(app(ContentTypes::class)->isActive('products'))->toBeFalse()
         ->and(session(Toast::SESSION_KEY)['text'])->toBe(__('hata::site_settings.content.messages.turned_off', ['type' => 'Products']));
 
-    Livewire::test('hata::admin.settings.sections.content')
+    Livewire::test(ContentTypesSettingsPage::class)
         ->assertSeeHtml('data-test="content-type-products" data-active="false"')
         ->call('toggleContentType', 'products')
         ->assertSet('showContentTypeModal', false)
-        ->assertRedirect(route('admin.settings.edit', ['tab' => 'content']));
+        ->assertRedirect(route('admin.pages.content-types-settings'));
 
     expect(app(ContentTypes::class)->isActive('products'))->toBeTrue();
 });
 
 test('switching a type needs settings.edit on the page too', function () {
     $this->actingAs(typesAdmin());
-    $page = Livewire::test('hata::admin.settings.sections.content');
+    $page = Livewire::test(ContentTypesSettingsPage::class);
 
     $this->actingAs(User::factory()->withRole('editor')->create());
 
@@ -134,13 +135,13 @@ test('switching a type needs settings.edit on the page too', function () {
 test('the section lists the block types apart from the content types, and no block list without any', function () {
     $this->actingAs(typesAdmin());
 
-    Livewire::test('hata::admin.settings.sections.content')
+    Livewire::test(ContentTypesSettingsPage::class)
         ->assertSeeHtml('data-test="content-types"')
         ->assertDontSeeHtml('data-test="block-types"');
 
     app(ContentTypes::class)->register(new TextBlock);
 
-    Livewire::test('hata::admin.settings.sections.content')
+    Livewire::test(ContentTypesSettingsPage::class)
         ->assertSeeHtmlInOrder(['data-test="content-types"', 'data-test="content-type-products"', 'data-test="block-types"', 'data-test="content-type-text"'])
         ->assertSee(__('hata::site_settings.content.blocks_heading'));
 });

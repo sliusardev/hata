@@ -25,14 +25,13 @@ class AdminRegistriesCommand extends Command
 {
     protected $signature = 'hata:admin';
 
-    protected $description = 'List the admin menu, top bar, dashboard widgets, settings sections, pages, list columns, filters and actions, form cards, the public sources, view data and head hooks, and what each resource gets';
+    protected $description = 'List the admin menu, top bar, dashboard widgets, pages, list columns, filters and actions, form cards, the public sources, view data and head hooks, and what each resource gets';
 
     public function handle(): int
     {
         $this->show('Admin menu', Hata::menu());
         $this->show('Top bar', Hata::topbar());
         $this->show('Dashboard widgets', Hata::dashboard());
-        $this->show('Settings sections', Hata::settings());
         $this->show('Pages', Hata::pages());
 
         // The resources' public source joins the sources when the resources' registry is built.

@@ -5,7 +5,6 @@ use Hata\Hata;
 use Hata\Support\Admin\AdminAssets;
 use Hata\Support\Admin\AdminMenu;
 use Hata\Support\Admin\AdminTopbar;
-use Hata\Support\Admin\SettingsSections;
 use Hata\Support\Admin\TopbarItem;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\DB;
@@ -106,6 +105,5 @@ it('builds the top bar without a query', function () {
 it('returns the singletons from Admin', function () {
     expect(Hata::menu())->toBe(app(AdminMenu::class))
         ->and(Hata::topbar())->toBe(app(AdminTopbar::class))
-        ->and(Hata::settings())->toBe(app(SettingsSections::class))
         ->and(Hata::assets())->toBe(app(AdminAssets::class));
 });

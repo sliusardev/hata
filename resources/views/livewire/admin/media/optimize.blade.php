@@ -100,7 +100,7 @@ new #[Layout('hata::layouts.app')] #[Title('hata::media.optimize.title')] class 
         <flux:callout variant="warning" icon="exclamation-triangle" :heading="__('hata::media.optimize.disabled')" data-test="optimize-disabled">
             <flux:callout.text>{{ __('hata::media.optimize.disabled_body') }}</flux:callout.text>
             <x-slot name="actions">
-                <flux:button :href="route('admin.settings.edit', ['tab' => 'media'])" wire:navigate>{{ __('hata::media.optimize.open_settings') }}</flux:button>
+                <flux:button :href="route('admin.pages.media-settings')" wire:navigate>{{ __('hata::media.optimize.open_settings') }}</flux:button>
             </x-slot>
         </flux:callout>
     @endunless

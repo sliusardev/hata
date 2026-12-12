@@ -26,9 +26,8 @@ use Livewire\Attributes\Locked;
 /**
  * What the media settings show and do beside their form: the connection test, the direct-serving status and its
  * storage link, the "optimize existing" card, the "files on the other disk" count, the server's upload cap and the
- * confirmation before a save that moves where existing s3 files are looked up. Used by `MediaSettingsPage`, and by
- * the old `MediaSection` until it goes. Every request of either is authorized by its component (the page's guard,
- * the section's hooks), so the actions here check nothing themselves.
+ * confirmation before a save that moves where existing s3 files are looked up. Used by `MediaSettingsPage`, whose
+ * guard authorizes every request, so the actions here check nothing themselves.
  *
  * @property-read bool $hasS3Files
  * @property-read int $filesOnOtherDisk
@@ -78,7 +77,7 @@ trait InteractsWithMediaSettings
     abstract protected function mediaFormValue(string $key): mixed;
 
     /**
-     * A test result describes the values it ran with, so it goes away when they change (`values.…` or `data.…`).
+     * A test result describes the values it ran with, so it goes away when they change (`data.…`).
      */
     public function updated(string $name): void
     {

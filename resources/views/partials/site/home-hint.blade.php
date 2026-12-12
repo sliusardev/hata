@@ -4,6 +4,6 @@
         <p class="font-semibold">
             {{ $hint === 'choose' ? __('hata::content.public.home.choose') : __('hata::content.public.home.unpublished') }}
         </p>
-        <a href="{{ route('admin.settings.edit', ['tab' => 'site']) }}" class="font-medium underline underline-offset-2">{{ __('hata::content.public.home.settings') }}</a>
+        <a href="{{ route('admin.pages.site-settings') }}" class="font-medium underline underline-offset-2">{{ __('hata::content.public.home.settings') }}</a>
     </x-hata::site.strip>
 @endif

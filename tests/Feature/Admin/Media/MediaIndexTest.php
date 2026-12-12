@@ -310,7 +310,7 @@ describe('direct serving warning', function () {
         $this->get(route('admin.media.index'))
             ->assertOk()
             ->assertSee(__('hata::media.index.direct_warning'))
-            ->assertSee(route('admin.settings.edit', ['tab' => 'media']), false);
+            ->assertSee(route('admin.pages.media-settings'), false);
     })->with(['link_missing', 'unreachable']);
 
     it('stays quiet while direct serving works or has not been checked', function (string $state) {
