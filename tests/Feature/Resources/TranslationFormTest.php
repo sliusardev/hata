@@ -7,6 +7,7 @@ use Hata\Support\Settings\SiteSettings;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Livewire\Exceptions\MethodNotFoundException;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 use Tests\Fixtures\Resources\Inquiry;
@@ -294,6 +295,15 @@ it('cannot link a record outside the resource\'s query', function () {
         ->assertNotFound();
 
     expect($hidden->fresh()->translation_group)->not->toBe($drill->translation_group);
+});
+
+it('never hands the browser a translation\'s record through the unlink check', function () {
+    actingAsProductEditor();
+    $drill = formProduct('Drill');
+    $dryl = formProduct('Дриль', 'uk', $drill->translation_group);
+
+    expect(fn () => productEditForm($drill)->call('unlinkTarget', $dryl->id))
+        ->toThrow(MethodNotFoundException::class);
 });
 
 it('unlinks', function () {

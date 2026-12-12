@@ -578,7 +578,9 @@ abstract class Page extends Component
         $records = $this->records();
 
         if ($records === null) {
-            return $this->recordQuery()->whereKey($key)->first();
+            $query = $this->recordQuery();
+
+            return static::keyFits($query->getModel(), $key) ? $query->whereKey($key)->first() : null;
         }
 
         $rows = match (true) {

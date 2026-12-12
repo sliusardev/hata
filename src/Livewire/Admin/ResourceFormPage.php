@@ -462,9 +462,9 @@ abstract class ResourceFormPage extends Component
 
     /**
      * The record itself, or a live translation of it within the resource's base query, by key; null for anything
-     * else (and on a read-only form).
+     * else (and on a read-only form). Not public: the browser never gets the record's attributes.
      */
-    public function unlinkTarget(int $id): ?Model
+    protected function unlinkTarget(int $id): ?Model
     {
         $record = $this->record;
 

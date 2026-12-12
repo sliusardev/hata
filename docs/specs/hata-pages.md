@@ -170,6 +170,20 @@ registered (a `modify()` of its entry applies).
   first load and each Livewire update (a 403 otherwise), and sets the title from `title()`. Both are Livewire trait
   hooks, so a page's own `boot()` or `rendering()` neither skips nor replaces them. The base declares
   `#[Layout('hata::layouts.app')]`, which a subclass inherits.
+- **Browser calls:** the base's public methods are the page's API for its code and views (`records()`,
+  `getTableRecords()`, `getEloquentQuery()`, `table()`, `title()`, `permission()`…), never the browser's: a Livewire
+  call may reach only the base's actions (`sortBy`, `clearFilters`, the record actions' `confirmRowAction`,
+  `runRowAction`, `runPendingRowAction`, the bulk trio (which answer 404 on a page), Livewire's pagination, the form's
+  `saveAndGo` and repeater rows), listed in `Hata\Pages\BrowserCalls::ACTIONS`. Every other public method the base or
+  its traits declare is refused as Livewire refuses a missing one (`MethodNotFoundException`), even where a page
+  overrides it, so `$wire.getTableRecords()` cannot hand the browser every stored attribute of the records. A method a
+  page adds of its own (a public `save()`, an action its view calls) is Livewire's to allow, as on any component: keep
+  helpers that return records `protected`. Checked in a `before('call')` hook, ahead of Livewire's own.
+- **Record keys from the browser:** a key the browser sends is looked up within the page's scopes; on a model with an
+  integer key, a key that is not an integer (`'abc'`, `'1.5'`, out of range) is a record that is gone (the shared
+  toast), never a database error (`HasListExtensions::keyFits()`).
+- **No bulk actions:** a page's table selects no rows, so `pages.*` and `pages.<key>` are not targets of
+  `Hata::bulkActions()` (a registration mistake), and a forged bulk call is a 404.
 
 ## A page with a view of its own
 
@@ -629,10 +643,14 @@ another shape, and ends by naming `php artisan hata:permissions-sync`.
 ## Cost per request
 
 Every page listed in the config or added by a module is instantiated once a request, when the registry is built
-(every admin request), to read its declaration and compile its `table()`, `filters()` and `recordActions()` into the
-list registries.
+(every request: the registry is built while the application boots), to read its declaration and compile its
+`table()`, `filters()` and `recordActions()` into the list registries.
 Code only: no query; `form()` is not read there. A page's own queries
-are its own.
+are its own. Hata's own two pages (Themes and Maintenance) cost about 0.12 ms together (measured with `hrtime` over 500
+builds on PHP 8.5: Themes 0.085 ms, Maintenance 0.03 ms), so they are built eagerly like a site's.
+
+- **Every Livewire call** of any component passes `BrowserCalls::guard()` (Browser calls, above): one `instanceof`,
+  and for a page one array lookup; the list of the base's methods is read once per process.
 
 - **A page without a form**: nothing more. `data` is an empty array in its state; `form()` returns `[]`, read once on
   each of its requests (code only).
@@ -655,5 +673,8 @@ own (`OwnViewTablePage.php`, added by its test) and checks `recordClasses()` on 
 `tests/Feature/Tables/ContentGridTest.php` (with `tests/fixtures/Pages/GridPage.php`) draws the card grid of a page and
 of a resource (layout, sort select, selection, trash, chips, refusals), `tests/Unit/Tables/ContentGridTest.php` the
 grid's classes and refusals, `tests/Feature/Tables/ImageColumnTest.php` the image column's addresses and options.
+`tests/Feature/Pages/PageCallsTest.php` checks the browser calls (the base's API refused, its actions and a page's own
+`save()` allowed), `tests/Feature/Tables/ForgedKeyTest.php` a forged text key on an integer list (run it on
+PostgreSQL too), and `RecordActionsTest.php` a closure of an abstract base page (`BaseToolPage.php`, `ToolPage.php`).
 `tests/AdminPath` serves a page under a custom admin path. A test compares the page
 header with the resource list's, element by element.

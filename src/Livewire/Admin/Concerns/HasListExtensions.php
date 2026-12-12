@@ -586,11 +586,24 @@ trait HasListExtensions
 
     /**
      * One record of the list by its key (an int, or a string: a code, a ULID), within `recordQuery()`; null when it is
-     * not there.
+     * not there (also when the key cannot be one of the model's: `keyFits()`).
      */
     protected function findListRecord(int|string $key): ?Model
     {
-        return $this->recordQuery()->whereKey($key)->first();
+        $query = $this->recordQuery();
+
+        return static::keyFits($query->getModel(), $key) ? $query->whereKey($key)->first() : null;
+    }
+
+    /**
+     * Whether a key the browser sent can be one of the model's: a model with an integer key takes an integer (or its
+     * digits) only, so a forged text never reaches the database, where PostgreSQL refuses it with an error.
+     */
+    protected static function keyFits(Model $model, int|string $key): bool
+    {
+        return is_int($key)
+            || ! in_array($model->getKeyType(), ['int', 'integer'], true)
+            || filter_var($key, FILTER_VALIDATE_INT) !== false;
     }
 
     /**

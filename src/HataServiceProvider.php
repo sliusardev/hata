@@ -42,6 +42,7 @@ use Hata\Models\Entry;
 use Hata\Models\EntryGroup;
 use Hata\Models\Role;
 use Hata\Models\Setting;
+use Hata\Pages\BrowserCalls;
 use Hata\Pages\Page;
 use Hata\Pages\Pages;
 use Hata\Policies\UserPolicy;
@@ -120,6 +121,8 @@ use Laravel\Fortify\Features;
 use Livewire\Livewire;
 use Symfony\Component\HttpFoundation\Response;
 use Throwable;
+
+use function Livewire\before;
 
 class HataServiceProvider extends ServiceProvider
 {
@@ -363,6 +366,8 @@ class HataServiceProvider extends ServiceProvider
         Livewire::addPersistentMiddleware(SetContentLocale::class);
         // A resource's replaced page keeps its resource's permission check on its update requests.
         Livewire::addPersistentMiddleware(AuthorizeResourcePage::class);
+        // The browser calls only a Hata page's actions, never its declaration or its records (`BrowserCalls`).
+        before('call', fn (mixed $component, mixed $method) => BrowserCalls::guard($component, $method));
     }
 
     /**

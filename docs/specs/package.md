@@ -129,9 +129,9 @@ Every old name stops working; update the site's files (a theme's own layout, a l
 | route `admin.maintenance.logs.chunk` | `admin.pages.maintenance.logs.chunk` |
 | Livewire component `hata::admin.maintenance.index` | `Hata\Livewire\Admin\MaintenancePage` (view `hata::admin.maintenance.index`) |
 | admin menu item `maintenance` (`Hata::menu()->modify('maintenance', …)`) | `pages.maintenance`, or `Hata::pages()->modify('maintenance', …)` |
-| `Pages::OWN` | removed: Hata's own pages are added with `Pages::addOwn()` |
 | `Page::$records` (the computed page of `$model`'s records) | `getTableRecords()` (also for `records()`; a page's own view draws `{{ $this->table }}`) |
 | `confirmRowAction(string $key, int $id)`, `runRowAction(string $key, int $id)` | `int\|string $id`: a record's key may be a string (an array record's key, a ULID); a list extension that overrides them follows |
+| `ResourceFormPage::unlinkTarget()` (public) | protected: the browser could call it and receive a translation's every attribute; a replaced form page calls it from its own code only |
 | lang key `hata::navigation.themes` | removed: the menu label is the page's `title()` (`hata::themes.title`) |
 | lang key `hata::navigation.maintenance` | removed: the menu label is the page's `title()` (`hata::maintenance.title`) |
 
