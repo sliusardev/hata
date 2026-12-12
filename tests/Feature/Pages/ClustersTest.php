@@ -239,7 +239,7 @@ it('declares a cluster with Filament\'s names and defaults, and a page outside o
     expect($page?->cluster)->toBeNull()
         ->and($page?->page->slug())->toBe('company')
         ->and($page?->path())->toBe('company')
-        ->and(Hata::pages()->clusters())->toBe([]);
+        ->and(array_keys(Hata::pages()->clusters()))->toBe(['maintenance']);
 });
 
 it('serves a cluster page under the cluster segment and keeps its route name', function () {
@@ -252,7 +252,7 @@ it('serves a cluster page under the cluster segment and keeps its route name', f
             ->and(route('admin.pages.sales-report', absolute: false))->toBe('/admin/reports/sales')
             ->and(route('admin.pages.stock-report', absolute: false))->toBe('/admin/reports/stock')
             ->and(route('admin.clusters.reports', absolute: false))->toBe('/admin/reports')
-            ->and(array_keys($pages->clusters()))->toBe(['reports'])
+            ->and(array_keys($pages->clusters()))->toBe(['maintenance', 'reports'])
             ->and(array_map(fn (PageEntry $entry): string => $entry->key, $pages->pagesOf('reports')))->toBe(['sales-report', 'stock-report'])
             ->and($pages->pagesOf('nothing'))->toBe([]);
 

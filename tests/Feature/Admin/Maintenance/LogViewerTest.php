@@ -5,7 +5,9 @@ use Hata\Actions\Maintenance\DeleteLogFile;
 use Hata\Contracts\HataUser;
 use Hata\Exceptions\MaintenanceException;
 use Hata\Hata;
-use Hata\Livewire\Admin\MaintenancePage;
+use Hata\Livewire\Admin\Maintenance\MaintenanceActionsPage;
+use Hata\Livewire\Admin\Maintenance\MaintenanceJournalPage;
+use Hata\Livewire\Admin\Maintenance\MaintenanceLogsPage;
 use Hata\Support\Maintenance\LogFiles;
 use Hata\Support\Maintenance\LogReader;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -49,7 +51,7 @@ describe('access', function () {
         $path = logFile('laravel.log');
         $user = User::factory()->withPermissions(['admin.access', 'settings.edit'])->create();
 
-        $this->actingAs($user)->getJson(route('admin.pages.maintenance.logs.chunk', md5('laravel.log')))->assertForbidden();
+        $this->actingAs($user)->getJson(route('admin.pages.maintenance-logs.chunk', md5('laravel.log')))->assertForbidden();
 
         expect(fn () => app(DeleteLogFile::class)->handle($user, 'laravel.log'))->toThrow(AuthorizationException::class)
             ->and(File::exists($path))->toBeTrue();
@@ -58,7 +60,7 @@ describe('access', function () {
     it('sends guests to the login page', function () {
         logFile('laravel.log');
 
-        $this->get(route('admin.pages.maintenance.logs.chunk', md5('laravel.log')))->assertRedirect(route('login'));
+        $this->get(route('admin.pages.maintenance-logs.chunk', md5('laravel.log')))->assertRedirect(route('login'));
     });
 });
 
@@ -216,7 +218,7 @@ describe('chunk route', function () {
     it('returns a chunk of a listed file', function () {
         logFile('laravel.log', "[2026-11-14 15:28:02] production.ERROR: Boom\n");
 
-        $this->actingAs(logReader())->getJson(route('admin.pages.maintenance.logs.chunk', md5('laravel.log')))
+        $this->actingAs(logReader())->getJson(route('admin.pages.maintenance-logs.chunk', md5('laravel.log')))
             ->assertOk()
             ->assertJson(['start' => 0, 'end' => 45, 'size' => 45, 'remaining' => null])
             ->assertJsonPath('html', fn (string $html): bool => str_contains($html, 'log-level-error'));
@@ -225,11 +227,11 @@ describe('chunk route', function () {
     it('reads the part before a given position and says how much is above', function () {
         logFile('laravel.log', str_repeat("0123456789abcde\n", (int) (LogReader::CHUNK / 16) + 10));
 
-        $response = $this->actingAs(logReader())->getJson(route('admin.pages.maintenance.logs.chunk', md5('laravel.log')))->assertOk();
+        $response = $this->actingAs(logReader())->getJson(route('admin.pages.maintenance-logs.chunk', md5('laravel.log')))->assertOk();
 
         expect($response->json('start'))->toBe(160)->and($response->json('remaining'))->toBeString();
 
-        $this->getJson(route('admin.pages.maintenance.logs.chunk', ['key' => md5('laravel.log'), 'before' => 160]))
+        $this->getJson(route('admin.pages.maintenance-logs.chunk', ['key' => md5('laravel.log'), 'before' => 160]))
             ->assertOk()
             ->assertJson(['start' => 0, 'end' => 160, 'remaining' => null]);
     });
@@ -244,7 +246,7 @@ describe('chunk route', function () {
     it('opens a file whose name holds characters a URL treats specially', function (string $name) {
         logFile($name, "inside\n");
 
-        $this->actingAs(logReader())->getJson(route('admin.pages.maintenance.logs.chunk', md5($name)))
+        $this->actingAs(logReader())->getJson(route('admin.pages.maintenance-logs.chunk', md5($name)))
             ->assertOk()
             ->assertJsonPath('html', "inside\n");
     })->with(['a#b.log', 'a?b.log', 'a%41.log', "it's \"quoted\".log"]);
@@ -252,7 +254,7 @@ describe('chunk route', function () {
     it('rejects a position that is not a number', function () {
         logFile('laravel.log');
 
-        $this->actingAs(logReader())->getJson(route('admin.pages.maintenance.logs.chunk', ['key' => md5('laravel.log'), 'before' => 'abc']))
+        $this->actingAs(logReader())->getJson(route('admin.pages.maintenance-logs.chunk', ['key' => md5('laravel.log'), 'before' => 'abc']))
             ->assertUnprocessable();
     });
 });
@@ -280,32 +282,30 @@ describe('deleting', function () {
 });
 
 describe('page', function () {
-    it('lists the files on the logs tab only', function () {
+    it('lists the files on the Logs page only', function () {
         logFile('laravel-2026-11-14.log', str_repeat('x', 2048));
 
-        Livewire::actingAs(logReader())->test(MaintenancePage::class)
-            ->assertDontSee('laravel-2026-11-14.log')
-            ->set('tab', 'logs')
+        Livewire::actingAs(logReader())->test(MaintenanceActionsPage::class)->assertDontSee('laravel-2026-11-14.log');
+        Livewire::actingAs(logReader())->test(MaintenanceLogsPage::class)
             ->assertSee('laravel-2026-11-14.log')
-            ->assertSeeHtml('data-test="maintenance-logs"')
-            ->set('tab', 'journal')
-            ->assertDontSee('laravel-2026-11-14.log');
+            ->assertSeeHtml('data-test="maintenance-logs"');
+        Livewire::actingAs(logReader())->test(MaintenanceJournalPage::class)->assertDontSee('laravel-2026-11-14.log');
     });
 
     it('shows an empty state without files', function () {
-        Livewire::withQueryParams(['tab' => 'logs'])->actingAs(logReader())->test(MaintenancePage::class)
+        Livewire::withQueryParams([])->actingAs(logReader())->test(MaintenanceLogsPage::class)
             ->assertSee(__('hata::maintenance.logs.empty_title'))
             ->assertDontSeeHtml('data-test="maintenance-logs"');
     });
 
     it('opens a file in the viewer without putting its content into the page', function () {
         logFile('laravel.log', "secret line of the log\n");
-        $page = Livewire::withQueryParams(['tab' => 'logs'])->actingAs(logReader())->test(MaintenancePage::class);
+        $page = Livewire::withQueryParams([])->actingAs(logReader())->test(MaintenanceLogsPage::class);
 
         $page->call('openLog', app(LogFiles::class)->all()[0]['key'])
             ->assertSet('file', 'laravel.log')
             ->assertSeeHtml('data-test="maintenance-log-viewer"')
-            ->assertSeeHtml(route('admin.pages.maintenance.logs.chunk', md5('laravel.log')))
+            ->assertSeeHtml(route('admin.pages.maintenance-logs.chunk', md5('laravel.log')))
             ->assertDontSee('secret line of the log')
             ->call('closeLog')
             ->assertSet('file', '')
@@ -315,23 +315,22 @@ describe('page', function () {
     it('opens the file named in the address and falls back to the list for one that is gone', function () {
         logFile('laravel.log');
 
-        Livewire::withQueryParams(['tab' => 'logs', 'file' => 'laravel.log'])->actingAs(logReader())->test(MaintenancePage::class)
+        Livewire::withQueryParams(['file' => 'laravel.log'])->actingAs(logReader())->test(MaintenanceLogsPage::class)
             ->assertSet('file', 'laravel.log')
             ->assertSeeHtml('data-test="maintenance-log-viewer"');
 
-        Livewire::withQueryParams(['tab' => 'logs', 'file' => '../.env'])->actingAs(logReader())->test(MaintenancePage::class)
+        Livewire::withQueryParams(['file' => '../.env'])->actingAs(logReader())->test(MaintenanceLogsPage::class)
             ->assertSet('file', '')
             ->assertSeeHtml('data-test="maintenance-logs"');
 
-        Livewire::withQueryParams(['file' => 'laravel.log'])->actingAs(logReader())->test(MaintenancePage::class)
-            ->assertSet('file', '')
-            ->assertSet('tab', 'actions');
+        Livewire::withQueryParams(['file' => 'laravel.log'])->actingAs(logReader())->test(MaintenanceActionsPage::class)
+            ->assertOk();
     });
 
     it('ignores an unknown key', function () {
         logFile('laravel.log');
 
-        Livewire::withQueryParams(['tab' => 'logs'])->actingAs(logReader())->test(MaintenancePage::class)
+        Livewire::withQueryParams([])->actingAs(logReader())->test(MaintenanceLogsPage::class)
             ->call('openLog', 'nope')
             ->assertSet('file', '')
             ->call('confirmDeleteLog', '../.env')
@@ -343,7 +342,7 @@ describe('page', function () {
         $other = logFile('other.log');
         $key = app(LogFiles::class)->find('laravel.log')['key'];
 
-        Livewire::withQueryParams(['tab' => 'logs', 'file' => 'laravel.log'])->actingAs(logReader())->test(MaintenancePage::class)
+        Livewire::withQueryParams(['file' => 'laravel.log'])->actingAs(logReader())->test(MaintenanceLogsPage::class)
             ->call('confirmDeleteLog', $key)
             ->assertSet('showDeleteLogModal', true)
             ->assertSee(__('hata::maintenance.logs.delete.confirm', ['name' => 'laravel.log']))
@@ -360,7 +359,7 @@ describe('page', function () {
         $path = logFile('laravel.log');
         $key = app(LogFiles::class)->find('laravel.log')['key'];
 
-        $page = Livewire::withQueryParams(['tab' => 'logs'])->actingAs(logReader())->test(MaintenancePage::class)
+        $page = Livewire::withQueryParams([])->actingAs(logReader())->test(MaintenanceLogsPage::class)
             ->call('confirmDeleteLog', $key);
 
         File::delete($path);
@@ -379,7 +378,7 @@ describe('page', function () {
             }
         });
 
-        Livewire::withQueryParams(['tab' => 'logs', 'file' => 'laravel.log'])->actingAs(logReader())->test(MaintenancePage::class)
+        Livewire::withQueryParams(['file' => 'laravel.log'])->actingAs(logReader())->test(MaintenanceLogsPage::class)
             ->call('confirmDeleteLog', $key)
             ->call('deleteLog')
             ->assertSet('file', 'laravel.log')
@@ -389,7 +388,7 @@ describe('page', function () {
     it('returns to the list for good when the open file disappeared', function () {
         $path = logFile('laravel.log');
         $key = app(LogFiles::class)->find('laravel.log')['key'];
-        $page = Livewire::withQueryParams(['tab' => 'logs', 'file' => 'laravel.log'])->actingAs(logReader())->test(MaintenancePage::class);
+        $page = Livewire::withQueryParams(['file' => 'laravel.log'])->actingAs(logReader())->test(MaintenanceLogsPage::class);
 
         File::delete($path);
         $page->call('confirmDeleteLog', $key)->assertSet('file', '')->assertSet('showDeleteLogModal', false);
@@ -398,7 +397,7 @@ describe('page', function () {
         $page->call('closeLog')->assertSet('file', '')->assertSeeHtml('data-test="maintenance-logs"');
     });
 
-    it('does not read the folder on the other tabs', function () {
+    it('does not read the folder on the other pages', function () {
         $files = new class($this->logs) extends LogFiles
         {
             public int $listed = 0;
@@ -412,7 +411,7 @@ describe('page', function () {
         };
         app()->instance(LogFiles::class, $files);
 
-        Livewire::actingAs(logReader())->test(MaintenancePage::class)->set('tab', 'journal');
+        Livewire::actingAs(logReader())->test(MaintenanceJournalPage::class);
 
         expect($files->listed)->toBe(0);
     });

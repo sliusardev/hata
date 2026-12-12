@@ -101,8 +101,9 @@ Hata's own Themes page is a Hata page (`Hata\Livewire\Admin\ThemesPage extends H
 `Hata::pages()` before the site's pages): its cards are the shared table's card grid and Settings, Preview and Activate
 are record actions. A site may remove it (`Hata::pages()->remove('themes')`) or move its menu item, never change its
 permission; no site page can take the key `themes`. The menu item's key is `pages.themes` (was `themes`).
-The Maintenance page is a Hata page the same way (`Hata\Livewire\Admin\MaintenancePage`, key `maintenance`, menu item
-`pages.maintenance`), its permission `maintenance.run` locked (decision 54). Decision 101.
+Maintenance is a cluster of three Hata pages the same way (`Hata\Livewire\Admin\Maintenance\{MaintenanceCluster,
+MaintenanceActionsPage,MaintenanceJournalPage,MaintenanceLogsPage}`, keys `maintenance-actions|journal|logs`), their
+permission `maintenance.run` locked (decision 54). Decision 101.
 
 **New.** A page's table takes records from an array (`records()`, each shown record wrapped in the unsaved model
 `Hata\Tables\Record`), any page or resource table is drawn by `{{ $this->table }}`, switches to a card grid with
@@ -118,6 +119,13 @@ The Maintenance page is a Hata page the same way (`Hata\Livewire\Admin\Maintenan
 | a theme's settings page: Save of the open tab only, tabs switched by navigation, state `values.<name>` | one Save over every tab of the shared form, tabs switched in the browser (`?tab=<key>` still opens one), state `data.<name>` (`data.<name>.<locale>`) |
 | `ThemeSettings::rules($theme, $names)` (`values.<name>`) | `ThemeSettings::form($theme)->rules()` (`data.<name>`) |
 | keys `hata::themes.settings_page.description_tabs`, `.tabs`, `.unsaved.*`, `.in_language` | removed (the shared form's `hata::forms.*`) |
+| page `Hata\Livewire\Admin\MaintenancePage`, key `maintenance`, one page with `?tab=actions|journal|logs` | the cluster `Hata\Livewire\Admin\Maintenance\MaintenanceCluster` (key `maintenance`, `/admin/maintenance` redirects to the Actions tab) and three pages: `MaintenanceActionsPage`, `MaintenanceJournalPage`, `MaintenanceLogsPage` |
+| route `admin.pages.maintenance` | `admin.clusters.maintenance` (the cluster), `admin.pages.maintenance-actions` (`/admin/maintenance/actions`), `admin.pages.maintenance-journal`, `admin.pages.maintenance-logs` |
+| route `admin.pages.maintenance.run` | `admin.pages.maintenance-actions.run` (same address) |
+| route `admin.pages.maintenance.logs.chunk` | `admin.pages.maintenance-logs.chunk` (same address) |
+| `Hata::pages()->modify('maintenance', …)`, menu item `pages.maintenance` | the cluster's menu entry, key `maintenance`; a page of it by `Hata::pages()->modify('maintenance-actions', …)` |
+| view `hata::admin.maintenance.index`, `?tab=` and `?file=` on the one page | views `hata::admin.maintenance.{actions,journal,logs}`; `?file=` on the Logs page only |
+| key `hata::maintenance.tabs.*` | kept (the tabs' page titles) |
 
 #### Renamed in 0.14.0
 
@@ -857,7 +865,7 @@ register through it.
   `<x-hata::app-logo>`, `<x-hata::settings.layout>`, …; layouts `<x-hata::layouts.app>`, `…app.sidebar`,
   `…app.header`, `…auth` (`.simple`, `.card`, `.split`), `…focus`; views `hata::layouts.app`, `hata::layouts.focus`,
   `hata::layouts.site`.
-- **Livewire:** pages `hata::admin.{users,roles,content,blocks,media,settings,themes,resources}.*`, `hata::settings.*`, and Hata's own Hata pages `Hata\Livewire\Admin\{ThemesPage,MaintenancePage}`;
+- **Livewire:** pages `hata::admin.{users,roles,content,blocks,media,settings,themes,resources}.*`, `hata::settings.*`, and Hata's own Hata pages `Hata\Livewire\Admin\ThemesPage` and the Maintenance cluster and pages `Hata\Livewire\Admin\Maintenance\*`;
   components `hata::media-picker`, `hata::translation-picker`.
 - **Themes:** the look of the public pages is a theme in `themes/<key>/` (see "Making a theme" below and
   `docs/specs/themes.md`); a theme never edits or overrides a Hata file.

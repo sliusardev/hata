@@ -161,8 +161,8 @@ registered (a `modify()` of its entry applies).
   `can:admin.access`). Registered once every provider has booted, so a page a module adds in its `boot()` gets its
   route. A cached route list holds them.
 - **Routes under a page:** a page's further routes are named `admin.pages.<key>.<name>` (Hata's own: the Themes page's
-  `admin.pages.themes.settings` and `admin.pages.themes.preview.stop`, the Maintenance page's
-  `admin.pages.maintenance.run` and `admin.pages.maintenance.logs.chunk`, registered in `routes/admin.php`, which
+  `admin.pages.themes.settings` and `admin.pages.themes.preview.stop`, the Maintenance Actions and Logs pages'
+  `admin.pages.maintenance-actions.run` and `admin.pages.maintenance-logs.chunk`, registered in `routes/admin.php`, which
   stay when the page is removed). The segment check of a page's key leaves them out.
 - **Menu:** one lazy item per page, key `pages.<key>`, with the page's `title()`, `navigationIcon()`, `navigationGroup()`, `navigationSort()` and `navigationParentItem()`. It shows
   to a user the page allows, and is current on `admin.pages.<key>` and `admin.pages.<key>.*`.

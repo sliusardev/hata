@@ -14,16 +14,23 @@ see what the command printed and who ran what.
 
 ## Page
 
-- `GET /admin/maintenance` (`admin.pages.maintenance`): Hata's own page, `Hata\Livewire\Admin\MaintenancePage
-  extends Hata\Pages\Page` with a view of its own (`hata::admin.maintenance.index`) and no table, registered in the
-  Pages registry before the site's pages (`Pages::addOwn()`, see [Hata pages](hata-pages.md)): `key()`
-  `maintenance`, `permission()` `maintenance.run` (the page's guard checks it with `admin.access` on every request;
-  `mount()` authorizes again), menu item `pages.maintenance` "Maintenance" under Administration (sort 40, after
-  "Themes"), shown with the permission and current on `admin.pages.maintenance.*`. A site or module may remove the
-  page (`Hata::pages()->remove('maintenance')`) or change its menu entry, never its permission; its run and log
-  routes stay when it is removed (the run then redirects back to the page that posted).
-- Tabs like Site settings (`flux:navbar`; `#[Url] tab`, `TABS` in the page; an unknown value falls back to `actions`): **Actions**, **Journal** and **Logs**. Each tab loads only its own data: the Actions tab never queries the journal, the Journal tab never reads the migration state, and only the Logs tab lists the logs folder. The user asked for tabs because database tools will be added later as another tab.
-- Actions tab: four cards, each with what the action does:
+- `GET /admin/maintenance` (`admin.clusters.maintenance`): Hata's own cluster (`Hata\Livewire\Admin\Maintenance\MaintenanceCluster`,
+  see [Hata pages](hata-pages.md) → clusters), registered with `Pages::addOwnCluster()`; it redirects to the first tab
+  the user may open (Actions). Menu entry "Maintenance" under Administration (sort 40, after "Themes"). Its three tabs
+  are Hata's own pages, each a `Hata\Pages\Page` with a view of its own and no table, added with `Pages::addOwn()`
+  before the site's (the trait `Concerns\MaintenancePageBasics` gives them the cluster and `permission()`
+  `maintenance.run`; the page's guard checks it with `admin.access` on every request, `mount()` and every action
+  authorize again):
+  - **Actions**: `MaintenanceActionsPage`, `admin.pages.maintenance-actions` at `/admin/maintenance/actions`, view
+    `hata::admin.maintenance.actions`;
+  - **Journal**: `MaintenanceJournalPage`, `admin.pages.maintenance-journal` at `/admin/maintenance/journal`;
+  - **Logs**: `MaintenanceLogsPage`, `admin.pages.maintenance-logs` at `/admin/maintenance/logs` (`?file=` opens one).
+  The tab bar is the cluster's (drawn by `layouts/app.blade.php`), titles are `hata::maintenance.tabs.*`. A site or
+  module may remove a page (`Hata::pages()->remove('maintenance-actions')`) or change its menu data, never its
+  permission; the run and log routes stay when their page is removed (the run then redirects back to the page that
+  posted).
+- Each tab is its own page, so it loads only its own data: the Actions page never queries the journal, the Journal page never reads the migration state, and only the Logs page lists the logs folder. Database tools can be added later as another page of the cluster.
+- Actions page: four cards, each with what the action does:
   - **Run migrations**: the names `migrate` would run now (`PendingMigrations::names()`, read through the
     migrator: migration files minus the ran ones), with their count. With nothing pending it says so and has
     no button.
@@ -34,8 +41,8 @@ see what the command printed and who ran what.
   local environment: cached config and routes hide later `.env` and route edits. The dialog is a real form:
   its button posts `action` and `seeder` to `POST /admin/maintenance/run` (below) and disables itself while
   the request runs. It is not `<x-hata::confirm-modal>`, whose button calls a Livewire action.
-- **Last result** (Actions tab): the run made just before this page load: status badge, action, duration, output in a monospace block, and a link to the journal.
-- **Journal** tab: `flux:table`, 15 per page, newest first: when (site timezone), who, action (with the seeder),
+- **Last result** (Actions page): the run made just before this page load: status badge, action, duration, output in a monospace block, and a link to the journal.
+- **Journal** page: `flux:table`, 15 per page, newest first: when (site timezone), who, action (with the seeder),
   status, duration; the row's "⋮" menu (and the action's name) opens the output in a modal (`showOutput()`).
   The list query selects `MaintenanceRun::LIST_COLUMNS`, never the output; the output is loaded for the one
   entry that is opened.
@@ -79,7 +86,7 @@ see what the command printed and who ran what.
 
 ## Running: a plain request, never a Livewire one
 
-`POST /admin/maintenance/run` (`admin.pages.maintenance.run`, `Admin\MaintenanceRunController`, admin group plus
+`POST /admin/maintenance/run` (`admin.pages.maintenance-actions.run`, `Admin\MaintenanceRunController`, admin group plus
 `can:maintenance.run`) validates `action` against the enum, calls the action and redirects to the page. A
 refusal (`MaintenanceException`) becomes a danger toast; a finished run becomes a success or danger toast
 (`Hata\Support\Toast`) and its id is flashed (`LAST_RUN_KEY`), which the page's `mount()` reads for "Last
@@ -125,7 +132,7 @@ These are the **site's** seeders (`database_path()` is the host's): Hata's own `
 and `RoleSeeder` are not listed, because they live in the package; the site's `DatabaseSeeder` (written by
 `hata:install`) calls `HataSeeder`, so running `DatabaseSeeder` from the page syncs the permissions and roles.
 
-## Logs tab
+## Logs page
 
 The owner reads Laravel's logs here instead of opening the files over SSH or FTP. The user asked for the files
 as they are, in a viewer with highlighting, every file of the folder, view and delete; no package.
@@ -137,11 +144,10 @@ as they are, in a viewer with highlighting, every file of the folder, view and d
   of the name), so a file name is never written into a script.
 - **List**: `flux:table` with name, size and change time (site timezone); the name opens the viewer, the "⋮"
   menu has Open and Delete. No files: an empty state.
-- **Viewer** (`#[Url] file`, a listed name; anything else falls back to the list with a danger toast; leaving
-  the tab closes it): a dark monospace panel that shows the file in file order, opened scrolled to the end,
+- **Viewer** (`#[Url] file`, a listed name; anything else falls back to the list with a danger toast; a file is open on this page only): a dark monospace panel that shows the file in file order, opened scrolled to the end,
   where the newest lines are. The content is **not** rendered by Livewire: the panel (`wire:ignore`) fetches
   it from `GET admin/maintenance/logs/{key}?before={offset}` (the file's key, not its name: a name may hold
-  `#`, `?` or `%`, and a web server may refuse a path ending in `.log`) (`admin.pages.maintenance.logs.chunk`,
+  `#`, `?` or `%`, and a web server may refuse a path ending in `.log`) (`admin.pages.maintenance-logs.chunk`,
   `Admin\MaintenanceLogChunkController`, admin group plus `can:maintenance.run`, `no-store`), so a log never
   travels in the component's responses. "Load earlier lines" fetches the chunk above and keeps the scroll
   position.
@@ -179,7 +185,7 @@ then holds the `.env`-level values, and the stored settings are applied over the
 Nothing runs outside this page: no middleware, no provider work, no query elsewhere; the sidebar item is one
 permission check. Opening the page costs the pending-migrations check (one query on `migrations` and a
 directory listing), the seeder discovery (a directory listing) and one page of the journal without outputs.
-The Logs tab lists one directory; opening a file reads at most 256 KB per request, whatever the file's size,
+The Logs page lists one directory; opening a file reads at most 256 KB per request, whatever the file's size,
 and runs no query of its own.
 
 ## Not included
@@ -196,7 +202,7 @@ confirmation form and a real `migrate` through the runner, the first deploy with
 discovery, tampered names and a seeder swapped after confirming, both cache actions, the media-batch refusal,
 the config-cache switch (direct and by command events), a real `optimize` through the route into a scratch
 folder (redirect, flash, application state, no stored setting in the cache file), the local warning, unknown
-actions, failed and throwing commands, invalid UTF-8, the lock and its release, truncation, pruning, the tabs
+actions, failed and throwing commands, invalid UTF-8, the lock and its release, truncation, pruning, the cluster's redirect, the data each page loads
 and the journal with its output modal. Other cache runs go through a fake `ArtisanRunner`.
 
 `tests/Feature/Admin/Maintenance/LogViewerTest.php` (a scratch folder stands in for `storage/logs`): access
@@ -204,7 +210,7 @@ to the chunk route and the delete action, the listing (dot files, folders, links
 resolve, the route and delete, chunk boundaries on real files (line alignment, chunks joining back into the
 file, a line longer than a chunk, an empty file, positions out of range), escaping and invalid UTF-8, the
 highlight classes, and the page (the tab, the empty state, open/close, the `file` address, delete with its
-confirmation, a file gone meanwhile, the folder is not read on other tabs, the content is not in the page).
+confirmation, a file gone meanwhile, the folder is not read on other pages, the content is not in the page).
 
 ## Known limitations
 

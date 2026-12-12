@@ -3,7 +3,7 @@
 use App\Models\User;
 use Hata\Hata;
 use Hata\Livewire\Admin\Concerns\WithRecordTable;
-use Hata\Livewire\Admin\MaintenancePage;
+use Hata\Livewire\Admin\Maintenance\MaintenanceActionsPage;
 use Hata\Livewire\Admin\ThemesPage;
 use Hata\Pages\Page;
 use Hata\Pages\PageEntry;
@@ -221,7 +221,7 @@ class PagesTestMaintenancePage extends Page
 {
     public function key(): string
     {
-        return 'maintenance';
+        return 'maintenance-actions';
     }
 }
 
@@ -232,7 +232,7 @@ class PagesTestWithoutMaintenanceProvider extends ServiceProvider
 {
     public function boot(): void
     {
-        Hata::pages()->remove('maintenance');
+        Hata::pages()->remove('maintenance-actions');
     }
 }
 
@@ -358,7 +358,7 @@ test('a page is refused at registration when it is not usable', function (string
     'a key of the admin\'s own section' => [PagesTestUsersPage::class, 'key [users] is the first segment of the admin\'s own pages'],
     'a key of the resources\' section' => [PagesTestResourcesPage::class, 'key [resources] is the first segment of the admin\'s own pages'],
     'the key of Hata\'s own page' => [PagesTestThemesPage::class, 'key [themes] is already the page '.ThemesPage::class],
-    'the key of Hata\'s own Maintenance page' => [PagesTestMaintenancePage::class, 'key [maintenance] is already the page '.MaintenancePage::class],
+    'the key of Hata\'s own Maintenance page' => [PagesTestMaintenancePage::class, 'key [maintenance-actions] is already the page '.MaintenanceActionsPage::class],
 ]);
 
 test('Hata\'s own pages are registered before the site\'s, so a page of the config cannot take their key', function () {
@@ -381,20 +381,20 @@ test('Hata\'s own pages are in the registry, at their route', function () {
 });
 
 test('the Maintenance page is Hata\'s own page, at its route, with its permission locked', function () {
-    $maintenance = Hata::pages()->find('maintenance');
+    $maintenance = Hata::pages()->find('maintenance-actions');
 
-    expect($maintenance?->class)->toBe(MaintenancePage::class)
+    expect($maintenance?->class)->toBe(MaintenanceActionsPage::class)
         ->and($maintenance?->permission)->toBe('maintenance.run')
-        ->and($maintenance?->route())->toBe('admin.pages.maintenance')
-        ->and(route('admin.pages.maintenance', absolute: false))->toBe('/admin/maintenance')
-        ->and(route('admin.pages.maintenance.run', absolute: false))->toBe('/admin/maintenance/run');
+        ->and($maintenance?->route())->toBe('admin.pages.maintenance-actions')
+        ->and(route('admin.pages.maintenance-actions', absolute: false))->toBe('/admin/maintenance/actions')
+        ->and(route('admin.pages.maintenance-actions.run', absolute: false))->toBe('/admin/maintenance/run');
 
-    expect(fn () => Hata::pages()->modify('maintenance', fn ($entry) => $entry->with(permission: 'settings.edit')))
-        ->toThrow(InvalidArgumentException::class, 'The permission of Hata\'s own page [maintenance] cannot be changed.');
+    expect(fn () => Hata::pages()->modify('maintenance-actions', fn ($entry) => $entry->with(permission: 'settings.edit')))
+        ->toThrow(InvalidArgumentException::class, 'The permission of Hata\'s own page [maintenance-actions] cannot be changed.');
 });
 
 test('a removed own page cannot come back with another permission, nor its key go to another page', function () {
-    Hata::pages()->remove('themes')->remove('maintenance');
+    Hata::pages()->remove('themes')->remove('maintenance-actions');
 
     expect(fn () => Hata::pages()->add(new PageEntry('themes', ThemesPage::class, app(ThemesPage::class), 'settings.edit')))
         ->toThrow(InvalidArgumentException::class, 'The permission of Hata\'s own page [themes] cannot be changed.');
@@ -403,10 +403,10 @@ test('a removed own page cannot come back with another permission, nor its key g
         ->toThrow(InvalidArgumentException::class, 'its key [themes] is Hata\'s own page '.ThemesPage::class);
 
     expect(fn () => Hata::pages()->add(PagesTestMaintenancePage::class))
-        ->toThrow(InvalidArgumentException::class, 'its key [maintenance] is Hata\'s own page '.MaintenancePage::class);
+        ->toThrow(InvalidArgumentException::class, 'its key [maintenance-actions] is Hata\'s own page '.MaintenanceActionsPage::class);
 });
 
-test('a module may remove the Maintenance page: its route goes, the run and log routes stay', function () {
+test('keeps the run route when a module removes the Actions page: its route goes, the run and log routes stay', function () {
     $maintainer = User::factory()->withRole('super-admin')->create();
     $pdo = DB::connection()->getPdo();
 
@@ -417,11 +417,11 @@ test('a module may remove the Maintenance page: its route goes, the run and log 
         $app['db']->connection()->setPdo($pdo);
         $app['router']->getRoutes()->refreshNameLookups();
 
-        expect($app->make(Pages::class)->has('maintenance'))->toBeFalse()
-            ->and($app['router']->has('admin.pages.maintenance'))->toBeFalse()
-            ->and($app['router']->has('admin.pages.maintenance.run'))->toBeTrue()
-            ->and($app['router']->has('admin.pages.maintenance.logs.chunk'))->toBeTrue()
-            ->and(collect($app->make(AdminMenu::class)->for($maintainer)['administration']['items'] ?? [])->pluck('key')->all())->not->toContain('pages.maintenance');
+        expect($app->make(Pages::class)->has('maintenance-actions'))->toBeFalse()
+            ->and($app['router']->has('admin.pages.maintenance-actions'))->toBeFalse()
+            ->and($app['router']->has('admin.pages.maintenance-actions.run'))->toBeTrue()
+            ->and($app['router']->has('admin.pages.maintenance-logs.chunk'))->toBeTrue()
+            ->and(collect($app->make(AdminMenu::class)->for($maintainer)['administration']['items'] ?? [])->pluck('key')->all())->not->toContain('pages.maintenance-actions');
     } finally {
         TestCase::$moduleProviders = [];
         Facade::clearResolvedInstances();
@@ -430,7 +430,7 @@ test('a module may remove the Maintenance page: its route goes, the run and log 
     }
 });
 
-test('without the Maintenance page a run goes back to the page that posted, not to a missing route', function () {
+test('without the Maintenance Actions page a run goes back to the page that posted, not to a missing route', function () {
     $maintainer = User::factory()->withRole('super-admin')->create();
     $pdo = DB::connection()->getPdo();
     $original = $this->app;
@@ -442,11 +442,11 @@ test('without the Maintenance page a run goes back to the page that posted, not 
         $this->app['db']->connection()->setPdo($pdo);
         $this->app['router']->getRoutes()->refreshNameLookups();
 
-        expect($this->app['router']->has('admin.pages.maintenance'))->toBeFalse();
+        expect($this->app['router']->has('admin.pages.maintenance-actions'))->toBeFalse();
 
         $this->actingAs($maintainer)
             ->from('/admin/reports')
-            ->post(route('admin.pages.maintenance.run'), ['action' => 'seed', 'seeder' => 'NoSuchSeeder'])
+            ->post(route('admin.pages.maintenance-actions.run'), ['action' => 'seed', 'seeder' => 'NoSuchSeeder'])
             ->assertRedirect('/admin/reports');
     } finally {
         $this->app = $original;
@@ -541,7 +541,7 @@ test('every first segment of the admin\'s own routes is refused as a key', funct
     $segments = [];
 
     foreach (Route::getRoutes()->getRoutes() as $route) {
-        if (str_starts_with((string) $route->getName(), 'admin.') && ! str_starts_with((string) $route->getName(), 'admin.pages.')) {
+        if (str_starts_with((string) $route->getName(), 'admin.') && ! str_starts_with((string) $route->getName(), 'admin.pages.') && ! str_starts_with((string) $route->getName(), 'admin.clusters.')) {
             $segments[] = explode('/', Str::after(trim($route->uri(), '/'), 'admin'), 3)[1] ?? '';
         }
     }

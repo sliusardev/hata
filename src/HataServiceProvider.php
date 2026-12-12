@@ -36,7 +36,10 @@ use Hata\Http\Middleware\RedirectToLanguagePrefix;
 use Hata\Http\Middleware\SetContentLocale;
 use Hata\Http\Middleware\SetLocale;
 use Hata\Http\Middleware\UseThemeForLivewire;
-use Hata\Livewire\Admin\MaintenancePage;
+use Hata\Livewire\Admin\Maintenance\MaintenanceActionsPage;
+use Hata\Livewire\Admin\Maintenance\MaintenanceCluster;
+use Hata\Livewire\Admin\Maintenance\MaintenanceJournalPage;
+use Hata\Livewire\Admin\Maintenance\MaintenanceLogsPage;
 use Hata\Livewire\Admin\ThemesPage;
 use Hata\Models\BlockPlacement;
 use Hata\Models\Entry;
@@ -140,7 +143,7 @@ class HataServiceProvider extends ServiceProvider
      *
      * @var list<class-string<Page>>
      */
-    private const array OWN_PAGES = [ThemesPage::class, MaintenancePage::class];
+    private const array OWN_PAGES = [ThemesPage::class, MaintenanceActionsPage::class, MaintenanceJournalPage::class, MaintenanceLogsPage::class];
 
     /**
      * The layouts (`resources/views/layouts`) that are also Blade components, `<x-hata::layouts.…>`.
@@ -193,7 +196,9 @@ class HataServiceProvider extends ServiceProvider
             $this->app->make(ContentTypes::class);
             $pages = new Pages($this->app->make(PermissionRegistry::class));
 
-            // Hata's own pages first, so a site's page cannot take their keys
+            // Hata's own clusters and pages first, so a site's page cannot take their keys
+            $pages->addOwnCluster(MaintenanceCluster::class);
+
             foreach (self::OWN_PAGES as $class) {
                 $pages->addOwn($class);
             }

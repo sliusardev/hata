@@ -58,10 +58,10 @@ class MaintenanceRunController extends Controller
     }
 
     /**
-     * Back to the Maintenance page, or, when a site removed it (this route stays), to the page that posted.
+     * Back to the Maintenance Actions page, or, when a site removed it (this route stays), to the page that posted.
      */
     private function toPage(): RedirectResponse
     {
-        return Route::has('admin.pages.maintenance') ? to_route('admin.pages.maintenance') : back();
+        return Route::has('admin.pages.maintenance-actions') ? to_route('admin.pages.maintenance-actions') : back();
     }
 }
