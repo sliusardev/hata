@@ -155,3 +155,17 @@ it('refuses translatable() on a field holding rows in a page form and a theme se
         ->and(MenuItems::make('menu')->translatable()->problemIn(FormPlace::ThemeSettings))->toBe($reason('MenuItems'))
         ->and(Gallery::make('photos')->translatable()->problemIn(FormPlace::Page))->toBeNull();
 });
+
+it('names more than three languages by their address prefix, the full name on hover', function () {
+    app(SiteSettings::class)->put(['content_locales' => [
+        ['code' => 'uk', 'active' => true, 'prefix' => 'ua'],
+        ['code' => 'en', 'active' => true],
+        ['code' => 'pl', 'active' => true],
+        ['code' => 'de', 'active' => true],
+    ], 'content_default_locale' => 'uk']);
+
+    $html = Livewire::test(TabbedFormPage::class)->html();
+
+    expect($html)->toMatch('/data-test="field-slogan-tab-uk"\s*>\s*UA\s/')
+        ->toMatch('/title="Polski"[^>]*>\s*PL\s/');
+});
