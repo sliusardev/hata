@@ -231,7 +231,7 @@ A cluster groups pages shown as one menu entry and a bar of tabs, each tab its o
 - **The tab bar.** The page's `GuardsPage` hands its entry to the request's `Hata\Pages\ClusterNavigation` (scoped)
   when it renders; the app layout (`resources/views/layouts/app.blade.php`) draws `<x-hata::admin.tabs>` (name
   `cluster-tab`: the bar `data-test="cluster-tabs"`, each tab `cluster-tab-<page key>`) from it: the cluster's pages
-  the user may open (`Pages::allows()`), in the menu's order, each a `wire:navigate` link to its page, the page shown
+  the user may open (`Pages::allows()`), in the menu's order, each a `wire:navigate` link to its page showing the page's `navigationIcon()` (when Flux has that icon), the page shown
   current. With `SubNavigationPosition::Top` the bar stands above the page at the page's width and alignment
   (`data-cluster-position="top"`); with `Start` it is a side list beside the page from `md` up and a scrolling row
   below (`data-cluster-position="start"`). With one tab the user may open no bar is drawn. A page's own view does

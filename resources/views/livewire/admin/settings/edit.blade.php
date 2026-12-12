@@ -3,6 +3,7 @@
 use Hata\Contracts\HataUser;
 use Hata\Support\Admin\SettingsSection;
 use Hata\Support\Admin\SettingsSections;
+use Hata\Support\Translation\VendorTranslations;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
@@ -40,6 +41,23 @@ new #[Layout('hata::layouts.app')] #[Title('hata::site_settings.title')] class e
     public function sections(): array
     {
         return $this->user() === null ? [] : app(SettingsSections::class)->for($this->user());
+    }
+
+    /**
+     * The sections as the items of the tab bar.
+     *
+     * @return list<array<string, mixed>>
+     */
+    #[Computed]
+    public function sectionTabs(): array
+    {
+        return array_map(fn ($section): array => [
+            'id' => $section->key,
+            'label' => VendorTranslations::label($section->label),
+            'icon' => $section->icon,
+            'href' => route('admin.settings.edit', ['tab' => $section->key]),
+            'current' => $this->tab === $section->key,
+        ], array_values($this->sections));
     }
 
     private function user(): ?HataUser
@@ -83,24 +101,8 @@ new #[Layout('hata::layouts.app')] #[Title('hata::site_settings.title')] class e
     </div>
 
     {{-- The sections: a list at the side from a tablet up, a row that scrolls on a phone. --}}
-    <flux:navbar scrollable class="-mx-3 border-b border-zinc-200 px-0 md:hidden dark:border-zinc-700" data-test="site-settings-tabs-row">
-        @foreach ($this->sections as $section)
-            <flux:navbar.item :icon="$section->icon" :href="route('admin.settings.edit', ['tab' => $section->key])" :current="$tab === $section->key" wire:navigate wire:key="tab-row-{{ $section->key }}">
-                {{ \Hata\Support\Translation\VendorTranslations::label($section->label) }}
-            </flux:navbar.item>
-        @endforeach
-    </flux:navbar>
-
-    <div class="flex items-start gap-8 lg:gap-10">
-        <div class="sticky top-4 w-52 shrink-0 max-md:hidden">
-            <flux:navlist aria-label="{{ __('hata::site_settings.title') }}" data-test="site-settings-tabs">
-                @foreach ($this->sections as $section)
-                    <flux:navlist.item :icon="$section->icon" :href="route('admin.settings.edit', ['tab' => $section->key])" :current="$tab === $section->key" wire:navigate wire:key="tab-{{ $section->key }}" data-test="site-settings-tab-{{ $section->key }}">
-                        {{ \Hata\Support\Translation\VendorTranslations::label($section->label) }}
-                    </flux:navlist.item>
-                @endforeach
-            </flux:navlist>
-        </div>
+    <div class="flex items-start gap-8 max-md:flex-col max-md:gap-4 lg:gap-10">
+        <x-hata::admin.tabs vertical name="site-settings-tab" :items="$this->sectionTabs" :label="__('hata::site_settings.title')" class="max-md:w-full" />
 
         <div class="min-w-0 max-w-3xl flex-1" data-content-grow>
             @if ($open !== null)

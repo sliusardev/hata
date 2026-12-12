@@ -3,6 +3,7 @@
 namespace Hata\Pages;
 
 use Closure;
+use Flux\Flux;
 use Hata\Contracts\HataUser;
 use Hata\Support\Admin\ContentWidth;
 use Hata\Support\Translation\VendorTranslations;
@@ -67,7 +68,7 @@ final class ClusterNavigation
      * The tabs of `<x-hata::admin.tabs>`: the cluster's pages the user may open, in the menu's order, each a link
      * to its page, the page being drawn current. Empty outside a cluster.
      *
-     * @return list<array{id: string, label: string, href: string, current: bool}>
+     * @return list<array{id: string, label: string, icon: string|null, href: string, current: bool}>
      */
     public function items(HataUser $user): array
     {
@@ -85,9 +86,12 @@ final class ClusterNavigation
                 continue;
             }
 
+            $icon = $entry->page->navigationIcon();
+
             $items[] = [
                 'id' => $entry->key,
                 'label' => VendorTranslations::label($entry->page->title()),
+                'icon' => Flux::componentExists('icon.'.$icon) ? $icon : null,
                 'href' => route($entry->route()),
                 'current' => $entry->key === $this->entry->key,
             ];

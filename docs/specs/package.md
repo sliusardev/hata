@@ -126,6 +126,9 @@ permission `maintenance.run` locked (decision 54). Decision 101.
 | `Hata::pages()->modify('maintenance', …)`, menu item `pages.maintenance` | the cluster's menu entry, key `maintenance`; a page of it by `Hata::pages()->modify('maintenance-actions', …)` |
 | view `hata::admin.maintenance.index`, `?tab=` and `?file=` on the one page | views `hata::admin.maintenance.{actions,journal,logs}`; `?file=` on the Logs page only |
 | key `hata::maintenance.tabs.*` | kept (the tabs' page titles) |
+| `ThemeSettingsPage` methods `openFields()`, `tabs()`, `themeName()`, `isActive()`, `fieldLabel()`, `optionLabel()`, `languages()`, `editorImages()`, `hasRichText()`, `authorizeThemes()`, `attributeNames()`, `languageLabel()` | removed: the page uses the form core (`InteractsWithForm`, `ThemeSettings::form()`) |
+| `flux:navbar`/`flux:navlist` markup of the Blocks tabs, the site settings' sections and the user settings' sub-navigation | `<x-hata::admin.tabs>` (links, `?tab=` and the `data-test` names kept: `blocks-tab-*`, `site-settings-tab-*`, `site-settings-tabs-row`; the user settings' items are `settings-tab-{profile,language,security,appearance}`) |
+| none | new commands `hata:cluster {name}` and `hata:page --cluster=`; new `Hata\Pages\Cluster`, `Page::cluster()`, `Page::slug()`, and `Tabs`/`Tab` in `Hata\Forms\Components` |
 
 #### Renamed in 0.14.0
 

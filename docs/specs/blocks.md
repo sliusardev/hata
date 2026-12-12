@@ -347,8 +347,9 @@ blocks with one to five records each), so the per-type items and lists are gone.
 One page with two tabs, each a route of its own: **All blocks** (`/admin/blocks`, route `admin.blocks`, the page
 `hata::admin.blocks.index`, its logic in `Hata\Livewire\Admin\BlockListPage`) and **Positions**
 (`/admin/blocks/positions`, below). Both are headed "Blocks" and draw the same tab bar
-(`hata::partials.admin.blocks.tabs`: plain links with `wire:navigate`, `data-test="blocks-tab-all"` and
-`"blocks-tab-positions"`, All blocks first).
+(`hata::partials.admin.blocks.tabs`, drawn with the shared `<x-hata::admin.tabs>` of decision 102: links with
+`wire:navigate`, the bar `data-test="blocks-tabs"`, the tabs `"blocks-tab-all"` and `"blocks-tab-positions"`, All
+blocks first). The tabs are not Hata pages (that moves with roadmap item 6), but no tab markup of their own is left.
 
 **Access.** Each tab opens for a user who may list (`viewAny` of `EntryPolicy`: the type's `view`, `edit` or `create`)
 at least one **active** block type, else 403, checked on mount and before every registered action. A switched-off

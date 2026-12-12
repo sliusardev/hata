@@ -208,6 +208,8 @@ it('draws only the tabs the user may open, and no bar for one', function () {
         expect(clusterTag($html, 'data-test="cluster-tab-stock-report"'))->toContain('data-current="')
             ->and(clusterTag($html, 'data-test="cluster-tab-sales-report"'))->not->toContain('data-current="')
             ->and(clusterTag($html, 'data-test="cluster-tab-sales-report"'))->toContain('href="'.route('admin.pages.sales-report').'"')
+            // a tab draws its page's navigationIcon()
+            ->and(substr($html, strpos($html, 'data-test="cluster-tab-sales-report"'), 700))->toContain('<svg')
             // the header names the cluster above the page's title
             ->and($html)->toContain('data-test="page-cluster"');
 
