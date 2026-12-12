@@ -1,12 +1,12 @@
 {{--
-    The probe config for resources/js/media-direct-probe.js. The settings page needs it for its "Check again" button
-    even when no check is due (then `auto` is false). Handing out an automatic probe is remembered as an attempt, so the
+    The probe config for resources/js/media-direct-probe.js. The settings page (the Media tab, and the old shell until
+    it goes) needs it for its "Check again" button even when no check is due (then `auto` is false). Handing out an automatic probe is remembered as an attempt, so the
     next one waits DirectServing::RETRY_MINUTES even if its report never comes. A probe image that can't be written is
     reported at most once an hour and the config skipped.
 --}}
 @php
     $mediaDirectProbe = null;
-    $forceMediaDirectProbe = $forceMediaDirectProbe ?? request()->routeIs('admin.settings.edit');
+    $forceMediaDirectProbe = $forceMediaDirectProbe ?? request()->routeIs('admin.settings.edit', 'admin.pages.media-settings');
 
     if (auth()->user()?->can('settings.edit')
         && \Hata\Support\Media\MediaDisks::publishes((string) config('hata.media.disk'))

@@ -41,7 +41,9 @@ use Hata\Livewire\Admin\Maintenance\MaintenanceCluster;
 use Hata\Livewire\Admin\Maintenance\MaintenanceJournalPage;
 use Hata\Livewire\Admin\Maintenance\MaintenanceLogsPage;
 use Hata\Livewire\Admin\Settings\AccessSettingsPage;
+use Hata\Livewire\Admin\Settings\AppearanceSettingsPage;
 use Hata\Livewire\Admin\Settings\MailSettingsPage;
+use Hata\Livewire\Admin\Settings\MediaSettingsPage;
 use Hata\Livewire\Admin\Settings\SiteSettingsPage;
 use Hata\Livewire\Admin\ThemesPage;
 use Hata\Models\BlockPlacement;
@@ -148,7 +150,7 @@ class HataServiceProvider extends ServiceProvider
      *
      * @var list<class-string<Page>>
      */
-    private const array OWN_PAGES = [ThemesPage::class, MaintenanceActionsPage::class, MaintenanceJournalPage::class, MaintenanceLogsPage::class, SiteSettingsPage::class, AccessSettingsPage::class, MailSettingsPage::class];
+    private const array OWN_PAGES = [ThemesPage::class, MaintenanceActionsPage::class, MaintenanceJournalPage::class, MaintenanceLogsPage::class, SiteSettingsPage::class, AccessSettingsPage::class, MailSettingsPage::class, AppearanceSettingsPage::class, MediaSettingsPage::class];
 
     /**
      * The layouts (`resources/views/layouts`) that are also Blade components, `<x-hata::layouts.…>`.
