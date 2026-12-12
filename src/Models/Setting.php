@@ -8,6 +8,7 @@ use Hata\Support\Settings\SiteLogo;
 use Hata\Support\Settings\SiteSettings;
 use Hata\Themes\ThemeSettings;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Route;
 
 /**
  * One site setting stored by the admin. Read and written through Hata\Support\Settings\SiteSettings.
@@ -54,7 +55,10 @@ class Setting extends Model implements UsesMedia
             return app(ThemeSettings::class)->usageUrl($this, $field, $viewer);
         }
 
-        return $viewer?->can('settings.edit') ? route($field === 'og_image' ? 'admin.pages.site-settings' : 'admin.pages.appearance-settings') : null;
+        $route = $field === 'og_image' ? 'admin.pages.site-settings' : 'admin.pages.appearance-settings';
+
+        // a site may remove a settings page: then the usage names the setting without a link
+        return $viewer?->can('settings.edit') && Route::has($route) ? route($route) : null;
     }
 
     /**

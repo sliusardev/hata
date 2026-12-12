@@ -68,6 +68,15 @@ it('validates each language, the required rule in the default language only', fu
     expect($page->errors()->first('data.slogan.en'))->toContain('Slogan (English)');
 });
 
+it('keeps only the default language required when the field also has an exclude rule', function () {
+    $form = Form::make([TextInput::make('slogan')->translatable()->required()->rules(['exclude_if:data.off,1'])]);
+
+    expect($form->rules())->toBe([
+        'data.slogan.uk' => ['exclude_if:data.off,1', 'required', 'string', 'max:255'],
+        'data.slogan.en' => ['exclude_if:data.off,1', 'nullable', 'string', 'max:255'],
+    ]);
+});
+
 it('gives rules and labels per language', function () {
     $form = sloganForm();
 

@@ -1,6 +1,8 @@
 <?php
 
 use App\Models\User;
+use Hata\Forms\Components\Radio;
+use Hata\Forms\Components\Repeater;
 use Hata\Forms\Components\Select;
 use Hata\Forms\FormPlace;
 use Hata\Pages\Page;
@@ -109,4 +111,14 @@ it('refuses a disabled option with "This option is not available.", or the messa
     });
 
     expect($messages)->toBe(['hata::site_settings.messages.role_unavailable']);
+});
+
+it('refuses disabled options and the server-side search in a repeater row', function () {
+    $options = ['a' => 'A', 'b' => 'B'];
+
+    expect(fn () => Repeater::make('rows')->schema([Select::make('x')->options($options)->disableOptionWhen(fn (string $value): bool => $value === 'b')]))
+        ->toThrow(InvalidArgumentException::class, 'disableOptionWhen()')
+        ->and(fn () => Repeater::make('rows')->schema([Select::make('x')->getSearchResultsUsing(fn (): array => [])->getOptionLabelUsing(fn (): ?string => null)]))
+        ->toThrow(InvalidArgumentException::class, 'getSearchResultsUsing()')
+        ->and(fn () => Radio::make('x')->options($options)->relationship('maker'))->toThrow(LogicException::class, 'relationship()');
 });

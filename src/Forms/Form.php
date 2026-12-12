@@ -592,8 +592,9 @@ class Form implements Htmlable
                     $at = self::withOptionRules($at, "{$path}.{$language->code}", $field->optionRules($record, $context));
                 }
 
-                if ($index > 0 && ($at["{$path}.{$language->code}"][0] ?? null) === 'required') {
-                    $at["{$path}.{$language->code}"][0] = 'nullable';
+                if ($index > 0) {
+                    // only the default language is required; the rule sits after any `exclude_*` rule
+                    $at["{$path}.{$language->code}"] = array_map(fn (mixed $rule): mixed => $rule === 'required' ? 'nullable' : $rule, $at["{$path}.{$language->code}"] ?? []);
                 }
 
                 $rules = [...$rules, ...$at];

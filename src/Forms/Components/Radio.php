@@ -3,8 +3,10 @@
 namespace Hata\Forms\Components;
 
 use Hata\Forms\Components\Concerns\ResponsiveColumns;
+use Hata\Forms\Components\Relationships\BelongsToSelect;
 use Hata\Forms\FormPlace;
 use InvalidArgumentException;
+use LogicException;
 
 /**
  * A choice of fixed options drawn as radio buttons (Filament's `Radio`): `Radio::make('format')->options([...])`, the
@@ -164,6 +166,15 @@ class Radio extends Select
         }
 
         return parent::problemIn($place);
+    }
+
+    /**
+     * @throws LogicException always: a radio draws the options it is given; a record chosen among related ones is a
+     *                        `Select` with `relationship()`
+     */
+    public function relationship(string $name, string $titleAttribute = 'name'): BelongsToSelect
+    {
+        throw new LogicException("The radio [{$this->name}] cannot take relationship(): use a Select for a related record.");
     }
 
     public function view(): string

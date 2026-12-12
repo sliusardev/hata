@@ -69,6 +69,19 @@ class Select extends Field
      * attribute that names a record. The field is named by the relation's foreign key and becomes a `BelongsToSelect`
      * carrying what was set so far; see that class.
      */
+    /**
+     * A row also refuses the server-side search and the disabled options: a row's select is neither found by the
+     * page's search call nor checked against its disabled options on save.
+     */
+    public function problemInRow(): ?string
+    {
+        return match (true) {
+            $this->searchResultsCallback !== null || $this->optionLabelCallback !== null => 'uses getSearchResultsUsing() or getOptionLabelUsing() (a row draws its options from options()). Remove them',
+            $this->disableOptionWhenCallback !== null => 'uses disableOptionWhen() (a row does not check disabled options on save). Remove disableOptionWhen()',
+            default => parent::problemInRow(),
+        };
+    }
+
     public function relationship(string $name, string $titleAttribute = 'name'): BelongsToSelect
     {
         if ($this->disableOptionWhenCallback !== null || $this->searchResultsCallback !== null || $this->optionLabelCallback !== null) {

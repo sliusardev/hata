@@ -1608,7 +1608,9 @@ new #[Layout('hata::layouts.app')] #[Title('hata::media.index.title')] class ext
         <flux:callout icon="exclamation-triangle" variant="warning" data-test="direct-warning">
             <flux:callout.text>
                 {{ __('hata::media.index.direct_warning') }}
-                <flux:link :href="route('admin.pages.media-settings')" wire:navigate>{{ __('hata::media.index.direct_warning_link') }}</flux:link>
+                @if (Route::has('admin.pages.media-settings'))
+                    <flux:link :href="route('admin.pages.media-settings')" wire:navigate>{{ __('hata::media.index.direct_warning_link') }}</flux:link>
+                @endif
             </flux:callout.text>
         </flux:callout>
     @endif
