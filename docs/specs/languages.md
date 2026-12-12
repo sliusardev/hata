@@ -210,11 +210,13 @@ Public pages today:
 On public pages `SetContentLocale` runs after it, so the site is in the language of its address for guests
 and signed-in users alike.
 
-## Languages section
+## Languages page
 
-Site settings → Languages (the section `languages`, `?tab=languages`, `settings.edit`; component
-`hata::admin.settings.sections.languages`, see [site settings](site-settings.md)). The language list, its dialogs and
-its actions are in the section's view and class.
+Site settings → Languages (the page `languages-settings`, `/admin/settings/languages`, `admin.pages.languages-settings`,
+`settings.edit`; class `Hata\Livewire\Admin\Settings\LanguagesSettingsPage`, view `hata::admin.settings.languages`, see
+[site settings](site-settings.md)). The language list, its dialogs and its actions are in the page's view and class;
+each change applies at once and reloads the page. The default interface language is the page's one form field, saved
+with its Save.
 
 - **Show the default language's code in addresses**: a switch row above the list (`data-test="prefix-default"`),
   with the two address patterns it switches between under it (`/about` ↔ `/<default prefix>/about`, the one in use

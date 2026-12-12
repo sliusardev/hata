@@ -224,8 +224,8 @@ own (see "Other records in a view").
 
 The colour scheme of Site settings → Appearance is the admin's only (the user's ruling): it is printed by
 `partials/color-scheme` from `partials/head` (the admin and sign-in layouts) and never on a public page. A theme
-brings its own colours and, when it wants schemes, offers them through its settings (a `Select` of its presets, or the
-`ColorPicker` field), printed by its layout as its own CSS variables. Hata's built-in public layout does not include the
+brings its own colours and, when it wants schemes, offers them through its settings (a `Radio::cards()` of its presets,
+with `swatches()` to show each preset's colours as dots, or a `Select`, or the `ColorPicker` field), printed by its layout as its own CSS variables. Hata's built-in public layout does not include the
 scheme either and keeps the fixed neutral palette of `resources/css/theme.css`, so nothing on the public side changes
 with the admin setting (`tests/Feature/Themes/PublicColourSchemeTest.php`).
 

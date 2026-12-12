@@ -5,7 +5,7 @@
 A site or a module adds, reorders, changes and hides parts of the admin **without editing or overriding a Hata file**, so `composer update` keeps bringing fixes. Hata's own parts are registered through the same API, so a site can reorder or hide any of them by key.
 
 Release 1 (v0.4.0) covers four registries: the sidebar menu, the desktop top bar, the dashboard widgets and the site
-settings sections. Release 2 (v0.5.0) adds five **targeted** registries (list columns, list filters, row actions, bulk
+settings sections (since v0.17.0 the settings sections are pages of a cluster, see "Settings pages"). Release 2 (v0.5.0) adds five **targeted** registries (list columns, list filters, row actions, bulk
 actions and form cards, see "Targets") and the content type's `without()`. Release 3 (v0.9.0) adds the targets
 `resources.*` and `resources.<key>` of the resources ([resources](resources.md)), the registry of Hata pages
 ([hata-pages](hata-pages.md)), information cards and the form area `top`, and one entry point, `Hata::`. Admin assets
@@ -15,7 +15,7 @@ view data and head", "Public pages: events").
 
 ## The shared base
 
-`Hata\Support\Admin\Registry\Registry` is the base of every registry (`AdminMenu`, `AdminTopbar`, `DashboardWidgets`, `SettingsSections`); each is a singleton. Entries are `final readonly` classes implementing `Hata\Support\Admin\Registry\Entry` (`key`, `order`, `permission`) and using `HasChanges`, which gives `with(...)`: a copy with some constructor arguments changed.
+`Hata\Support\Admin\Registry\Registry` is the base of every registry (`AdminMenu`, `AdminTopbar`, `DashboardWidgets`); each is a singleton. Entries are `final readonly` classes implementing `Hata\Support\Admin\Registry\Entry` (`key`, `order`, `permission`) and using `HasChanges`, which gives `with(...)`: a copy with some constructor arguments changed.
 
 | Method | Meaning |
 |---|---|
@@ -24,7 +24,7 @@ view data and head", "Public pages: events").
 | `modify($key, fn ($entry) => $entry->with(...))` | Changes an entry. Applied when the registry is read, in the order the calls were made, so it may precede the `add()` of the entry. |
 | `has($key)`, `find($key)` | Whether the key is registered and not removed; the entry with its modifications, or null. |
 | `all()` | Every valid entry by `order`, ties in insertion order, removals and modifications applied. |
-| `entriesFor($user)` | `all()` limited to what the user may see (the top bar, the dashboard and the settings sections wrap it as `for($user)`; the menu's `for($user)` returns its groups instead). |
+| `entriesFor($user)` | `all()` limited to what the user may see (the top bar and the dashboard wrap it as `for($user)`; the menu's `for($user)` returns its groups instead). |
 
 ```php
 Hata::menu()->modify('media', fn (AdminMenuItem $item) => $item->with(order: 5));
@@ -35,7 +35,7 @@ Hata::dashboard()->remove('recent-changes');
 
 **Order.** An integer; lower comes first, ties keep insertion order. Hata's own entries use steps of 10 (the tables below), so a site slots between them with `15`.
 
-**Keys.** Lowercase letters and digits joined by hyphens or dots (`^[a-z0-9]+([.-][a-z0-9]+)*$`); a module prefixes its keys (`shop-orders`). Two registries widen this: admin menu items also allow underscores and hyphens anywhere in a segment (`[a-z0-9_-]+` joined by dots), because content type keys have that alphabet (`content.<type>`); settings section keys stay hyphens-only, because they are `?tab=` values.
+**Keys.** Lowercase letters and digits joined by hyphens or dots (`^[a-z0-9]+([.-][a-z0-9]+)*$`); a module prefixes its keys (`shop-orders`). Two registries widen this: admin menu items also allow underscores and hyphens anywhere in a segment (`[a-z0-9_-]+` joined by dots), because content type keys have that alphabet (`content.<type>`); a page's key (settings pages included) stays hyphens-only, because it is part of its address.
 
 **`modify()` and `remove()` of a key that is not there are skipped, never a mistake.** Some entries exist only at read time and depend on data (a content type switched off in the settings has no menu item; a lazy provider may add nothing). `php artisan hata:admin` lists every call that matched nothing, so a typo is still easy to find.
 
@@ -50,8 +50,8 @@ A `modify()` closure must return an entry of the same class with the same key (`
 ## `Hata::` and the site's provider
 
 `Hata\Hata` is the one entry point: a plain class with static methods that resolve the singletons (not a facade, so
-PHPStan and the IDE see the real types): `Hata::menu()`, `Hata::topbar()`, `Hata::dashboard()`, `Hata::settings()`,
-`Hata::pages()` (the Hata pages), `Hata::resources()` (the resources, for a module), `Hata::assets()`,
+PHPStan and the IDE see the real types): `Hata::menu()`, `Hata::topbar()`, `Hata::dashboard()`,
+`Hata::pages()` (the Hata pages, settings pages too), `Hata::resources()` (the resources, for a module), `Hata::assets()`,
 `Hata::publicSources()` (the public sources) and, aimed at a target, `Hata::columns($targets)`,
 `Hata::filters($targets)`, `Hata::rowActions($targets)`, `Hata::bulkActions($targets)` and `Hata::formCards($targets)`;
 for the public pages `Hata::publicViewData()` and `Hata::publicMeta()`, aimed with `on($targets)`.
@@ -226,19 +226,25 @@ Rules:
 - A widget's cost is its own: state it (queries per render) and keep it constant, never per row.
 - Use Flux and the Tailwind classes Hata's build already contains, or your own assets through `Hata::assets()`; a site never runs Hata's build.
 
-## Settings sections
+## Settings pages
 
-The registry and the section contract are in `docs/specs/site-settings.md` and `docs/specs/package.md` ("Adding a settings section"). `SettingsSections` is on the shared base, so `modify()`, `remove()`, `has()` and `find()` work on it (for example `Hata::settings()->modify('mail', fn ($section) => $section->with(order: 5))`). Keys are hyphens-only.
+Site settings are a cluster of pages (`Hata\Pages\SettingsCluster`, decision 105), so there is no registry of their own and no `Hata::settings()`: a settings tab is a page on the pages registry (`Hata::pages()`, [hata-pages](hata-pages.md)). A site or module adds a tab with a `Hata\Pages\SettingsPage` listed in `config/hata.php` -> `pages` or added with `Hata::pages()->add()`; the page contract and a worked example (the fixture `tests/fixtures/ShopSettingsPage.php`) are in [package](package.md#adding-a-settings-section), the saving rules in [site-settings](site-settings.md). Hata's own tabs are changed as any page: `Hata::pages()->remove('mail-settings')`, or `modify()` for the entry's order (their permission and cluster are locked).
+
+```php
+Hata::pages()->add(ShopSettingsPage::class);                                    // a new tab, key shop-settings
+Hata::pages()->remove('mail-settings');                                          // hide Hata's Email tab
+Hata::pages()->modify('media-settings', fn ($entry) => $entry->with(order: 5));  // move it up
+```
 
 | Key | Order |
 |---|---|
-| `site` | 10 |
-| `languages` | 20 |
-| `content` | 30 |
-| `access` | 40 |
-| `mail` | 50 |
-| `appearance` | 60 |
-| `media` | 70 |
+| `site-settings` | 10 |
+| `languages-settings` | 20 |
+| `content-types-settings` | 30 |
+| `access-settings` | 40 |
+| `mail-settings` | 50 |
+| `appearance-settings` | 60 |
+| `media-settings` | 70 |
 
 ## Tests
 

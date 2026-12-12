@@ -85,10 +85,11 @@ unchanged.
 
 ## The site settings item
 
-The "Site settings" item (Administration group, `admin.settings.edit`) has no fixed permission: it is shown when the
-user may open at least one section of the settings page, decided by `SettingsSections::visibleTo()` from the sections'
-permissions alone (no component is resolved, no query is made). Hata's own sections need `settings.edit`; a module's
-section with its own permission shows the item to users who have only that one (`docs/specs/site-settings.md`).
+The "Site settings" item (Administration group, the cluster `settings`, `admin.clusters.settings`, `/admin/settings`) has
+no fixed permission: it is the entry of the cluster `Hata\Pages\SettingsCluster` and is shown when the user may open at
+least one of its pages, decided from the pages' permissions alone (no query is made). Hata's own pages need
+`settings.edit`; a module's page with its own permission shows the item to users who have only that one
+(`docs/specs/site-settings.md`, `docs/specs/hata-pages.md`).
 
 ## Collapsible groups
 

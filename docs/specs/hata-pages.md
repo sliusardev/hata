@@ -264,11 +264,13 @@ A cluster groups pages shown as one menu entry and a bar of tabs, each tab its o
 
 Hata's own Site settings are a cluster (`Hata\Pages\SettingsCluster`, key `settings`: `/admin/settings` redirects to
 the first tab the user may open; title `hata::site_settings.title`, icon `adjustments-horizontal`, group
-`administration`, sort 30, `SubNavigationPosition::Start`), registered with `addOwnCluster()`. Its pages so far are
-`Hata\Livewire\Admin\Settings\SiteSettingsPage` (`site-settings`, `/admin/settings/site`), `AccessSettingsPage`
-(`access-settings`, `/access`) and `MailSettingsPage` (`mail-settings`, `/mail`), Hata's own pages; the remaining
-sections still live in the old shell (parked at `/admin/settings-sections`, `admin.settings.edit`) until they move.
-Details of each section: [site-settings](site-settings.md).
+`administration`, sort 30, `SubNavigationPosition::Start`), registered with `addOwnCluster()`. Its seven pages are
+`Hata\Livewire\Admin\Settings\{SiteSettingsPage, LanguagesSettingsPage, ContentTypesSettingsPage, AccessSettingsPage,
+MailSettingsPage, AppearanceSettingsPage, MediaSettingsPage}` (keys `site-settings`, `languages-settings`,
+`content-types-settings`, `access-settings`, `mail-settings`, `appearance-settings`, `media-settings`; addresses
+`/admin/settings/{site,languages,content-types,access,mail,appearance,media}`; routes `admin.pages.<key>`), Hata's own
+pages (`addOwn()`: permission and cluster locked). There is no other settings page and no registry of settings
+sections (decision 105). Details of each page: [site-settings](site-settings.md).
 
 `Hata\Pages\SettingsPage` (Filament's name, from its spatie-settings plugin) is the base of a page whose form edits
 site settings: each value field is named by a site setting key (`SiteSettings::define()`). Its defaults:
@@ -288,7 +290,8 @@ site settings: each value field is named by a site setting key (`SiteSettings::d
   go back to empty, `$loaded` follows, the success toast `hata::site_settings.messages.saved`, and a full redirect to
   the page itself (the layout shows a new site name). Nothing changed: nothing written, the same toast. "Save and go"
   saves without the redirect and goes on. A page that stores keys together overrides `changedData()` (Email adds
-  the whole SMTP connection when SMTP is chosen).
+  the whole SMTP connection when SMTP is chosen). Each page has its own Save; the unsaved-changes dialog of the shared
+  form guards leaving a tab for another, and `/admin/settings` always lands on the first tab the user may open.
 - **Checks while the form is built** (`formComponents()`, the page's form components before `Form::make()`): a value
   field whose name is not a defined key is a `LogicException` in `local` and `testing`, elsewhere it is left out of
   the form and a warning is logged once per process; an encrypted key on a field that is not a `TextInput::password()`
@@ -298,7 +301,7 @@ site settings: each value field is named by a site setting key (`SiteSettings::d
   `Hata::pages()->add()`; it removes or changes Hata's own through the registry's `remove()`/`modify()`. The fixture
   `tests/fixtures/ShopSettingsPage.php` is one.
 - **Cost.** The form is built on the page's own requests only; filling reads config and the settings already cached
-  for the request (no query of the base's own). Each page adds its own: General one query for the chosen home page's
+  for the request (no query of the base's own). Each page adds its own: Site one query for the chosen home page's
   label (by key; again when saving, to validate it), one for the stored share image and one for the preview, and its
   home page dropdown searches on the server (`Select::getSearchResultsUsing()`: one Livewire call per pause in typing,
   one query of at most 20 live pages of the default language, by title or slug, each), so the page never loads every
@@ -308,7 +311,10 @@ site settings: each value field is named by a site setting key (`SiteSettings::d
   role the user may not assign is refused by the form with `hata::site_settings.messages.role_unavailable`
   (`disableOptionWhen()`'s message). The SMTP card is a six-column grid (`Section::columns(6)`: host 3, port 1,
   encryption 2, then login 3 and password 3; one column on a phone), and the site description counts "N / 160"
-  (`Textarea::recommendedLength(160)`).
+  (`Textarea::recommendedLength(160)`). Conditional fields (the SMTP card, the S3 connection, the custom colours, the
+  optimization options, the "role opens the admin" warning) are `visibleJs()`/`hiddenJs()`: no request per change.
+- **Tests.** `tests/Feature/Admin/Settings/SettingsPageTest.php` (the base, with the fixture
+  `tests/fixtures/ShopSettingsPage.php`) and one test file per page.
 
 ## A page with a view of its own
 
@@ -375,6 +381,26 @@ public function export(): StreamedResponse // the page's own action, called by t
 A page whose `render()` reads another model's query through `tableRecords()` should answer `tableDefaultSort()`
 (as above) or pass the default sort: otherwise, when the page has a `table()`, its own `defaultSort()` (by `$model`'s
 key) is used for the other query too. A page without a table is a plain view under the shared header.
+
+### A page with code of its own
+
+A page that has a form and also actions of its own keeps the shared form and adds to it: it overrides `render()`, draws
+the shared pieces where it wants them, and puts its own markup around them.
+
+- `render()` returns its view. Inside it `{{ $this->form }}` prints the form (`<form id="page-form">`, the cards, the
+  Save bar, the leave dialog), `@include('hata::partials.admin.page')` prints the default page (header with Save,
+  then the form) when nothing but a dialog is added, and a header of its own uses
+  `<flux:button type="submit" form="page-form">` for Save.
+- The page's own actions are public methods of the class (`addLanguage()`, `toggleContentType()`, `sendTestEmail()`).
+  They run under the page's guard like `save()`, and a method the browser may call must be allowed in
+  `BrowserCalls` (the page's own methods are, the base's API is not).
+- **Dialogs go outside the form**: a `<flux:modal>` or `<x-hata::confirm-modal>` sits beside the form in the view, not
+  inside `<form id="page-form">`, so that its buttons never act as the form's, with its state on the page
+  (`#[Locked]` for what a request must not forge).
+- Examples: Languages and Media settings (`hata::admin.settings.languages` draws its own header, the language list and
+  its dialogs around `{{ $this->form }}`; `hata::admin.settings.media` is the default page plus one confirmation
+  dialog), the Themes settings page (its own header, notes and back link around `{{ $this->form }}`) and the
+  Maintenance pages (a view of their own, no form).
 
 ## A page with a form
 

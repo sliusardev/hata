@@ -95,6 +95,24 @@ listed by `php artisan hata:content-check`. `content.prefix_default` (default fa
 (`content_prefix_default`): whether the default language's addresses carry its prefix. Which variant a language uses
 is chosen in Site settings → Languages and stored in `content.locales`. See `docs/specs/languages.md`.
 
+### What changed for v0.17.0 (site settings as a cluster of pages)
+
+Breaking for code that touched the old settings page; a site that only installs Hata needs nothing (decision 105):
+
+- Site settings are the cluster `Hata\Pages\SettingsCluster` (`/admin/settings` redirects to the first tab the user may
+  open) and seven pages at `/admin/settings/<slug>` (`site`, `languages`, `content-types`, `access`, `mail`,
+  `appearance`, `media`), routes `admin.pages.<key>-settings` (`admin.pages.site-settings`, ...). The route
+  `admin.settings.edit`, `?tab=<key>` and its aliases (`general`, `logo`, `colors`) are gone, with no redirects.
+- Removed: `Hata::settings()`, `Hata\Support\Admin\SettingsSections` and `SettingsSection`, `SettingsSectionPage`,
+  `AuthorizesSettingsSection`, the Blade component `<x-hata::admin.settings-section>`, the SFC shell and sections
+  under `livewire/admin/settings`. A module that added a section now adds a `Hata\Pages\SettingsPage` ("Adding a
+  settings section" below); Hata's own tabs are changed through the pages registry (`Hata::pages()->remove('mail-settings')`,
+  `modify()`).
+- The page state is `data.<key>` (it was `values.<key>`); the SMTP/S3/custom-colour fields show and hide with
+  `visibleJs()` instead of a request.
+- New form pieces: `Radio`, `Slider`, `Section::description()`, `visibleJs()`/`hiddenJs()`, `Select::getSearchResultsUsing()`,
+  `Textarea::recommendedLength()` ([forms](forms.md)).
+
 ### What changed for v0.16.0 (users as a resource)
 
 - The users pages are Hata's core resource `Hata\Resources\UserResource` on the generic resource pages
@@ -634,8 +652,8 @@ All backward compatible: nothing to run and nothing to change on a site.
 ### What changed for v0.4.0 (admin extension points)
 
 - The admin extension points share one base (`docs/specs/admin-extensions.md`): `Hata::menu()`, `topbar()`,
-  `dashboard()`, `settings()` and `assets()`, each with `add`, `remove`, `modify`, `has` and `find`. The old
-  `app(AdminMenu::class)` and `app(SettingsSections::class)` calls keep working.
+  `dashboard()`, `settings()` (removed in v0.17.0, see above) and `assets()`, each with `add`, `remove`, `modify`, `has` and `find`. The old
+  `app(AdminMenu::class)` call keeps working.
 - The dashboard is a grid of lazy widgets (`Hata\Widgets\Widget`). Hata ships "Content" and "Recent changes"; a
   site adds its own (`php artisan hata:dashboard-widget`) or hides Hata's with `Hata::dashboard()->remove('recent-changes')`.
 - "View site" moved from the bottom of the sidebar to a desktop top bar (`Hata::topbar()`); on a phone it stays in the
@@ -674,8 +692,8 @@ All backward compatible: nothing to run and nothing to change on a site.
 Breaking for code that reached into the old settings page; a site that only installs Hata needs nothing:
 
 - `SiteSettings::CASTS`, `::ENCRYPTED` and `::CONFIG_PATHS` are removed. The keys are a registry: `SiteSettings::define()` (see below), read back with `definition()` and `isDefined()`.
-- `Hata\Livewire\Forms\SiteSettingsForm` is removed, and `form.*` no longer exists on the page. Each section is its own component over `values.*` (`SettingsSectionPage`).
-- The tabs are merged into seven sections: General is **Site**, Logo and Colors are **Appearance**. Old links keep working through aliases (`?tab=general` opens `site`, `?tab=logo` and `?tab=colors` open `appearance`).
+- `Hata\Livewire\Forms\SiteSettingsForm` is removed, and `form.*` no longer exists on the page. Each section is its own component over `values.*` (`SettingsSectionPage`; replaced by settings pages in v0.17.0).
+- The tabs are merged into seven sections: General is **Site**, Logo and Colors are **Appearance**. Old links kept working through aliases until v0.17.0 (`?tab=general` opens `site`, `?tab=logo` and `?tab=colors` open `appearance`).
 - Save stores only the fields the admin changed, so an untouched value that comes from `.env` is no longer frozen into the database. A typed secret always counts as changed.
 - Appearance saves the logos together with the colors, all or nothing; choosing a logo no longer stores it at once.
 - Access is per section, and the menu item and the page need at least one section the user may open (they no longer need `settings.edit` itself).
@@ -868,7 +886,7 @@ register through it.
   falling back to the site's `hata_permissions.*`. The prefix defaults to `hata_permissions` (the site's own
   `lang/<locale>/hata_permissions.php`). Then `php artisan hata:permissions-sync`. Never through config
   (`docs/specs/roles.md`).
-- **Settings sections:** see "Adding a settings section" below.
+- **Settings pages:** see "Adding a settings section" below.
 - **Public head (themes and modules):** write `@hataHead` once in the layout's `<head>` and fill
   `app(\Hata\Support\Seo\PageMeta::class)` from the controller (`setTitle()`, `setDescription()`, `setCanonical()`,
   `setImage()`, `setType('website'|'article')`, `setNoindex()`); anything left empty falls back to the site's. **Scoped
@@ -879,7 +897,7 @@ register through it.
   site's `app/Providers/HataProvider.php`, class `App\Providers\HataProvider`, with a commented example of each):
   `Hata::menu()` (`->group()`, `->add(new AdminMenuItem(...))`; `docs/specs/admin-menu.md`), `Hata::topbar()`,
   `Hata::dashboard()` (widgets extending `Hata\Widgets\Widget`; `php artisan hata:dashboard-widget` writes one to
-  `app/Hata/Widgets` with its view in `resources/views/hata/widgets`), `Hata::settings()`, `Hata::pages()`,
+  `app/Hata/Widgets` with its view in `resources/views/hata/widgets`), `Hata::pages()` (a settings page is one too),
   `Hata::resources()` and `Hata::assets()`. Every registry has `add`, `remove`, `modify`, `has` and `find`, and
   `php artisan hata:admin` lists what they hold (`docs/specs/admin-extensions.md`). Aimed at a target
   (`content.*`, `content.posts`, `profile`, `register`, `resources.*`, `resources.<key>`, `resources.users`): `Hata::columns()`,
@@ -1133,67 +1151,57 @@ registered on `content.notices` reaches the notices' form only.
 
 ## Adding a settings section
 
-A site or a module adds a section to Site settings the way Hata's own seven are added (`docs/specs/site-settings.md`). Three parts: the setting keys, a Livewire component for the form, and the registration.
+A site or a module adds a tab to Site settings as an ordinary page of the cluster (`docs/specs/site-settings.md`, decision 105). Three parts: the setting keys, a `Hata\Pages\SettingsPage`, and its registration.
 
 **1. Define the keys.** `app(SiteSettings::class)->define($key, ?$configPath, ?$cast, $encrypted)` in a provider's `register()` or `boot()`: the key, the config path its stored value is written over (null for a stored-only value the code reads itself with `SiteSettings::value()`, which decrypts and decodes it by its definition), a cast for the value that reaches config (`int`, `bool` or `array`) and `encrypted: true` for a secret (encrypted with `APP_KEY`). A key defined after the settings were applied is applied at once, so the order of providers does not matter. A key that is not defined is never stored (`put()` reports it).
 
-**2. Write the component.** Extend `Hata\Livewire\Admin\Settings\SettingsSectionPage`:
+**2. Write the page.** Extend `Hata\Pages\SettingsPage` and declare the form with Hata's fields; a field's name is the setting key.
 
-- `key(): string` (static): the section's key, the same as its registration's.
-- `fields(): array`: the setting keys the form edits (they are the keys of `$values`).
-- `rules(): array`: validation rules keyed `values.<field>`. **Every field needs an exact `values.<field>` rule**; a field without one is reported (a `LogicException` in `local` and `testing`, a logged warning elsewhere) and is never saved, because only validated values are stored.
-- Hooks, all optional: `load()` (the form's starting values; by default a config-backed key reads its config value, a stored-only key its stored value), `prepare($validated)` (cast the changed values; a blank becomes null, which removes the setting so the config value takes over), `beforePersist($changed)` (runs once after validation and before storing; return false to stop the save, as Media does to open its S3 confirmation, so validation never runs twice), `persist($changed)` (store them; by default `SiteSettings::put()`; override it to call an action, to store several things in one transaction or to turn a failure into a `ValidationException`), `secretFields()` (fields that start empty, are never loaded and are stored only when typed; every field defined with `encrypted: true` is treated as one automatically, so an encrypted setting never reaches the browser).
-- The section's permission is checked on mount and on every later request by the `AuthorizesSettingsSection` trait hooks, which overriding `mount()` or `hydrate()` cannot remove. Check it yourself in every action you add with `$this->authorizeSection()`.
-- The component's view has `<x-hata::admin.settings-section>` as its root, with the cards inside (`heading`, `description`, `:secrets="[...]"` for the secret fields and `:save="false"` for a section without a Save button). Never write `data-settings-section` by hand: the component carries it, and the page's leave-without-saving guard finds the open section through it.
-- Bind fields with `wire:model="values.<field>"`.
+- `title()`, and usually `navigationIcon()` and `navigationSort()` (Hata's tabs use 10 to 70; pick another number to place yours). The slug is the key without `-settings` (`ShopSettingsPage` is key `shop-settings`, served at `/admin/settings/shop`, named `admin.pages.shop-settings`).
+- `permission()` is `settings.edit`; return another ability (the page's own permission, registered with `PermissionRegistry`) to give the tab to users who have only that. Every request of the page re-checks it.
+- `form(): array` holds the fields. A secret is `TextInput::password()` (never filled, stored only when typed); an encrypted key on any other field is refused. A field named by an undefined key is a `LogicException` in `local` and `testing`. Fields show and hide with `visibleJs()`/`hiddenJs()`.
+- Hooks, all optional: `mutateFormDataBeforeFill()`, `mutateFormDataBeforeSave()`, `changedData()`, `beforeSave()` (return false to stop, for a confirmation), `persist()` (store the changed keys; by default `SiteSettings::put()`; override it to call an action, to store several things together or to throw a `ValidationException` keyed `data.<field>`). Save runs the validated values through them and stores only the changed keys inside one transaction ([hata-pages](hata-pages.md#site-settings-settingscluster-and-settingspage)).
+- Labels: a field without `label()` uses `hata_pages.<key>.fields.<name>` of the site's `lang/<locale>/hata_pages.php`, as every page does; plain strings and translation keys also work. Run `php artisan hata:permissions-sync` after registering a permission.
 
-**3. Register it** in a provider's `boot()` (never before the container is ready: nothing is checked until the page asks, so a component Livewire cannot resolve yet breaks nothing at boot):
+**3. Register it.** List the class in `config/hata.php` under `pages`, or in a provider's `boot()` with `Hata::pages()->add(ShopSettingsPage::class)`. Remove or change one of Hata's tabs the same way as any page: `Hata::pages()->remove('mail-settings')`, `Hata::pages()->modify('media-settings', fn ($entry) => $entry->with(order: 5))`. Hata's own pages keep their permission and their cluster for good (a `modify()` that changes either throws), so `remove()` and the menu order are what a site can change ([admin-extensions](admin-extensions.md), [hata-pages](hata-pages.md)).
 
 ```php
-app(PermissionRegistry::class)->register('shop', ['settings']);   // labels in the site's hata_permissions.php (or 'shop::permissions')
-Livewire::component('shop-settings', ShopSettings::class);
-app(SiteSettings::class)
-    ->define('shop_currency', 'shop.currency')
-    ->define('shop_api_token', 'shop.token', encrypted: true);
-app(SettingsSections::class)->add(
-    new SettingsSection('shop', 'Shop', 'shopping-cart', 'shop-settings', 'shop.settings', 80),
-);
-```
-
-`SettingsSection(key, label, icon, component, permission = 'settings.edit', order = 100)`: the key is lowercase words joined by hyphens; the label is a translation key or a plain string (passed through `__()`), the icon a Flux icon, the component a Livewire name or class, the permission a gate ability, a `Closure(HataUser): bool` or null for any admin. Hata's sections use orders 10 to 70; pick another number to place yours. The module's translations live in its own files (`shop::…`) or the site's `lang/`. Run `php artisan hata:permissions-sync` after registering a permission.
-
-```php
-class ShopSettings extends SettingsSectionPage
+class ShopSettingsPage extends SettingsPage
 {
-    public static function key(): string { return 'shop'; }
-
-    protected function fields(): array { return ['shop_currency', 'shop_api_token']; }
-
-    protected function secretFields(): array { return ['shop_api_token']; }
-
-    protected function rules(): array
+    public static function register(): void   // called from a provider's boot()
     {
-        return [
-            'values.shop_currency' => ['required', 'string', 'size:3'],
-            'values.shop_api_token' => ['nullable', 'string', 'max:255'],
-        ];
+        app(SiteSettings::class)
+            ->define('shop_currency', 'shop.currency')
+            ->define('shop_api_token', 'shop.token', encrypted: true);
+
+        app(PermissionRegistry::class)->register('shop', ['settings']);   // labels in the site's hata_permissions.php
+
+        Hata::pages()->add(self::class);
     }
 
-    public function render(): string
+    public function title(): string { return 'Shop'; }
+
+    public function navigationIcon(): string { return 'shopping-cart'; }
+
+    public function navigationSort(): int { return 80; }
+
+    public function permission(): ?string { return 'shop.settings'; }
+
+    public function form(): array
     {
-        return <<<'BLADE'
-            <x-hata::admin.settings-section heading="Shop" :secrets="['shop_api_token']">
-                <flux:card class="space-y-6">
-                    <flux:input wire:model="values.shop_currency" label="Currency" />
-                    <flux:input type="password" wire:model="values.shop_api_token" label="API token" viewable />
-                </flux:card>
-            </x-hata::admin.settings-section>
-            BLADE;
+        return [
+            Section::make('Prices')->schema([
+                TextInput::make('shop_currency')->label('Currency')->required()->rules(['size:3']),
+            ]),
+            Section::make('Payment provider')->schema([
+                TextInput::make('shop_api_token')->label('API token')->password()->revealable(),
+            ]),
+        ];
     }
 }
 ```
 
-A complete worked example, with its tests, is `tests/fixtures/ShopSettingsSection.php` and `tests/Feature/Admin/Settings/SettingsSectionsTest.php`. The menu item "Site settings" is decided from the sections' permissions alone, without resolving any component, so a module section whose registration is broken (a component Livewire cannot resolve) is left out in production with a warning in the log while the item stays visible to a user who has only that section, and the page then answers 403. In `local` and `testing` the mistake throws, so the module's own tests catch it.
+A complete worked example, with its tests, is `tests/fixtures/ShopSettingsPage.php` and `tests/Feature/Admin/Settings/SettingsPageTest.php`. The menu item "Site settings" shows to a user who may open at least one tab, decided from permissions alone, so a user with only `shop.settings` sees the item with the one tab. For a tab that is not a form of settings (a page with a view of its own), write any `Page` whose `cluster()` returns `SettingsCluster::class`.
 
 ## Developing Hata
 

@@ -15,7 +15,7 @@ PHP `^8.4` (local 8.5; CI 8.4 and 8.5), Laravel `^13.46`, Livewire `^4.4` (SFC, 
 - `src/` (`Hata\`), `config/hata.php` (the one published config; `config/internal/` never published), `database/{migrations,factories,seeders}`, `resources/{views,lang,lang-framework,css,js,static}`, `routes/{web,admin,settings}.php`, `stubs/`, `tests/`, `workbench/` (the test host's `App\Models\User` and host defaults), `website/` (Astro docs site; its reference pages are copied from `docs/` at build, so edit `docs/`, never `website/src/content/docs/reference`).
 - `Hata\HataServiceProvider` (auto-discovered) does what a site's providers, `bootstrap/app.php` and `routes/console.php` would: config, routes, middleware, views, translations, Livewire/Blade namespaces, commands, the schedule, the morph map, the admin menu, assets.
 - Livewire SFC pages are `resources/views/livewire/**/name.blade.php` as `hata::…`, plain ASCII names (no ⚡ prefix, decision 74); every full page declares `#[Layout('hata::layouts.app')]`. Logic-heavy pages keep their class in `src/Livewire/Admin`. Blade views and components are `hata::…` / `<x-hata::…>`; a site overrides them in `resources/views/vendor/hata/…` (not SFC pages).
-- One entry point for extensions: `Hata\Hata` (`menu()`, `topbar()`, `dashboard()`, `settings()`, `pages()`, `resources()`, `assets()`, `publicSources()`, the targeted `columns()`/`filters()`/`rowActions()`/`bulkActions()`/`formCards()`), all on `Hata\Support\Admin\Registry\Registry`; spec admin-extensions.
+- One entry point for extensions: `Hata\Hata` (`menu()`, `topbar()`, `dashboard()`, `pages()`, `resources()`, `assets()`, `publicSources()`, the targeted `columns()`/`filters()`/`rowActions()`/`bulkActions()`/`formCards()`), all on `Hata\Support\Admin\Registry\Registry`; spec admin-extensions.
 - Forms: one core `Hata\Forms\Form` + `InteractsWithForm`, fields in `src/Forms/Components`, applicability by `Field::problemIn(FormPlace)`; used by resources, pages, content/block types and theme settings; spec forms.
 - Tables: `Hata\Tables` (`TableView`, columns, filters, actions) shared by resource lists and pages; specs resources, hata-pages.
 - Public site: plain Blade, never Livewire, `Route::localized()`, the wildcard `ContentRouter` over public sources, its own CSS entry `resources/css/site.css`; themes draw first, built-in views last; specs content, themes, blocks.
@@ -108,7 +108,7 @@ name to this index, in the same commit.
 72. Hata is a Composer package
 73. Hata is open source under MIT
 74. Shipped file names are plain ASCII
-75. Site settings are registered sections
+75. Site settings are registered sections (superseded)
 76. The head of a public page is printed from a scoped `PageMeta`, through `@hataHead`
 77. `/sitemap.xml` is built on request, with `Last-Modified`
 78. `/robots.txt` is a route, and the installer removes the stock file
@@ -138,6 +138,7 @@ name to this index, in the same commit.
 102. Tabs in forms and clusters of pages; a theme's settings are one form with one Save
 103. Users are a core resource, saved through `SaveRecord`; a site subclasses `UserResource` through config
 104. Roles are a core resource; the permission matrix is a grouped `CheckboxList`
+105. Site settings are a cluster of settings pages
 
 ## Conventions
 

@@ -1111,7 +1111,7 @@ Declaring fields is code only: no query, no file read. What a form costs when it
 
 ## Tests
 
-`tests/Feature/Forms` (`FormTest`, `RepeaterFieldTest`, `MenuItemsFieldTest`, `PlaceholderFieldTest`, `RichEditorButtonsTest`,
+`tests/Feature/Forms` (`RadioTest`, `SliderTest`, `VisibleJsTest`, `FormLayoutTest` for `Section::description()`, `columns()` and `columnSpan()`, `SelectServerSearchTest` for `getSearchResultsUsing()`, `SelectDisabledOptionsTest`, `FormTest`, `RepeaterFieldTest`, `MenuItemsFieldTest`, `PlaceholderFieldTest`, `RichEditorButtonsTest`,
 `GalleryFieldTest`, `FieldMethodsTest` for `default()`, `placeholder()` and `disabled()`, `CheckboxListTest` (fixed
 options on a page, the relationship field on the fixture `Machine::tags()`: save, sync, the disabled-option guard, the
 query count, `saveRelationshipsUsing()` and its refusal, forged requests against disabled options on a page form and
