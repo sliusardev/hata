@@ -7,6 +7,7 @@ use Hata\Contracts\HataUser;
 use Hata\Forms\Components\Field;
 use Hata\Forms\Components\Placeholder;
 use Hata\Forms\Components\Section;
+use Hata\Forms\Components\Tabs;
 use Hata\Forms\Concerns\InteractsWithForm;
 use Hata\Forms\Form;
 use Hata\Forms\FormPlace;
@@ -194,11 +195,11 @@ abstract class Page extends Component
     }
 
     /**
-     * The fields and sections of the page's form; none (the default) draws no form. A field's label is the site's
-     * `hata_pages.<key>.fields.<name>` unless it sets one; a `Section`'s heading is its key, translated. A page with
+     * The fields, sections and tabs of the page's form; none (the default) draws no form. A field's label is the site's
+     * `hata_pages.<key>.fields.<name>` unless it sets one; a `Section`'s heading and a `Tab`'s label are their keys, translated. A page with
      * a form has a public `save()`, which reads `$this->form->getState()`. Read on the page's own requests only.
      *
-     * @return list<Field|Section>
+     * @return list<Field|Section|Tabs>
      */
     public function form(): array
     {

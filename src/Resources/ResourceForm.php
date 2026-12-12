@@ -9,7 +9,6 @@ use Hata\Forms\Components\Field;
 use Hata\Forms\Components\Placeholder;
 use Hata\Forms\Components\Relationships\BelongsToSelect;
 use Hata\Forms\Components\Relationships\HasManyRepeater;
-use Hata\Forms\Components\Section;
 use Hata\Forms\Components\TextInput;
 use Hata\Forms\Form;
 use Hata\Forms\FormPlace;
@@ -48,7 +47,7 @@ class ResourceForm extends Form
     private static ?WeakMap $forms = null;
 
     /**
-     * The fields as the resource declares them, those of the sections in their place.
+     * The fields as the resource declares them, those of the sections and tabs in their place.
      *
      * @var list<Field>
      */
@@ -65,9 +64,7 @@ class ResourceForm extends Form
     {
         parent::__construct($resource->form(), FormPlace::Resource);
 
-        foreach ($this->components() as $item) {
-            $this->declared = $item instanceof Section ? [...$this->declared, ...$item->fields] : [...$this->declared, $item];
-        }
+        $this->declared = $this->declaredFields();
 
         $key = $resource->key();
 

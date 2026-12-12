@@ -5,6 +5,7 @@ namespace Hata\Forms\Concerns;
 use Hata\Forms\Components\Field;
 use Hata\Forms\Components\Repeater;
 use Hata\Forms\Components\Section;
+use Hata\Forms\Components\Tabs;
 use Hata\Forms\Form;
 use Hata\Livewire\Admin\Concerns\HasRepeaterRows;
 use Hata\Models\Media;
@@ -213,7 +214,7 @@ trait InteractsWithForm
      * The cards of one column of the form (`Form::groups()`).
      *
      * @param  'main'|'side'  $column
-     * @return list<array{section: Section|null, fields: list<Field>}>
+     * @return list<array{section: Section|null, fields: list<Field>, tabs?: Tabs}>
      */
     public function formGroups(string $column): array
     {

@@ -11,6 +11,8 @@ use Hata\Forms\Components\Field;
 use Hata\Forms\Components\Placeholder;
 use Hata\Forms\Components\RichEditor;
 use Hata\Forms\Components\Section;
+use Hata\Forms\Components\Tab;
+use Hata\Forms\Components\Tabs;
 use Hata\Forms\Concerns\InteractsWithForm;
 use Hata\Models\MediaUsage;
 use Hata\Support\Admin\Forms\FormContext;
@@ -25,7 +27,7 @@ use LogicException;
 use WeakMap;
 
 /**
- * A form: its components (fields and `Section`s) and its place, the cards of its two columns, the validation rules
+ * A form: its components (fields, `Section`s and `Tabs`, whose tabs hold fields, sections and further tabs) and its place, the cards of its two columns, the validation rules
  * of its values keyed by their place in the component's state (`data.<name>`), the labels, the form state from
  * stored values (`stateFor()`) and back (`dehydrate()`), and the media its values refer to. All of it is code; none
  * of it runs a query.
@@ -42,19 +44,19 @@ class Form implements Htmlable
     public const string STATE_PATH = 'data';
 
     /**
-     * @var list<Field|Section>
+     * @var list<Field|Section|Tabs>
      */
     private array $components = [];
 
     /**
-     * Every field, in order, those of the sections in their place; laid out by `bind()`.
+     * Every field, in order, those of the sections and tabs in their place; laid out by `bind()`.
      *
      * @var list<Field>|null
      */
     protected ?array $fields = null;
 
     /**
-     * @var array{main: list<Field|Section>, side: list<Field|Section>}|null
+     * @var array{main: list<Field|Section|Tabs>, side: list<Field|Section>}|null
      */
     protected ?array $layout = null;
 
@@ -85,15 +87,15 @@ class Form implements Htmlable
     private static ?WeakMap $taken = null;
 
     /**
-     * @param  array<mixed>  $components  fields and sections
+     * @param  array<mixed>  $components  fields, sections and tabs
      *
-     * @throws InvalidArgumentException when an item is neither a field nor a section
+     * @throws InvalidArgumentException when an item is none of those (a `Tab` sits only in `Tabs`)
      */
     public function __construct(array $components, public readonly FormPlace $place)
     {
         foreach ($components as $component) {
-            if (! $component instanceof Field && ! $component instanceof Section) {
-                throw new InvalidArgumentException('A '.$place->value.' form holds fields and sections only, not ['.get_debug_type($component).'].');
+            if (! $component instanceof Field && ! $component instanceof Section && ! $component instanceof Tabs) {
+                throw new InvalidArgumentException('A '.$place->value.' form holds fields, sections and tabs only, not ['.get_debug_type($component).'].');
             }
 
             $this->components[] = $component;
@@ -105,9 +107,9 @@ class Form implements Htmlable
      * a field declared with what the place does not apply (`Field::problemIn()`), naming it as a field of `$owner`
      * (`the page [company-profile]`; by default `a <place> form`).
      *
-     * @param  array<mixed>  $components  fields and sections
+     * @param  array<mixed>  $components  fields, sections and tabs
      *
-     * @throws InvalidArgumentException when an item is neither a field nor a section, or a field does not apply here
+     * @throws InvalidArgumentException when an item is none of those, or a field (in a tab too) does not apply here
      */
     public static function make(array $components, FormPlace $place = FormPlace::Page, ?string $owner = null): self
     {
@@ -140,9 +142,9 @@ class Form implements Htmlable
     }
 
     /**
-     * The fields and sections as they were given.
+     * The fields, sections and tabs as they were given.
      *
-     * @return list<Field|Section>
+     * @return list<Field|Section|Tabs>
      */
     public function components(): array
     {
@@ -150,23 +152,39 @@ class Form implements Htmlable
     }
 
     /**
-     * Every field as it was given, those of the sections in their place, without laying the form out.
+     * Every field as it was given, those of the sections and of every tab (nested ones too) in their place, without
+     * laying the form out.
      *
      * @return list<Field>
      */
     public function declaredFields(): array
     {
+        return self::fieldsOf($this->components);
+    }
+
+    /**
+     * The fields of the components, in order: a section's, and every tab's of the tabs (nested ones too).
+     *
+     * @param  list<Field|Section|Tabs>  $components
+     * @return list<Field>
+     */
+    public static function fieldsOf(array $components): array
+    {
         $fields = [];
 
-        foreach ($this->components as $item) {
-            $fields = $item instanceof Section ? [...$fields, ...$item->fields] : [...$fields, $item];
+        foreach ($components as $item) {
+            $fields = match (true) {
+                $item instanceof Section => [...$fields, ...$item->fields],
+                $item instanceof Tabs => array_reduce($item->tabs, fn (array $carry, Tab $tab): array => [...$carry, ...self::fieldsOf($tab->components)], $fields),
+                default => [...$fields, $item],
+            };
         }
 
         return $fields;
     }
 
     /**
-     * Every field, in order, those of the sections in their place.
+     * Every field, in order, those of the sections and tabs in their place.
      *
      * @return list<Field>
      */
@@ -200,9 +218,10 @@ class Form implements Htmlable
     }
 
     /**
-     * The fields and sections of the main column and of the side one (`aside()`), in order.
+     * The fields, sections and tabs of the main column and the fields and sections of the side one (`aside()`), in
+     * order; a tab without the fields the form does not keep, and without the tabs or sections left empty.
      *
-     * @return array{main: list<Field|Section>, side: list<Field|Section>}
+     * @return array{main: list<Field|Section|Tabs>, side: list<Field|Section>}
      */
     public function layout(): array
     {
@@ -212,11 +231,11 @@ class Form implements Htmlable
     }
 
     /**
-     * The cards of one column, in order: each section is a card with its heading, and the fields between sections
-     * share a card without one.
+     * The cards of one column, in order: each section is a card with its heading, the fields between sections share
+     * a card without one, and each `Tabs` is a group of its own (`tabs`, with every field of its tabs in `fields`).
      *
      * @param  'main'|'side'  $column
-     * @return list<array{section: Section|null, fields: list<Field>}>
+     * @return list<array{section: Section|null, fields: list<Field>, tabs?: Tabs}>
      */
     public function groups(string $column): array
     {
@@ -235,7 +254,9 @@ class Form implements Htmlable
                 $loose = [];
             }
 
-            $groups[] = ['section' => $item, 'fields' => $item->fields];
+            $groups[] = $item instanceof Tabs
+                ? ['section' => null, 'fields' => self::fieldsOf([$item]), 'tabs' => $item]
+                : ['section' => $item, 'fields' => $item->fields];
         }
 
         if ($loose !== []) {
@@ -243,6 +264,53 @@ class Form implements Htmlable
         }
 
         return $groups;
+    }
+
+    /**
+     * Each field inside tabs, by name, with the ids of the tabs it sits in, outer to inner (`['price' => ['prices']]`,
+     * `['d' => ['y', 'z']]`); a field outside every tab is not listed. Read from the laid-out form, code only.
+     *
+     * @return array<string, list<string>>
+     */
+    public function tabPaths(): array
+    {
+        $paths = [];
+
+        foreach ($this->layout()['main'] as $item) {
+            if ($item instanceof Tabs) {
+                $paths = [...$paths, ...self::pathsOf($item, [])];
+            }
+        }
+
+        return $paths;
+    }
+
+    /**
+     * @param  list<string>  $outer
+     * @return array<string, list<string>>
+     */
+    private static function pathsOf(Tabs $tabs, array $outer): array
+    {
+        $paths = [];
+        $ids = $tabs->ids();
+
+        foreach ($tabs->tabs as $index => $tab) {
+            $path = [...$outer, $ids[$index]];
+
+            foreach ($tab->components as $item) {
+                if ($item instanceof Tabs) {
+                    $paths = [...$paths, ...self::pathsOf($item, $path)];
+
+                    continue;
+                }
+
+                foreach (self::fieldsOf([$item]) as $field) {
+                    $paths[$field->name] = $path;
+                }
+            }
+        }
+
+        return $paths;
     }
 
     /**
@@ -574,7 +642,9 @@ class Form implements Htmlable
 
     /**
      * Lays the components out into `fields` and `layout`: the fields `$keep` accepts (all by default), each checked
-     * by `$check`; a section keeps the fields it accepts, and one that held fields but keeps none is dropped.
+     * by `$check`; a section keeps the fields it accepts, a tab the fields, sections and tabs left, and tabs the tabs
+     * left; a section, tab or tabs that held something but keeps nothing is dropped (bottom-up). A container drawn
+     * without some of what it held is a copy, the declared one stays as it is; a kept tab keeps its declared id.
      *
      * @param  (Closure(Field): bool)|null  $keep
      * @param  (Closure(Field): void)|null  $check
@@ -587,31 +657,95 @@ class Form implements Htmlable
         $layout = ['main' => [], 'side' => []];
 
         foreach ($this->components as $item) {
-            if ($item instanceof Section) {
-                $section = $item;
-                $sectionFields = array_values(array_filter($item->fields, $keep));
-                array_map($check, $sectionFields);
+            $kept = self::narrow($item, $keep, $check);
 
-                if ($sectionFields === [] && $item->fields !== []) {
-                    continue;
-                }
+            if ($kept === null) {
+                continue;
+            }
 
-                // A section drawn without some of its fields is a copy; the declared one stays as it is.
-                if ($sectionFields !== $item->fields) {
-                    $section = Section::make($item->labelKey)->schema($sectionFields);
-                    $section->isAside = $item->isAside;
-                }
+            $fields = [...$fields, ...self::fieldsOf([$kept])];
 
-                $fields = [...$fields, ...$section->fields];
-                $layout[$item->isAside ? 'side' : 'main'][] = $section;
-            } elseif ($keep($item)) {
-                $check($item);
-                $fields[] = $item;
-                $layout[$item->isAside ? 'side' : 'main'][] = $item;
+            if ($kept instanceof Tabs || ! $kept->isAside) {
+                $layout['main'][] = $kept;
+            } else {
+                $layout['side'][] = $kept;
             }
         }
 
         $this->fields = $fields;
         $this->layout = $layout;
+    }
+
+    /**
+     * The component as the form keeps it, or null when it is dropped.
+     *
+     * @param  Closure(Field): bool  $keep
+     * @param  Closure(Field): void  $check
+     */
+    private static function narrow(Field|Section|Tabs $item, Closure $keep, Closure $check): Field|Section|Tabs|null
+    {
+        if ($item instanceof Field) {
+            if (! $keep($item)) {
+                return null;
+            }
+
+            $check($item);
+
+            return $item;
+        }
+
+        if ($item instanceof Section) {
+            $sectionFields = array_values(array_filter($item->fields, $keep));
+            array_map($check, $sectionFields);
+
+            if ($sectionFields === [] && $item->fields !== []) {
+                return null;
+            }
+
+            if ($sectionFields === $item->fields) {
+                return $item;
+            }
+
+            $section = Section::make($item->labelKey)->schema($sectionFields);
+            $section->isAside = $item->isAside;
+
+            return $section;
+        }
+
+        $ids = $item->ids();
+        $tabs = [];
+
+        foreach ($item->tabs as $index => $tab) {
+            $components = [];
+
+            foreach ($tab->components as $component) {
+                $kept = self::narrow($component, $keep, $check);
+
+                if ($kept !== null) {
+                    $components[] = $kept;
+                }
+            }
+
+            if ($components === [] && $tab->components !== []) {
+                continue;
+            }
+
+            $tabs[$index] = $components === $tab->components ? $tab : (clone $tab)->schema($components);
+        }
+
+        if ($tabs === [] && $item->tabs !== []) {
+            return null;
+        }
+
+        if (array_values($tabs) === $item->tabs) {
+            return $item;
+        }
+
+        // The kept tabs keep the ids they had among all of them, so a dropped tab never renames another.
+        foreach ($tabs as $index => $tab) {
+            $tabs[$index] = $tab === $item->tabs[$index] ? (clone $tab)->id($ids[$index]) : $tab->id($ids[$index]);
+        }
+
+        return (clone $item)->tabs(array_values($tabs));
     }
 }

@@ -16,10 +16,10 @@ introduction is the guide page "Forms and fields" on the documentation site.
 
 | Place | Declared in | Accepts | Stored in |
 |---|---|---|---|
-| A resource's form | `Resource::form()`: fields and `Section`s | every field but `Link`, `MenuItems` and a `Repeater` with a `Link` in its rows; plus `Select::relationship()` and `Repeater::relationship()`, which only a resource accepts | the model's own attributes: the field's name is the attribute (written with `forceFill` by `SaveRecord`); a relationship `Repeater`'s rows are rows of the related table; a `shared()` field (on a `Translatable` model) is a column of every row of the record's group |
-| A content type's form (and a block type's) | `ContentType::fields()`: fields only, no `Section` | every field but the relationship ones; no `translatable()` field | the record's JSON column `entries.fields`, or `entry_groups.shared` for a `shared()` field; no migration needed |
+| A resource's form | `Resource::form()`: fields, `Section`s and `Tabs` | every field but `Link`, `MenuItems` and a `Repeater` with a `Link` in its rows; plus `Select::relationship()` and `Repeater::relationship()`, which only a resource accepts | the model's own attributes: the field's name is the attribute (written with `forceFill` by `SaveRecord`); a relationship `Repeater`'s rows are rows of the related table; a `shared()` field (on a `Translatable` model) is a column of every row of the record's group |
+| A content type's form (and a block type's) | `ContentType::fields()`: fields only, no `Section` or `Tabs` | every field but the relationship ones; no `translatable()` field | the record's JSON column `entries.fields`, or `entry_groups.shared` for a `shared()` field; no migration needed |
 | A theme's settings | the manifest's `settings` (a list, or tabs of lists) | `TextInput`, `Textarea`, `RichEditor`, `DatePicker`, `Toggle`, `Select`, `MediaFile`, `Gallery`, `ColorPicker` and a site's own field kind; not `Repeater`, `MenuItems`, `Link`, `Placeholder` or a relationship field | one row of the `settings` table per theme (`theme.<key>`), a JSON object of the fields' stored values; a `translatable()` field holds `locale => value` |
-| A Hata page's form | `Page::form()`: fields and `Section`s | the fields a resource accepts, without the relationship ones, `unique()` and `searchable()` (refused, see "Where each method applies") | wherever the page's `save()` puts the values `$this->form->getState()` returns (a model with `forceFill`, a settings row, …) |
+| A Hata page's form | `Page::form()`: fields, `Section`s and `Tabs` | the fields a resource accepts, without the relationship ones, `unique()` and `searchable()` (refused, see "Where each method applies") | wherever the page's `save()` puts the values `$this->form->getState()` returns (a model with `forceFill`, a settings row, …) |
 
 A wrong field is refused where it is declared, never on a later request. Which methods apply in which place is one
 rule, `Field::problemIn(FormPlace $place)` (the table "Where each method applies" below; decision 97): it gives the end
@@ -558,6 +558,49 @@ Section::make('hata_resources.equipment.sections.details')->schema([
 Section::make('hata_resources.equipment.sections.status')->schema([Toggle::make('active')])->aside(),
 ```
 
+### Tabs
+
+**`Tabs::make(?string $label = null)->tabs([Tab::make('Prices')->schema([...]), ...])`** (Filament's names) splits a
+resource's or a Hata page's form into tabs. Like a section, tabs only arrange the form: their fields are the form's
+fields as if they were listed one by one (names unique across the whole form, one `data` state, one `rules()`, one
+Save). A `Tabs` sits in the form's top level (main column) or inside a `Tab`; a `Tab` holds fields, sections and further
+`Tabs`. A section holds no tabs, and a content type's form holds none (refused when the type registers: "The content
+type [notes] holds fields only, not [Hata\Forms\Components\Tabs]…").
+
+| `Tabs` method | Meaning |
+|---|---|
+| `tabs(array $tabs)` | the tabs; anything that is not a `Tab` throws ("The tabs [label] hold Tab components only.") |
+| `vertical(bool $condition = true)` | the bar as a list on the left (from `md` up; a scrolling row on a phone) |
+| `activeTab(int $tab)` | the tab open on load, counted from 1 (default 1; below 1 throws) |
+| `persistTabInQueryString(?string $key = null)` | keeps the open tab in the address, `?<key>=<tab id>` (key `tab` by default) |
+| `contained(bool $condition = true)` | the tabs in a card of their own (the default) or bare |
+| `aside()` | refused: the side column is too narrow for tabs |
+
+| `Tab` method | Meaning |
+|---|---|
+| `make(string $label)` | a translation key or a plain string |
+| `schema(array $components)` | fields, sections and `Tabs`; anything else, or a component sent `aside()`, throws |
+| `icon(?string $icon)` | a Heroicon before the label |
+| `badge(string\|int\|Closure\|null $badge)` | a badge after the label (a closure, e.g. a count, is read when the tab is drawn) |
+| `badgeColor(string $color)` | one of Flux's badge colors (`zinc` by default; another throws) |
+| `id(string $id)` | the tab's id in the address and in the tab paths; a slug (`seo-meta`), else it throws |
+
+A tab's id (`Tabs::ids()`) is its `id()`, else the slug of its label, else its place counted from 1 when the slug is
+empty or an earlier tab already has it (`Prices`, `Prices`, `—` → `prices`, `2`, `3`). `Form::tabPaths()` maps each
+field inside tabs to the ids of the tabs it sits in, outer to inner (`['price' => ['prices']]`); the admin uses it to
+mark and open the tab of a field with an error. When the form does not keep a field (a resource's related list), it
+is dropped from its tab, a tab left empty is dropped, and a `Tabs` left with no tab is dropped (as a section is); a kept
+tab keeps its id. `Form::groups()` gives each `Tabs` as a group of its own (`tabs`, with all its fields in `fields`).
+
+```php
+Tabs::make()->tabs([
+    Tab::make('hata_resources.products.tabs.main')->schema([TextInput::make('name'), RichEditor::make('description')]),
+    Tab::make('hata_resources.products.tabs.prices')->icon('banknotes')->schema([
+        Section::make('hata_resources.products.sections.retail')->schema([TextInput::make('price')->numeric()]),
+    ]),
+])->persistTabInQueryString(),
+```
+
 ### Pages
 
 As resources: a Hata page's form has the main column with its fields and sections in the order `form()` lists them,
@@ -570,7 +613,7 @@ form").
 
 A content type's form is Hata's own layout ([content](content.md), "Admin"): its fields keep their declared order and
 are split into two cards. The fields that are not shared go into "Details" in the main column; the `shared()` ones go
-into "For all languages" in the side column. `aside()` and `Section` are not used there; a type adds cards of its own
+into "For all languages" in the side column. `aside()`, `Section` and `Tabs` are not used there; a type adds cards of its own
 through `Hata::formCards()` ([admin-extensions](admin-extensions.md)).
 
 ### Theme settings
@@ -693,7 +736,8 @@ details are not fixed yet.
 | `MarkdownEditor` | `RichEditor` (with its HTML mode) |
 | `Builder` | a `Repeater` per kind of row, or blocks ([blocks](blocks.md)) |
 | `CodeEditor`, `Slider` | not in Hata |
-| `Fieldset`, `Grid`, `Tabs`, `Wizard` | `Section` and `aside()` on a resource; theme settings have tabs |
+| `Tabs` | the same name (resources and Hata pages; not in a content type) |
+| `Fieldset`, `Grid`, `Wizard` | `Section`, `Tabs` and `aside()` |
 | `Select::relationship()` on `belongsToMany` | not in Hata ([resources](resources.md), "Known limits") |
 | `hidden()`/`visible()`, `live()`, `columnSpan()`, `prefix()`/`suffix()`, `dehydrated()` | not in Hata; length and range limits go through `rules()` |
 | `DatePicker::placeholder()` | not in Hata: the native date input shows no placeholder |
@@ -732,6 +776,7 @@ Declaring fields is code only: no query, no file read. What a form costs when it
   files are read with the pickers' (the same one query).
 - **Refusals** (`problemIn()`): code only, when a resource or content type registers, a theme's manifest is read or a
   page's form is built.
+- **`Tabs`**: code only; a form without tabs is laid out exactly as before.
 - **A Hata page's form**: as a resource's for the fields above; building it is code only, and a page without a form
   pays nothing ([hata-pages](hata-pages.md), "Cost per request").
 - **Theme settings** on a public page: none (`theme('x')` reads the settings already loaded, and a field's `default()`

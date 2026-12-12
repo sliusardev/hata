@@ -4,6 +4,7 @@ namespace Hata\Support\Content;
 
 use Hata\Content\BlockType;
 use Hata\Content\ContentType;
+use Hata\Forms\Components\Field;
 use Hata\Forms\Components\Placeholder;
 use Hata\Forms\FormPlace;
 use Hata\Support\Localization\LanguageCatalog;
@@ -40,7 +41,7 @@ class ContentTypes
      * group (a page's, a resource's, Hata's own `users`), and a base that is not one slug in some language of the
      * catalogue (ContentType::assertValidBase()): Entry::url() could not build the address. Checking every catalogue language costs one base() call each (about 130), once per request.
      * Also refuses a base that another public source (a module's, not content) claims in some language
-     * (assertBasesFree()).
+     * (assertBasesFree()), and anything in `fields()` that is not a field (a content type's form has no sections or tabs).
      *
      * @throws InvalidArgumentException
      */
@@ -58,7 +59,14 @@ class ContentTypes
             throw new InvalidArgumentException("The content type [{$type->key()}] cannot be registered: its key is already the permission group [{$type->key()}] of another part of the admin, whose permissions it would share. Give the type another key.");
         }
 
-        foreach ($type->fields() as $field) {
+        /** @var array<mixed> $fields what a site's `fields()` may hold, whatever its declared type */
+        $fields = $type->fields();
+
+        foreach ($fields as $field) {
+            if (! $field instanceof Field) {
+                throw new InvalidArgumentException("The content type [{$type->key()}] holds fields only, not [".get_debug_type($field).']: its form is laid out by Hata (Details and For all languages), without sections or tabs.');
+            }
+
             if ($field instanceof Placeholder) {
                 $field->ensureShowsSomething();
             }

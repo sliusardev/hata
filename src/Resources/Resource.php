@@ -6,6 +6,7 @@ use Closure;
 use Hata\Contracts\HataUser;
 use Hata\Forms\Components\Field;
 use Hata\Forms\Components\Section;
+use Hata\Forms\Components\Tabs;
 use Hata\Forms\Components\TextInput;
 use Hata\Resources\Concerns\Publishable;
 use Hata\Resources\Concerns\Translatable;
@@ -105,9 +106,10 @@ abstract class Resource
     }
 
     /**
-     * The fields of the form, each named by the model's attribute it edits, grouped in `Section`s where wanted.
+     * The fields of the form, each named by the model's attribute it edits, grouped in `Section`s and `Tabs` where
+     * wanted.
      *
-     * @return list<Field|Section>
+     * @return list<Field|Section|Tabs>
      */
     abstract public function form(): array;
 

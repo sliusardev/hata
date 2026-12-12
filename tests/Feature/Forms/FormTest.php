@@ -48,7 +48,7 @@ it('lays out the main and side columns', function () {
 
 it('refuses a component that is not a field or a section', function () {
     Form::make(['x']);
-})->throws(InvalidArgumentException::class, 'A page form holds fields and sections only, not [string].');
+})->throws(InvalidArgumentException::class, 'A page form holds fields, sections and tabs only, not [string].');
 
 it('keys rules by the state path', function () {
     $rules = Form::make([TextInput::make('a')->required(), TextInput::make('b')])->rules();
