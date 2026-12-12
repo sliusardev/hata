@@ -327,8 +327,31 @@ describe('Hata\'s own pages', function () {
         'media' => [fn () => route('admin.media.index'), 'media', 'max-w-7xl', 'full'],
         'optimizing media' => [fn () => route('admin.media.optimize'), 'media', 'max-w-3xl', 'left'],
         'themes' => [fn () => route('admin.pages.themes'), 'themes', 'max-w-7xl', 'left'],
-        'maintenance' => [fn () => route('admin.pages.maintenance'), 'maintenance', 'max-w-5xl', 'left'],
+        'maintenance actions' => [fn () => route('admin.pages.maintenance-actions'), 'pages.maintenance-actions', 'max-w-5xl', 'left'],
+        'maintenance journal' => [fn () => route('admin.pages.maintenance-journal'), 'pages.maintenance-journal', 'max-w-5xl', 'left'],
+        'maintenance logs' => [fn () => route('admin.pages.maintenance-logs'), 'pages.maintenance-logs', 'max-w-5xl', 'left'],
         'blocks' => [fn () => route('admin.blocks'), 'blocks', 'max-w-7xl', 'full'],
         'block positions' => [fn () => route('admin.blocks.positions'), 'blocks', 'max-w-5xl', 'left'],
+    ]);
+
+    test('a Maintenance tab\'s cluster bar takes the page\'s width, alignment and storage key', function (string $route, string $classes) {
+        foreach ([[null, null], ['7xl', 'center']] as [$width, $alignment]) {
+            config(['hata.panel.max_content_width' => $width, 'hata.panel.content_alignment' => $alignment]);
+
+            $html = (string) $this->get(route($route))->assertOk()->getContent();
+
+            preg_match('/<div class="([^"]*) mb-6" data-content-width="([^"]*)" data-cluster-position="top">/', $html, $bar);
+            [$pageClasses, $key, $state] = contentArea($html);
+
+            expect($bar)->not->toBe([], 'The page has no cluster bar at the top.')
+                ->and($bar[2])->toBe($key)->toBe('hata.content-width.pages.'.str_replace('admin.pages.', '', $route))
+                ->and(explode(' ', $bar[1]))->toContain($pageClasses)
+                ->and($pageClasses)->toBe($width === null ? $classes : 'max-w-7xl')
+                ->and($state)->toBe($alignment ?? 'left');
+        }
+    })->with([
+        'actions' => ['admin.pages.maintenance-actions', 'max-w-5xl'],
+        'journal' => ['admin.pages.maintenance-journal', 'max-w-5xl'],
+        'logs' => ['admin.pages.maintenance-logs', 'max-w-5xl'],
     ]);
 });

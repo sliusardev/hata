@@ -344,6 +344,10 @@ final class Pages extends Registry
 
         $cluster = $clusterClass === null ? null : $this->clusterOf($clusterClass, "The page [{$class}] cannot be registered", $page instanceof PageEntry ? $page->cluster : null);
 
+        if ($cluster !== null && $cluster->key() === $key) {
+            throw new InvalidArgumentException("The page [{$class}] cannot be registered: its key [{$key}] is the key of its own cluster {$clusterClass}. Give the page or the cluster another key.");
+        }
+
         if ($cluster !== null) {
             foreach ($this->pagesOf($cluster->key()) as $sibling) {
                 if ($sibling->page->slug() === $slug) {

@@ -211,6 +211,14 @@ class MenuItems extends Field
     }
 
     /**
+     * Its rows are added, removed and moved by the form's actions.
+     */
+    public function holdsRows(): bool
+    {
+        return true;
+    }
+
+    /**
      * The theme settings page has no tree actions or record picker.
      */
     public function usableInThemeSettings(): bool

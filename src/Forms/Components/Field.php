@@ -295,6 +295,7 @@ abstract class Field
             $this->onlyInResources() && ! $resource => 'is a relationship field ('.class_basename($this)."): Select::relationship() and Repeater::relationship() read a resource's model, so only a resource's form may hold one. Use a Select with options()".($content ? ', a taxonomy or a Link field' : '').'.',
             $this->holdsLinks() && ($resource || $page) => "links to content records (Link, MenuItems), which only a content type's form supports. Remove the field.",
             $this->isShared && ! $content && ! $resource => "uses shared(): only a content type's or a translatable resource's field may (one value for every language). Remove shared().",
+            $this->isTranslatable && $this->holdsRows() && ($theme || $page) => 'uses translatable() on a field holding rows ('.class_basename($this).'): its row actions work on the one value at data.<name>, not on a value per language. Remove translatable().',
             $this->isTranslatable && ! $theme && ! $page => 'uses translatable(): only a theme setting or a page form may'.($content ? ' (a record is already one per language)' : ' (a value per content language)').'. Remove translatable().',
             $this->isAside && ($content || $theme) => "uses aside(): only a resource's or a page's form has a side column. Remove aside().",
             $this->isSearchable && ($theme || $page) => "uses {$this->searchIndexMethod()}: only a resource's or a content type's field is searched (a {$noun} has no search index). Remove {$this->searchIndexMethod()}.",
@@ -344,6 +345,15 @@ abstract class Field
     public function canBeNested(): bool
     {
         return true;
+    }
+
+    /**
+     * Whether the field holds rows that the form's own actions add, remove and move by the field's name at
+     * `data.<name>` (`Repeater`, `MenuItems`), so it cannot hold a value per language (`translatable()`).
+     */
+    public function holdsRows(): bool
+    {
+        return false;
     }
 
     /**

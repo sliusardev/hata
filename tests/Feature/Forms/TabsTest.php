@@ -322,6 +322,20 @@ it('refuses an active tab below one, a badge color Flux lacks and a query key th
         ->toThrow(InvalidArgumentException::class, 'The query string key [a b] of the tabs [Main] is not a key (letters, digits, - and _).');
 });
 
+it('refuses two tabs of one form, nested ones too, that keep the open tab under one query string key', function () {
+    $nested = fn (Tabs $inner): array => [Tabs::make('Outer')->persistTabInQueryString()->tabs([Tab::make('X')->schema([$inner])])];
+
+    expect(fn () => Form::make($nested(Tabs::make('Inner')->persistTabInQueryString()->tabs([Tab::make('Y')->schema([TextInput::make('a')])]))))
+        ->toThrow(InvalidArgumentException::class, "A page form holds two tabs that keep the open tab under the query string key [tab] (the tabs [Outer] and [Inner]). Give one of them another key: persistTabInQueryString('…').")
+        ->and(fn () => Form::make([
+            Tabs::make('One')->persistTabInQueryString('section')->tabs([Tab::make('A')->schema([TextInput::make('a')])]),
+            Tabs::make('Two')->persistTabInQueryString('section')->tabs([Tab::make('B')->schema([TextInput::make('b')])]),
+        ], FormPlace::ThemeSettings))
+        ->toThrow(InvalidArgumentException::class, 'A theme settings form holds two tabs that keep the open tab under the query string key [section] (the tabs [One] and [Two]).')
+        ->and(Form::make($nested(Tabs::make('Inner')->persistTabInQueryString('inner')->tabs([Tab::make('Y')->schema([TextInput::make('a')])])))->declaredFields())->toHaveCount(1)
+        ->and(Form::make($nested(Tabs::make('Inner')->tabs([Tab::make('Y')->schema([TextInput::make('a')])])))->declaredFields())->toHaveCount(1);
+});
+
 it('keeps a form without tabs exactly as before', function () {
     $form = Form::make([TextInput::make('a'), Section::make('S')->schema([TextInput::make('b')])]);
 

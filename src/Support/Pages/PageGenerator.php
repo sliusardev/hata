@@ -126,7 +126,9 @@ class PageGenerator
     /**
      * The class of the cluster `--cluster` names: as given when it has a namespace, else `App\Hata\Clusters\<Name>Cluster`.
      *
-     * @throws InvalidArgumentException when it cannot be a class name
+     * @return class-string<Cluster>
+     *
+     * @throws InvalidArgumentException when it cannot be a class name, or the class does not exist or is not a `Cluster`
      */
     private function clusterClass(string $cluster): string
     {
@@ -143,19 +145,25 @@ class PageGenerator
             throw new InvalidArgumentException("The cluster [{$cluster}] cannot be a class name. Use the cluster's name, such as Reports.");
         }
 
+        if (! class_exists($class)) {
+            throw new InvalidArgumentException("The cluster [{$cluster}] has no class [{$class}]. Write it first: php artisan hata:cluster {$cluster}.");
+        }
+
+        if (! is_subclass_of($class, Cluster::class)) {
+            throw new InvalidArgumentException("The cluster [{$cluster}] is the class [{$class}], which is not a subclass of ".Cluster::class.'.');
+        }
+
         return $class;
     }
 
     /**
-     * The cluster's key: its own `key()` when the class is loaded, else the default one from its name.
+     * The cluster's key, its own `key()`.
+     *
+     * @param  class-string<Cluster>  $class
      */
     private function clusterKey(string $class): string
     {
-        if (is_subclass_of($class, Cluster::class)) {
-            return app($class)->key();
-        }
-
-        return Str::kebab(Str::beforeLast(class_basename($class), 'Cluster'));
+        return app($class)->key();
     }
 
     /**
@@ -233,6 +241,9 @@ class PageGenerator
         return $edits;
     }
 
+    /**
+     * @param  class-string<Cluster>|null  $cluster
+     */
     private function classSource(string $class, string $key, ?string $cluster = null): string
     {
         $namespace = self::PAGES_NAMESPACE;

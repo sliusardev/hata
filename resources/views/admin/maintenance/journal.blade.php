@@ -5,7 +5,7 @@
     $outputClasses = 'max-h-96 overflow-auto rounded-lg bg-zinc-900 p-4 font-mono text-xs leading-relaxed whitespace-pre-wrap text-zinc-100 dark:bg-black/40';
 @endphp
 
-<x-hata::admin.content section="maintenance" :natural="'5xl'" class="space-y-8">
+<x-hata::admin.content :width="$this->contentWidth($this->naturalContentWidth())" class="space-y-8">
     <div class="flex flex-wrap items-start justify-between gap-4">
         <div class="min-w-0">
             <flux:heading size="xl" level="1">{{ __('hata::maintenance.title') }}</flux:heading>

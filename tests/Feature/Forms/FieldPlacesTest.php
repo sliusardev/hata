@@ -191,7 +191,7 @@ it('marks a theme broken for aside, unique, shared, searchable or disabled', fun
     'disabled' => ['Hata\Forms\Components\TextInput::make("phone")->disabled()', "uses disabled(): only a resource's or a page's field may (a theme setting has no rule yet for keeping a disabled field's stored value). Remove disabled()."],
 ]);
 
-it('refuses shared, unique, searchable, a relationship field or a link field in a page form', function (Closure $field, string $reason) {
+it('refuses shared, unique, searchable, a relationship field, a link field or translatable rows in a page form', function (Closure $field, string $reason) {
     expect(fn () => Form::make([$field()], FormPlace::Page, 'the page [company]'))
         ->toThrow(InvalidArgumentException::class, $reason);
 })->with([
@@ -202,6 +202,7 @@ it('refuses shared, unique, searchable, a relationship field or a link field in 
     'a relationship Repeater' => [fn () => Repeater::make('specs')->relationship()->schema([TextInput::make('name')]), 'The field [specs] of the page [company] is a relationship field (HasManyRepeater)'],
     'a link' => [fn () => Link::make('cta'), "The field [cta] of the page [company] links to content records (Link, MenuItems), which only a content type's form supports. Remove the field."],
     'a repeater with a link' => [fn () => Repeater::make('slides')->schema([Link::make('cta')]), 'The field [slides] of the page [company] links to content records'],
+    'a translatable repeater' => [fn () => Repeater::make('slides')->schema([TextInput::make('title')])->translatable(), 'The field [slides] of the page [company] uses translatable() on a field holding rows (Repeater): its row actions work on the one value at data.<name>, not on a value per language. Remove translatable().'],
 ]);
 
 it('refuses a page form\'s field when the page builds its form, naming the page', function () {

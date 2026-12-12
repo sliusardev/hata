@@ -1,7 +1,10 @@
 <?php
 
 use App\Models\User;
+use Hata\Forms\Components\Gallery;
 use Hata\Forms\Components\MediaFile;
+use Hata\Forms\Components\MenuItems;
+use Hata\Forms\Components\Repeater;
 use Hata\Forms\Components\RichEditor;
 use Hata\Forms\Components\Tab;
 use Hata\Forms\Components\Tabs;
@@ -114,4 +117,13 @@ it('still refuses translatable() in a resource and a content type', function () 
         ->and($field->problemIn(FormPlace::ContentType))->toBe('uses translatable(): only a theme setting or a page form may (a record is already one per language). Remove translatable().')
         ->and($field->problemIn(FormPlace::Page))->toBeNull()
         ->and($field->problemIn(FormPlace::ThemeSettings))->toBeNull();
+});
+
+it('refuses translatable() on a field holding rows in a page form and a theme setting', function () {
+    $reason = static fn (string $kind): string => "uses translatable() on a field holding rows ({$kind}): its row actions work on the one value at data.<name>, not on a value per language. Remove translatable().";
+
+    expect(Repeater::make('slides')->schema([TextInput::make('title')])->translatable()->problemIn(FormPlace::Page))->toBe($reason('Repeater'))
+        ->and(Repeater::make('slides')->schema([TextInput::make('title')])->translatable()->problemIn(FormPlace::ThemeSettings))->toBe($reason('Repeater'))
+        ->and(MenuItems::make('menu')->translatable()->problemIn(FormPlace::ThemeSettings))->toBe($reason('MenuItems'))
+        ->and(Gallery::make('photos')->translatable()->problemIn(FormPlace::Page))->toBeNull();
 });

@@ -71,6 +71,14 @@ final class MaintenanceLogsPage extends Page
         return view('hata::admin.maintenance.logs');
     }
 
+    /**
+     * The viewer of an open log is wider (7xl) than the list of files (5xl).
+     */
+    protected function naturalContentWidth(): string
+    {
+        return $this->openedLog !== null ? '7xl' : '5xl';
+    }
+
     public function updatedFile(): void
     {
         $this->keepKnownFile();

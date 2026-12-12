@@ -9,6 +9,18 @@ test('profile page is displayed', function () {
     $this->get(route('profile.edit'))->assertOk();
 });
 
+test('the settings side list fills its column with one width class', function () {
+    $this->actingAs(User::factory()->create());
+
+    $html = (string) $this->get(route('profile.edit'))->assertOk()->getContent();
+
+    preg_match('/<div class="([^"]*)" data-tabs-vertical>/', $html, $bar);
+
+    expect($bar)->not->toBe([])
+        ->and(preg_match_all('/(?<![\w-])md:w-[^\s"]+/', $bar[1], $widths))->toBe(1)
+        ->and($widths[0])->toBe(['md:w-full']);
+});
+
 test('profile information can be updated', function () {
     $user = User::factory()->create();
 

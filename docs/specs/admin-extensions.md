@@ -91,7 +91,7 @@ Details, `AdminMenuItem` and the group API: `docs/specs/admin-menu.md`. Hata's o
 | Item | `blocks` | 800 (`ContentServiceProvider::BLOCKS_ORDER`) | group `content`, lazy, no children; shown to those who may list an active block type; route `admin.blocks` (the Blocks page); current on its two tabs and on block forms (`current` closure) |
 | Item | `media` | 900 | group `content` |
 | Item | `users` / `roles` / `settings` | 10 / 20 / 30 | group `administration` |
-| Item | `pages.themes` / `pages.maintenance` | 35 / 40 | group `administration`, lazy: the Themes and Maintenance pages are Hata's own Hata pages ([hata-pages](hata-pages.md)); current on `admin.pages.<key>.*` |
+| Item | `pages.themes` / `maintenance` | 35 / 40 | group `administration`, lazy: the Themes page is Hata's own Hata page, current on `admin.pages.themes.*`; `maintenance` is the menu entry of Hata's own Maintenance cluster (its three pages, [hata-pages](hata-pages.md)), current on its pages |
 | Item | `profile` | 10 | group `account` |
 | Item | `resources.<key>` | the resource's `navigationSort()` (100) | group `data` by default, lazy; one per resource ([resources](resources.md)) |
 | Item | `pages.<key>` | the page's `navigationSort()` (100) | group `data` by default, lazy; one per Hata page ([hata-pages](hata-pages.md)) |

@@ -210,7 +210,8 @@ A cluster groups pages shown as one menu entry and a bar of tabs, each tab its o
   `takenSegments()` leaves the `admin.clusters.*` routes out as it does `admin.pages.*`.
 - **Refusals** (at once, `InvalidArgumentException`): a cluster class that is not a `Cluster`; a cluster key that is not
   lowercase letters, digits and hyphens, is a page's key (Hata's own pages' too, even removed), is a first segment of
-  the admin's own pages, or is another cluster class's key; a page whose key is a cluster's key; a slug that is not
+  the admin's own pages, or is another cluster class's key; a page whose key is a cluster's key (its own cluster's
+  too: "its key [reports] is the key of its own cluster … Give the page or the cluster another key."); a slug that is not
   lowercase letters, digits and hyphens; two pages of one cluster with one slug. A cluster's key stays held after its
   pages are removed, as a page's permission stays registered.
 - **The lock.** One of Hata's own pages keeps its cluster as it keeps its permission: a `modify()` that changes it (to
@@ -249,13 +250,15 @@ A cluster groups pages shown as one menu entry and a bar of tabs, each tab its o
   of the admin's own pages; it edits no other file (a cluster is reached through its pages' `cluster()`).
   `hata:page {name} --cluster=Reports` writes the page with `cluster()` returning `ReportsCluster::class`
   (`App\Hata\Clusters\ReportsCluster`, or the class named with its namespace) and prints its address under the
-  cluster.
+  cluster; a class that does not exist ("Write it first: php artisan hata:cluster Reports.") or is not a `Cluster` is
+  refused, writing nothing.
 - **Cost.** The cluster is made once per class while the registry is built, its checks code only (the registry and the
   route list); `clusters()` and `pagesOf()` read the entries, no query. A page outside a cluster costs nothing more
   (one registry lookup when it renders). The cluster's redirect runs the permission checks of its pages until one
   allows. A cluster page costs its page's cost plus the bar: one `Pages::all()` and one permission check per page of
   the cluster, on the user already loaded, and the menu entry's checks; no query (a test compares the queries of a
-  cluster page and a page outside one).
+  cluster page and a page outside one); a page's `navigationIcon()` in the bar costs one `Flux::componentExists()`
+  view-finder lookup per tab (no query).
 
 ## A page with a view of its own
 

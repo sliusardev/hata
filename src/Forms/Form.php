@@ -109,6 +109,37 @@ class Form implements Htmlable
 
             $this->components[] = $component;
         }
+
+        self::ensureOneTabsPerQueryKey($this->components, $place);
+    }
+
+    /**
+     * Two `Tabs` keeping their open tab under one query string key would overwrite each other in the address.
+     *
+     * @param  list<mixed>  $components
+     * @param  array<string, Tabs>  $taken  the tabs holding each key so far
+     *
+     * @throws InvalidArgumentException when two `Tabs` of the form (nested ones too) persist under one key
+     */
+    private static function ensureOneTabsPerQueryKey(array $components, FormPlace $place, array &$taken = []): void
+    {
+        foreach ($components as $component) {
+            if (! $component instanceof Tabs) {
+                continue;
+            }
+
+            if ($component->queryKey !== null) {
+                if (isset($taken[$component->queryKey])) {
+                    throw new InvalidArgumentException("A {$place->value} form holds two tabs that keep the open tab under the query string key [{$component->queryKey}] (the tabs [{$taken[$component->queryKey]->displayName()}] and [{$component->displayName()}]). Give one of them another key: persistTabInQueryString('…').");
+                }
+
+                $taken[$component->queryKey] = $component;
+            }
+
+            foreach ($component->tabs as $tab) {
+                self::ensureOneTabsPerQueryKey($tab->components, $place, $taken);
+            }
+        }
     }
 
     /**

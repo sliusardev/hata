@@ -161,6 +161,22 @@ class ClustersTestReportsKeyPage extends Page
 }
 
 /**
+ * A page in the cluster `reports` whose own key is `reports`.
+ */
+class ClustersTestSameKeyPage extends Page
+{
+    public function key(): string
+    {
+        return 'reports';
+    }
+
+    public function cluster(): ?string
+    {
+        return ReportsCluster::class;
+    }
+}
+
+/**
  * Hata's own cluster, as `addOwnCluster()` locks one.
  */
 class ToolsCluster extends Cluster
@@ -295,6 +311,18 @@ it('refuses a cluster that is not a Cluster, a cluster key taken by a page or a 
         ->toThrow(InvalidArgumentException::class, 'its cluster\'s key [reports] is already the cluster '.ReportsCluster::class)
         ->and(fn () => Hata::pages()->add(ClustersTestReportsKeyPage::class))
         ->toThrow(InvalidArgumentException::class, 'its key [reports] is already the cluster '.ReportsCluster::class);
+});
+
+it('refuses a page whose key is its own cluster\'s key, before the cluster takes the key', function () {
+    Hata::pages()->remove('reports');
+
+    expect(fn () => Hata::pages()->add(ClustersTestSameKeyPage::class))
+        ->toThrow(InvalidArgumentException::class, 'The page ['.ClustersTestSameKeyPage::class.'] cannot be registered: its key [reports] is the key of its own cluster '.ReportsCluster::class.'. Give the page or the cluster another key.')
+        ->and(Hata::pages()->find('reports'))->toBeNull();
+
+    Hata::pages()->add(SalesReportPage::class);
+
+    expect(Hata::pages()->find('sales-report')?->path())->toBe('reports/sales');
 });
 
 it('refuses moving Hata own pages between clusters and taking a Hata cluster key', function () {

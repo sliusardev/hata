@@ -332,7 +332,8 @@ page is open). It works for an inactive theme, under a note that its settings ap
   media pick, the Save).
 - **Cost.** The manifest is read from `ThemeRepository` (already cached per request); the stored row from the
   settings already loaded (no query); the theme's lang files once per file for its labels; one query for the editor's
-  images when a rich text holds any; the save is `put()`'s transaction.
+  images when a rich text holds any; one `Flux::componentExists()` view-finder lookup per manifest tab with an icon
+  (no query); the save is `put()`'s transaction.
 
 Each theme's row is read and written only for that theme: settings of one theme never touch another's, and the values
 of an inactive theme are kept when another is activated. The row of a deleted or broken theme is inert (never read on

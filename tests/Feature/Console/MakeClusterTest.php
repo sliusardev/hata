@@ -79,6 +79,8 @@ it('takes the cluster as a class name too, and drops a trailing Cluster', functi
 
     expect(File::exists($this->root.'/app/Hata/Clusters/StockCluster.php'))->toBeTrue();
 
+    require $this->root.'/app/Hata/Clusters/StockCluster.php';
+
     $this->artisan('hata:page', ['name' => 'Levels', '--cluster' => 'App\Hata\Clusters\StockCluster'])->assertSuccessful();
 
     expect(File::get($this->root.'/app/Hata/Pages/LevelsPage.php'))->toContain('use App\Hata\Clusters\StockCluster;')
@@ -113,3 +115,15 @@ it('refuses a cluster class file that exists, and a page --cluster that is no cl
 
     expect(File::exists($this->root.'/app/Hata/Pages/LedgerPage.php'))->toBeFalse();
 });
+
+it('refuses a page --cluster whose class does not exist or is not a Cluster, and writes nothing', function (string $cluster, string $message) {
+    $this->artisan('hata:page', ['name' => 'Ledger', '--cluster' => $cluster])
+        ->expectsOutputToContain($message)
+        ->assertFailed();
+
+    expect(File::exists($this->root.'/app/Hata/Pages/LedgerPage.php'))->toBeFalse()
+        ->and(File::get($this->root.'/config/hata.php'))->not->toContain('LedgerPage');
+})->with([
+    'a missing class' => ['Missing', 'The cluster [Missing] has no class [App\Hata\Clusters\MissingCluster]. Write it first: php artisan hata:cluster Missing.'],
+    'a class that is no cluster' => ['Hata\Pages\Page', 'The cluster [Hata\Pages\Page] is the class [Hata\Pages\Page], which is not a subclass of Hata\Pages\Cluster.'],
+]);

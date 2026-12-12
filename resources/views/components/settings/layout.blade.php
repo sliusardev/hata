@@ -10,7 +10,7 @@
                 ['id' => 'security', 'label' => __('hata::settings.nav.security'), 'href' => route('security.edit')],
                 ['id' => 'appearance', 'label' => __('hata::settings.nav.appearance'), 'href' => route('appearance.edit')],
             ]"
-            class="md:w-full"
+            side-width="md:w-full"
         />
     </div>
 

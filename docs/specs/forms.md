@@ -157,7 +157,7 @@ Every field extends `Hata\Forms\Components\Field`. These methods return the fiel
 | `rules(array $rules): static` | Laravel rules checked after the field's own: `['max:5']`, `['alpha_dash']`, a rule object; may be called again to add more | all |
 | `searchable(): static` | the value is kept in the record's `search_index`, so the admin list's search finds the record by it. On every field but `Select`: a `Select`'s `searchable()` is its dropdown's search, and this meaning is `Select::searchableInList()` (decision 98) | resource (the model needs `Searchable`), content type; refused elsewhere and in a repeater's row |
 | `shared(): static` | one value for every language of a record group: stored in `entry_groups.shared` for a content type, in the column of every row of the group for a resource | content type; resource whose model is `Translatable` ([resources](resources.md), "Translations, publishing and trash"), never on a `Repeater` or a relationship `Select` to a `Translatable` model; refused elsewhere |
-| `translatable(): static` | one value per content language (`locale => value`): one input per content language, `required()` in the default language only, the default language's value as the fallback | theme settings and page forms; refused in a resource and a content type |
+| `translatable(): static` | one value per content language (`locale => value`): one input per content language, `required()` in the default language only, the default language's value as the fallback | theme settings and page forms; refused in a resource and a content type, and on a field holding rows (`Repeater`, `MenuItems`: their row actions work on the one value at `data.<name>`) |
 | `aside(): static` | the field goes to the side column of the form | resource and page form; refused in a content type, a theme's settings and a repeater's row; inside a `Section` it is ignored (send the section aside) |
 
 ```php
@@ -572,7 +572,7 @@ type [notes] holds fields only, not [Hata\Forms\Components\Tabs]…").
 | `tabs(array $tabs)` | the tabs; anything that is not a `Tab` throws ("The tabs [label] hold Tab components only."), and so do two tabs with the same `id()` ("The tabs [label] hold two tabs with the id [prices].") |
 | `vertical(bool $condition = true)` | the bar as a list on the left (from `md` up; a scrolling row on a phone) |
 | `activeTab(int $tab)` | the tab open on load, counted from 1 (default 1; below 1 throws; above the number of tabs drawn, the first opens) |
-| `persistTabInQueryString(?string $key = null)` | keeps the open tab in the address, `?<key>=<tab id>` (key `tab` by default) |
+| `persistTabInQueryString(?string $key = null)` | keeps the open tab in the address, `?<key>=<tab id>` (key `tab` by default); two `Tabs` of one form (nested ones too) persisting under one key would overwrite each other in the address, so building the form throws ("A page form holds two tabs that keep the open tab under the query string key [tab] (the tabs [Outer] and [Inner]). Give one of them another key: …") |
 | `contained(bool $condition = true)` | the tabs in a card of their own (the default) or bare |
 | `aside()` | refused: the side column is too narrow for tabs |
 
@@ -587,7 +587,9 @@ type [notes] holds fields only, not [Hata\Forms\Components\Tabs]…").
 
 A tab's id (`Tabs::ids()`) is its `id()`, else the slug of its label, else its place counted from 1 when the slug is
 empty or another tab already has it (an earlier one, or any one by its `id()`) (`Prices`, `Prices`, `—` → `prices`,
-`2`, `3`). `Form::tabPaths()` maps each
+`2`, `3`). The slug is taken from the label as translated in the current interface language, so the same tab has
+another id in another language; on a multilingual admin give each tab an explicit `id()` when the tabs use
+`persistTabInQueryString()`, or a shared link opens the first tab for a user of another language. `Form::tabPaths()` maps each
 field inside tabs to the ids of the tabs it sits in, outer to inner (`['price' => ['prices']]`); the admin uses it to
 mark and open the tab of a field with an error. When the form does not keep a field (a resource's related list), it
 is dropped from its tab, a tab left empty is dropped, and a `Tabs` left with no tab is dropped (as a section is); a kept
@@ -601,7 +603,8 @@ current item (Flux's navbar look) or, `vertical()`, a side list from `md` up (Fl
 below `md`. Its props: `items` (a list of `['id', 'label', 'icon'?, 'badge'?, 'badgeColor'?, 'href'?, 'current'?,
 'errors'?]`; an item with `href` is a link with `wire:navigate`, one without a button that sets the caller's Alpine
 state, `model`, `open` by default), `vertical`, `label` (the bar's aria-label; a form's `Tabs` label, else "Form
-sections") and `name` (test ids: the bar `<name>s`, an item `<name>-<id>`; under a side list the row is `<name>s-row`,
+sections"), `sideWidth` (the side list's width class from `md` up, `md:w-52` by default; the user settings pass
+`md:w-full` to fill their 220px column) and `name` (test ids: the bar `<name>s`, an item `<name>-<id>`; under a side list the row is `<name>s-row`,
 its items without ids). `contained()` (the default) frames the bar and the panels in one card, the fields between
 sections sharing the frame and a section inside drawn with a plain border; `contained(false)` draws the bar and the
 panels bare, each section and group of fields in its own card as elsewhere. In the HTML: `data-test="form-tabs-<first

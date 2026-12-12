@@ -60,13 +60,13 @@ class Tabs
 
         foreach ($tabs as $tab) {
             if (! $tab instanceof Tab) {
-                throw new InvalidArgumentException("The tabs [{$this->name()}] hold Tab components only.");
+                throw new InvalidArgumentException("The tabs [{$this->displayName()}] hold Tab components only.");
             }
 
             $id = $tab->getId();
 
             if ($id !== null && in_array($id, $ids, true)) {
-                throw new InvalidArgumentException("The tabs [{$this->name()}] hold two tabs with the id [{$id}].");
+                throw new InvalidArgumentException("The tabs [{$this->displayName()}] hold two tabs with the id [{$id}].");
             }
 
             if ($id !== null) {
@@ -97,7 +97,7 @@ class Tabs
     public function activeTab(int $tab): static
     {
         if ($tab < 1) {
-            throw new InvalidArgumentException("The active tab of the tabs [{$this->name()}] is counted from 1, not [{$tab}].");
+            throw new InvalidArgumentException("The active tab of the tabs [{$this->displayName()}] is counted from 1, not [{$tab}].");
         }
 
         $this->activeTab = $tab;
@@ -115,7 +115,7 @@ class Tabs
         $key ??= 'tab';
 
         if (preg_match('/\A[A-Za-z0-9_-]+\z/', $key) !== 1) {
-            throw new InvalidArgumentException("The query string key [{$key}] of the tabs [{$this->name()}] is not a key (letters, digits, - and _).");
+            throw new InvalidArgumentException("The query string key [{$key}] of the tabs [{$this->displayName()}] is not a key (letters, digits, - and _).");
         }
 
         $this->queryKey = $key;
@@ -140,7 +140,7 @@ class Tabs
      */
     public function aside(): never
     {
-        throw new InvalidArgumentException("The tabs [{$this->name()}] cannot be aside(): the side column is too narrow for tabs. Remove aside().");
+        throw new InvalidArgumentException("The tabs [{$this->displayName()}] cannot be aside(): the side column is too narrow for tabs. Remove aside().");
     }
 
     public function labelText(): ?string
@@ -192,7 +192,7 @@ class Tabs
     /**
      * The tabs as named in a message.
      */
-    private function name(): string
+    public function displayName(): string
     {
         return $this->labelKey ?? 'without a label';
     }

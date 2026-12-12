@@ -232,11 +232,11 @@ it('validates a colour as #rrggbb and stores it lowercase', function () {
     expect(themeSettings()->get(nyam(), 'accent'))->toBe('#1a2b3c')
         ->and(ColorPicker::make('accent')->view())->toBe('color');
 
-    $html = view('hata::partials.admin.content.fields.color', ['field' => ColorPicker::make('accent'), 'model' => 'values.accent', 'readOnly' => false, 'errors' => new ViewErrorBag])->render();
+    $html = view('hata::partials.admin.content.fields.color', ['field' => ColorPicker::make('accent'), 'model' => 'data.accent', 'readOnly' => false, 'errors' => new ViewErrorBag])->render();
 
     // The hex input is bound with wire:model; the picker through Alpine to the same property, so it never holds "".
-    expect(substr_count($html, 'wire:model="values.accent"'))->toBe(1)
-        ->and($html)->toContain("\$wire.\$set('values.accent', \$event.target.value, false)")
+    expect(substr_count($html, 'wire:model="data.accent"'))->toBe(1)
+        ->and($html)->toContain("\$wire.\$set('data.accent', \$event.target.value, false)")
         ->and($html)->toMatch('/type="color"\s+value="#ffffff"/');
 });
 

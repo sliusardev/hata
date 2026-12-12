@@ -8,7 +8,7 @@
     $logDate = fn (int $timestamp): string => Illuminate\Support\Facades\Date::createFromTimestamp($timestamp)->tz(config('hata.panel.timezone'))->isoFormat('LL, LT');
 @endphp
 
-<x-hata::admin.content section="maintenance" :natural="$openedLog ? '7xl' : '5xl'" class="space-y-8">
+<x-hata::admin.content :width="$this->contentWidth($this->naturalContentWidth())" class="space-y-8">
     <div class="flex flex-wrap items-start justify-between gap-4">
         <div class="min-w-0">
             <flux:heading size="xl" level="1">{{ __('hata::maintenance.title') }}</flux:heading>

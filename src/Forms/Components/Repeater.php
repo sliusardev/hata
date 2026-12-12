@@ -254,6 +254,14 @@ class Repeater extends Field
     }
 
     /**
+     * Its rows are added, removed and moved by the form's actions.
+     */
+    public function holdsRows(): bool
+    {
+        return true;
+    }
+
+    /**
      * The theme settings page has no row actions.
      */
     public function usableInThemeSettings(): bool
