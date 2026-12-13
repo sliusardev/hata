@@ -6,6 +6,7 @@ use Hata\Panels\AdminPanelProvider;
 use Hata\Panels\Panel;
 use Hata\Panels\PanelProvider;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
 
 /**
@@ -92,7 +93,23 @@ it('refuses a reserved id, the admin and a name that is no class name', function
     'reserved' => ['Account', 'The id [account] is reserved'],
     'admin' => ['Admin', 'The id [admin] is the admin'],
     'not a class name' => ['9 lives', 'cannot be a class name'],
+    'a Laravel segment' => ['Api', 'cannot use the path [api]'],
+    'a Fortify segment' => ['User', 'cannot use the path [user]'],
+    'the health check' => ['Up', 'cannot use the path [up]'],
+    'a language code' => ['Uk', 'cannot use the path [uk]: it is a content language code'],
 ]);
+
+it('refuses a path that is the first segment of a site route', function () {
+    Route::get('export/orders', fn () => 'ok');
+    $config = File::get($this->root.'/config/hata.php');
+
+    $this->artisan('hata:panel', ['name' => 'Export'])
+        ->expectsOutputToContain('another route already uses it as its first segment')
+        ->assertFailed();
+
+    expect(File::get($this->root.'/config/hata.php'))->toBe($config)
+        ->and(File::isDirectory($this->root.'/app/Hata/Panels'))->toBeFalse();
+});
 
 it('adds the whole panels section, the admin first, to a config published before panels existed', function () {
     $file = $this->root.'/config/hata.php';

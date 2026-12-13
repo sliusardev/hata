@@ -4,6 +4,7 @@ namespace Hata\Console\Commands;
 
 use Hata\Hata;
 use Hata\Panels\AdminPanelProvider;
+use Hata\Panels\PanelPath;
 use Hata\Panels\Panels;
 use Hata\Support\Install\ConfigFileEdits;
 use Illuminate\Console\Attributes\Description;
@@ -11,6 +12,7 @@ use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
+use InvalidArgumentException;
 use Throwable;
 
 #[Signature('hata:panel
@@ -45,7 +47,7 @@ class MakePanel extends Command
             in_array($key, Panels::RESERVED_IDS, true) => "The id [{$key}] is reserved: other route names start with it. Choose another name.",
             File::exists($classFile) => "The file [{$this->relative($classFile)}] already exists.",
             $panels->find($key) !== null => "The id [{$key}] is already the panel of ".$panels->get($key)->provider()::class.'. Choose another name.',
-            default => null,
+            default => $this->pathProblem($key),
         };
 
         if ($problem !== null) {
@@ -156,6 +158,21 @@ class MakePanel extends Command
             'expect' => 'panels',
             'contains' => $fqcn,
         ];
+    }
+
+    /**
+     * Why the panel may not take its path (`PanelPath::resolve()`: a segment Laravel, Fortify or Hata takes, a content
+     * language code or prefix, the first segment of a site route), so no panel is written that fails every boot.
+     */
+    private function pathProblem(string $key): ?string
+    {
+        try {
+            PanelPath::resolve($key, $key);
+        } catch (InvalidArgumentException $exception) {
+            return rtrim($exception->getMessage(), '.').'. Choose another name.';
+        }
+
+        return null;
     }
 
     private function relative(string $path): string
