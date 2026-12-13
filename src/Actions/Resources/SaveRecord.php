@@ -175,6 +175,12 @@ class SaveRecord
                 }
             }
 
+            // An editor's new translation writes its shared JSON columns to the whole group: from the source's column,
+            // so a key no field declares (any more) is kept on every record.
+            if ($isNew && $source !== null && $writesShared) {
+                $stored = ResourceForm::onColumnsOf($stored, $shared, $source);
+            }
+
             // the group's values, a JSON column that holds a shared field whole (keys no field declares any more too)
             if ($takesShared) {
                 foreach (ResourceForm::storageColumns($shared) as $column) {

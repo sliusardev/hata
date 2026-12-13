@@ -71,6 +71,11 @@ class ResourceRegistrationException extends InvalidArgumentException
         return new self("The field [{$field}] of the resource [{$resource->key()}] is shared(), but its rows belong to each translation. Remove shared().");
     }
 
+    public static function mixedSharedColumn(Resource $resource, string $column): self
+    {
+        return new self("The JSON column [{$column}] of the resource [{$resource->key()}] holds both shared() fields and fields of each translation. A shared column is written to every translation whole: make every field in it shared(), or keep the others in a column of their own.");
+    }
+
     public static function notSearchable(Resource $resource, string $hint): self
     {
         return new self("The resource [{$resource->key()}] has a searchable column or field, but its model [".$resource::getModel()."] is not searchable. {$hint}.");

@@ -2,11 +2,13 @@
 
 use App\Models\User;
 use Hata\Actions\Resources\SaveRecord;
+use Hata\Exceptions\ResourceRegistrationException;
 use Hata\Forms\Components\TextInput;
 use Hata\Resources\Concerns\Translatable;
 use Hata\Resources\NewTranslation;
 use Hata\Resources\Resource;
 use Hata\Resources\ResourceForm;
+use Hata\Resources\Resources;
 use Hata\Support\Settings\SiteSettings;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Schema\Blueprint;
@@ -69,6 +71,26 @@ class SharedJsonGadgetResource extends JsonGadgetResource
         return [
             TextInput::make('name')->required(),
             TextInput::make('specs.color')->shared(),
+        ];
+    }
+}
+
+/**
+ * A column that would hold a shared color and a size of each translation.
+ */
+class MixedJsonGadgetResource extends JsonGadgetResource
+{
+    public function key(): string
+    {
+        return 'mixed-json-gadgets';
+    }
+
+    public function form(): array
+    {
+        return [
+            TextInput::make('name')->required(),
+            TextInput::make('specs.color')->shared(),
+            TextInput::make('specs.size'),
         ];
     }
 }
@@ -157,4 +179,18 @@ it('keeps a key the form no longer declares when a translator without edit creat
 
     expect($uk->fresh()?->getAttribute('specs'))->toBe(['color' => 'red', 'gallery' => [4, 5]])
         ->and($en->fresh()?->specs)->toBe(['color' => 'red', 'gallery' => [4, 5]]);
+});
+
+it('keeps the source\'s undeclared keys on every record when an editor creates a translation', function () {
+    $en = storedGadget('Lamp', ['color' => 'red', 'legacy' => 'x']);
+
+    $uk = app(SaveRecord::class)->handle(gadgetUser(), new SharedJsonGadgetResource, null, ['name' => 'Лампа', 'specs' => ['color' => 'green']], translation: new NewTranslation('uk', $en));
+
+    expect($uk->fresh()?->getAttribute('specs'))->toBe(['color' => 'green', 'legacy' => 'x'])
+        ->and($en->fresh()?->specs)->toBe(['color' => 'green', 'legacy' => 'x']);
+});
+
+it('refuses a JSON column that holds both a shared field and a field of each translation', function () {
+    expect(fn () => app(Resources::class)->register(new MixedJsonGadgetResource))
+        ->toThrow(ResourceRegistrationException::class, 'The JSON column [specs] of the resource [mixed-json-gadgets] holds both shared() fields and fields of each translation.');
 });

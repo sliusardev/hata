@@ -222,6 +222,8 @@ class Resources
             }
         }
 
+        $this->ensureColumnsShareWhole($resource, ResourceForm::for($resource)->declared());
+
         foreach (ResourceForm::for($resource)->declared() as $field) {
             if ($field instanceof Placeholder) {
                 $field->ensureShowsSomething();
@@ -665,6 +667,32 @@ class Resources
 
         if (in_array(Translatable::class, class_uses_recursive($related), true)) {
             throw ResourceRegistrationException::sharedTranslatableRelation($resource, $field->name, $related);
+        }
+    }
+
+    /**
+     * A JSON column that holds a `shared()` field is synced to the group whole, so every field stored in it must be
+     * shared: a local one would be overwritten on every translation by an editor's save, and by the group's value on a
+     * translator's new record.
+     *
+     * @param  list<Field>  $fields
+     *
+     * @throws ResourceRegistrationException
+     */
+    private function ensureColumnsShareWhole(Resource $resource, array $fields): void
+    {
+        $shared = [];
+
+        foreach ($fields as $field) {
+            if (ResourceForm::storageKey($field) !== null && $field->holdsValue()) {
+                $shared[ResourceForm::storageColumn($field)][] = $field->isShared;
+            }
+        }
+
+        foreach ($shared as $column => $flags) {
+            if (in_array(true, $flags, true) && in_array(false, $flags, true)) {
+                throw ResourceRegistrationException::mixedSharedColumn($resource, $column);
+            }
         }
     }
 

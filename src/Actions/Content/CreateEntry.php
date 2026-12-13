@@ -85,8 +85,11 @@ class CreateEntry
                 throw ValidationException::withMessages(['status' => __('hata::content.entry.publish_forbidden')]);
             }
 
-            return DB::transaction(function () use ($type, $locale, $source, $input, $alsoSave): Entry {
-                $this->paths->lockEntries(null, $input['parent'], $locale);
+            // An editor's translation writes the group's shared values to its other records: their rows are locked too.
+            $sharedGroup = $source !== null && $mayEdit && $type->sharedFields() !== [] ? $source->entry_group_id : null;
+
+            return DB::transaction(function () use ($type, $locale, $source, $input, $alsoSave, $sharedGroup): Entry {
+                $this->paths->lockEntries(null, $input['parent'], $locale, $sharedGroup);
 
                 $group = $source !== null
                     ? $source->group

@@ -68,7 +68,8 @@ class UpdateEntry
 
         try {
             return DB::transaction(function () use ($entry, $type, $input, $locale, $moves, $alsoSave): Entry {
-                $this->paths->lockEntries($entry, $input['parent'], $locale);
+                // a shared write reaches the group's other records: their rows are locked with the record's
+                $this->paths->lockEntries($entry, $input['parent'], $locale, $type->sharedFields() !== [] ? $entry->entry_group_id : null);
 
                 if ($moves) {
                     // Again under the lock: a page created under the record or a translation added meanwhile.

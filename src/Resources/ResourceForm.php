@@ -291,6 +291,37 @@ class ResourceForm extends Form
     }
 
     /**
+     * What a save writes with each JSON column of the fields started from `$base`'s column instead of the record's:
+     * a new translation's shared column takes its source's keys that no field declares, the declared ones as given.
+     *
+     * @param  array<string, mixed>  $stored
+     * @param  list<Field>  $fields
+     * @return array<string, mixed>
+     */
+    public static function onColumnsOf(array $stored, array $fields, Model $base): array
+    {
+        $columns = [];
+
+        foreach ($fields as $field) {
+            $key = self::storageKey($field);
+
+            if ($key === null) {
+                continue;
+            }
+
+            $column = self::storageColumn($field);
+            $columns[$column] ??= self::arrayOf($base->getAttribute($column));
+            [$given, $value] = self::storedValueOf($field, $stored);
+
+            if ($given) {
+                Arr::set($columns[$column], $key, $value);
+            }
+        }
+
+        return [...$stored, ...$columns];
+    }
+
+    /**
      * The distinct attributes the fields are stored in, in order.
      *
      * @param  list<Field>  $fields

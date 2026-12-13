@@ -233,7 +233,9 @@ the resources' own:
   not declare (`specs.legacy`, one a site removed from its form) is kept. `ResourceForm::storageColumn($field)` is the
   part before the first dot (the whole name without one). The shared sync, the change check, the copy a translator
   without `edit` takes and `LinkTranslation`'s copy work on the column: a column that holds a `shared()` field is
-  synced whole. Media usages (`MediaUsage` field `specs.photo`, which `forgetMedia()` empties inside the column) and the
+  synced whole, so every field in it must be `shared()` (a column mixing shared and per-translation fields is refused
+  at registration, `ResourceRegistrationException::mixedSharedColumn()`), and an editor's new translation starts that
+  column from its source's (`ResourceForm::onColumnsOf()`), so undeclared keys survive on the whole group. Media usages (`MediaUsage` field `specs.photo`, which `forgetMedia()` empties inside the column) and the
   search index follow the declared fields. A `unique()` one compares its JSON key (`specs->code`).
 - `Link`, `MenuItems` and a `Repeater` with a `Link` in its rows are refused when the resource registers (no record
   picker on a resource's form), and so are `shared()` and `translatable()`, which mean nothing on a resource.
