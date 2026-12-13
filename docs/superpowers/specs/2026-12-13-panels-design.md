@@ -141,9 +141,10 @@ class PartnerPanelProvider extends PanelProvider
 - Per-panel registries are `AdminMenu`, `AdminTopbar`, `DashboardWidgets`, `AdminAssets` and the panel's list
   of appearances. They are plain objects created on demand per panel id, without calling the provider's
   `panel()`; `Hata::menu()` from a module's `boot()` creates the admin's menu object at once, exactly as the
-  singleton is created today: no added cost, no change to registration order. The provider's `panel()` and
-  `boot()` run when the panel's routes register (all panels, once; never with cached routes) and per request
-  only for the current panel.
+  singleton is created today: no added cost, no change to registration order. Every provider's `panel()` runs
+  once per request, when `Panels` is first resolved (after every provider has booted), because the global
+  definitions it lists must be known to a public request too; it is a code-only builder call (no query, no
+  view). The heavier per-panel parts (menu items, topbar, widgets, `boot()`) run only for a panel that is used.
 - **Engine features in every panel** (*my call*): translations (decision 99), trash, publishing, "view on
   site", relation fields, the media picker work in any panel through the panel's address builder. Links into
   admin-only places are shown only when the target exists in the current panel: the media picker's "open the
@@ -155,11 +156,8 @@ class PartnerPanelProvider extends PanelProvider
   register: unique ids, id `[a-z0-9-]+`, ids not clashing with other route-name prefixes (`account`,
   `home`, …), path rules generalised from `AdminPath` into `PanelPath` (one segment, not a language code or
   prefix variant, not a taken first segment, not another panel's path).
-- A panel's `Panel` object and its registries (`Resources`, `Pages`, `AdminMenu`, `AdminTopbar`,
-  `DashboardWidgets`, `AdminAssets`) are built **lazily**, on first use: while routes register (all panels,
-  once; not at all with cached routes) and per request only for the current panel (and the admin's when
-  `Hata::menu()` etc. are called, which happens in providers' `boot()`; keep those registrations cheap
-  closures as today).
+- (Superseded by the "definitions global" points above: only the menu, topbar, dashboard, assets and
+  appearance lists are per panel.)
 - Targeted registries (`Hata::columns()`, `filters()`, `rowActions()`, `bulkActions()`, `formCards()`) stay
   global: they target resource/page classes, wherever the class is registered.
 - **One resource or page class in several panels is allowed** (as in Filament): each panel gets its own entry
