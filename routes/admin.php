@@ -25,7 +25,12 @@ use Illuminate\Support\Facades\Route;
 
 $adminPath = PanelPath::resolve(PanelPath::configured(), 'admin');
 
-Route::middleware(['auth', 'verified', 'can:admin.access', ServePanel::class.':admin'])
+// The group's middleware; once the panels are built (below), the admin panel's middleware() and authMiddleware() join
+// it in the order of every other admin route (`PanelRoutes::middleware()`).
+$builtInMiddleware = ['auth', 'verified', 'can:admin.access', ServePanel::class.':admin'];
+$routesBefore = count(Route::getRoutes()->getRoutes());
+
+Route::middleware($builtInMiddleware)
     ->prefix($adminPath)
     ->name('admin.')
     ->group(function () {
@@ -61,6 +66,8 @@ Route::middleware(['auth', 'verified', 'can:admin.access', ServePanel::class.':a
         Route::get('maintenance/logs/{key}', MaintenanceLogChunkController::class)->where('key', '[a-f0-9]{32}')->middleware('can:maintenance.run')->name('pages.maintenance-logs.chunk');
     });
 
+$builtInRoutes = array_slice(Route::getRoutes()->getRoutes(), $routesBefore);
+
 /*
 | The panels' routes (`Hata\Panels\PanelRoutes`): every panel of config/hata.php → panels, the admin first, each with
 | its pages, clusters and resources (the admin's at `<admin>/<key>`, `<admin>/resources/<key>`, named `admin.pages.*`,
@@ -69,9 +76,11 @@ Route::middleware(['auth', 'verified', 'can:admin.access', ServePanel::class.':a
 | its boot() gets its routes whatever the provider order; the panels are checked first (`Panels::validate()`). A cached
 | route list holds them all and runs none of this.
 */
-app()->booted(function (): void {
+app()->booted(function () use ($builtInRoutes, $builtInMiddleware): void {
     $panels = app(Panels::class);
     $panels->validate();
+
+    PanelRoutes::applyAdminMiddleware($panels->admin(), $builtInRoutes, ['web', ...$builtInMiddleware]);
 
     $routes = app(PanelRoutes::class);
 

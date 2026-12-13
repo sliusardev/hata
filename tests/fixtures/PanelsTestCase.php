@@ -22,7 +22,8 @@ abstract class PanelsTestCase extends TestCase
     {
         parent::defineEnvironment($app);
 
-        $app['config']->set('hata.panels', [AdminPanelProvider::class, PartnerPanelProvider::class]);
+        // unless a test boots with panels of its own (`withBootConfig()`)
+        $app['config']->set('hata.panels', self::$bootConfig['hata.panels'] ?? [AdminPanelProvider::class, PartnerPanelProvider::class]);
 
         // the component of the partner dashboard's widget
         $app->booted(fn () => HelloWidget::register());

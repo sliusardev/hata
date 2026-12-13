@@ -8,6 +8,7 @@ use Hata\Http\Middleware\ServePanel;
 use Hata\Pages\PageEntry;
 use Hata\Pages\Pages;
 use Hata\Resources\Resources;
+use Illuminate\Routing\Route as RoutingRoute;
 use Illuminate\Support\Facades\Route;
 use InvalidArgumentException;
 
@@ -117,6 +118,29 @@ final class PanelRoutes
             ServePanel::class.':'.$panel->getId(),
             ...$panel->getAuthMiddleware(),
         ];
+    }
+
+    /**
+     * Gives Hata's own admin routes (routes/admin.php, registered as it loads, before the panels are built) the admin
+     * panel's `middleware()` and `authMiddleware()`, in the order of `middleware()`, each route's own middleware after
+     * them. Nothing changes when the admin panel adds none.
+     *
+     * @param  list<RoutingRoute>  $routes  the routes of the built-in group
+     * @param  list<string>  $groupMiddleware  the middleware they got from their groups (`web` and the built-in group's)
+     */
+    public static function applyAdminMiddleware(Panel $admin, array $routes, array $groupMiddleware): void
+    {
+        if ($admin->getMiddleware() === [] && $admin->getAuthMiddleware() === []) {
+            return;
+        }
+
+        $panelMiddleware = self::middleware($admin);
+
+        foreach ($routes as $route) {
+            $own = array_slice($route->middleware(), count($groupMiddleware));
+            $route->action['middleware'] = [...$panelMiddleware, ...$own];
+            $route->computedMiddleware = null;
+        }
     }
 
     private function registerDashboard(Panel $panel): void
