@@ -12,6 +12,7 @@ use Hata\Resources\Concerns\Translatable;
 use Hata\Resources\Resource;
 use Hata\Support\Localization\ContentLocales;
 use Hata\Support\Resources\ResourceSearch;
+use Hata\Support\Resources\TranslationGroup;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo as BelongsToRelation;
@@ -226,11 +227,12 @@ class BelongsToSelect extends Field
         $related = $relation->getRelated();
         [$query, $ownerKey] = $this->choosable($resource, $resource->newModel()->setAttribute('locale', $locale));
 
+        $column = TranslationGroup::column($related);
         $group = $related->newQueryWithoutScopes()
-            ->select($related->qualifyColumn('translation_group'))
+            ->select($related->qualifyColumn($column))
             ->where($related->qualifyColumn($relation->getOwnerKeyName()), $key);
 
-        return self::key($query->whereIn($related->qualifyColumn('translation_group'), $group)->toBase()->value($ownerKey));
+        return self::key($query->whereIn($related->qualifyColumn($column), $group)->toBase()->value($ownerKey));
     }
 
     /**

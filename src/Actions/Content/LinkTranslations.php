@@ -12,11 +12,13 @@ use Illuminate\Support\Facades\Gate;
 
 class LinkTranslations
 {
+    public function __construct(private readonly EntryWriter $writer) {}
+
     /**
      * Moves `$joining` into the group of `$entry`, so it becomes `$entry`'s translation in its own language (what the
      * form's "Choose" does: `$entry` is the record being edited, `$joining` the record chosen for another language).
      * `$joining` leaves its own group (its former translations stay linked to each other) and takes `$entry`'s group's
-     * shared values; `$entry` and its group do not move. A group left empty goes with its file usages.
+     * shared values (with their file usages); `$entry` and its group do not move. A group left empty goes.
      *
      * @param  Entry  $entry  the record whose group is joined; it stays where it is
      * @param  Entry  $joining  the record that moves into that group
@@ -50,7 +52,7 @@ class LinkTranslations
             ->whereIn('entry_group_id', [$entry->entry_group_id, $joining->entry_group_id])
             ->orderBy('id')
             ->lockForUpdate()
-            ->get(['id', 'entry_group_id', 'locale', 'deleted_at']);
+            ->get(['id', 'entry_group_id', 'locale', 'shared', 'deleted_at']);
 
         $mine = $rows->firstWhere('id', $entry->id);
         $theirs = $rows->firstWhere('id', $joining->id);
@@ -69,12 +71,19 @@ class LinkTranslations
 
         // Not through the model: linking is not an edit, so `updated_at` stays. Both groups' `updated_at` move instead
         // (the sitemap's alternates changed).
-        Entry::withTrashed()->whereKey($theirs->id)->toBase()->update(['entry_group_id' => $mine->entry_group_id]);
+        Entry::withTrashed()->whereKey($theirs->id)->toBase()->update(['entry_group_id' => $mine->entry_group_id, 'shared' => $mine->getAttributes()['shared'] ?? null]);
         EntryGroup::query()->whereKey([$mine->entry_group_id, $left])->toBase()->update(['updated_at' => now()]);
 
-        // The record now carries its new group's shared values: where one of them is searched, its index follows.
-        if (array_filter($entry->type()->searchableFields(), fn ($field): bool => $field->isShared) !== []) {
-            Entry::withTrashed()->with('group')->find($theirs->id)?->refreshSearchIndex();
+        // The record now carries its new group's shared values: their file usages and, where one is searched, its index follow.
+        $type = $entry->type();
+        $joined = Entry::withTrashed()->find($theirs->id);
+
+        if ($joined !== null) {
+            $this->writer->syncSharedUsages($joined, $type);
+
+            if (array_filter($type->searchableFields(), fn ($field): bool => $field->isShared) !== []) {
+                $joined->refreshSearchIndex();
+            }
         }
 
         // Only a group that is really empty goes (the foreign key would take a record added meanwhile with it).

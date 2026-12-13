@@ -27,10 +27,12 @@ class EntryWriter
 
     /**
      * Writes validated input to the record (never its type or language): the body sanitized, the date set to now
-     * when publishing without one, per-language field values into `fields` and shared ones into the group, then
+     * when publishing without one, per-language field values into `fields` and shared ones into `shared`, then
      * the path (a changed path of a saved record moves its descendants and keeps redirects) and the media usages.
-     * A shared field missing from the input (EntryInput without shared fields) keeps the group's value, and when
-     * none is given the group and its usages are not touched.
+     * A shared field missing from the input (EntryInput without shared fields) keeps the group's value (a new
+     * translation takes its group's `shared`); shared values that changed are written to every other record of the
+     * group (one `UPDATE`, trashed ones too, their usages and search index following) and the group's anchor row is
+     * touched (the sitemap's Last-Modified).
      *
      * @param  EntryData  $input
      */
@@ -80,6 +82,19 @@ class EntryWriter
 
         $entry->fields = $local === [] ? null : $local;
 
+        $given = [];
+
+        foreach ($type->sharedFields() as $field) {
+            if (array_key_exists($field->name, $input['fields'])) {
+                $given[$field->name] = $field->toStorage($input['fields'][$field->name]);
+            }
+        }
+
+        // a saved record holds its group's values; a new one in a group that has records takes theirs
+        $base = $entry->exists ? ($entry->shared ?? []) : ($group->wasRecentlyCreated ? [] : $this->groupShared($group));
+        $shared = array_replace($base, $given);
+        $entry->shared = $shared === [] ? null : $shared;
+
         $path = $this->paths->pathFor($type, $input['parent'], $input['slug']);
 
         if ($entry->exists && $entry->path !== $path) {
@@ -93,17 +108,13 @@ class EntryWriter
             $entry->save();
         }
 
-        $sharedWritten = $this->saveShared($group, $type, $input['fields']);
+        $sharedWritten = $given !== [] && ($entry->wasRecentlyCreated || $entry->wasChanged('shared'));
 
-        // A shared field that is searched belongs to every translation's index, this record's included: it was
-        // saved before the group was.
-        if ($sharedWritten && array_filter($type->searchableFields(), fn ($field): bool => $field->isShared) !== []) {
-            $entry->setRelation('group', $group)->refreshSearchIndex();
-
-            Entry::withTrashed()->where('entry_group_id', $group->id)->whereKeyNot($entry->id)->get()
-                ->each(fn (Entry $translation) => $translation->setRelation('group', $group)->refreshSearchIndex());
+        if ($sharedWritten) {
+            $this->writeShared($entry, $group, $type);
         }
-        $this->syncUsages($entry, $group, $type, $sharedWritten);
+
+        $this->syncUsages($entry, $type, $sharedWritten || $entry->wasRecentlyCreated);
         $this->syncTerms($entry, $type, $input['terms'], $input['new_terms']);
     }
 
@@ -164,7 +175,7 @@ class EntryWriter
         $slug = $this->paths->suggest($taxonomy, $locale, null, $name);
         $slug = $slug !== '' ? $slug : $this->paths->suggest($taxonomy, $locale, null, $taxonomy->key());
 
-        $group = EntryGroup::query()->create(['type' => $taxonomy->key(), 'shared' => null]);
+        $group = EntryGroup::query()->create(['type' => $taxonomy->key()]);
 
         return Entry::query()->create([
             'entry_group_id' => $group->id,
@@ -179,37 +190,53 @@ class EntryWriter
     }
 
     /**
-     * Writes the shared fields the input carries into the group. Returns whether any was written.
+     * The shared values of the group's records (the same on each): one query.
      *
-     * @param  array<string, mixed>  $fields
+     * @return array<string, mixed>
      */
-    private function saveShared(EntryGroup $group, ContentType $type, array $fields): bool
+    private function groupShared(EntryGroup $group): array
     {
-        $shared = [];
+        $shared = Entry::withTrashed()->where('entry_group_id', $group->id)->orderBy('id')->first(['id', 'shared'])?->shared;
 
-        foreach ($type->sharedFields() as $field) {
-            if (array_key_exists($field->name, $fields)) {
-                $shared[$field->name] = $field->toStorage($fields[$field->name]);
-            }
-        }
-
-        if ($shared === []) {
-            return false;
-        }
-
-        $group->shared = array_replace($group->shared ?? [], $shared);
-        $group->save();
-
-        return true;
+        return is_array($shared) ? $shared : [];
     }
 
     /**
-     * Records which files the record uses (`image`, `body`, `fields.<name>`) and which its group uses through
-     * shared fields (`shared.<name>`, only when they were written). A new record with no files costs no query.
+     * Writes the record's shared values to the other records of its group, trashed ones too, in one `UPDATE` (not an
+     * edit of theirs: their `updated_at` stays), touches the group's anchor row, and brings their usages and search
+     * index along where a shared field holds media or is searched.
      */
-    private function syncUsages(Entry $entry, EntryGroup $group, ContentType $type, bool $sharedWritten): void
+    private function writeShared(Entry $entry, EntryGroup $group, ContentType $type): void
     {
-        $sync = function (Entry|EntryGroup $usable, string $field, array $ids): void {
+        $siblings = fn () => Entry::withTrashed()->where('entry_group_id', $group->id)->whereKeyNot($entry->id);
+        $siblings()->toBase()->update(['shared' => $entry->getAttributes()['shared'] ?? null]);
+        $group->touch();
+
+        $media = array_filter($type->sharedFields(), fn (Field $field): bool => $field->holdsMedia()) !== [];
+        $searched = array_filter($type->searchableFields(), fn (Field $field): bool => $field->isShared) !== [];
+
+        if (! $media && ! $searched) {
+            return;
+        }
+
+        foreach ($siblings()->get() as $translation) {
+            if ($media) {
+                $this->syncSharedUsages($translation, $type);
+            }
+
+            if ($searched) {
+                $translation->refreshSearchIndex();
+            }
+        }
+    }
+
+    /**
+     * Records which files the record uses (`image`, `body`, `fields.<name>`) and, with `$shared`, through its shared
+     * fields (`shared.<name>`). A new record with no files costs no query.
+     */
+    private function syncUsages(Entry $entry, ContentType $type, bool $shared): void
+    {
+        $sync = function (Entry $usable, string $field, array $ids): void {
             if ($ids !== [] || ! $usable->wasRecentlyCreated) {
                 MediaUsage::sync($usable, $field, $ids);
             }
@@ -224,26 +251,26 @@ class EntryWriter
             }
         }
 
-        if ($sharedWritten) {
-            $this->syncSharedUsages($group, $type);
+        if ($shared) {
+            $this->syncSharedUsages($entry, $type);
         }
     }
 
     /**
-     * Records which files the group uses through the type's shared fields (`shared.<name>`). A new group with no
-     * files costs no query.
+     * Records which files the record uses through the type's shared fields (`shared.<name>`): each record of a group
+     * holds its own usage of a shared file. A new record with no files costs no query.
      */
-    public function syncSharedUsages(EntryGroup $group, ContentType $type): void
+    public function syncSharedUsages(Entry $entry, ContentType $type): void
     {
         foreach ($type->sharedFields() as $field) {
             if (! $field->holdsMedia()) {
                 continue;
             }
 
-            $ids = $this->fieldMediaIds($field, $group->shared[$field->name] ?? null);
+            $ids = $this->fieldMediaIds($field, $entry->shared[$field->name] ?? null);
 
-            if ($ids !== [] || ! $group->wasRecentlyCreated) {
-                MediaUsage::sync($group, "shared.{$field->name}", $ids);
+            if ($ids !== [] || ! $entry->wasRecentlyCreated) {
+                MediaUsage::sync($entry, "shared.{$field->name}", $ids);
             }
         }
     }

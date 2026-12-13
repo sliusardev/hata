@@ -11,7 +11,6 @@ use Hata\Forms\Components\MediaFile;
 use Hata\Forms\Components\Relationships\BelongsToSelect;
 use Hata\Forms\Components\Select;
 use Hata\Forms\Components\Toggle;
-use Hata\Forms\Form;
 use Hata\Models\Media;
 use Hata\Resources\Resource;
 use Hata\Resources\ResourceForm;
@@ -44,8 +43,8 @@ final class SharedDifferences
                 continue;
             }
 
-            $from = Form::storedValue($other->getAttribute($field->name));
-            $to = Form::storedValue($record->getAttribute($field->name));
+            $from = ResourceForm::recordValue($field, $other);
+            $to = ResourceForm::recordValue($field, $record);
 
             if ($from != $to) {
                 $differences[] = ['field' => $field, 'label' => $form->labelFor($field), 'from' => $from, 'to' => $to];

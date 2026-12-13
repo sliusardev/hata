@@ -168,13 +168,13 @@ class ContentSource extends PublicSource
 
         if (count($activeLocales) === 1) {
             // One language: no hreflang and no switcher, so no translations to look up.
-            $entry->setRelation('groupEntries', new Collection);
+            $entry->setRelation('groupRecords', new Collection);
         } else {
             // A viewer who may edit the type gets the drafts and scheduled translations too (they open as previews),
             // so the switcher leads an editor from one language of a page to the other before it is published.
             $withHidden = $mayPreview();
 
-            $entry->load(['groupEntries' => fn (HasMany $query) => $query
+            $entry->load(['groupRecords' => fn (HasMany $query) => $query
                 ->select(['id', 'entry_group_id', 'type', 'locale', 'path'])
                 ->when(! $withHidden, fn ($query) => $query->public())
                 ->whereIn('locale', $activeLocales),
@@ -364,7 +364,7 @@ class ContentSource extends PublicSource
      */
     private function alternates(Entry $entry): array
     {
-        $byLocale = $entry->groupEntries->keyBy('locale');
+        $byLocale = $entry->groupRecords->keyBy('locale');
 
         return $this->alternatesIn(fn (string $code): ?string => $byLocale->get($code)?->url());
     }

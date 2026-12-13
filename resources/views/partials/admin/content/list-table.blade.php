@@ -72,7 +72,7 @@
                                 @if ($showTranslations)
                                     <div class="mt-1.5" data-test="translations-{{ $entry->id }}">
                                         @include('hata::partials.admin.translations.chips', [
-                                            'slots' => Hata\Support\Content\EntryTranslationSlots::for($entry->type, $this->languages, $entry->groupEntries, [], $activeCodes, $entry->locale, $entry->id, $rowAbilities['create']),
+                                            'slots' => Hata\Support\Content\EntryTranslationSlots::for($entry->type, $this->languages, $entry->groupRecords, [], $activeCodes, $entry->locale, $entry->id, $rowAbilities['create']),
                                         ])
                                     </div>
                                 @endif

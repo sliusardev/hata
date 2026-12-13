@@ -279,7 +279,8 @@ class ResourceSource extends PublicSource
         $model = $resource->newModel();
         $translatable = $resource->isTranslatable();
         $updated = $model->usesTimestamps() ? $model->getUpdatedAtColumn() : null;
-        $columns = [$model->getKeyName(), 'path', ...($translatable ? ['locale', 'translation_group'] : []), ...($updated === null ? [] : [$updated])];
+        $group = TranslationGroup::column($model);
+        $columns = [$model->getKeyName(), 'path', ...($translatable ? ['locale', $group] : []), ...($updated === null ? [] : [$updated])];
 
         // paged by key: a site's own order would page wrongly between chunks, and its eager loads are not wanted here
         $query = PublicResourceRecords::withAddress($resource->getPublicEloquentQuery()->reorder()->setEagerLoads([]))
@@ -295,7 +296,7 @@ class ResourceSource extends PublicSource
 
                 if ($translatable) {
                     $url = $this->resources->urlOf($resource, $record);
-                    $alternates = $translations[(string) $record->getAttribute('translation_group')] ?? [];
+                    $alternates = $translations[(string) $record->getAttribute($group)] ?? [];
 
                     if ($url !== null) {
                         yield Sitemap::url($url, $modified, count($alternates) > 1 ? $alternates : []);
@@ -321,7 +322,7 @@ class ResourceSource extends PublicSource
 
     /**
      * The public translations with an address of the chunk's records in the languages, as alternates by group:
-     * `translation_group => [hreflang => address]`. One query.
+     * `group => [hreflang => address]`. One query.
      *
      * @param  array<int, Model>  $records
      * @param  list<string>  $locales
@@ -330,20 +331,21 @@ class ResourceSource extends PublicSource
     private function chunkTranslations(Resource $resource, array $records, array $locales): array
     {
         $model = $resource->newModel();
-        $groups = array_values(array_unique(array_map(fn (Model $record): string => (string) $record->getAttribute('translation_group'), $records)));
+        $column = TranslationGroup::column($model);
+        $groups = array_values(array_unique(array_map(fn (Model $record): string => (string) $record->getAttribute($column), $records)));
         $alternates = [];
 
         $translations = PublicResourceRecords::withAddress($resource->getPublicEloquentQuery()->setEagerLoads([]))
-            ->whereIn($model->qualifyColumn('translation_group'), $groups)
+            ->whereIn($model->qualifyColumn($column), $groups)
             ->whereIn($model->qualifyColumn('locale'), $locales)
-            ->select(array_map($model->qualifyColumn(...), [$model->getKeyName(), 'locale', 'translation_group', 'path']))
+            ->select(array_map($model->qualifyColumn(...), [$model->getKeyName(), 'locale', $column, 'path']))
             ->get();
 
         foreach ($translations as $translation) {
             $url = $this->resources->urlOf($resource, $translation);
 
             if ($url !== null) {
-                $alternates[(string) $translation->getAttribute('translation_group')][$this->locales()->language((string) $translation->getAttribute('locale'))->hreflang()] = $url;
+                $alternates[(string) $translation->getAttribute($column)][$this->locales()->language((string) $translation->getAttribute('locale'))->hreflang()] = $url;
             }
         }
 
@@ -450,7 +452,7 @@ class ResourceSource extends PublicSource
         $withHidden = $mayPreview();
 
         $model->load(['groupRecords' => fn (Relation $query) => $query
-            ->select([$model->getKeyName(), 'locale', 'translation_group', 'path'])
+            ->select([$model->getKeyName(), 'locale', TranslationGroup::column($model), 'path'])
             ->whereIn('locale', $locales)
             ->when(! $withHidden, fn (Builder $query) => $this->publicOnly($resource, $query)),
         ]);

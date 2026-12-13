@@ -44,15 +44,16 @@ final class ResourceTranslations
     public static function load(Resource $resource, iterable $records): void
     {
         $model = $resource->newModel();
+        $column = TranslationGroup::column($model);
         $records = collect($records);
-        $groups = $records->map(fn (Model $record): mixed => $record->getAttribute('translation_group'))->filter()->unique()->values();
+        $groups = $records->map(fn (Model $record): mixed => $record->getAttribute($column))->filter()->unique()->values();
         $rows = collect();
         $hidden = [];
 
         if ($groups->isNotEmpty()) {
             $columns = array_values(array_filter([
                 $model->getKeyName(),
-                'translation_group',
+                $column,
                 'locale',
                 $resource->recordTitleAttribute(),
                 ...($resource->publishes() ? ['status', 'published_at'] : []),
@@ -60,7 +61,7 @@ final class ResourceTranslations
             ]));
 
             $rows = $model->newQueryWithoutScopes()
-                ->whereIn($model->qualifyColumn('translation_group'), $groups->all())
+                ->whereIn($model->qualifyColumn($column), $groups->all())
                 ->orderBy($model->getQualifiedKeyName())
                 ->get(array_map($model->qualifyColumn(...), array_unique($columns)));
 
@@ -76,11 +77,11 @@ final class ResourceTranslations
             }
         }
 
-        $byGroup = $rows->groupBy(fn (Model $row): string => (string) $row->getAttribute('translation_group'));
+        $byGroup = $rows->groupBy(fn (Model $row): string => (string) $row->getAttribute($column));
 
         foreach ($records as $record) {
             $record->setRelation(self::RELATION, new TranslationGroup(
-                array_values(($byGroup->get((string) $record->getAttribute('translation_group')) ?? collect())->all()),
+                array_values(($byGroup->get((string) $record->getAttribute($column)) ?? collect())->all()),
                 $hidden,
             ));
         }

@@ -83,8 +83,8 @@ on the model (below).
 | `static string $model` | the Eloquent model the resource edits |
 | `getModel()` | the model's class (Filament's name): `$model` by default; Hata reads the model only through it, so a resource may resolve it when asked (Hata's `UserResource` returns `Hata::userModel()`) |
 | `getUrl(string $name = 'index', array $parameters = [], ?Panel $panel = null)` | the address of one of the resource's pages in a panel: `getUrl()`, `getUrl('create')`, `getUrl('edit', ['record' => $record])` (a model or its key); other parameters go into the query string. A replaced page is at the same address. The panel: the given one, else the current panel when the resource appears in it, else the first panel it appears in ([panels](panels.md)); throws for a resource that is not registered |
-| `hasPage(string $page)`, `routeName(string $page)` | whether the page's route is registered, and its name (`admin.resources.<page>`, or `admin.<key>.<page>` for a core resource) |
-| `isCore()` (final) | whether the resource is one of Hata's own (`protected static bool $core`; below) |
+| `hasPage(string $page)`, `routeName(string $page)` | whether the page's route is registered, and its name (`admin.resources.<page>`, `admin.<key>.<page>` for a core resource, `admin.content.<page>` for a content type); `routeName()` and `getUrl()` are one `match` on `kind()` (a content type's address takes the key as `resource`) |
+| `kind()` | what kind of resource it is (`Hata\Resources\ResourceKind`): `Site` (a site's own, the default), `Core` (one of Hata's own, below) or `Content` (a content type: routed, labelled and given its permissions by content) |
 | `key()` | the address segment, the permission group and the label prefix: the kebab plural of the class name without `Resource` (`EquipmentResource` → `equipment`, `QuoteRequestResource` → `quote-requests`); lowercase letters, digits and hyphens |
 | `modelLabel()`, `pluralModelLabel()` | the site's `hata_resources.<key>.label` (one record) and `.plural` (the menu item, the list's heading) |
 | `navigationIcon()` | a Heroicon name for the menu item, `table-cells` by default |
@@ -108,7 +108,11 @@ on the model (below).
 | `contentWidth(string $natural = 'full')` (final) | the resolved width for `<x-hata::admin.content :width>`; a replaced page passes its own width (`'7xl'`) |
 | `isTranslatable()`, `publishes()`, `trashes()` (final) | whether the model uses `Translatable`, `Publishable`, `SoftDeletes` (read once per resource instance; "Translations, publishing and trash") |
 | `permission(string $action)` | `"<key>.<action>"` |
-| `target()` | `resources.<key>`, the resource's target in the list and form registries |
+| `target()` | `resources.<key>`, the resource's own target in the list and form registries |
+| `targets()` | every target the resource's list, form and registries answer to, its own first: `[target(), 'resources.*']` by default |
+| `isAvailable()` | whether the resource's pages are open: false hides its menu item and answers 404 on its pages and actions (a content type switched off in Site settings); true by default, read in memory |
+| `treeRelation()` | the relation that files the records in a tree, or null for a flat resource: by default the `nestedIn()` relation of the registered public address |
+| `addressWriter()` | what writes a saved record's public address and gives the Address card its prefix (`Hata\Resources\RecordAddress`): `ResourcePaths` for a resource registered with public pages, else null ("Public pages: slugs, paths and redirects") |
 | `publicAddress()` | how the records are addressed on the public site (`Hata\Resources\PublicAddress`), or null: no public pages (the default) |
 | `hasPublicPages()` (final) | whether the resource registered with an address (`Resources::address()`) |
 | `getPublicEloquentQuery()` | the base of everything public (the router, the lists, the sitemap): the model's query, `public()` when `Publishable`, without trashed; not `getEloquentQuery()`, which may depend on the signed-in user |
@@ -222,6 +226,15 @@ the resources' own:
 
 - A field's name is the model's attribute; `SaveRecord` writes the declared fields with `forceFill`, nothing else from
   the request. `Gallery` and a plain `Repeater` hold a list, so their column is JSON with an `array` cast on the model.
+- **A field in a JSON column** is named `column.key` (`TextInput::make('specs.color')`, as Filament addresses JSON
+  attributes); the model casts `column` to `array`. Its state is nested (`data.specs.color`, and so are its rules and
+  errors); the form reads `data_get($record->specs, 'color')` (`ResourceForm::modelValue()`), and a save writes the
+  column whole: what the record holds with each declared key set (`ResourceForm::dehydrate()`), so a key the form does
+  not declare (`specs.legacy`, one a site removed from its form) is kept. `ResourceForm::storageColumn($field)` is the
+  part before the first dot (the whole name without one). The shared sync, the change check, the copy a translator
+  without `edit` takes and `LinkTranslation`'s copy work on the column: a column that holds a `shared()` field is
+  synced whole. Media usages (`MediaUsage` field `specs.photo`, which `forgetMedia()` empties inside the column) and the
+  search index follow the declared fields. A `unique()` one compares its JSON key (`specs->code`).
 - `Link`, `MenuItems` and a `Repeater` with a `Link` in its rows are refused when the resource registers (no record
   picker on a resource's form), and so are `shared()` and `translatable()`, which mean nothing on a resource.
 - `default()` fills the create page (and a relationship `Repeater`'s new row); the edit page shows the stored value.
@@ -592,9 +605,14 @@ are `hata::forms.*`.
   so a rule that needs the database (the last super admin) is checked inside the save's transaction. The transaction is the model's own connection's, so a model on
   another database is written atomically too; Hata's media usages (on the default connection) then run in a transaction
   of their own nested inside it (`RecordTransaction`).
-- **The address in `SaveRecord`** (a resource with `publicAddress()`; `$address = ['slug' => …]` from the Address card,
-  null to leave the slug as it is). The slug's format is checked with the fields (`PublicSlug::FORMAT`, content's).
-  Then, inside the transaction before anything is written, as content's `EntryPaths::lockForSave()` (both through
+- **The address in `SaveRecord`** (a resource with an address writer, `Resource::addressWriter()`; `$address = ['slug' => …]` from the Address card,
+  null to leave the slug as it is). `SaveRecord` and the Address card reach the address only through the writer, a
+  `Hata\Resources\RecordAddress`: `lockForSave($resource, $record, $withGroup)`, `beforeSave($resource, $record)` (the
+  typed slug put on the record, checked; called when the card sent one), `afterSave($resource, $record)` (after the
+  record is stored) and `prefix($resource, $record, $locale)` (the card's prefix). `ResourcePaths` is the writer of a
+  resource with public pages (its model events build the path, so `afterSave()` does nothing); content's `EntryPaths`
+  implements it too until 6b. The slug's format is checked with the fields (`PublicSlug::FORMAT`, content's).
+  Then, inside the transaction before anything is written, as content's `EntryPaths::lockEntries()` (both through
   `Hata\Support\PublicSite\SaveLock`): `ResourcePaths::lockForSave()` locks the parent's row (the tree's, else the
   `under()` one's, whichever the foreign keys name) and the record's own, the parent's table first and keys in order
   within a table, and reads them fresh. The record must still have the language and path it was loaded with
@@ -671,8 +689,11 @@ go through `recordQuery()` (`getEloquentQuery()`, then the panel's scope, [panel
 
 ## Core resources
 
-A core resource is one of Hata's own sections drawn by the resource pages: `protected static bool $core = true` on the
-class. Hata's are `UserResource` (`docs/specs/users.md`) and `RoleResource` (`docs/specs/roles.md`). Hata registers
+A core resource is one of Hata's own sections drawn by the resource pages: its `kind()` is `ResourceKind::Core`. A
+content type will be the third kind (`ResourceKind::Content`, 6a): `Resources::register()` accepts one without
+registering permissions (`ContentTypes` registered them under its key, which is therefore not refused as taken), it is
+left out of `Resources::pattern()` and of the panel routes (content's `admin.content.*` serve it) and of the Data
+menu group. Hata's are `UserResource` (`docs/specs/users.md`) and `RoleResource` (`docs/specs/roles.md`). Hata registers
 its core resources before the config's (`ResourcesServiceProvider`: users, then roles); a site never lists one in
 `resources`, and changes it by naming a subclass in its own config key (`hata.users.resource`, `hata.roles.resource`,
 refused at boot unless it is Hata's class or a subclass of it).
@@ -838,10 +859,20 @@ Each is switched on by a line in the model's migration and a trait on the model;
 | `$table->translatable()` | `Hata\Resources\Concerns\Translatable` | `locale` (string 12, not null) and `translation_group` (ULID, not null), unique together, and an index on `locale`: a record per content language, linked by the group |
 | `$table->publishable()` | `Hata\Resources\Concerns\Publishable` | `status` (string 16, `draft` by default) and `published_at` (nullable `dateTime`, as content's), with an index on both |
 | `$table->softDeletes()` | Laravel's `SoftDeletes` | a trash |
+| `$table->authored()` | `Hata\Resources\Concerns\HasAuthor` | `author_id`, a nullable key of the site's users (`Hata::userModel()`'s table), emptied when the user is deleted; `author()` (`BelongsTo` the user model) |
+| `$table->templated()` | `Hata\Resources\Concerns\HasTemplate` | `template`, a nullable string of 100: a key of the theme's templates an editor chose (`chosenTemplate()`), or null for the resource's own `template()`, which still wins |
 | `$table->sluggable()` | `Hata\Resources\Concerns\HasPublicAddress` | `slug` and `path` (nullable `string`s, as `entries`': a record without a path has no page yet), unique `(locale, path)` when the table has a `locale` (call it after `translatable()`), else unique `(path)` (rows without a path are allowed: NULLs differ on every database), the database's backstop against two records at one address (see "Saving" under "Public pages: slugs, paths and redirects"); `sluggable(existingSlug: true)` keeps a table's own `slug`. Old paths are rows of Hata's `resource_redirects` (`resource` key, `locale` nullable, `path`, `record_key`; unique `(resource, locale, path)`) |
 
-- **`Translatable`**: a record created without a `translation_group` starts a group of its own (a new ULID), and one
+- **`Translatable`**: a record created without a group starts one of its own (a new ULID), and one
   created without a `locale` (a seeder, an import, a single-language site) gets the site's default content language.
+  **The group column seam**: the model names its group column (`translationGroupColumn()`, `translation_group` by
+  default), makes a new group (`newTranslationGroup(): string|int`, a ULID by default) and is told when a group gained
+  or lost a record (`touchTranslationGroup($group)`, nothing by default), inside the change's transaction. Content's
+  `Entry` keeps `entry_group_id`, inserts an `entry_groups` anchor row of its type as a new group, and moves the row's
+  `updated_at` (the sitemap's Last-Modified) or deletes it when no record is left in it. `groupRecords()`, `SaveRecord`,
+  `LinkTranslation`, `UnlinkTranslation`, `RestoreRecord`, the group locks, `ResourceTranslations::load()`, the
+  translation picker, a relationship `Select`'s translation, the public alternates and the menu links read the column
+  through `TranslationGroup::column($model)`; `SaveRecord` tells the model when a new translation joined a group.
   `scopeInLocale($locale)`; `groupRecords()` (a `hasMany` on the same table by `translation_group`: every record of the
   group, this one included, trashed ones left out; a site's own code eager-loads it for many records, while Hata's
   chips and card read the group with `ResourceTranslations::load()`, below); `translations()` (the others, from the
@@ -855,7 +886,7 @@ Each is switched on by a line in the model's migration and a trait on the model;
 - **`SoftDeletes`**: registering accepts it. Delete then moves the record to the trash ("Trash in the admin", below).
 - **`shared()`** (on a `Translatable` model only): one value for every translation, a real column in every row of the
   group, so filters and sorts work in any language. Never on rows (`Repeater`) or on a relationship `Select` to a
-  `Translatable` model (Registering).
+  `Translatable` model (Registering). A shared field in a JSON column (`shared.price`) shares the whole column.
 - **An existing table with rows** becomes translatable in a migration of the site: add the columns nullable, give every
   row a language and a group of its own, then make them not null:
 
@@ -870,7 +901,7 @@ Schema::table('products', function (Blueprint $table) {
 });
 ```
 
-  `Translations::fill(string $table, ?string $locale = null)` gives each row without a `translation_group` a new ULID
+  `Translations::fill(string $table, ?string $locale = null, string $column = 'translation_group')` gives each row without a group a new ULID
   and, where it has none, the language: 500 rows per chunk by `id`, a transaction per chunk; rows that have a group
   are left alone, so it may run again.
 - Translations, publishing and the trash in the admin: below.
@@ -901,11 +932,13 @@ Schema::table('products', function (Blueprint $table) {
 - **Link and unlink** (`Hata\Actions\Resources`; both need `edit` on every record they change and refuse with a
   `ProtectedActionException`): `LinkTranslation::handle($actor, $resource, $record, $other)` moves `$other` alone into
   `$record`'s group (its former translations stay linked) and gives it the group's shared values, their media usages
-  and its search index; it refuses another resource's record, a trashed one, one already in the group
+  and its search index, and tells the model of both groups (`touchTranslationGroup()`: content's deletes the anchor row
+  left empty); it refuses another resource's record, a trashed one, one already in the group
   (`resources.translations.cannot_link`) and a language the group holds, trashed counted (`resources.translations.taken`,
   also when the unique index refuses). The rows of both groups are locked in id order and the decision is taken from
-  what the lock shows. `UnlinkTranslation::handle($actor, $resource, $record)` gives the record a new group (a new ULID),
-  keeping its shared values (they are its own columns); it refuses a trashed record (`resources.translations.trashed`)
+  what the lock shows. `UnlinkTranslation::handle($actor, $resource, $record)` gives the record a new group (the model's
+  `newTranslationGroup()`, made inside the transaction once the record is known not to be alone), keeping its shared
+  values (they are its own columns), and tells the model of the group it left; it refuses a trashed record (`resources.translations.trashed`)
   and one alone in its group, a trashed translation counted (`resources.translations.alone`). Neither is an edit:
   `updated_at` stays.
 - **`Resource::sharedDifferences($record, $other)`**: the shared fields whose value `$other` would change on linking,

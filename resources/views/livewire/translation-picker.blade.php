@@ -97,7 +97,7 @@ new class extends Component {
             ->where('locale', $this->locale)
             ->where('entry_group_id', '!=', $this->entry->entry_group_id)
             ->search($this->search)
-            ->with('groupEntries:id,entry_group_id,locale')
+            ->with('groupRecords:id,entry_group_id,locale')
             ->orderBy('title')
             ->orderBy('id')
             ->limit(self::LIMIT + 1)
@@ -111,9 +111,9 @@ new class extends Component {
     {
         $this->authorize('update', $this->entry);
 
-        $other = Entry::query()->ofType($this->type)->with('groupEntries:id,entry_group_id,locale')->findOrFail($id);
+        $other = Entry::query()->ofType($this->type)->with('groupRecords:id,entry_group_id,locale')->findOrFail($id);
 
-        if ($other->groupEntries->count() > 1 && $this->confirmingId !== $id) {
+        if ($other->groupRecords->count() > 1 && $this->confirmingId !== $id) {
             $this->confirmingId = $id;
 
             return;

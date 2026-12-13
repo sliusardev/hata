@@ -378,7 +378,6 @@ final class Blocks
             $group = (new EntryGroup)->newFromBuilder([
                 'id' => $attributes['entry_group_id'],
                 'type' => $attributes['type'],
-                'shared' => $attributes['hata_group_shared'],
             ]);
 
             $row->setRawAttributes(array_filter($attributes, fn (string $key): bool => ! str_starts_with($key, 'hata_'), ARRAY_FILTER_USE_KEY), true);
@@ -402,8 +401,8 @@ final class Blocks
 
     /**
      * The public block records placed in the given positions, in the language or (where the placement allows the
-     * fallback) the default one, in the placements' order, each row carrying its placement and its group's shared
-     * values under `hata_*` names.
+     * fallback) the default one, in the placements' order, each row carrying its placement under `hata_*` names (its
+     * shared values are its own `shared`).
      *
      * @param  list<string>  $declared
      * @param  list<string>  $types
@@ -413,7 +412,6 @@ final class Blocks
     {
         return Entry::query()
             ->join('block_placements', 'block_placements.entry_group_id', '=', 'entries.entry_group_id')
-            ->join('entry_groups', 'entry_groups.id', '=', 'entries.entry_group_id')
             ->whereIn('block_placements.position', $declared)
             ->whereIn('entries.type', $types)
             ->where(fn ($query) => $query
@@ -426,7 +424,6 @@ final class Blocks
             ->orderBy('block_placements.id')
             ->get([
                 'entries.*',
-                'entry_groups.shared as hata_group_shared',
                 'block_placements.id as hata_placement_id',
                 'block_placements.position as hata_position',
                 'block_placements.order as hata_order',

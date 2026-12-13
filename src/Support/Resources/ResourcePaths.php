@@ -5,9 +5,11 @@ namespace Hata\Support\Resources;
 use Hata\Actions\Resources\RecordTransaction;
 use Hata\Events\ResourcePathsMoved;
 use Hata\Models\ResourceRedirect;
+use Hata\Resources\RecordAddress;
 use Hata\Resources\Resource;
 use Hata\Resources\Resources;
 use Hata\Rules\PublicSlug;
+use Hata\Rules\ResourceSlug;
 use Hata\Support\Localization\ContentLocales;
 use Hata\Support\Localization\ReservedSlugs;
 use Hata\Support\PublicSite\PathPrefix;
@@ -17,6 +19,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 
@@ -27,9 +30,10 @@ use InvalidArgumentException;
  * The `HasPublicAddress` trait keeps it in step on every Eloquent save (`saving()`, `saved()`) and delete for good
  * (`deleting()`), so an import or a seeder gets what the admin gets; the purge of a trash, which runs no model event,
  * calls `purging()`. A record of a model without a registered public resource costs nothing: the registry is read in
- * memory and the hooks return.
+ * memory and the hooks return. It is the address writer of a resource with public pages (`RecordAddress`,
+ * `Resource::addressWriter()`): `SaveRecord` locks through it, checks the typed slug and asks the Address card's prefix.
  */
-class ResourcePaths
+class ResourcePaths implements RecordAddress
 {
     /**
      * Whether the children of a foreign key are detached before a delete for good, by `connection|table|column`.
@@ -250,9 +254,10 @@ class ResourcePaths
 
         $own = null;
         $keys = array_values(array_filter([$ownKey, $sameTable ? $parentKey : null], fn (int|string|null $key): bool => $key !== null));
-        $group = $withGroup ? $record->getAttribute('translation_group') : null;
-        $also = is_string($group) && $group !== '' ? function (Builder $query) use ($record, $group): void {
-            $query->where($record->qualifyColumn('translation_group'), $group);
+        $groupColumn = TranslationGroup::column($record);
+        $group = $withGroup ? $record->getAttribute($groupColumn) : null;
+        $also = (is_string($group) && $group !== '') || is_int($group) ? function (Builder $query) use ($record, $group, $groupColumn): void {
+            $query->where($record->qualifyColumn($groupColumn), $group);
         } : null;
 
         if ($keys !== [] || $also !== null) {
@@ -293,6 +298,45 @@ class ResourcePaths
         }
 
         $record->setRelation($relation, $parent);
+    }
+
+    /**
+     * The slug the Address card put on the record, when not empty, checked under the parent `lockForSave()` kept on
+     * it (`ResourceSlug`: not reserved at the base, not held in the address space); an empty one is made from the
+     * title on the save (`saving()`), which also builds the path.
+     *
+     * @throws ValidationException keyed `slug`
+     */
+    public function beforeSave(Resource $resource, Model $record): void
+    {
+        $slug = (string) $record->getAttribute('slug');
+
+        if ($slug !== '') {
+            Validator::make(['slug' => $slug], ['slug' => [new ResourceSlug($resource, $record)]])->validate();
+        }
+    }
+
+    /**
+     * Nothing: the model's `saved` event moves what is below a new path (`saved()`), for every save.
+     */
+    public function afterSave(Resource $resource, Model $record): void {}
+
+    /**
+     * The Address card's prefix in the language: `/`, the language's prefix, the base and the parent's path, each
+     * followed by `/`. The parent's path comes from the record's own stored path while its parent keys are as stored
+     * (no query), else from the parent they name (`parentPath()`, one query).
+     */
+    public function prefix(Resource $resource, Model $record, string $locale): string
+    {
+        $locales = app(ContentLocales::class);
+        $root = '/'.implode('/', array_filter([$locales->canonicalPrefix($locale), $this->resources->baseFor($resource, $locale)], fn (?string $segment): bool => $segment !== null && $segment !== ''));
+        $root = $root === '/' ? '/' : $root.'/';
+        $stored = $record->exists ? $record->getAttribute('path') : null;
+        $parentPath = is_string($stored) && $stored !== '' && ! $record->isDirty($this->parentKeys($resource, $record))
+            ? (str_contains($stored, '/') ? substr($stored, 0, (int) strrpos($stored, '/')) : null)
+            : $this->parentPath($resource, $record);
+
+        return $root.($parentPath !== null && $parentPath !== '' ? $parentPath.'/' : '');
     }
 
     /**

@@ -22,7 +22,6 @@ class EntryGroupFactory extends Factory
     {
         return [
             'type' => 'pages',
-            'shared' => null,
         ];
     }
 }

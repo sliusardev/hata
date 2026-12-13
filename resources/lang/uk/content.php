@@ -401,7 +401,6 @@ return [
     ],
     'usage' => [
         'entry' => ':type: :title',
-        'shared' => ':type: :title (усі мови)',
     ],
     'editor' => [
         'toolbar' => 'Форматування',

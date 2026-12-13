@@ -43,7 +43,10 @@ use Illuminate\Validation\Rules\Password;
  */
 class UserResource extends Resource
 {
-    protected static bool $core = true;
+    public function kind(): ResourceKind
+    {
+        return ResourceKind::Core;
+    }
 
     /**
      * @return class-string<Model>

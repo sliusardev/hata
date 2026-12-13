@@ -268,8 +268,9 @@ test('deleting for good removes every trashed record under the page, their redir
     MediaUsage::sync($root, 'image', [$media->id]);
     MediaUsage::sync($grandchild, 'body', [$media->id]);
     MediaUsage::sync($earlier, 'image', [$media->id]);
-    MediaUsage::sync($root->group, 'shared.photos', [$media->id]);
-    MediaUsage::sync($child->group, 'shared.photos', [$media->id]);
+    MediaUsage::sync($root, 'shared.photos', [$media->id]);
+    MediaUsage::sync($child, 'shared.photos', [$media->id]);
+    MediaUsage::sync($translation, 'shared.photos', [$media->id]);
     MediaUsage::sync($translation, 'image', [$media->id]);
 
     $this->travel(-1)->days();
@@ -288,7 +289,7 @@ test('deleting for good removes every trashed record under the page, their redir
         ->and(EntryRedirect::query()->count())->toBe(0)
         ->and(EntryGroup::query()->pluck('id')->sort()->values()->all())->toBe([$child->entry_group_id])
         ->and(MediaUsage::query()->get()->map(fn (MediaUsage $usage): string => $usage->usable_type.':'.$usage->field)->sort()->values()->all())
-        ->toBe(['entry:image', 'entry_group:shared.photos'])
+        ->toBe(['entry:image', 'entry:shared.photos'])
         ->and(MediaUsage::query()->where('usable_id', $translation->id)->where('field', 'image')->exists())->toBeTrue();
 });
 

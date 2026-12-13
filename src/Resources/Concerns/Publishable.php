@@ -8,6 +8,7 @@ use Hata\Enums\EntryStatus;
 use Hata\Support\Content\PublicationStates;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 /**
  * Gives a resource's model publishing as content has it: its `status` (`EntryStatus`: draft or published) and
@@ -39,7 +40,7 @@ trait Publishable
      */
     public function isPublic(): bool
     {
-        if (method_exists($this, 'trashed') && $this->trashed()) {
+        if (in_array(SoftDeletes::class, class_uses_recursive($this), true) && $this->trashed()) {
             return false;
         }
 

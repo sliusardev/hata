@@ -11,6 +11,7 @@ use Hata\Support\Database\NullsLast;
 use Hata\Support\Localization\ContentLocales;
 use Hata\Support\Resources\ResourceSearch;
 use Hata\Support\Resources\SharedDifferences;
+use Hata\Support\Resources\TranslationGroup;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
@@ -85,8 +86,9 @@ new class extends Component {
         $this->authorizeLink();
 
         $record = $this->record;
+        $column = TranslationGroup::column($record);
         $taken = $record->newQueryWithoutScopes()
-            ->where('translation_group', $record->getAttribute('translation_group'))
+            ->where($column, $record->getAttribute($column))
             ->where('locale', $locale)
             ->exists();
 
@@ -218,11 +220,12 @@ new class extends Component {
     private function candidateQuery(): Builder
     {
         $model = $this->resource->newModel();
+        $column = TranslationGroup::column($model);
 
         return $this->resource->recordQuery()
             ->where($model->qualifyColumn('locale'), $this->locale)
             ->whereNotExists(fn ($others) => $others->from($model->getTable(), 'hata_others')
-                ->whereColumn('hata_others.translation_group', $model->qualifyColumn('translation_group'))
+                ->whereColumn('hata_others.'.$column, $model->qualifyColumn($column))
                 ->whereColumn('hata_others.'.$model->getKeyName(), '!=', $model->getQualifiedKeyName()));
     }
 

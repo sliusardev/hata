@@ -61,7 +61,7 @@ class HomePage
 
     /**
      * Whether the record is a page of the chosen record's group (the chosen one itself or a translation). The loaded
-     * `groupEntries` only proves a match: ContentSource::resolve() filters it (public records, active languages), so a miss there
+     * `groupRecords` only proves a match: ContentSource::resolve() filters it (public records, active languages), so a miss there
      * falls back to the group's id, by at most one query per request.
      */
     public function includes(Entry $entry): bool
@@ -76,7 +76,7 @@ class HomePage
             return true;
         }
 
-        if ($entry->relationLoaded('groupEntries') && $entry->groupEntries->contains('id', $id)) {
+        if ($entry->relationLoaded('groupRecords') && $entry->groupRecords->contains('id', $id)) {
             return true;
         }
 

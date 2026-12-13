@@ -16,6 +16,7 @@ use Hata\Resources\Concerns\Translatable;
 use Hata\Support\Admin\ContentWidth;
 use Hata\Support\Localization\ContentLocales;
 use Hata\Support\PublicSite\Slugs;
+use Hata\Support\Resources\ResourcePaths;
 use Hata\Support\Resources\SharedDifferences;
 use Hata\Support\Seo\PageMeta;
 use Hata\Tables\Actions\Action;
@@ -47,14 +48,6 @@ abstract class Resource
     public static string $model;
 
     /**
-     * Whether Hata itself ships the resource (users now, roles next): its pages are at `<admin>/<key>` and named
-     * `admin.<key>.index|create|edit`, its permissions are Hata's own (`config/internal/permissions.php`, not
-     * registered from the resource), its menu item is Hata's own and its model and labels come from Hata. A site's
-     * resource leaves it false; a site changes a core resource by subclassing it (`hata.users.resource`).
-     */
-    protected static bool $core = false;
-
-    /**
      * The traits of the model, read once per resource instance.
      *
      * @var array<string, string>|null
@@ -73,11 +66,14 @@ abstract class Resource
     }
 
     /**
-     * Whether Hata itself ships the resource (`$core`).
+     * What kind of resource this is (`ResourceKind`): a site's own (`Site`, the default), one Hata ships (`Core`:
+     * users and roles, at `<admin>/<key>`, named `admin.<key>.index|create|edit`, with Hata's own permissions, menu
+     * item, model and labels; a site changes one by subclassing it, `hata.users.resource`) or a content type
+     * (`Content`: at `<admin>/content/<key>`, routed, labelled and given its permissions by content).
      */
-    final public static function isCore(): bool
+    public function kind(): ResourceKind
     {
-        return static::$core;
+        return ResourceKind::Site;
     }
 
     /**
@@ -94,16 +90,17 @@ abstract class Resource
 
     /**
      * The name of the route of one of the resource's pages (`index`, `create`, `edit`) in the panel (`panel()` when
-     * none is given): `admin.<key>.<page>` for a core resource (in the admin only), else the panel's generic
-     * `<id>.resources.<page>` (which takes the key as `resource`).
+     * none is given): `admin.<key>.<page>` for a core resource (in the admin only), `admin.content.<page>` for a
+     * content type (which takes the key as `resource`), else the panel's generic `<id>.resources.<page>` (which
+     * takes the key as `resource`).
      */
     public function routeName(string $page, ?Panel $panel = null): string
     {
-        if (static::$core) {
-            return "admin.{$this->key()}.{$page}";
-        }
-
-        return ($panel ?? $this->panel())->routeName("resources.{$page}");
+        return match ($this->kind()) {
+            ResourceKind::Core => "admin.{$this->key()}.{$page}",
+            ResourceKind::Content => "admin.content.{$page}",
+            ResourceKind::Site => ($panel ?? $this->panel())->routeName("resources.{$page}"),
+        };
     }
 
     /**
@@ -138,11 +135,11 @@ abstract class Resource
             $parameters['record'] = $record->getKey();
         }
 
-        if (static::$core) {
-            return app(Panels::class)->admin()->route("{$this->key()}.{$name}", $parameters);
-        }
-
-        return ($panel ?? $this->panel())->route("resources.{$name}", ['resource' => $this->key(), ...$parameters]);
+        return match ($this->kind()) {
+            ResourceKind::Core => app(Panels::class)->admin()->route("{$this->key()}.{$name}", $parameters),
+            ResourceKind::Content => app(Panels::class)->admin()->route("content.{$name}", ['resource' => $this->key(), ...$parameters]),
+            ResourceKind::Site => ($panel ?? $this->panel())->route("resources.{$name}", ['resource' => $this->key(), ...$parameters]),
+        };
     }
 
     /**
@@ -368,8 +365,12 @@ abstract class Resource
      */
     final public function contentWidth(string $natural = 'full'): ContentWidth
     {
-        // a core resource is one of Hata's own sections (`users`), a site's is `resources.<key>`
-        $section = static::$core ? $this->key() : 'resources.'.$this->key();
+        // a core resource is one of Hata's own sections (`users`), a content type `content.<key>`, a site's `resources.<key>`
+        $section = match ($this->kind()) {
+            ResourceKind::Core => $this->key(),
+            ResourceKind::Content => 'content.'.$this->key(),
+            ResourceKind::Site => 'resources.'.$this->key(),
+        };
 
         return ContentWidth::resolve($section, $this->maxContentWidth(), $this->contentAlignment(), $natural, "The resource [{$this->key()}]");
     }
@@ -694,14 +695,14 @@ abstract class Resource
     }
 
     /**
-     * Whether a deleted record goes to the trash (Laravel's `SoftDeletes` trait). Never for a core resource (`$core`):
+     * Whether a deleted record goes to the trash (Laravel's `SoftDeletes` trait). Never for a core resource:
      * its model is the host's (a site's user model may soft-delete), and Hata keeps no trash of it, so no Trash tab,
      * Empty trash, delete for good or prune touches the host's soft-deleted rows; a delete is the model's own
      * `delete()`, soft or not.
      */
     final public function trashes(): bool
     {
-        return ! static::$core && $this->modelUses(SoftDeletes::class);
+        return $this->kind() !== ResourceKind::Core && $this->modelUses(SoftDeletes::class);
     }
 
     /**
@@ -742,10 +743,49 @@ abstract class Resource
     }
 
     /**
-     * The target of the resource's list columns, filters, actions and form cards in the admin registries.
+     * The target of the resource's list columns, filters, actions and form cards in the admin registries: its own,
+     * the most specific of `targets()`.
      */
     public function target(): string
     {
         return 'resources.'.$this->key();
+    }
+
+    /**
+     * Every target the resource's list, form and registries answer to, its own (`target()`) first: `resources.<key>`
+     * and `resources.*` by default.
+     *
+     * @return list<string>
+     */
+    public function targets(): array
+    {
+        return [$this->target(), 'resources.*'];
+    }
+
+    /**
+     * Whether the resource's pages are open: false hides its menu item and answers 404 on its pages and actions (a
+     * content type switched off in Site settings). True by default; read in memory, never a query.
+     */
+    public function isAvailable(): bool
+    {
+        return true;
+    }
+
+    /**
+     * The relation that files the records in a tree (a `BelongsTo` to the same model), or null for a flat resource:
+     * by default the `nestedIn()` relation of the registered public address.
+     */
+    public function treeRelation(): ?string
+    {
+        return $this->registeredAddress()?->treeRelation();
+    }
+
+    /**
+     * What writes the public address of a record `SaveRecord` saves, and gives the Address card its prefix:
+     * `ResourcePaths` for a resource registered with public pages (`publicAddress()`), else null (no address).
+     */
+    public function addressWriter(): ?RecordAddress
+    {
+        return $this->registeredAddress() === null ? null : app(ResourcePaths::class);
     }
 }

@@ -86,11 +86,11 @@ class CreateEntry
             }
 
             return DB::transaction(function () use ($type, $locale, $source, $input, $alsoSave): Entry {
-                $this->paths->lockForSave(null, $input['parent'], $locale);
+                $this->paths->lockEntries(null, $input['parent'], $locale);
 
                 $group = $source !== null
                     ? $source->group
-                    : EntryGroup::query()->create(['type' => $type->key(), 'shared' => null]);
+                    : EntryGroup::query()->create(['type' => $type->key()]);
 
                 $entry = new Entry(['entry_group_id' => $group->id, 'type' => $type->key(), 'locale' => $locale]);
                 $this->writer->save($entry, $type, $group, $input);

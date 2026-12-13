@@ -13,22 +13,21 @@ use Hata\Forms\Form;
 use Hata\Models\MediaUsage;
 use Hata\Resources\Concerns\Searchable;
 use Hata\Resources\NewTranslation;
+use Hata\Resources\RecordAddress;
 use Hata\Resources\Resource;
 use Hata\Resources\ResourceForm;
-use Hata\Resources\Resources;
 use Hata\Rules\PublicSlug;
-use Hata\Rules\ResourceSlug;
 use Hata\Support\Admin\Forms\FormContext;
 use Hata\Support\Content\EntryInput;
 use Hata\Support\Localization\ContentLocales;
 use Hata\Support\Resources\ResourcePaths;
+use Hata\Support\Resources\TranslationGroup;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\QueryException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Validator;
-use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
@@ -55,11 +54,14 @@ class SaveRecord
      *
      * On a `Translatable` model, a new record takes its language from `$translation` (else the site's default), which
      * must be a switched-on content language, and joins the group of `$translation->source` (a record of the resource
-     * that `getEloquentQuery()` shows), else starts its own; a group that already holds the language (a trashed
-     * translation too) is a `locale` error. Its language limits `unique()` and the relationships' choices. The
-     * `shared()` fields are written to every record of the group (trashed ones too, one `UPDATE`, with their media
-     * usages and search index, the group's rows locked in key order first) by a user who may `edit`; a translation
-     * saved by one who may not takes the group's values on its own row and leaves the others alone.
+     * that `getEloquentQuery()` shows; the model is told, `touchTranslationGroup()`), else starts its own
+     * (`newTranslationGroup()`, when it is inserted); a group that already holds the language (a trashed translation
+     * too) is a `locale` error. The group column is the model's (`translationGroupColumn()`). Its language limits
+     * `unique()` and the relationships' choices. The `shared()` fields are written to every record of the group
+     * (trashed ones too, one `UPDATE`, with their media usages and search index, the group's rows locked in key order
+     * first) by a user who may `edit`; a translation saved by one who may not takes the group's values on its own row
+     * and leaves the others alone. A shared field in a JSON column (`shared.price`) shares the whole column: the sync,
+     * the change check and the copy work on the column (`ResourceForm::storageColumn()`).
      *
      * On a `Publishable` model, `$publication` (`status`: `draft` or `published`; `published_at`: a `Y-m-d\TH:i` date
      * in the site's display timezone, or empty) is the record's status and date, validated with the fields (errors
@@ -67,11 +69,12 @@ class SaveRecord
      * published without a date is dated now. Left out (null), the status and date stay as they are (a new record:
      * the column's default, a draft). Publication is per record: a translation has its own.
      *
-     * On a resource with public pages (`Resource::publicAddress()`), inside the transaction, before anything is
-     * written: the parent's row and the record's own are locked and read fresh (`ResourcePaths::lockForSave()`: the
-     * record unchanged since it was loaded, the parent still there, in the record's language and not below the
-     * record), then `$address['slug']` is checked against the locked parent (`ResourceSlug`: the format, not reserved
-     * at the base, not held in the address space) and stored. An empty slug is made from the title, with `-2`, `-3`…
+     * On a resource with an address writer (`Resource::addressWriter()`: `ResourcePaths` for one with public pages),
+     * inside the transaction, before anything is written: the parent's row and the record's own are locked and read
+     * fresh (`RecordAddress::lockForSave()`: the record unchanged since it was loaded, the parent still there, in the
+     * record's language and not below the record), then `$address['slug']` is put on the record and checked against
+     * the locked parent (`RecordAddress::beforeSave()`; `ResourcePaths` checks it with `ResourceSlug`: the format, not
+     * reserved at the base, not held in the address space); after the record is stored, `RecordAddress::afterSave()`. An empty slug is made from the title, with `-2`, `-3`…
      * on a clash (the `HasPublicAddress` trait). Errors are keyed `address.slug`, and a parent's by its field
      * (`data.<foreign key>`, else `address.slug`). The trait then builds the path and moves the records below. Two
      * saves that take one path at once both pass the checks; `sluggable()`'s unique index refuses the second, which
@@ -113,7 +116,7 @@ class SaveRecord
                 throw ValidationException::withMessages(['locale' => __('hata::resources.translations.inactive')]);
             }
 
-            if ($source !== null && $this->groupHolds($resource, (string) $source->getAttribute('translation_group'), $locale)) {
+            if ($source !== null && $this->groupHolds($resource, $source->getAttribute(TranslationGroup::column($source)), $locale)) {
                 throw ValidationException::withMessages(['locale' => __('hata::resources.translations.taken')]);
             }
         }
@@ -123,7 +126,8 @@ class SaveRecord
         // A new translatable record is validated in its language (`unique()`, the relationships' choices).
         $validatedFor = $record ?? ($translatable ? $resource->newModel()->setAttribute('locale', $locale) : null);
         $publishes = $resource->publishes() && $publication !== null;
-        $public = app(Resources::class)->address($resource) !== null;
+        $writer = $resource->addressWriter();
+        $public = $writer !== null;
         $addressed = $public && $address !== null;
         $validated = Validator::make(
             ['data' => $data, 'children' => $children, ...($publishes ? ['publication' => $publication] : []), ...($addressed ? ['address' => $address] : [])],
@@ -137,9 +141,13 @@ class SaveRecord
 
         $record ??= $resource->newModel();
 
+        // A new record without a source starts its group when it is inserted (`Translatable`'s `newTranslationGroup()`).
         if ($isNew && $translatable) {
             $record->setAttribute('locale', $locale);
-            $record->setAttribute('translation_group', $source?->getAttribute('translation_group') ?? (string) Str::ulid());
+
+            if ($source !== null) {
+                $record->setAttribute(TranslationGroup::column($record), $source->getAttribute(TranslationGroup::column($source)));
+            }
         }
 
         $shared = $translatable ? array_values(array_filter($form->valueFields(), fn (Field $field): bool => $field->isShared)) : [];
@@ -149,7 +157,7 @@ class SaveRecord
 
         $slug = $addressed ? trim(is_string($address['slug'] ?? null) ? $address['slug'] : '') : null;
 
-        return RecordTransaction::run($record, function () use ($resource, $form, $context, $record, $isNew, $values, $rows, $alsoSave, $shared, $source, $takesShared, $writesShared, $published, $public, $slug): Model {
+        return RecordTransaction::run($record, function () use ($resource, $form, $context, $record, $isNew, $values, $rows, $alsoSave, $shared, $source, $takesShared, $writesShared, $published, $writer, $public, $slug): Model {
             $resource->saving($record, $values);
 
             $stored = $form->dehydrate($values, $isNew ? null : $record, $context);
@@ -158,18 +166,19 @@ class SaveRecord
                 $stored = [...$stored, ...$published];
             }
 
-            if ($takesShared) {
-                foreach ($shared as $field) {
-                    $stored[$field->name] = Form::storedValue($source->getAttribute($field->name));
-                }
-            }
-
             // A disabled field never takes the request's value: a saved record keeps its own, a new one gets the default.
             if ($isNew) {
                 foreach ($form->valueFields() as $field) {
                     if ($field->hasDefault() && $form->isFieldDisabled($field, null, $context) && ! $form->isFieldHidden($field, null, $context) && ! in_array($field, $form->relationshipLists(), true)) {
-                        $stored[$field->name] = $field->toStorage($field->formValueOf(null, false));
+                        ResourceForm::putStored($stored, $field, $field->toStorage($field->formValueOf(null, false)));
                     }
+                }
+            }
+
+            // the group's values, a JSON column that holds a shared field whole (keys no field declares any more too)
+            if ($takesShared) {
+                foreach (ResourceForm::storageColumns($shared) as $column) {
+                    $stored[$column] = Form::storedValue($source->getAttribute($column));
                 }
             }
 
@@ -177,17 +186,25 @@ class SaveRecord
 
             // Locks in one order for every save: an `under()` parent's row, then the record's table in key order (the
             // group's rows, the record, a parent of its own tree), all through `lockForSave()` on a public resource.
-            if ($public) {
-                $this->addressErrors($resource, $form, $record, fn () => $this->address($resource, $record, $slug, $writesShared));
+            if ($writer !== null) {
+                $this->addressErrors($resource, $form, $record, fn () => $this->address($writer, $resource, $record, $slug, $writesShared));
             } elseif ($writesShared) {
                 $this->lockGroup($record);
             }
 
             $this->fillSearchIndex($form, $record, $stored);
             // The trait's checks on the save (a slug moving records below past 255 characters) show in the card too.
-            $public
-                ? $this->addressErrors($resource, $form, $record, fn () => $this->insertOrSave($resource, $record, $isNew, $public))
+            $writer !== null
+                ? $this->addressErrors($resource, $form, $record, function () use ($writer, $resource, $record, $isNew, $public): void {
+                    $this->insertOrSave($resource, $record, $isNew, $public);
+                    $writer->afterSave($resource, $record);
+                })
                 : $this->insertOrSave($resource, $record, $isNew, $public);
+
+            // a new translation joined its source's group
+            if ($isNew && $source !== null && method_exists($record, 'touchTranslationGroup')) {
+                $record->touchTranslationGroup($record->getAttribute(TranslationGroup::column($record)));
+            }
 
             foreach ($form->inlineChildren() as $field) {
                 if (is_array($rows[$field->relation] ?? null) && ! $form->isFieldDisabled($field, $isNew ? null : $record, $context) && ! $form->isFieldHidden($field, $isNew ? null : $record, $context)) {
@@ -205,12 +222,14 @@ class SaveRecord
             }
 
             foreach ($form->valueFields() as $field) {
-                if ($field->holdsMedia() && array_key_exists($field->name, $stored)) {
-                    MediaUsage::sync($record, $field->name, $field->mediaIds($stored[$field->name]));
+                [$given, $value] = ResourceForm::storedValueOf($field, $stored);
+
+                if ($field->holdsMedia() && $given) {
+                    MediaUsage::sync($record, $field->name, $field->mediaIds($value));
                 }
             }
 
-            if ($writesShared && ($isNew || $record->wasChanged(array_map(fn (Field $field): string => $field->name, $shared)))) {
+            if ($writesShared && ($isNew || $record->wasChanged(ResourceForm::storageColumns($shared)))) {
                 $this->writeShared($form, $record, $shared);
             }
 
@@ -250,26 +269,23 @@ class SaveRecord
     }
 
     /**
-     * Locks and checks the record's parent (`ResourcePaths::lockForSave()`, with the group's rows when the save writes
-     * shared values to them), then checks the typed slug under it
-     * (`ResourceSlug`) and puts it on the record; an empty one is left for the trait to make from the title. Null
-     * `$slug`: no Address card, the record's slug stays.
+     * Locks and checks the record's parent (`RecordAddress::lockForSave()`, with the group's rows when the save writes
+     * shared values to them), then puts the typed slug on the record and checks it under the parent
+     * (`RecordAddress::beforeSave()`); an empty one is left to be made from the title. Null `$slug`: no Address card,
+     * the record's slug stays.
      *
      * @throws ValidationException
      */
-    private function address(Resource $resource, Model $record, ?string $slug, bool $lockGroup): void
+    private function address(RecordAddress $writer, Resource $resource, Model $record, ?string $slug, bool $lockGroup): void
     {
-        app(ResourcePaths::class)->lockForSave($resource, $record, $lockGroup);
+        $writer->lockForSave($resource, $record, $lockGroup);
 
         if ($slug === null) {
             return;
         }
 
-        if ($slug !== '') {
-            Validator::make(['slug' => $slug], ['slug' => [new ResourceSlug($resource, $record)]])->validate();
-        }
-
         $record->setAttribute('slug', $slug);
+        $writer->beforeSave($resource, $record);
     }
 
     /**
@@ -290,7 +306,8 @@ class SaveRecord
             return $step();
         } catch (ValidationException $exception) {
             $fields = array_map(fn (Field $field): string => $field->name, $form->valueFields());
-            $parentKeys = app(ResourcePaths::class)->parentKeys($resource, $record);
+            $writer = $resource->addressWriter();
+            $parentKeys = $writer instanceof ResourcePaths ? $writer->parentKeys($resource, $record) : [];
             $errors = [];
 
             foreach ($exception->errors() as $key => $messages) {
@@ -349,11 +366,12 @@ class SaveRecord
     /**
      * Whether the group has a record in the language, trashed ones counted (locked inside a save).
      */
-    private function groupHolds(Resource $resource, string $group, string $locale, bool $lock = false): bool
+    private function groupHolds(Resource $resource, mixed $group, string $locale, bool $lock = false): bool
     {
-        $query = $resource->newModel()->newQueryWithoutScopes()->where('translation_group', $group)->where('locale', $locale);
+        $model = $resource->newModel();
+        $query = $model->newQueryWithoutScopes()->where(TranslationGroup::column($model), $group)->where('locale', $locale);
 
-        return ($lock ? $query->lockForUpdate() : $query)->first([$resource->newModel()->getKeyName()]) !== null;
+        return ($lock ? $query->lockForUpdate() : $query)->first([$model->getKeyName()]) !== null;
     }
 
     /**
@@ -378,7 +396,7 @@ class SaveRecord
                 $record->getConnection()->transaction(fn (): bool => $record->save());
             } catch (UniqueConstraintViolationException $exception) {
                 if (! ($public && self::refusesPath($resource, $record, $exception))
-                    && $this->groupHolds($resource, (string) $record->getAttribute('translation_group'), (string) $record->getAttribute('locale'), lock: true)) {
+                    && $this->groupHolds($resource, $record->getAttribute(TranslationGroup::column($record)), (string) $record->getAttribute('locale'), lock: true)) {
                     throw ValidationException::withMessages(['locale' => __('hata::resources.translations.taken')]);
                 }
 
@@ -417,8 +435,10 @@ class SaveRecord
      */
     private function lockGroup(Model $record): void
     {
+        $column = TranslationGroup::column($record);
+
         $record->newQueryWithoutScopes()
-            ->where('translation_group', $record->getAttribute('translation_group'))
+            ->where($column, $record->getAttribute($column))
             ->orderBy($record->getKeyName())
             ->lockForUpdate()
             ->get([$record->getKeyName()]);
@@ -427,6 +447,7 @@ class SaveRecord
     /**
      * Writes the record's shared values to the other records of its group, trashed ones too, in one `UPDATE` (their
      * `updated_at` moves: their values changed), whatever the resource's scope: shared means one value for the group.
+     * A JSON column that holds a shared field is written whole.
      * Where a shared field holds media or is searched, each other record's usages and index follow (one query to read
      * them, then theirs per record).
      *
@@ -434,15 +455,15 @@ class SaveRecord
      */
     private function writeShared(ResourceForm $form, Model $record, array $shared): void
     {
-        $names = array_map(fn (Field $field): string => $field->name, $shared);
-        $values = array_intersect_key($record->getAttributes(), array_flip($names));
+        $values = array_intersect_key($record->getAttributes(), array_flip(ResourceForm::storageColumns($shared)));
 
         if ($values === []) {
             return;
         }
 
+        $column = TranslationGroup::column($record);
         $siblings = fn () => $record->newQueryWithoutScopes()
-            ->where('translation_group', $record->getAttribute('translation_group'))
+            ->where($column, $record->getAttribute($column))
             ->whereKeyNot($record->getKey());
 
         $siblings()->update($values);
@@ -457,7 +478,7 @@ class SaveRecord
 
         foreach ($siblings()->get() as $sibling) {
             foreach ($media as $field) {
-                MediaUsage::sync($sibling, $field->name, $field->mediaIds(Form::storedValue($sibling->getAttribute($field->name))));
+                MediaUsage::sync($sibling, $field->name, $field->mediaIds(ResourceForm::recordValue($field, $sibling)));
             }
 
             if ($searched) {

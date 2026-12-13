@@ -2,11 +2,7 @@
 
 namespace Hata\Models;
 
-use Hata\Contracts\HataUser;
-use Hata\Contracts\UsesMedia;
 use Hata\Database\Factories\EntryGroupFactory;
-use Hata\Support\Content\ContentTypes;
-use Hata\Support\Localization\ContentLocales;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\UseFactory;
 use Illuminate\Database\Eloquent\Builder;
@@ -18,18 +14,19 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * One translation set: the records of a piece of content in each language, and the values of the
- * fields the type declares shared. Files used by shared fields are recorded against the group (`shared.<name>`).
+ * One translation set: the anchor row of the records of a piece of content in each language (`Entry::$entry_group_id`,
+ * made by `Entry::newTranslationGroup()`), which block placements, the home page and menu links point at. The values
+ * of the type's shared fields are on each record (`entries.shared`); its `updated_at` moves when the set changes
+ * (`Entry::touchTranslationGroup()`).
  *
  * @property int $id
  * @property string $type
- * @property array<string, mixed>|null $shared
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
-#[Fillable(['type', 'shared'])]
+#[Fillable(['type'])]
 #[UseFactory(EntryGroupFactory::class)]
-class EntryGroup extends Model implements UsesMedia
+class EntryGroup extends Model
 {
     /** @use HasFactory<EntryGroupFactory> */
     use HasFactory;
@@ -54,9 +51,9 @@ class EntryGroup extends Model implements UsesMedia
     }
 
     /**
-     * Deletes those of the groups that have no record left (trashed ones counted), with their media usages and a
-     * block's placement (also a foreign key cascade, kept explicit for a host whose SQLite runs without them). For the
-     * caller's transaction, after it took records out of the groups: the one place a group ends.
+     * Deletes those of the groups that have no record left (trashed ones counted), with a block's placement (also a
+     * foreign key cascade, kept explicit for a host whose SQLite runs without them). For the caller's transaction,
+     * after it took records out of the groups: the one place a group ends.
      *
      * @param  list<int>  $groupIds
      */
@@ -72,21 +69,12 @@ class EntryGroup extends Model implements UsesMedia
             return;
         }
 
-        MediaUsage::query()->where('usable_type', (new self)->getMorphClass())->whereIn('usable_id', $emptied)->delete();
         // the table is new in v0.7.0: a site that updated the package but has not migrated yet still purges its trash
         if (Schema::hasTable((new BlockPlacement)->getTable())) {
             BlockPlacement::query()->whereIn('entry_group_id', $emptied)->delete();
         }
 
         self::query()->whereKey($emptied)->delete();
-    }
-
-    /**
-     * @return array<string, string>
-     */
-    protected function casts(): array
-    {
-        return ['shared' => 'array'];
     }
 
     /**
@@ -105,59 +93,5 @@ class EntryGroup extends Model implements UsesMedia
     public function placement(): HasOne
     {
         return $this->hasOne(BlockPlacement::class);
-    }
-
-    /**
-     * "Page: About us (all languages)", named after the record in the default content language, else the oldest.
-     */
-    public function mediaUsageLabel(string $field): string
-    {
-        $entry = $this->representative();
-
-        return __('hata::content.usage.shared', [
-            'type' => $entry?->typeLabel() ?? app(ContentTypes::class)->find($this->type)?->label() ?? $this->type,
-            'title' => $entry->title ?? '#'.$this->id,
-        ]);
-    }
-
-    public function mediaUsageUrl(string $field, ?HataUser $viewer): ?string
-    {
-        return $this->representative()?->mediaUsageUrl($field, $viewer);
-    }
-
-    /**
-     * Empties a shared file field, or takes the file out of a shared gallery. Runs inside the delete's transaction.
-     */
-    public function forgetMedia(string $field, int $mediaId): void
-    {
-        if (! str_starts_with($field, 'shared.')) {
-            return;
-        }
-
-        $name = substr($field, strlen('shared.'));
-        $definition = app(ContentTypes::class)->find($this->type)?->field($name);
-        $shared = $this->shared ?? [];
-
-        if ($definition === null || ! array_key_exists($name, $shared)) {
-            return;
-        }
-
-        $shared[$name] = $definition->withoutMedia($shared[$name], $mediaId);
-        $this->shared = $shared;
-
-        if ($this->isDirty()) {
-            $this->save();
-        }
-    }
-
-    /**
-     * The record that names the group: the one in the default content language, else the oldest.
-     */
-    private function representative(): ?Entry
-    {
-        return $this->entries()
-            ->orderByRaw('locale = ? desc', [app(ContentLocales::class)->defaultCode()])
-            ->orderBy('id')
-            ->first();
     }
 }

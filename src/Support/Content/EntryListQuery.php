@@ -188,7 +188,7 @@ final class EntryListQuery
             ->with([
                 'image' => fn (BelongsTo $image) => $image->select(['id', 'key', 'name', 'disk', 'thumb_path', 'kind', 'mime', 'version']),
                 'author' => fn (BelongsTo $author) => $author->select(['id', 'name']),
-                'groupEntries' => fn (HasMany $entries) => $entries->select(['id', 'entry_group_id', 'locale', 'title', 'status', 'published_at']),
+                'groupRecords' => fn (HasMany $entries) => $entries->select(['id', 'entry_group_id', 'locale', 'title', 'status', 'published_at']),
             ])
             ->search($this->search);
 

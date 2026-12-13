@@ -415,9 +415,20 @@ class Form implements Htmlable
         $counts = [];
 
         foreach ($errors->keys() as $key) {
-            $name = explode('.', Str::after($key, self::STATE_PATH.'.'), 2)[0];
+            if (! str_starts_with($key, self::STATE_PATH.'.')) {
+                continue;
+            }
 
-            if (! str_starts_with($key, self::STATE_PATH.'.') || ! isset($paths[$name])) {
+            // the field whose name the key starts with (`data.specs.color.0` is `specs.color`'s, a dotted name too)
+            $rest = Str::after($key, self::STATE_PATH.'.');
+            $name = explode('.', $rest, 2)[0];
+
+            while (! isset($paths[$name]) && strlen($name) < strlen($rest)) {
+                $next = strpos($rest, '.', strlen($name) + 1);
+                $name = $next === false ? $rest : substr($rest, 0, $next);
+            }
+
+            if (! isset($paths[$name])) {
                 continue;
             }
 

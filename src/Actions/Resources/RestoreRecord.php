@@ -7,6 +7,7 @@ use Hata\Exceptions\ProtectedActionException;
 use Hata\Resources\Resource;
 use Hata\Support\Admin\Lists\ListContext;
 use Hata\Support\Resources\RecordTrash;
+use Hata\Support\Resources\TranslationGroup;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
@@ -94,7 +95,7 @@ class RestoreRecord
     private function languageTaken(Model $record): bool
     {
         return $record->newQueryWithoutScopes()
-            ->where($record->qualifyColumn('translation_group'), $record->getAttribute('translation_group'))
+            ->where($record->qualifyColumn(TranslationGroup::column($record)), $record->getAttribute(TranslationGroup::column($record)))
             ->where($record->qualifyColumn('locale'), $record->getAttribute('locale'))
             ->whereKeyNot($record->getKey())
             ->whereNull(RecordTrash::column($record))

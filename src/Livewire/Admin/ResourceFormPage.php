@@ -486,7 +486,7 @@ abstract class ResourceFormPage extends Component
         }
 
         return $this->resource->recordQuery()
-            ->where($record->qualifyColumn('translation_group'), $record->getAttribute('translation_group'))
+            ->where($record->qualifyColumn(TranslationGroup::column($record)), $record->getAttribute(TranslationGroup::column($record)))
             ->whereKey($id)
             ->first();
     }
@@ -985,7 +985,7 @@ abstract class ResourceFormPage extends Component
         $source = $this->source ?? abort(404);
         $existing = $this->resource->recordQuery()
             ->withoutGlobalScope(SoftDeletingScope::class)
-            ->where($source->qualifyColumn('translation_group'), $source->getAttribute('translation_group'))
+            ->where($source->qualifyColumn(TranslationGroup::column($source)), $source->getAttribute(TranslationGroup::column($source)))
             ->where($source->qualifyColumn('locale'), $this->locale)
             ->first();
 
@@ -1197,8 +1197,9 @@ abstract class ResourceFormPage extends Component
     {
         $resources = app(Resources::class);
         $resource = $this->resource;
+        $writer = $resource->addressWriter();
 
-        if ($resources->address($resource) === null) {
+        if ($writer === null) {
             return null;
         }
 
@@ -1218,13 +1219,11 @@ abstract class ResourceFormPage extends Component
             }
         }
 
-        $stored = $record?->getAttribute('path');
-        $parentPath = $record !== null && is_string($stored) && $stored !== '' && ! $probe->isDirty($paths->parentKeys($resource, $probe))
-            ? (str_contains($stored, '/') ? substr($stored, 0, (int) strrpos($stored, '/')) : null)
-            : $paths->parentPath($resource, $probe);
-
+        $prefix = (string) $writer->prefix($resource, $probe, $locale);
         $root = '/'.implode('/', array_filter([$locales->canonicalPrefix($locale), $base], fn (?string $segment): bool => $segment !== null && $segment !== ''));
         $root = $root === '/' ? '/' : $root.'/';
+        // the parent's path is what the prefix holds after the root
+        $parentPath = strlen($prefix) > strlen($root) ? substr($prefix, strlen($root), -1) : null;
         $relation = $paths->parentRelation($resource, $probe);
         $activeKey = $relation !== null ? $probe->{$relation}()->getForeignKeyName() : null;
         $url = $record !== null && ! $this->trashed() ? $resources->urlOf($resource, $record, $locale) : null;
@@ -1232,7 +1231,7 @@ abstract class ResourceFormPage extends Component
         $public = $url !== null && $locales->isActive($locale) && $this->recordIsPublic($record);
 
         return [
-            'prefix' => $root.($parentPath !== null && $parentPath !== '' ? $parentPath.'/' : ''),
+            'prefix' => $prefix,
             'root' => $root,
             'parents' => $paths->parentKeys($resource, $probe),
             'known' => $activeKey !== null && $parentPath !== null ? [$activeKey => [(string) $probe->getAttribute($activeKey) => $parentPath]] : [],

@@ -11,7 +11,6 @@ use Hata\Content\Types\CategoriesType;
 use Hata\Content\Types\PostsType;
 use Hata\Models\BlockPlacement;
 use Hata\Models\Entry;
-use Hata\Models\EntryGroup;
 use Hata\Models\Media;
 use Hata\Support\Content\ContentTypes;
 use Hata\Support\Localization\ContentLocales;
@@ -364,7 +363,7 @@ describe('the default views', function () {
         drawnBlock('contacts', 'Contacts', [
             'fields' => ['address' => "Main st. 1\n<Kyiv>", 'hours' => 'Mon–Fri'],
         ]);
-        EntryGroup::query()->where('type', 'contacts')->update(['shared' => json_encode([
+        Entry::query()->where('type', 'contacts')->update(['shared' => json_encode([
             'phones' => "+38 (044) 123-45-67\n\n 0 800 500 <1>",
             'email' => 'hello@example.com',
             'map_url' => 'https://maps.example.com/?q=1&z=2',

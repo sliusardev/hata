@@ -5,9 +5,9 @@ namespace Hata\Actions\Resources;
 use Hata\Contracts\HataUser;
 use Hata\Exceptions\ProtectedActionException;
 use Hata\Resources\Resource;
+use Hata\Support\Resources\TranslationGroup;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Support\Str;
 
 /**
  * The language card's "Unlink" for a translatable resource: takes a record out of its translations, as content's
@@ -16,8 +16,10 @@ use Illuminate\Support\Str;
 class UnlinkTranslation
 {
     /**
-     * Gives the record a group of its own (a new ULID); it keeps its shared values, which are its own columns, and
-     * the others stay together. Unlinking is not an edit: `updated_at` stays.
+     * Gives the record a group of its own (the model's `newTranslationGroup()`: a new ULID, or content's new anchor
+     * row of the record's type, made inside the transaction once the record is known not to be alone); it keeps its
+     * shared values, which are its own columns, and the others stay together. Unlinking is not an edit: `updated_at`
+     * stays. The model is told of both groups (`touchTranslationGroup()`).
      *
      * @throws AuthorizationException when the user may not edit the record
      * @throws ProtectedActionException when the record is in the trash (`trashed`) or alone in its group, a trashed
@@ -37,11 +39,12 @@ class UnlinkTranslation
             throw ProtectedActionException::because('hata::resources.translations.trashed');
         }
 
-        $group = (string) Str::ulid();
+        $column = TranslationGroup::column($record);
+        $left = $record->getAttribute($column);
 
-        RecordTransaction::run($record, function () use ($record, $group): void {
+        $group = RecordTransaction::run($record, function () use ($record, $column, $left): mixed {
             $others = $record->newQueryWithoutScopes()
-                ->where('translation_group', $record->getAttribute('translation_group'))
+                ->where($column, $left)
                 ->whereKeyNot($record->getKey())
                 ->lockForUpdate()
                 ->first([$record->getKeyName()]);
@@ -50,12 +53,20 @@ class UnlinkTranslation
                 throw ProtectedActionException::because('hata::resources.translations.alone');
             }
 
+            $group = method_exists($record, 'newTranslationGroup') ? $record->newTranslationGroup() : null;
+
             // Not through the model: unlinking is not an edit, so `updated_at` stays.
-            $record->newQueryWithoutScopes()->whereKey($record->getKey())->toBase()->update(['translation_group' => $group]);
+            $record->newQueryWithoutScopes()->whereKey($record->getKey())->toBase()->update([$column => $group]);
+
+            if (method_exists($record, 'touchTranslationGroup')) {
+                $record->touchTranslationGroup($left);
+            }
+
+            return $group;
         });
 
-        $record->setAttribute('translation_group', $group);
-        $record->syncOriginalAttribute('translation_group');
+        $record->setAttribute($column, $group);
+        $record->syncOriginalAttribute($column);
         $record->unsetRelation('groupRecords');
     }
 }

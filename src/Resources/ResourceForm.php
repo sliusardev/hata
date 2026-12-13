@@ -18,6 +18,7 @@ use Hata\Support\Localization\ContentLocales;
 use Hata\Support\Translation\VendorTranslations;
 use Hata\Tables\Columns\Column;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Lang;
 use InvalidArgumentException;
 use LogicException;
@@ -37,6 +38,12 @@ use WeakMap;
  *
  * A `HasManyRepeater` declared `asList()` is no part of the form: it is left out of the fields, the layout (a section that
  * held only related lists is dropped), the rules and the values, and the edit page draws it as a card (`relatedLists()`).
+ *
+ * A field named `column.key` (`specs.color`, as Filament addresses JSON attributes) lives in the model's JSON column
+ * `column` (cast to `array`): its state is nested (`data.specs.color`, so are its rules and errors), it reads
+ * `data_get($record->column, 'key')`, and a save writes the column whole with the declared keys set into what the
+ * record holds, so the keys the form does not declare are kept (`dehydrate()`). The shared-values sync, change
+ * detection and copies work on the column (`storageColumn()`); media usages and the search index on the field.
  */
 class ResourceForm extends Form
 {
@@ -127,20 +134,185 @@ class ResourceForm extends Form
     }
 
     /**
-     * `Form::dehydrate()` without the relationship `CheckboxList`s, which are no attribute of the model.
+     * `Form::dehydrate()` without the relationship `CheckboxList`s, which are no attribute of the model, and with the
+     * fields of a JSON column (`column.key`) written into it: the column as the record holds it (none for a new
+     * record) with each declared key set, so a key the form does not declare is kept.
      *
      * @param  array<array-key, mixed>  $state
      * @return array<string, mixed>
      */
     public function dehydrate(array $state, ?Model $record = null, ?FormContext $context = null): array
     {
-        $stored = parent::dehydrate($state, $record, $context);
+        $stored = parent::dehydrate($this->flattened($state), $record, $context);
 
         foreach ($this->relationshipLists() as $field) {
             unset($stored[$field->name]);
         }
 
-        return $stored;
+        $columns = [];
+
+        foreach ($this->valueFields() as $field) {
+            if (! array_key_exists($field->name, $stored) || ! str_contains($field->name, '.')) {
+                continue;
+            }
+
+            $column = self::storageColumn($field);
+            $columns[$column] ??= self::arrayOf($record?->getAttribute($column));
+            Arr::set($columns[$column], self::storageKey($field), $stored[$field->name]);
+            unset($stored[$field->name]);
+        }
+
+        return [...$stored, ...$columns];
+    }
+
+    /**
+     * The state with each JSON column field's nested value (`['specs' => ['color' => …]]`) also under its own name
+     * (`specs.color`), as `Form` reads a field's value by its name.
+     *
+     * @param  array<array-key, mixed>  $state
+     * @return array<array-key, mixed>
+     */
+    private function flattened(array $state): array
+    {
+        foreach ($this->valueFields() as $field) {
+            if (str_contains($field->name, '.') && ! array_key_exists($field->name, $state) && Arr::has($state, $field->name)) {
+                $state[$field->name] = Arr::get($state, $field->name);
+            }
+        }
+
+        return $state;
+    }
+
+    /**
+     * The form state, a JSON column field's value nested under its column (`data.specs.color`), as the inputs bind it.
+     *
+     * @param  array<string, mixed>|Model|null  $stored
+     * @return array<string, mixed>
+     */
+    public function stateFor(array|Model|null $stored): array
+    {
+        $state = parent::stateFor(is_array($stored) ? $this->flattened($stored) : $stored);
+
+        foreach ($this->valueFields() as $field) {
+            if (str_contains($field->name, '.') && array_key_exists($field->name, $state)) {
+                $value = $state[$field->name];
+                unset($state[$field->name]);
+                Arr::set($state, $field->name, $value);
+            }
+        }
+
+        return $state;
+    }
+
+    /**
+     * @param  array<string, mixed>  $state
+     * @return list<int>
+     */
+    public function mediaIds(array $state, ?Closure $keep = null): array
+    {
+        return parent::mediaIds($this->flattened($state), $keep);
+    }
+
+    /**
+     * @param  array<string, mixed>  $state
+     * @return list<int>
+     */
+    public function editorImageIds(array $state): array
+    {
+        return parent::editorImageIds($this->flattened($state));
+    }
+
+    /**
+     * The model attribute a field is stored in: its name, or for a field in a JSON column (`specs.color`) the part
+     * before the first dot (`specs`).
+     */
+    public static function storageColumn(Field $field): string
+    {
+        return explode('.', $field->name, 2)[0];
+    }
+
+    /**
+     * The field's place inside its JSON column (`color` of `specs.color`), or null for a field that is an attribute.
+     */
+    public static function storageKey(Field $field): ?string
+    {
+        return explode('.', $field->name, 2)[1] ?? null;
+    }
+
+    /**
+     * The field's value as a record stores it: its attribute through `storedValue()`, or its key in its JSON column.
+     */
+    public static function recordValue(Field $field, Model $record): mixed
+    {
+        $key = self::storageKey($field);
+
+        return $key === null ? Form::storedValue($record->getAttribute($field->name)) : data_get(self::arrayOf($record->getAttribute(self::storageColumn($field))), $key);
+    }
+
+    /**
+     * The field's value in what a save writes (`dehydrate()`'s result, keyed by attribute), and whether it is there.
+     *
+     * @param  array<string, mixed>  $stored
+     * @return array{bool, mixed}
+     */
+    public static function storedValueOf(Field $field, array $stored): array
+    {
+        $key = self::storageKey($field);
+
+        if ($key === null) {
+            return [array_key_exists($field->name, $stored), $stored[$field->name] ?? null];
+        }
+
+        $column = $stored[self::storageColumn($field)] ?? null;
+
+        return is_array($column) && Arr::has($column, $key) ? [true, Arr::get($column, $key)] : [false, null];
+    }
+
+    /**
+     * Sets a field's stored value into what a save writes: its attribute, or its key in its JSON column (the column
+     * as `$stored` holds it, else as the record does).
+     *
+     * @param  array<string, mixed>  $stored
+     */
+    public static function putStored(array &$stored, Field $field, mixed $value, ?Model $record = null): void
+    {
+        $key = self::storageKey($field);
+
+        if ($key === null) {
+            $stored[$field->name] = $value;
+
+            return;
+        }
+
+        $column = self::storageColumn($field);
+        $values = array_key_exists($column, $stored) ? self::arrayOf($stored[$column]) : self::arrayOf($record?->getAttribute($column));
+        Arr::set($values, $key, $value);
+        $stored[$column] = $values;
+    }
+
+    /**
+     * The distinct attributes the fields are stored in, in order.
+     *
+     * @param  list<Field>  $fields
+     * @return list<string>
+     */
+    public static function storageColumns(array $fields): array
+    {
+        return array_values(array_unique(array_map(self::storageColumn(...), $fields)));
+    }
+
+    /**
+     * A JSON column's value as an array (a cast column gives one; a raw one is decoded).
+     *
+     * @return array<array-key, mixed>
+     */
+    private static function arrayOf(mixed $value): array
+    {
+        if (is_string($value)) {
+            $value = json_decode($value, true);
+        }
+
+        return is_array($value) ? $value : [];
     }
 
     /**
@@ -160,6 +332,10 @@ class ResourceForm extends Form
         // fixed options saved by `saveRelationshipsUsing()`: no attribute to read, `formatStateUsing()` gives the state
         if ($field instanceof CheckboxList && $field->savesRelationship()) {
             return [null, $model->exists];
+        }
+
+        if (str_contains($field->name, '.')) {
+            return [self::recordValue($field, $model), $model->exists || array_key_exists(self::storageColumn($field), $model->getAttributes())];
         }
 
         return parent::modelValue($field, $model);
@@ -314,8 +490,8 @@ class ResourceForm extends Form
 
         foreach ($this->valueFields() as $field) {
             if ($field->isSearchable) {
-                $value = array_key_exists($field->name, $stored) ? $stored[$field->name] : Form::storedValue($record->getAttribute($field->name));
-                $texts[$field->name] = $field->searchText($value);
+                [$given, $value] = self::storedValueOf($field, $stored);
+                $texts[$field->name] = $field->searchText($given ? $value : self::recordValue($field, $record));
             }
         }
 
@@ -470,7 +646,8 @@ class ResourceForm extends Form
                 return;
             }
 
-            $query = $model->newModelQuery()->where($model->qualifyColumn($field->name), $stored);
+            // a field in a JSON column compares its key (`specs->code`)
+            $query = $model->newModelQuery()->where($model->qualifyColumn(str_replace('.', '->', $field->name)), $stored);
 
             if ($saved !== null) {
                 $query->whereKeyNot($saved->getKey());

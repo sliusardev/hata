@@ -401,7 +401,6 @@ return [
     ],
     'usage' => [
         'entry' => ':type: :title',
-        'shared' => ':type: :title (all languages)',
     ],
     'editor' => [
         'toolbar' => 'Formatting',

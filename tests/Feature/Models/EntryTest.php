@@ -4,7 +4,6 @@ use App\Models\User;
 use Hata\Enums\EntryState;
 use Hata\Enums\EntryStatus;
 use Hata\Models\Entry;
-use Hata\Models\EntryGroup;
 use Hata\Support\Content\ContentTypes;
 use Hata\Support\Settings\SiteSettings;
 use Illuminate\Database\QueryException;
@@ -75,14 +74,14 @@ test('translations() on eager loaded records give the others of each group with 
     $bDe = Entry::factory()->page()->translationOf($b, 'de')->create();
     Entry::factory()->page()->translationOf($b, 'fr')->create()->delete();
 
-    $entries = Entry::query()->whereKey([$a->id, $aUk->id, $b->id, $bDe->id])->with('groupEntries')->orderBy('id')->get();
+    $entries = Entry::query()->whereKey([$a->id, $aUk->id, $b->id, $bDe->id])->with('groupRecords')->orderBy('id')->get();
 
     DB::enableQueryLog();
     $others = $entries->map(fn (Entry $entry): array => $entry->translations()->pluck('id')->all())->all();
 
     expect(DB::getQueryLog())->toBe([])
         ->and($others)->toBe([[$aUk->id], [$a->id], [$bDe->id], [$b->id]])
-        ->and($entries->first()->groupEntries->pluck('id')->all())->toBe([$a->id, $aUk->id]);
+        ->and($entries->first()->groupRecords->pluck('id')->all())->toBe([$a->id, $aUk->id]);
 });
 
 test('a published record without a date is a draft and not public', function () {
@@ -145,12 +144,11 @@ test('url() puts the base of the type before the path', function () {
     expect($product->url(false))->toBe('/uk/products/mug');
 });
 
-test('fieldValue() reads a local field from the record and a shared one from the group', function () {
-    $group = EntryGroup::factory()->create(['type' => 'products', 'shared' => ['price' => 25]]);
+test('fieldValue() reads a local field from fields and a shared one from shared', function () {
     $entry = Entry::factory()->create([
-        'entry_group_id' => $group->id,
         'type' => 'products',
         'fields' => ['subtitle' => 'Blue'],
+        'shared' => ['price' => 25],
     ]);
 
     expect($entry->fieldValue('subtitle'))->toBe('Blue')

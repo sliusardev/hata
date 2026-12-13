@@ -435,7 +435,7 @@ test('a type with fields renders one control per field and stores local and shar
 
     expect($entry->fields)->toMatchArray(['subtitle' => 'Oak', 'featured' => true, 'size' => 'l', 'released' => '2026-01-02', 'cover' => $cover->id])
         ->and($entry->fields)->not->toHaveKey('price')
-        ->and($entry->group->shared)->toBe(['price' => 120]);
+        ->and($entry->shared)->toBe(['price' => 120]);
 
     createForm(['locale' => 'en'], 'products')
         ->set('form.title', 'Table')
@@ -450,7 +450,7 @@ test('a creator without edit sees the shared values locked in a translation, and
     seedRolesAndPermissions();
     $this->actingAs(User::factory()->withPermissions(['admin.access', 'products.view', 'products.create'])->create());
     $source = Entry::factory()->inLocale('uk')->create(['type' => 'products', 'slug' => 'stil', 'path' => 'stil']);
-    $source->group->update(['type' => 'products', 'shared' => ['price' => 10]]);
+    $source->update(['shared' => ['price' => 10]]);
 
     $own = createForm(['locale' => 'en'], 'products')->assertDontSeeHtml('data-test="shared-locked"');
 
@@ -469,7 +469,8 @@ test('a creator without edit sees the shared values locked in a translation, and
         ->assertHasNoErrors();
 
     expect(Entry::query()->where('locale', 'en')->where('type', 'products')->exists())->toBeTrue()
-        ->and($source->group->fresh()->shared)->toBe(['price' => 10]);
+        ->and($source->fresh()->shared)->toBe(['price' => 10])
+        ->and(Entry::query()->where('locale', 'en')->where('type', 'products')->first()?->shared)->toBe(['price' => 10]);
 });
 
 test('the pages type has no field cards', function () {

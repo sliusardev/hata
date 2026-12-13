@@ -6,14 +6,15 @@ use Hata\Content\ContentType;
 use Hata\Contracts\HataUser;
 use Hata\Contracts\UsesMedia;
 use Hata\Database\Factories\EntryFactory;
-use Hata\Enums\EntryState;
 use Hata\Enums\EntryStatus;
-use Hata\Hata;
 use Hata\Models\Concerns\HasSearchIndex;
+use Hata\Resources\Concerns\HasAuthor;
+use Hata\Resources\Concerns\Publishable;
+use Hata\Resources\Concerns\Searchable;
+use Hata\Resources\Concerns\Translatable;
 use Hata\Support\Content\BodySanitizer;
 use Hata\Support\Content\ContentTypes;
 use Hata\Support\Content\DisplayFields;
-use Hata\Support\Content\PublicationStates;
 use Hata\Support\Content\PublicRecords;
 use Hata\Support\Localization\ContentLocales;
 use Hata\Support\PublicSite\PublicRecord;
@@ -28,12 +29,14 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
-use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Gate;
 
 /**
- * One content record in one language (a page, later a post). Soft deletes are the trash.
+ * One content record in one language (a page, a post, a term, a block). Soft deletes are the trash. It is a resource's
+ * model: its translations are a group on `entry_group_id` (`Translatable`, a row of `entry_groups` the anchor that
+ * blocks' placements, the home page and menu links point at), its publishing `Publishable`'s, its author `HasAuthor`'s,
+ * and the values of its type's shared fields its own `shared` JSON, the same on every record of the group.
  *
  * @property int $id
  * @property int $entry_group_id
@@ -50,6 +53,7 @@ use Illuminate\Support\Facades\Gate;
  * @property string|null $seo_description
  * @property int|null $image_id
  * @property array<string, mixed>|null $fields
+ * @property array<string, mixed>|null $shared
  * @property string|null $template
  * @property EntryStatus $status
  * @property Carbon|null $published_at
@@ -60,17 +64,26 @@ use Illuminate\Support\Facades\Gate;
  * @property-read EntryGroup $group
  * @property-read Entry|null $parent
  * @property-read Collection<int, Entry> $children
- * @property-read Collection<int, Entry> $groupEntries
+ * @property-read Collection<int, Entry> $groupRecords
  */
 #[Fillable([
     'entry_group_id', 'type', 'locale', 'parent_id', 'author_id', 'title', 'slug', 'path', 'body', 'excerpt',
-    'seo_title', 'seo_description', 'image_id', 'fields', 'template', 'status', 'published_at',
+    'seo_title', 'seo_description', 'image_id', 'fields', 'shared', 'template', 'status', 'published_at',
 ])]
 #[UseFactory(EntryFactory::class)]
 class Entry extends Model implements PublicRecord, UsesMedia
 {
+    use HasAuthor;
+
     /** @use HasFactory<EntryFactory> */
-    use HasFactory, HasSearchIndex, SoftDeletes;
+    use HasFactory;
+
+    use HasSearchIndex, Searchable {
+        Searchable::scopeSearch insteadof HasSearchIndex;
+    }
+    use Publishable;
+    use SoftDeletes;
+    use Translatable;
 
     /**
      * How much of one field's text goes into the search index.
@@ -84,14 +97,13 @@ class Entry extends Model implements PublicRecord, UsesMedia
     {
         return [
             'fields' => 'array',
-            'status' => EntryStatus::class,
-            'published_at' => 'datetime',
+            'shared' => 'array',
         ];
     }
 
     /**
      * What the admin list's search looks in: the title and the slug, and what the type adds (its excerpt, the
-     * fields it declares searchable; a shared field's value comes from the group). One column, so a search costs
+     * fields it declares searchable; a shared field's value from `shared`). One column, so a search costs
      * the same whatever a type adds.
      */
     protected function searchIndexSource(): string
@@ -107,15 +119,8 @@ class Entry extends Model implements PublicRecord, UsesMedia
             $parts[] = (string) $this->excerpt;
         }
 
-        $shared = null;
-
         foreach ($type->searchableFields() as $field) {
-            if ($field->isShared) {
-                $shared ??= $this->getAttribute('entry_group_id') === null ? [] : ($this->group->shared ?? []);
-                $stored = $shared[$field->name] ?? null;
-            } else {
-                $stored = $this->fields[$field->name] ?? null;
-            }
+            $stored = $field->isShared ? ($this->shared[$field->name] ?? null) : ($this->fields[$field->name] ?? null);
 
             $parts[] = mb_substr($field->searchText($stored), 0, self::SEARCH_TEXT_LIMIT);
         }
@@ -185,14 +190,6 @@ class Entry extends Model implements PublicRecord, UsesMedia
     }
 
     /**
-     * @return BelongsTo<Authenticatable&HataUser, $this>
-     */
-    public function author(): BelongsTo
-    {
-        return $this->belongsTo(Hata::userModel(), 'author_id');
-    }
-
-    /**
      * @return BelongsTo<Media, $this>
      */
     public function image(): BelongsTo
@@ -214,31 +211,37 @@ class Entry extends Model implements PublicRecord, UsesMedia
     }
 
     /**
-     * Every record of the group, this one included (trashed ones excluded). Safe to eager load.
-     *
-     * @return HasMany<Entry, $this>
+     * The group column of `Translatable`: the key of the group's `entry_groups` anchor row.
      */
-    public function groupEntries(): HasMany
+    public function translationGroupColumn(): string
     {
-        return $this->hasMany(self::class, 'entry_group_id', 'entry_group_id');
+        return 'entry_group_id';
     }
 
     /**
-     * The other records of the group. Uses the loaded `groupEntries` when there is one, so a list that
-     * eager loads it costs no query per record.
-     *
-     * @return Collection<int, Entry>
+     * A record that starts a group of its own gets a new anchor row of its type.
      */
-    public function translations(): Collection
+    public function newTranslationGroup(): int
     {
-        return $this->groupEntries
-            ->reject(fn (Entry $entry): bool => $entry->getKey() === $this->getKey())
-            ->values();
+        return (int) EntryGroup::query()->create(['type' => $this->type])->getKey();
     }
 
     /**
-     * @param  Builder<static>  $query
+     * A group that gained or lost a record: its anchor row's `updated_at` moves (the sitemap's Last-Modified reads
+     * it), and an anchor row no record points at any more (trashed ones counted) goes, with a block's placement
+     * (`EntryGroup::deleteEmptied()`). Two queries.
      */
+    public function touchTranslationGroup(string|int $group): void
+    {
+        if (! self::withTrashed()->where('entry_group_id', $group)->exists()) {
+            EntryGroup::deleteEmptied([(int) $group]);
+
+            return;
+        }
+
+        EntryGroup::query()->whereKey($group)->touch();
+    }
+
     /**
      * The terms the record is filed under: live records of the taxonomies of its type, in its language.
      *
@@ -296,34 +299,6 @@ class Entry extends Model implements PublicRecord, UsesMedia
     }
 
     /**
-     * @param  Builder<static>  $query
-     */
-    public function scopeInLocale(Builder $query, string $locale): void
-    {
-        $query->where('locale', $locale);
-    }
-
-    /**
-     * Published, with a date that has come, and not trashed.
-     *
-     * @param  Builder<static>  $query
-     */
-    public function scopePublic(Builder $query): void
-    {
-        $query->inState(EntryState::Published);
-    }
-
-    /**
-     * The records `state()` gives that state, as `PublicationStates` defines them (shared with resources).
-     *
-     * @param  Builder<static>  $query
-     */
-    public function scopeInState(Builder $query, EntryState $state): void
-    {
-        PublicationStates::apply($query, $state, $this->getTable());
-    }
-
-    /**
      * The records under a path: same type and language, path starting with it and `/`. The one definition of a
      * subtree by path.
      *
@@ -337,19 +312,6 @@ class Entry extends Model implements PublicRecord, UsesMedia
     public function type(): ContentType
     {
         return app(ContentTypes::class)->get($this->type);
-    }
-
-    public function state(): EntryState
-    {
-        return PublicationStates::of($this->status, $this->published_at);
-    }
-
-    public function isPublic(): bool
-    {
-        return ! $this->trashed()
-            && $this->status === EntryStatus::Published
-            && $this->published_at !== null
-            && ! $this->published_at->isFuture();
     }
 
     /**
@@ -467,12 +429,12 @@ class Entry extends Model implements PublicRecord, UsesMedia
     }
 
     /**
-     * A field's value: from the group for a shared field, from the record otherwise.
+     * A field's value: from `shared` for a shared field, from `fields` otherwise.
      */
     public function fieldValue(string $name): mixed
     {
         if ($this->type()->field($name)?->isShared) {
-            return $this->group->shared[$name] ?? null;
+            return $this->shared[$name] ?? null;
         }
 
         return $this->fields[$name] ?? null;
@@ -586,7 +548,8 @@ class Entry extends Model implements PublicRecord, UsesMedia
 
     /**
      * Stops using a file that is being deleted: the image is cleared, the body loses the file's images, a file
-     * field is emptied and a gallery loses the item. Runs inside the delete's transaction.
+     * field (in `fields` or `shared`) is emptied and a gallery loses the item. Each record of a group holds its own
+     * usage of a shared file, so each takes it out of its own `shared`. Runs inside the delete's transaction.
      */
     public function forgetMedia(string $field, int $mediaId): void
     {
@@ -594,14 +557,14 @@ class Entry extends Model implements PublicRecord, UsesMedia
             $this->image_id = null;
         } elseif ($field === 'body') {
             $this->body = app(BodySanitizer::class)->withoutMedia($this->body, $mediaId);
-        } elseif (str_starts_with($field, 'fields.')) {
-            $name = substr($field, strlen('fields.'));
+        } elseif (str_starts_with($field, 'fields.') || str_starts_with($field, 'shared.')) {
+            [$column, $name] = explode('.', $field, 2);
             $definition = app(ContentTypes::class)->find($this->type)?->field($name);
-            $fields = $this->fields ?? [];
+            $values = $this->getAttribute($column) ?? [];
 
-            if ($definition !== null && array_key_exists($name, $fields)) {
-                $fields[$name] = $definition->withoutMedia($fields[$name], $mediaId);
-                $this->fields = $fields;
+            if ($definition !== null && is_array($values) && array_key_exists($name, $values)) {
+                $values[$name] = $definition->withoutMedia($values[$name], $mediaId);
+                $this->setAttribute($column, $values);
             }
         }
 

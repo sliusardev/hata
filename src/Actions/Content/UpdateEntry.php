@@ -68,7 +68,7 @@ class UpdateEntry
 
         try {
             return DB::transaction(function () use ($entry, $type, $input, $locale, $moves, $alsoSave): Entry {
-                $this->paths->lockForSave($entry, $input['parent'], $locale);
+                $this->paths->lockEntries($entry, $input['parent'], $locale);
 
                 if ($moves) {
                     // Again under the lock: a page created under the record or a translation added meanwhile.

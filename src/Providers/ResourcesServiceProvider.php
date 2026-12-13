@@ -16,6 +16,7 @@ use Hata\Pages\Pages;
 use Hata\Panels\Panel;
 use Hata\Panels\Panels;
 use Hata\Resources\Resource;
+use Hata\Resources\ResourceKind;
 use Hata\Resources\Resources;
 use Hata\Resources\RoleResource;
 use Hata\Resources\UserResource;
@@ -146,6 +147,8 @@ class ResourcesServiceProvider extends ServiceProvider
      * path has no page yet) with a unique index on `(locale, path)` when the table has a `locale` (call it after
      * `translatable()`), else on `path`: the backstop against two saves taking one address at once (`SaveRecord` turns
      * its refusal into the "taken" error); `sluggable(existingSlug: true)` keeps a table's own `slug` column.
+     * `$table->authored()` adds the nullable `author_id` of the `HasAuthor` trait, a key of the site's users emptied
+     * when the user is deleted; `$table->templated()` the nullable `template` (string 100) of the `HasTemplate` trait.
      */
     public function boot(): void
     {
@@ -167,6 +170,17 @@ class ResourcesServiceProvider extends ServiceProvider
             $this->string('status', 16)->default(EntryStatus::Draft->value);
             $this->dateTime('published_at')->nullable();
             $this->index(['status', 'published_at']);
+        });
+
+        Blueprint::macro('authored', function (): void {
+            /** @var Blueprint $this */
+            $users = Hata::userModel();
+            $this->foreignId('author_id')->nullable()->constrained((new $users)->getTable())->nullOnDelete();
+        });
+
+        Blueprint::macro('templated', function (): ColumnDefinition {
+            /** @var Blueprint $this */
+            return $this->string('template', 100)->nullable();
         });
 
         Blueprint::macro('sluggable', function (bool $existingSlug = false): void {
@@ -388,8 +402,8 @@ class ResourcesServiceProvider extends ServiceProvider
                 $panel = $this->app->make(Panels::class)->get($id);
 
                 foreach ($this->app->make(Resources::class)->in($id) as $key => $resource) {
-                    // a core resource's item is Hata's own (`HataServiceProvider::registerAdminMenu()`)
-                    if ($resource::isCore()) {
+                    // a core resource's item is Hata's own (`HataServiceProvider::registerAdminMenu()`), a content type's content's
+                    if ($resource->kind() !== ResourceKind::Site) {
                         continue;
                     }
 

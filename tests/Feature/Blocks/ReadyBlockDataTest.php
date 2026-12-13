@@ -37,7 +37,7 @@ function readyBlock(string $type, string $position, array $fields = [], string $
     $block = Entry::factory()->published()->create(['type' => $type, 'title' => $title, 'fields' => $fields]);
 
     if ($type === 'contacts') {
-        $block->group->update(['shared' => array_intersect_key($fields, array_flip(['phones', 'email', 'map_url']))]);
+        $block->update(['shared' => array_intersect_key($fields, array_flip(['phones', 'email', 'map_url']))]);
     }
 
     BlockPlacement::query()->create([

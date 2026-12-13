@@ -38,7 +38,10 @@ class RoleResource extends Resource
 {
     public static string $model = Role::class;
 
-    protected static bool $core = true;
+    public function kind(): ResourceKind
+    {
+        return ResourceKind::Core;
+    }
 
     /**
      * The format of a technical name: lowercase letters and digits in words joined by single hyphens.

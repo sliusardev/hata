@@ -8,6 +8,7 @@ use Hata\Resources\Resources;
 use Hata\Support\Content\ContentTypes;
 use Hata\Support\Localization\ContentLocales;
 use Hata\Support\Resources\PublicResourceRecords;
+use Hata\Support\Resources\TranslationGroup;
 use Illuminate\Database\Eloquent\Model;
 
 /**
@@ -124,7 +125,7 @@ final class MenuResolver
      * Reads the public records of a resource with public pages the links name, in the language, with an address
      * (`getPublicEloquentQuery()`): ONE query for the keys not asked for before. A translatable resource's link names
      * one translation, and its target is the public record of its group in the language: still ONE query, the linked
-     * rows joined on `translation_group` to the public query of the language. None for a key no resource with public
+     * rows joined on the group column (`translationGroupColumn()`) to the public query of the language. None for a key no resource with public
      * pages has. Each record's address is the resource's `getPublicUrl()` in the language, its title
      * `getRecordTitle()`.
      *
@@ -174,9 +175,10 @@ final class MenuResolver
         // `withAddress()` made it select the model's own columns only, so a join of its own repeats no column name.
         $link = 'hata_link';
         $target = 'hata_target';
+        $group = TranslationGroup::column($model);
         $rows = $model->newQueryWithoutScopes()
             ->from($model->getTable(), $link)
-            ->joinSub($public->where($model->qualifyColumn('locale'), $this->locale), $target, "{$target}.translation_group", '=', "{$link}.translation_group")
+            ->joinSub($public->where($model->qualifyColumn('locale'), $this->locale), $target, "{$target}.{$group}", '=', "{$link}.{$group}")
             ->whereIn("{$link}.{$model->getKeyName()}", $keys)
             ->select(["{$target}.*", "{$link}.{$model->getKeyName()} as hata_link_key"])
             ->setEagerLoads($public->getEagerLoads())

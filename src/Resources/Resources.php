@@ -134,10 +134,12 @@ class Resources
      * reads "View" on its list. Replaced public pages (`getPublicPages()`) and a public address (`publicAddress()`) are
      * checked too (`checkPublicPages()`, `checkPublicAddress()`); a public resource's address is kept, built once.
      *
-     * A core resource (`Resource::isCore()`, Hata's `UserResource` and `RoleResource`) registers its columns, filters
+     * A core resource (`ResourceKind::Core`, Hata's `UserResource` and `RoleResource`) registers its columns, filters
      * and actions the same way, but no permissions (Hata's own group of its key holds them) and no public pages; of
      * its model only the key is checked (an auto-incrementing integer, as its pages address records by id), and only
-     * when the model can be read yet (a host whose user model is not ready still boots).
+     * when the model can be read yet (a host whose user model is not ready still boots). A content type
+     * (`ResourceKind::Content`) registers like a site's resource but without permissions: `ContentTypes` registered
+     * them under its key, which is therefore not refused as taken.
      *
      * The resource appears in the panel `$panel` (the admin by default: `config/hata.php` → `resources` and
      * `Hata::resources()->register()`; another panel registers the resources its `resources()` lists). A class
@@ -168,7 +170,8 @@ class Resources
 
         // A core resource's model is Hata's own (the site's user model), resolved when it is first asked for: a host
         // whose model is not ready yet (no `IsHataUser`) still boots. Its permissions are Hata's own group.
-        $core = $resource::isCore();
+        $kind = $resource->kind();
+        $core = $kind === ResourceKind::Core;
         $coreModel = null;
 
         if ($core) {
@@ -194,7 +197,7 @@ class Resources
             }
         }
 
-        if (isset($this->resources[$key]) || (! $core && array_key_exists($key, $this->permissions->groups()))) {
+        if (isset($this->resources[$key]) || ($kind === ResourceKind::Site && array_key_exists($key, $this->permissions->groups()))) {
             throw ResourceRegistrationException::keyTaken($key);
         }
 
@@ -290,7 +293,7 @@ class Resources
             $this->baseOwners[$key] = (string) $baseOwner;
         }
 
-        if (! $core) {
+        if ($kind === ResourceKind::Site) {
             $this->permissions->register($key, $resource->readOnly() ? ['view'] : self::ACTIONS, 'hata_permissions');
         }
 
@@ -793,12 +796,12 @@ class Resources
 
     /**
      * An alternation of the keys of the site's resources in the panel for the generic routes' constraint, e.g.
-     * "makers|machines" (a core resource has routes of its own, `admin.<key>.*`). Matches nothing when the panel has no
-     * site resource.
+     * "makers|machines" (a core resource has routes of its own, `admin.<key>.*`, and a content type content's,
+     * `admin.content.*`). Matches nothing when the panel has no site resource.
      */
     public function pattern(string $panel = 'admin'): string
     {
-        $keys = array_keys(array_filter($this->in($panel), fn (Resource $resource): bool => ! $resource::isCore()));
+        $keys = array_keys(array_filter($this->in($panel), fn (Resource $resource): bool => $resource->kind() === ResourceKind::Site));
 
         if ($keys === []) {
             return '(?!)';

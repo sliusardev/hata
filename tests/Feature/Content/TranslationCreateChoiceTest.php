@@ -67,7 +67,7 @@ it('fills the shared fields of an empty form with the group values', function ()
     seedRolesAndPermissions();
     $this->actingAs(User::factory()->withPermissions(['admin.access', 'products.view', 'products.create', 'products.edit'])->create());
     $source = Entry::factory()->create(['type' => 'products', 'slug' => 'table', 'path' => 'table', 'title' => 'Table', 'fields' => ['subtitle' => 'Oak']]);
-    $source->group->update(['type' => 'products', 'shared' => ['price' => 10]]);
+    $source->update(['shared' => ['price' => 10]]);
 
     newTranslationForm(['from' => (string) $source->id, 'locale' => 'uk'], 'products')
         ->assertSet('form.title', '')

@@ -262,11 +262,10 @@ test('choosing a translation needs edit, and only for a language the record lack
     translationPicker($page)->call('pick', 999)->assertNotFound();
 });
 
-test('a translation is unlinked after a confirmation and takes a copy of the shared values', function () {
+test('a translation is unlinked after a confirmation and keeps the shared values', function () {
     $this->actingAs(translator());
-    $page = Entry::factory()->create();
-    $page->group->update(['shared' => ['price' => 10]]);
-    $ukrainian = Entry::factory()->translationOf($page, 'uk')->create(['title' => 'Про нас']);
+    $page = Entry::factory()->create(['shared' => ['price' => 10]]);
+    $ukrainian = Entry::factory()->translationOf($page, 'uk')->create(['title' => 'Про нас', 'shared' => ['price' => 10]]);
     $polish = Entry::factory()->translationOf($page, 'pl')->create();
 
     translationForm($page)
@@ -280,7 +279,7 @@ test('a translation is unlinked after a confirmation and takes a copy of the sha
     $ukrainian->refresh();
 
     expect($ukrainian->entry_group_id)->not->toBe($page->entry_group_id)
-        ->and($ukrainian->group->shared)->toBe(['price' => 10])
+        ->and($ukrainian->shared)->toBe(['price' => 10])
         ->and($polish->fresh()->entry_group_id)->toBe($page->entry_group_id);
 });
 
@@ -360,26 +359,26 @@ test('a save is refused when its parent left the language or moved under the rec
     $refused = fn (Closure $save, string $field) => expect($save)
         ->toThrow(fn (ValidationException $exception) => expect($exception->errors())->toHaveKey($field));
 
-    $paths->lockForSave($page, $parent, 'en');
+    $paths->lockEntries($page, $parent, 'en');
 
     // The parent took another language after it was validated.
     Entry::query()->whereKey($parent->id)->update(['locale' => 'uk']);
-    $refused(fn () => $paths->lockForSave($page, $parent, 'en'), 'parent_id');
-    $refused(fn () => $paths->lockForSave(null, $parent, 'en'), 'parent_id');
+    $refused(fn () => $paths->lockEntries($page, $parent, 'en'), 'parent_id');
+    $refused(fn () => $paths->lockEntries(null, $parent, 'en'), 'parent_id');
 
     // The parent was moved under the record itself.
     Entry::query()->whereKey($parent->id)->update(['locale' => 'en', 'path' => 'team/company']);
     $parent->path = 'team/company';
-    $refused(fn () => $paths->lockForSave($page, $parent, 'en'), 'parent_id');
+    $refused(fn () => $paths->lockEntries($page, $parent, 'en'), 'parent_id');
 
     // The parent went to the trash.
     Entry::query()->whereKey($parent->id)->update(['path' => 'company', 'deleted_at' => now()]);
     $parent->path = 'company';
-    $refused(fn () => $paths->lockForSave($page, $parent, 'en'), 'parent_id');
+    $refused(fn () => $paths->lockEntries($page, $parent, 'en'), 'parent_id');
 
     // The record itself was moved by another request.
     Entry::query()->whereKey($page->id)->update(['path' => 'our-team']);
-    $refused(fn () => $paths->lockForSave($page, null, 'en'), 'slug');
+    $refused(fn () => $paths->lockEntries($page, null, 'en'), 'slug');
 });
 
 test('linking decides from the stored records, not from the loaded ones', function () {
@@ -395,16 +394,15 @@ test('linking decides from the stored records, not from the loaded ones', functi
         ->and($ukrainian->fresh()->entry_group_id)->not->toBe($page->entry_group_id);
 });
 
-test('unlinking copies the shared values as they are stored now', function () {
+test('unlinking keeps the shared values as they are stored now', function () {
     $actor = translator();
     $page = Entry::factory()->create();
     $ukrainian = Entry::factory()->translationOf($page, 'uk')->create();
-    $ukrainian->load('group');
 
-    // Another translation saved a shared value after this one was loaded.
-    $page->group->update(['shared' => ['price' => 25]]);
+    // Another translation saved a shared value after this one was loaded: the save wrote it to every record.
+    Entry::query()->whereKey([$page->id, $ukrainian->id])->update(['shared' => ['price' => 25]]);
 
     app(UnlinkTranslation::class)->handle($actor, $ukrainian);
 
-    expect($ukrainian->fresh()->group->shared)->toBe(['price' => 25]);
+    expect($ukrainian->fresh()->shared)->toBe(['price' => 25]);
 });

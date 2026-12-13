@@ -33,7 +33,7 @@ type shares the content-type registry and everything built on it:
 - **The same switch.** Site settings → Content types lists it; a block type that is off is left out of
   `ContentTypes::active()` and `blocks()`.
 - **The same records.** Its records are rows of `entries`, one per language, translations linked by `entry_groups`,
-  the type's fields in `fields` (shared ones in `entry_groups.shared`), the same trash. `slug` and `path` are internal
+  the type's fields in `fields` (shared ones in `entries.shared`, the same on every record of the group), the same trash. `slug` and `path` are internal
   (unique per type and language, as for any type); no address is built from them.
 - **The same fields**, plus the list field for blocks made of repeated parts: a `Repeater`
   ([content](content.md), "Fields") holds rows of sub-fields (the slider's slides: an image, a title, a text, a link).
@@ -86,7 +86,7 @@ markup. Text keeps every button:
 | Slider (`slider`) | `SliderBlock` | `photo` | the slides | `slides` (`Repeater`, at most `SliderBlock::MAX_SLIDES`, 20 rows of `image` `MediaFile->accept('image')`, `title` `TextInput`, `text` `Textarea`, `link` `Link`; no sub-field required) |
 | Menu (`menu`) | `MenuBlock` | `bars-3` | the menu items | `items` (`MenuItems`, the default 200 items, three levels) |
 
-The shared fields (`phones`, `email`, `map_url`) are kept once per group of translations (`entry_groups.shared`); the
+The shared fields (`phones`, `email`, `map_url`) are the same on every record of a group of translations (`entries.shared`); the
 address and the hours, the slides and the menu items belong to each translation: a new translation starts with them
 empty (`Entry::blankFor()`) or, as a copy, from a copy of them (`Entry::copyFor()`).
 

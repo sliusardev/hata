@@ -61,7 +61,16 @@ trait UsesMediaAsResource
             return;
         }
 
-        $this->setAttribute($field, $definition->withoutMedia($this->getAttribute($field), $mediaId));
+        $key = ResourceForm::storageKey($definition);
+
+        if ($key === null) {
+            $this->setAttribute($field, $definition->withoutMedia($this->getAttribute($field), $mediaId));
+        } else {
+            // a field in a JSON column: the column with the key's value changed, the others kept
+            $stored = [];
+            ResourceForm::putStored($stored, $definition, $definition->withoutMedia(ResourceForm::recordValue($definition, $this), $mediaId), $this);
+            $this->setAttribute(ResourceForm::storageColumn($definition), $stored[ResourceForm::storageColumn($definition)]);
+        }
 
         if ($this->isDirty()) {
             $this->save();

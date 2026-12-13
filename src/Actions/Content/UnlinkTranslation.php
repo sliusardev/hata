@@ -11,11 +11,9 @@ use Illuminate\Support\Facades\Gate;
 
 class UnlinkTranslation
 {
-    public function __construct(private readonly EntryWriter $writer) {}
-
     /**
-     * Takes a record out of its translations: it gets a group of its own with a copy of the shared fields' values
-     * (and their file usages), and the others stay together.
+     * Takes a record out of its translations: it gets a group of its own and keeps its shared values (its own
+     * `shared`, with their file usages), and the others stay together.
      *
      * @throws ProtectedActionException when the record is in the trash or has no translations
      */
@@ -38,10 +36,7 @@ class UnlinkTranslation
                 throw ProtectedActionException::because('hata::content.link.alone');
             }
 
-            // Read under a lock, not from the group the caller loaded: another translation may have just saved.
-            $shared = EntryGroup::query()->whereKey($entry->entry_group_id)->lockForUpdate()->value('shared');
-
-            $group = EntryGroup::query()->create(['type' => $entry->type, 'shared' => $shared]);
+            $group = EntryGroup::query()->create(['type' => $entry->type]);
 
             // Not through the model: unlinking is not an edit, so `updated_at` stays. The group it leaves moves instead
             // (the sitemap's alternates changed); the new group is new.
@@ -51,8 +46,6 @@ class UnlinkTranslation
             $entry->entry_group_id = $group->id;
             $entry->syncOriginalAttribute('entry_group_id');
             $entry->setRelation('group', $group);
-
-            $this->writer->syncSharedUsages($group, $entry->type());
         });
     }
 }

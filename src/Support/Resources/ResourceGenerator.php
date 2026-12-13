@@ -4,6 +4,7 @@ namespace Hata\Support\Resources;
 
 use Hata\Hata;
 use Hata\Resources\Concerns\Searchable;
+use Hata\Resources\ResourceKind;
 use Hata\Resources\Resources;
 use Hata\Support\Install\ConfigFileEdits;
 use Hata\Support\Permissions\PermissionRegistry;
@@ -214,7 +215,7 @@ class ResourceGenerator
 
         $existing = $this->resources->all()[$key] ?? null;
 
-        if ($existing !== null && $existing::isCore()) {
+        if ($existing !== null && $existing->kind() === ResourceKind::Core) {
             throw new InvalidArgumentException("The key [{$key}] is Hata's own resource: change it with a subclass of ".$existing::class.' named in config/hata.php.');
         }
 

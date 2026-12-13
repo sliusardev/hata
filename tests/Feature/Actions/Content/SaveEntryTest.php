@@ -128,7 +128,7 @@ function registerEventsType(): ContentType
 /**
  * @return array<string, int>
  */
-function usagesOf(Entry|EntryGroup $usable): array
+function usagesOf(Entry $usable): array
 {
     return MediaUsage::query()
         ->where('usable_type', $usable->getMorphClass())
@@ -312,17 +312,20 @@ test('a translation by an actor without edit leaves the shared values alone; a n
 
     expect($en->exists)->toBeTrue()
         ->and($en->fresh()->fieldValue('subtitle'))->toBe('Oak')
-        ->and($uk->group->fresh()->shared)->toBe(['price' => 10]);
+        ->and($uk->fresh()->shared)->toBe(['price' => 10])
+        ->and($en->fresh()->shared)->toBe(['price' => 10]);
 
     $event = createEntryAs($this->superAdmin, 'events', 'uk', ['title' => 'Подія', 'slug' => 'podiia', 'fields' => ['gallery' => [$a->id]]]);
-    createEntryAs($creator, 'events', 'en', ['title' => 'Event', 'slug' => 'event', 'fields' => ['gallery' => [$b->id]]], $event);
+    $translated = createEntryAs($creator, 'events', 'en', ['title' => 'Event', 'slug' => 'event', 'fields' => ['gallery' => [$b->id]]], $event);
 
-    expect($event->group->fresh()->shared['gallery'])->toBe([$a->id])
-        ->and(usagesOf($event->group))->toBe(["shared.gallery:{$a->id}"]);
+    expect($event->fresh()->shared['gallery'])->toBe([$a->id])
+        ->and($translated->fresh()->shared['gallery'])->toBe([$a->id])
+        ->and(usagesOf($event))->toBe(["shared.gallery:{$a->id}"])
+        ->and(usagesOf($translated))->toBe(["shared.gallery:{$a->id}"]);
 
     $own = createEntryAs($creator, 'products', 'uk', ['title' => 'Шафа', 'slug' => 'shafa', 'fields' => ['price' => '20']]);
 
-    expect($own->group->fresh()->shared)->toBe(['price' => 20]);
+    expect($own->fresh()->shared)->toBe(['price' => 20]);
 });
 
 test('publishing without a date publishes now; a future date schedules; the date is read in the site timezone', function () {
@@ -366,7 +369,8 @@ test('a shared field written from one translation reads the same from the other'
         ->and($uk->fresh()->fieldValue('subtitle'))->toBe('Дуб')
         ->and($en->fresh()->fieldValue('subtitle'))->toBe('Oak')
         ->and($en->fresh()->fields)->not->toHaveKey('price')
-        ->and($uk->group->fresh()->shared)->toBe(['price' => 12.5]);
+        ->and($uk->fresh()->shared)->toBe(['price' => 12.5])
+        ->and($en->fresh()->shared)->toBe(['price' => 12.5]);
 
     updateEntryAs($this->superAdmin, $uk->fresh(), ['title' => 'Стіл', 'slug' => 'stil', 'fields' => ['price' => '9', 'subtitle' => 'Дуб']]);
 
@@ -522,7 +526,7 @@ test('the current author may stay even after losing the permission', function ()
     expect($page->fresh())->title->toBe('Про нас!')->author_id->toBe($writer->id);
 });
 
-test('media fields record their usages on the record, shared ones on the group, and forgetting a file clears each kind', function () {
+test('media fields record their usages on the record, shared ones too, and forgetting a file clears each kind', function () {
     registerEventsType();
     [$a, $b] = Media::factory()->image()->count(2)->create()->all();
     $document = Media::factory()->document()->create();
@@ -534,14 +538,13 @@ test('media fields record their usages on the record, shared ones on the group, 
         'body' => '<p>Текст</p><img data-media-id="'.$a->id.'" alt="A"><img data-media-id="'.$b->id.'" alt="B">',
         'fields' => ['file' => $document->id, 'photos' => [$a->id, $b->id], 'gallery' => [$b->id, $a->id]],
     ]);
-    $group = $event->group;
 
     expect(usagesOf($event))->toBe([
         "body:{$a->id}", "body:{$b->id}", "fields.file:{$document->id}", "fields.photos:{$a->id}", "fields.photos:{$b->id}", "image:{$a->id}",
+        "shared.gallery:{$a->id}", "shared.gallery:{$b->id}",
     ])
-        ->and(usagesOf($group))->toBe(["shared.gallery:{$a->id}", "shared.gallery:{$b->id}"])
         ->and(MediaUsage::query()->where('field', 'image')->first()->label())->toBe('Event: Подія')
-        ->and(MediaUsage::query()->where('field', 'shared.gallery')->first()->label())->toBe('Event: Подія (all languages)');
+        ->and(MediaUsage::query()->where('field', 'shared.gallery')->first()->label())->toBe('Event: Подія');
 
     MediaUsage::forgetAll([$a]);
     $event->refresh();
@@ -551,7 +554,7 @@ test('media fields record their usages on the record, shared ones on the group, 
         ->and($event->body)->toContain('data-media-id="'.$b->id.'"')
         ->and($event->fields['photos'])->toBe([$b->id])
         ->and($event->fields['file'])->toBe($document->id)
-        ->and($group->fresh()->shared['gallery'])->toBe([$b->id]);
+        ->and($event->shared['gallery'])->toBe([$b->id]);
 
     MediaUsage::forgetAll([$document]);
 
@@ -571,17 +574,15 @@ test('rich text fields are cleaned like the body and their images are usages tha
             'terms' => $hostile.$b->id.'" alt="B">',
         ],
     ]);
-    $group = $event->group;
 
     expect($event->fields['notes'])->toBe('<p>Hi</p><a>l</a><img data-media-id="'.$a->id.'" alt="A"><img data-media-id="999999" alt="gone">')
-        ->and($group->shared['terms'])->toBe('<p>Hi</p><a>l</a><img data-media-id="'.$b->id.'" alt="B">')
-        ->and(usagesOf($event))->toBe(["fields.notes:{$a->id}"])
-        ->and(usagesOf($group))->toBe(["shared.terms:{$b->id}"]);
+        ->and($event->shared['terms'])->toBe('<p>Hi</p><a>l</a><img data-media-id="'.$b->id.'" alt="B">')
+        ->and(usagesOf($event))->toBe(["fields.notes:{$a->id}", "shared.terms:{$b->id}"]);
 
     MediaUsage::forgetAll([$a, $b]);
 
     expect($event->fresh()->fields['notes'])->toBe('<p>Hi</p><a>l</a><img data-media-id="999999" alt="gone">')
-        ->and($group->fresh()->shared['terms'])->toBe('<p>Hi</p><a>l</a>');
+        ->and($event->fresh()->shared['terms'])->toBe('<p>Hi</p><a>l</a>');
 
     $empty = createEntryAs($this->superAdmin, 'events', 'en', ['title' => 'Empty', 'slug' => 'empty', 'fields' => ['notes' => '<p></p>']]);
     expect($empty->fields['notes'])->toBeNull();

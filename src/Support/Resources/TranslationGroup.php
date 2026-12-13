@@ -17,6 +17,15 @@ final readonly class TranslationGroup
     public function __construct(public array $rows, private array $hidden) {}
 
     /**
+     * The column that links a model's translations (`Translatable::translationGroupColumn()`): `translation_group`
+     * for a model without the trait.
+     */
+    public static function column(Model $model): string
+    {
+        return method_exists($model, 'translationGroupColumn') ? (string) $model->translationGroupColumn() : 'translation_group';
+    }
+
+    /**
      * The group's row in the language, if any (the unique index allows only one, trashed ones counted).
      */
     public function in(string $locale): ?Model

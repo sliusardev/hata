@@ -5,19 +5,26 @@ namespace Hata\Support\Content;
 use Hata\Content\ContentType;
 use Hata\Models\Entry;
 use Hata\Models\EntryRedirect;
+use Hata\Resources\RecordAddress;
+use Hata\Resources\Resource;
 use Hata\Resources\Resources;
+use Hata\Support\Localization\ContentLocales;
 use Hata\Support\Localization\ReservedSlugs;
 use Hata\Support\PublicSite\PathPrefix;
 use Hata\Support\PublicSite\SaveLock;
 use Hata\Support\PublicSite\Slugs;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Validation\ValidationException;
+use InvalidArgumentException;
 
 /**
  * Slugs and paths of records: generating a free slug, building a path and moving a record (with its
- * descendants) to a new path while keeping the old ones as redirects.
+ * descendants) to a new path while keeping the old ones as redirects. It is a content type's address writer
+ * (`RecordAddress`) until content's addresses move onto the resource address engine (6b): the interface's methods
+ * take the record's type from the record (`Entry::type()`).
  */
-class EntryPaths
+class EntryPaths implements RecordAddress
 {
     public function __construct(
         private readonly ReservedSlugs $reserved,
@@ -191,19 +198,24 @@ class EntryPaths
      *
      * @throws ValidationException when the parent is no longer valid (`parent_id`) or the record changed (`slug`)
      */
-    public function lockForSave(?Entry $entry, ?Entry $parent, string $locale): void
+    public function lockEntries(?Entry $entry, ?Entry $parent, string $locale, ?int $group = null): void
     {
         $ids = array_values(array_filter([$entry?->id, $parent?->id]));
 
-        if ($ids === []) {
+        if ($ids === [] && $group === null) {
             return;
         }
 
-        $rows = SaveLock::rows(Entry::query(), 'id', $ids, ['id', 'locale', 'path']);
+        // with the group's rows (trashed ones too: a shared write reaches them), in the one key order
+        $also = $group === null ? null : function (Builder $query) use ($group): void {
+            $query->where('entry_group_id', $group);
+        };
+        $live = SaveLock::rows(Entry::withTrashed(), 'id', $ids, ['id', 'locale', 'path', 'deleted_at'], $also)
+            ->reject(fn (Entry $row): bool => $row->trashed());
         $ownPath = null;
 
         if ($entry?->exists) {
-            $own = $rows->get($entry->id);
+            $own = $live->get($entry->id);
 
             if ($own === null || $own->locale !== $entry->getOriginal('locale') || $own->path !== $entry->getOriginal('path')) {
                 throw ValidationException::withMessages(['slug' => __('hata::content.entry.changed_meanwhile')]);
@@ -217,7 +229,7 @@ class EntryPaths
             return;
         }
 
-        $fresh = $rows->get($parent->id);
+        $fresh = $live->get($parent->id);
 
         if ($fresh === null
             || $fresh->locale !== $locale
@@ -225,5 +237,93 @@ class EntryPaths
             || ($ownPath !== null && SaveLock::isAtOrBelow($fresh->path, $ownPath))) {
             throw ValidationException::withMessages(['parent_id' => __('hata::content.entry.parent_invalid')]);
         }
+    }
+
+    /**
+     * `lockEntries()` of a record about to be saved through the resource engine: its row, its parent's (the `parent`
+     * relation) and, with `$withGroup`, its group's rows.
+     *
+     * @throws ValidationException
+     */
+    public function lockForSave(Resource $resource, Model $record, bool $withGroup = false): void
+    {
+        $entry = self::entry($record);
+        $parent = $entry->parent_id === null ? null : $entry->parent;
+
+        $this->lockEntries($entry->exists ? $entry : null, $parent, $entry->locale, $withGroup ? $entry->entry_group_id : null);
+    }
+
+    /**
+     * The slug checks and the path build: an empty slug is made from the title (`suggest()`), a slug reserved at the
+     * top is refused, and the path is built under the parent. A saved record whose path changes is moved with what is
+     * below it (`move()`, which stores it); a new one frees its path of a redirect.
+     *
+     * @throws ValidationException keyed `slug`
+     */
+    public function beforeSave(Resource $resource, Model $record): void
+    {
+        $entry = self::entry($record);
+        $type = $entry->type();
+        $parent = $entry->parent_id === null ? null : $entry->parent;
+        $slug = (string) $entry->slug;
+
+        if ($slug === '') {
+            $slug = $this->suggest($type, $entry->locale, $parent, (string) $entry->title, $entry);
+        }
+
+        if ($slug === '' || $this->isReserved($type, $entry->locale, $parent, $slug)) {
+            throw ValidationException::withMessages(['slug' => __('hata::content.slug.reserved')]);
+        }
+
+        $entry->slug = $slug;
+        $path = $this->pathFor($type, $parent, $slug);
+
+        if ($entry->exists && $entry->getOriginal('path') !== $path) {
+            $this->move($entry, $path);
+
+            return;
+        }
+
+        if (! $entry->exists) {
+            EntryRedirect::query()->where('type', $entry->type)->where('locale', $entry->locale)->where('path', $path)->delete();
+        }
+
+        $entry->path = $path;
+    }
+
+    /**
+     * Nothing: `beforeSave()` moved what is below a new path.
+     */
+    public function afterSave(Resource $resource, Model $record): void {}
+
+    /**
+     * The Address card's prefix: `/`, the language's prefix, the type's base and the parent's path, each followed by
+     * `/`. Null for a type without addresses (a block type). The parent is the `parent` relation (one query when it is
+     * not loaded).
+     */
+    public function prefix(Resource $resource, Model $record, string $locale): ?string
+    {
+        $entry = self::entry($record);
+        $type = $entry->type();
+
+        if (! $type->routable()) {
+            return null;
+        }
+
+        $parent = $entry->parent_id === null ? null : $entry->parent;
+        $segments = array_filter(
+            [app(ContentLocales::class)->canonicalPrefix($locale), $type->base($locale), $parent?->path],
+            fn (?string $segment): bool => $segment !== null && $segment !== '',
+        );
+
+        return '/'.implode('', array_map(fn (string $segment): string => trim($segment, '/').'/', $segments));
+    }
+
+    /**
+     * @throws InvalidArgumentException when the record is not an entry
+     */
+    private static function entry(Model $record): Entry
+    {
+        return $record instanceof Entry ? $record : throw new InvalidArgumentException('EntryPaths writes the addresses of content records ('.Entry::class.'), not ['.$record::class.'].');
     }
 }

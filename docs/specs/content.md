@@ -171,7 +171,7 @@ used, the common API (`make()`, `label()`, `helperText()`, `default()`, `placeho
 `searchable()`, `shared()`), the
 hooks a field kind overrides and a site's own field kind are in [forms](forms.md); this section keeps what is the
 content types' own. The values are stored in the record's JSON column `fields` (a `shared()` field, the same in every
-language of a record group, in `entry_groups.shared`). `translatable()` (a value per content language) is for theme
+language of a record group, in the record's JSON column `shared`, written to every record of the group on save). `translatable()` (a value per content language) is for theme
 settings only: registering a content type with a translatable field throws an `InvalidArgumentException` naming the
 field (see `docs/specs/themes.md`). So do `aside()` (a content type's form has no side column for its fields),
 `unique()` (only a resource checks its table) and `disabled()` (a record's fields are copied between translations, so
@@ -350,7 +350,13 @@ Everything is printed escaped.
 
 ## Records
 
-Tables: `entry_groups` (`type`, `shared` JSON), `entries` and `entry_redirects`. Columns as in the design. Lengths:
+Tables: `entry_groups` (`type` and timestamps: the anchor of a group of translations, which block placements, the
+home page and menu links point at), `entries` and `entry_redirects`. Columns as in the design; `entries.shared`
+(nullable JSON, migration `entries_on_resource_contract`, 6a) holds the values of the type's shared fields, the same on
+every record of a group. That migration moved each group's former `entry_groups.shared` to every record of it (trashed
+ones too, one `UPDATE` per group, 500 groups per chunk) and the media usages recorded on a group to each of its
+records (`usable_type = entry`, the same `shared.<name>` field), then dropped `entry_groups.shared`; its `down()` moves
+them back. Lengths:
 `type` 40, `locale` 12, `title`, `slug` and `path` 255. Unique indexes: (`entry_group_id`, `locale`) and
 (`type`, `locale`, `path`); (`type`, `locale`, `deleted_at`, `status`, `published_at`) is a plain index (the list's counters and page count
 read it alone), and so is `deleted_at` (the trash prune). `published_at` is a `dateTime`, not a `timestamp`, whose
@@ -362,18 +368,25 @@ for good removes its redirects. `template` (nullable, 64; migration `add_templat
 of a theme's per-record template, belonging to no particular theme: a key the theme in use lacks is kept and skipped at render
 (`docs/specs/themes.md`, "A template for one record").
 
-`Hata\Models\EntryGroup`: casts `shared` to an array; `entries()`; `takenLocales($groupId)` (the languages the group
+`Hata\Models\EntryGroup`: the anchor row, made by `Entry::newTranslationGroup()` (or `CreateEntry`), its `updated_at`
+moved and an emptied one deleted by `Entry::touchTranslationGroup()` (`deleteEmptied()`); `entries()`; `takenLocales($groupId)` (the languages the group
 holds a record in, trashed ones included) and `recordIn($groupId, $locale)` (that record, trashed or not) are the one
 answer to "is this language taken" for `CreateEntry`, `UpdateEntry` and the create page. `Hata\Models\EntryRedirect`: `entry()`.
 
-`Hata\Models\Entry` (soft deletes are the trash; `HasSearchIndex` from title and slug):
+`Hata\Models\Entry` (soft deletes are the trash; `HasSearchIndex` from title and slug). It is on the resource storage
+contract ([resources](resources.md), "Translations, publishing and trash"): `Translatable` with its group column
+`entry_group_id` (`translationGroupColumn()`; `newTranslationGroup()` inserts an `entry_groups` row of the record's type
+and returns its id; `touchTranslationGroup()` moves the row's `updated_at`, or deletes it when no record is left in it,
+trashed ones counted), `Publishable` (its own `status`/`published_at` columns and `EntryState` are exactly that
+contract's), `Searchable` (its `search()` scope; `HasSearchIndex` still fills the column), `SoftDeletes` and `HasAuthor`.
+`fields` and `shared` are cast to arrays.
 
 | Member | Meaning |
 |---|---|
-| `group()`, `parent()`, `children()`, `author()`, `image()` | relations |
-| `groupEntries()` | relation: every record of the group, this one included, trashed left out; eager load it in lists |
-| `translations()` | method, not a relation: the other records of the group, taken from the loaded `groupEntries` when there is one (no query per record) |
-| `ofType($type)`, `inLocale($locale)` | scopes |
+| `group()`, `parent()`, `children()`, `author()`, `image()` | relations (`author()` is `HasAuthor`'s) |
+| `groupRecords()` | relation (`Translatable`'s): every record of the group, this one included, trashed left out; eager load it in lists |
+| `translations()`, `translationIn($locale)` | `Translatable`'s: the other records of the group, taken from the loaded `groupRecords` when there is one (no query per record); the one in a language |
+| `ofType($type)`, `inLocale($locale)` | scopes (`inLocale()` is `Translatable`'s) |
 | `inState(EntryState)` | scope: the SQL of `state()`, the one definition the list's tabs and `public()` use |
 | `under($type, $locale, $path)` | scope: the records under a path (same type and language, path starting with it and `/`); `descendants()` and the purge use it |
 | `public()` | scope: `published`, `published_at <= now()`, not trashed |
@@ -384,7 +397,7 @@ answer to "is this language taken" for `CreateEntry`, `UpdateEntry` and the crea
 | `descendants()` | query of the records under this one: same type and language, `path` starting with this path and `/` (live ones unless the caller adds `withTrashed()`/`onlyTrashed()`) |
 | `descendantsCount()` | how many descendants are in the record's own state, one query; for the confirmation text. For a live record the live ones (what trashing takes along); for a trashed record every trashed record under its path, which is exactly what deleting it for good removes besides itself |
 | `url($absolute = true)` | the site address from the `content` route (`ContentLocales::route()` in the record's language): the language's prefix (`/<prefix>`, which may differ from its code, `/ua` for `uk`; none for the default content language unless `content_prefix_default` is on), the type's base for that language, then `path`. No query |
-| `fieldValue($name)` | a shared field's value from the group's `shared`, any other from `fields` |
+| `fieldValue($name)` | a shared field's value from `shared`, any other from `fields` |
 
 `Hata\Enums\EntryStatus` (`Draft`, `Published`) is stored; `EntryState` is not.
 
@@ -404,7 +417,7 @@ group and type).
 | `pathFor($type, $parent, $slug)` | the parent's path and the slug |
 | `move($entry, $newPath, $keepOldPaths = true)` | for the caller's transaction: sets the record's path, rewrites the path of every descendant (same type and language, trashed included, matched by the old path followed by `/`) with one `UPDATE`, deletes the redirect rows whose path a record now holds, and stores every old path in `entry_redirects` with one upsert (an existing row for that path is pointed at the record). Five queries whatever the number of descendants. With `$keepOldPaths = false` no redirect is stored (a record restored from the trash). The SQL concat is the one driver-specific part (`||` on SQLite, `CONCAT` on MySQL) |
 | `relocate($entry, $locale, $path)` | for the caller's transaction, when a record without descendants takes another language: stores the old (type, language, path) in `entry_redirects` pointing at the record (upsert), deletes a redirect row holding the new language and path, and sets the record's `locale` and `path` without saving. `move()` is not used for it: it matches descendants by the path prefix, which in the new language would be unrelated records |
-| `lockForSave($entry, $parent, $locale)` | for the caller's transaction, before it writes: locks the record's row and the parent's in id order (two saves never wait on each other) and checks what validation saw still holds: the record is live with the language and path the caller loaded (else a `slug` error, `content.entry.changed_meanwhile`), the parent is a live record of the language at the same path and not the record or anything under it (else `parent_id`, `content.entry.parent_invalid`). `CreateEntry` and `UpdateEntry` call it, so a page cannot land under a parent that has just left the language, and two pages cannot be moved under each other |
+| `lockEntries($entry, $parent, $locale, $group = null)` | for the caller's transaction, before it writes: locks the record's row and the parent's (with `$group`, every row of that group too, trashed ones counted) in id order (two saves never wait on each other) and checks what validation saw still holds: the record is live with the language and path the caller loaded (else a `slug` error, `content.entry.changed_meanwhile`), the parent is a live record of the language at the same path and not the record or anything under it (else `parent_id`, `content.entry.parent_invalid`). `CreateEntry` and `UpdateEntry` call it, so a page cannot land under a parent that has just left the language, and two pages cannot be moved under each other |
 | `isReserved($type, $locale, $parent, $slug)` | the one answer to "reserved at the top of the address": no parent, a type with no base, and the slug is in `ReservedSlugs` or is the base of any registered type or of a resource with public pages (`Resources::publicBases()`) in that language. Used by both `suggest()` and `EntrySlug` |
 
 `Hata\Rules\EntrySlug($type, $locale, $parent, $ignore)` checks, in this order: the format `^[a-z0-9]+(-[a-z0-9]+)*$`;
@@ -415,8 +428,13 @@ included, the record being edited excepted (one query; when the holder is in the
 `content.slug.taken_trashed`: restore it or delete it for good). Messages are `content.slug.*`. An empty value is left
 to `required`. The format is anchored with `\A` and `\z` (`EntrySlug::FORMAT`), so `"about\n"` is refused. The order of
 the checks and the format are `Hata\Rules\PublicSlug`'s, which `EntrySlug` and a public resource's `ResourceSlug` both
-extend; the row locks of `lockForSave()` are `Hata\Support\PublicSite\SaveLock`'s, shared with
-`ResourcePaths::lockForSave()`. The address field (the prefix shown read-only, then the slug) is the component
+extend; the row locks of `lockEntries()` are `Hata\Support\PublicSite\SaveLock`'s, shared with
+`ResourcePaths::lockForSave()`. `EntryPaths` implements `Hata\Resources\RecordAddress` (the resource engine's address
+writer, [resources](resources.md), "Public pages: slugs, paths and redirects") until content's addresses move onto the
+resource address engine (6b): `lockForSave()` (`lockEntries()` of the record, its `parent` and, when asked, its group),
+`beforeSave()` (an empty slug made with `suggest()`, a reserved one a `slug` error, the path built under the parent and
+a changed one `move()`d), `afterSave()` (nothing) and `prefix()` (`/`, the language's prefix, the type's base and the
+parent's path; null for a block type). The address field (the prefix shown read-only, then the slug) is the component
 `<x-hata::admin.address-input>`, which a public resource's Address card draws too.
 
 ## Body
@@ -696,9 +714,9 @@ defaults to the actor; only an actor with the type's `edit` chooses another one,
 is ignored and the actor is the author (so a creator can save a translation made with `copyFor()`, which copies the
 source's author). A translation (`$source` given) by an actor without the type's `edit` leaves the group's shared values
 alone: the shared fields of the data are neither validated nor written (`EntryInput::validate(..., withSharedFields:
-false)`), and the group and its `shared.<name>` usages are not touched, because those values belong to the records
-in the other languages, published ones included. A new record (no source) has a group of its own, and a creator sets
-its shared values. A path held by a redirect row takes it over (the row goes).
+false)`); the new record takes the group's `shared` on its own row (with its own `shared.<name>` usages) and the other
+records are not touched, because those values belong to the records in the other languages, published ones included.
+A new record (no source) has a group of its own, and a creator sets its shared values. A path held by a redirect row takes it over (the row goes).
 
 `Hata\Actions\Content\UpdateEntry::handle($actor, $entry, $data, $locale = null)`: authorizes `update`; refuses a record
 in the trash with `ProtectedActionException` (`content.entry.trashed`: it is restored first); the record's type never
@@ -722,22 +740,26 @@ already has, trashed ones included (`content.link.overlap`). Both groups' rows a
 decision is made from what the lock shows, not from the loaded records; a unique index refusal is the same overlap
 error, and the emptied group is deleted only when it really has no record left. Only
 `$other` moves: it leaves its own group, whose other records stay linked to each other, and takes the shared values
-of the group it joins; a group left empty is deleted with its usages. Written past the model, so `updated_at` stays:
+of the group it joins (`entries.shared` of the record it joins, with its own `shared.<name>` usages); both groups'
+`updated_at` move, and a group left empty is deleted. Written past the model, so `updated_at` stays:
 linking is not an edit.
 
-`Hata\Actions\Content\UnlinkTranslation::handle($actor, $entry)`: takes the record out of its group into a new one
-with a copy of the shared values (read under a lock inside the transaction) and their usages
-(`EntryWriter::syncSharedUsages()`); the others stay together.
+`Hata\Actions\Content\UnlinkTranslation::handle($actor, $entry)`: takes the record out of its group into a new one; it
+keeps its shared values and their usages (they are its own `shared` and its own usage rows), the group it left moves
+its `updated_at`, and the others stay together.
 Authorizes `update`; refuses a record in the trash (`content.entry.trashed`) and one with no other record in its
 group, trashed ones counted (`content.link.alone`).
 
 Both validate the data themselves (`EntryInput`), so a tampered value is a field error with nothing stored, and write
 in one transaction through `Hata\Actions\Content\EntryWriter`: the body through `BodySanitizer::clean()` with the type's body buttons (`ContentType::bodyButtons()`, blocks too);
 `published_at` set to now when publishing without one; per-language field values (`toStorage()`) into
-`entries.fields`, shared ones into `entry_groups.shared` (merged, so a value written from one translation reads the
-same from every other; only the shared fields the validated input carries, none for a creator's translation); then
-the media usages: `image`, `body` (only ids of existing files) and `fields.<name>` on the
-record, `shared.<name>` on the group (a rich text field's images only when the file exists). A new record with no files makes no usage query.
+`entries.fields`, shared ones into `entries.shared` (merged into what the record holds, a new translation starting
+from its group's; only the shared fields the validated input carries, none for a creator's translation); when they
+changed, the record's `shared` is written to every other record of the group, trashed ones too, in one `UPDATE` (their
+`updated_at` stays; their `shared.<name>` usages and, for a searched shared field, their search index follow) and the
+group's anchor row is touched (the sitemap's Last-Modified); then the media usages: `image`, `body` (only ids of
+existing files), `fields.<name>` and `shared.<name>` on the record (a rich text field's images only when the file
+exists). A new record with no files makes no usage query.
 
 `Entry::blankFor($locale)` is the form data of a new translation as an empty form (the default): the shared fields with
 the group's values, every other field at its default, `parent_id` = the parent's translation in that language or null,
@@ -746,12 +768,11 @@ and image, `draft` and no date; the author is left to the create page (the actor
 same as a copy of the source (`copy=1`): title, body, excerpt, SEO, image, author and every field (shared ones carry the
 group's values) copied, the slug still empty. Neither stores anything.
 
-`Entry` and `EntryGroup` implement `UsesMedia`. `Entry::mediaUsageLabel()` is "Page: <title>" (the type's label);
-`mediaUsageUrl()` is the edit page for a viewer who may view the type (also for a trashed record, whose form opens
-read-only); `forgetMedia()` clears `image`, removes the file's images from `body`
-(`withoutMedia()`) and empties a `fields.<name>` value or takes the id out of a gallery. `EntryGroup` is named after
-its record in the default content language ("Page: <title> (all languages)") and empties `shared.<name>` the same
-way. Trashed records are reached too: `MediaUsage::usable()` loads with `withTrashed()`, so a file deleted while its
+`Entry` implements `UsesMedia` (a group records no usage: each record of it holds its own usage of a shared file).
+`Entry::mediaUsageLabel()` is "Page: <title>" (the type's label); `mediaUsageUrl()` is the edit page for a viewer who
+may view the type (also for a trashed record, whose form opens read-only); `forgetMedia()` clears `image`, removes the
+file's images from `body` (`withoutMedia()`) and empties a `fields.<name>` or `shared.<name>` value or takes the id out
+of a gallery. Trashed records are reached too: `MediaUsage::usable()` loads with `withTrashed()`, so a file deleted while its
 record is in the trash is gone from the record (image cleared, body without its images) when it is restored.
 
 ## Trash
@@ -885,7 +906,7 @@ publishing resource's list, `hata::partials.admin.lists.tabs`):
 `$locales`, the site's) builds the list: `tab()`, `search()`, `sort('title'|'date'|'tree', 'asc'|'desc')`, `isTree()`, `query()`, `paginate($perPage)` and
 `counts()` (one query of five scalar subqueries, each the tab's own query through `Entry::inState()`, so a state is
 defined once for the rows and for their count). It selects only the columns a row shows and eager loads `image`, `author` (`id`,
-`name`) and `groupEntries` (`id`, `entry_group_id`, `locale`, `title`, `status`, `published_at`), so the page's query
+`name`) and `groupRecords` (`id`, `entry_group_id`, `locale`, `title`, `status`, `published_at`), so the page's query
 count does not depend on the number of rows (asserted with 5 and 20 rows). Permissions are checked once per render,
 not per row.
 

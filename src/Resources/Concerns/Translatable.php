@@ -10,11 +10,13 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Str;
 
 /**
- * Gives a resource's model a record per content language: its `locale` and `translation_group` columns
- * (`$table->translatable()` in the migration) link the translations of one record, as `entry_groups` does for
- * content. A record created without a group starts one of its own, and one created without a language (a seeder,
- * an import, a single-language site) gets the site's default content language. A trashed translation still holds its
- * language: the unique index counts it.
+ * Gives a resource's model a record per content language: its `locale` and group columns link the translations of one
+ * record. The group column is `translation_group` (a ULID, `$table->translatable()` in the migration) unless the model
+ * names another (`translationGroupColumn()`: content's `Entry` keeps `entry_group_id`, a key of its `entry_groups`
+ * anchor rows). A record created without a group starts one of its own (`newTranslationGroup()`), and one created
+ * without a language (a seeder, an import, a single-language site) gets the site's default content language. A
+ * trashed translation still holds its language: the unique index counts it. The engine tells the model when a group
+ * gained or lost a record (`touchTranslationGroup()`, nothing by default).
  *
  * @phpstan-require-extends Model
  */
@@ -23,8 +25,11 @@ trait Translatable
     public static function bootTranslatable(): void
     {
         static::creating(function (Model $record): void {
-            if (blank($record->getAttribute('translation_group'))) {
-                $record->setAttribute('translation_group', (string) Str::ulid());
+            /** @var Model&self $record */
+            $column = $record->translationGroupColumn();
+
+            if (blank($record->getAttribute($column))) {
+                $record->setAttribute($column, $record->newTranslationGroup());
             }
 
             if (blank($record->getAttribute('locale'))) {
@@ -32,6 +37,31 @@ trait Translatable
             }
         });
     }
+
+    /**
+     * The column that links the translations of one record (the same value on each).
+     */
+    public function translationGroupColumn(): string
+    {
+        return 'translation_group';
+    }
+
+    /**
+     * A new group for a record that starts one of its own (created without one, or unlinked from its translations):
+     * a ULID by default. Called inside the caller's transaction, so a model whose groups are rows of their own may
+     * insert one here.
+     */
+    public function newTranslationGroup(): string|int
+    {
+        return (string) Str::ulid();
+    }
+
+    /**
+     * Told when a group gained or lost a record (linked, unlinked, a new translation joined it), inside the change's
+     * transaction: nothing by default. Content's `Entry` moves its anchor row's `updated_at` (the sitemap's
+     * Last-Modified), or deletes the row when no record is left in it.
+     */
+    public function touchTranslationGroup(string|int $group): void {}
 
     /**
      * @param  Builder<static>  $query
@@ -49,7 +79,9 @@ trait Translatable
      */
     public function groupRecords(): HasMany
     {
-        return $this->hasMany(static::class, 'translation_group', 'translation_group');
+        $column = $this->translationGroupColumn();
+
+        return $this->hasMany(static::class, $column, $column);
     }
 
     /**

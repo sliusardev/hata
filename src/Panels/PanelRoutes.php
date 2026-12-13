@@ -7,6 +7,7 @@ use Hata\Http\Middleware\AuthorizeResourcePage;
 use Hata\Http\Middleware\ServePanel;
 use Hata\Pages\PageEntry;
 use Hata\Pages\Pages;
+use Hata\Resources\ResourceKind;
 use Hata\Resources\Resources;
 use Illuminate\Routing\Route as RoutingRoute;
 use Illuminate\Support\Facades\Route;
@@ -227,8 +228,13 @@ final class PanelRoutes
             foreach ($resources as $key => $resource) {
                 $pages = $resource->getPages();
 
+                // a content type's pages are content's routes (`admin.content.*`)
+                if ($resource->kind() === ResourceKind::Content) {
+                    continue;
+                }
+
                 foreach (['index' => '', 'create' => '/create', 'edit' => '/{record}/edit'] as $page => $path) {
-                    if ($resource::isCore()) {
+                    if ($resource->kind() === ResourceKind::Core) {
                         // Hata's own resource at `<admin>/<key>`, named `admin.<key>.<page>`, in the admin only:
                         // Hata's generic page, or the one the resource (a site's subclass) puts in its place, guarded
                         // as a replaced page is.
