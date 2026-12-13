@@ -313,7 +313,8 @@ final class Panels
     /**
      * Refuses panels that cannot have their routes, before they are registered: no panel `admin`, or one whose
      * provider is not `AdminPanelProvider` (or a subclass), or whose path is not `hata.panel.path`; an id twice, not lowercase letters, digits and hyphens, or
-     * one of `RESERVED_IDS`; a path twice, or one `PanelPath::resolve()` refuses. Each message names the panel and its
+     * one of `RESERVED_IDS`; a path twice, or (another panel's) one `PanelPath::resolve()` refuses. The admin's path is
+     * resolved by routes/admin.php as it loads, before the site's routes, so it is not resolved again here. Each message names the panel and its
      * path.
      *
      * @throws InvalidArgumentException
@@ -362,7 +363,11 @@ final class Panels
                 throw PanelPath::refuse($path, $id, "the panel [{$paths[$path]}] already uses it");
             }
 
-            PanelPath::resolve($path, $id);
+            // the admin's path is resolved where Hata's own admin routes load (routes/admin.php), before the site's
+            // routes: resolving it again here, after them, would refuse a site route under it accepted before panels
+            if ($id !== 'admin') {
+                PanelPath::resolve($path, $id);
+            }
 
             $ids[$id] = true;
             $paths[$path] = $id;

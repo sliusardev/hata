@@ -82,11 +82,14 @@ it('refuses a class that is not a panel provider', function () {
         ->toThrow(InvalidArgumentException::class, 'stdClass');
 });
 
-it('keeps naming HATA_PANEL_PATH when the admin\'s path is refused', function () {
-    config(['hata.panel.path' => 'settings']);
+it('leaves the admin\'s path to routes/admin.php, so a site route under it not named admin.* still boots', function () {
+    // routes/admin.php resolves HATA_PANEL_PATH while it loads (AdminPathValidationTest); validate() runs after the
+    // site's routes/web.php, where a route such as /admin/export was accepted before panels existed
+    Route::get('admin/export', fn () => 'export');
 
-    expect(fn () => validatePanels([AdminPanelProvider::class]))
-        ->toThrow(InvalidArgumentException::class, 'HATA_PANEL_PATH (hata.panel.path) is invalid: "settings" is refused because another route already uses it as its first segment.');
+    validatePanels([AdminPanelProvider::class, ConfiguredPanelProvider::class]);
+
+    expect(app(Panels::class)->admin()->getPath())->toBe('admin');
 });
 
 it('resolves a path for a panel as the admin path is resolved', function () {
