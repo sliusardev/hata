@@ -125,7 +125,7 @@ final class PanelRoutes
      * panel's `middleware()` and `authMiddleware()`, in the order of `middleware()`, each route's own middleware after
      * them. Nothing changes when the admin panel adds none.
      *
-     * @param  list<RoutingRoute>  $routes  the routes of the built-in group
+     * @param  array<RoutingRoute>  $routes  the routes of the built-in group
      * @param  list<string>  $groupMiddleware  the middleware they got from their groups (`web` and the built-in group's)
      */
     public static function applyAdminMiddleware(Panel $admin, array $routes, array $groupMiddleware): void
