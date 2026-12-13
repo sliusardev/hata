@@ -63,8 +63,11 @@ class PartnersPanelProvider extends PanelProvider
 - `canAccess()` defaults to every signed-in user; the admin's is `admin.access`. It is asked through the gate
   `hata.panel` (`Gate::allows('hata.panel', $panel)`), so a super-admin enters every panel (`Gate::before`). A
   panel's resources and pages still check their own permissions (`can()`, `permission()`).
-- `boot()` runs once per request, only for a panel the request uses: the place for this panel's menu groups and
-  items (`$panel->menu()->group(...)->add(...)`), topbar items and assets, with the admin's API.
+- `boot()` runs once per application instance (a process, or an Octane worker), the first time a request uses the
+  panel, never for a panel no request has used: the place for this panel's menu groups and items
+  (`$panel->menu()->group(...)->add(...)`), topbar items and assets, with the admin's API. Module and site code adds
+  to a panel there, not through `Hata::panel('x')->menu()` in a service provider, which boots that panel on every
+  request. A `Panels::booting()` callback registered after a panel booted runs at once for it.
 - A panel's resources and pages get their menu items as in the admin (icon, group, order from the class). A
   group the panel did not declare takes the admin menu's declaration of that key, else is created implicitly
   (label from the key, after the declared groups, not collapsible), as Filament does; the admin keeps its strict
@@ -77,7 +80,9 @@ Exactly one panel has the id `admin`, and its provider is an `AdminPanelProvider
 `hata.panel.path` (a subclass may not move it: set `HATA_PANEL_PATH`). Ids are unique, match
 `[a-z0-9]+(-[a-z0-9]+)*`, and are none of `Panels::RESERVED_IDS` (`account`, `home`, `dashboard`, `login`, …).
 Paths are unique, one segment, not a content language code or prefix variant, not the first segment of another
-route. A refusal names the panel and the path.
+route. A refusal names the panel and the path. The admin's path is resolved where Hata's own admin routes load
+(`routes/admin.php`, before the site's routes), as before panels, and not again here, so a site route under it
+(`/admin/export`) still boots. `hata:panel` asks `PanelPath::resolve()` before it writes anything.
 
 ## Definitions are global, appearances are per panel
 
@@ -88,7 +93,8 @@ class that is not registered yet and add the panel to its appearances. `config('
 `config('hata.pages')`, `Hata::resources()->register()` and `Hata::pages()->add()` mean the admin.
 
 - One class in two panels is one definition (one key, one set of permissions) with two appearances.
-- Keys are unique site-wide; two classes under one key are refused.
+- Keys are unique site-wide; two classes under one key are refused, and so is one class twice for one panel. A
+  page of another panel keyed like an admin section (`media`) is refused: a page's key is the same in every panel.
 - `Resources::in($panelId)`, `Resources::panelsOf($resource)`, `Pages::in($panelId)`, `Pages::panelsOf($key)`.
 - Hata's own sections (content, blocks, media, themes, maintenance, site settings, users, roles, Hata's dashboard
   widgets) appear in the admin only.
@@ -97,7 +103,10 @@ class that is not registered yet and add the panel to its appearances. `config('
 ## Routes and names
 
 Each panel is one route group: prefix its path, middleware `web`, the panel's `middleware()`, `auth`, `verified`,
-`ServePanel:<id>`, the panel's `authMiddleware()`; every route carries the default `panel` = its id.
+`ServePanel:<id>`, the panel's `authMiddleware()`; every route carries the default `panel` = its id. Hata's own
+admin routes (`routes/admin.php`: dashboard, content, blocks, media, themes, maintenance) get the admin panel's
+`middleware()` and `authMiddleware()` too, in the same order, once the panels are built
+(`PanelRoutes::applyAdminMiddleware()`); with none declared they stay as they were.
 
 | | Admin | Another panel |
 |---|---|---|
@@ -122,18 +131,21 @@ that no longer exists answers 404). Null on the public site, the sign-in pages, 
 
 ## Addresses (seam 2)
 
-Every panel address is built by `Panel::route($name, $parameters)`. `Resource::getUrl($name, $parameters,
-?Panel $panel)` and the page and cluster addresses use the current panel when the resource appears in it, else
-the first panel (config order) it appears in; `panel:` picks one. Hata's admin-only sections may name `admin.*`
-directly.
+Every panel address is built by `Panel::route($name, $parameters)`: `Resource::getUrl()`, `PageEntry::url()`,
+the cluster redirect and navigation, a page form's address, and a menu item whose route is a panel's
+(`<id>.*`). `Resource::getUrl($name, $parameters, ?Panel $panel)` and the page and cluster addresses use the
+current panel when the resource appears in it, else the first panel (config order) it appears in; `panel:` picks
+one. A form's relation links (a `BelongsToSelect`'s empty hint, a related list's rows and Add) stay in the form's
+panel, and are left out when that panel does not list the related resource. Hata's admin-only sections may name
+`admin.*` directly.
 
 ## Record queries (seam 1)
 
 Every record the engine reaches (lists, edit, delete, bulk and trash actions, relation options, translations,
 link targets) goes through `Resource::recordQuery()` / `Page::recordQuery()`: `getEloquentQuery()`, then
 `Panel::scopeRecordQuery()`, a no-op in this release. Release B (tenancy) adds the tenant scope there.
-Not yet through the seam, to cover with tenancy: `CheckboxList` relationship options and `ResourceForm`'s
-`unique` rule.
+Not yet through the seam, to cover with tenancy: `CheckboxList` relationship options, the relation filter's
+options (`src/Tables/Filters/Filter.php`) and `ResourceForm`'s `unique` rule.
 
 ## Seam 3
 
