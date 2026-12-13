@@ -52,9 +52,13 @@ A `modify()` closure must return an entry of the same class with the same key (`
 `Hata\Hata` is the one entry point: a plain class with static methods that resolve the singletons (not a facade, so
 PHPStan and the IDE see the real types): `Hata::menu()`, `Hata::topbar()`, `Hata::dashboard()`,
 `Hata::pages()` (the Hata pages, settings pages too), `Hata::resources()` (the resources, for a module), `Hata::assets()`,
-`Hata::publicSources()` (the public sources) and, aimed at a target, `Hata::columns($targets)`,
+`Hata::publicSources()` (the public sources), `Hata::panel($id)`, `Hata::panels()` and `Hata::currentPanel()` (the
+panels, [panels](panels.md)) and, aimed at a target, `Hata::columns($targets)`,
 `Hata::filters($targets)`, `Hata::rowActions($targets)`, `Hata::bulkActions($targets)` and `Hata::formCards($targets)`;
 for the public pages `Hata::publicViewData()` and `Hata::publicMeta()`, aimed with `on($targets)`.
+`Hata::menu()`, `topbar()`, `dashboard()` and `assets()` are the admin panel's; another panel's are
+`Hata::panel('<id>')->menu()` etc., or `$panel->menu()` in its provider's `boot()`. `Hata::resources()` and
+`Hata::pages()` are the global definitions; a registration there appears in the admin ([panels](panels.md)).
 `app(AdminMenu::class)` and the other container spellings keep working. Before v0.9.0 these methods lived on another
 class (`docs/specs/package.md`, "Renamed in 0.9.0"; decision 91).
 

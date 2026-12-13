@@ -95,6 +95,29 @@ listed by `php artisan hata:content-check`. `content.prefix_default` (default fa
 (`content_prefix_default`): whether the default language's addresses carry its prefix. Which variant a language uses
 is chosen in Site settings → Languages and stored in `content.locales`. See `docs/specs/languages.md`.
 
+### What changed for v0.19.0 (panels)
+
+A site with only the admin needs nothing: `/admin`, `admin.*` and `Hata::menu()` etc. are unchanged. For code that
+touched the engine:
+
+- New: `Hata\Panels\{Panel, PanelProvider, AdminPanelProvider, Panels, CurrentPanel, PanelPath, PanelRoutes}`,
+  `Hata\Panels\Concerns\InteractsWithPanel`, middleware `ServePanel`, gate `hata.panel`, config key `hata.panels`
+  (the admin's provider first), `hata:panel` ([panels](panels.md)). `Hata::panel()`, `panels()`, `currentPanel()`.
+- `Hata\Support\Admin\AdminPath` is removed: `Hata\Panels\PanelPath::configured()` / `resolve($path, $panelId)`.
+- `Resource::getUrl()`, `routeName()`, `hasPage()`, `PageEntry::route()` and `Cluster::routeName()` take an
+  optional panel; with none, the current panel when the class appears in it, else the first panel it appears in.
+  `getUrl()` throws `LogicException` for a resource that is not registered (it used to build an admin address).
+- Records the engine reaches go through `Resource::recordQuery()` / `Page::recordQuery()`; a site keeps overriding
+  `getEloquentQuery()`.
+- `Resources::register()` / `Pages::add()` of a class already registered adds a panel instead of throwing; they
+  take the panel id (default `admin`). `Resources::in()`, `panelsOf()`, `Pages::in()`, `panelsOf()`.
+- `Page::allows()` and `Cluster::requiresAdminAccess()` check access to the page's panel (`hata.panel`); for the
+  admin that is `admin.access` as before.
+- The layout reads the chrome panel (`Panels::chromeFor()`): the account pages show the first panel the user may
+  enter, and a user with no panel sees the site's brand and no menu (before: the admin's chrome, empty).
+- Routes registered in `app()->booted()` moved from `routes/admin.php` into `PanelRoutes`; Hata's own admin routes
+  stay in `routes/admin.php` and gain `ServePanel:admin`.
+
 ### What changed for v0.18.0 (account pages as a cluster of Pages)
 
 Breaking for code that touched the old account pages; a site that only installs Hata needs nothing:
@@ -759,9 +782,9 @@ default `'22rem'`, a page's or a resource's `cardWidth()` overriding it; named `
 (`users.resource`, the users resource class: `Hata\Resources\UserResource` or a site's subclass, [users](users.md)), `account`
 (`account.profile_page`, the Profile page class: `Hata\Livewire\Account\ProfilePage` or a site's subclass, [account](account.md)), `resources`
 (the site's resource classes, [resources](resources.md)), `pages` (the site's Hata page classes,
-[hata-pages](hata-pages.md)) and `themes` (`themes.path`, the themes folder, default `base_path('themes')`).
+[hata-pages](hata-pages.md)), `panels` (the panel provider classes, the admin's first, [panels](panels.md)) and `themes` (`themes.path`, the themes folder, default `base_path('themes')`).
 `Hata\Support\Config\HataConfig::merge()` puts the site's file over the package's defaults: nested maps merge key by
-key (a site's file from an older Hata still gets newer keys), lists (`content.types`, `content.reserved_slugs`, `resources`, `pages`)
+key (a site's file from an older Hata still gets newer keys), lists (`content.types`, `content.reserved_slugs`, `resources`, `pages`, `panels`)
 replace the default list whole, and `panel.interface_locales` replaces whole (a site can drop `uk`). Data that is not
 configuration stays internal under `config/internal/` (`hata.languages`, the catalogue; `hata.permissions`, groups,
 role defaults and reserved permissions) and is never published. Site settings still write over these keys at
@@ -1243,7 +1266,7 @@ A complete worked example, with its tests, is `tests/fixtures/ShopSettingsPage.p
   path (`.gitattributes`).
 - `php artisan migrate:fresh --seed` in the demo rebuilds it with the `HATA_*` super admin (the user runs database
   writes there).
-- Tests: `composer test` (Pint, PHPStan level 7, Pest on Testbench). Suites `Unit`, `Feature`, `AdminPath`, `SeoRoutesOff`, `Install`.
+- Tests: `composer test` (Pint, PHPStan level 7, Pest on Testbench). Suites `Unit`, `Feature`, `AdminPath`, `Panels`, `SeoRoutesOff`, `Install`.
   MySQL: `DB_CONNECTION=mysql DB_HOST=127.0.0.1 DB_DATABASE=hata_testing DB_USERNAME=root vendor/bin/pest`;
   PostgreSQL: `DB_CONNECTION=pgsql DB_HOST=127.0.0.1 DB_PORT=5432 DB_DATABASE=hata_testing DB_USERNAME=root vendor/bin/pest`.
   The suite migrates once per process, not once per test: SQLite stays `:memory:`, and `Tests\TestCase` turns off

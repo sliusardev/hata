@@ -161,6 +161,11 @@ own, such as `['password.confirm']`; `[]` by default, read once when the routes 
 
 ## Route, menu and permission
 
+A page appears in the admin when registered through `config('hata.pages')` or `Hata::pages()->add()`, and in another
+panel when that panel lists it (`Panel::pages()`): there at `/<path>/<key>`, named `<id>.pages.<key>`, its access
+`hata.panel` for that panel instead of `admin.access` ([panels](panels.md)). The rest of this section describes the
+admin.
+
 - **Route:** `<admin path>/<key>`, named `admin.pages.<key>`, with the admin middleware (`web`, `auth`, `verified`,
   `can:admin.access`), plus the page's `routeMiddleware()`. Registered once every provider has booted, so a page a
   module adds in its `boot()` gets its route. A cached route list holds them.

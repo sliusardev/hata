@@ -6,6 +6,12 @@ maintenance, the account link)
 register through it in `HataServiceProvider::registerAdminMenu()` and `ContentServiceProvider`; a module registers
 its own in a provider's `boot()`. The sidebar (`layouts/app/sidebar.blade.php`) renders `AdminMenu::for($user)`.
 
+Every panel has its own menu of the same class ([panels](panels.md)): `Hata::menu()` is the admin's,
+`$panel->menu()` another panel's. The layout renders the chrome panel's menu. Resource and page items are
+registered on each panel's menu for what appears in it, with routes and active patterns under the panel's names
+(`<id>.resources.*`, `<id>.pages.<key>`). In a non-admin panel an undeclared group is taken from the admin's
+declaration or created implicitly; the admin's own menu still leaves out an item of an undeclared group.
+
 ## API
 
 - `group(string $key, string $label, int $order, bool $collapsible = false)`: declares a group (a heading). A collapsible group

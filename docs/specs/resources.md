@@ -82,7 +82,7 @@ on the model (below).
 |---|---|
 | `static string $model` | the Eloquent model the resource edits |
 | `getModel()` | the model's class (Filament's name): `$model` by default; Hata reads the model only through it, so a resource may resolve it when asked (Hata's `UserResource` returns `Hata::userModel()`) |
-| `getUrl(string $name = 'index', array $parameters = [])` | the address of one of the resource's admin pages: `getUrl()`, `getUrl('create')`, `getUrl('edit', ['record' => $record])` (a model or its key); other parameters go into the query string. A replaced page is at the same address |
+| `getUrl(string $name = 'index', array $parameters = [], ?Panel $panel = null)` | the address of one of the resource's pages in a panel: `getUrl()`, `getUrl('create')`, `getUrl('edit', ['record' => $record])` (a model or its key); other parameters go into the query string. A replaced page is at the same address. The panel: the given one, else the current panel when the resource appears in it, else the first panel it appears in ([panels](panels.md)); throws for a resource that is not registered |
 | `hasPage(string $page)`, `routeName(string $page)` | whether the page's route is registered, and its name (`admin.resources.<page>`, or `admin.<key>.<page>` for a core resource) |
 | `isCore()` (final) | whether the resource is one of Hata's own (`protected static bool $core`; below) |
 | `key()` | the address segment, the permission group and the label prefix: the kebab plural of the class name without `Resource` (`EquipmentResource` → `equipment`, `QuoteRequestResource` → `quote-requests`); lowercase letters, digits and hyphens |
@@ -634,6 +634,11 @@ class Equipment extends Model implements UsesMedia
 ```
 
 ## Permissions, menu and routes
+
+A resource appears in the admin when it is registered through `config('hata.resources')` or
+`Hata::resources()->register()`, and in another panel when that panel lists it (`Panel::resources()`); one class in
+several panels has one key and one set of permissions, a route and a menu item per panel. Records the engine reaches
+go through `recordQuery()` (`getEloquentQuery()`, then the panel's scope, [panels](panels.md)).
 
 - **Permissions.** `<key>.view|create|edit|delete`. The list opens with any of `view`, `edit`, `create`; the create
   page with `create`; the edit page with `view` on the record (read-only without `edit`); a delete needs `delete`.
