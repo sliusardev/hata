@@ -1,10 +1,12 @@
 <?php
 
+use App\Hata\Resources\OrderResource;
 use App\Models\User;
 use Hata\Hata;
 use Hata\Models\Media;
 use Hata\Panels\CurrentPanel;
 use Hata\Panels\Panels;
+use Hata\Support\Admin\AdminMenuItem;
 use Hata\Support\Admin\ContentWidth;
 use Illuminate\Support\Facades\File;
 use Livewire\Livewire;
@@ -169,4 +171,48 @@ it('links the media picker to the library in the admin only', function () {
         ->call('pick', $media->id)
         ->assertSet('linksToLibrary', false)
         ->assertDontSee('data-test="media-picker-library-link"', false);
+});
+
+it('takes a group the partner panel never declared from the admin\'s menu', function () {
+    Hata::menu()->group('catalog', 'Catalogue', 15, collapsible: true);
+    OrderResource::$group = 'catalog';
+    $this->actingAs(User::factory()->withRole('super-admin')->create());
+
+    $menu = Hata::panel('partners')->menu()->for(auth()->user());
+
+    expect($menu['catalog'] ?? null)->toMatchArray(['label' => 'Catalogue', 'collapsible' => true]);
+
+    $this->get('/partners')->assertOk()->assertSee('data-menu-group="catalog"', false)->assertSee('Catalogue');
+});
+
+it('makes a group no menu declared on the fly in the partner panel, after its own groups', function () {
+    OrderResource::$group = 'sales-desk';
+    $this->actingAs(User::factory()->withRole('super-admin')->create());
+
+    $menu = Hata::panel('partners')->menu()->for(auth()->user());
+
+    expect(array_key_last($menu))->toBe('sales-desk')
+        ->and($menu['sales-desk'])->toMatchArray(['label' => 'Sales Desk', 'collapsible' => false]);
+
+    $this->get('/partners')->assertOk()->assertSee('Sales Desk');
+
+    app(Panels::class)->get('partners')->topNavigation();
+    $this->get('/partners')->assertOk()->assertSee('Sales Desk');
+});
+
+it('keeps the admin\'s menu strict about undeclared groups', function () {
+    Hata::menu()->add(new AdminMenuItem('stray', 'Stray', 'star', 'admin.dashboard', null, 'nowhere'));
+
+    expect(fn () => Hata::menu()->for(User::factory()->withRole('super-admin')->create()))
+        ->toThrow(LogicException::class, 'its group [nowhere] was never declared');
+});
+
+it('links the media picker to the library outside every panel only for a user who may enter the admin', function () {
+    expect(app(CurrentPanel::class)->get())->toBeNull();
+
+    $this->actingAs(User::factory()->withPermissions(['admin.access', 'media.view'])->create());
+    Livewire::test('hata::media-picker', ['accept' => 'image'])->assertSet('linksToLibrary', true);
+
+    $this->actingAs(User::factory()->create(['email' => 'ann@partner.test']));
+    Livewire::test('hata::media-picker', ['accept' => 'image'])->assertSet('linksToLibrary', false);
 });

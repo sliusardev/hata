@@ -3,6 +3,7 @@
 namespace Tests\Fixtures;
 
 use App\Hata\Panels\PartnerPanelProvider;
+use App\Hata\Resources\OrderResource;
 use Hata\Panels\AdminPanelProvider;
 use Illuminate\Foundation\Application;
 use Tests\Fixtures\Widgets\HelloWidget;
@@ -33,5 +34,6 @@ abstract class PanelsTestCase extends TestCase
 
         PartnerPanelProvider::$allows = true;
         PartnerPanelProvider::$boots = 0;
+        OrderResource::$group = 'data';
     }
 }

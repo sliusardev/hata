@@ -3,6 +3,7 @@
 namespace Hata\Console\Commands;
 
 use Hata\Hata;
+use Hata\Panels\AdminPanelProvider;
 use Hata\Panels\Panels;
 use Hata\Support\Install\ConfigFileEdits;
 use Illuminate\Console\Attributes\Description;
@@ -53,22 +54,13 @@ class MakePanel extends Command
             return self::FAILURE;
         }
 
-        $configLine = "        {$class}::class,\n";
-        $edit = [
-            'file' => $configFile,
-            'lines' => "use {$fqcn};\n\n'panels' => [\n{$configLine}],\n",
-            'inserts' => [['section' => 'panels', 'lines' => $configLine]],
-            'import' => $fqcn,
-            'expect' => 'panels',
-            'contains' => $fqcn,
-        ];
-
         $files = new ConfigFileEdits;
         $originals = [];
         $created = [];
 
         try {
-            $files->ensureFiles([$edit], $configFile, [], $created);
+            $files->ensureFiles([], $configFile, [], $created);
+            $edit = $this->edit($configFile, $class, $fqcn);
 
             File::ensureDirectoryExists(dirname($classFile));
             File::put($classFile, strtr(File::get(Hata::path('stubs/panel-provider.stub')), [
@@ -96,12 +88,14 @@ class MakePanel extends Command
             $this->components->twoColumnDetail($this->relative($configFile), 'published');
         }
 
-        if ($updated) {
-            $this->components->twoColumnDetail($this->relative($configFile), 'updated');
-        } else {
-            $this->components->warn("Could not update {$this->relative($configFile)}. Add these lines by hand:");
+        if (! $updated) {
+            $this->components->warn("Could not update {$this->relative($configFile)}. The panel is not registered until its panels list holds these lines (the admin first); add them by hand:");
             $this->line($edit['lines']);
+
+            return self::FAILURE;
         }
+
+        $this->components->twoColumnDetail($this->relative($configFile), 'updated');
 
         $this->components->bulletList([
             "Narrow canAccess() in {$class} to the users the panel is for: as written, everyone signed in may enter.",
@@ -110,6 +104,58 @@ class MakePanel extends Command
         ]);
 
         return self::SUCCESS;
+    }
+
+    /**
+     * The edit of the site's config: the class added to its `panels` list, or, for a config published before panels
+     * existed (no `panels` key), the whole section at its end with the admin first, in the file's comment-block style.
+     * The lines to add by hand always name the admin, without which no panel is valid.
+     *
+     * @return array{file: string, lines: string, inserts: list<array{section: string|null, lines: string}>, import: string, expect: string, contains: string}
+     */
+    private function edit(string $configFile, string $class, string $fqcn): array
+    {
+        $configLine = "        {$class}::class,\n";
+        $source = File::get($configFile);
+        $admin = str_contains($source, 'use '.AdminPanelProvider::class.";\n") ? 'AdminPanelProvider' : '\\'.AdminPanelProvider::class;
+
+        try {
+            $config = (static fn (string $file): mixed => require $file)($configFile);
+        } catch (Throwable) {
+            $config = null;
+        }
+
+        $insert = is_array($config) && ! array_key_exists('panels', $config)
+            ? ['section' => null, 'lines' => implode("\n", [
+                '',
+                '    /*',
+                '    |--------------------------------------------------------------------------',
+                '    | Panels',
+                '    |--------------------------------------------------------------------------',
+                '    |',
+                '    | The areas behind sign-in, one PanelProvider class each, in this order',
+                '    | (the first a user may enter is where /dashboard sends them). The admin',
+                '    | is Hata\\Panels\\AdminPanelProvider (or a subclass of it, in its place);',
+                '    | add a panel of your own after it.',
+                '    |',
+                '    */',
+                '',
+                "    'panels' => [",
+                "        {$admin}::class,",
+                rtrim($configLine),
+                '    ],',
+                '',
+            ])]
+            : ['section' => 'panels', 'lines' => $configLine];
+
+        return [
+            'file' => $configFile,
+            'lines' => 'use '.AdminPanelProvider::class.";\nuse {$fqcn};\n\n'panels' => [\n        AdminPanelProvider::class,\n{$configLine}],\n",
+            'inserts' => [$insert],
+            'import' => $fqcn,
+            'expect' => 'panels',
+            'contains' => $fqcn,
+        ];
     }
 
     private function relative(string $path): string

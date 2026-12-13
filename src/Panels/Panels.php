@@ -292,7 +292,7 @@ final class Panels
 
     public function menu(string $id): AdminMenu
     {
-        return $id === 'admin' ? app(AdminMenu::class) : $this->menus[$id] ??= new AdminMenu;
+        return $id === 'admin' ? app(AdminMenu::class) : $this->menus[$id] ??= (new AdminMenu)->inheritGroupsFrom(app(AdminMenu::class));
     }
 
     public function topbar(string $id): AdminTopbar

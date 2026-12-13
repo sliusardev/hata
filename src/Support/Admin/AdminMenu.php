@@ -6,6 +6,7 @@ use Closure;
 use Hata\Contracts\HataUser;
 use Hata\Support\Admin\Registry\Entry;
 use Hata\Support\Admin\Registry\Registry;
+use Illuminate\Support\Str;
 use Symfony\Component\Routing\Exception\RouteNotFoundException;
 
 /**
@@ -37,6 +38,11 @@ final class AdminMenu extends Registry
      * @var list<Closure(): iterable<AdminMenuItem>>
      */
     private array $providers = [];
+
+    /**
+     * The admin's menu, for another panel's menu (`inheritGroupsFrom()`): where its undeclared groups come from.
+     */
+    private ?AdminMenu $groupSource = null;
 
     public function name(): string
     {
@@ -73,6 +79,21 @@ final class AdminMenu extends Registry
     }
 
     /**
+     * Makes this (another panel's) menu lenient about groups, as Filament makes groups from navigation group names: an
+     * item's group the menu never declared takes the declaration of the same key in `$admin` (the admin's menu: label,
+     * order, collapsible) when it has one, else is made on the fly (the key headline-cased, after the declared groups,
+     * not collapsible). The admin's own menu stays strict.
+     *
+     * @internal
+     */
+    public function inheritGroupsFrom(AdminMenu $admin): static
+    {
+        $this->groupSource = $admin;
+
+        return $this;
+    }
+
+    /**
      * Registers items that are worked out each time the menu is built, for items that follow data which can change
      * after boot (the content types and their on/off switch). They are added after the fixed items.
      *
@@ -95,6 +116,10 @@ final class AdminMenu extends Registry
     {
         $groups = $this->resolvedGroups();
         $all = $this->all();
+
+        if ($this->groupSource !== null) {
+            $groups = $this->withInheritedGroups($groups, $all);
+        }
 
         foreach ($all as $item) {
             if (! isset($groups[$item->group])) {
@@ -194,6 +219,37 @@ final class AdminMenu extends Registry
             if (isset($groups[$key])) {
                 $groups[$key] = $change($groups[$key]);
             }
+        }
+
+        $position = array_flip(array_keys($groups));
+        uksort($groups, fn (string $a, string $b): int => [$groups[$a]['order'], $position[$a]] <=> [$groups[$b]['order'], $position[$b]]);
+
+        return $groups;
+    }
+
+    /**
+     * The groups with those the items name but the menu never declared: the source menu's declaration, else one made
+     * from the key after the declared groups; in order again.
+     *
+     * @param  array<string, array{label: string, order: int, collapsible: bool}>  $groups
+     * @param  array<array-key, AdminMenuItem>  $items
+     * @return array<string, array{label: string, order: int, collapsible: bool}>
+     */
+    private function withInheritedGroups(array $groups, array $items): array
+    {
+        $source = $this->groupSource?->resolvedGroups() ?? [];
+        $after = ($groups === [] ? 0 : max(array_column($groups, 'order'))) + 1;
+        $added = false;
+
+        foreach ($items as $item) {
+            if (! isset($groups[$item->group])) {
+                $groups[$item->group] = $source[$item->group] ?? ['label' => Str::headline($item->group), 'order' => $after, 'collapsible' => false];
+                $added = true;
+            }
+        }
+
+        if (! $added) {
+            return $groups;
         }
 
         $position = array_flip(array_keys($groups));

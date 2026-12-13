@@ -93,3 +93,36 @@ it('refuses a reserved id, the admin and a name that is no class name', function
     'admin' => ['Admin', 'The id [admin] is the admin'],
     'not a class name' => ['9 lives', 'cannot be a class name'],
 ]);
+
+it('adds the whole panels section, the admin first, to a config published before panels existed', function () {
+    $file = $this->root.'/config/hata.php';
+    $source = File::get($file);
+    $start = strpos($source, "    /*\n    |--------------------------------------------------------------------------\n    | Panels");
+    $end = strpos($source, "    ],\n", strpos($source, "'panels' => [")) + strlen("    ],\n\n");
+    File::put($file, substr($source, 0, $start).substr($source, $end));
+
+    expect(array_key_exists('panels', require $file))->toBeFalse();
+
+    $this->artisan('hata:panel', ['name' => 'Partners'])
+        ->expectsOutputToContain('Panel [partners] created at /partners.')
+        ->assertSuccessful();
+
+    $config = require $file;
+
+    expect($config['panels'])->toBe([AdminPanelProvider::class, 'App\Hata\Panels\PartnersPanelProvider'])
+        ->and(File::get($file))->toContain("    | Panels\n")
+        ->toContain('use App\Hata\Panels\PartnersPanelProvider;');
+});
+
+it('prints the lines with the admin and fails when the config cannot be edited', function () {
+    $file = $this->root.'/config/hata.php';
+    File::put($file, "<?php\n\nreturn ['panels' => [\\Hata\\Panels\\AdminPanelProvider::class]];\n");
+
+    $this->artisan('hata:panel', ['name' => 'Partners'])
+        ->expectsOutputToContain('The panel is not registered until')
+        ->expectsOutputToContain('AdminPanelProvider::class,')
+        ->expectsOutputToContain('PartnersPanelProvider::class,')
+        ->assertFailed();
+
+    expect(File::get($file))->toBe("<?php\n\nreturn ['panels' => [\\Hata\\Panels\\AdminPanelProvider::class]];\n");
+});

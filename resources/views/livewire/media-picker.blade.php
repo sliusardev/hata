@@ -4,6 +4,7 @@ use Hata\Actions\Media\UpdateMedia;
 use Hata\Models\Media;
 use Hata\Models\MediaFolder;
 use Hata\Panels\CurrentPanel;
+use Hata\Panels\Panels;
 use Hata\Contracts\HataUser;
 use Hata\Support\Media\MediaAcceptance;
 use Hata\Support\Media\MediaFilters;
@@ -15,6 +16,7 @@ use Flux\Flux;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Locked;
@@ -110,7 +112,7 @@ new class extends Component {
 
     /**
      * Whether the side panel links to the media library: the library is the admin's, so only a picker opened in the
-     * admin (or outside every panel) links to it.
+     * admin links to it, or one outside every panel for a user who may enter the admin.
      */
     #[Locked]
     public bool $linksToLibrary = true;
@@ -180,7 +182,7 @@ new class extends Component {
         $this->extensions = $acceptance->extensions;
         $this->label = $label;
         $this->detached = $detached;
-        $this->linksToLibrary = app(CurrentPanel::class)->get()?->isAdmin() ?? true;
+        $this->linksToLibrary = app(CurrentPanel::class)->get()?->isAdmin() ?? Gate::allows('hata.panel', app(Panels::class)->admin());
     }
 
     /**
