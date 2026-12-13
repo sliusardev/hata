@@ -139,6 +139,7 @@ name to this index, in the same commit.
 103. Users are a core resource, saved through `SaveRecord`; a site subclasses `UserResource` through config
 104. Roles are a core resource; the permission matrix is a grouped `CheckboxList`
 105. Site settings are a cluster of settings pages
+106. The account pages are a cluster of Pages outside the admin
 
 ## Conventions
 
@@ -154,4 +155,4 @@ name to this index, in the same commit.
 
 Read the spec of a section before changing it. **Every change to a section's routes, permissions, forms, actions or rules updates its spec in the same commit; a new section gets a new spec, linked here.**
 
-`docs/specs/`: [user-settings](docs/specs/user-settings.md), [users](docs/specs/users.md), [roles](docs/specs/roles.md), [languages](docs/specs/languages.md), [content](docs/specs/content.md), [site-settings](docs/specs/site-settings.md), [media](docs/specs/media.md), [admin-menu](docs/specs/admin-menu.md), [admin-extensions](docs/specs/admin-extensions.md), [package](docs/specs/package.md), [maintenance](docs/specs/maintenance.md), [themes](docs/specs/themes.md), [resources](docs/specs/resources.md), [forms](docs/specs/forms.md), [hata-pages](docs/specs/hata-pages.md), [blocks](docs/specs/blocks.md); the step-by-step [theme guide](docs/theme-guide.md) (keep in step with the starter).
+`docs/specs/`: [account](docs/specs/account.md), [users](docs/specs/users.md), [roles](docs/specs/roles.md), [languages](docs/specs/languages.md), [content](docs/specs/content.md), [site-settings](docs/specs/site-settings.md), [media](docs/specs/media.md), [admin-menu](docs/specs/admin-menu.md), [admin-extensions](docs/specs/admin-extensions.md), [package](docs/specs/package.md), [maintenance](docs/specs/maintenance.md), [themes](docs/specs/themes.md), [resources](docs/specs/resources.md), [forms](docs/specs/forms.md), [hata-pages](docs/specs/hata-pages.md), [blocks](docs/specs/blocks.md); the step-by-step [theme guide](docs/theme-guide.md) (keep in step with the starter).

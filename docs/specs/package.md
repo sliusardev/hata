@@ -731,7 +731,8 @@ One published file, `config/hata.php` (tag `hata-config`), sections `panel` (the
 languages, registration, default role, timezone, colors, logo, first super admin, the content width
 `max_content_width` and alignment `content_alignment`, and `card_width`, the width of a fixed-width card grid's card,
 default `'22rem'`, a page's or a resource's `cardWidth()` overriding it; named `admin` before 0.9), `content`, `media`, `seo`, `users`
-(`users.resource`, the users resource class: `Hata\Resources\UserResource` or a site's subclass, [users](users.md)), `resources`
+(`users.resource`, the users resource class: `Hata\Resources\UserResource` or a site's subclass, [users](users.md)), `account`
+(`account.profile_page`, the Profile page class: `Hata\Livewire\Account\ProfilePage` or a site's subclass, [account](account.md)), `resources`
 (the site's resource classes, [resources](resources.md)), `pages` (the site's Hata page classes,
 [hata-pages](hata-pages.md)) and `themes` (`themes.path`, the themes folder, default `base_path('themes')`).
 `Hata\Support\Config\HataConfig::merge()` puts the site's file over the package's defaults: nested maps merge key by

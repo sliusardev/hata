@@ -125,6 +125,14 @@ Address: owner chose to keep `/settings/*` for every signed-in user (2026-12-13)
   `admin-extensions.md` (form cards on `profile` now framed); `admin-menu.md` (route names).
 - Decision 106: "The account pages are a cluster of Pages outside the admin" (date, reason: shared API, panel seam).
 
+### Owner additions (2026-12-13)
+
+- **`hata.account.profile_page`**: a site's `ProfilePage` subclass is named in `config/hata.php` (`account.profile_page`,
+  default `Hata\Livewire\Account\ProfilePage`), as `hata.users.resource` names a `UserResource` subclass; another class
+  is refused at boot.
+- **Profile saves through `SaveRecord`**: the form is a resource's form of the user model, so a subclass may add
+  relationship fields (a relationship Repeater is refused); the form cards save in the same transaction.
+
 ## Left to the builder
 
 - Where the 2FA/passkeys logic lives (page class methods vs. a small Livewire child component) — keep behaviour and

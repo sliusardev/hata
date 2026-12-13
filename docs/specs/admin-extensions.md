@@ -256,7 +256,7 @@ A **targeted** registry (`Hata\Support\Admin\Registry\TargetedRegistry`) holds e
 
 | Target | Aims at |
 |---|---|
-| `profile` | the signed-in user's profile page (form cards only in practice) |
+| `profile` | the signed-in user's profile page, `/settings/profile` ([account](account.md); form cards only in practice, drawn in the card frame) |
 | `register` | the registration form (form cards only in practice) |
 | `content.*` | every content list and entry form |
 | `content.@records` | the lists and forms of ordinary types (records with addresses: pages, posts, a site's own types) |
@@ -398,7 +398,7 @@ The class (`Hata\Support\Admin\Forms\FormExtension`) is resolved from the contai
 
 `FormCard::info(string $key, string $view, string $area = 'main', int $order = 100, string|Closure|null $permission = null)`
 adds a card that only shows something: a notice, figures about the record, a link. Its Blade view is drawn in the
-same frame as the other cards (bare on `profile` and `register`) and gets `$record` (the model; null on a create form
+same frame as the other cards (bare on `register` only: `profile` is a Page of the account cluster and draws the frame) and gets `$record` (the model; null on a create form
 and on registration; the signed-in user on `profile`) and `$context` (the form's `FormContext`). It has no values, no
 rules and no save: `FormExtensions` leaves it out of `fill()`, `rules()` and `save()`, so it is never validated or
 stored whatever is posted. It works on every card target (`content.*`, `content.<type>`, `resources.*`,

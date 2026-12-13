@@ -1,6 +1,6 @@
-# User settings
+# Account
 
-Account settings for any signed-in user. They don't require `admin.access`: users without access to the admin panel land here after logging in.
+The account pages (roadmap item 5a, decision 106): settings for any signed-in user. They don't require `admin.access`: users without access to the admin panel land here after logging in.
 
 ## Pages
 
@@ -35,6 +35,12 @@ The pages are `Hata\Pages\Page`s of the Account cluster (`Hata\Pages\AccountClus
 
 - Light / dark / system (Flux `$flux.appearance`, stored in the browser).
 
+## Extending
+
+- **A tab.** Any page in the cluster is a tab: `cluster()` returns `Hata\Pages\AccountCluster::class`, `permission()` null (or an ability), `slug()` its segment. Extend `Hata\Pages\AccountPage` to get both, add it with `Hata::pages()->add()` or `config/hata.php` -> `pages`, and it is at `/settings/<slug>`, named `account.<slug>`, behind `auth` and the page's `routeMiddleware()`, with Hata's own tabs. `Hata::pages()->remove('appearance')` or `modify()` changes one of Hata's by key (their cluster and permission are locked, as for every own page). Without `admin.access`, `Page::allows()` still checks the page's own permission.
+- **Fields on Profile.** Form cards (target `profile`) or a `ProfilePage` subclass named in `account.profile_page`, as above.
+- **Cost.** Route work happens at registration only (and not at all with cached routes). The account pages cost what any cluster page costs ([hata-pages](hata-pages.md), "Clusters"): no query beyond the page's own; the profile's relationship fields cost what the same fields cost on a resource form. Requests outside `/settings` pay nothing for the cluster.
+
 ## Tests
 
-`tests/Feature/Settings/*`, `tests/Feature/Localization/SetLocaleTest.php`.
+`tests/Feature/Settings/*`, `tests/Feature/Pages/OwnPathClustersTest.php` (the cluster engine), `tests/Feature/Localization/SetLocaleTest.php`.
