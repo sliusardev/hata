@@ -142,7 +142,8 @@ class Resources
      * The resource appears in the panel `$panel` (the admin by default: `config/hata.php` → `resources` and
      * `Hata::resources()->register()`; another panel registers the resources its `resources()` lists). A class
      * registered already is not registered again: the panel is added to its appearances, so one class in two panels
-     * is one definition with one set of permissions. Another class under a taken key is refused, as before.
+     * is one definition with one set of permissions. The same class twice for one panel, or another class under a
+     * taken key, is refused, as before.
      *
      * @throws ResourceRegistrationException
      */
@@ -155,9 +156,12 @@ class Resources
         }
 
         if (isset($this->resources[$key]) && $resource::class === $this->resources[$key]::class) {
-            if (! in_array($panel, $this->panels[$key], true)) {
-                $this->panels[$key][] = $panel;
+            // the same class for the same panel twice is refused, as another class under the key is
+            if (in_array($panel, $this->panels[$key], true)) {
+                throw ResourceRegistrationException::keyTaken($key);
             }
+
+            $this->panels[$key][] = $panel;
 
             return;
         }

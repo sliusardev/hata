@@ -202,12 +202,20 @@ final class Panels
         $pages = app(Pages::class);
 
         foreach ($this->panels as $id => $panel) {
+            // what a registry holds already (when only one of the two was rebuilt) is not added again, so the
+            // registries' refusal of a class added twice to one panel never fires here
             foreach ($panel->getResources() as $class) {
-                $resources->register($resources->byClass($class) ?? app()->make($class), $id);
+                $registered = $resources->byClass($class);
+
+                if ($registered === null || ! in_array($id, $resources->panelsOf($registered), true)) {
+                    $resources->register($registered ?? app()->make($class), $id);
+                }
             }
 
             foreach ($panel->getPages() as $class) {
-                $pages->add($class, $id);
+                if (! $pages->appearsIn($class, $id)) {
+                    $pages->add($class, $id);
+                }
             }
         }
 

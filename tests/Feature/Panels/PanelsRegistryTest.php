@@ -4,6 +4,7 @@ use App\Models\User;
 use Hata\Exceptions\ResourceRegistrationException;
 use Hata\Hata;
 use Hata\Http\Middleware\ServePanel;
+use Hata\Pages\Page;
 use Hata\Pages\Pages;
 use Hata\Panels\AdminPanelProvider;
 use Hata\Panels\CurrentPanel;
@@ -89,6 +90,32 @@ it('still refuses another class under a taken key', function () {
     };
 
     expect(fn () => app(Resources::class)->register($other, 'partners'))->toThrow(ResourceRegistrationException::class, 'already taken');
+});
+
+it('refuses a resource or a page registered twice for the same panel, as before panels', function () {
+    Hata::panels()->all();
+    $resources = app(Resources::class);
+    $pages = app(Pages::class);
+
+    expect(fn () => $resources->register(new MakerResource))->toThrow(ResourceRegistrationException::class, 'The resource key [makers] is already taken')
+        ->and(fn () => $resources->register(new MakerResource, 'partners'))->toThrow(ResourceRegistrationException::class, 'The resource key [makers] is already taken')
+        ->and(fn () => $pages->add(ReportsPage::class))->toThrow(InvalidArgumentException::class, 'its key [reports] is already the page '.ReportsPage::class.' in the panel [admin]')
+        ->and(fn () => $pages->add(ToolPage::class, 'partners'))->toThrow(InvalidArgumentException::class, 'in the panel [partners]')
+        ->and($resources->panelsOf('makers'))->toBe(['admin', 'partners'])
+        ->and($pages->panelsOf('reports'))->toBe(['admin']);
+});
+
+it('refuses another panel\'s page keyed like an admin section for the real reason: keys are the same in every panel', function () {
+    $page = new class extends Page
+    {
+        public function key(): string
+        {
+            return 'media';
+        }
+    };
+
+    expect(fn () => app(Pages::class)->add($page::class, 'partners'))
+        ->toThrow(InvalidArgumentException::class, 'cannot be registered in the panel [partners]: its key [media] is taken by an admin section, and a page\'s key is the same in every panel.');
 });
 
 it('lists a page only in the panels that list it', function () {

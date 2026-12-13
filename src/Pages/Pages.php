@@ -288,7 +288,8 @@ final class Pages extends Registry
      * Adds a page by its class (or an entry built for one) to the panel `$panel` (the admin by default:
      * `config/hata.php` → `pages` and `Hata::pages()->add()`; another panel adds the pages its `pages()` lists), and
      * registers its default permission. A class added already is not registered again: the panel is added to its
-     * appearances (the first entry stands), so one class in two panels is one page with one permission. A page in a
+     * appearances (the first entry stands), so one class in two panels is one page with one permission; the same class
+     * twice for one panel is refused, as before panels. A page in a
      * cluster with a path of its own is outside every panel, whatever `$panel` says.
      *
      * @param  PageEntry|class-string<Page>  $page
@@ -317,6 +318,23 @@ final class Pages extends Registry
         }
 
         return $pages;
+    }
+
+    /**
+     * Whether the page class appears in the panel already (what `Panels` asks before it adds a panel's pages, so that
+     * adding them again into a registry that holds them is no duplicate).
+     *
+     * @param  class-string<Page>  $class
+     */
+    public function appearsIn(string $class, string $panel): bool
+    {
+        foreach ($this->panels as $key => $panels) {
+            if (in_array($panel, $panels, true) && $this->find($key)?->class === $class) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -359,9 +377,12 @@ final class Pages extends Registry
         $taken = $this->find($key);
 
         if ($taken !== null && $taken->class === $class && ! $own) {
-            if (! in_array($panel, $this->panels[$key] ?? [], true)) {
-                $this->panels[$key][] = $panel;
+            // the same class for the same panel twice is refused, as another class under the key is
+            if (in_array($panel, $this->panels[$key] ?? [], true)) {
+                throw new InvalidArgumentException("The page [{$class}] cannot be registered: its key [{$key}] is already the page {$taken->class} in the panel [{$panel}].");
             }
+
+            $this->panels[$key][] = $panel;
 
             return $this;
         }
@@ -381,7 +402,9 @@ final class Pages extends Registry
         }
 
         if (in_array($key, self::takenSegments(), true)) {
-            throw new InvalidArgumentException("The page [{$class}] cannot be registered: its key [{$key}] is the first segment of the admin's own pages.");
+            throw new InvalidArgumentException($panel === 'admin'
+                ? "The page [{$class}] cannot be registered: its key [{$key}] is the first segment of the admin's own pages."
+                : "The page [{$class}] cannot be registered in the panel [{$panel}]: its key [{$key}] is taken by an admin section, and a page's key is the same in every panel.");
         }
 
         if (isset($this->ownClusters[$key])) {
