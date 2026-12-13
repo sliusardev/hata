@@ -118,7 +118,7 @@ Breaking for code that touched the old account pages; a site that only installs 
   (with `formCardRecord()`), `TextInput::autocomplete()` ([hata-pages](hata-pages.md), [forms](forms.md)).
 - New config key `hata.account.profile_page` (default `Hata\Livewire\Account\ProfilePage`): a site's subclass of the
   Profile page. The Profile page saves through `SaveRecord` (an internal resource of the user model), with the form
-  cards in its transaction ([user-settings](user-settings.md)).
+  cards in its transaction ([account](account.md)).
 
 ### What changed for v0.17.0 (site settings as a cluster of pages)
 
