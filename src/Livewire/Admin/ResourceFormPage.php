@@ -20,6 +20,7 @@ use Hata\Hata;
 use Hata\Livewire\Admin\Concerns\HasFormExtensions;
 use Hata\Panels\Concerns\InteractsWithPanel;
 use Hata\Resources\NewTranslation;
+use Hata\Panels\CurrentPanel;
 use Hata\Resources\Resource;
 use Hata\Resources\ResourceForm;
 use Hata\Resources\Resources;
@@ -857,14 +858,14 @@ abstract class ResourceFormPage extends Component
 
         $related = app(Resources::class)->forModel($field->relatedModel($this->resource->newModel()));
         $language = $this->language();
-        $canCreate = $related !== null && $related->allows('create', $this->user()) && $related->hasPage('create');
+        $url = $related !== null && $related->allows('create', $this->user()) ? $this->relatedUrl($related, 'create', ['locale' => $language->code]) : null;
 
         return [
             'text' => (string) __('hata::resources.belongs_to.empty_language', [
                 'items' => $related?->pluralModelLabel() ?? $this->form->labelFor($field),
                 'language' => $language->native,
             ]),
-            'url' => $canCreate ? $related->getUrl('create', ['locale' => $language->code]) : null,
+            'url' => $url,
         ];
     }
 
@@ -884,7 +885,7 @@ abstract class ResourceFormPage extends Component
      * of the columns, whatever the number of records), each row linked to its edit page, and the address of Add (the
      * related create page with the foreign key, `?maker_id=5`) for a user the related resource allows to `create`.
      *
-     * @return array{resource: \Hata\Resources\Resource, columns: list<TableColumn>, records: LengthAwarePaginator<int, Model>, context: ListContext, rowUrl: Closure(Model): string, createUrl: string|null}|null
+     * @return array{resource: \Hata\Resources\Resource, columns: list<TableColumn>, records: LengthAwarePaginator<int, Model>, context: ListContext, rowUrl: Closure(Model): ?string, createUrl: string|null}|null
      */
     public function relatedList(HasManyRepeater $field): ?array
     {
@@ -909,11 +910,24 @@ abstract class ResourceFormPage extends Component
             'columns' => $columns,
             'records' => $field->relatedPage($record, $related, $columns),
             'context' => new ListContext($related->target(), null, resource: $related),
-            'rowUrl' => fn (Model $child): string => $related->getUrl('edit', ['record' => $child->getKey()]),
+            'rowUrl' => fn (Model $child): ?string => $this->relatedUrl($related, 'edit', ['record' => $child->getKey()]),
             'createUrl' => $related->allows('create', $user)
-                ? $related->getUrl('create', [$relation->getForeignKeyName() => $record->getKey(), ...$this->childLocale($related, $record)])
+                ? $this->relatedUrl($related, 'create', [$relation->getForeignKeyName() => $record->getKey(), ...$this->childLocale($related, $record)])
                 : null,
         ];
+    }
+
+    /**
+     * The address of a page of a related resource in the form's panel (the current one); null when the panel does not
+     * list the resource (or it has no such page), so a link never leads out of the panel.
+     *
+     * @param  array<string, mixed>  $parameters
+     */
+    private function relatedUrl(Resource $related, string $page, array $parameters): ?string
+    {
+        $panel = app(CurrentPanel::class)->get();
+
+        return $related->hasPage($page, $panel) ? $related->getUrl($page, $parameters, $panel) : null;
     }
 
     /**

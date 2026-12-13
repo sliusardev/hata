@@ -9,7 +9,15 @@ use Hata\Panels\CurrentPanel;
 use Hata\Panels\Panels;
 use Hata\Resources\Resources;
 use Hata\Support\Permissions\PermissionRegistry;
+use Hata\Support\Settings\SiteSettings;
+use Livewire\Livewire;
+use Tests\Fixtures\Resources\Machine;
 use Tests\Fixtures\Resources\MachineResource;
+use Tests\Fixtures\Resources\Maker;
+use Tests\Fixtures\Resources\MakerResource;
+use Tests\Fixtures\Resources\ProductCategory;
+use Tests\Fixtures\Resources\ProductCategoryResource;
+use Tests\Fixtures\Resources\ProductResource;
 
 it('builds a resource\'s address in the first panel it appears in when no panel is current', function () {
     $resources = app(Resources::class);
@@ -70,4 +78,52 @@ it('registers the appearances again into registries built anew, and only then', 
     expect(app(Resources::class)->panelsOf('orders'))->toBe(['partners'])
         ->and(app(Pages::class)->panelsOf('stats'))->toBe(['partners'])
         ->and(app(Resources::class)->panelsOf('machines'))->toBe(['admin', 'partners']);
+});
+
+it('links a related resource from a form only in the form\'s panel, and not at all when the panel does not list it', function () {
+    seedRolesAndPermissions();
+    app(SiteSettings::class)->put([
+        'content_locales' => [['code' => 'en', 'active' => true], ['code' => 'uk', 'active' => true]],
+        'content_default_locale' => 'en',
+    ]);
+    $this->actingAs(User::factory()->withRole('super-admin')->create());
+
+    // the makers in the partner panel; their machines, and the products' categories, in the admin only
+    $resources = new Resources(new PermissionRegistry);
+    $resources->register(new class extends MachineResource
+    {
+        public function key(): string
+        {
+            return 'admin-machines';
+        }
+    });
+    $resources->register(new class extends MakerResource
+    {
+        public function key(): string
+        {
+            return 'partner-makers';
+        }
+
+        public function getPages(): array
+        {
+            return [];
+        }
+    }, 'partners');
+    $resources->register(new ProductResource, 'partners');
+    $resources->register(new ProductCategoryResource);
+    app()->instance(Resources::class, $resources);
+    app(CurrentPanel::class)->set(Hata::panel('partners'));
+
+    $maker = Maker::query()->forceCreate(['name' => 'Bosch']);
+    $drill = Machine::query()->forceCreate(['name' => 'Drill', 'maker_id' => $maker->id]);
+    ProductCategory::query()->create(['name' => 'Tools', 'locale' => 'en']);
+
+    Livewire::test('hata::admin.resources.edit', ['resource' => 'partner-makers', 'record' => $maker->id])
+        ->assertSeeHtml('data-test="related-machines-row-'.$drill->id.'"')
+        ->assertDontSeeHtml('resources/admin-machines')
+        ->assertDontSeeHtml('data-test="related-machines-add"');
+
+    Livewire::withQueryParams(['locale' => 'uk'])->test('hata::admin.resources.create', ['resource' => 'products'])
+        ->assertSeeHtml('data-test="belongs-to-empty-category_id"')
+        ->assertDontSeeHtml('product-categories/create');
 });
