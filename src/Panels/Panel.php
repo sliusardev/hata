@@ -365,9 +365,9 @@ final class Panel
      *
      * @param  array<array-key, mixed>  $parameters
      */
-    public function route(string $name, array $parameters = []): string
+    public function route(string $name, array $parameters = [], bool $absolute = true): string
     {
-        return route($this->routeName($name), $parameters);
+        return route($this->routeName($name), $parameters, $absolute);
     }
 
     /**

@@ -4,6 +4,7 @@ namespace Hata\Support\Admin;
 
 use Closure;
 use Hata\Contracts\HataUser;
+use Hata\Panels\Panels;
 use Hata\Support\Admin\Registry\Entry;
 use Hata\Support\Admin\Registry\HasChanges;
 use WeakMap;
@@ -51,13 +52,23 @@ final readonly class AdminMenuItem implements Entry
 
     /**
      * Built once per item object: the menu checks it and the sidebar prints it. Relative, so the memo holds nothing
-     * of the request: a worker that serves many requests (Octane) never prints the first request's host.
+     * of the request: a worker that serves many requests (Octane) never prints the first request's host. A route of a
+     * panel (`<panel id>.*`) is built through its `Panel::route()`; any other route (outside the panels) as it is.
      */
     public function url(): string
     {
         static $urls = new WeakMap;
 
-        return $urls[$this] ??= route($this->route, $this->routeParameters, absolute: false);
+        if (isset($urls[$this])) {
+            return $urls[$this];
+        }
+
+        $id = strstr($this->route, '.', true);
+        $panel = $id !== false ? app(Panels::class)->find($id) : null;
+
+        return $urls[$this] = $panel !== null
+            ? $panel->route(substr($this->route, strlen($id) + 1), $this->routeParameters, absolute: false)
+            : route($this->route, $this->routeParameters, absolute: false);
     }
 
     public function isCurrent(): bool

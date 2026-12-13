@@ -33,7 +33,7 @@ class ClusterController extends Controller
             }
 
             if ($pages->allows($user, $entry)) {
-                return redirect()->route($entry->route($entry->underAdmin() ? $panel : null));
+                return redirect()->to($entry->url($panel));
             }
         }
 

@@ -100,7 +100,7 @@ final class ClusterNavigation
                 'id' => $entry->key,
                 'label' => VendorTranslations::label($entry->page->title()),
                 'icon' => Flux::componentExists('icon.'.$icon) ? $icon : null,
-                'href' => route($entry->route()),
+                'href' => $entry->url(),
                 'current' => $entry->key === $this->entry->key,
             ];
         }

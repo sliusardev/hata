@@ -661,7 +661,7 @@ abstract class Page extends Component
     {
         $entry = $this->registeredEntry();
 
-        return $entry !== null ? route($entry->route()) : $this->pagePanel()->route('pages.'.$this->key());
+        return $entry !== null ? $entry->url() : $this->pagePanel()->route('pages.'.$this->key());
     }
 
     /**

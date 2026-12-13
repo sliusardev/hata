@@ -46,6 +46,25 @@ final readonly class PageEntry implements Entry
     }
 
     /**
+     * The address of the page (`route()`'s, so in the panel given, else the current one when the page appears in it,
+     * else the first it appears in, else the admin), built through `Panel::route()`; in a cluster with its own path,
+     * which is in no panel, its own route.
+     *
+     * @param  array<array-key, mixed>  $parameters
+     */
+    public function url(?Panel $panel = null, array $parameters = []): string
+    {
+        if (! $this->underAdmin()) {
+            return route($this->route(), $parameters);
+        }
+
+        $panels = app(Panels::class);
+        $panel ??= $panels->resolve(app(Pages::class)->panelsOf($this->key)) ?? $panels->admin();
+
+        return $panel->route("pages.{$this->key}", $parameters);
+    }
+
+    /**
      * The page's address: under its panel's path `<cluster key>/<slug>` in a cluster, else its key; from the site root
      * `<cluster path>/<slug>` in a cluster with its own path.
      */
