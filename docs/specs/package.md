@@ -95,6 +95,31 @@ listed by `php artisan hata:content-check`. `content.prefix_default` (default fa
 (`content_prefix_default`): whether the default language's addresses carry its prefix. Which variant a language uses
 is chosen in Site settings → Languages and stored in `content.locales`. See `docs/specs/languages.md`.
 
+### What changed for v0.18.0 (account pages as a cluster of Pages)
+
+Breaking for code that touched the old account pages; a site that only installs Hata needs nothing:
+
+- The account pages are Pages of the cluster `Hata\Pages\AccountCluster` (key `account`, path `settings`, open to
+  every signed-in user): `Hata\Livewire\Account\{ProfilePage,LanguagePage,SecurityPage,AppearancePage}` at the same
+  addresses `/settings/{profile,language,security,appearance}`; `/settings` redirects to the first. Route names
+  `profile.edit`, `language.edit`, `security.edit`, `appearance.edit` → `account.profile`, `account.language`,
+  `account.security`, `account.appearance`, with no aliases. `routes/settings.php` is gone; the passkey well-known
+  route is in `routes/web.php` and points at `account.security`.
+- Removed: the Blade component `<x-hata::settings.layout>`, the partial `hata::partials.settings-heading`, the SFCs
+  `hata::settings.{profile,language,security,appearance}` (a site's override of them in `resources/views/vendor/hata`
+  stops applying; the delete-account, two-factor and recovery-code components stay). Removed translation keys:
+  `hata::settings.description`, `settings.profile.title`, `settings.profile.heading`, `settings.language.title`,
+  `settings.language.heading`, `settings.appearance.title`, `settings.appearance.heading`, `settings.security.title`.
+  New key: `settings.profile.section`.
+- Every `Hata\Pages\Page` now uses `HasFormExtensions`: the public property `$extensions` and the computed
+  `formCards` and `formCardContext` are taken, so a site page that defines those names clashes. `Page::formUrl()`
+  follows the page's registered route (`account.<slug>` for a page of an own-path cluster).
+- New API: `Cluster::path()`, `Cluster::requiresAdminAccess()`, `Page::routeMiddleware()`, `Page::formCardTarget()`
+  (with `formCardRecord()`), `TextInput::autocomplete()` ([hata-pages](hata-pages.md), [forms](forms.md)).
+- New config key `hata.account.profile_page` (default `Hata\Livewire\Account\ProfilePage`): a site's subclass of the
+  Profile page. The Profile page saves through `SaveRecord` (an internal resource of the user model), with the form
+  cards in its transaction ([user-settings](user-settings.md)).
+
 ### What changed for v0.17.0 (site settings as a cluster of pages)
 
 Breaking for code that touched the old settings page; a site that only installs Hata needs nothing (decision 105):
@@ -919,11 +944,11 @@ register through it.
   hot file and manifest name). The admin `<head>` prints them after Hata's own tags.
 - **Blade components and layouts:** `<x-hata::admin.page-header>`, `<x-hata::admin.table>`, `<x-hata::confirm-modal>`, `<x-hata::admin.row-actions>`,
   `<x-hata::admin.empty-state>`, `<x-hata::admin.rich-text>`, `<x-hata::flash-toast>`, `<x-hata::site-logo>`,
-  `<x-hata::app-logo>`, `<x-hata::settings.layout>`, …; layouts `<x-hata::layouts.app>`, `…app.sidebar`,
+  `<x-hata::app-logo>`, …; layouts `<x-hata::layouts.app>`, `…app.sidebar`,
   `…app.header`, `…auth` (`.simple`, `.card`, `.split`), `…focus`; views `hata::layouts.app`, `hata::layouts.focus`,
   `hata::layouts.site`.
-- **Livewire:** pages `hata::admin.{users,roles,content,blocks,media,settings,themes,resources}.*`, `hata::settings.*`, and Hata's own Hata pages `Hata\Livewire\Admin\ThemesPage` and the Maintenance cluster and pages `Hata\Livewire\Admin\Maintenance\*`;
-  components `hata::media-picker`, `hata::translation-picker`.
+- **Livewire:** pages `hata::admin.{users,roles,content,blocks,media,settings,themes,resources}.*`, and Hata's own Hata pages `Hata\Livewire\Admin\ThemesPage`, the Maintenance cluster and pages `Hata\Livewire\Admin\Maintenance\*`, and the Account cluster `Hata\Pages\AccountCluster` with its pages (`Hata\Pages\AccountPage`, `Hata\Livewire\Account\*`);
+  components `hata::media-picker`, `hata::translation-picker`, `hata::settings.{delete-user-form,delete-user-modal,two-factor-setup-modal,two-factor.recovery-codes}`.
 - **Themes:** the look of the public pages is a theme in `themes/<key>/` (see "Making a theme" below and
   `docs/specs/themes.md`); a theme never edits or overrides a Hata file.
 - **Overriding views:** a Blade view, component or layout is overridden at `resources/views/vendor/hata/<same path>`

@@ -476,12 +476,21 @@ class Resources
 
     /**
      * The public address of the resource (or its key) as it was checked and kept when it registered; null for a
-     * resource without public pages or not registered. The hooks and the public side read it here, so no address is
-     * built twice.
+     * resource without public pages or not registered. A resource given as an object has the address only when it is
+     * the class registered under its key, so an unregistered resource that shares a key (the account's internal
+     * `ProfileResource`) never takes another's. The hooks and the public side read it here, so no address is built
+     * twice.
      */
     public function address(string|Resource $resource): ?PublicAddress
     {
-        return $this->addresses[$resource instanceof Resource ? $resource->key() : $resource] ?? null;
+        if ($resource instanceof Resource) {
+            $key = $resource->key();
+            $registered = $this->resources[$key] ?? null;
+
+            return $registered !== null && $registered::class === $resource::class ? ($this->addresses[$key] ?? null) : null;
+        }
+
+        return $this->addresses[$resource] ?? null;
     }
 
     /**

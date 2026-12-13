@@ -336,3 +336,31 @@ class UntypedDealer extends Dealer
         return $this->belongsTo(Dealer::class, 'id');
     }
 }
+
+it('gives a resource object the address only when it is the class registered under its key', function () {
+    $resources = app(Resources::class);
+    $resources->register($sections = new CatalogSectionResource);
+    $impostor = new class extends Resource
+    {
+        public static string $model = CatalogSection::class;
+
+        public function key(): string
+        {
+            return (new CatalogSectionResource)->key();
+        }
+
+        public function form(): array
+        {
+            return [];
+        }
+
+        public function table(): array
+        {
+            return [];
+        }
+    };
+
+    expect($resources->address($sections))->not->toBeNull()
+        ->and($resources->address($sections->key()))->not->toBeNull()
+        ->and($resources->address($impostor))->toBeNull();
+});

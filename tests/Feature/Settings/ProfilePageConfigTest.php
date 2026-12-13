@@ -6,10 +6,12 @@ use Hata\Forms\Components\Select;
 use Hata\Forms\Components\TextInput;
 use Hata\HataServiceProvider;
 use Hata\Livewire\Account\ProfilePage;
+use Hata\Livewire\Account\ProfileResource;
 use Hata\Livewire\Account\SecurityPage;
 use Hata\Pages\AccountCluster;
 use Hata\Pages\Pages;
 use Hata\Resources\ResourceForm;
+use Hata\Resources\Resources;
 use Hata\Support\Permissions\PermissionRegistry;
 use Livewire\Livewire;
 use Tests\Fixtures\Account\SiteProfilePage;
@@ -135,3 +137,9 @@ class RepeaterProfilePage extends ProfilePage
         return [...parent::form(), (self::$repeater)()];
     }
 }
+
+test('a site resource keyed like the internal profile resource never lends it an address', function () {
+    $profile = new ProfileResource(fn (): array => []);
+
+    expect(app(Resources::class)->address($profile))->toBeNull();
+});
