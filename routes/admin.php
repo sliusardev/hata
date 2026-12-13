@@ -8,6 +8,7 @@ use Hata\Http\Controllers\Admin\ThemePreviewController;
 use Hata\Http\Controllers\MediaSourcePreviewController;
 use Hata\Http\Controllers\MediaZipController;
 use Hata\Http\Middleware\AuthorizeResourcePage;
+use Hata\Pages\PageEntry;
 use Hata\Pages\Pages;
 use Hata\Resources\Resources;
 use Hata\Support\Admin\AdminPath;
@@ -68,7 +69,10 @@ Route::middleware(['auth', 'verified', 'can:admin.access'])
 | a module adds in its boot() gets its route, and checked once more against the admin routes registered by then (a
 | module's own). A page of a cluster (`Page::cluster()`) is at `<admin>/<cluster key>/<slug>` under the same name, and
 | each cluster gets `<admin>/<cluster key>` (`admin.clusters.<key>`), a redirect to the first of its pages the user may
-| open. A cached route list holds them and runs none of this.
+| open. A cluster with its own path (`Cluster::path()`) is outside the admin: its pages at `<path>/<slug>`, named
+| `<cluster key>.<slug>`, its redirect at `<path>` named `<cluster key>`, refused when a route registered before takes
+| the path's first segment or one of the names. Each page's `routeMiddleware()` joins its route's middleware. A cached
+| route list holds them and runs none of this.
 |
 | The site's own models (config/hata.php → resources, or a module's Hata::resources()->register() in its boot(), never
 | its register()): registered once every provider has booted, so a resource registered in any provider's boot() gets
@@ -87,13 +91,14 @@ app()->booted(function () use ($adminPath): void {
 
     if ($pages !== []) {
         $taken = Pages::takenSegments();
+        $adminPages = array_filter($pages, fn (PageEntry $page): bool => $page->underAdmin());
 
         Route::middleware(['web', 'auth', 'verified', 'can:admin.access'])
             ->prefix($adminPath)
-            ->group(function () use ($registry, $pages, $taken) {
+            ->group(function () use ($registry, $adminPages, $taken) {
                 $paths = [];
 
-                foreach ($pages as $page) {
+                foreach ($adminPages as $page) {
                     $path = $page->path();
                     $segment = explode('/', $path)[0];
 
@@ -107,13 +112,56 @@ app()->booted(function () use ($adminPath): void {
                     }
 
                     $paths[$path] = $page->class;
-                    Route::livewire($path, $page->class)->name($page->route());
+                    Route::livewire($path, $page->class)->middleware($page->page->routeMiddleware())->name($page->route());
                 }
 
-                foreach (array_keys($registry->clusters()) as $cluster) {
-                    Route::get($cluster, ClusterController::class)->defaults('cluster', $cluster)->name("admin.clusters.{$cluster}");
+                foreach ($registry->clusters() as $key => $cluster) {
+                    if ($cluster->path() === null) {
+                        Route::get($key, ClusterController::class)->defaults('cluster', $key)->name($cluster->routeName());
+                    }
                 }
             });
+
+        // the clusters with a path of their own, outside the admin: `auth` (and the admin's `verified` and
+        // `can:admin.access` when the cluster requires admin access), each at a first segment no route registered so
+        // far takes, under route names no route has
+        foreach ($registry->clusters() as $key => $cluster) {
+            $clusterPath = $cluster->path();
+
+            if ($clusterPath === null) {
+                continue;
+            }
+
+            $clusterClass = $cluster::class;
+
+            Route::getRoutes()->refreshNameLookups();
+            $segment = explode('/', $clusterPath)[0];
+
+            foreach (Route::getRoutes()->getRoutes() as $route) {
+                if (explode('/', trim($route->uri(), '/'))[0] === $segment) {
+                    throw new InvalidArgumentException("The cluster [{$clusterClass}] cannot have its routes: the first segment [{$segment}] of its path [{$clusterPath}] is already the route [{$route->uri()}].");
+                }
+            }
+
+            $clusterPages = $registry->pagesOf($key);
+            $names = [$cluster->routeName(), ...array_map(fn (PageEntry $page): string => $page->route(), $clusterPages)];
+
+            foreach ($names as $name) {
+                if (Route::has($name)) {
+                    throw new InvalidArgumentException("The cluster [{$clusterClass}] cannot have its routes: the route name [{$name}] is already taken.");
+                }
+            }
+
+            $middleware = $cluster->requiresAdminAccess() ? ['web', 'auth', 'verified', 'can:admin.access'] : ['web', 'auth'];
+
+            Route::middleware($middleware)->group(function () use ($cluster, $clusterPath, $clusterPages, $key) {
+                foreach ($clusterPages as $page) {
+                    Route::livewire($page->path(), $page->class)->middleware($page->page->routeMiddleware())->name($page->route());
+                }
+
+                Route::get($clusterPath, ClusterController::class)->defaults('cluster', $key)->name($cluster->routeName());
+            });
+        }
 
         Route::getRoutes()->refreshNameLookups();
     }

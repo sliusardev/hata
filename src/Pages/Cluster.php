@@ -11,6 +11,10 @@ use Illuminate\Support\Str;
  * slug>` and keeps its route name `admin.pages.<key>`; the cluster's own address `<admin>/<cluster key>` (route
  * `admin.clusters.<key>`) redirects to the first of its pages the user may open. A cluster has no permission of its
  * own: each page keeps its own.
+ *
+ * A cluster with its own `path()` lives outside the admin instead: its pages at `<path>/<page slug>` (route
+ * `<cluster key>.<page slug>`), its redirect at `<path>` (route `<cluster key>`), with no admin menu entry; with
+ * `requiresAdminAccess()` false they are open to every signed-in user (each page's permission still applies).
  */
 abstract class Cluster
 {
@@ -63,5 +67,33 @@ abstract class Cluster
     public function contentAlignment(): ?string
     {
         return null;
+    }
+
+    /**
+     * The cluster's address from the site root (`'settings'`, `'account/area'`), or null (the default) for
+     * `<admin>/<key>`: lowercase letters, digits and hyphens, `/` between segments. Its first segment must not be
+     * taken by a route registered before the pages' (checked while the routes register).
+     */
+    public function path(): ?string
+    {
+        return null;
+    }
+
+    /**
+     * Whether the cluster's pages need `admin.access` (and the admin's `verified`) besides their own permission.
+     * False only with a `path()`: a cluster under the admin that returns false is refused when its first page is added.
+     */
+    public function requiresAdminAccess(): bool
+    {
+        return true;
+    }
+
+    /**
+     * The name of the cluster's own route, the redirect to its first page: `admin.clusters.<key>`, or `<key>` for a
+     * cluster with its own path.
+     */
+    final public function routeName(): string
+    {
+        return $this->path() === null ? 'admin.clusters.'.$this->key() : $this->key();
     }
 }

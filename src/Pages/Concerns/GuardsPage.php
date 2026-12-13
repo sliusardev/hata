@@ -18,7 +18,8 @@ use Illuminate\View\View;
 trait GuardsPage
 {
     /**
-     * Every request of the page: a user without `admin.access` and the page's permission gets a 403.
+     * Every request of the page: a user without `admin.access` (when the page's cluster requires it) and the page's
+     * permission gets a 403 (`Page::allows()`).
      */
     public function bootGuardsPage(): void
     {

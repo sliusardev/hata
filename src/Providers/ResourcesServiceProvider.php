@@ -399,7 +399,8 @@ class ResourcesServiceProvider extends ServiceProvider
      * The menu items of the pages (`Hata\Pages\Pages`, read once): one per page outside a cluster (`pages.<key>`),
      * and one per cluster in place of its pages' (key: the cluster's key; its title, icon, group and order; its
      * address `admin.clusters.<key>`, which opens the first tab the user may open), shown to a user who may open any
-     * of its pages and current on every one of them and the routes named under them. A page in a cluster takes its
+     * of its pages and current on every one of them and the routes named under them (a cluster with its own path, outside
+     * the admin, gets none). A page in a cluster takes its
      * place in the menu from the cluster: its own group, icon and parent item are not read.
      *
      * @return list<AdminMenuItem>
@@ -411,6 +412,11 @@ class ResourcesServiceProvider extends ServiceProvider
         $clusters = [];
 
         foreach ($registry->all() as $page) {
+            // a cluster with its own path lives outside the admin: no menu entry here
+            if ($page->cluster?->path() !== null) {
+                continue;
+            }
+
             if ($page->cluster !== null) {
                 $clusters[$page->cluster->key()][] = $page;
 

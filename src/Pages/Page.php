@@ -146,6 +146,7 @@ abstract class Page extends Component
     /**
      * The cluster the page is a tab of (a `Hata\Pages\Cluster` class), or null (the default) for a page of its own.
      * In a cluster the page is served at `<admin>/<cluster key>/<slug()>`; its route name stays `admin.pages.<key>`.
+     * In a cluster with its own `Cluster::path()` it is at `<cluster path>/<slug()>`, named `<cluster key>.<slug()>`.
      *
      * @return class-string<Cluster>|null
      */
@@ -161,6 +162,17 @@ abstract class Page extends Component
     public function slug(): string
     {
         return $this->key();
+    }
+
+    /**
+     * Middleware of the page's route besides the admin's (or its cluster's) own, such as `password.confirm`
+     * (Filament's name). Read once, when the routes register.
+     *
+     * @return list<string>
+     */
+    public function routeMiddleware(): array
+    {
+        return [];
     }
 
     /**
@@ -421,16 +433,17 @@ abstract class Page extends Component
     }
 
     /**
-     * Whether the user may open the page: `admin.access` and the page's permission as registered (a `modify()` of
-     * its entry applies), or its own `permission()` while the page is not registered.
+     * Whether the user may open the page: `admin.access` (unless the page's cluster does not require it,
+     * `Cluster::requiresAdminAccess()`) and the page's permission as registered (a `modify()` of its entry applies),
+     * or `admin.access` and its own `permission()` while the page is not registered.
      */
     public function allows(HataUser $user): bool
     {
-        if (! Gate::forUser($user)->allows('admin.access')) {
+        $entry = $this->registeredEntry();
+
+        if (($entry?->cluster?->requiresAdminAccess() ?? true) && ! Gate::forUser($user)->allows('admin.access')) {
             return false;
         }
-
-        $entry = $this->registeredEntry();
 
         if ($entry !== null) {
             return app(Pages::class)->allows($user, $entry);
@@ -554,7 +567,7 @@ abstract class Page extends Component
      */
     protected function formUrl(): string
     {
-        return route('admin.pages.'.$this->key());
+        return route($this->registeredEntry()?->route() ?? 'admin.pages.'.$this->key());
     }
 
     /**

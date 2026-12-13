@@ -117,7 +117,7 @@ class PageGenerator
             throw $exception;
         }
 
-        $path = $clusterClass !== null ? $this->clusterKey($clusterClass).'/'.$key : $key;
+        $path = $this->address($clusterClass, $key, trim((string) config('hata.panel.path'), '/'));
 
         /** @var class-string<Page> $fqcn */
         return new GeneratedPage($key, $fqcn, $classFile, $created, $updated, $manual, $path);
@@ -157,13 +157,20 @@ class PageGenerator
     }
 
     /**
-     * The cluster's key, its own `key()`.
+     * The page's address from the site root: `<admin>/<key>`, `<admin>/<cluster key>/<key>` in a cluster, or
+     * `<cluster path>/<key>` in a cluster with its own path.
      *
-     * @param  class-string<Cluster>  $class
+     * @param  class-string<Cluster>|null  $cluster
      */
-    private function clusterKey(string $class): string
+    private function address(?string $cluster, string $key, string $admin): string
     {
-        return app($class)->key();
+        if ($cluster === null) {
+            return "{$admin}/{$key}";
+        }
+
+        $instance = app($cluster);
+
+        return ($instance->path() ?? "{$admin}/{$instance->key()}").'/'.$key;
     }
 
     /**
@@ -249,14 +256,14 @@ class PageGenerator
         $namespace = self::PAGES_NAMESPACE;
         $model = Hata::userModel();
         $modelName = class_basename($model);
-        $address = $cluster !== null ? $this->clusterKey($cluster).'/'.$key : $key;
+        $address = $this->address($cluster, $key, '<admin path>');
         $clusterImport = $cluster !== null ? "use {$cluster};\n" : '';
         $clusterName = $cluster !== null ? class_basename($cluster) : '';
         $clusterMethod = $cluster !== null ? <<<PHP
 
 
                 /**
-                 * The cluster the page is a tab of; the page is served at <admin path>/{$address}.
+                 * The cluster the page is a tab of; the page is served at /{$address}.
                  */
                 public function cluster(): ?string
                 {
@@ -274,7 +281,7 @@ class PageGenerator
             use Hata\\Tables\\Columns\\TextColumn;
 
             /**
-             * The page at <admin path>/{$address}, shown to users with the permission {$key}.view, declared as a resource is. Its
+             * The page at /{$address}, shown to users with the permission {$key}.view, declared as a resource is. Its
              * labels are `hata_pages.{$key}.*` in the language files. It starts as a table of the site's users: replace the
              * model, the columns and the query (`getEloquentQuery()`, `filters()`, `defaultSort()`) with the page's own data, or
              * override `render()` with a view of the page's own.

@@ -211,7 +211,8 @@ final class Pages extends Registry
 
     /**
      * The cluster of a class, made once and checked: a `Cluster` whose key is lowercase letters, digits and hyphens,
-     * not the first segment of the admin's own pages, not a page's key, and not another cluster class's key.
+     * not the first segment of the admin's own pages, not a page's key, and not another cluster class's key; whose
+     * `path()`, if any, is such segments joined by `/`; and which, under the admin, requires `admin.access`.
      *
      * The checks run for every page added (they cost no query: the registry and the route list); the instance is
      * made once per class, or is the one an added `PageEntry` carries.
@@ -232,6 +233,16 @@ final class Pages extends Registry
 
         if (preg_match('/\A[a-z0-9]+(-[a-z0-9]+)*\z/', $key) !== 1) {
             throw $refuse('is not lowercase letters, digits and hyphens');
+        }
+
+        $path = $cluster->path();
+
+        if ($path !== null && preg_match('/\A[a-z0-9]+(-[a-z0-9]+)*(\/[a-z0-9]+(-[a-z0-9]+)*)*\z/', $path) !== 1) {
+            throw new InvalidArgumentException("{$refusal}: its cluster's path [{$path}] is not lowercase letters, digits and hyphens, with / between segments.");
+        }
+
+        if ($path === null && ! $cluster->requiresAdminAccess()) {
+            throw new InvalidArgumentException("{$refusal}: its cluster [{$class}] is under the admin, so it cannot open its pages without admin.access. Give it a path() of its own, or let requiresAdminAccess() return true.");
         }
 
         if (isset($this->ownClusters[$key]) && $this->ownClusters[$key] !== $class) {

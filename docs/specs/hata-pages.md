@@ -109,8 +109,12 @@ so a module adds a column between them, changes or removes one, with `Hata::colu
 columns. Row actions registered on `pages.<key>` run on the page (`runRowAction()`, `confirmRowAction()`, the record
 found in `getEloquentQuery()`, a 404 outside it, the page's guard checked again), with an int or a string record key.
 
-`allows(HataUser $user)` answers whether the user may open the page: `admin.access` and the page's permission as
-registered (a `modify()` of its entry applies).
+`allows(HataUser $user)` answers whether the user may open the page: `admin.access` (unless its cluster does not
+require it, see "Clusters with their own path") and the page's permission as registered (a `modify()` of its entry
+applies).
+
+`routeMiddleware(): array` (Filament's name) is middleware for the page's route besides the admin's (or its cluster's)
+own, such as `['password.confirm']`; `[]` by default, read once when the routes register.
 
 ## Registering
 
@@ -158,8 +162,8 @@ registered (a `modify()` of its entry applies).
 ## Route, menu and permission
 
 - **Route:** `<admin path>/<key>`, named `admin.pages.<key>`, with the admin middleware (`web`, `auth`, `verified`,
-  `can:admin.access`). Registered once every provider has booted, so a page a module adds in its `boot()` gets its
-  route. A cached route list holds them.
+  `can:admin.access`), plus the page's `routeMiddleware()`. Registered once every provider has booted, so a page a
+  module adds in its `boot()` gets its route. A cached route list holds them.
 - **Routes under a page:** a page's further routes are named `admin.pages.<key>.<name>` (Hata's own: the Themes page's
   `admin.pages.themes.settings` and `admin.pages.themes.preview.stop`, the Maintenance Actions and Logs pages'
   `admin.pages.maintenance-actions.run` and `admin.pages.maintenance-logs.chunk`, registered in `routes/admin.php`, which
@@ -252,6 +256,23 @@ A cluster groups pages shown as one menu entry and a bar of tabs, each tab its o
   (`App\Hata\Clusters\ReportsCluster`, or the class named with its namespace) and prints its address under the
   cluster; a class that does not exist ("Write it first: php artisan hata:cluster Reports.") or is not a `Cluster` is
   refused, writing nothing.
+- **Clusters with their own path.** `Cluster::path(): ?string` is the cluster's address from the site root
+  (`'settings'`, `'staff/tools'`), or null (the default) for `<admin path>/<key>`; `Cluster::requiresAdminAccess():
+  bool` (true by default) says whether its pages need `admin.access`. A cluster with a path is outside the admin:
+  - its pages are at `<path>/<slug>` (`PageEntry::path()`), named `<cluster key>.<slug>` (`PageEntry::route()`;
+    `PageEntry::underAdmin()` is false), and its redirect (`ClusterController`, as above) is at `<path>`, named
+    `<cluster key>` (`Cluster::routeName()`, `admin.clusters.<key>` for a cluster under the admin);
+  - their middleware is `web`, `auth` (plus `verified` and `can:admin.access` when `requiresAdminAccess()` is true),
+    plus each page's `routeMiddleware()`; with `requiresAdminAccess()` false, `Page::allows()` (and so the guard)
+    skips `admin.access` and still checks the page's permission, so a signed-in user without admin access opens it;
+  - it has no admin menu entry (the site links it where it likes); the tab bar, the header's cluster title and the
+    width work as for any cluster.
+  Refusals: at once (`add()`), a path that is not lowercase letters, digits and hyphens with `/` between segments,
+  and a cluster under the admin (no path) whose `requiresAdminAccess()` is false; while the routes register, a path
+  whose first segment is the first segment of a route registered before the pages' ("The cluster [X] cannot have its
+  routes: the first segment [login] of its path [login/extra] is already the route [login]."), and a cluster or page
+  route name another route has ("… the route name [dashboard] is already taken."). The cluster's key stays in the one
+  space of admin segments and page keys. `hata:page --cluster` prints the address from the site root.
 - **Cost.** The cluster is made once per class while the registry is built, its checks code only (the registry and the
   route list); `clusters()` and `pagesOf()` read the entries, no query. A page outside a cluster costs nothing more
   (one registry lookup when it renders). The cluster's redirect runs the permission checks of its pages until one

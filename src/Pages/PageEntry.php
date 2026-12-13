@@ -28,18 +28,31 @@ final readonly class PageEntry implements Entry
     ) {}
 
     /**
-     * The name of the page's route.
+     * The name of the page's route: `admin.pages.<key>`, or `<cluster key>.<slug>` in a cluster with its own path.
      */
     public function route(): string
     {
-        return 'admin.pages.'.$this->key;
+        return $this->cluster?->path() !== null ? $this->cluster->key().'.'.$this->page->slug() : 'admin.pages.'.$this->key;
     }
 
     /**
-     * The page's address under the admin: `<cluster key>/<slug>` in a cluster, else its key.
+     * The page's address: under the admin `<cluster key>/<slug>` in a cluster, else its key; from the site root
+     * `<cluster path>/<slug>` in a cluster with its own path.
      */
     public function path(): string
     {
-        return $this->cluster !== null ? $this->cluster->key().'/'.$this->page->slug() : $this->key;
+        if ($this->cluster === null) {
+            return $this->key;
+        }
+
+        return ($this->cluster->path() ?? $this->cluster->key()).'/'.$this->page->slug();
+    }
+
+    /**
+     * Whether the page is served under the admin (its cluster, if any, has no path of its own).
+     */
+    public function underAdmin(): bool
+    {
+        return $this->cluster?->path() === null;
     }
 }

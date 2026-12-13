@@ -14,7 +14,8 @@ final readonly class GeneratedPage
      * @param  list<string>  $created  Files made besides the class: the published config, missing language files.
      * @param  list<string>  $updated  Files that received their lines.
      * @param  list<array{file: string, lines: string}>  $manual  Lines to add by hand, with the file they belong to.
-     * @param  string  $path  The page's address under the admin: its key, or `<cluster key>/<key>` in a cluster.
+     * @param  string  $path  The page's address from the site root, without the leading slash: `<admin>/<key>`,
+     *                        `<admin>/<cluster key>/<key>` in a cluster, `<cluster path>/<key>` in a cluster with its own path.
      */
     public function __construct(
         public string $key,
