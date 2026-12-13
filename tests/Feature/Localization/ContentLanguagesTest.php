@@ -424,12 +424,12 @@ describe('service pages', function () {
         $this->actingAs(User::factory()->create(['locale' => 'en']));
 
         $this->get('/uk')->assertOk()->assertSee('<html lang="uk"', escape: false);
-        $this->get(route('profile.edit'))->assertSee('<html lang="en"', escape: false);
+        $this->get(route('account.profile'))->assertSee('<html lang="en"', escape: false);
 
         $this->actingAs(User::factory()->create(['locale' => 'uk']));
 
         $this->get('/')->assertOk()->assertSee('<html lang="en"', escape: false);
-        $this->get(route('profile.edit'))->assertSee('<html lang="uk"', escape: false);
+        $this->get(route('account.profile'))->assertSee('<html lang="uk"', escape: false);
     });
 });
 

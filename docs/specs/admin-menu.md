@@ -38,7 +38,7 @@ routeParameters = [], current = null)`:
 - `permission`: a gate ability (`can`), a `Closure(HataUser): bool`, or `null` for any signed-in user. Hata's admin
   items also require `admin.access`; a module's item should too (`fn ($u) => $u->can('admin.access') && ...`).
 - `activePattern`: a `routeIs()` pattern, by default the route itself; several are joined with `|`
-  (`profile.edit|language.edit`).
+  (`admin.users.*|admin.roles.*`; the "My profile" item uses `account.*`).
 - `routeParameters`: passed to `route()`; the item is current only while the current route has the same values for
   them (one `admin.content.index` route serves every content type).
 - `parent`: the key of an item in the same group it is nested under; it is listed right after its parent whatever its

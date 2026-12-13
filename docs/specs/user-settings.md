@@ -4,20 +4,21 @@ Account settings for any signed-in user. They don't require `admin.access`: user
 
 ## Pages
 
-| Page | Route | Name | Component |
+| Page | Route | Name | Page class |
 |---|---|---|---|
-| Profile | `/settings/profile` | `profile.edit` | `hata::settings.profile` |
-| Language | `/settings/language` | `language.edit` | `hata::settings.language` |
-| Security | `/settings/security` | `security.edit` | `hata::settings.security` |
-| Appearance | `/settings/appearance` | `appearance.edit` | `hata::settings.appearance` |
+| Profile | `/settings/profile` | `account.profile` | `Hata\Livewire\Account\ProfilePage` |
+| Language | `/settings/language` | `account.language` | `Hata\Livewire\Account\LanguagePage` |
+| Security | `/settings/security` | `account.security` | `Hata\Livewire\Account\SecurityPage` |
+| Appearance | `/settings/appearance` | `account.appearance` | `Hata\Livewire\Account\AppearancePage` |
 
-Middleware: `auth`. Security also requires `password.confirm`. Routes are in `routes/settings.php`, sub-navigation in `resources/views/components/settings/layout.blade.php` (the shared `<x-hata::admin.tabs vertical>`, items `settings-tab-profile|language|security|appearance`). The sidebar shows an "Account → My profile" item to every authenticated user (active on any `/settings/*` page).
+The pages are `Hata\Pages\Page`s of the Account cluster (`Hata\Pages\AccountCluster`, key `account`, path `settings`, `requiresAdminAccess()` false; `/settings` is its redirect route `account`), registered by routes/admin.php. Middleware: `web, auth`. Security also requires `password.confirm` (`routeMiddleware()`). Sub-navigation is the cluster's side tabs (`cluster-tab-profile|language|security|appearance`). The sidebar shows an "Account → My profile" item to every authenticated user (active on `account.*`). The passkey well-known endpoints (`routes/web.php`) point at `account.security`.
 
 ## Profile
 
 - Name and email (`ProfileValidationRules`). Changing the email resets `email_verified_at`.
-- Deleting your own account (requires the password).
-- **Form cards** (target `profile`, `docs/specs/admin-extensions.md`): a site's cards are drawn bare after the email field. Saving stores the user and the cards in one transaction; with no card the page is unchanged. The same card view serves the user form and registration. Registration (target `register`, Fortify's plain form, a guest) validates the cards with Hata's rules in one pass and creates the user, the default role and the cards in one transaction; a card whose permission is an ability string is never shown to a guest.
+- Deleting your own account (requires the password), in a danger card under the form.
+- **A site's own Profile page**: `config/hata.php` → `account.profile_page` (default `Hata\Livewire\Account\ProfilePage`) names a subclass whose `form()` adds, removes or reorders fields (`[...parent::form(), ...]`); each value field is an attribute of the user model, filled from the user and written to it on Save (`mutateFormDataBeforeSave()` first). Another class is refused at boot (`InvalidArgumentException` naming the key, `HataServiceProvider::profilePageClass()`). Key, slug, cluster and permission are final, so the page stays `account.profile`.
+- **Form cards** (target `profile`, `docs/specs/admin-extensions.md`): a site's cards are drawn in Hata's card frame around the "Profile information" section (top before it, main and side after it), through the generic `Page::formCardTarget()`. Saving stores the user and the cards in one transaction; with no card the page is unchanged. The same card view serves the user form and registration. Registration (target `register`, Fortify's plain form, a guest) validates the cards with Hata's rules in one pass and creates the user, the default role and the cards in one transaction; a card whose permission is an ability string is never shown to a guest.
 
 ## Language
 

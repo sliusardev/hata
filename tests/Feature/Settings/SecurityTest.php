@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\User;
+use Hata\Livewire\Account\SecurityPage;
 use Illuminate\Support\Facades\Hash;
 use Laravel\Fortify\Features;
 use Livewire\Livewire;
@@ -22,7 +23,7 @@ test('security settings page can be rendered', function () {
 
     $response = $this->actingAs($user)
         ->withSession(['auth.password_confirmed_at' => time()])
-        ->get(route('security.edit'));
+        ->get(route('account.security'));
 
     $response->assertOk();
 
@@ -36,7 +37,7 @@ test('security settings page requires password confirmation when enabled', funct
     $user = User::factory()->create();
 
     $response = $this->actingAs($user)
-        ->get(route('security.edit'));
+        ->get(route('account.security'));
 
     $response->assertRedirect(route('password.confirm'));
 });
@@ -48,7 +49,7 @@ test('security settings page renders without two factor when feature is disabled
 
     $this->actingAs($user)
         ->withSession(['auth.password_confirmed_at' => time()])
-        ->get(route('security.edit'))
+        ->get(route('account.security'))
         ->assertOk()
         ->assertSee('Update password')
         ->assertDontSee('Manage your passkeys for passwordless sign-in')
@@ -67,7 +68,7 @@ test('two factor authentication disabled when confirmation abandoned between req
 
     $this->actingAs($user);
 
-    $component = Livewire::test('hata::settings.security');
+    $component = Livewire::test(SecurityPage::class);
 
     $component->assertSet('twoFactorEnabled', false);
 
@@ -85,11 +86,11 @@ test('password can be updated', function () {
 
     $this->actingAs($user);
 
-    $response = Livewire::test('hata::settings.security')
-        ->set('current_password', 'password')
-        ->set('password', 'new-password')
-        ->set('password_confirmation', 'new-password')
-        ->call('updatePassword');
+    $response = Livewire::test(SecurityPage::class)
+        ->set('data.current_password', 'password')
+        ->set('data.password', 'new-password')
+        ->set('data.password_confirmation', 'new-password')
+        ->call('save');
 
     $response->assertHasNoErrors();
 
@@ -103,11 +104,63 @@ test('correct password must be provided to update password', function () {
 
     $this->actingAs($user);
 
-    $response = Livewire::test('hata::settings.security')
-        ->set('current_password', 'wrong-password')
-        ->set('password', 'new-password')
-        ->set('password_confirmation', 'new-password')
-        ->call('updatePassword');
+    $response = Livewire::test(SecurityPage::class)
+        ->set('data.current_password', 'wrong-password')
+        ->set('data.password', 'new-password')
+        ->set('data.password_confirmation', 'new-password')
+        ->call('save');
 
-    $response->assertHasErrors(['current_password']);
+    $response->assertHasErrors(['data.current_password']);
+});
+
+test('the password fields are emptied after a failed and after a successful change', function () {
+    $user = User::factory()->create(['password' => Hash::make('password')]);
+
+    $this->actingAs($user);
+
+    Livewire::test(SecurityPage::class)
+        ->set('data.current_password', 'wrong-password')
+        ->set('data.password', 'new-password')
+        ->set('data.password_confirmation', 'new-password')
+        ->call('save')
+        ->assertHasErrors(['data.current_password'])
+        ->assertSet('data.current_password', '')
+        ->assertSet('data.password', '')
+        ->assertSet('data.password_confirmation', '')
+        ->set('data.current_password', 'password')
+        ->set('data.password', 'new-password')
+        ->set('data.password_confirmation', 'new-password')
+        ->call('save')
+        ->assertHasNoErrors()
+        ->assertSet('data.password', '');
+});
+
+test('the new password must be typed twice', function () {
+    $user = User::factory()->create(['password' => Hash::make('password')]);
+
+    $this->actingAs($user);
+
+    Livewire::test(SecurityPage::class)
+        ->set('data.current_password', 'password')
+        ->set('data.password', 'new-password')
+        ->set('data.password_confirmation', 'other-password')
+        ->call('save')
+        ->assertHasErrors(['data.password']);
+
+    expect(Hash::check('password', $user->refresh()->password))->toBeTrue();
+});
+
+test('the passkey well-known endpoints point at the security page', function () {
+    $this->get(route('well-known.passkeys'))->assertOk()->assertExactJson([
+        'enroll' => route('account.security'),
+        'manage' => route('account.security'),
+    ]);
+});
+
+test('the appearance page is open to every signed-in user and has no form', function () {
+    $this->actingAs(User::factory()->create());
+
+    $this->get(route('account.appearance'))->assertOk()
+        ->assertSee('data-test="appearance-choice"', false)
+        ->assertDontSee('id="page-form"', false);
 });

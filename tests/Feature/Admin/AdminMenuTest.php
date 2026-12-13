@@ -134,7 +134,7 @@ it('hides items the user may not open', function () {
 it('shows a user without admin access only the account group', function () {
     $this->actingAs(User::factory()->create());
 
-    expect(array_keys(renderedSidebar($this->get(route('profile.edit')))))->toBe(['Account']);
+    expect(array_keys(renderedSidebar($this->get(route('account.profile')))))->toBe(['Account']);
 });
 
 it('adds a module item and group', function () {
@@ -281,7 +281,7 @@ it('skips the broken items and logs in production', function () {
 it('shows each kind of user only the items they may open', function (callable $user, array $expected) {
     $this->actingAs($user());
 
-    $labels = collect(renderedSidebar($this->get(route('profile.edit'))))->flatten(1)->pluck('label')->all();
+    $labels = collect(renderedSidebar($this->get(route('account.profile'))))->flatten(1)->pluck('label')->all();
 
     expect($labels)->toBe($expected);
 })->with([

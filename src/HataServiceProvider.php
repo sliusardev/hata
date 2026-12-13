@@ -36,6 +36,10 @@ use Hata\Http\Middleware\RedirectToLanguagePrefix;
 use Hata\Http\Middleware\SetContentLocale;
 use Hata\Http\Middleware\SetLocale;
 use Hata\Http\Middleware\UseThemeForLivewire;
+use Hata\Livewire\Account\AppearancePage;
+use Hata\Livewire\Account\LanguagePage;
+use Hata\Livewire\Account\ProfilePage;
+use Hata\Livewire\Account\SecurityPage;
 use Hata\Livewire\Admin\Maintenance\MaintenanceActionsPage;
 use Hata\Livewire\Admin\Maintenance\MaintenanceCluster;
 use Hata\Livewire\Admin\Maintenance\MaintenanceJournalPage;
@@ -53,6 +57,7 @@ use Hata\Models\Entry;
 use Hata\Models\EntryGroup;
 use Hata\Models\Role;
 use Hata\Models\Setting;
+use Hata\Pages\AccountCluster;
 use Hata\Pages\BrowserCalls;
 use Hata\Pages\ClusterNavigation;
 use Hata\Pages\Page;
@@ -129,6 +134,7 @@ use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Translation\FileLoader;
 use Illuminate\View\Compilers\BladeCompiler;
+use InvalidArgumentException;
 use Laravel\Fortify\Features;
 use Livewire\Livewire;
 use Symfony\Component\HttpFoundation\Response;
@@ -150,7 +156,28 @@ class HataServiceProvider extends ServiceProvider
      *
      * @var list<class-string<Page>>
      */
-    private const array OWN_PAGES = [ThemesPage::class, MaintenanceActionsPage::class, MaintenanceJournalPage::class, MaintenanceLogsPage::class, SiteSettingsPage::class, AccessSettingsPage::class, MailSettingsPage::class, LanguagesSettingsPage::class, ContentTypesSettingsPage::class, AppearanceSettingsPage::class, MediaSettingsPage::class];
+    private const array OWN_PAGES = [ThemesPage::class, MaintenanceActionsPage::class, MaintenanceJournalPage::class, MaintenanceLogsPage::class, SiteSettingsPage::class, AccessSettingsPage::class, MailSettingsPage::class, LanguagesSettingsPage::class, ContentTypesSettingsPage::class, AppearanceSettingsPage::class, MediaSettingsPage::class, LanguagePage::class, SecurityPage::class, AppearancePage::class];
+
+    /**
+     * The account's Profile page class from `hata.account.profile_page` (default `ProfilePage`), refused unless it is
+     * `ProfilePage` or a subclass of it: saving the name, the address and the form cards lives there.
+     *
+     * @return class-string<ProfilePage>
+     *
+     * @throws InvalidArgumentException
+     */
+    public static function profilePageClass(): string
+    {
+        $class = config('hata.account.profile_page') ?? ProfilePage::class;
+
+        if (! is_string($class) || ! is_a($class, ProfilePage::class, true)) {
+            $named = is_string($class) ? $class : get_debug_type($class);
+
+            throw new InvalidArgumentException('The config key [hata.account.profile_page] names ['.$named.'], which is not '.ProfilePage::class.' or a subclass of it.');
+        }
+
+        return $class;
+    }
 
     /**
      * The layouts (`resources/views/layouts`) that are also Blade components, `<x-hata::layouts.…>`.
@@ -206,10 +233,14 @@ class HataServiceProvider extends ServiceProvider
             // Hata's own clusters and pages first, so a site's page cannot take their keys
             $pages->addOwnCluster(MaintenanceCluster::class);
             $pages->addOwnCluster(SettingsCluster::class);
+            $pages->addOwnCluster(AccountCluster::class);
 
             foreach (self::OWN_PAGES as $class) {
                 $pages->addOwn($class);
             }
+
+            // the account's Profile page: Hata's, or a site's subclass of it (`hata.account.profile_page`)
+            $pages->addOwn(self::profilePageClass());
 
             /** @var list<class-string<Page>> $classes a config cache built before the key existed has none */
             $classes = config('hata.pages') ?? [];
@@ -407,7 +438,7 @@ class HataServiceProvider extends ServiceProvider
             ->add(new AdminMenuItem('media', 'hata::navigation.media', 'photo', 'admin.media.index', $admin('media.view'), 'content', 900, 'admin.media.*'))
             ->add(new AdminMenuItem('users', 'hata::navigation.users', 'users', 'admin.users.index', $admin('users.view'), 'administration', 10, 'admin.users.*'))
             ->add(new AdminMenuItem('roles', 'hata::navigation.roles', 'shield-check', 'admin.roles.index', $admin('roles.view'), 'administration', 20, 'admin.roles.*'))
-            ->add(new AdminMenuItem('profile', 'hata::navigation.my_profile', 'user-circle', 'profile.edit', null, 'account', 10, 'profile.edit|language.edit|security.edit|appearance.edit'));
+            ->add(new AdminMenuItem('profile', 'hata::navigation.my_profile', 'user-circle', 'account.profile', null, 'account', 10, 'account.*'));
     }
 
     /**

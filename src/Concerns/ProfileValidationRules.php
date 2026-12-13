@@ -45,8 +45,8 @@ trait ProfileValidationRules
             'email',
             'max:255',
             $userId === null
-                ? Rule::unique(Hata::userModel())
-                : Rule::unique(Hata::userModel())->ignore($userId),
+                ? Rule::unique(Hata::userModel(), 'email')
+                : Rule::unique(Hata::userModel(), 'email')->ignore($userId),
         ];
     }
 }

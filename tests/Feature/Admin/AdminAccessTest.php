@@ -27,13 +27,13 @@ test('after login users with admin access land in the admin panel', function () 
 test('after login users without admin access land on their profile settings', function () {
     $this->actingAs(User::factory()->create());
 
-    $this->get(route('dashboard'))->assertRedirect(route('profile.edit'));
+    $this->get(route('dashboard'))->assertRedirect(route('account.profile'));
 });
 
 test('the admin navigation is hidden from users without admin access', function () {
     $this->actingAs(User::factory()->create());
 
-    $this->get(route('profile.edit'))
+    $this->get(route('account.profile'))
         ->assertOk()
         ->assertDontSee(route('admin.dashboard'));
 });

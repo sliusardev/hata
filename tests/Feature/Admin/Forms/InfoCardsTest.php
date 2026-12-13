@@ -2,6 +2,7 @@
 
 use App\Models\User;
 use Hata\Hata;
+use Hata\Livewire\Account\ProfilePage;
 use Hata\Models\Entry;
 use Hata\Support\Admin\Forms\FormCard;
 use Hata\Support\Admin\Forms\FormCards;
@@ -67,7 +68,7 @@ function infoCardForms(): array
 
             return Livewire::test('hata::admin.resources.edit', ['resource' => 'users', 'record' => $user->id])->html();
         }, 'record'],
-        'profile' => ['profile', fn () => Livewire::test('hata::settings.profile')->html(), 'actor'],
+        'profile' => ['profile', fn () => Livewire::test(ProfilePage::class)->html(), 'actor'],
     ];
 }
 
@@ -134,7 +135,7 @@ test('the top area draws before the form\'s own fields', function (string $targe
     'entry' => ['content.pages', fn () => Livewire::test('hata::admin.content.create', ['type' => 'pages'])->html(), 'wire:model="form.title"'],
     'resource' => ['resources.machines', fn () => Livewire::test('hata::admin.resources.create', ['resource' => 'machines'])->html(), 'wire:model="data.name"'],
     'user' => ['resources.users', fn () => Livewire::test('hata::admin.resources.create', ['resource' => 'users'])->html(), 'wire:model="data.name"'],
-    'profile' => ['profile', fn () => Livewire::test('hata::settings.profile')->html(), 'wire:model="name"'],
+    'profile' => ['profile', fn () => Livewire::test(ProfilePage::class)->html(), 'wire:model="data.name"'],
     'register' => ['register', function () {
         config(['hata.panel.registration_enabled' => true]);
         auth()->logout();

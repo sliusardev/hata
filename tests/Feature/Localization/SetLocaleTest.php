@@ -8,29 +8,29 @@ use Illuminate\Support\Carbon;
 test('authenticated users get the interface in their own language', function () {
     $user = User::factory()->create(['locale' => 'uk']);
 
-    $response = $this->actingAs($user)->get(route('profile.edit'));
+    $response = $this->actingAs($user)->get(route('account.profile'));
 
     $response->assertOk()
         ->assertSee('<html lang="uk"', escape: false)
-        ->assertSee('Налаштування профілю');
+        ->assertSee('Особисті дані');
 });
 
 test('users without a saved language get the default application locale', function () {
     config(['app.locale' => 'en']);
     $user = User::factory()->create(['locale' => null]);
 
-    $response = $this->actingAs($user)->get(route('profile.edit'));
+    $response = $this->actingAs($user)->get(route('account.profile'));
 
     $response->assertOk()
         ->assertSee('<html lang="en"', escape: false)
-        ->assertSee('Profile settings');
+        ->assertSee('Profile information');
 });
 
 test('an unsupported saved language falls back to the default application locale', function () {
     config(['app.locale' => 'en']);
     $user = User::factory()->create(['locale' => 'xx']);
 
-    $response = $this->actingAs($user)->get(route('profile.edit'));
+    $response = $this->actingAs($user)->get(route('account.profile'));
 
     $response->assertOk()->assertSee('<html lang="en"', escape: false);
 });
@@ -48,7 +48,7 @@ test('guests get the default application locale', function () {
 test('dates are formatted in the user language', function () {
     $user = User::factory()->create(['locale' => 'uk']);
 
-    $this->actingAs($user)->get(route('profile.edit'));
+    $this->actingAs($user)->get(route('account.profile'));
 
     expect(Carbon::parse('2026-03-01')->translatedFormat('F'))->toBe('березень');
 });
@@ -75,16 +75,16 @@ describe('the language of the site last visited', function () {
     test('is ignored for a signed-in user without a language of their own', function () {
         $user = User::factory()->create(['locale' => null]);
 
-        $this->actingAs($user)->withSession([ContentLocales::SESSION_KEY => 'uk'])->get(route('profile.edit'))
+        $this->actingAs($user)->withSession([ContentLocales::SESSION_KEY => 'uk'])->get(route('account.profile'))
             ->assertOk()
             ->assertSee('<html lang="en"', escape: false)
-            ->assertSee('Profile settings');
+            ->assertSee('Profile information');
     });
 
     test('does not override the language a signed-in user chose', function () {
         $user = User::factory()->create(['locale' => 'uk']);
 
-        $this->actingAs($user)->withSession([ContentLocales::SESSION_KEY => 'en'])->get(route('profile.edit'))
+        $this->actingAs($user)->withSession([ContentLocales::SESSION_KEY => 'en'])->get(route('account.profile'))
             ->assertOk()
             ->assertSee('<html lang="uk"', escape: false);
     });

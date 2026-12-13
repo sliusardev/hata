@@ -6,12 +6,16 @@
     header's) submits it with form="page-form".
 
     Receives $form, $readOnly (false on a page), $record (null on a page) and $context (the FormContext, target
-    `pages.<key>`). What the browser does without a request (the unsaved mark, the leave dialog, Ctrl/Cmd+S,
+    `pages.<key>`, or the page's formCardTarget()). A page with a formCardTarget() draws its form cards
+    (partials/admin/forms/cards) in the same frame: top before the form's cards, main after them, side in the side
+    column, or after main when the form has none. What the browser does without a request (the unsaved mark, the leave dialog, Ctrl/Cmd+S,
     scrolling to the first error) is the Alpine component `adminForm` (resources/js/record-form.js).
 --}}
 @php
     $mainGroups = $form->groups('main');
     $sideGroups = $form->groups('side');
+    $formCards = $this instanceof Hata\Pages\Page ? $this->formCards : [];
+    $cardRecord = $formCards !== [] ? $this->formCardRecord() : null;
     $hasSide = $sideGroups !== [];
     $images = $this->editorImages;
     $locale = $this->formLocale();
@@ -40,7 +44,15 @@
             @foreach (['main' => $mainGroups, 'side' => $sideGroups] as $column => $groups)
                 @continue($column === 'side' && ! $hasSide)
                 <div class="min-w-0 space-y-6" data-test="form-{{ $column }}">
+                    @if ($column === 'main' && $formCards !== [])
+                        @include('hata::partials.admin.forms.cards', ['cards' => $formCards, 'area' => 'top', 'frame' => $card, 'values' => $this->extensions, 'livewire' => true, 'readOnly' => $readOnly, 'record' => $cardRecord, 'context' => $context])
+                    @endif
                     @include('hata::partials.admin.forms.fields', ['form' => $form, 'column' => $column, 'groups' => $groups, 'images' => $images, 'locale' => $locale, 'record' => $record, 'context' => $context, 'card' => $card])
+                    @if ($formCards !== [])
+                        @foreach ($column === 'side' ? ['side'] : ($hasSide ? ['main'] : ['main', 'side']) as $cardArea)
+                            @include('hata::partials.admin.forms.cards', ['cards' => $formCards, 'area' => $cardArea, 'frame' => $card, 'values' => $this->extensions, 'livewire' => true, 'readOnly' => $readOnly, 'record' => $cardRecord, 'context' => $context])
+                        @endforeach
+                    @endif
                 </div>
             @endforeach
         </div>

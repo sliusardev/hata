@@ -536,6 +536,15 @@ class CompanyProfilePage extends Page
   `save()` shows on the form's page and stays through the navigation in the persisted toast group. The server does
   not redirect: a sidebar link is `wire:navigate`, whose target Livewire prefetches on mousedown, before the save, and
   a redirect lands on that prefetched page, which never draws a toast left in the session.
+- **Form cards** (`Hata::formCards()`, [admin extensions](admin-extensions.md)): `formCardTarget(): ?string`, null by
+  default (no registry lookup), names the target whose cards the page's form draws in the card frame: top before the
+  form's cards, main after them, side in the side column (after main when the form has none). The page then fills
+  them in `mount()` (`$this->mountExtensions($record)`), validates them with its form in `save()`
+  (`$this->validateWithCards(fn () => $this->form->getState())`, null when either failed) and saves them inside its
+  transaction (`FormCardFailed::guard(fn () => $this->saveExtensions($record))`; `showCardFailure()` on failure), and
+  gives `formCardRecord(): ?Model` (null by default), the record an information card is shown with. The form's
+  `FormContext` target is then `formCardTarget()` instead of `pages.<key>`. The account's Profile page does this for
+  `profile`.
 - **Rows and media**: a plain `Repeater`'s row actions (`addRepeaterRow`, `moveRepeaterRow`, `removeRepeaterRow`),
   the media pickers (upload included) and the rich text editor are the resource form's.
 - **Authorization**: every Livewire call of the page (`save`, `saveAndGo`, the row actions) passes `GuardsPage` first,

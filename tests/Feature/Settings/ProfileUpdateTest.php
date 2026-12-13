@@ -1,24 +1,37 @@
 <?php
 
 use App\Models\User;
+use Hata\Livewire\Account\ProfilePage;
 use Livewire\Livewire;
 
 test('profile page is displayed', function () {
     $this->actingAs($user = User::factory()->create());
 
-    $this->get(route('profile.edit'))->assertOk();
+    $this->get(route('account.profile'))->assertOk();
 });
 
-test('the settings side list fills its column with one width class', function () {
+test('the account pages are the side tabs of the Account cluster, open without admin access', function () {
     $this->actingAs(User::factory()->create());
 
-    $html = (string) $this->get(route('profile.edit'))->assertOk()->getContent();
+    $this->get(route('account.profile'))->assertOk()
+        ->assertSee('data-tabs-vertical', false)
+        ->assertSee('data-test="cluster-tab-profile"', false)
+        ->assertSee('data-test="cluster-tab-language"', false)
+        ->assertSee('data-test="cluster-tab-security"', false)
+        ->assertSee('data-test="cluster-tab-appearance"', false)
+        ->assertSee('data-test="delete-account"', false);
 
-    preg_match('/<div class="([^"]*)" data-tabs-vertical>/', $html, $bar);
+    expect(route('account.profile', absolute: false))->toBe('/settings/profile');
+});
 
-    expect($bar)->not->toBe([])
-        ->and(preg_match_all('/(?<![\w-])md:w-[^\s"]+/', $bar[1], $widths))->toBe(1)
-        ->and($widths[0])->toBe(['md:w-full']);
+test('the account address redirects to the profile page', function () {
+    $this->actingAs(User::factory()->create());
+
+    $this->get('/settings')->assertRedirect(route('account.profile'));
+});
+
+test('guests are sent to the login page', function () {
+    $this->get(route('account.profile'))->assertRedirect(route('login'));
 });
 
 test('profile information can be updated', function () {
@@ -26,10 +39,10 @@ test('profile information can be updated', function () {
 
     $this->actingAs($user);
 
-    $response = Livewire::test('hata::settings.profile')
-        ->set('name', 'Test User')
-        ->set('email', 'test@example.com')
-        ->call('updateProfileInformation');
+    $response = Livewire::test(ProfilePage::class)
+        ->set('data.name', 'Test User')
+        ->set('data.email', 'test@example.com')
+        ->call('save');
 
     $response->assertHasNoErrors();
 
@@ -40,15 +53,30 @@ test('profile information can be updated', function () {
     expect($user->email_verified_at)->toBeNull();
 });
 
+test('the name and the address are validated, and nothing is saved then', function () {
+    $other = User::factory()->create();
+    $user = User::factory()->create(['name' => 'Old Name']);
+
+    $this->actingAs($user);
+
+    Livewire::test(ProfilePage::class)
+        ->set('data.name', '')
+        ->set('data.email', $other->email)
+        ->call('save')
+        ->assertHasErrors(['data.name', 'data.email']);
+
+    expect($user->refresh()->name)->toBe('Old Name');
+});
+
 test('email verification status is unchanged when email address is unchanged', function () {
     $user = User::factory()->create();
 
     $this->actingAs($user);
 
-    $response = Livewire::test('hata::settings.profile')
-        ->set('name', 'Test User')
-        ->set('email', $user->email)
-        ->call('updateProfileInformation');
+    $response = Livewire::test(ProfilePage::class)
+        ->set('data.name', 'Test User')
+        ->set('data.email', $user->email)
+        ->call('save');
 
     $response->assertHasNoErrors();
 

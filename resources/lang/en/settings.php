@@ -3,7 +3,6 @@
 return [
 
     'heading' => 'Settings',
-    'description' => 'Manage your profile and account settings',
 
     'nav' => [
         'profile' => 'Profile',
@@ -13,23 +12,18 @@ return [
     ],
 
     'profile' => [
-        'title' => 'Profile settings',
-        'heading' => 'Profile',
         'description' => 'Update your name and email address',
+        'section' => 'Profile information',
         'saved' => 'Profile updated.',
     ],
 
     'language' => [
-        'title' => 'Language settings',
-        'heading' => 'Language',
         'description' => 'Choose the language of the interface',
         'label' => 'Interface language',
         'saved' => 'Language updated.',
     ],
 
     'appearance' => [
-        'title' => 'Appearance settings',
-        'heading' => 'Appearance',
         'description' => 'Update the appearance settings for your account',
         'light' => 'Light',
         'dark' => 'Dark',
@@ -37,7 +31,6 @@ return [
     ],
 
     'security' => [
-        'title' => 'Security settings',
         'password_heading' => 'Update password',
         'password_description' => 'Ensure your account is using a long, random password to stay secure',
         'password_updated' => 'Password updated.',

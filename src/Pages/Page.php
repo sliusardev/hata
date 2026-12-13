@@ -11,10 +11,13 @@ use Hata\Forms\Components\Tabs;
 use Hata\Forms\Concerns\InteractsWithForm;
 use Hata\Forms\Form;
 use Hata\Forms\FormPlace;
+use Hata\Livewire\Admin\Concerns\HasFormExtensions;
 use Hata\Livewire\Admin\Concerns\HasListExtensions;
 use Hata\Livewire\Admin\Concerns\WithRecordTable;
 use Hata\Pages\Concerns\GuardsPage;
 use Hata\Support\Admin\ContentWidth;
+use Hata\Support\Admin\Forms\FormCard;
+use Hata\Support\Admin\Forms\FormCards;
 use Hata\Support\Admin\Forms\FormContext;
 use Hata\Support\Admin\Lists\ListContext;
 use Hata\Support\Translation\VendorTranslations;
@@ -37,6 +40,7 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Lang;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
+use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
 use Livewire\Component;
 use LogicException;
@@ -80,6 +84,7 @@ use ReflectionMethod;
 abstract class Page extends Component
 {
     use GuardsPage;
+    use HasFormExtensions;
     use HasListExtensions;
     use InteractsWithForm {
         __get as protected formProperty;
@@ -553,13 +558,47 @@ abstract class Page extends Component
     }
 
     /**
-     * What the form's `Placeholder` views are told: the target `pages.<key>`, no type, the signed-in user, not a create form.
+     * The target of the form cards (`Hata::formCards()`) the page's form draws, each in the card frame (top before the
+     * form's cards, main after them, side in the side column, or after main when the form has none), or null (the
+     * default) for none: no registry lookup then. A page that names one fills the cards in its `mount()`
+     * (`mountExtensions()`), validates them with its form in `save()` (`validateWithCards()`) and saves them inside
+     * its transaction (`saveExtensions()`), as the account's Profile page does for `profile`; `formCardRecord()` is
+     * the record they are filled from and shown with.
+     */
+    public function formCardTarget(): ?string
+    {
+        return null;
+    }
+
+    /**
+     * The record the form cards are filled from, saved into and shown with (an information card's `$record`): none
+     * by default; the account's Profile page gives the signed-in user.
+     */
+    protected function formCardRecord(): ?Model
+    {
+        return null;
+    }
+
+    /**
+     * The form cards the signed-in user sees on the page's form: none without a `formCardTarget()`.
+     *
+     * @return list<FormCard>
+     */
+    #[Computed]
+    public function formCards(): array
+    {
+        return $this->formCardTarget() === null ? [] : app(FormCards::class)->for($this->formContext());
+    }
+
+    /**
+     * What the form's `Placeholder` views and cards are told: the target (`formCardTarget()`, else `pages.<key>`), no
+     * type, the signed-in user, not a create form.
      */
     protected function formContext(): FormContext
     {
         $user = Auth::user();
 
-        return new FormContext('pages.'.$this->key(), null, $user instanceof HataUser ? $user : null, false);
+        return new FormContext($this->formCardTarget() ?? 'pages.'.$this->key(), null, $user instanceof HataUser ? $user : null, false);
     }
 
     /**

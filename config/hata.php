@@ -8,6 +8,7 @@ use Hata\Content\Types\CategoriesType;
 use Hata\Content\Types\PagesType;
 use Hata\Content\Types\PostsType;
 use Hata\Content\Types\TagsType;
+use Hata\Livewire\Account\ProfilePage;
 use Hata\Resources\RoleResource;
 use Hata\Resources\UserResource;
 
@@ -459,6 +460,23 @@ return [
 
     'roles' => [
         'resource' => RoleResource::class,
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Account
+    |--------------------------------------------------------------------------
+    |
+    | The signed-in user's own pages at /settings. To add fields to the
+    | Profile page, write a subclass of Hata\Livewire\Account\ProfilePage
+    | (call parent::form(); each new field is named by a column of the user
+    | model) and name it here; saving the name, the email and the form cards
+    | stays in the base class.
+    |
+    */
+
+    'account' => [
+        'profile_page' => ProfilePage::class,
     ],
 
     /*

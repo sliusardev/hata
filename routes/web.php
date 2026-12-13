@@ -36,12 +36,12 @@ if (config('hata.seo.robots')) {
 
 /*
 | Fortify's "home" path. Sends users with admin access to the admin panel and
-| everyone else to their account settings, so nobody lands on a 403 page.
+| everyone else to their account's profile page, so nobody lands on a 403 page.
 */
 Route::get('dashboard', function (Request $request) {
     return $request->user()->can('admin.access')
         ? redirect()->route('admin.dashboard')
-        : redirect()->route('profile.edit');
+        : redirect()->route('account.profile');
 })->middleware('auth')->name('dashboard');
 
 /*
@@ -74,8 +74,18 @@ Route::get('themes/{key}/{path}', ThemeAssetController::class)
     ->withoutMiddleware('web')
     ->name('theme.asset');
 
+/*
+| Where a password manager enrolls and manages passkeys: the account's Security page (`account.security`, a page of
+| the Account cluster, registered by routes/admin.php).
+*/
+Route::get('.well-known/passkey-endpoints', function () {
+    return response()->json([
+        'enroll' => route('account.security'),
+        'manage' => route('account.security'),
+    ]);
+})->name('well-known.passkeys');
+
 require __DIR__.'/admin.php';
-require __DIR__.'/settings.php';
 
 /*
 | Content records (pages, later posts) at their public addresses. A fallback in both copies, so every other route

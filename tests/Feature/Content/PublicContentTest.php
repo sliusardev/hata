@@ -435,7 +435,7 @@ describe('routing', function () {
             ->and(routeNameFor('/admin'))->toBe('admin.dashboard')
             ->and(routeNameFor('/login'))->toBe('login')
             ->and(routeNameFor('/dashboard'))->toBe('dashboard')
-            ->and(routeNameFor('/settings/profile'))->toBe('profile.edit')
+            ->and(routeNameFor('/settings/profile'))->toBe('account.profile')
             ->and(routeNameFor('/media/01JC0000000000000000000000/photo.webp'))->toBe('media.show')
             ->and(routeNameFor('/storage/media/x.webp'))->toBe('media.static')
             ->and(Route::getRoutes()->match(Request::create('/up'))->uri())->toBe('up')
