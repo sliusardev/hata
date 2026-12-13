@@ -9,6 +9,7 @@ use Hata\Content\Types\PagesType;
 use Hata\Content\Types\PostsType;
 use Hata\Content\Types\TagsType;
 use Hata\Livewire\Account\ProfilePage;
+use Hata\Panels\AdminPanelProvider;
 use Hata\Resources\RoleResource;
 use Hata\Resources\UserResource;
 
@@ -177,6 +178,22 @@ return [
             'password' => env('HATA_PASSWORD'),
         ],
 
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Panels
+    |--------------------------------------------------------------------------
+    |
+    | The areas behind sign-in, one PanelProvider class each, in this order
+    | (the first a user may enter is where /dashboard sends them). The admin
+    | is Hata\Panels\AdminPanelProvider (or a subclass of it, in its place);
+    | add a panel of your own after it.
+    |
+    */
+
+    'panels' => [
+        AdminPanelProvider::class,
     ],
 
     'content' => [

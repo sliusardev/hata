@@ -95,6 +95,13 @@ class Resources
      */
     private array $layouts = [];
 
+    /**
+     * The panels each resource appears in, by key, in the order it was registered in them.
+     *
+     * @var array<string, list<string>>
+     */
+    private array $panels = [];
+
     public function __construct(private readonly PermissionRegistry $permissions) {}
 
     /**
@@ -132,14 +139,27 @@ class Resources
      * its model only the key is checked (an auto-incrementing integer, as its pages address records by id), and only
      * when the model can be read yet (a host whose user model is not ready still boots).
      *
+     * The resource appears in the panel `$panel` (the admin by default: `config/hata.php` → `resources` and
+     * `Hata::resources()->register()`; another panel registers the resources its `resources()` lists). A class
+     * registered already is not registered again: the panel is added to its appearances, so one class in two panels
+     * is one definition with one set of permissions. Another class under a taken key is refused, as before.
+     *
      * @throws ResourceRegistrationException
      */
-    public function register(Resource $resource): void
+    public function register(Resource $resource, string $panel = 'admin'): void
     {
         $key = $resource->key();
 
         if (preg_match('/\A[a-z0-9-]+\z/', $key) !== 1) {
             throw ResourceRegistrationException::invalidKey($key);
+        }
+
+        if (isset($this->resources[$key]) && $resource::class === $this->resources[$key]::class) {
+            if (! in_array($panel, $this->panels[$key], true)) {
+                $this->panels[$key][] = $panel;
+            }
+
+            return;
         }
 
         // A core resource's model is Hata's own (the site's user model), resolved when it is first asked for: a host
@@ -255,6 +275,7 @@ class Resources
         $baseOwner = $address === null || $instance === null ? null : $this->checkPublicAddress($resource, $address, $instance);
 
         $this->resources[$key] = $resource;
+        $this->panels[$key] = [$panel];
 
         if ($layout !== null) {
             $this->layouts[$key] = $layout;
@@ -641,11 +662,47 @@ class Resources
     }
 
     /**
+     * Every registered resource, whatever panels it appears in.
+     *
      * @return array<string, \Hata\Resources\Resource>
      */
     public function all(): array
     {
         return $this->resources;
+    }
+
+    /**
+     * The resources that appear in the panel, by key, in the order they registered. In memory.
+     *
+     * @return array<string, \Hata\Resources\Resource>
+     */
+    public function in(string $panel): array
+    {
+        return array_filter($this->resources, fn (Resource $resource, string $key): bool => in_array($panel, $this->panels[$key], true), ARRAY_FILTER_USE_BOTH);
+    }
+
+    /**
+     * The ids of the panels the resource (its key, or its class) appears in; none for a resource not registered. A
+     * resource given as an object has them only when it is the class registered under its key, as with `address()`.
+     *
+     * @return list<string>
+     */
+    public function panelsOf(Resource|string $resource): array
+    {
+        if ($resource instanceof Resource) {
+            $key = $resource->key();
+            $registered = $this->resources[$key] ?? null;
+
+            return $registered !== null && $registered::class === $resource::class ? $this->panels[$key] : [];
+        }
+
+        if (str_contains($resource, '\\')) {
+            $registered = $this->byClass($resource);
+
+            return $registered === null ? [] : $this->panels[$registered->key()];
+        }
+
+        return $this->panels[$resource] ?? [];
     }
 
     /**

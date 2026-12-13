@@ -63,6 +63,9 @@ use Hata\Pages\ClusterNavigation;
 use Hata\Pages\Page;
 use Hata\Pages\Pages;
 use Hata\Pages\SettingsCluster;
+use Hata\Panels\CurrentPanel;
+use Hata\Panels\Panel;
+use Hata\Panels\Panels;
 use Hata\Policies\UserPolicy;
 use Hata\Providers\ContentServiceProvider;
 use Hata\Providers\FortifyServiceProvider;
@@ -225,6 +228,9 @@ class HataServiceProvider extends ServiceProvider
         $this->app->singleton(PublicViewData::class);
         $this->app->singleton(PublicMetaHooks::class);
         $this->app->singleton(DashboardWidgets::class);
+        // built on first use (after every provider has booted), never here: see `Panels`
+        $this->app->singleton(Panels::class);
+        $this->app->scoped(CurrentPanel::class);
         $this->app->singleton(Pages::class, function (): Pages {
             // The content types first, so a page keyed like one (`pages`, `tags`) meets its permission group and is refused.
             $this->app->make(ContentTypes::class);
@@ -715,6 +721,9 @@ class HataServiceProvider extends ServiceProvider
         Gate::before(
             fn (mixed $user): ?bool => $user instanceof HataUser && $user->isSuperAdmin() ? true : null,
         );
+
+        // whether the user may enter a panel: its provider's canAccess() (a super admin passes through the before above)
+        Gate::define('hata.panel', fn (HataUser $user, Panel $panel): bool => $panel->provider()->canAccess($user));
     }
 
     /**

@@ -742,7 +742,7 @@ Breaking for code that reached into the old settings page; a site that only inst
 
 ## Admin path
 
-`hata.panel.path` (env `HATA_PANEL_PATH`, default `admin`). `Hata\Support\Admin\AdminPath::resolve()` validates it
+`hata.panel.path` (env `HATA_PANEL_PATH`, default `admin`). `Hata\Panels\PanelPath::resolve($path, 'admin')` validates it
 while the routes register: one segment of `[a-z0-9]` and inner hyphens, not a catalogue language code, not a language
 prefix variant (`LanguageCatalog::variants()`: the shipped ones such as `ua`, and the site's own from
 `hata.content.prefixes`), not a segment

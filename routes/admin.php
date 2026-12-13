@@ -10,8 +10,8 @@ use Hata\Http\Controllers\MediaZipController;
 use Hata\Http\Middleware\AuthorizeResourcePage;
 use Hata\Pages\PageEntry;
 use Hata\Pages\Pages;
+use Hata\Panels\PanelPath;
 use Hata\Resources\Resources;
-use Hata\Support\Admin\AdminPath;
 use Hata\Support\Content\ContentTypes;
 use Illuminate\Support\Facades\Route;
 
@@ -25,7 +25,7 @@ use Illuminate\Support\Facades\Route;
 |
 */
 
-$adminPath = AdminPath::resolve();
+$adminPath = PanelPath::resolve((string) config('hata.panel.path'), 'admin');
 
 Route::middleware(['auth', 'verified', 'can:admin.access'])
     ->prefix($adminPath)

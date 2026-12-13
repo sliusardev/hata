@@ -90,6 +90,13 @@ final class Pages extends Registry
      */
     private array $layouts = [];
 
+    /**
+     * The panels each page appears in, by key, in the order it was added to them.
+     *
+     * @var array<string, list<string>>
+     */
+    private array $panels = [];
+
     public function __construct(private readonly PermissionRegistry $permissions) {}
 
     /**
@@ -278,15 +285,51 @@ final class Pages extends Registry
     }
 
     /**
-     * Adds a page by its class (or an entry built for one), and registers its default permission.
+     * Adds a page by its class (or an entry built for one) to the panel `$panel` (the admin by default:
+     * `config/hata.php` → `pages` and `Hata::pages()->add()`; another panel adds the pages its `pages()` lists), and
+     * registers its default permission. A class added already is not registered again: the panel is added to its
+     * appearances (the first entry stands), so one class in two panels is one page with one permission. A page in a
+     * cluster with a path of its own is outside every panel, whatever `$panel` says.
      *
      * @param  PageEntry|class-string<Page>  $page
      *
      * @throws InvalidArgumentException when the page cannot be registered
      */
-    public function add(Entry|string $page): static
+    public function add(Entry|string $page, string $panel = 'admin'): static
     {
-        return $this->register($page, false);
+        return $this->register($page, false, $panel);
+    }
+
+    /**
+     * The pages that appear in the panel, by key, in the order of `all()`. A page in a cluster with a path of its own
+     * appears in none. In memory.
+     *
+     * @return array<string, PageEntry>
+     */
+    public function in(string $panel): array
+    {
+        $pages = [];
+
+        foreach ($this->all() as $entry) {
+            if ($entry->underAdmin() && in_array($panel, $this->panels[$entry->key] ?? [], true)) {
+                $pages[$entry->key] = $entry;
+            }
+        }
+
+        return $pages;
+    }
+
+    /**
+     * The ids of the panels the page of the key appears in; none for a page not registered (or removed) and for a
+     * page in a cluster with a path of its own.
+     *
+     * @return list<string>
+     */
+    public function panelsOf(string $key): array
+    {
+        $entry = $this->find($key);
+
+        return $entry !== null && $entry->underAdmin() ? $this->panels[$key] ?? [] : [];
     }
 
     /**
@@ -294,7 +337,7 @@ final class Pages extends Registry
      *
      * @throws InvalidArgumentException when the page cannot be registered
      */
-    private function register(Entry|string $page, bool $own): static
+    private function register(Entry|string $page, bool $own, string $panel = 'admin'): static
     {
         $class = is_string($page) ? $page : $page->class;
 
@@ -314,6 +357,14 @@ final class Pages extends Registry
         }
 
         $taken = $this->find($key);
+
+        if ($taken !== null && $taken->class === $class && ! $own) {
+            if (! in_array($panel, $this->panels[$key] ?? [], true)) {
+                $this->panels[$key][] = $panel;
+            }
+
+            return $this;
+        }
 
         if ($taken !== null) {
             throw new InvalidArgumentException("The page [{$class}] cannot be registered: its key [{$key}] is already the page {$taken->class}.");
@@ -405,6 +456,8 @@ final class Pages extends Registry
         }
 
         parent::add($page instanceof PageEntry ? $page : new PageEntry($key, $class, $instance, $permission, $instance->navigationSort(), $cluster));
+
+        $this->panels[$key] = [$panel];
 
         if ($cluster !== null) {
             $this->clusterKeys[$cluster->key()] = $cluster::class;

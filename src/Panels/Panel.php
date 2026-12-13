@@ -1,0 +1,423 @@
+<?php
+
+namespace Hata\Panels;
+
+use Closure;
+use Hata\Pages\Page;
+use Hata\Resources\Resource;
+use Hata\Support\Admin\AdminAssets;
+use Hata\Support\Admin\AdminMenu;
+use Hata\Support\Admin\AdminTopbar;
+use Hata\Support\Admin\DashboardWidgets;
+use Hata\Widgets\DashboardWidget;
+use Illuminate\Database\Eloquent\Builder;
+use LogicException;
+
+/**
+ * One panel: an area of the site behind sign-in with its own address, brand, resources, pages, menu, topbar,
+ * dashboard and assets (Filament's `Panel`). A `PanelProvider` configures it in `panel()`; `Panels` builds it once
+ * per request, from the providers listed in `config/hata.php` → `panels`. The admin is the panel `admin`
+ * (`AdminPanelProvider`).
+ *
+ * The configuration is code only (no query, no view): the brand, logo, colours and widths left null fall back to the
+ * site's. A panel's address is built only through `route()` (one place to add a tenant later), and every record query
+ * of the engine passes through `scopeRecordQuery()` (a no-op now). `login()`, `authGuard()` and `tenant()` are declared
+ * so a site cannot believe it has them: each throws until it is supported.
+ */
+final class Panel
+{
+    private string $id = '';
+
+    private string $path = '';
+
+    private ?string $brandName = null;
+
+    private string|Closure|null $brandLogo = null;
+
+    /**
+     * @var array<string, string>|null
+     */
+    private ?array $colors = null;
+
+    private bool $topNavigation = false;
+
+    private ?string $maxContentWidth = null;
+
+    private ?string $contentAlignment = null;
+
+    /**
+     * @var list<class-string<\Hata\Resources\Resource>>
+     */
+    private array $resources = [];
+
+    /**
+     * @var list<class-string<Page>>
+     */
+    private array $pages = [];
+
+    /**
+     * @var list<DashboardWidget>
+     */
+    private array $widgets = [];
+
+    /**
+     * @var list<string>
+     */
+    private array $middleware = [];
+
+    /**
+     * @var list<string>
+     */
+    private array $authMiddleware = [];
+
+    /**
+     * @param  PanelProvider|null  $provider  the provider that configures the panel, given by `Panels`
+     */
+    public function __construct(private readonly ?PanelProvider $provider = null) {}
+
+    /**
+     * The panel's id: lowercase letters, digits and hyphens, the prefix of its route names (`<id>.*`).
+     */
+    public function id(string $id): static
+    {
+        $this->id = $id;
+
+        return $this;
+    }
+
+    /**
+     * The first segment of the panel's addresses (`PanelPath` checks it while the routes register).
+     */
+    public function path(string $path): static
+    {
+        $this->path = $path;
+
+        return $this;
+    }
+
+    /**
+     * The name in the panel's brand; null is the site name.
+     */
+    public function brandName(?string $name): static
+    {
+        $this->brandName = $name;
+
+        return $this;
+    }
+
+    /**
+     * The logo in the panel's brand (an address, or a closure giving one); null is the site logo.
+     */
+    public function brandLogo(string|Closure|null $logo): static
+    {
+        $this->brandLogo = $logo;
+
+        return $this;
+    }
+
+    /**
+     * The panel's colours (`['accent' => 'emerald']`); null is the site's colour scheme.
+     *
+     * @param  array<string, string>|null  $colors
+     */
+    public function colors(?array $colors): static
+    {
+        $this->colors = $colors;
+
+        return $this;
+    }
+
+    /**
+     * The menu across the top instead of in a sidebar.
+     */
+    public function topNavigation(bool $condition = true): static
+    {
+        $this->topNavigation = $condition;
+
+        return $this;
+    }
+
+    /**
+     * The content's maximum width (`7xl`, `full`, …); null is the site's `hata.panel` value.
+     */
+    public function maxContentWidth(?string $width): static
+    {
+        $this->maxContentWidth = $width;
+
+        return $this;
+    }
+
+    /**
+     * The content's alignment (`left`, `center`); null is the site's `hata.panel` value.
+     */
+    public function contentAlignment(?string $alignment): static
+    {
+        $this->contentAlignment = $alignment;
+
+        return $this;
+    }
+
+    /**
+     * The resources that appear in the panel; one not registered yet is registered by it.
+     *
+     * @param  list<class-string<\Hata\Resources\Resource>>  $resources
+     */
+    public function resources(array $resources): static
+    {
+        $this->resources = $resources;
+
+        return $this;
+    }
+
+    /**
+     * The pages that appear in the panel; one not registered yet is registered by it.
+     *
+     * @param  list<class-string<Page>>  $pages
+     */
+    public function pages(array $pages): static
+    {
+        $this->pages = $pages;
+
+        return $this;
+    }
+
+    /**
+     * The widgets of the panel's dashboard.
+     *
+     * @param  list<DashboardWidget>  $widgets
+     */
+    public function widgets(array $widgets): static
+    {
+        $this->widgets = $widgets;
+
+        return $this;
+    }
+
+    /**
+     * Extra route middleware for the panel's routes.
+     *
+     * @param  list<string>  $middleware
+     */
+    public function middleware(array $middleware): static
+    {
+        $this->middleware = $middleware;
+
+        return $this;
+    }
+
+    /**
+     * Route middleware for the panel's routes, after `auth`.
+     *
+     * @param  list<string>  $middleware
+     */
+    public function authMiddleware(array $middleware): static
+    {
+        $this->authMiddleware = $middleware;
+
+        return $this;
+    }
+
+    /**
+     * Reserved for a panel's own sign-in.
+     *
+     * @throws LogicException always, until it is supported
+     */
+    public function login(mixed ...$arguments): static
+    {
+        throw self::notSupported('login');
+    }
+
+    /**
+     * Reserved for a panel's own guard.
+     *
+     * @throws LogicException always, until it is supported
+     */
+    public function authGuard(string $guard): static
+    {
+        throw self::notSupported('authGuard');
+    }
+
+    /**
+     * Reserved for tenancy.
+     *
+     * @throws LogicException always, until it is supported
+     */
+    public function tenant(string $model, mixed ...$arguments): static
+    {
+        throw self::notSupported('tenant');
+    }
+
+    public function getId(): string
+    {
+        return $this->id;
+    }
+
+    public function getPath(): string
+    {
+        return $this->path;
+    }
+
+    public function getBrandName(): ?string
+    {
+        return $this->brandName;
+    }
+
+    public function getBrandLogo(): string|Closure|null
+    {
+        return $this->brandLogo;
+    }
+
+    /**
+     * @return array<string, string>|null
+     */
+    public function getColors(): ?array
+    {
+        return $this->colors;
+    }
+
+    public function hasTopNavigation(): bool
+    {
+        return $this->topNavigation;
+    }
+
+    public function getMaxContentWidth(): ?string
+    {
+        return $this->maxContentWidth;
+    }
+
+    public function getContentAlignment(): ?string
+    {
+        return $this->contentAlignment;
+    }
+
+    /**
+     * @return list<class-string<\Hata\Resources\Resource>>
+     */
+    public function getResources(): array
+    {
+        return $this->resources;
+    }
+
+    /**
+     * @return list<class-string<Page>>
+     */
+    public function getPages(): array
+    {
+        return $this->pages;
+    }
+
+    /**
+     * @return list<DashboardWidget>
+     */
+    public function getWidgets(): array
+    {
+        return $this->widgets;
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function getMiddleware(): array
+    {
+        return $this->middleware;
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function getAuthMiddleware(): array
+    {
+        return $this->authMiddleware;
+    }
+
+    /**
+     * The guard of the panel's routes: null, the default one, until a panel may have its own (`authGuard()`). Typed
+     * for the guard it will return, so the routes read it now.
+     *
+     * @phpstan-ignore return.unusedType
+     */
+    public function getAuthGuard(): ?string
+    {
+        return null;
+    }
+
+    public function isAdmin(): bool
+    {
+        return $this->id === 'admin';
+    }
+
+    /**
+     * The full name of one of the panel's routes: `<id>.<name>`.
+     */
+    public function routeName(string $name): string
+    {
+        return "{$this->id}.{$name}";
+    }
+
+    /**
+     * The address of one of the panel's routes: the one place a panel address is built.
+     *
+     * @param  array<array-key, mixed>  $parameters
+     */
+    public function route(string $name, array $parameters = []): string
+    {
+        return route($this->routeName($name), $parameters);
+    }
+
+    /**
+     * The segment the generic resource routes sit under: `resources` in the admin (beside Hata's own sections), none
+     * in another panel.
+     */
+    public function resourcePrefix(): string
+    {
+        return $this->isAdmin() ? 'resources' : '';
+    }
+
+    /**
+     * Narrows a record query of the engine to what the panel may reach. Returns the query as it is.
+     *
+     * @template TQuery of Builder
+     *
+     * @param  TQuery  $query
+     * @return TQuery
+     */
+    public function scopeRecordQuery(Builder $query, Resource|Page $owner): Builder
+    {
+        return $query;
+    }
+
+    public function menu(): AdminMenu
+    {
+        return app(Panels::class)->menu($this->id);
+    }
+
+    public function topbar(): AdminTopbar
+    {
+        return app(Panels::class)->topbar($this->id);
+    }
+
+    public function dashboard(): DashboardWidgets
+    {
+        return app(Panels::class)->dashboard($this->id);
+    }
+
+    public function assets(): AdminAssets
+    {
+        return app(Panels::class)->assets($this->id);
+    }
+
+    /**
+     * The provider that configured the panel.
+     *
+     * @throws LogicException for a panel not built by `Panels`
+     */
+    public function provider(): PanelProvider
+    {
+        return $this->provider ?? throw new LogicException("The panel [{$this->id}] has no provider: panels are built by ".Panels::class.'.');
+    }
+
+    private static function notSupported(string $method): LogicException
+    {
+        return new LogicException("Panel::{$method}() is not supported yet.");
+    }
+}

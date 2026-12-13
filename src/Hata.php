@@ -5,6 +5,9 @@ namespace Hata;
 use Hata\Contracts\HataUser;
 use Hata\Models\Concerns\IsHataUser;
 use Hata\Pages\Pages;
+use Hata\Panels\CurrentPanel;
+use Hata\Panels\Panel;
+use Hata\Panels\Panels;
 use Hata\Resources\Resources;
 use Hata\Support\Admin\AdminAssets;
 use Hata\Support\Admin\AdminMenu;
@@ -82,6 +85,36 @@ final class Hata
         return self::$validUserModels[$model] = $model;
     }
 
+    /**
+     * The site's panels (`config/hata.php` → `panels`), built on first use.
+     */
+    public static function panels(): Panels
+    {
+        return app(Panels::class);
+    }
+
+    /**
+     * A panel by its id (`admin`, or a site's): `Hata::panel('partners')->menu()->add(...)`.
+     *
+     * @throws \InvalidArgumentException for an unknown id
+     */
+    public static function panel(string $id): Panel
+    {
+        return app(Panels::class)->get($id);
+    }
+
+    /**
+     * The panel the request is in, or null outside the panels (the public site, the account pages, sign-in).
+     */
+    public static function currentPanel(): ?Panel
+    {
+        return app(CurrentPanel::class)->get();
+    }
+
+    /**
+     * The admin panel's menu (`Hata::panel($id)->menu()` is another panel's); the same below for the topbar, the
+     * dashboard and the assets.
+     */
     public static function menu(): AdminMenu
     {
         return app(AdminMenu::class);
