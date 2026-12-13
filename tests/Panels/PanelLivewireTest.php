@@ -6,6 +6,7 @@ use App\Models\Order;
 use App\Models\User;
 use Hata\Hata;
 use Hata\Panels\CurrentPanel;
+use Hata\Panels\Panel;
 use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
@@ -58,5 +59,12 @@ it('lists a resource\'s records only in the panels that list it', function () {
     $this->actingAs($this->user);
 
     // the admin's list of the orders: not a resource of the admin
+    Livewire::test('hata::admin.resources.index', ['resource' => 'orders'])->assertNotFound();
+});
+
+it('answers 404 for a panel that is gone (a stale snapshot)', function () {
+    $this->actingAs($this->user);
+    app(CurrentPanel::class)->set((new Panel)->id('gone')->path('gone'));
+
     Livewire::test('hata::admin.resources.index', ['resource' => 'orders'])->assertNotFound();
 });

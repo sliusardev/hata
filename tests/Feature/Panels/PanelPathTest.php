@@ -6,6 +6,7 @@ use Hata\Panels\Panels;
 use Illuminate\Support\Facades\Route;
 use Tests\Fixtures\Panels\ConfiguredPanelProvider;
 use Tests\Fixtures\Panels\ImpostorAdminPanelProvider;
+use Tests\Fixtures\Panels\MovedAdminPanelProvider;
 use Tests\Fixtures\Panels\SecondConfiguredPanelProvider;
 
 beforeEach(function () {
@@ -91,4 +92,9 @@ it('keeps naming HATA_PANEL_PATH when the admin\'s path is refused', function ()
 it('resolves a path for a panel as the admin path is resolved', function () {
     expect(PanelPath::resolve('partners', 'partners'))->toBe('partners')
         ->and(fn () => PanelPath::resolve('login', 'partners'))->toThrow(InvalidArgumentException::class, 'The panel [partners] cannot use the path [login]');
+});
+
+it('refuses an admin panel moved away from HATA_PANEL_PATH, which Hata\'s own admin routes follow', function () {
+    expect(fn () => validatePanels([MovedAdminPanelProvider::class]))
+        ->toThrow(InvalidArgumentException::class, 'The panel [admin] at the path [backoffice] cannot be registered: its path differs from HATA_PANEL_PATH (hata.panel.path) "admin"');
 });

@@ -48,7 +48,8 @@ trait InteractsWithPanel
             $this->panelId = is_string($route) && $route !== '' ? $route : (app(CurrentPanel::class)->get()?->getId() ?? 'admin');
         }
 
-        $panel = app(Panels::class)->get($this->panelId);
+        // a panel gone since the component was drawn (a snapshot from before a deploy) is not there
+        $panel = app(Panels::class)->find($this->panelId) ?? abort(404);
         app(CurrentPanel::class)->set($panel);
 
         abort_unless(Gate::allows('hata.panel', $panel), 403);

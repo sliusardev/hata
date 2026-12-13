@@ -5,6 +5,7 @@ namespace Tests\Fixtures;
 use App\Hata\Panels\PartnerPanelProvider;
 use Hata\Panels\AdminPanelProvider;
 use Illuminate\Foundation\Application;
+use Tests\Fixtures\Widgets\HelloWidget;
 use Tests\TestCase;
 
 /**
@@ -21,6 +22,9 @@ abstract class PanelsTestCase extends TestCase
         parent::defineEnvironment($app);
 
         $app['config']->set('hata.panels', [AdminPanelProvider::class, PartnerPanelProvider::class]);
+
+        // the component of the partner dashboard's widget
+        $app->booted(fn () => HelloWidget::register());
     }
 
     protected function setUp(): void
@@ -28,5 +32,6 @@ abstract class PanelsTestCase extends TestCase
         parent::setUp();
 
         PartnerPanelProvider::$allows = true;
+        PartnerPanelProvider::$boots = 0;
     }
 }

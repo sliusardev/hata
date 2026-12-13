@@ -4,8 +4,11 @@ use App\Hata\Resources\OrderResource;
 use App\Models\Order;
 use App\Models\User;
 use Hata\Hata;
+use Hata\Pages\Pages;
 use Hata\Panels\CurrentPanel;
+use Hata\Panels\Panels;
 use Hata\Resources\Resources;
+use Hata\Support\Permissions\PermissionRegistry;
 use Tests\Fixtures\Resources\MachineResource;
 
 it('builds a resource\'s address in the first panel it appears in when no panel is current', function () {
@@ -49,4 +52,22 @@ it('builds the edit links of the partner list in the partner panel', function ()
     $this->actingAs(User::factory()->withRole('super-admin')->create());
 
     $this->get('/partners/orders')->assertOk()->assertSee('/partners/orders/1/edit', false);
+});
+
+it('registers the appearances again into registries built anew, and only then', function () {
+    $panels = app(Panels::class);
+    $panels->all();
+
+    // as Tests\TestCase does when it narrows the content types
+    foreach ([PermissionRegistry::class, Resources::class, Pages::class] as $class) {
+        app()->forgetInstance($class);
+    }
+
+    expect(app(Resources::class)->find('orders'))->toBeNull();
+
+    $panels->all();
+
+    expect(app(Resources::class)->panelsOf('orders'))->toBe(['partners'])
+        ->and(app(Pages::class)->panelsOf('stats'))->toBe(['partners'])
+        ->and(app(Resources::class)->panelsOf('machines'))->toBe(['admin', 'partners']);
 });

@@ -370,7 +370,8 @@ class ResourcesServiceProvider extends ServiceProvider
     {
         $this->registerPanelMenu($this->app->make(AdminMenu::class), 'admin');
 
-        $this->app->afterResolving(Panels::class, function (Panels $panels): void {
+        // `callAfterResolving()`: also when `Panels` was resolved already (a provider's `register()` made it)
+        $this->callAfterResolving(Panels::class, function (Panels $panels): void {
             $panels->booting(function (Panel $panel) use ($panels): void {
                 if (! $panel->isAdmin()) {
                     $this->registerPanelMenu($panels->menu($panel->getId()), $panel->getId());

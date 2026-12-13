@@ -19,8 +19,9 @@ use InvalidArgumentException;
  * once every provider has booted (`HataServiceProvider`, so a public request or a job knows every panel's resources
  * and pages too), never from a provider's `register()`: the first `all()` makes each provider and calls its `panel()`
  * once, then registers the resources and pages each panel lists as their appearances in it (`Resources::register()`,
- * `Pages::add()`), registering a class not registered yet. Code only: no query, no view. When the `Resources` or `Pages` singleton is built anew after that
- * (a test that rebuilds the registries), the next `all()` registers the appearances into the new one again.
+ * `Pages::add()`), registering a class not registered yet. Code only: no query, no view. When the `Resources` or
+ * `Pages` singleton is built anew after that (a test that rebuilds the registries), the next `all()` registers the
+ * appearances into the new one again; the container tells it (resolving callbacks), so `all()` costs nothing more.
  *
  * Each panel's menu, topbar, dashboard and assets are created on their first call by id without building the panels:
  * the admin's are Hata's singletons (`Hata::menu()`, …), so a module's `Hata::menu()->add()` costs what it did; another
@@ -54,11 +55,22 @@ final class Panels
     private array $panels = [];
 
     /**
-     * The registries the appearances were registered into (`all()`), to register them again into new ones.
+     * Whether a `Resources` or `Pages` singleton was built after the appearances were registered (a test that rebuilds
+     * the registries), so the next `all()` registers them again: a flag the container's resolving callbacks set, so
+     * `all()` itself looks nothing up.
      */
-    private ?Resources $appearancesIn = null;
+    private bool $registriesChanged = false;
 
-    private ?Pages $pagesAppearancesIn = null;
+    public function __construct()
+    {
+        $changed = function (): void {
+            $this->registriesChanged = true;
+        };
+
+        // a singleton's resolving callbacks run only when it is built, not on each make()
+        app()->afterResolving(Resources::class, $changed);
+        app()->afterResolving(Pages::class, $changed);
+    }
 
     /**
      * What runs for each panel as it boots (`booting()`).
@@ -102,7 +114,7 @@ final class Panels
     public function all(): array
     {
         if ($this->built !== null) {
-            if ($this->appearancesIn !== app(Resources::class) || $this->pagesAppearancesIn !== app(Pages::class)) {
+            if ($this->registriesChanged) {
                 $this->registerAppearances();
             }
 
@@ -181,8 +193,8 @@ final class Panels
      */
     private function registerAppearances(): void
     {
-        $resources = $this->appearancesIn = app(Resources::class);
-        $pages = $this->pagesAppearancesIn = app(Pages::class);
+        $resources = app(Resources::class);
+        $pages = app(Pages::class);
 
         foreach ($this->panels as $id => $panel) {
             foreach ($panel->getResources() as $class) {
@@ -193,6 +205,9 @@ final class Panels
                 $pages->add($class, $id);
             }
         }
+
+        // the registries resolved above, if they were built just now, hold the appearances already
+        $this->registriesChanged = false;
     }
 
     /**
@@ -287,7 +302,7 @@ final class Panels
 
     /**
      * Refuses panels that cannot have their routes, before they are registered: no panel `admin`, or one whose
-     * provider is not `AdminPanelProvider` (or a subclass); an id twice, not lowercase letters, digits and hyphens, or
+     * provider is not `AdminPanelProvider` (or a subclass), or whose path is not `hata.panel.path`; an id twice, not lowercase letters, digits and hyphens, or
      * one of `RESERVED_IDS`; a path twice, or one `PanelPath::resolve()` refuses. Each message names the panel and its
      * path.
      *
@@ -320,6 +335,15 @@ final class Panels
                 throw new InvalidArgumentException(sprintf(
                     'The panel [admin] must come from %s or a subclass of it; [%s] is not.',
                     AdminPanelProvider::class,
+                    $panel->provider()::class,
+                ));
+            }
+
+            // Hata's own admin routes (routes/admin.php) sit at the configured path: the admin panel's must too
+            if ($id === 'admin' && $path !== PanelPath::configured()) {
+                throw $refuse(sprintf(
+                    'its path differs from HATA_PANEL_PATH (hata.panel.path) "%s", where Hata\'s own admin routes are; set HATA_PANEL_PATH to change the admin\'s path instead of path() in %s',
+                    PanelPath::configured(),
                     $panel->provider()::class,
                 ));
             }
