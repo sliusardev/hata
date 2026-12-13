@@ -68,3 +68,27 @@ it('answers 404 for a panel that is gone (a stale snapshot)', function () {
 
     Livewire::test('hata::admin.resources.index', ['resource' => 'orders'])->assertNotFound();
 });
+
+it('re-checks the panel on a real update request of a partner component, through Livewire\'s update route', function () {
+    Order::query()->create(['title' => 'First']);
+    $this->actingAs(User::factory()->withPermissions(['orders.view'])->create(['email' => 'cy@partner.test']));
+
+    $html = $this->get('/partners/orders')->assertOk()->getContent();
+    preg_match_all('/wire:snapshot="([^"]+)"/', (string) $html, $matches);
+    $snapshot = collect($matches[1])
+        ->map(fn (string $encoded): string => html_entity_decode($encoded, ENT_QUOTES))
+        ->first(fn (string $json): bool => json_decode($json, true)['memo']['name'] === 'hata::admin.resources.index');
+
+    expect($snapshot)->toBeString();
+
+    $update = fn () => $this->withHeaders(['X-Livewire' => '1'])->postJson(app('livewire')->getUpdateUri(), [
+        '_token' => csrf_token(),
+        'components' => [['snapshot' => $snapshot, 'updates' => [], 'calls' => [['method' => 'sortBy', 'params' => ['title'], 'metadata' => []]]]],
+    ]);
+
+    $update()->assertOk();
+
+    PartnerPanelProvider::$allows = false;
+
+    $update()->assertForbidden();
+});
