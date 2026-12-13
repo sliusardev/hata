@@ -36,6 +36,7 @@ class PartnerPanelProvider extends PanelProvider
         return $panel
             ->id('partners')
             ->path('partners')
+            ->brandName('Partners')
             ->resources([OrderResource::class, MachineResource::class])
             ->pages([StatsPage::class])
             ->widgets([new DashboardWidget('partner-hello', 'test-hello-widget')]);

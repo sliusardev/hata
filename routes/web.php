@@ -8,6 +8,7 @@ use Hata\Http\Controllers\SitemapController;
 use Hata\Http\Controllers\StaticMediaFallbackController;
 use Hata\Http\Controllers\ThemeAssetController;
 use Hata\Http\Middleware\LookUpContent;
+use Hata\Panels\Panels;
 use Hata\Support\Content\ContentRouter;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
@@ -35,12 +36,14 @@ if (config('hata.seo.robots')) {
 }
 
 /*
-| Fortify's "home" path. Sends users with admin access to the admin panel and
-| everyone else to their account's profile page, so nobody lands on a 403 page.
+| Fortify's "home" path. Sends the user to the first panel, in config order, they may enter (the admin for an admin),
+| and everyone else to their account's profile page, so nobody lands on a 403 page.
 */
-Route::get('dashboard', function (Request $request) {
-    return $request->user()->can('admin.access')
-        ? redirect()->route('admin.dashboard')
+Route::get('dashboard', function (Request $request, Panels $panels) {
+    $panel = $panels->firstFor($request->user());
+
+    return $panel !== null
+        ? redirect()->to($panel->route('dashboard'))
         : redirect()->route('account.profile');
 })->middleware('auth')->name('dashboard');
 

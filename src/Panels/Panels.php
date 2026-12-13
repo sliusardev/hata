@@ -280,6 +280,16 @@ final class Panels
         return null;
     }
 
+    /**
+     * The panel whose chrome (brand, menu, top bar, colours, assets) the layout draws: the current panel, else (outside
+     * every panel, as the account pages) the first the user may enter; null when they may enter none, or for a guest.
+     * Nothing is remembered between requests.
+     */
+    public function chromeFor(?HataUser $user): ?Panel
+    {
+        return app(CurrentPanel::class)->get() ?? ($user !== null ? $this->firstFor($user) : null);
+    }
+
     public function menu(string $id): AdminMenu
     {
         return $id === 'admin' ? app(AdminMenu::class) : $this->menus[$id] ??= new AdminMenu;

@@ -3,6 +3,7 @@
 namespace Hata\Support\Admin;
 
 use Hata\Pages\Cluster;
+use Hata\Panels\CurrentPanel;
 use InvalidArgumentException;
 
 /**
@@ -11,7 +12,7 @@ use InvalidArgumentException;
  *
  * Two settings, where the more specific one wins: `maxContentWidth()` (`'full'` or one of `SIZES`) and
  * `contentAlignment()` (`'left'` or `'center'`) of a resource, a content type or a page, else (for a page in a
- * cluster) the cluster's, else the panel's
+ * cluster) the cluster's, else the current panel's (`Panel::maxContentWidth()`, `contentAlignment()`), else the config's
  * `hata.panel.max_content_width` and `hata.panel.content_alignment`, else the page's own width (a list is full, a
  * two-column form `7xl`, a one-column form `3xl`) aligned left. Together they give the page's starting state: `full`,
  * or the alignment at the bounded width. The header's toggle cycles left → center → full in the browser and keeps the
@@ -67,8 +68,8 @@ final readonly class ContentWidth
 
     /**
      * Resolves a page's width: its own declaration (a resource's, a content type's or a page's), else its cluster's
-     * (a page in a cluster), else the panel's, else `$natural`, the width the page has by its nature (`full`, a
-     * `SIZES` key or `2xl`). Width and alignment fall back each on its own.
+     * (a page in a cluster), else the current panel's, else the config's, else `$natural`, the width the page has by
+     * its nature (`full`, a `SIZES` key or `2xl`). Width and alignment fall back each on its own.
      *
      * @param  string  $owner  names the declaration in the error ("The resource [equipment]")
      *
@@ -79,15 +80,21 @@ final readonly class ContentWidth
         $clusterOwner = $cluster !== null ? "The cluster [{$cluster->key()}]" : '';
         $clusterWidth = $cluster?->maxContentWidth();
         $clusterAlignment = $cluster?->contentAlignment();
+        $panel = app(CurrentPanel::class)->get();
+        $panelOwner = $panel !== null ? "The panel [{$panel->getId()}]" : '';
+        $panelWidth = $panel?->getMaxContentWidth();
+        $panelAlignment = $panel?->getContentAlignment();
 
         $width = match (true) {
             $width !== null => self::checkedWidth($width, "{$owner} maxContentWidth()"),
             $clusterWidth !== null => self::checkedWidth($clusterWidth, "{$clusterOwner} maxContentWidth()"),
+            $panelWidth !== null => self::checkedWidth($panelWidth, "{$panelOwner} maxContentWidth()"),
             default => self::panelWidth(),
         };
         $alignment = match (true) {
             $alignment !== null => self::checkedAlignment($alignment, "{$owner} contentAlignment()"),
             $clusterAlignment !== null => self::checkedAlignment($clusterAlignment, "{$clusterOwner} contentAlignment()"),
+            $panelAlignment !== null => self::checkedAlignment($panelAlignment, "{$panelOwner} contentAlignment()"),
             default => self::panelAlignment(),
         };
 

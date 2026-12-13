@@ -16,6 +16,7 @@ use Hata\Console\Commands\MakeCluster;
 use Hata\Console\Commands\MakeContentType;
 use Hata\Console\Commands\MakeDashboardWidget;
 use Hata\Console\Commands\MakePage;
+use Hata\Console\Commands\MakePanel;
 use Hata\Console\Commands\MakeResource;
 use Hata\Console\Commands\MakeTheme;
 use Hata\Console\Commands\MoveMediaDisk;
@@ -405,6 +406,7 @@ class HataServiceProvider extends ServiceProvider
             MakeDashboardWidget::class,
             MakeCluster::class,
             MakePage::class,
+            MakePanel::class,
             MakeResource::class,
             MakeTheme::class,
             MoveMediaDisk::class,

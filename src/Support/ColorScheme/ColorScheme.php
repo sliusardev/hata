@@ -96,6 +96,28 @@ final class ColorScheme
         );
     }
 
+    /**
+     * A panel's colours (`Panel::colors()`): `accent`, a preset key (`emerald`) or a `#rrggbb` colour, and `gray`, one
+     * of `GRAYS` (else the preset's gray, or neutral for a custom colour); the sidebar tinted as the site settings say.
+     * An unknown accent is the stock look.
+     *
+     * @param  array<string, string>  $colors
+     */
+    public static function fromColors(array $colors): self
+    {
+        $accent = $colors['accent'] ?? null;
+        $gray = isset($colors['gray'], self::GRAYS[$colors['gray']]) ? $colors['gray'] : null;
+        $tint = (bool) config('hata.panel.colors.tint_sidebar');
+
+        if (self::isHexColor($accent)) {
+            return new self(strtolower((string) $accent), $gray ?? 'neutral', $tint);
+        }
+
+        $preset = is_string($accent) ? (self::PRESETS[$accent] ?? null) : null;
+
+        return $preset === null ? new self(null) : new self($preset[0], $gray ?? $preset[1], $tint);
+    }
+
     public static function isHexColor(mixed $value): bool
     {
         return is_string($value) && preg_match('/^#[0-9a-fA-F]{6}$/', $value) === 1;

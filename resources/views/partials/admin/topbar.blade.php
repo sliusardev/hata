@@ -1,6 +1,8 @@
-@php
-    $topbar = app(Hata\Support\Admin\AdminTopbar::class)->for(auth()->user());
-@endphp
+{{--
+    The items of a panel's top bar, at its start and end.
+
+    @var array{start: list<\Hata\Support\Admin\TopbarItem>, end: list<\Hata\Support\Admin\TopbarItem>} $topbar
+--}}
 
 @foreach (['start', 'end'] as $side)
     @if ($side === 'end')

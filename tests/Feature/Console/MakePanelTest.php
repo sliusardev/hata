@@ -1,0 +1,95 @@
+<?php
+
+use App\Hata\Panels\PartnersPanelProvider;
+use Hata\Hata;
+use Hata\Panels\AdminPanelProvider;
+use Hata\Panels\Panel;
+use Hata\Panels\PanelProvider;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Str;
+
+/**
+ * `hata:panel` writes into a copy of a site: its own app folder and Hata's config published into it.
+ */
+beforeEach(function () {
+    $this->originalApp = $this->app->path();
+    $this->originalConfig = $this->app->configPath();
+    $this->root = storage_path('make-panel-'.Str::random(12));
+
+    File::ensureDirectoryExists($this->root.'/app');
+    File::ensureDirectoryExists($this->root.'/config');
+    File::copy(Hata::path('config/hata.php'), $this->root.'/config/hata.php');
+
+    $this->app->useAppPath($this->root.'/app');
+    $this->app->useConfigPath($this->root.'/config');
+});
+
+afterEach(function () {
+    $this->app->useAppPath($this->originalApp);
+    $this->app->useConfigPath($this->originalConfig);
+    File::deleteDirectory($this->root);
+});
+
+it('writes the provider and lists it in the config after the admin', function () {
+    $this->artisan('hata:panel', ['name' => 'Partners'])
+        ->expectsOutputToContain('Panel [partners] created at /partners.')
+        ->assertSuccessful();
+
+    $classFile = $this->root.'/app/Hata/Panels/PartnersPanelProvider.php';
+
+    expect(File::get($classFile))->toContain('namespace App\Hata\Panels;')
+        ->toContain('class PartnersPanelProvider extends PanelProvider')
+        ->toContain("->id('partners')")
+        ->toContain("->path('partners')")
+        ->toContain('->resources([])')
+        ->toContain('->pages([])')
+        ->toContain('return true;');
+
+    require $classFile;
+
+    $provider = new PartnersPanelProvider;
+    $panel = $provider->panel(new Panel($provider));
+
+    expect($provider)->toBeInstanceOf(PanelProvider::class)
+        ->and($panel->getId())->toBe('partners')
+        ->and($panel->getPath())->toBe('partners');
+
+    $config = require $this->root.'/config/hata.php';
+
+    expect($config['panels'])->toBe([AdminPanelProvider::class, 'App\Hata\Panels\PartnersPanelProvider'])
+        ->and(File::get($this->root.'/config/hata.php'))->toContain('use App\Hata\Panels\PartnersPanelProvider;');
+});
+
+it('takes a name with the suffix and in two words', function () {
+    $this->artisan('hata:panel', ['name' => 'ClientPortalPanel'])
+        ->expectsOutputToContain('Panel [client-portal] created at /client-portal.')
+        ->assertSuccessful();
+
+    expect(File::get($this->root.'/app/Hata/Panels/ClientPortalPanelProvider.php'))->toContain("->id('client-portal')");
+});
+
+it('refuses a panel that exists', function () {
+    $this->artisan('hata:panel', ['name' => 'Partners'])->assertSuccessful();
+    $config = File::get($this->root.'/config/hata.php');
+
+    $this->artisan('hata:panel', ['name' => 'Partners'])
+        ->expectsOutputToContain('already exists')
+        ->assertFailed();
+
+    expect(File::get($this->root.'/config/hata.php'))->toBe($config);
+});
+
+it('refuses a reserved id, the admin and a name that is no class name', function (string $name, string $message) {
+    $config = File::get($this->root.'/config/hata.php');
+
+    $this->artisan('hata:panel', ['name' => $name])
+        ->expectsOutputToContain($message)
+        ->assertFailed();
+
+    expect(File::get($this->root.'/config/hata.php'))->toBe($config)
+        ->and(File::isDirectory($this->root.'/app/Hata/Panels'))->toBeFalse();
+})->with([
+    'reserved' => ['Account', 'The id [account] is reserved'],
+    'admin' => ['Admin', 'The id [admin] is the admin'],
+    'not a class name' => ['9 lives', 'cannot be a class name'],
+]);

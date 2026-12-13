@@ -3,6 +3,7 @@
 use Hata\Actions\Media\UpdateMedia;
 use Hata\Models\Media;
 use Hata\Models\MediaFolder;
+use Hata\Panels\CurrentPanel;
 use Hata\Contracts\HataUser;
 use Hata\Support\Media\MediaAcceptance;
 use Hata\Support\Media\MediaFilters;
@@ -107,6 +108,13 @@ new class extends Component {
     #[Locked]
     public string $altLocale = '';
 
+    /**
+     * Whether the side panel links to the media library: the library is the admin's, so only a picker opened in the
+     * admin (or outside every panel) links to it.
+     */
+    #[Locked]
+    public bool $linksToLibrary = true;
+
     public bool $showModal = false;
 
     /**
@@ -172,6 +180,7 @@ new class extends Component {
         $this->extensions = $acceptance->extensions;
         $this->label = $label;
         $this->detached = $detached;
+        $this->linksToLibrary = app(CurrentPanel::class)->get()?->isAdmin() ?? true;
     }
 
     /**
@@ -926,9 +935,11 @@ new class extends Component {
                                         </div>
                                     @endif
 
-                                    <flux:link :href="route('admin.media.index', ['folder' => $focused->folder_id ?? 'none'])" target="_blank" class="text-sm">
-                                        {{ __('hata::media.picker.open_in_library') }}
-                                    </flux:link>
+                                    @if ($linksToLibrary)
+                                        <flux:link :href="route('admin.media.index', ['folder' => $focused->folder_id ?? 'none'])" target="_blank" class="text-sm" data-test="media-picker-library-link">
+                                            {{ __('hata::media.picker.open_in_library') }}
+                                        </flux:link>
+                                    @endif
                                 </aside>
                             @endif
                         </div>

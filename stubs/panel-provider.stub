@@ -1,0 +1,30 @@
+<?php
+
+namespace App\Hata\Panels;
+
+use Hata\Contracts\HataUser;
+use Hata\Panels\Panel;
+use Hata\Panels\PanelProvider;
+
+/**
+ * The panel [{{ key }}] at /{{ key }}: its own brand, menu, dashboard, resources and pages, behind the site's sign-in.
+ * Listed in config/hata.php → panels; the first panel a user may enter is where they land after signing in.
+ */
+class {{ class }} extends PanelProvider
+{
+    public function panel(Panel $panel): Panel
+    {
+        return $panel
+            ->id('{{ key }}')
+            ->path('{{ key }}')
+            ->brandName('{{ title }}')
+            ->resources([])
+            ->pages([]);
+    }
+
+    public function canAccess(HataUser $user): bool
+    {
+        // Everyone signed in may enter: narrow it to the users this panel is for (a role, a permission, a column).
+        return true;
+    }
+}

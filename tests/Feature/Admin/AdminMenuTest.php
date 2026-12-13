@@ -131,10 +131,10 @@ it('hides items the user may not open', function () {
         ->and(collect($sidebar['Content'])->pluck('label')->all())->toBe(['Media']);
 });
 
-it('shows a user without admin access only the account group', function () {
+it('shows a user who may enter no panel no menu on the account pages', function () {
     $this->actingAs(User::factory()->create());
 
-    expect(array_keys(renderedSidebar($this->get(route('account.profile')))))->toBe(['Account']);
+    expect(renderedSidebar($this->get(route('account.profile'))))->toBe([]);
 });
 
 it('adds a module item and group', function () {

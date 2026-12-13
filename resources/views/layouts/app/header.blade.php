@@ -1,76 +1,124 @@
+@props([
+    'title' => null,
+    'chromePanel' => null,
+    'brandName' => null,
+    'brandLogo' => null,
+    'brandHref' => null,
+])
+
+@php
+    use Hata\Support\Translation\VendorTranslations;
+
+    // the top navigation: with one group its rows side by side (a row with children opens them in a dropdown);
+    // with more, a group of one row is that row, a larger group opens its rows in a dropdown under its label
+    $navMenu = $chromePanel?->menu();
+    $navGroups = $navMenu?->for(auth()->user()) ?? [];
+    $navEntries = [];
+
+    foreach ($navGroups as $groupKey => $group) {
+        $rows = $navMenu->tree($group['items']);
+
+        if (count($navGroups) === 1 || (count($rows) === 1 && $rows[0]['children'] === [])) {
+            foreach ($rows as $row) {
+                $navEntries[] = $row['children'] === []
+                    ? ['item' => $row['item']]
+                    : ['key' => $row['item']->key, 'label' => $row['item']->label, 'rows' => [$row]];
+            }
+        } else {
+            $navEntries[] = ['key' => $groupKey, 'label' => $group['label'], 'rows' => $rows];
+        }
+    }
+
+    $topbarItems = $chromePanel?->topbar()->for(auth()->user()) ?? ['start' => [], 'end' => []];
+@endphp
+
 <!DOCTYPE html>
 <html lang="{{ str_replace('_', '-', app()->getLocale()) }}" class="dark">
     <head>
         @include('hata::partials.head')
     </head>
     <body class="min-h-screen bg-white dark:bg-zinc-800">
-        <flux:header container class="border-b border-sidebar-border bg-sidebar">
-            <flux:sidebar.toggle class="lg:hidden mr-2" icon="bars-2" inset="left" />
+        <flux:header container class="h-16 border-b border-sidebar-border bg-sidebar" data-test="panel-top-navigation">
+            <flux:sidebar.toggle class="me-2 lg:hidden" icon="bars-2" inset="left" />
 
-            <x-hata::app-logo href="{{ route('dashboard') }}" wire:navigate />
+            @if ($chromePanel !== null)
+                <x-hata::app-logo :name="$brandName" :logo="$brandLogo" :href="$brandHref" class="me-4" wire:navigate />
+            @else
+                <x-hata::app-logo :name="$brandName" :logo="$brandLogo" :href="$brandHref" class="me-4" />
+            @endif
 
-            <flux:navbar class="-mb-px max-lg:hidden">
-                @can('admin.access')
-                    <flux:navbar.item icon="layout-grid" :href="route('admin.dashboard')" :current="request()->routeIs('admin.dashboard')" wire:navigate>
-                        {{ __('hata::navigation.dashboard') }}
-                    </flux:navbar.item>
-                @endcan
+            <flux:navbar class="-mb-px max-lg:hidden" data-test="panel-top-navigation-items">
+                @foreach ($navEntries as $entry)
+                    @if (isset($entry['item']))
+                        @php $isCurrent = $entry['item']->isCurrent(); @endphp
+                        <flux:navbar.item :icon="$entry['item']->icon" :href="$entry['item']->url()" :current="$isCurrent" wire:navigate wire:key="topnav-{{ $entry['item']->key }}">
+                            {{ VendorTranslations::label($entry['item']->label) }}
+                        </flux:navbar.item>
+                    @else
+                        @php
+                            $holdsCurrent = collect($entry['rows'])->contains(
+                                fn ($row) => $row['item']->isCurrent() || collect($row['children'])->contains(fn ($child) => $child->isCurrent()),
+                            );
+                        @endphp
+                        <flux:dropdown position="bottom" align="start" wire:key="topnav-{{ $entry['key'] }}">
+                            <flux:navbar.item icon:trailing="chevron-down" :current="$holdsCurrent">
+                                {{ VendorTranslations::label($entry['label']) }}
+                            </flux:navbar.item>
+
+                            <flux:navmenu>
+                                @foreach ($entry['rows'] as $row)
+                                    <flux:navmenu.item :icon="$row['item']->icon" :href="$row['item']->url()" wire:navigate>
+                                        {{ VendorTranslations::label($row['item']->label) }}
+                                    </flux:navmenu.item>
+                                    @foreach ($row['children'] as $child)
+                                        <flux:navmenu.item :icon="$child->icon" :href="$child->url()" indent wire:navigate>
+                                            {{ VendorTranslations::label($child->label) }}
+                                        </flux:navmenu.item>
+                                    @endforeach
+                                @endforeach
+                            </flux:navmenu>
+                        </flux:dropdown>
+                    @endif
+                @endforeach
             </flux:navbar>
 
             <flux:spacer />
 
-            <flux:navbar class="me-1.5 space-x-0.5 rtl:space-x-reverse py-0!">
-                <flux:tooltip :content="__('hata::navigation.search')" position="bottom">
-                    <flux:navbar.item class="!h-10 [&>div>svg]:size-5" icon="magnifying-glass" href="#" :label="__('hata::navigation.search')" />
-                </flux:tooltip>
-                <flux:tooltip :content="__('hata::navigation.repository')" position="bottom">
-                    <flux:navbar.item
-                        class="h-10 max-lg:hidden [&>div>svg]:size-5"
-                        icon="folder-git-2"
-                        href="https://github.com/laravel/livewire-starter-kit"
-                        target="_blank"
-                        :label="__('hata::navigation.repository')"
-                    />
-                </flux:tooltip>
-                <flux:tooltip :content="__('hata::navigation.documentation')" position="bottom">
-                    <flux:navbar.item
-                        class="h-10 max-lg:hidden [&>div>svg]:size-5"
-                        icon="book-open-text"
-                        href="https://laravel.com/docs/starter-kits#livewire"
-                        target="_blank"
-                        :label="__('hata::navigation.documentation')"
-                    />
-                </flux:tooltip>
-            </flux:navbar>
+            @if ($topbarItems['start'] !== [] || $topbarItems['end'] !== [])
+                <div class="me-2 flex items-center gap-1 max-lg:hidden" data-test="admin-topbar">
+                    @foreach ([...$topbarItems['start'], ...$topbarItems['end']] as $item)
+                        @if ($item->component !== null)
+                            <x-dynamic-component :component="$item->component" wire:key="topbar-{{ $item->key }}" />
+                        @else
+                            <flux:button variant="ghost" size="sm" :icon="$item->icon" :href="$item->href()"
+                                :target="$item->newTab ? '_blank' : null" :rel="$item->newTab ? 'noopener' : null"
+                                wire:key="topbar-{{ $item->key }}">
+                                {{ VendorTranslations::label($item->label) }}
+                            </flux:button>
+                        @endif
+                    @endforeach
+                </div>
+            @endif
 
-            <x-hata::desktop-user-menu />
+            @include('hata::partials.admin.user-dropdown', ['position' => 'bottom'])
         </flux:header>
 
-        <!-- Mobile Menu -->
-        <flux:sidebar collapsible="mobile" sticky class="lg:hidden border-e border-sidebar-border bg-sidebar">
-            <flux:sidebar.header>
-                <x-hata::app-logo :sidebar="true" href="{{ route('dashboard') }}" wire:navigate />
-                <flux:sidebar.collapse class="in-data-flux-sidebar-on-desktop:not-in-data-flux-sidebar-collapsed-desktop:-mr-2" />
+        <!-- Mobile menu -->
+        <flux:sidebar collapsible="mobile" sticky class="gap-0! border-e border-sidebar-border bg-sidebar p-0! lg:hidden">
+            <flux:sidebar.header class="h-16 shrink-0 border-b border-sidebar-border px-4">
+                <x-hata::app-logo :sidebar="true" :name="$brandName" :logo="$brandLogo" :href="$brandHref" />
+                <flux:sidebar.collapse />
             </flux:sidebar.header>
 
-            <flux:sidebar.nav>
-                @can('admin.access')
-                    <flux:sidebar.group :heading="__('hata::navigation.platform')">
-                        <flux:sidebar.item icon="layout-grid" :href="route('admin.dashboard')" :current="request()->routeIs('admin.dashboard')" wire:navigate>
-                            {{ __('hata::navigation.dashboard') }}
-                        </flux:sidebar.item>
-                    </flux:sidebar.group>
-                @endcan
-            </flux:sidebar.nav>
+            @if ($chromePanel !== null)
+                @include('hata::partials.admin.menu', ['menu' => $navMenu])
+            @endif
 
             <flux:spacer />
 
-            <flux:sidebar.nav>
-                <flux:sidebar.item icon="folder-git-2" href="https://github.com/laravel/livewire-starter-kit" target="_blank">
-                    {{ __('hata::navigation.repository') }}
-                </flux:sidebar.item>
-                <flux:sidebar.item icon="book-open-text" href="https://laravel.com/docs/starter-kits#livewire" target="_blank">
-                    {{ __('hata::navigation.documentation') }}
+            <flux:sidebar.nav class="px-3 pb-2">
+                <flux:sidebar.item icon="arrow-top-right-on-square" :href="home_url()" target="_blank">
+                    {{ __('hata::navigation.view_site') }}
                 </flux:sidebar.item>
             </flux:sidebar.nav>
         </flux:sidebar>
@@ -84,6 +132,7 @@
         @endpersist
 
         <x-hata::flash-toast />
+        @include('hata::partials.media-direct-probe')
 
         @fluxScripts
     </body>
