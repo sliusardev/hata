@@ -531,18 +531,7 @@ abstract class Page extends Component
     protected function makeForm(): Form
     {
         $key = $this->key();
-        $form = Form::make($this->formComponents(), FormPlace::Page, "the page [{$key}]")->labelsUsing(
-            fn (Field $field): string => VendorTranslations::label($field->labelKey ?? "hata_pages.{$key}.fields.{$field->name}"),
-            function (Placeholder $field) use ($key): ?string {
-                if ($field->labelKey !== null) {
-                    return $field->heading();
-                }
-
-                $line = "hata_pages.{$key}.fields.{$field->name}";
-
-                return Lang::has($line) ? VendorTranslations::label($line) : null;
-            },
-        );
+        $form = Form::make($this->formComponents(), FormPlace::Page, "the page [{$key}]")->labelsUsing(...$this->formLabels());
 
         foreach ($form->fields() as $field) {
             if ($field instanceof Placeholder) {
@@ -588,6 +577,30 @@ abstract class Page extends Component
     public function formCards(): array
     {
         return $this->formCardTarget() === null ? [] : app(FormCards::class)->for($this->formContext());
+    }
+
+    /**
+     * How the form names its fields and its `Placeholder`s' headings (`Form::labelsUsing()`): the field's own
+     * `label()`, else the site's `hata_pages.<key>.fields.<name>`.
+     *
+     * @return array{0: Closure(Field): string, 1: Closure(Placeholder): ?string}
+     */
+    protected function formLabels(): array
+    {
+        $key = $this->key();
+
+        return [
+            fn (Field $field): string => VendorTranslations::label($field->labelKey ?? "hata_pages.{$key}.fields.{$field->name}"),
+            function (Placeholder $field) use ($key): ?string {
+                if ($field->labelKey !== null) {
+                    return $field->heading();
+                }
+
+                $line = "hata_pages.{$key}.fields.{$field->name}";
+
+                return Lang::has($line) ? VendorTranslations::label($line) : null;
+            },
+        ];
     }
 
     /**

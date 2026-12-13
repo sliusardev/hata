@@ -164,3 +164,13 @@ test('the appearance page is open to every signed-in user and has no form', func
         ->assertSee('data-test="appearance-choice"', false)
         ->assertDontSee('id="page-form"', false);
 });
+
+test('the current password is filled by the browser as the current one, the new one with the site\'s rules', function () {
+    $this->actingAs(User::factory()->create());
+
+    $html = Livewire::test(SecurityPage::class)->html();
+
+    expect($html)->toMatch('/wire:model="data.current_password"[^>]*autocomplete="current-password"|autocomplete="current-password"[^>]*wire:model="data.current_password"/')
+        ->toContain('autocomplete="new-password"')
+        ->toContain('passwordrules=');
+});

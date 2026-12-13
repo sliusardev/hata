@@ -85,7 +85,7 @@ final class SecurityPage extends AccountPage
             Section::make('hata::settings.security.password_heading')
                 ->description('hata::settings.security.password_description')
                 ->schema([
-                    TextInput::make('current_password')->label('hata::common.fields.current_password')->password()->revealable()->required()->rules(fn (): array => $this->currentPasswordRules()),
+                    TextInput::make('current_password')->label('hata::common.fields.current_password')->password()->autocomplete('current-password')->revealable()->required()->rules(fn (): array => $this->currentPasswordRules()),
                     TextInput::make('password')->label('hata::common.fields.new_password')->password()->revealable()->confirmed()->required()->rules(fn (): array => $this->passwordRules()),
                 ]),
         ];

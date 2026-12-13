@@ -139,6 +139,14 @@ abstract class TestCase extends BaseTestCase
     public static array $moduleProviders = [];
 
     /**
+     * Config set before the providers boot, for a test that builds a second application with it
+     * (`createApplication()`, `withBootConfig()`): set it before, empty it after.
+     *
+     * @var array<string, mixed>
+     */
+    public static array $bootConfig = [];
+
+    /**
      * The workbench is the host application: its User model, its seeders for the maintenance page, its own
      * translations (the fixture resources' labels and permissions) and its resources.
      *
@@ -163,6 +171,7 @@ abstract class TestCase extends BaseTestCase
 
         $app['config']->set('hata.resources', [MakerResource::class, MachineResource::class, OfficeResource::class]);
         $app['config']->set('hata.pages', [ReportsPage::class, CompanyPage::class, OwnViewFormPage::class]);
+        $app['config']->set(self::$bootConfig);
     }
 
     /**

@@ -1,10 +1,14 @@
 {{--
     A one-line text field. Receives $field, $model (the form property) and $readOnly; the hint is drawn below the input.
     A password() input is masked (with a show button when revealable()); a confirmed() one adds a second input bound
-    to `<model>_confirmation`.
+    to `<model>_confirmation`. The autocomplete hint is the field's getAutocomplete() (new-password for a password by
+    default); the second input of a confirmed password is always new-password. A new password (autocomplete
+    new-password) carries the site's password policy as the `passwordrules` hint (Password::defaults()).
 --}}
 @php
     $isPassword = $field->isPassword ?? false;
+    $autocomplete = method_exists($field, 'getAutocomplete') ? $field->getAutocomplete() : null;
+    $passwordRules = $isPassword && $autocomplete === 'new-password' ? Illuminate\Validation\Rules\Password::defaults()->toPasswordRulesString() : null;
     $inputType = $isPassword ? 'password' : match ($field->format ?? null) { 'email' => 'email', 'url' => 'url', default => 'text' };
     $inputLabel = $fieldLabel ?? $field->labelText();
     $revealable = $isPassword && ($field->isRevealable ?? false);
@@ -13,8 +17,8 @@
 @if ($field->isConfirmed ?? false)
 <div class="space-y-6">
 @endif
-<flux:input wire:model="{{ $model }}" :type="$inputType" :label="$field->isLabelHidden ? null : $inputLabel" :aria-label="$field->isLabelHidden ? $inputLabel : null" :description:trailing="$field->getHelperText()" :placeholder="(method_exists($field, 'getPlaceholder') ? $field->getPlaceholder() : null)" :disabled="$readOnly" :viewable="$revealable" :autocomplete="$isPassword ? 'new-password' : null" maxlength="255" />
+<flux:input wire:model="{{ $model }}" :type="$inputType" :label="$field->isLabelHidden ? null : $inputLabel" :aria-label="$field->isLabelHidden ? $inputLabel : null" :description:trailing="$field->getHelperText()" :placeholder="(method_exists($field, 'getPlaceholder') ? $field->getPlaceholder() : null)" :disabled="$readOnly" :viewable="$revealable" :autocomplete="$autocomplete" :passwordrules="$passwordRules" maxlength="255" />
 @if ($field->isConfirmed ?? false)
-    <flux:input wire:model="{{ $model }}_confirmation" :type="$inputType" :label="$confirmationLabel" :disabled="$readOnly" :viewable="$revealable" :autocomplete="$isPassword ? 'new-password' : null" maxlength="255" data-test="confirmation-input" />
+    <flux:input wire:model="{{ $model }}_confirmation" :type="$inputType" :label="$confirmationLabel" :disabled="$readOnly" :viewable="$revealable" :autocomplete="$isPassword ? 'new-password' : null" :passwordrules="$passwordRules" maxlength="255" data-test="confirmation-input" />
 </div>
 @endif

@@ -51,6 +51,12 @@ class TextInput extends Field
     public bool $isConfirmed = false;
 
     /**
+     * The input's `autocomplete` hint (`autocomplete()`), or null: then a password input's is `new-password`, any
+     * other input has none.
+     */
+    public ?string $autocomplete = null;
+
+    /**
      * A password (Filament's name): a masked input (`autocomplete="new-password"`) that never shows the stored value
      * (the form starts empty), stored as typed (not trimmed; empty → null), and written only when something was typed:
      * it is `dehydrated(fn (?string $state) => filled($state))` unless a `dehydrated()` of a condition of its own was
@@ -88,6 +94,26 @@ class TextInput extends Field
         $this->isConfirmed = $condition;
 
         return $this;
+    }
+
+    /**
+     * The browser's autofill hint for the input (Filament's name, HTML's `autocomplete`): `'name'`, `'email'`,
+     * `'current-password'`, `'off'`. Null (the default) leaves a password input at `new-password` and any other
+     * input without one. Only drawn: it applies wherever the field does.
+     */
+    public function autocomplete(?string $value): static
+    {
+        $this->autocomplete = $value;
+
+        return $this;
+    }
+
+    /**
+     * The `autocomplete` the input is drawn with: `autocomplete()`'s, else `new-password` for a password, else none.
+     */
+    public function getAutocomplete(): ?string
+    {
+        return $this->autocomplete ?? ($this->isPassword ? 'new-password' : null);
     }
 
     public function unique(): static

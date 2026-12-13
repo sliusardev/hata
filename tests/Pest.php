@@ -333,3 +333,20 @@ function withClusterModules(TestCase $case, array $providers, Closure $test): vo
         }
     })->call($case);
 }
+
+/**
+ * Runs the test against a second application whose config holds `$config` before its providers boot (a class named
+ * in the config that the registries read at boot), over this test's database, and puts the first one back after.
+ *
+ * @param  array<string, mixed>  $config
+ */
+function withBootConfig(TestCase $case, array $config, Closure $test): void
+{
+    TestCase::$bootConfig = $config;
+
+    try {
+        withClusterModules($case, [], $test);
+    } finally {
+        TestCase::$bootConfig = [];
+    }
+}

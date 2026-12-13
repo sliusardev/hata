@@ -3,6 +3,7 @@
 namespace Hata\Livewire\Account;
 
 use Flux\Flux;
+use Hata\Actions\Resources\SaveRecord;
 use Hata\Concerns\ProfileValidationRules;
 use Hata\Contracts\HataUser;
 use Hata\Exceptions\FormCardFailed;
@@ -10,31 +11,42 @@ use Hata\Forms\Components\Section;
 use Hata\Forms\Components\TextInput;
 use Hata\Forms\Form;
 use Hata\Pages\AccountPage;
+use Hata\Resources\ResourceForm;
+use Hata\Support\Admin\Forms\FormContext;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\ValidationException;
 
 /**
  * The account's Profile page (`/settings/profile`, `account.profile`): the signed-in user's name and e-mail address
  * (`ProfileValidationRules`), with the form cards registered under `profile` drawn in the card frame (top, the
- * section of the name and address, main, side), and under the form the delete-account card (`hata::settings.delete-user-form`).
+ * section of the name and address, main, side), and under the form the delete-account card
+ * (`hata::settings.delete-user-form`).
  *
- * Save validates the form and the cards together (both sets of errors at once), then stores the user and the cards
- * in one transaction; a changed e-mail address clears `email_verified_at`. A card's failure rolls everything back and
- * is shown under its fields. Cost: the page's own requests only; filling reads the cards' values from the user
- * already loaded.
+ * The form is a resource's form of the user model (`ProfileResource`, never registered, which allows only `edit` of
+ * the signed-in user's own record), so Save goes through `SaveRecord` as a resource's does: the declared fields are
+ * validated and written to the user, a relationship field (`CheckboxList::relationship()`, `Select::relationship()`,
+ * `saveRelationshipsUsing()`) saves its related records, and the cards are saved in the same transaction. A changed
+ * e-mail address clears `email_verified_at`. The cards are validated first: their errors and the form's are shown
+ * together and nothing is stored; a card's failure rolls everything back and is shown under its fields. Cost: the
+ * page's own requests only; one validation and the save's queries per Save.
  *
  * A site replaces it with a subclass named in `hata.account.profile_page` (`HataServiceProvider::profilePageClass()`)
- * whose `form()` adds, removes or reorders fields (`[...parent::form(), Section::make(...)->schema([...])]`). Each
- * value field is named by an attribute of the user model: the form opens with the user's values and Save writes every
- * validated value to the user (`mutateFormDataBeforeSave()` changes them first). A subclass keeps `name` and `email`
- * unless it overrides `mutateFormDataBeforeSave()` to do without them. The key, slug, cluster and permission are
- * Hata's (final), so the page stays `account.profile` at `/settings/profile`.
+ * whose `form()` adds, removes or reorders fields (`[...parent::form(), Section::make(...)->schema([...])]`), with
+ * what a resource's form of the user model takes: each field is named by an attribute of the user model, or by a
+ * relation for a relationship field. A field's label is `hata_pages.profile.fields.<name>` unless it sets one. The
+ * key, slug, cluster and permission are Hata's (final), so the page stays `account.profile` at `/settings/profile`.
  */
 class ProfilePage extends AccountPage
 {
     use ProfileValidationRules;
+
+    /**
+     * The profile resource of this request (`profileResource()`); not public, never in the state.
+     */
+    private ?ProfileResource $profileResource = null;
 
     final public function key(): string
     {
@@ -81,8 +93,8 @@ class ProfilePage extends AccountPage
         return [
             Section::make('hata::settings.profile.section')
                 ->schema([
-                    TextInput::make('name')->label('hata::common.fields.name')->required()->rules(fn (): array => $this->nameRules()),
-                    TextInput::make('email')->label('hata::common.fields.email')->email()->required()->rules(fn (): array => $this->emailRules((int) Auth::id())),
+                    TextInput::make('name')->label('hata::common.fields.name')->autocomplete('name')->required()->rules(fn (): array => $this->nameRules()),
+                    TextInput::make('email')->label('hata::common.fields.email')->email()->autocomplete('email')->required()->rules(fn (): array => $this->emailRules((int) Auth::id())),
                 ]),
         ];
     }
@@ -96,57 +108,44 @@ class ProfilePage extends AccountPage
     }
 
     /**
-     * Stores the name, the e-mail address and the cards, or shows why it could not.
+     * Stores the user and the cards through `SaveRecord` (one transaction), or shows why it could not: the form's and
+     * the cards' errors together (nothing stored), or a card's failure (rolled back, the user read again).
      */
     public function save(): void
     {
         $user = $this->user();
-        $data = $this->validateWithCards(fn (): array => $this->form->getState());
 
-        if ($data === null) {
-            // getState() told the browser when the form failed; a card's own errors are told here
-            if (Form::stateTaken($this)) {
-                $this->dispatch('record-form-invalid');
-            }
+        // Each save reports what is wrong now: errors of an earlier attempt that were fixed go away.
+        $this->resetErrorBag();
+
+        $cardErrors = $this->extensionErrors();
+
+        if ($cardErrors !== []) {
+            $this->showErrors([...$this->formErrors($user), ...$cardErrors]);
 
             return;
         }
 
         try {
-            DB::transaction(function () use ($user, $data): void {
-                // the fields are declared in code, each named by an attribute of the user model
-                $user->forceFill($this->mutateFormDataBeforeSave($data));
+            app(SaveRecord::class)->handle($user, $this->profileResource(), $user, $this->data, fn (Model $saved) => $this->saveExtensions($saved));
+        } catch (ValidationException $exception) {
+            $this->showErrors($exception->errors());
 
-                if ($user->isDirty('email')) {
-                    $user->email_verified_at = null;
-                }
-
-                $user->save();
-
-                FormCardFailed::guard(fn () => $this->saveExtensions($user));
-            });
+            return;
         } catch (FormCardFailed $failure) {
             // The transaction rolled the row back; the signed-in user in memory still holds the unsaved values.
             $user->refresh();
 
             $this->showCardFailure($failure);
+            $this->dispatch('record-form-invalid');
 
             return;
         }
 
-        Flux::toast(variant: 'success', text: __('hata::settings.profile.saved'));
-    }
+        // getState() was not called (SaveRecord validates), so the browser is told here that the form is saved.
+        $this->dispatch('record-saved', title: null);
 
-    /**
-     * The validated values before they are written to the user (Filament's name): `$data` is `getState()`'s, by field
-     * name.
-     *
-     * @param  array<string, mixed>  $data
-     * @return array<string, mixed>
-     */
-    protected function mutateFormDataBeforeSave(array $data): array
-    {
-        return $data;
+        Flux::toast(variant: 'success', text: __('hata::settings.profile.saved'));
     }
 
     public function render(): View
@@ -157,6 +156,72 @@ class ProfilePage extends AccountPage
     protected function formCardRecord(): Model
     {
         return $this->user();
+    }
+
+    /**
+     * The form is the profile resource's (`ResourceForm`, so relationship fields apply), labelled as a page's:
+     * `hata_pages.profile.fields.<name>` unless a field sets its own.
+     */
+    protected function makeForm(): ResourceForm
+    {
+        $form = ResourceForm::for($this->profileResource());
+        $form->labelsUsing(...$this->formLabels());
+
+        return $form;
+    }
+
+    /**
+     * What the form's fields and cards are told: the target `profile`, the signed-in user, not a create form, and the
+     * profile resource (a relationship field reads its model from it).
+     */
+    protected function formContext(): FormContext
+    {
+        return new FormContext('profile', null, $this->user(), false, $this->profileResource());
+    }
+
+    /**
+     * The record the form's fields are told about (a relationship field's choices, `disabled()` closures): the user.
+     */
+    protected function formRecord(): Model
+    {
+        return $this->user();
+    }
+
+    /**
+     * The profile as a resource of the user model, made once per request.
+     */
+    protected function profileResource(): ProfileResource
+    {
+        return $this->profileResource ??= new ProfileResource(fn (): array => $this->form());
+    }
+
+    /**
+     * The form's errors without writing (the cards failed, so the save is not tried).
+     *
+     * @return array<string, list<string>>
+     */
+    private function formErrors(Model $user): array
+    {
+        $form = $this->form;
+
+        /** @var array<string, list<string>> */
+        return Validator::make([Form::STATE_PATH => $this->data], $form->rules($user), [], $form->attributeLabels())->errors()->toArray();
+    }
+
+    /**
+     * Puts errors on the form's fields and the cards' and tells the browser to scroll to the first.
+     *
+     * @param  array<string, array<int, string>>  $errors
+     */
+    private function showErrors(array $errors): void
+    {
+        foreach ($errors as $key => $messages) {
+            foreach ($messages as $message) {
+                $this->addError($key, $message);
+            }
+        }
+
+        $this->dispatch('record-form-invalid');
     }
 
     /**

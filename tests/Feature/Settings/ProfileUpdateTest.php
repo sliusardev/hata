@@ -113,3 +113,9 @@ test('correct password must be provided to delete account', function () {
 
     expect($user->fresh())->not->toBeNull();
 });
+
+test('the name and the address carry their autofill hints', function () {
+    $this->actingAs(User::factory()->create());
+
+    expect(Livewire::test(ProfilePage::class)->html())->toContain('autocomplete="name"')->toContain('autocomplete="email"');
+});
