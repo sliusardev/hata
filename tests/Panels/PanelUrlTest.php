@@ -48,10 +48,10 @@ it('refuses a resource that appears in no panel', function () {
 
 it('builds the edit links of the partner list in the partner panel', function () {
     seedRolesAndPermissions();
-    Order::query()->create(['title' => 'First order']);
+    $order = Order::query()->create(['title' => 'First order']);
     $this->actingAs(User::factory()->withRole('super-admin')->create());
 
-    $this->get('/partners/orders')->assertOk()->assertSee('/partners/orders/1/edit', false);
+    $this->get('/partners/orders')->assertOk()->assertSee('/partners/orders/'.$order->getKey().'/edit', false);
 });
 
 it('registers the appearances again into registries built anew, and only then', function () {
