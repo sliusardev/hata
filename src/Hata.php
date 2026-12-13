@@ -94,7 +94,9 @@ final class Hata
     }
 
     /**
-     * A panel by its id (`admin`, or a site's): `Hata::panel('partners')->menu()->add(...)`.
+     * A panel by its id (`admin`, or a site's). To add menu items, topbar items or assets to a panel of the site, use
+     * its provider's `boot(Panel $panel)` (`$panel->menu()->add(...)`), which runs only when a request uses the panel:
+     * `Hata::panel('partners')->menu()` from a service provider boots that panel on every request.
      *
      * @throws \InvalidArgumentException for an unknown id
      */

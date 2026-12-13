@@ -179,13 +179,18 @@ final class Panels
 
     /**
      * Runs the callback for each panel as it boots (`boot()`), before its provider's `boot()`: where Hata adds its
-     * entries to a panel's menu. A panel booted already is not booted again.
+     * entries to a panel's menu. For a panel booted already the callback runs at once (after its provider's `boot()`,
+     * which has run); the panel is not booted again.
      *
      * @param  Closure(Panel): void  $callback
      */
     public function booting(Closure $callback): void
     {
         $this->booting[] = $callback;
+
+        foreach (array_keys($this->booted) as $id) {
+            $callback($this->panels[$id]);
+        }
     }
 
     /**

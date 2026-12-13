@@ -4,6 +4,8 @@ use App\Hata\Panels\PartnerPanelProvider;
 use App\Models\User;
 use Hata\Hata;
 use Hata\Panels\CurrentPanel;
+use Hata\Panels\Panel;
+use Hata\Panels\Panels;
 use Hata\Support\Admin\AdminMenuItem;
 use Tests\Fixtures\Panels\ResolvesPanelsEarlyProvider;
 
@@ -44,4 +46,21 @@ it('gives the panel its menu items when Panels was resolved before Hata\'s provi
 
         expect($keys)->toContain('resources.orders', 'pages.stats');
     });
+});
+
+it('runs a booting() callback registered after a panel booted at once for that panel, and later for the others', function () {
+    $panels = app(Panels::class);
+    $panels->boot(Hata::panel('partners'));
+    $seen = [];
+
+    $panels->booting(function (Panel $panel) use (&$seen): void {
+        $seen[] = $panel->getId();
+    });
+
+    expect($seen)->toBe(['partners']);
+
+    $panels->boot(Hata::panel('admin'));
+    $panels->boot(Hata::panel('partners'));
+
+    expect($seen)->toBe(['partners', 'admin']);
 });
