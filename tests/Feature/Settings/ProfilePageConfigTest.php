@@ -1,11 +1,15 @@
 <?php
 
 use App\Models\User;
+use Hata\Forms\Components\Repeater;
+use Hata\Forms\Components\Select;
+use Hata\Forms\Components\TextInput;
 use Hata\HataServiceProvider;
 use Hata\Livewire\Account\ProfilePage;
 use Hata\Livewire\Account\SecurityPage;
 use Hata\Pages\AccountCluster;
 use Hata\Pages\Pages;
+use Hata\Resources\ResourceForm;
 use Hata\Support\Permissions\PermissionRegistry;
 use Livewire\Livewire;
 use Tests\Fixtures\Account\SiteProfilePage;
@@ -95,3 +99,39 @@ test('a class in the config that is not the Profile page is refused, naming the 
     'no class' => ['App\\Nothing'],
     'not a string' => [[ProfilePage::class]],
 ]);
+
+test('a subclass that declares a relationship Repeater is refused, naming the page', function (Closure $repeater) {
+    config(['hata.account.profile_page' => RepeaterProfilePage::class]);
+    pagesFromConfig();
+    RepeaterProfilePage::$repeater = $repeater;
+    $this->actingAs(User::factory()->create());
+
+    expect(fn () => Livewire::test(RepeaterProfilePage::class))
+        ->toThrow('The profile page ['.RepeaterProfilePage::class.'] declares a relationship Repeater');
+})->with([
+    'inline' => [fn () => Repeater::make('fixtureTags')->relationship()->schema([TextInput::make('name')])],
+    'as a list' => [fn () => Repeater::make('fixtureTags')->relationship()->asList()],
+]);
+
+test('a relationship field is labelled by its relation, as on a resource form', function () {
+    $select = Select::make('maker_id')->relationship('maker', 'name');
+
+    expect(ResourceForm::labelName($select))->toBe('maker')
+        ->and(ResourceForm::labelName(TextInput::make('gender')))->toBe('gender');
+});
+
+/**
+ * A site's Profile page with a relationship Repeater, which the page refuses.
+ */
+class RepeaterProfilePage extends ProfilePage
+{
+    /**
+     * @var Closure(): mixed
+     */
+    public static Closure $repeater;
+
+    public function form(): array
+    {
+        return [...parent::form(), (self::$repeater)()];
+    }
+}

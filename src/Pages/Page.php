@@ -15,6 +15,7 @@ use Hata\Livewire\Admin\Concerns\HasFormExtensions;
 use Hata\Livewire\Admin\Concerns\HasListExtensions;
 use Hata\Livewire\Admin\Concerns\WithRecordTable;
 use Hata\Pages\Concerns\GuardsPage;
+use Hata\Resources\ResourceForm;
 use Hata\Support\Admin\ContentWidth;
 use Hata\Support\Admin\Forms\FormCard;
 use Hata\Support\Admin\Forms\FormCards;
@@ -533,11 +534,7 @@ abstract class Page extends Component
         $key = $this->key();
         $form = Form::make($this->formComponents(), FormPlace::Page, "the page [{$key}]")->labelsUsing(...$this->formLabels());
 
-        foreach ($form->fields() as $field) {
-            if ($field instanceof Placeholder) {
-                $field->ensureShowsSomething();
-            }
-        }
+        self::ensurePlaceholdersShowSomething($form);
 
         if ($form->fields() !== [] && ! (method_exists($this, 'save') && (new ReflectionMethod($this, 'save'))->isPublic())) {
             throw new LogicException("The page [{$key}] declares a form but no public save() method.");
@@ -580,8 +577,23 @@ abstract class Page extends Component
     }
 
     /**
+     * Refuses a `Placeholder` of the form that shows nothing.
+     *
+     * @throws InvalidArgumentException
+     */
+    protected static function ensurePlaceholdersShowSomething(Form $form): void
+    {
+        foreach ($form->fields() as $field) {
+            if ($field instanceof Placeholder) {
+                $field->ensureShowsSomething();
+            }
+        }
+    }
+
+    /**
      * How the form names its fields and its `Placeholder`s' headings (`Form::labelsUsing()`): the field's own
-     * `label()`, else the site's `hata_pages.<key>.fields.<name>`.
+     * `label()`, else the site's `hata_pages.<key>.fields.<name>` (a relationship field's relation as its name,
+     * `ResourceForm::labelName()`, for a page whose form is a resource's form).
      *
      * @return array{0: Closure(Field): string, 1: Closure(Placeholder): ?string}
      */
@@ -590,7 +602,7 @@ abstract class Page extends Component
         $key = $this->key();
 
         return [
-            fn (Field $field): string => VendorTranslations::label($field->labelKey ?? "hata_pages.{$key}.fields.{$field->name}"),
+            fn (Field $field): string => VendorTranslations::label($field->labelKey ?? "hata_pages.{$key}.fields.".ResourceForm::labelName($field)),
             function (Placeholder $field) use ($key): ?string {
                 if ($field->labelKey !== null) {
                     return $field->heading();

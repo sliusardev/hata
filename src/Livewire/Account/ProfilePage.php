@@ -18,6 +18,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
+use InvalidArgumentException;
 
 /**
  * The account's Profile page (`/settings/profile`, `account.profile`): the signed-in user's name and e-mail address
@@ -35,8 +36,9 @@ use Illuminate\Validation\ValidationException;
  *
  * A site replaces it with a subclass named in `hata.account.profile_page` (`HataServiceProvider::profilePageClass()`)
  * whose `form()` adds, removes or reorders fields (`[...parent::form(), Section::make(...)->schema([...])]`), with
- * what a resource's form of the user model takes: each field is named by an attribute of the user model, or by a
- * relation for a relationship field. A field's label is `hata_pages.profile.fields.<name>` unless it sets one. The
+ * what a resource's form of the user model takes, except a relationship `Repeater` (`HasManyRepeater`, refused when
+ * the form is built: the page neither draws nor saves its rows): each field is named by an attribute of the user
+ * model, or by a relation for a relationship field. A field's label is `hata_pages.profile.fields.<name>` unless it sets one. The
  * key, slug, cluster and permission are Hata's (final), so the page stays `account.profile` at `/settings/profile`.
  */
 class ProfilePage extends AccountPage
@@ -167,6 +169,12 @@ class ProfilePage extends AccountPage
         $form = ResourceForm::for($this->profileResource());
         $form->labelsUsing(...$this->formLabels());
 
+        if ($form->inlineChildren() !== [] || $form->relatedLists() !== []) {
+            throw new InvalidArgumentException('The profile page ['.static::class.'] declares a relationship Repeater (HasManyRepeater): the profile page neither draws nor saves its rows. Use a CheckboxList or Select relationship() instead.');
+        }
+
+        self::ensurePlaceholdersShowSomething($form);
+
         return $form;
     }
 
@@ -205,7 +213,7 @@ class ProfilePage extends AccountPage
         $form = $this->form;
 
         /** @var array<string, list<string>> */
-        return Validator::make([Form::STATE_PATH => $this->data], $form->rules($user), [], $form->attributeLabels())->errors()->toArray();
+        return Validator::make([Form::STATE_PATH => $this->data], $form->rules($user, $this->formContext()), [], $form->attributeLabels())->errors()->toArray();
     }
 
     /**

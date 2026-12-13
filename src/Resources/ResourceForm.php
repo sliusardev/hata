@@ -69,7 +69,7 @@ class ResourceForm extends Form
 
         $this->labelsUsing(
             function (Field $field) use ($key): string {
-                $name = $field instanceof BelongsToSelect || $field instanceof HasManyRepeater ? $field->relation : $field->name;
+                $name = self::labelName($field);
 
                 return VendorTranslations::label($field->labelKey ?? "hata_resources.{$key}.fields.{$name}");
             },
@@ -163,6 +163,15 @@ class ResourceForm extends Form
         }
 
         return parent::modelValue($field, $model);
+    }
+
+    /**
+     * The name a field's label line is keyed by (`<…>.fields.<name>`): a relationship `Select`'s and a
+     * `HasManyRepeater`'s relation, else the field's name.
+     */
+    public static function labelName(Field $field): string
+    {
+        return $field instanceof BelongsToSelect || $field instanceof HasManyRepeater ? $field->relation : $field->name;
     }
 
     /**
