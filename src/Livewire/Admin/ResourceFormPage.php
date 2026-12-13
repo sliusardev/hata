@@ -18,6 +18,7 @@ use Hata\Forms\Concerns\InteractsWithForm;
 use Hata\Forms\Form;
 use Hata\Hata;
 use Hata\Livewire\Admin\Concerns\HasFormExtensions;
+use Hata\Panels\Concerns\InteractsWithPanel;
 use Hata\Resources\NewTranslation;
 use Hata\Resources\Resource;
 use Hata\Resources\ResourceForm;
@@ -104,6 +105,7 @@ abstract class ResourceFormPage extends Component
     use InteractsWithForm {
         fieldReadOnly as formFieldReadOnly;
     }
+    use InteractsWithPanel;
     use WithPagination;
 
     #[Locked]
@@ -246,7 +248,13 @@ abstract class ResourceFormPage extends Component
     #[Computed]
     public function resource(): Resource
     {
-        return app(Resources::class)->find($this->resourceKey) ?? abort(404);
+        $resources = app(Resources::class);
+        $resource = $resources->find($this->resourceKey);
+
+        // a resource the component's panel does not list is not there
+        abort_unless($resource !== null && in_array($this->panelId, $resources->panelsOf($resource), true), 404);
+
+        return $resource;
     }
 
     /**
@@ -261,7 +269,7 @@ abstract class ResourceFormPage extends Component
         }
 
         $resource = $this->resource;
-        $query = $resource->getEloquentQuery();
+        $query = $resource->recordQuery();
 
         if ($resource->trashes()) {
             $query->withoutGlobalScope(SoftDeletingScope::class);
@@ -290,7 +298,7 @@ abstract class ResourceFormPage extends Component
             return null;
         }
 
-        return $this->resource->getEloquentQuery()->whereKey($this->fromId)->first() ?? abort(404);
+        return $this->resource->recordQuery()->whereKey($this->fromId)->first() ?? abort(404);
     }
 
     /**
@@ -476,7 +484,7 @@ abstract class ResourceFormPage extends Component
             return $record;
         }
 
-        return $this->resource->getEloquentQuery()
+        return $this->resource->recordQuery()
             ->where($record->qualifyColumn('translation_group'), $record->getAttribute('translation_group'))
             ->whereKey($id)
             ->first();
@@ -961,7 +969,7 @@ abstract class ResourceFormPage extends Component
         $this->fromId = (int) $from;
         $this->copy = request()->query('copy') === '1';
         $source = $this->source ?? abort(404);
-        $existing = $this->resource->getEloquentQuery()
+        $existing = $this->resource->recordQuery()
             ->withoutGlobalScope(SoftDeletingScope::class)
             ->where($source->qualifyColumn('translation_group'), $source->getAttribute('translation_group'))
             ->where($source->qualifyColumn('locale'), $this->locale)

@@ -7,6 +7,7 @@ use App\Providers\WorkbenchServiceProvider;
 use Hata\Content\Types\PagesType;
 use Hata\HataServiceProvider;
 use Hata\Pages\Pages;
+use Hata\Panels\Panels;
 use Hata\Resources\Resources;
 use Hata\Support\Content\ContentTypes;
 use Hata\Support\Permissions\PermissionRegistry;
@@ -201,9 +202,12 @@ abstract class TestCase extends BaseTestCase
         $this->app->forgetInstance(ContentTypes::class);
         $this->app->forgetInstance(Resources::class);
         $this->app->forgetInstance(Pages::class);
+        // the panels registered their appearances into the registries just forgotten
+        $this->app->forgetInstance(Panels::class);
         $this->app->make(ContentTypes::class);
         $this->app->make(Pages::class);
         $this->app->make(Resources::class);
+        $this->app->make(Panels::class)->all();
     }
 
     /**

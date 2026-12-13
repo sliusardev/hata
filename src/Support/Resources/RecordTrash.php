@@ -43,7 +43,7 @@ final class RecordTrash
      */
     public static function of(Resource $resource): Builder
     {
-        return self::only($resource->getEloquentQuery());
+        return self::only($resource->recordQuery());
     }
 
     public static function isTrashed(Model $record): bool

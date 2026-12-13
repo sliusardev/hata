@@ -15,6 +15,7 @@ use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
 use Spatie\Permission\PermissionRegistrar;
 use Tests\Fixtures\CustomAdminPathTestCase;
+use Tests\Fixtures\PanelsTestCase;
 use Tests\Fixtures\RecordingDisk;
 use Tests\Fixtures\SeoRoutesOffTestCase;
 use Tests\TestCase;
@@ -26,6 +27,7 @@ require_once __DIR__.'/fixtures/Content/LeanPostsType.php';
 require_once __DIR__.'/fixtures/CustomAdminPathTestCase.php';
 require_once __DIR__.'/fixtures/ShopSettingsPage.php';
 require_once __DIR__.'/fixtures/SeoRoutesOffTestCase.php';
+require_once __DIR__.'/fixtures/PanelsTestCase.php';
 require_once __DIR__.'/fixtures/Registry/FakeEntry.php';
 require_once __DIR__.'/fixtures/Registry/FakeRegistry.php';
 require_once __DIR__.'/fixtures/Widgets/BrokenWidget.php';
@@ -56,6 +58,11 @@ pest()->extend(CustomAdminPathTestCase::class)
 pest()->extend(SeoRoutesOffTestCase::class)
     ->use(RefreshDatabase::class)
     ->in('SeoRoutesOff');
+
+// A second panel (`partners`) listed in the config before Hata's routes load.
+pest()->extend(PanelsTestCase::class)
+    ->use(RefreshDatabase::class)
+    ->in('Panels');
 
 // Install tests build the schema themselves (as a host's `migrate` would), so they run without RefreshDatabase.
 pest()->extend(TestCase::class)

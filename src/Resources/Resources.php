@@ -788,12 +788,13 @@ class Resources
     }
 
     /**
-     * An alternation of the site's resource keys for the generic routes' constraint, e.g. "makers|machines" (a core
-     * resource has routes of its own, `admin.<key>.*`). Matches nothing when the site has no resource.
+     * An alternation of the keys of the site's resources in the panel for the generic routes' constraint, e.g.
+     * "makers|machines" (a core resource has routes of its own, `admin.<key>.*`). Matches nothing when the panel has no
+     * site resource.
      */
-    public function pattern(): string
+    public function pattern(string $panel = 'admin'): string
     {
-        $keys = array_keys(array_filter($this->resources, fn (Resource $resource): bool => ! $resource::isCore()));
+        $keys = array_keys(array_filter($this->in($panel), fn (Resource $resource): bool => ! $resource::isCore()));
 
         if ($keys === []) {
             return '(?!)';

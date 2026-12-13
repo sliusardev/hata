@@ -4,6 +4,7 @@ use Flux\Flux;
 use Hata\Actions\Resources\LinkTranslation;
 use Hata\Contracts\HataUser;
 use Hata\Exceptions\ProtectedActionException;
+use Hata\Panels\Concerns\InteractsWithPanel;
 use Hata\Resources\Resource;
 use Hata\Resources\Resources;
 use Hata\Support\Database\NullsLast;
@@ -22,12 +23,14 @@ use Livewire\Component;
 /**
  * The dialog of a resource record's edit form that chooses an existing record as its translation in one language: the
  * resource's records in that language that are alone in their group (no translation, a trashed one counted), within
- * its `getEloquentQuery()`, newest first, found by the search index when the model is `Searchable`, else by the title
+ * its `recordQuery()`, newest first, found by the search index when the model is `Searchable`, else by the title
  * column. A component of its own, so typing in its search renders only the dialog. Opened by the
  * `choose-translation` event (`locale`); when linking would change the chosen record's shared values the dialog names
  * them before a second click; after linking it tells the page with `translations-changed`. Closed, it runs no query.
  */
 new class extends Component {
+    use InteractsWithPanel;
+
     /**
      * How many candidates the dialog lists; one more is asked for, to say that there are more.
      */
@@ -70,7 +73,7 @@ new class extends Component {
     #[Computed]
     public function record(): Model
     {
-        return $this->resource->getEloquentQuery()->whereKey($this->recordId)->first() ?? abort(404);
+        return $this->resource->recordQuery()->whereKey($this->recordId)->first() ?? abort(404);
     }
 
     /**
@@ -144,7 +147,7 @@ new class extends Component {
 
         $model = $this->resource->newModel();
 
-        return $this->resource->getEloquentQuery()->where($model->qualifyColumn('locale'), $this->locale)->exists();
+        return $this->resource->recordQuery()->where($model->qualifyColumn('locale'), $this->locale)->exists();
     }
 
     /**
@@ -216,7 +219,7 @@ new class extends Component {
     {
         $model = $this->resource->newModel();
 
-        return $this->resource->getEloquentQuery()
+        return $this->resource->recordQuery()
             ->where($model->qualifyColumn('locale'), $this->locale)
             ->whereNotExists(fn ($others) => $others->from($model->getTable(), 'hata_others')
                 ->whereColumn('hata_others.translation_group', $model->qualifyColumn('translation_group'))

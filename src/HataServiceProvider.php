@@ -33,6 +33,7 @@ use Hata\Http\Middleware\AuthorizeResourcePage;
 use Hata\Http\Middleware\EnsureRegistrationIsEnabled;
 use Hata\Http\Middleware\LookUpContent;
 use Hata\Http\Middleware\RedirectToLanguagePrefix;
+use Hata\Http\Middleware\ServePanel;
 use Hata\Http\Middleware\SetContentLocale;
 use Hata\Http\Middleware\SetLocale;
 use Hata\Http\Middleware\UseThemeForLivewire;
@@ -228,7 +229,7 @@ class HataServiceProvider extends ServiceProvider
         $this->app->singleton(PublicViewData::class);
         $this->app->singleton(PublicMetaHooks::class);
         $this->app->singleton(DashboardWidgets::class);
-        // built on first use (after every provider has booted), never here: see `Panels`
+        // built once every provider has booted (`boot()`), never here: see `Panels`
         $this->app->singleton(Panels::class);
         $this->app->scoped(CurrentPanel::class);
         $this->app->singleton(Pages::class, function (): Pages {
@@ -386,6 +387,10 @@ class HataServiceProvider extends ServiceProvider
         $this->configureMiddleware();
         $this->configureRoutes();
 
+        // Once every provider has booted, the panels register the resources and pages they list, so a public request
+        // or a job knows them too (with cached routes as well); code only, once per application instance.
+        $this->app->booted(fn () => $this->app->make(Panels::class)->all());
+
         $this->loadMigrationsFrom(Hata::path('database/migrations'));
 
         $this->commands([
@@ -419,6 +424,9 @@ class HataServiceProvider extends ServiceProvider
 
         // A Livewire component on a public page keeps the page's content language on its update requests.
         Livewire::addPersistentMiddleware(SetContentLocale::class);
+        // A component of a panel's page stays in the panel on its update requests (before the replaced page's check,
+        // so that check reads the panel's records); `InteractsWithPanel` does the same for the engine's components.
+        Livewire::addPersistentMiddleware(ServePanel::class);
         // A resource's replaced page keeps its resource's permission check on its update requests.
         Livewire::addPersistentMiddleware(AuthorizeResourcePage::class);
         // The browser calls only a Hata page's actions, never its declaration or its records (`BrowserCalls`).

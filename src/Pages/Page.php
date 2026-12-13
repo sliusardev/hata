@@ -15,6 +15,10 @@ use Hata\Livewire\Admin\Concerns\HasFormExtensions;
 use Hata\Livewire\Admin\Concerns\HasListExtensions;
 use Hata\Livewire\Admin\Concerns\WithRecordTable;
 use Hata\Pages\Concerns\GuardsPage;
+use Hata\Panels\Concerns\InteractsWithPanel;
+use Hata\Panels\CurrentPanel;
+use Hata\Panels\Panel;
+use Hata\Panels\Panels;
 use Hata\Resources\ResourceForm;
 use Hata\Support\Admin\ContentWidth;
 use Hata\Support\Admin\Forms\FormCard;
@@ -90,6 +94,7 @@ abstract class Page extends Component
     use InteractsWithForm {
         __get as protected formProperty;
     }
+    use InteractsWithPanel;
     use InteractsWithTable;
     use WithRecordTable;
 
@@ -397,6 +402,28 @@ abstract class Page extends Component
     }
 
     /**
+     * The panel the page is served in: the current panel when the page appears in it, else the first panel, in config
+     * order, it appears in; for a page that appears in none (not registered, or in a cluster with a path of its own)
+     * the current panel, else the admin.
+     */
+    protected function pagePanel(): Panel
+    {
+        $panels = app(Panels::class);
+
+        return $panels->resolve(app(Pages::class)->panelsOf($this->key()))
+            ?? app(CurrentPanel::class)->get()
+            ?? $panels->admin();
+    }
+
+    /**
+     * A page of a cluster with a path of its own is outside every panel (`InteractsWithPanel`).
+     */
+    protected function servedInPanel(): bool
+    {
+        return $this->registeredEntry()?->underAdmin() ?? true;
+    }
+
+    /**
      * The page's entry in the registry (a `modify()` of it applied), or null while the page is not registered.
      */
     protected function registeredEntry(): ?PageEntry
@@ -439,15 +466,16 @@ abstract class Page extends Component
     }
 
     /**
-     * Whether the user may open the page: `admin.access` (unless the page's cluster does not require it,
-     * `Cluster::requiresAdminAccess()`) and the page's permission as registered (a `modify()` of its entry applies),
-     * or `admin.access` and its own `permission()` while the page is not registered.
+     * Whether the user may open the page: access to its panel (the gate `hata.panel`, for the admin `admin.access`;
+     * unless the page's cluster does not require it, `Cluster::requiresAdminAccess()`) and the page's permission as
+     * registered (a `modify()` of its entry applies), or access to the current panel (else the admin) and its own
+     * `permission()` while the page is not registered.
      */
     public function allows(HataUser $user): bool
     {
         $entry = $this->registeredEntry();
 
-        if (($entry?->cluster?->requiresAdminAccess() ?? true) && ! Gate::forUser($user)->allows('admin.access')) {
+        if (($entry?->cluster?->requiresAdminAccess() ?? true) && ! Gate::forUser($user)->allows('hata.panel', $this->pagePanel())) {
             return false;
         }
 
@@ -478,7 +506,7 @@ abstract class Page extends Component
         $records = $this->records();
 
         if ($records === null) {
-            $query = $this->getEloquentQuery();
+            $query = $this->recordQuery();
             $this->applyFilters($query);
 
             return $this->tableRecordsPage = $this->tableRecords($query, $this->listColumns, $this->perPage(), $this->defaultSort());
@@ -631,7 +659,9 @@ abstract class Page extends Component
      */
     protected function formUrl(): string
     {
-        return route($this->registeredEntry()?->route() ?? 'admin.pages.'.$this->key());
+        $entry = $this->registeredEntry();
+
+        return $entry !== null ? route($entry->route()) : $this->pagePanel()->route('pages.'.$this->key());
     }
 
     /**
@@ -692,13 +722,16 @@ abstract class Page extends Component
     }
 
     /**
-     * The page's base query (`getEloquentQuery()`, its scopes): what its table and its row actions may reach.
+     * The page's base query (`getEloquentQuery()`, its scopes) narrowed by the current panel
+     * (`Panel::scopeRecordQuery()`; as it is outside the panels): what its table and its row actions may reach.
      *
      * @return Builder<Model>
      */
-    protected function recordQuery(): Builder
+    final protected function recordQuery(): Builder
     {
-        return $this->getEloquentQuery();
+        $query = $this->getEloquentQuery();
+
+        return app(CurrentPanel::class)->get()?->scopeRecordQuery($query, $this) ?? $query;
     }
 
     /**

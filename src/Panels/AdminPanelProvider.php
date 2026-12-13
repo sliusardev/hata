@@ -13,7 +13,7 @@ class AdminPanelProvider extends PanelProvider
 {
     public function panel(Panel $panel): Panel
     {
-        return $panel->id('admin')->path((string) config('hata.panel.path'));
+        return $panel->id('admin')->path(PanelPath::configured());
     }
 
     public function canAccess(HataUser $user): bool

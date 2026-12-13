@@ -159,7 +159,7 @@ class LinkTargets implements DataAwareRule, ValidationRule
                 continue;
             }
 
-            $query = $resource->getEloquentQuery();
+            $query = $resource->recordQuery();
             $model = $query->getModel();
 
             if ($resource->trashes()) {

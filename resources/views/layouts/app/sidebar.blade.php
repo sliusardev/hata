@@ -15,7 +15,7 @@
             @endphp
 
             <flux:sidebar.nav class="gap-6 px-3 py-5">
-                @php $menu = app(Hata\Support\Admin\AdminMenu::class); @endphp
+                @php $menu = \Hata\Hata::currentPanel()?->menu() ?? app(Hata\Support\Admin\AdminMenu::class); @endphp
                 @foreach ($menu->for(auth()->user()) as $groupKey => $group)
                     @php $holdsCurrent = collect($group['items'])->contains(fn ($item) => $item->isCurrent()); @endphp
                     @if ($group['collapsible'])

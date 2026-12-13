@@ -17,6 +17,9 @@
         <testsuite name="SeoRoutesOff">
             <directory>tests/SeoRoutesOff</directory>
         </testsuite>
+        <testsuite name="Panels">
+            <directory>tests/Panels</directory>
+        </testsuite>
         <testsuite name="Install">
             <directory>tests/Install</directory>
         </testsuite>

@@ -3,6 +3,8 @@
 namespace Hata\Pages;
 
 use Closure;
+use Hata\Panels\Panel;
+use Hata\Panels\Panels;
 use Hata\Support\Admin\Registry\Entry;
 use Hata\Support\Admin\Registry\HasChanges;
 
@@ -28,15 +30,23 @@ final readonly class PageEntry implements Entry
     ) {}
 
     /**
-     * The name of the page's route: `admin.pages.<key>`, or `<cluster key>.<slug>` in a cluster with its own path.
+     * The name of the page's route: `<cluster key>.<slug>` in a cluster with its own path; else `<panel id>.pages.<key>`
+     * in the panel given, else in the current panel when the page appears in it, else in the first panel, in config
+     * order, it appears in (`admin.pages.<key>` for a page that appears in none).
      */
-    public function route(): string
+    public function route(?Panel $panel = null): string
     {
-        return $this->cluster?->path() !== null ? $this->cluster->key().'.'.$this->page->slug() : 'admin.pages.'.$this->key;
+        if ($this->cluster?->path() !== null) {
+            return $this->cluster->key().'.'.$this->page->slug();
+        }
+
+        $id = $panel?->getId() ?? app(Panels::class)->resolveId(app(Pages::class)->panelsOf($this->key)) ?? 'admin';
+
+        return "{$id}.pages.{$this->key}";
     }
 
     /**
-     * The page's address: under the admin `<cluster key>/<slug>` in a cluster, else its key; from the site root
+     * The page's address: under its panel's path `<cluster key>/<slug>` in a cluster, else its key; from the site root
      * `<cluster path>/<slug>` in a cluster with its own path.
      */
     public function path(): string
@@ -49,7 +59,7 @@ final readonly class PageEntry implements Entry
     }
 
     /**
-     * Whether the page is served under the admin (its cluster, if any, has no path of its own).
+     * Whether the page is served in a panel (its cluster, if any, has no path of its own).
      */
     public function underAdmin(): bool
     {

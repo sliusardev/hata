@@ -12,7 +12,7 @@ use Symfony\Component\HttpFoundation\Response;
 /**
  * Puts the request in a panel (`ServePanel:<panel id>`, on every route of the panel, after `auth`): sets
  * `CurrentPanel`, then answers 403 unless the user may enter the panel (the gate `hata.panel`, its provider's
- * `canAccess()`; a super admin passes through `Gate::before`). Code only: the panels are built once per request.
+ * `canAccess()`; a super admin passes through `Gate::before`). Code only: the panels are built once per application instance.
  */
 class ServePanel
 {

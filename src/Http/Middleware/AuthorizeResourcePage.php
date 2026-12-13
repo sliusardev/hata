@@ -28,7 +28,7 @@ class AuthorizeResourcePage
         $allowed = match ($page) {
             'index' => array_any(['view', 'edit', 'create'], fn (string $action): bool => $resource->allows($action, $user)),
             'create' => $resource->allows('create', $user),
-            'edit' => $resource->allows('view', $user, $resource->getEloquentQuery()->whereKey($request->route('record'))->first() ?? abort(404)),
+            'edit' => $resource->allows('view', $user, $resource->recordQuery()->whereKey($request->route('record'))->first() ?? abort(404)),
             default => false,
         };
 

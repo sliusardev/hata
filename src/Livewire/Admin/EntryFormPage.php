@@ -663,7 +663,7 @@ abstract class EntryFormPage extends Component
             $withheld = ! $user instanceof HataUser || ! $resource->allows('view', $user);
             $translatable = $resource->isTranslatable();
 
-            foreach ($resource->getEloquentQuery()->whereKey($ids)->get() as $record) {
+            foreach ($resource->recordQuery()->whereKey($ids)->get() as $record) {
                 $titles[MenuLink::recordKey($key, $record->getKey())] = [
                     'title' => $withheld ? __('hata::content.form.link.withheld') : $resource->getRecordTitle($record),
                     'locale' => $translatable && ! $withheld ? (string) $record->getAttribute('locale') : $this->locale,

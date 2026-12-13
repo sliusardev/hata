@@ -2,6 +2,7 @@
 
 namespace Hata\Panels;
 
+use Closure;
 use Hata\Contracts\HataUser;
 use Hata\Pages\Pages;
 use Hata\Resources\Resources;
@@ -14,14 +15,17 @@ use InvalidArgumentException;
 
 /**
  * The panels of the site, from the provider classes in `config/hata.php` → `panels`, by id in that order. Bound as a
- * singleton and built on first use, never from a provider's `register()`: the first `all()` (the route registrar,
- * `ServePanel`, the layout, an address) makes each provider and calls its `panel()` once for the request, then
- * registers the resources and pages each panel lists as their appearances in it (`Resources::register()`,
- * `Pages::add()`), registering a class not registered yet. Code only: no query, no view.
+ * singleton, so built once per application instance (a process, or one Octane worker for every request it serves),
+ * once every provider has booted (`HataServiceProvider`, so a public request or a job knows every panel's resources
+ * and pages too), never from a provider's `register()`: the first `all()` makes each provider and calls its `panel()`
+ * once, then registers the resources and pages each panel lists as their appearances in it (`Resources::register()`,
+ * `Pages::add()`), registering a class not registered yet. Code only: no query, no view. When the `Resources` or `Pages` singleton is built anew after that
+ * (a test that rebuilds the registries), the next `all()` registers the appearances into the new one again.
  *
  * Each panel's menu, topbar, dashboard and assets are created on their first call by id without building the panels:
  * the admin's are Hata's singletons (`Hata::menu()`, …), so a module's `Hata::menu()->add()` costs what it did; another
- * panel's are new objects kept for the request.
+ * panel's are new objects kept with the panels. A panel is booted (`boot()`) the first time a request uses it: its
+ * widgets join its dashboard and its provider's `boot()` runs, once.
  */
 final class Panels
 {
@@ -48,6 +52,27 @@ final class Panels
      * @var array<string, Panel>
      */
     private array $panels = [];
+
+    /**
+     * The registries the appearances were registered into (`all()`), to register them again into new ones.
+     */
+    private ?Resources $appearancesIn = null;
+
+    private ?Pages $pagesAppearancesIn = null;
+
+    /**
+     * What runs for each panel as it boots (`booting()`).
+     *
+     * @var list<Closure(Panel): void>
+     */
+    private array $booting = [];
+
+    /**
+     * The ids of the panels booted (`boot()`).
+     *
+     * @var array<string, true>
+     */
+    private array $booted = [];
 
     /**
      * @var array<string, AdminMenu>
@@ -77,6 +102,10 @@ final class Panels
     public function all(): array
     {
         if ($this->built !== null) {
+            if ($this->appearancesIn !== app(Resources::class) || $this->pagesAppearancesIn !== app(Pages::class)) {
+                $this->registerAppearances();
+            }
+
             return $this->panels;
         }
 
@@ -104,8 +133,56 @@ final class Panels
             $this->panels[$panel->getId()] ??= $panel;
         }
 
-        $resources = app(Resources::class);
-        $pages = app(Pages::class);
+        $this->registerAppearances();
+
+        return $this->panels;
+    }
+
+    /**
+     * Boots the panel the first time it is used (`CurrentPanel::set()`, or its menu, topbar, dashboard or assets read
+     * through the `Panel`): its `widgets()` join its dashboard, the `booting()` callbacks run, then its provider's
+     * `boot()`. Once per panel; a panel not built by `Panels` (made by hand) is left alone.
+     */
+    public function boot(Panel $panel): void
+    {
+        $id = $panel->getId();
+
+        if (isset($this->booted[$id]) || $this->find($id) !== $panel) {
+            return;
+        }
+
+        $this->booted[$id] = true;
+        $dashboard = $this->dashboard($id);
+
+        foreach ($panel->getWidgets() as $widget) {
+            $dashboard->add($widget);
+        }
+
+        foreach ($this->booting as $callback) {
+            $callback($panel);
+        }
+
+        $panel->provider()->boot($panel);
+    }
+
+    /**
+     * Runs the callback for each panel as it boots (`boot()`), before its provider's `boot()`: where Hata adds its
+     * entries to a panel's menu. A panel booted already is not booted again.
+     *
+     * @param  Closure(Panel): void  $callback
+     */
+    public function booting(Closure $callback): void
+    {
+        $this->booting[] = $callback;
+    }
+
+    /**
+     * Registers the resources and pages each panel lists as their appearances in it, into the current registries.
+     */
+    private function registerAppearances(): void
+    {
+        $resources = $this->appearancesIn = app(Resources::class);
+        $pages = $this->pagesAppearancesIn = app(Pages::class);
 
         foreach ($this->panels as $id => $panel) {
             foreach ($panel->getResources() as $class) {
@@ -116,8 +193,44 @@ final class Panels
                 $pages->add($class, $id);
             }
         }
+    }
 
-        return $this->panels;
+    /**
+     * The id of the panel `resolve()` picks, without building the panels when there is one id only (a page of the
+     * admin alone, as while the registries are built): for route names, which need no `Panel`.
+     *
+     * @param  list<string>  $ids
+     */
+    public function resolveId(array $ids): ?string
+    {
+        return count($ids) === 1 ? $ids[0] : $this->resolve($ids)?->getId();
+    }
+
+    /**
+     * The panel a resource or page appearing in the panels of `$ids` is served in: the current panel when it is one of
+     * them, else the first of them in config order; null when there is none.
+     *
+     * @param  list<string>  $ids
+     */
+    public function resolve(array $ids): ?Panel
+    {
+        if ($ids === []) {
+            return null;
+        }
+
+        $current = app(CurrentPanel::class)->get();
+
+        if ($current !== null && in_array($current->getId(), $ids, true)) {
+            return $current;
+        }
+
+        foreach ($this->all() as $id => $panel) {
+            if (in_array($id, $ids, true)) {
+                return $panel;
+            }
+        }
+
+        return null;
     }
 
     /**

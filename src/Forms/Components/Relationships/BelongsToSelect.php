@@ -329,7 +329,8 @@ class BelongsToSelect extends Field
             ($this->modifyQuery)($query, $saved);
         }
 
-        $query = $resource->scopeFor($query, $saved);
+        // the panel narrows the choosable records as it narrows the resource's own (`Panel::scopeRecordQuery()`)
+        $query = $resource->scopeToPanel($resource->scopeFor($query, $saved));
 
         if ($saved !== null && $saved::class === $related::class) {
             $query->whereKeyNot($saved->getKey());

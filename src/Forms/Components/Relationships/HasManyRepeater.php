@@ -193,7 +193,7 @@ class HasManyRepeater extends Field
     public function relatedPage(Model $record, Resource $related, array $columns): LengthAwarePaginator
     {
         $relation = $this->relationOf($record);
-        $query = $related->getEloquentQuery()->where($relation->getQualifiedForeignKeyName(), $relation->getParentKey());
+        $query = $related->recordQuery()->where($relation->getQualifiedForeignKeyName(), $relation->getParentKey());
 
         foreach ($columns as $column) {
             if ($column->with instanceof Closure) {

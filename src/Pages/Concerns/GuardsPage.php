@@ -18,11 +18,14 @@ use Illuminate\View\View;
 trait GuardsPage
 {
     /**
-     * Every request of the page: a user without `admin.access` (when the page's cluster requires it) and the page's
-     * permission gets a 403 (`Page::allows()`).
+     * Every request of the page: a user who may not enter the page's panel (when the page's cluster requires it) or
+     * lacks the page's permission gets a 403 (`Page::allows()`).
      */
     public function bootGuardsPage(): void
     {
+        // the page's panel first, whichever trait's hook Livewire calls first (`InteractsWithPanel`)
+        $this->applyPanel();
+
         $user = Auth::user();
 
         abort_unless($user instanceof HataUser && $this->allows($user), 403);

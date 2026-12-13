@@ -192,14 +192,14 @@ new class extends Component {
     }
 
     /**
-     * The resource's live records (its `getEloquentQuery()`) with an address, in the dialog's language when it has
+     * The resource's live records (its `recordQuery()`) with an address, in the dialog's language when it has
      * translations.
      *
      * @return Builder<Model>
      */
     private function recordQuery(Resource $resource): Builder
     {
-        $query = PublicResourceRecords::withAddress($resource->getEloquentQuery());
+        $query = PublicResourceRecords::withAddress($resource->recordQuery());
 
         return $resource->isTranslatable() ? $query->where($query->getModel()->qualifyColumn('locale'), $this->locale) : $query;
     }

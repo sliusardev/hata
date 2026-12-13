@@ -8,6 +8,9 @@ use Hata\Forms\Components\Field;
 use Hata\Forms\Components\Section;
 use Hata\Forms\Components\Tabs;
 use Hata\Forms\Components\TextInput;
+use Hata\Panels\CurrentPanel;
+use Hata\Panels\Panel;
+use Hata\Panels\Panels;
 use Hata\Resources\Concerns\Publishable;
 use Hata\Resources\Concerns\Translatable;
 use Hata\Support\Admin\ContentWidth;
@@ -26,6 +29,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
+use LogicException;
 
 /**
  * One of the site's models in the admin: its list, its form, its menu item and its permissions. A site writes one
@@ -77,31 +81,56 @@ abstract class Resource
     }
 
     /**
-     * The name of the route of one of the resource's admin pages (`index`, `create`, `edit`): `admin.<key>.<page>` for a
-     * core resource, else the generic `admin.resources.<page>` (which takes the key as `resource`).
+     * The panel the resource's pages are served in: the current panel when the resource appears in it, else the first
+     * panel, in config order, it appears in (the admin when it is there).
+     *
+     * @throws LogicException when the resource appears in no panel (it is not registered)
      */
-    public function routeName(string $page): string
+    public function panel(): Panel
     {
-        return static::$core ? "admin.{$this->key()}.{$page}" : "admin.resources.{$page}";
+        return app(Panels::class)->resolve(app(Resources::class)->panelsOf($this))
+            ?? throw new LogicException('The resource ['.static::class.'] appears in no panel: register it (config/hata.php → resources, or a panel\'s resources()).');
     }
 
     /**
-     * Whether the admin page (`index`, `create`, `edit`) has its route (Hata registers them once every provider has
-     * booted).
+     * The name of the route of one of the resource's pages (`index`, `create`, `edit`) in the panel (`panel()` when
+     * none is given): `admin.<key>.<page>` for a core resource (in the admin only), else the panel's generic
+     * `<id>.resources.<page>` (which takes the key as `resource`).
      */
-    public function hasPage(string $page): bool
+    public function routeName(string $page, ?Panel $panel = null): string
     {
-        return Route::has($this->routeName($page));
+        if (static::$core) {
+            return "admin.{$this->key()}.{$page}";
+        }
+
+        return ($panel ?? $this->panel())->routeName("resources.{$page}");
     }
 
     /**
-     * The address of one of the resource's admin pages (Filament's name): `getUrl()`, `getUrl('create')`,
+     * Whether the page (`index`, `create`, `edit`) has its route in the panel (`panel()` when none is given; Hata
+     * registers them once every provider has booted). False in a panel the resource does not appear in, and for a
+     * resource that appears in none.
+     */
+    public function hasPage(string $page, ?Panel $panel = null): bool
+    {
+        $panels = app(Resources::class)->panelsOf($this);
+
+        if ($panels === [] || ($panel !== null && ! in_array($panel->getId(), $panels, true))) {
+            return false;
+        }
+
+        return Route::has($this->routeName($page, $panel));
+    }
+
+    /**
+     * The address of one of the resource's pages (Filament's name): `getUrl()`, `getUrl('create')`,
      * `getUrl('edit', ['record' => $record])`; other parameters go into the query string. A page the resource
-     * replaces (`getPages()`) is at the same address.
+     * replaces (`getPages()`) is at the same address. In the panel `$panel`, else `panel()`: the current panel when the
+     * resource appears in it, else the first panel it appears in; built through `Panel::route()`.
      *
      * @param  array<string, mixed>  $parameters
      */
-    public function getUrl(string $name = 'index', array $parameters = []): string
+    public function getUrl(string $name = 'index', array $parameters = [], ?Panel $panel = null): string
     {
         $record = $parameters['record'] ?? null;
 
@@ -109,7 +138,11 @@ abstract class Resource
             $parameters['record'] = $record->getKey();
         }
 
-        return route($this->routeName($name), static::$core ? $parameters : ['resource' => $this->key(), ...$parameters]);
+        if (static::$core) {
+            return app(Panels::class)->admin()->route("{$this->key()}.{$name}", $parameters);
+        }
+
+        return ($panel ?? $this->panel())->route("resources.{$name}", ['resource' => $this->key(), ...$parameters]);
     }
 
     /**
@@ -260,6 +293,32 @@ abstract class Resource
     public function getEloquentQuery(): Builder
     {
         return $this->newModel()->newQuery();
+    }
+
+    /**
+     * The query of every record the engine reaches (the list, the edit page, a delete, a related list, a translation):
+     * `getEloquentQuery()` narrowed by the current panel (`Panel::scopeRecordQuery()`). Outside the panels (the public
+     * site, a job) it is `getEloquentQuery()` as it is.
+     *
+     * @return Builder<Model>
+     */
+    final public function recordQuery(): Builder
+    {
+        return $this->scopeToPanel($this->getEloquentQuery());
+    }
+
+    /**
+     * The query narrowed by the current panel (`Panel::scopeRecordQuery()`) for the resource; as it is outside the
+     * panels. For the engine's other record queries of the resource's pages: a relation's options.
+     *
+     * @template TModel of Model
+     *
+     * @param  Builder<TModel>  $query
+     * @return Builder<TModel>
+     */
+    final public function scopeToPanel(Builder $query): Builder
+    {
+        return app(CurrentPanel::class)->get()?->scopeRecordQuery($query, $this) ?? $query;
     }
 
     /**

@@ -13,6 +13,8 @@ use Hata\Enums\EntryStatus;
 use Hata\Hata;
 use Hata\Pages\PageEntry;
 use Hata\Pages\Pages;
+use Hata\Panels\Panel;
+use Hata\Panels\Panels;
 use Hata\Resources\Resource;
 use Hata\Resources\Resources;
 use Hata\Resources\RoleResource;
@@ -357,19 +359,34 @@ class ResourcesServiceProvider extends ServiceProvider
     }
 
     /**
-     * The group `data` (shown only when it has items), an item per site resource (a core one has Hata's own item) and
-     * an item per page or cluster, worked out each time the menu is built: a resource's shown to a user who may open
-     * the admin and the list (any of `view`, `edit`, `create`), a page's to one the page allows (its registered
-     * permission). No query: the labels and permissions come from code.
+     * The group `data` (shown only when it has items) of every panel's menu, an item per site resource of the panel (a
+     * core one has Hata's own item) and an item per page or cluster of the panel, worked out each time the menu is
+     * built: a resource's shown to a user who may enter the panel and open the list (any of `view`, `edit`, `create`),
+     * a page's to one who may enter the panel and the page allows (its registered permission). The admin's are added
+     * now; another panel's when the panel is first used (`Panels::booting()`), so a panel never used costs nothing. No
+     * query: the labels and permissions come from code.
      */
     private function registerAdminMenu(): void
     {
-        $this->app->make(AdminMenu::class)
-            ->group('data', 'hata::resources.menu.group', 700, collapsible: true)
-            ->lazy(function (): array {
-                $items = [];
+        $this->registerPanelMenu($this->app->make(AdminMenu::class), 'admin');
 
-                foreach ($this->app->make(Resources::class)->all() as $key => $resource) {
+        $this->app->afterResolving(Panels::class, function (Panels $panels): void {
+            $panels->booting(function (Panel $panel) use ($panels): void {
+                if (! $panel->isAdmin()) {
+                    $this->registerPanelMenu($panels->menu($panel->getId()), $panel->getId());
+                }
+            });
+        });
+    }
+
+    private function registerPanelMenu(AdminMenu $menu, string $id): void
+    {
+        $menu->group('data', 'hata::resources.menu.group', 700, collapsible: true)
+            ->lazy(function () use ($id): array {
+                $items = [];
+                $panel = $this->app->make(Panels::class)->get($id);
+
+                foreach ($this->app->make(Resources::class)->in($id) as $key => $resource) {
                     // a core resource's item is Hata's own (`HataServiceProvider::registerAdminMenu()`)
                     if ($resource::isCore()) {
                         continue;
@@ -379,12 +396,12 @@ class ResourcesServiceProvider extends ServiceProvider
                         key: 'resources.'.$key,
                         label: $resource->pluralModelLabel(),
                         icon: $resource->navigationIcon(),
-                        route: 'admin.resources.index',
-                        permission: fn (HataUser $user): bool => Gate::forUser($user)->allows('admin.access')
+                        route: $panel->routeName('resources.index'),
+                        permission: fn (HataUser $user): bool => Gate::forUser($user)->allows('hata.panel', $panel)
                             && array_any(['view', 'edit', 'create'], fn (string $action): bool => $resource->allows($action, $user)),
                         group: $resource->navigationGroup(),
                         order: $resource->navigationSort(),
-                        activePattern: 'admin.resources.*',
+                        activePattern: $panel->routeName('resources.*'),
                         parent: $resource->navigationParentItem(),
                         routeParameters: ['resource' => $key],
                     );
@@ -392,66 +409,65 @@ class ResourcesServiceProvider extends ServiceProvider
 
                 return $items;
             })
-            ->lazy(fn (): array => $this->pageMenuItems());
+            ->lazy(fn (): array => $this->pageMenuItems($id));
     }
 
     /**
-     * The menu items of the pages (`Hata\Pages\Pages`, read once): one per page outside a cluster (`pages.<key>`),
-     * and one per cluster in place of its pages' (key: the cluster's key; its title, icon, group and order; its
-     * address `admin.clusters.<key>`, which opens the first tab the user may open), shown to a user who may open any
-     * of its pages and current on every one of them and the routes named under them (a cluster with its own path, outside
-     * the admin, gets none). A page in a cluster takes its
-     * place in the menu from the cluster: its own group, icon and parent item are not read.
+     * The menu items of the panel's pages (`Hata\Pages\Pages::in()`, read once): one per page outside a cluster
+     * (`pages.<key>`), and one per cluster in place of its pages' (key: the cluster's key; its title, icon, group and
+     * order; its address `<id>.clusters.<key>`, which opens the first tab the user may open), shown to a user who may
+     * enter the panel and open any of its pages and current on every one of them and the routes named under them (a
+     * cluster with its own path, outside the panels, gets none). A page in a cluster takes its place in the menu from
+     * the cluster: its own group, icon and parent item are not read.
      *
      * @return list<AdminMenuItem>
      */
-    private function pageMenuItems(): array
+    private function pageMenuItems(string $id): array
     {
         $registry = $this->app->make(Pages::class);
+        $panel = $this->app->make(Panels::class)->get($id);
         $items = [];
         $clusters = [];
 
-        foreach ($registry->all() as $page) {
-            // a cluster with its own path lives outside the admin: no menu entry here
-            if ($page->cluster?->path() !== null) {
-                continue;
-            }
-
+        foreach ($registry->in($id) as $page) {
             if ($page->cluster !== null) {
                 $clusters[$page->cluster->key()][] = $page;
 
                 continue;
             }
 
+            $route = $page->route($panel);
+
             $items[] = new AdminMenuItem(
                 key: 'pages.'.$page->key,
                 label: $page->page->title(),
                 icon: $page->page->navigationIcon(),
-                route: $page->route(),
-                permission: fn (HataUser $user): bool => Gate::forUser($user)->allows('admin.access') && $registry->allows($user, $page),
+                route: $route,
+                permission: fn (HataUser $user): bool => Gate::forUser($user)->allows('hata.panel', $panel) && $registry->allows($user, $page),
                 group: $page->page->navigationGroup(),
                 order: $page->order,
-                // current on the page and on the routes named under it (`admin.pages.<key>.*`)
-                activePattern: $page->route().'|'.$page->route().'.*',
+                // current on the page and on the routes named under it (`<id>.pages.<key>.*`)
+                activePattern: $route.'|'.$route.'.*',
                 parent: $page->page->navigationParentItem(),
             );
         }
 
         foreach ($clusters as $key => $pages) {
             $cluster = $pages[0]->cluster;
-            $patterns = ["admin.clusters.{$key}"];
+            $clusterRoute = $cluster->routeName($panel);
+            $patterns = [$clusterRoute];
 
             foreach ($pages as $page) {
-                $patterns[] = $page->route();
-                $patterns[] = $page->route().'.*';
+                $patterns[] = $page->route($panel);
+                $patterns[] = $page->route($panel).'.*';
             }
 
             $items[] = new AdminMenuItem(
                 key: $key,
                 label: $cluster->title(),
                 icon: $cluster->navigationIcon(),
-                route: "admin.clusters.{$key}",
-                permission: fn (HataUser $user): bool => Gate::forUser($user)->allows('admin.access')
+                route: $clusterRoute,
+                permission: fn (HataUser $user): bool => Gate::forUser($user)->allows('hata.panel', $panel)
                     && array_any($pages, fn (PageEntry $page): bool => $registry->allows($user, $page)),
                 group: $cluster->navigationGroup(),
                 order: $cluster->navigationSort(),

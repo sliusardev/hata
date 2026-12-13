@@ -11,12 +11,13 @@ use Hata\Support\Admin\AdminTopbar;
 use Hata\Support\Admin\DashboardWidgets;
 use Hata\Widgets\DashboardWidget;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use LogicException;
 
 /**
  * One panel: an area of the site behind sign-in with its own address, brand, resources, pages, menu, topbar,
  * dashboard and assets (Filament's `Panel`). A `PanelProvider` configures it in `panel()`; `Panels` builds it once
- * per request, from the providers listed in `config/hata.php` → `panels`. The admin is the panel `admin`
+ * per application instance, from the providers listed in `config/hata.php` → `panels`. The admin is the panel `admin`
  * (`AdminPanelProvider`).
  *
  * The configuration is code only (no query, no view): the brand, logo, colours and widths left null fall back to the
@@ -69,6 +70,11 @@ final class Panel
      * @var list<string>
      */
     private array $authMiddleware = [];
+
+    /**
+     * @var (Closure(Builder<Model>, Page|\Hata\Resources\Resource): mixed)|null
+     */
+    private ?Closure $modifyRecordQuery = null;
 
     /**
      * @param  PanelProvider|null  $provider  the provider that configures the panel, given by `Panels`
@@ -374,7 +380,8 @@ final class Panel
     }
 
     /**
-     * Narrows a record query of the engine to what the panel may reach. Returns the query as it is.
+     * Narrows a record query of the engine to what the panel may reach (`Resource::recordQuery()`, `Page::recordQuery()`,
+     * a relation's options). Returns the query as it is, or as `modifyRecordQueryUsing()` changes it.
      *
      * @template TQuery of Builder
      *
@@ -383,27 +390,74 @@ final class Panel
      */
     public function scopeRecordQuery(Builder $query, Resource|Page $owner): Builder
     {
+        if ($this->modifyRecordQuery === null) {
+            return $query;
+        }
+
+        ($this->modifyRecordQuery)($query, $owner);
+
         return $query;
     }
 
+    /**
+     * Whether `scopeRecordQuery()` changes the queries (so a read that skips it, a group of translations, must check
+     * what it hides).
+     *
+     * @internal
+     */
+    public function scopesRecordQuery(): bool
+    {
+        return $this->modifyRecordQuery !== null;
+    }
+
+    /**
+     * A change of every record query of the engine in the panel (`scopeRecordQuery()`), given the query and the
+     * resource or page: the seam tenancy will use. Not part of the site-facing API yet.
+     *
+     * @internal
+     *
+     * @param  (Closure(Builder<Model>, Page|\Hata\Resources\Resource): mixed)|null  $modify
+     */
+    public function modifyRecordQueryUsing(?Closure $modify): static
+    {
+        $this->modifyRecordQuery = $modify;
+
+        return $this;
+    }
+
+    /**
+     * The panel's menu (and below its topbar, dashboard and assets), the panel booted first (`Panels::boot()`).
+     */
     public function menu(): AdminMenu
     {
-        return app(Panels::class)->menu($this->id);
+        $panels = app(Panels::class);
+        $panels->boot($this);
+
+        return $panels->menu($this->id);
     }
 
     public function topbar(): AdminTopbar
     {
-        return app(Panels::class)->topbar($this->id);
+        $panels = app(Panels::class);
+        $panels->boot($this);
+
+        return $panels->topbar($this->id);
     }
 
     public function dashboard(): DashboardWidgets
     {
-        return app(Panels::class)->dashboard($this->id);
+        $panels = app(Panels::class);
+        $panels->boot($this);
+
+        return $panels->dashboard($this->id);
     }
 
     public function assets(): AdminAssets
     {
-        return app(Panels::class)->assets($this->id);
+        $panels = app(Panels::class);
+        $panels->boot($this);
+
+        return $panels->assets($this->id);
     }
 
     /**

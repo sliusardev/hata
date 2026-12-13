@@ -11,6 +11,7 @@ use Hata\Contracts\HataUser;
 use Hata\Enums\EntryState;
 use Hata\Livewire\Admin\Concerns\HasListExtensions;
 use Hata\Models\Concerns\HasSearchIndex;
+use Hata\Panels\Concerns\InteractsWithPanel;
 use Hata\Resources\Concerns\Searchable;
 use Hata\Resources\Resource;
 use Hata\Resources\Resources;
@@ -68,6 +69,7 @@ abstract class ResourceListPage extends Component
         updatedFilters as protected updatedRegisteredFilters;
         bulkActionTexts as protected registeredBulkActionTexts;
     }
+    use InteractsWithPanel;
     use InteractsWithTable;
     use WithPagination;
 
@@ -165,7 +167,7 @@ abstract class ResourceListPage extends Component
 
         // `select()` replaces whatever columns the resource's query selects (a `withCount()`), so each is one value.
         foreach ($tabs as $tab) {
-            $counts->selectSub($this->applyFilters($this->inTab($this->resource->getEloquentQuery(), $tab))->reorder()->toBase()->select(new Expression('count(*)')), $tab.'_count');
+            $counts->selectSub($this->applyFilters($this->inTab($this->resource->recordQuery(), $tab))->reorder()->toBase()->select(new Expression('count(*)')), $tab.'_count');
         }
 
         $row = (array) $counts->first();
@@ -187,7 +189,13 @@ abstract class ResourceListPage extends Component
     #[Computed]
     public function resource(): Resource
     {
-        return app(Resources::class)->find($this->resourceKey) ?? abort(404);
+        $resources = app(Resources::class);
+        $resource = $resources->find($this->resourceKey);
+
+        // a resource the component's panel does not list is not there
+        abort_unless($resource !== null && in_array($this->panelId, $resources->panelsOf($resource), true), 404);
+
+        return $resource;
     }
 
     /**
@@ -537,7 +545,7 @@ abstract class ResourceListPage extends Component
     {
         $resource = $this->resource;
 
-        return $this->inTab($resource->getEloquentQuery(), $this->tab);
+        return $this->inTab($resource->recordQuery(), $this->tab);
     }
 
     /**

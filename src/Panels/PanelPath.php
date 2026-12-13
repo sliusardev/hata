@@ -27,6 +27,23 @@ final class PanelPath
     ];
 
     /**
+     * The admin's path as configured (`hata.panel.path`, `HATA_PANEL_PATH`), refused when it is not a string (an array,
+     * null): only its type is checked here, `resolve()` checks the rest while the routes register.
+     *
+     * @throws InvalidArgumentException naming `HATA_PANEL_PATH` and the type
+     */
+    public static function configured(): string
+    {
+        $path = config('hata.panel.path');
+
+        if (! is_string($path)) {
+            throw self::refuse(get_debug_type($path), 'admin', 'it must be one segment of lowercase letters, digits and hyphens (such as "cp-7f3k"), not a value of that type');
+        }
+
+        return $path;
+    }
+
+    /**
      * The path, when the panel may use it: one segment of lowercase letters, digits and hyphens, not a content
      * language code or a language prefix variant, not a segment of `TAKEN`, and not the first segment of a route
      * registered so far other than the panel's own (named `<panel id>.*`). Another panel's path is `Panels`' check.

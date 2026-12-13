@@ -336,7 +336,7 @@ class SaveRecord
     private function source(Resource $resource, Model $source): Model
     {
         $found = $source instanceof ($resource::getModel()) && $source->exists
-            ? $resource->getEloquentQuery()->whereKey($source->getKey())->first()
+            ? $resource->recordQuery()->whereKey($source->getKey())->first()
             : null;
 
         if (! $found instanceof Model) {

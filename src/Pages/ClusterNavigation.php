@@ -5,6 +5,7 @@ namespace Hata\Pages;
 use Closure;
 use Flux\Flux;
 use Hata\Contracts\HataUser;
+use Hata\Hata;
 use Hata\Support\Admin\ContentWidth;
 use Hata\Support\Translation\VendorTranslations;
 
@@ -81,8 +82,15 @@ final class ClusterNavigation
         $pages = app(Pages::class);
         $items = [];
 
+        $panel = Hata::currentPanel();
+
         foreach ($pages->all() as $entry) {
             if ($entry->cluster?->key() !== $cluster->key() || ! $pages->allows($user, $entry)) {
+                continue;
+            }
+
+            // in a panel, only the cluster's pages that appear in it
+            if ($panel !== null && $entry->underAdmin() && ! in_array($panel->getId(), $pages->panelsOf($entry->key), true)) {
                 continue;
             }
 

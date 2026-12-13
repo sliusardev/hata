@@ -2,6 +2,8 @@
 
 namespace Hata\Pages;
 
+use Hata\Panels\Panel;
+use Hata\Panels\Panels;
 use Illuminate\Support\Str;
 
 /**
@@ -80,8 +82,9 @@ abstract class Cluster
     }
 
     /**
-     * Whether the cluster's pages need `admin.access` (and the admin's `verified`) besides their own permission.
-     * False only with a `path()`: a cluster under the admin that returns false is refused when its first page is added.
+     * Whether the cluster's pages need access to their panel (the gate `hata.panel`; for the admin `admin.access`, and
+     * the admin's `verified`) besides their own permission. False only with a `path()`: a cluster in a panel that
+     * returns false is refused when its first page is added.
      */
     public function requiresAdminAccess(): bool
     {
@@ -89,11 +92,29 @@ abstract class Cluster
     }
 
     /**
-     * The name of the cluster's own route, the redirect to its first page: `admin.clusters.<key>`, or `<key>` for a
-     * cluster with its own path.
+     * The name of the cluster's own route, the redirect to its first page: `<key>` for a cluster with its own path;
+     * else `<panel id>.clusters.<key>` in the panel given, else in the current panel when one of its pages appears in
+     * it, else in the first panel, in config order, one of them appears in (`admin.clusters.<key>` when none does).
      */
-    final public function routeName(): string
+    final public function routeName(?Panel $panel = null): string
     {
-        return $this->path() === null ? 'admin.clusters.'.$this->key() : $this->key();
+        if ($this->path() !== null) {
+            return $this->key();
+        }
+
+        $id = $panel?->getId();
+
+        if ($id === null) {
+            $pages = app(Pages::class);
+            $ids = [];
+
+            foreach ($pages->pagesOf($this->key()) as $entry) {
+                array_push($ids, ...$pages->panelsOf($entry->key));
+            }
+
+            $id = app(Panels::class)->resolveId(array_values(array_unique($ids))) ?? 'admin';
+        }
+
+        return "{$id}.clusters.{$this->key()}";
     }
 }

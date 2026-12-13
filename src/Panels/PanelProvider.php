@@ -7,8 +7,8 @@ use Hata\Contracts\HataUser;
 /**
  * Configures one panel (Filament's panel provider): `panel()` returns the configured `Panel`. Not a Laravel service
  * provider: the classes are listed in `config/hata.php` → `panels`, and `Panels` makes each one and calls `panel()`
- * once per request, after every service provider has booted, so `panel()` is a code-only builder call (no query, no
- * view).
+ * once per application instance, after every service provider has booted, so `panel()` is a code-only builder call
+ * (no query, no view).
  */
 abstract class PanelProvider
 {
@@ -26,7 +26,7 @@ abstract class PanelProvider
 
     /**
      * Where a site adds menu items, topbar items and assets to this panel (`$panel->menu()->add(...)`), with the same
-     * registry API as Hata's admin.
+     * registry API as Hata's admin. Runs once, the first time a request uses the panel (`Panels::boot()`).
      */
     public function boot(Panel $panel): void
     {
