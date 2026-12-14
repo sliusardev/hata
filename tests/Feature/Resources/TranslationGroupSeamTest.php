@@ -43,7 +43,12 @@ class SeamPagesResource extends Resource
         return [];
     }
 
-    public function saving(Model $record, array $data): void
+    public function beforeCreate(Model $record, array $data): void
+    {
+        $this->beforeSave($record, $data);
+    }
+
+    public function beforeSave(Model $record, array $data): void
     {
         $record->setAttribute('type', 'pages');
         $record->setAttribute('slug', $record->getAttribute('slug') ?? Str::slug((string) ($data['title'] ?? '')));

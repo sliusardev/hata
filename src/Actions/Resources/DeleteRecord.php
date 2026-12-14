@@ -16,8 +16,8 @@ use Illuminate\Database\QueryException;
 
 /**
  * Deletes one record of a resource (refused with the resource's `deletionDenial()` when it gives one): the resource's
- * `deleting()` hook, the record's media usages and the row, in one
- * transaction. A row other rows still point at (a foreign key refuses the delete) is kept, and the refusal says the
+ * `beforeDelete()` hook, the record's media usages, the row and its `afterDelete()`, in one transaction, then its
+ * `afterCommit()` once that committed. A row other rows still point at (a foreign key refuses the delete) is kept, and the refusal says the
  * record is in use. On a resource with a trash (a `SoftDeletes` model, `Resource::trashes()`) it moves the record to
  * the trash instead: the hook runs, the media usages and the record's translations stay (`ForceDeleteRecord` and
  * `PruneRecordTrash` delete it for good later). On a tree resource (`Resource::treeRelation()`) the live records below
@@ -129,7 +129,7 @@ class DeleteRecord
             }
 
             return RecordTransaction::run($record, function () use ($resource, $record, $actor): array {
-                $resource->deleting($record);
+                $resource->beforeDelete($record);
                 $below = RecordTree::for($resource)?->descendants($record);
                 /** @var list<int|string> $keys */
                 $keys = $below === null ? [] : $below->pluck($record->getQualifiedKeyName())->all();
@@ -146,13 +146,15 @@ class DeleteRecord
                     $below->getModel()->newQueryWithoutScopes()->whereKey($keys)->whereNull(RecordTrash::column($record))->update([RecordTrash::attribute($record) => RecordTrash::storedAt($record)]);
                 }
 
+                $this->afterDelete($resource, $record);
+
                 return $keys;
             });
         }
 
         try {
             RecordTransaction::run($record, function () use ($resource, $record): void {
-                $resource->deleting($record);
+                $resource->beforeDelete($record);
 
                 MediaUsage::query()
                     ->where('usable_type', $record->getMorphClass())
@@ -160,6 +162,8 @@ class DeleteRecord
                     ->delete();
 
                 $record->delete();
+
+                $this->afterDelete($resource, $record);
             });
 
             return [];
@@ -171,5 +175,15 @@ class DeleteRecord
 
             throw ProtectedActionException::because('hata::resources.messages.in_use', ['title' => $resource->getRecordTitle($record)]);
         }
+    }
+
+    /**
+     * The resource's `afterDelete()`, inside the delete's transaction, and its `afterCommit()` once that committed.
+     */
+    private function afterDelete(Resource $resource, Model $record): void
+    {
+        $resource->afterDelete($record);
+
+        $record->getConnection()->afterCommit(fn () => $resource->afterCommit($record, 'delete'));
     }
 }

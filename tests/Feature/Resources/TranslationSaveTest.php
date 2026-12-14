@@ -156,7 +156,12 @@ it('refuses a language the group took between the check and the insert', functio
             return 'products';
         }
 
-        public function saving(Model $record, array $data): void
+        public function beforeCreate(Model $record, array $data): void
+        {
+            $this->beforeSave($record, $data);
+        }
+
+        public function beforeSave(Model $record, array $data): void
         {
             // Another save of the same language committed after this one was checked.
             Product::query()->create(['name' => 'Дриль', 'slug' => 'dryl-other', 'locale' => 'uk', 'translation_group' => $record->getAttribute('translation_group')]);

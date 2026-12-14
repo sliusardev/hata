@@ -226,11 +226,12 @@ class ResourceForm extends Form
      * The form state, a JSON column field's value nested under its column (`data.specs.color`), as the inputs bind it.
      *
      * @param  array<string, mixed>|Model|null  $stored
+     * @param  (Closure(array<string, mixed>): array<string, mixed>)|null  $mutate
      * @return array<string, mixed>
      */
-    protected function formState(array|Model|null $stored): array
+    protected function formState(array|Model|null $stored, ?Closure $mutate = null): array
     {
-        $state = parent::formState(is_array($stored) ? $this->flattened($stored) : $stored);
+        $state = parent::formState(is_array($stored) ? $this->flattened($stored) : $stored, $mutate);
 
         foreach ($this->valueFields() as $field) {
             if (str_contains($field->name, '.') && array_key_exists($field->name, $state)) {

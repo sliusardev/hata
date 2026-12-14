@@ -134,7 +134,7 @@ class RoleResource extends Resource
                     ->label('hata::roles.form.label')
                     ->required()
                     ->hidden(fn (?Model $record): bool => self::isSystem($record)),
-                // left empty, made from the label on save (`saving()`); set once, at creation
+                // left empty, made from the label on save (`beforeCreate()`); set once, at creation
                 TextInput::make('name')
                     ->label('hata::roles.form.name')
                     ->placeholder('hata::roles.form.name_placeholder')
@@ -239,25 +239,14 @@ class RoleResource extends Resource
     }
 
     /**
-     * Rule 1 inside the save's transaction (the super-admin role never changes), and the technical name of a new role
-     * left empty: made from the label (a transliterated slug), refused when that is empty or taken.
+     * A new role is a site's own (`is_system` off) on the web guard, and its technical name left empty is made from
+     * the label (a transliterated slug), refused when that is empty or taken.
      *
-     * @throws ProtectedActionException
      * @throws ValidationException
      */
-    public function saving(Model $record, array $data): void
+    public function beforeCreate(Model $record, array $data): void
     {
         if (! $record instanceof Role) {
-            return;
-        }
-
-        $denial = app(AccessRules::class)->roleUpdateDenial($record);
-
-        if ($record->exists && $denial !== null) {
-            throw ProtectedActionException::because($denial);
-        }
-
-        if ($record->exists) {
             return;
         }
 
@@ -282,11 +271,25 @@ class RoleResource extends Resource
     }
 
     /**
+     * Rule 1 inside the save's transaction: the super-admin role never changes.
+     *
+     * @throws ProtectedActionException
+     */
+    public function beforeSave(Model $record, array $data): void
+    {
+        $denial = $record instanceof Role ? app(AccessRules::class)->roleUpdateDenial($record) : null;
+
+        if ($denial !== null) {
+            throw ProtectedActionException::because($denial);
+        }
+    }
+
+    /**
      * Rules 1, 6 and 7 once more, inside the delete's transaction and from the database.
      *
      * @throws ProtectedActionException
      */
-    public function deleting(Model $record): void
+    public function beforeDelete(Model $record): void
     {
         if (! $record instanceof Role) {
             return;

@@ -46,7 +46,7 @@ use InvalidArgumentException;
  * One kind of content: a ready-made resource over the `entries` table (`Resource`, kind `Content`), drawn and saved
  * by the resource engine at `<admin>/content/<key>`. A type declares its key, its tree shape, its address segment and
  * its extra fields (`fields()`); `form()` lays out the common parts it `supports()` with those fields, and any
- * `Resource` hook (`saving()`, `deletionDenial()`, `recordActions()` …) is open to it.
+ * `Resource` hook (`beforeSave()`, `deletionDenial()`, `recordActions()` …) is open to it.
  *
  * `key()` (the stored `entries.type`, the admin address segment and the permission group) is required: it overrides
  * `Resource::key()`, and a type that does not declare it is refused when it registers (`ContentTypes::register()`).
@@ -191,28 +191,35 @@ abstract class ContentType extends Resource
 
     /**
      * A new record of a type without the `publication` part is published as it is saved (a term, a block without the
-     * part: always public). A term with records filed under it keeps its language (decision 63).
+     * part: always public). A new translation of a type that declares no shared field (any more), whose `shared`
+     * column the engine does not copy, still carries the group's values (one query, on that create only).
+     *
+     * @param  array<string, mixed>  $data
+     */
+    public function beforeCreate(Model $record, array $data): void
+    {
+        if (! $this->publishesInForm()) {
+            $record->setAttribute('status', EntryStatus::Published);
+            $record->setAttribute('published_at', now());
+        }
+
+        if ($record instanceof Entry && $record->getAttribute('entry_group_id') !== null
+            && ! array_any($this->fields(), fn (Field $field): bool => $field->isShared)) {
+            $record->setAttribute('shared', Entry::query()->withTrashed()->where('entry_group_id', $record->entry_group_id)->whereNotNull('shared')->first(['shared'])?->shared);
+        }
+    }
+
+    /**
+     * A term with records filed under it keeps its language (decision 63).
      *
      * @param  array<string, mixed>  $data
      *
      * @throws ValidationException keyed `locale`
      */
-    public function saving(Model $record, array $data): void
+    public function beforeSave(Model $record, array $data): void
     {
-        if (! $record->exists && ! $this->publishesInForm()) {
-            $record->setAttribute('status', EntryStatus::Published);
-            $record->setAttribute('published_at', now());
-        }
-
-        if ($record instanceof Entry && $record->exists && $record->isDirty('locale') && $this->isTaxonomy() && $record->termRecords()->withTrashed()->exists()) {
+        if ($record instanceof Entry && $record->isDirty('locale') && $this->isTaxonomy() && $record->termRecords()->withTrashed()->exists()) {
             throw ValidationException::withMessages(['locale' => __('hata::content.entry.locale_has_records')]);
-        }
-
-        // `shared` is the group's: a new translation of a type that declares no shared field (any more), whose column
-        // the engine does not copy, still carries the group's values (one query, on that create only)
-        if ($record instanceof Entry && ! $record->exists && $record->getAttribute('entry_group_id') !== null
-            && ! array_any($this->fields(), fn (Field $field): bool => $field->isShared)) {
-            $record->setAttribute('shared', Entry::query()->withTrashed()->where('entry_group_id', $record->entry_group_id)->whereNotNull('shared')->first(['shared'])?->shared);
         }
     }
 

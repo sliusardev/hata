@@ -20,7 +20,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * one resource with public pages or for all of them (in the order they registered: a resource before those under it),
  * roots first: a tree level by level, each record's parent read in the same eager load per chunk (`ResourcePaths::refill()`:
  * an empty slug made from the title, a taken path suffixed, no redirect stored). Every row is read through the model
- * (neither the global scopes nor the trash narrow it), 500 at a time. As `saving()` does, an existing slug is made a
+ * (neither the global scopes nor the trash narrow it), 500 at a time. As `ResourcePaths::saving()` does, an existing slug is made a
  * slug again and suffixed on a clash. A row whose path would pass `PublicSlug::MAX_PATH` is skipped with a warning
  * naming it, and the rows no root leads to (a missing parent, a cycle) are counted. Safe to run again: a record
  * already right is not written.

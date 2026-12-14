@@ -80,14 +80,24 @@ function machinesResourceWith(array $fields): Resource
             return [];
         }
 
-        public function saving(Model $record, array $data): void
+        public function beforeCreate(Model $record, array $data): void
         {
-            $this->calls[] = 'saving:'.implode(',', array_keys($data));
+            $this->beforeSave($record, $data);
         }
 
-        public function saved(Model $record): void
+        public function beforeSave(Model $record, array $data): void
         {
-            $this->calls[] = 'saved:'.($record->exists ? 'exists' : 'new');
+            $this->calls[] = 'before:'.implode(',', array_keys($data));
+        }
+
+        public function afterCreate(Model $record, array $data): void
+        {
+            $this->afterSave($record, $data);
+        }
+
+        public function afterSave(Model $record, array $data): void
+        {
+            $this->calls[] = 'after:'.($record->exists ? 'exists' : 'new');
 
             if ($this->onSaved !== null) {
                 ($this->onSaved)($record);
@@ -355,7 +365,7 @@ test('the hooks run inside the save\'s transaction', function () {
     $resource = machinesResourceWith([TextInput::make('name')->required()]);
     $machine = saveMachine(['name' => 'Press', 'maker_id' => 1], resource: $resource);
 
-    expect($resource->calls)->toBe(['saving:name', 'saved:exists']);
+    expect($resource->calls)->toBe(['before:name', 'after:exists']);
 
     $resource->onSaved = fn () => throw new RuntimeException('No.');
 
@@ -474,19 +484,29 @@ it('saves and deletes a record on another connection inside that connection\'s t
             return [];
         }
 
-        public function saving(Model $record, array $data): void
+        public function beforeCreate(Model $record, array $data): void
+        {
+            $this->beforeSave($record, $data);
+        }
+
+        public function beforeSave(Model $record, array $data): void
         {
             $this->levels[] = $record->getConnection()->transactionLevel();
         }
 
-        public function saved(Model $record): void
+        public function afterCreate(Model $record, array $data): void
+        {
+            $this->afterSave($record, $data);
+        }
+
+        public function afterSave(Model $record, array $data): void
         {
             if ($this->failAfterSave) {
                 throw new RuntimeException('After the write.');
             }
         }
 
-        public function deleting(Model $record): void
+        public function beforeDelete(Model $record): void
         {
             $this->levels[] = $record->getConnection()->transactionLevel();
         }
