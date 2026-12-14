@@ -616,7 +616,7 @@ are `hata::forms.*`.
   front of the slug shown read-only (the language's prefix, the base in the record's language, the parent's path;
   the shared `<x-hata::admin.address-input>`, which content's form draws too), the slug's input (`address.slug`,
   labelled "Address part"; empty, it is made from the title on Save; on a new record it follows the title, below), and for a saved record with an address that is
-  not in the trash the full address and "Open on site" (`target="_blank" rel="noopener"`; "Preview on site" for an
+  not in the trash the full address as a link, and in the side card (`addressPlacement('aside')`) "Open on site" too (under the title the header's "View on site" is the one button) (`target="_blank" rel="noopener"`; "Preview on site" for an
   editor while the record is not public or its language is switched off; public is `Resource::isRecordPublic()`, by
   default the lookup's rule, the `resources` public source's `ResourceSource::isPublic()` (found through `Hata::publicSources()->find('resources')`;
   not public when a site removed the source), so a record a narrowed `getPublicEloquentQuery()` leaves out is a

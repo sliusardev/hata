@@ -871,8 +871,8 @@ type's key) and `record` (the id); every link is `ContentType::getUrl()` / `Entr
   address is 404.
 - **Address** (`EntryPaths` as the writer), a full-width field right under the title in the main column (the
   resource default `addressPlacement()` `'title'`, [resources](resources.md), "The address"): the prefix (`/`, the
-  language's address prefix, the type's base, the parent's path), the slug, and a saved record's full address with
-  "Open on site"; a block type has none. A new record's slug follows its title in the browser
+  language's address prefix, the type's base, the parent's path), the slug, and a saved record's full address as a
+  link (the header's "View on site" is the one button); a block type has none. A new record's slug follows its title in the browser
   until the editor types one (the title's `afterStateUpdatedJs('followSlug($state)')`, [forms](forms.md); the rule in
   [resources](resources.md), "The Address card"); an empty slug is made from the title on Save.
 - **SEO preview**: the SEO section starts with `SeoPreview::make()` ([forms](forms.md), "SeoPreview"): the address,

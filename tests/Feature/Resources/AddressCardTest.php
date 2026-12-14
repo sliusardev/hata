@@ -120,7 +120,7 @@ it('draws the Address card in the side column for a resource that puts it aside'
         ->and(strpos($html, 'data-test="resource-address"'))->toBeGreaterThan(strpos($html, 'data-test="field-name"'));
 });
 
-it('shows the full address and "Open on site" for a saved record', function () {
+it('shows the full address as a link for a saved record, with the header\'s View on site as the one button', function () {
     addressEditor();
     $pumps = addressSection('pumps');
     $deep = addressSection('deep', $pumps);
@@ -131,7 +131,7 @@ it('shows the full address and "Open on site" for a saved record', function () {
         ->assertSee('/catalog/pumps/deep')
         ->assertSeeHtml('target="_blank"')
         ->assertSeeHtml('rel="noopener"')
-        ->assertSee(__('hata::resources.form.address.open'));
+        ->assertDontSeeHtml('data-test="open-on-site"');
 
     // A new record has no address to open yet; its prefix is shown before the slug.
     addressCreateForm('catalog-sections')

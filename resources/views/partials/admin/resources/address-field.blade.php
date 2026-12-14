@@ -6,7 +6,8 @@
     in the browser, `adminForm`'s `addressPrefix()`), then the slug (`address.slug`; empty, it is made from the title
     on Save). A new record's slug follows its title while `address.follows` (a field's
     `afterStateUpdatedJs('followSlug($state)')`); typing one takes it over, emptying it lets it follow again. A saved
-    record with an address shows it in full, with "Open on site" (a preview for an editor while it is not public).
+    record with an address shows it in full as a link; the side card adds "Open on site" (a preview while it is not
+    public), under the title the header's "View on site" is the only button.
     Receives $readOnly, $address (the card's data) and $inCard; reads nothing.
 --}}
 @php
@@ -53,9 +54,6 @@
             <div class="flex flex-wrap items-center gap-x-3 gap-y-1" data-test="resource-address-url">
                 <flux:text class="text-xs">{{ __('hata::resources.form.address.url') }}:</flux:text>
                 <a href="{{ $address['url'] }}" target="_blank" rel="noopener" class="min-w-0 text-sm font-medium break-all text-zinc-800 hover:underline dark:text-white">{{ $address['url'] }}</a>
-                <flux:button size="xs" variant="ghost" :href="$address['url']" target="_blank" rel="noopener" icon:trailing="arrow-top-right-on-square" data-test="open-on-site">
-                    {{ $address['public'] ? __('hata::resources.form.address.open') : __('hata::resources.form.address.preview') }}
-                </flux:button>
             </div>
         @endif
     @endif
