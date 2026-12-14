@@ -229,7 +229,7 @@ class ResourceForm extends Form
      * @param  (Closure(array<string, mixed>): array<string, mixed>)|null  $mutate
      * @return array<string, mixed>
      */
-    protected function formState(array|Model|null $stored, ?Closure $mutate = null): array
+    public function formState(array|Model|null $stored, ?Closure $mutate = null): array
     {
         $state = parent::formState(is_array($stored) ? $this->flattened($stored) : $stored, $mutate);
 

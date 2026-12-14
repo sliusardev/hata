@@ -33,7 +33,8 @@ use function Livewire\store;
  * it tells the browser the form was saved; `saveAndGo()` saves through the component's `save()` and tells the browser
  * to go on.
  *
- * When Livewire updates a path of the state, the field's `afterStateUpdated()` runs (`updatedInteractsWithForm()`).
+ * When Livewire updates a path of the state, the `afterStateUpdated()` of the field it belongs to (or of each changed
+ * field it covers) runs, once per field per request (`updatedInteractsWithForm()`).
  *
  * Every public method here is callable from the browser (but the `updating`/`updated` trait hooks, which Livewire
  * refuses there): each either changes only the form's own state (the repeater
@@ -75,12 +76,19 @@ trait InteractsWithForm
     private ?Form $boundForm = null;
 
     /**
-     * The state a field held before Livewire's update of it in this request (`updatingInteractsWithForm()`), by the
-     * field's name, for its `afterStateUpdated()`'s `$old`.
+     * The state a field held before Livewire's first update of it in this request (`updatingInteractsWithForm()`), by
+     * the field's name, for its `afterStateUpdated()`'s `$old`.
      *
      * @var array<string, mixed>
      */
     private array $formOldStates = [];
+
+    /**
+     * The fields whose `afterStateUpdated()` ran in this request, by name: each runs once per request.
+     *
+     * @var array<string, true>
+     */
+    private array $formHooksRan = [];
 
     /**
      * The form, unbound: the component's `$this->form` binds it.
@@ -155,71 +163,112 @@ trait InteractsWithForm
 
     /**
      * Before Livewire updates a path of the component (trait hook; Livewire refuses `updating*` called from the
-     * browser): for a path in the form's state whose field has `afterStateUpdated()`, keeps the field's state as it
-     * is, the `$old` of the hook. Nothing for any other path.
+     * browser): for a path in the form's state, keeps the state of each field the path is in or covers that has
+     * `afterStateUpdated()`, the `$old` of the hook. Livewire runs every update's `updating` before any `updated`, so
+     * only a field's first one in the request is kept: its state before the request (`data.title.en` and
+     * `data.title.uk` in one request keep the map before both). Nothing for any other path.
      */
     public function updatingInteractsWithForm(string $path, mixed $value): void
     {
-        $field = $this->updatedFormField($path);
+        $get = null;
 
-        if ($field !== null) {
-            $this->formOldStates[$field->name] = (new Get($this->data))($field->name);
+        foreach ($this->hookedFormFields($path) as $field) {
+            if (! array_key_exists($field->name, $this->formOldStates)) {
+                $this->formOldStates[$field->name] = ($get ??= new Get($this->data))($field->name);
+            }
         }
     }
 
     /**
      * After Livewire updated a path of the component (trait hook, refused from the browser as `updating*`): for a path
-     * in the form's state (`data.title`, a `translatable()` field's `data.title.en`, a repeater row's
-     * `data.rows.0.city`), runs the `afterStateUpdated()` of the field it belongs to, with the field's whole state, the
-     * state before the update, and `$get`/`$set` over `data`; live or deferred, as Filament does. Not for a path no
-     * field declares, a field without the hook, a hidden or disabled one, nor in a read-only form. Costs a string check
-     * per update of another property, and one field lookup per update of the form's state.
+     * in the form's state, runs the `afterStateUpdated()` of the field it belongs to (`data.title`, a `translatable()`
+     * field's `data.title.en`, a repeater row's `data.rows.0.city`), or of each field it covers whose state changed
+     * (`data` whole, a JSON column's `data.specs`: Livewire sends a parent path whole when all its children changed or
+     * its keys differ), in form order, with the field's whole state, the state before the request and `$get`/`$set`
+     * over `data`; live or deferred, as Filament does. A field's hook runs once per request, however many of its paths
+     * the request updates: Livewire runs the `updated` hooks after all the updates, so its state is final by then. Not
+     * for a path no field declares, a field without the hook, a hidden or disabled one, nor in a read-only form. Costs
+     * a string check per update of another property, and one field lookup per update of the form's state (a look over
+     * the fields with the hook for a path that names none).
      */
     public function updatedInteractsWithForm(string $path, mixed $value): void
     {
-        $field = $this->updatedFormField($path);
+        $fields = $this->hookedFormFields($path);
 
-        if ($field === null) {
+        if ($fields === [] || $this->formReadOnly()) {
             return;
         }
 
-        $old = $this->formOldStates[$field->name] ?? null;
-        unset($this->formOldStates[$field->name]);
+        $record = $this->formRecord();
+        $context = $this->formContext();
+        // the state as the request left it, before any hook's `$set`: a field another hook sets is not thereby updated
+        $snapshot = $this->data;
+        $updated = new Get($snapshot);
 
-        $field->callAfterStateUpdated($this->data, $old, $this->formRecord(), $this->formContext());
+        foreach ($fields as $field) {
+            if (isset($this->formHooksRan[$field->name])) {
+                continue;
+            }
+
+            $old = $this->formOldStates[$field->name] ?? null;
+
+            // a path that covers the field (a parent sent whole) runs its hook only when its state changed
+            if (! $this->pathWithin($path, $field) && $updated($field->name) === $old) {
+                continue;
+            }
+
+            if ($this->fieldReadOnly($field) || $this->form->isFieldHidden($field, $record, $context)) {
+                continue;
+            }
+
+            $this->formHooksRan[$field->name] = true;
+            $field->callAfterStateUpdated($this->data, $old, $record, $context);
+        }
     }
 
     /**
-     * The field whose state the updated path is in and whose `afterStateUpdated()` runs for it: the field named by
-     * the path's leading segments after `data.` (the shortest that names one: `title` of `title.en`, `specs.color` of
-     * a JSON column's field), when it has the hook and is neither hidden nor disabled in an editable form; else null.
+     * The fields with `afterStateUpdated()` whose state the updated path is in or covers: the field named by the
+     * path's leading segments after `data.` (the shortest that names one: `title` of `title.en`, `specs.color` of a
+     * JSON column's field); when none does, every field whose name lies below the path (all of them for `data`), in
+     * form order. Empty for a path outside the form's state.
+     *
+     * @return list<Field>
      */
-    private function updatedFormField(string $path): ?Field
+    private function hookedFormFields(string $path): array
     {
-        if (! str_starts_with($path, Form::STATE_PATH.'.')) {
-            return null;
+        if ($path !== Form::STATE_PATH && ! str_starts_with($path, Form::STATE_PATH.'.')) {
+            return [];
         }
 
-        $segments = explode('.', substr($path, strlen(Form::STATE_PATH) + 1));
-        $name = '';
-        $field = null;
+        $relative = substr($path, strlen(Form::STATE_PATH) + 1);
 
-        foreach ($segments as $segment) {
-            $name = $name === '' ? $segment : $name.'.'.$segment;
-            $field = $this->form->field($name);
+        if ($relative !== '') {
+            $name = '';
 
-            if ($field !== null) {
-                break;
+            foreach (explode('.', $relative) as $segment) {
+                $name = $name === '' ? $segment : $name.'.'.$segment;
+                $field = $this->form->field($name);
+
+                if ($field !== null) {
+                    return $field->afterStateUpdatedCallback === null ? [] : [$field];
+                }
             }
         }
 
-        if ($field === null || $field->afterStateUpdatedCallback === null || $this->formReadOnly()) {
-            return null;
-        }
+        return array_values(array_filter(
+            $this->form->valueFields(),
+            fn (Field $field): bool => $field->afterStateUpdatedCallback !== null && ($relative === '' || str_starts_with($field->name, $relative.'.')),
+        ));
+    }
 
-        $record = $this->formRecord();
+    /**
+     * Whether the updated path is the field's own or one inside its state (not a parent that covers it).
+     */
+    private function pathWithin(string $path, Field $field): bool
+    {
+        $own = Form::STATE_PATH.'.'.$field->name;
 
-        return $this->fieldReadOnly($field) || $this->form->isFieldHidden($field, $record, $this->formContext()) ? null : $field;
+        return $path === $own || str_starts_with($path, $own.'.');
     }
 
     /**

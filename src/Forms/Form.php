@@ -698,13 +698,13 @@ class Form implements Htmlable
     /**
      * The form state of stored values as `stateFor()` describes it, before the fields' `afterStateHydrated()`; a
      * subclass reshapes it here (`ResourceForm` nests a JSON column's fields), so the hooks see the state as the
-     * component holds it.
+     * component holds it. Public for a state that is no fill of a page (`TranslationState`'s), on which no hook runs.
      *
      * @param  array<string, mixed>|Model|null  $stored
      * @param  (Closure(array<string, mixed>): array<string, mixed>)|null  $mutate
      * @return array<string, mixed>
      */
-    protected function formState(array|Model|null $stored, ?Closure $mutate = null): array
+    public function formState(array|Model|null $stored, ?Closure $mutate = null): array
     {
         $state = [];
         $record = $stored instanceof Model && $stored->exists ? $stored : null;

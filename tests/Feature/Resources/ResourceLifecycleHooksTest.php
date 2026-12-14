@@ -2,14 +2,19 @@
 
 use App\Models\User;
 use Hata\Actions\Resources\DeleteRecord;
+use Hata\Actions\Resources\RecordTransaction;
 use Hata\Actions\Resources\SaveRecord;
+use Hata\Exceptions\ProtectedActionException;
 use Hata\Forms\Components\TextInput;
 use Hata\Resources\Resource;
 use Hata\Resources\Resources;
+use Illuminate\Database\DatabaseTransactionsManager;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use Tests\Fixtures\Resources\Machine;
+use Tests\Fixtures\Resources\Maker;
+use Tests\Fixtures\Resources\MakerResource;
 use Tests\Fixtures\Resources\Note;
 use Tests\Fixtures\Resources\NoteResource;
 use Tests\Fixtures\Resources\RecordsLifecycleHooks;
@@ -189,6 +194,77 @@ it('calls afterCommit once the outermost transaction commits, and not when it ro
     expect($resource->log)->toContain('afterCreate')
         ->not->toContain('afterCommit:create')
         ->and(Machine::query()->where('name', 'Drill')->exists())->toBeFalse();
+});
+
+it('calls afterCommit of a record on another connection once that connection\'s transaction commits, never on a rollback', function () {
+    config(['database.connections.hata_second' => ['driver' => 'sqlite', 'database' => ':memory:', 'prefix' => '']]);
+    $model = new class extends Model
+    {
+        protected $connection = 'hata_second';
+    };
+    $second = DB::connection('hata_second');
+    // One manager for both connections, as outside the tests: the testing one runs a commit's callbacks at level 1 of
+    // any connection, taking it for the test's own transaction.
+    $manager = new DatabaseTransactionsManager;
+    DB::connection()->setTransactionManager($manager);
+    $second->setTransactionManager($manager);
+    $log = [];
+    $note = function (string $entry) use (&$log, $second): Closure {
+        return function () use (&$log, $entry, $second): void {
+            $log[] = $entry.':'.$second->transactionLevel();
+        };
+    };
+
+    try {
+        RecordTransaction::run($model, $note('callback'), $note('afterCommit'));
+
+        expect($log)->toBe(['callback:1', 'afterCommit:0']);
+
+        $log = [];
+        $second->transaction(function () use ($model, $note, &$log): void {
+            RecordTransaction::run($model, $note('callback'), $note('afterCommit'));
+
+            expect($log)->toBe(['callback:2']);
+        });
+
+        expect($log)->toBe(['callback:2', 'afterCommit:0']);
+
+        $log = [];
+
+        try {
+            $second->transaction(function () use ($model, $note): void {
+                RecordTransaction::run($model, $note('callback'), $note('afterCommit'));
+
+                throw new RuntimeException('Outer failed.');
+            });
+        } catch (RuntimeException) {
+        }
+
+        expect($log)->toBe(['callback:2']);
+    } finally {
+        DB::connection()->setTransactionManager(app('db.transactions'));
+        DB::purge('hata_second');
+    }
+});
+
+it('calls neither afterDelete nor afterCommit when a foreign key refuses a delete for good', function () {
+    $resource = new class extends MakerResource
+    {
+        use RecordsLifecycleHooks;
+
+        public function key(): string
+        {
+            return 'hooked-makers';
+        }
+    };
+    app(Resources::class)->register($resource);
+    $maker = new Maker;
+    $maker->forceFill(['name' => 'Siemens'])->save();
+    Machine::query()->forceCreate(['name' => 'Extruder', 'maker_id' => $maker->id]);
+
+    expect(fn () => app(DeleteRecord::class)->handle(hookAdmin(), $resource, $maker))->toThrow(ProtectedActionException::class)
+        ->and($resource->log)->toBe(['beforeDelete'])
+        ->and(Maker::query()->whereKey($maker->id)->exists())->toBeTrue();
 });
 
 it('fills the form through beforeFill, the fill mutator and afterFill on mount and on the refill after a save', function () {

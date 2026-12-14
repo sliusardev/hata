@@ -3,6 +3,7 @@
 use App\Models\User;
 use Hata\Actions\Resources\SaveRecord;
 use Hata\Forms\Components\Repeater;
+use Hata\Forms\Components\Textarea;
 use Hata\Forms\Components\TextInput;
 use Hata\Forms\Form;
 use Hata\Forms\FormPlace;
@@ -14,9 +15,12 @@ use Hata\Resources\Resource;
 use Hata\Resources\Resources;
 use Hata\Support\Admin\Forms\FormContext;
 use Hata\Support\Localization\ContentLocales;
+use Hata\Support\Settings\SiteSettings;
 use Illuminate\Database\Eloquent\Model;
 use Livewire\Livewire;
 use Tests\Fixtures\Resources\Machine;
+use Tests\Fixtures\Resources\Product;
+use Tests\Fixtures\Resources\ProductResource;
 
 beforeEach(function () {
     seedRolesAndPermissions();
@@ -235,4 +239,41 @@ it('refuses the state hooks in a content type, a theme setting and a repeater\'s
         ->and($both->problemInRow())->toBe("uses live() and afterStateUpdated() (a row's fields run no field code). Remove them")
         ->and(fn () => Repeater::make('rows')->schema([TextInput::make('a')->live()]))->toThrow(InvalidArgumentException::class, 'uses live()')
         ->and(fn () => Repeater::make('rows')->schema([TextInput::make('a')->beforeStateDehydrated(fn () => null)]))->toThrow(InvalidArgumentException::class, 'uses beforeStateDehydrated()');
+});
+
+it('runs afterStateHydrated only on the page\'s own fill of a new translation, not on the state it is copied from', function () {
+    app(SiteSettings::class)->put([
+        'content_locales' => [['code' => 'en', 'active' => true], ['code' => 'uk', 'active' => true]],
+        'content_default_locale' => 'en',
+    ]);
+    $resource = new class extends ProductResource
+    {
+        /** @var list<array{string, mixed}> */
+        public static array $seen = [];
+
+        public function key(): string
+        {
+            return 'hook-products';
+        }
+
+        public function form(): array
+        {
+            return [
+                TextInput::make('name')->required(),
+                TextInput::make('slug')->required()->unique(),
+                Textarea::make('summary')->afterStateHydrated(function (string $operation, ?Model $record): void {
+                    self::$seen[] = [$operation, $record?->getKey()];
+                }),
+            ];
+        }
+    };
+    app(Resources::class)->register($resource);
+    test()->actingAs(User::factory()->withPermissions(['admin.access', 'hook-products.create', 'hook-products.view', 'hook-products.edit'])->create());
+    $drill = Product::query()->create(['name' => 'Drill', 'slug' => 'drill', 'summary' => 'Fast', 'search_index' => 'drill', 'locale' => 'en']);
+
+    Livewire::withQueryParams(['from' => (string) $drill->id, 'locale' => 'uk', 'copy' => '1'])
+        ->test('hata::admin.resources.create', ['resource' => 'hook-products'])
+        ->assertSet('data.summary', 'Fast');
+
+    expect($resource::$seen)->toBe([['create', null]]);
 });

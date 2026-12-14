@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\User;
+use Hata\Forms\Components\Repeater;
 use Hata\Forms\Components\TextInput;
 use Hata\Forms\Get;
 use Hata\Forms\Set;
@@ -227,4 +228,54 @@ it('draws the live watcher on a live field\'s wrapper only, with its debounce or
         ->and($wrapper('both'))->toContain('console.log($state)')->toContain('}, 500)')
         ->and($wrapper('slogan'))->toContain("\$wire.\$watch('data.slogan'")
         ->and(fn () => TextInput::make('x')->live(debounce: 'soon'))->toThrow(InvalidArgumentException::class, 'live() debounce');
+});
+
+it('runs the hook of each field that changed when Livewire sends the whole state as one update', function () {
+    liveFieldPage([
+        TextInput::make('name')->default('a')->afterStateUpdated(noteUpdate('name')),
+        TextInput::make('other')->default('o'),
+        TextInput::make('kept')->default('k')->live()->afterStateUpdated(noteUpdate('kept')),
+    ]);
+
+    Livewire::test(LiveFieldPage::class)
+        ->set('data', ['name' => 'b', 'other' => 'p', 'kept' => 'k'])
+        ->set('data', ['name' => 'b', 'other' => 'q', 'kept' => 'k']);
+
+    expect(LiveFieldPage::$calls)->toBe([['field' => 'name', 'state' => 'b', 'old' => 'a']]);
+});
+
+it('runs a field\'s hook once per request, with its state before the request, however many of its paths change', function () {
+    app(SiteSettings::class)->put([
+        'content_locales' => [['code' => 'uk', 'active' => true], ['code' => 'en', 'active' => true]],
+        'content_default_locale' => 'uk',
+    ]);
+    liveFieldPage([
+        TextInput::make('slogan')->translatable()->live()->afterStateUpdated(noteUpdate('slogan')),
+        Repeater::make('rows')->schema([TextInput::make('city')])->afterStateUpdated(noteUpdate('rows')),
+    ]);
+
+    $page = Livewire::test(LiveFieldPage::class)
+        // both languages in one request, as the browser sends them (`set()` with an array sends one request each)
+        ->update(updates: ['data.slogan.uk' => 'Так', 'data.slogan.en' => 'Yes']);
+
+    expect(LiveFieldPage::$calls)->toBe([
+        ['field' => 'slogan', 'state' => ['uk' => 'Так', 'en' => 'Yes'], 'old' => ['uk' => '', 'en' => '']],
+    ]);
+
+    LiveFieldPage::$calls = [];
+    $page->set('data.rows', [['city' => 'Kyiv'], ['city' => 'Lviv']]);
+    LiveFieldPage::$calls = [];
+    $page->update(updates: ['data.rows.0.city' => 'Odesa', 'data.rows.1.city' => 'Dnipro']);
+
+    expect(LiveFieldPage::$calls)->toBe([
+        ['field' => 'rows', 'state' => [['city' => 'Odesa'], ['city' => 'Dnipro']], 'old' => [['city' => 'Kyiv'], ['city' => 'Lviv']]],
+    ]);
+
+    // one sub-path of the field is enough
+    LiveFieldPage::$calls = [];
+    $page->set('data.slogan.en', 'Yes!');
+
+    expect(LiveFieldPage::$calls)->toBe([
+        ['field' => 'slogan', 'state' => ['uk' => 'Так', 'en' => 'Yes!'], 'old' => ['uk' => 'Так', 'en' => 'Yes']],
+    ]);
 });

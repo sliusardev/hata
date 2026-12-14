@@ -274,10 +274,8 @@ class SaveRecord
 
             $isNew ? $resource->afterCreate($record, $values) : $resource->afterSave($record, $values);
 
-            $record->getConnection()->afterCommit(fn () => $resource->afterCommit($record, $isNew ? 'create' : 'edit'));
-
             return $record;
-        });
+        }, fn () => $resource->afterCommit($record, $isNew ? 'create' : 'edit'));
     }
 
     /**

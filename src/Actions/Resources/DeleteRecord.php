@@ -146,10 +146,10 @@ class DeleteRecord
                     $below->getModel()->newQueryWithoutScopes()->whereKey($keys)->whereNull(RecordTrash::column($record))->update([RecordTrash::attribute($record) => RecordTrash::storedAt($record)]);
                 }
 
-                $this->afterDelete($resource, $record);
+                $resource->afterDelete($record);
 
                 return $keys;
-            });
+            }, fn () => $resource->afterCommit($record, 'delete'));
         }
 
         try {
@@ -163,8 +163,8 @@ class DeleteRecord
 
                 $record->delete();
 
-                $this->afterDelete($resource, $record);
-            });
+                $resource->afterDelete($record);
+            }, fn () => $resource->afterCommit($record, 'delete'));
 
             return [];
         } catch (QueryException $exception) {
@@ -175,15 +175,5 @@ class DeleteRecord
 
             throw ProtectedActionException::because('hata::resources.messages.in_use', ['title' => $resource->getRecordTitle($record)]);
         }
-    }
-
-    /**
-     * The resource's `afterDelete()`, inside the delete's transaction, and its `afterCommit()` once that committed.
-     */
-    private function afterDelete(Resource $resource, Model $record): void
-    {
-        $resource->afterDelete($record);
-
-        $record->getConnection()->afterCommit(fn () => $resource->afterCommit($record, 'delete'));
     }
 }

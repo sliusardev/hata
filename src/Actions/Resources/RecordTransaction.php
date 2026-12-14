@@ -16,19 +16,31 @@ use Illuminate\Support\Facades\DB;
 final class RecordTransaction
 {
     /**
+     * Runs the callback in the record's transaction and, given `$afterCommit`, calls that once the model connection's
+     * transaction committed (inside an outer one, once that one did; never on a rollback). It is registered on the
+     * model's transaction after the default connection's nested one returned: Laravel attaches an `afterCommit()` to
+     * the last pending transaction of any connection, so one registered inside the nested transaction would run when
+     * that commits, before the model's own commit and even when that rolls back.
+     *
      * @template TResult
      *
      * @param  Closure(): TResult  $callback
+     * @param  (Closure(): void)|null  $afterCommit
      * @return TResult
      */
-    public static function run(Model $model, Closure $callback): mixed
+    public static function run(Model $model, Closure $callback, ?Closure $afterCommit = null): mixed
     {
         $connection = $model->getConnection();
+        $nested = $connection->getName() === DB::connection()->getName() ? $callback : fn (): mixed => DB::transaction($callback);
 
-        if ($connection->getName() === DB::connection()->getName()) {
-            return $connection->transaction($callback);
-        }
+        return $connection->transaction(function () use ($connection, $nested, $afterCommit): mixed {
+            $result = $nested();
 
-        return $connection->transaction(fn (): mixed => DB::transaction($callback));
+            if ($afterCommit !== null) {
+                $connection->afterCommit($afterCommit);
+            }
+
+            return $result;
+        });
     }
 }
