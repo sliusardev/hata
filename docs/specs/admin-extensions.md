@@ -307,7 +307,7 @@ Every content list, the Blocks list and every resource's list, the users list in
 | `visibleIn` | a `Closure(ListContext): bool`; null is every tab |
 | `permission`, `order` | a string ability or a `Closure(HataUser, ListContext): bool`, and the order; a column the user may not see is neither drawn nor loaded nor sortable |
 | `visibleFrom`, `align` | `md` or `lg`; `start`, `center` or `end` |
-| `heading` | a `Closure(ListContext): ?string` naming the column on one list in place of `label` (null keeps the label), asked once per render: the terms column is headed by the type's taxonomies, "Categories / Tags" |
+| `heading` | a `Closure(ListContext): ?string` naming the column on one list in place of `label` (null keeps the label), asked once per render: a taxonomy's terms column is headed by the taxonomy's `pluralModelLabel()` in the request's language |
 | `tooltip`, `wrap`, `lineClamp` | a `Closure(Model, ListContext): ?string`, the native `title` of a `Closure` value (escaped; an empty one is none); the cell's text wraps (cells stay on one line otherwise); at most that many lines of a `Closure` value, the rest hidden (give `wrap: true` with it). A resource's `TextColumn` fills them from `limit()`, `words()`, `lineClamp()`, `wrap()` and `tooltip()` ([resources](resources.md)) |
 
 **What a row carries.** A users row is the whole `users` row, with `roles` loaded (`UserResource::getEloquentQuery()`). A content row is the whole `entries` row (the resource list's query), with what the columns load: the title column's `image` (a constrained select, a type with the image part), `author` (`author.name`), the group's records for the language chips, `terms` for a type with taxonomies (a taxonomy's row has `term_records_count` instead). Anything else comes through the column's `with`: `with: fn ($query) => $query->withCount('comments')` for a count. A site column's `with` for a relation the list already loads replaces the list's own constrained load, so name another relation or add a `Closure`. An unknown or hidden `?sort=` falls back to the list's default. A registered sort on a tree's list is flat: the tree order and its indent come back with "Tree order". Registered sorts are never on JSON `fields` keys (decision 57).
@@ -316,7 +316,7 @@ A content type's own columns are its `ContentType::table()`, compiled under `con
 
 | Target | Key | Order | Shown |
 |---|---|---|---|
-| `content.@records` | `taxonomies` | 15 | the type has an active taxonomy; headed by the taxonomies' names |
+| `content.@records` | `terms_<taxonomy>` (`terms_categories`, `terms_tags`) | 15 | one per taxonomy, in registration order, on the list of a type it classifies while it is active; headed by its `pluralModelLabel()`, showing only its terms. Every one eager-loads the same `terms` (a constrained select), so the page's terms of all taxonomies are one query. Made when a records list first resolves (`addLazy()`) |
 | `content.@taxonomies` | `records` | 20 | how many records use the term |
 | `content.*` | `status` | 18 | not in the trash and the type publishes |
 | `content.*` | `removal` | 60 | the trash tab |

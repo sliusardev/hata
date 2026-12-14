@@ -223,7 +223,7 @@ test('the list of posts shows their terms and narrows to one, and the list of a 
 
     Livewire::test('hata::admin.resources.index', ['resource' => 'posts'])
         ->assertSeeHtml(['data-test="list-filter-categories"', 'data-test="list-filter-tags"'])
-        ->assertSeeHtml('data-test="entry-terms-'.$filed->id.'"')
+        ->assertSeeHtml(['data-test="entry-terms-categories-'.$filed->id.'"', 'data-test="entry-terms-tags-'.$filed->id.'"'])
         ->assertSee(['News', 'Roofs'])
         ->set('filters.categories', (string) $news->id)
         ->assertSeeHtml([$row($filed), $row($both)])

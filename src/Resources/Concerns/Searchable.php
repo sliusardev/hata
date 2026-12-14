@@ -32,13 +32,26 @@ trait Searchable
     }
 
     /**
-     * Sets `search_index` from the given values; the caller saves the record.
+     * Sets `search_index` from the given values; the caller saves the record. Every writer of the index goes through
+     * here (the resource engine's save, the shared values written to a group, linking, `hata:resources-reindex-search`), so a
+     * model with an index of its own (`Entry`) overrides `searchIndexOf()` and all of them write the same text.
      *
      * @param  array<int|string, mixed>  $texts
      */
     public function fillSearchIndex(array $texts): void
     {
-        $this->setAttribute('search_index', static::searchableText($texts));
+        $this->setAttribute('search_index', $this->searchIndexOf($texts));
+    }
+
+    /**
+     * The record's index text, given the text of the resource's `searchable()` fields and columns: those joined
+     * (`searchableText()`). A model that builds its index from its own source overrides it.
+     *
+     * @param  array<int|string, mixed>  $texts
+     */
+    protected function searchIndexOf(array $texts): string
+    {
+        return static::searchableText($texts);
     }
 
     /**

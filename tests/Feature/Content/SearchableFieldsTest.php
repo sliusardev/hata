@@ -126,7 +126,10 @@ test('a shared searchable field is searched in every translation, also after one
     saveEntry($this->admin, $en->fresh()->type, $en->fresh()->locale, searchableProductData(['title' => 'Kettle', 'slug' => 'kettle', 'fields' => ['brand' => 'Siemens']]), record: $en->fresh());
 
     expect(productsFound('siemens'))->toBe(['Kettle', 'Чайник'])
-        ->and(productsFound('bosch'))->toBe([]);
+        ->and(productsFound('bosch'))->toBe([])
+        // the other translation keeps its own title and slug in its index (one writer of an entry's index)
+        ->and(productsFound('чайник'))->toBe(['Чайник'])
+        ->and(productsFound('chainyk'))->toBe(['Чайник']);
 });
 
 test('a record linked as a translation is searched by the shared field of its new group', function () {
@@ -135,7 +138,9 @@ test('a record linked as a translation is searched by the shared field of its ne
 
     app(LinkTranslation::class)->handle($this->admin, $this->type, $uk, $en);
 
-    expect(productsFound('bosch'))->toBe(['Kettle', 'Чайник'])->and(productsFound('philips'))->toBe([]);
+    expect(productsFound('bosch'))->toBe(['Kettle', 'Чайник'])->and(productsFound('philips'))->toBe([])
+        ->and(productsFound('kettle'))->toBe(['Kettle'])
+        ->and($en->fresh()->search_index)->toBe('kettle kettle bosch');
 });
 
 test('hata:content-reindex-search rebuilds the index of stored records, trashed ones too, without touching their dates', function () {

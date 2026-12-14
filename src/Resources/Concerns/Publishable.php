@@ -19,6 +19,13 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  */
 trait Publishable
 {
+    /**
+     * Whether each model class uses `SoftDeletes`, read once per class (`isPublic()` runs per record on public pages).
+     *
+     * @var array<class-string, bool>
+     */
+    private static array $publishableTrashes = [];
+
     public function initializePublishable(): void
     {
         $this->mergeCasts([
@@ -40,7 +47,7 @@ trait Publishable
      */
     public function isPublic(): bool
     {
-        if (in_array(SoftDeletes::class, class_uses_recursive($this), true) && $this->trashed()) {
+        if ((self::$publishableTrashes[static::class] ??= in_array(SoftDeletes::class, class_uses_recursive(static::class), true)) && $this->trashed()) {
             return false;
         }
 

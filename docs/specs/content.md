@@ -185,7 +185,7 @@ keeping a disabled field's stored value needs a rule of its own, not built): `Co
 through `Field::problemIn(FormPlace::ContentType)` (decision 97), e.g. `The field [code] of the content type [notes]
 uses aside(): only a resource's or a page's form has a side column. Remove aside().`
 
-**Defaults.** A field's `default()` fills a new record's form (`EntryForm::fillEmpty()`) and a repeater's new row; a new
+**Defaults.** A field's `default()` fills a new record's form (`Form::fill()`) and a repeater's new row; a new
 translation copies its source instead, and an existing record shows what it stores.
 
 **Searchable fields.** `searchable()` on a field (on a `Select`: `searchableInList()`) makes the admin list's search find a record by that field's value:
@@ -809,8 +809,9 @@ admin", "Trash in the admin"), at `admin.content.index`. What content adds:
   `partials/admin/lists/columns/content/title`: the image's thumbnail for a type with the image part, the title, the
   home page's badge, the status badge on a phone, the address `url(false)` of a routable type; `data-test="entry-row-<id>"`),
   the author (a type with authors), the Date (`EntryDateColumn`: published on, else made on, sorted by
-  `coalesce(published_at, created_at)`, the order a flat type opens in, newest first, as before) and Updated (`updated_at`, sortable); then the registered ones: the terms (`content.@records`,
-  headed by the type's taxonomies), the records of a term (`content.@taxonomies`), the status (`content.*`, a type
+  `coalesce(published_at, created_at)`, the order a flat type opens in, newest first, as before) and Updated (`updated_at`, sortable); then the registered ones: a column per active taxonomy of the type
+  (`terms_<taxonomy>`, `content.@records`, headed by the taxonomy's name, its own terms only; the page's terms of every
+  taxonomy in one query), the records of a term (`content.@taxonomies`), the status (`content.*`, a type
   that publishes, not in the trash) and the removal date in the trash ([admin-extensions](admin-extensions.md)).
 - A select per taxonomy of the type narrows the list to one of its terms (`filter[<taxonomy>]=<id>`,
   `Hata\Content\TermFilter`, registered when the taxonomy registers; its options are the terms of the language the list

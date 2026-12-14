@@ -105,7 +105,8 @@ and rename the media usage field of a record's image (`image` → `image_id`). B
   (`content_type('posts')?->pluralModelLabel()` in a theme). Every resource hook (columns, filters, record actions,
   form cards, `saving()`, `saved()`, `deletionDenial()` …) now works on a content type.
 - **Saving content from code** goes through the resource actions: `SaveRecord` (the `slug` in `address:`, the
-  status and date in `publication:`, a translation through `NewTranslation`), `DeleteRecord`, `RestoreRecord`,
+  status, date and `author_id` in `publication:`, an `author_id` left out keeping a saved record's author and making
+  the actor a new one's, a translation through `NewTranslation`), `DeleteRecord`, `RestoreRecord`,
   `ForceDeleteRecord`, `SetRecordStatus`, `LinkTranslation` and `UnlinkTranslation` of `Hata\Actions\Resources`.
   `CreateEntry`, `UpdateEntry`, `EntryWriter`, `LinkTranslations` and content's `UnlinkTranslation` are gone; the
   Entry trash actions serve the Blocks list only until roadmap item 7.
@@ -120,6 +121,13 @@ and rename the media usage field of a record's image (`image` → `image_id`). B
   the `SeoPreview` field, `getTableSelect()` (the columns a list reads), `applyDefaultSort()`, `isAvailable()`,
   `targets()`, moving a record to another language.
 - The `hata::content.form.*` lines of the old form are gone; a site that overrode them can delete its lines.
+- **The terms column of a content list is one column per taxonomy**: `terms_<taxonomy>` (`terms_categories`,
+  `terms_tags`) on `content.@records`, each headed by its taxonomy's name, in place of the one `taxonomies` column
+  ("Categories / Tags"). A site that removed or changed `taxonomies` names the new keys; the view
+  `partials/admin/lists/columns/content/taxonomies` is now `…/content/terms` (given `record` and `taxonomy`), and the
+  line `hata::content.list.columns.taxonomies` is gone.
+- **`Hata\Resources\RecordAddress`** has a new method, `pathIndex(Resource $resource): array` (the columns of the
+  unique index that holds the path); a site's own address writer adds it.
 
 ### What changed for v0.19.0 (panels)
 

@@ -14,7 +14,7 @@
                 <flux:table.column sortable :sorted="$this->sortColumn() === 'title'" :direction="$this->sortDirection()" wire:click="sort('title')">{{ __('hata::content.list.columns.title') }}</flux:table.column>
             @endif
             @foreach ($this->listColumns as $column)
-                @include('hata::partials.admin.lists.column-header', ['column' => $column, 'sortBy' => $this->sortColumn(), 'direction' => $this->sortDirection(), 'label' => $column->key === 'taxonomies' ? implode(' / ', array_map(fn ($taxonomy) => $taxonomy->pluralModelLabel(), $taxonomies)) : null])
+                @include('hata::partials.admin.lists.column-header', ['column' => $column, 'sortBy' => $this->sortColumn(), 'direction' => $this->sortDirection(), 'label' => null])
             @endforeach
             <flux:table.column align="end"><span class="sr-only">{{ __('hata::content.list.columns.actions') }}</span></flux:table.column>
         </flux:table.columns>

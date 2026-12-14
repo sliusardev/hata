@@ -646,7 +646,8 @@ are `hata::forms.*`.
   null to leave the slug as it is). `SaveRecord` and the Address card reach the address only through the writer, a
   `Hata\Resources\RecordAddress`: `lockForSave($resource, $record, $withGroup)`, `beforeSave($resource, $record)` (the
   typed slug put on the record, checked; called when the card sent one), `afterSave($resource, $record)` (after the
-  record is stored) and `prefix($resource, $record, $locale)` (the card's prefix). `ResourcePaths` is the writer of a
+  record is stored), `prefix($resource, $record, $locale)` (the card's prefix) and `pathIndex($resource)` (the columns of
+  the unique index that holds the path, in memory: how `SaveRecord` tells a lost race for a path). `ResourcePaths` is the writer of a
   resource with public pages (its model events build the path, so `afterSave()` does nothing); content's `EntryPaths`
   implements it too until 6b. The slug's format is checked with the fields (`PublicSlug::FORMAT`, content's).
   Then, inside the transaction before anything is written, as content's `EntryPaths::lockEntries()` (both through
@@ -956,7 +957,8 @@ Schema::table('products', function (Blueprint $table) {
   it is the default one. The source must be a record of the resource that `getEloquentQuery()` shows the user (else
   `AuthorizationException`); without one the record starts a group of its own. A group that already has the language
   (a trashed translation too) is a `locale` error (`resources.translations.taken`), also when another save stored it
-  after the check: the unique index refuses the insert inside a savepoint and the save answers with the same error.
+  after the check: the `(group, locale)` unique index refuses the write and the save answers with the same error, read
+  from the database's message with no query (also for a language move beaten the same way).
   A saved record stays editable in a switched-off language.
 - **Moving a saved record to another language** (decision 63): `SaveRecord::handle(..., new NewTranslation($locale))` on a
   saved record whose language differs moves it in the same save, checked before anything else: the language must be
@@ -1273,7 +1275,9 @@ an import, a seeder, a site's own code) keeps them, not only `SaveRecord`:
 - **Two saves at once**: the checks above read without a lock for a record that has no row to lock yet (a new record
   at the base), so two saves may both find a path free. `sluggable()`'s unique index refuses the second write:
   `SaveRecord` turns that refusal into the `address.slug` error "taken" (`resources.form.slug.taken`; it reads the
-  index from the database's message, no query), while a plain Eloquent save (an import, a seeder, parallel queue
+  index from the database's message, no query: the writer names its columns, `RecordAddress::pathIndex()`,
+  `(locale, path)` or `(path)` for `ResourcePaths`, `(type, locale, path)` for content's `EntryPaths`; a write inside
+  `beforeSave()`, content's move below a new path, is caught the same way), while a plain Eloquent save (an import, a seeder, parallel queue
   workers) gets the database's `UniqueConstraintViolationException`, to retry; without a race a plain save keeps its
   silent `-2`. The index covers one table: two tables that share a base (an `under()` pair) are kept apart by the
   checks only (see Known limits).

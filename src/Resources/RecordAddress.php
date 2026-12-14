@@ -47,6 +47,15 @@ interface RecordAddress
     public function root(Resource $resource, string $locale): ?string;
 
     /**
+     * The columns of the unique index that holds the record's path, in their order (`['locale', 'path']`): a save that
+     * loses a race for a path to another save (the index refusing the write) is told from another refusal by it, with
+     * no query. In memory.
+     *
+     * @return list<string>
+     */
+    public function pathIndex(Resource $resource): array;
+
+    /**
      * The foreign keys that file the record under a parent, in the order they win. In memory.
      *
      * @return list<string>

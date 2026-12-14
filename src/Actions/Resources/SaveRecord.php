@@ -4,7 +4,6 @@ namespace Hata\Actions\Resources;
 
 use Carbon\CarbonImmutable;
 use Closure;
-use Hata\Content\ContentType;
 use Hata\Contracts\HataUser;
 use Hata\Enums\EntryStatus;
 use Hata\Exceptions\FormCardFailed;
@@ -67,7 +66,8 @@ class SaveRecord
      * the change check and the copy work on the column (`ResourceForm::storageColumn()`).
      *
      * On a `Publishable` model, `$publication` (`status`: `draft` or `published`; `published_at`: a `Y-m-d\TH:i` date
-     * in the site's display timezone, or empty) is the record's status and date, validated with the fields (errors
+     * in the site's display timezone, or empty; `author_id` where the form shows the author, left out: a saved record keeps
+     * its author, a new one is the actor's) is the record's status and date, validated with the fields (errors
      * keyed `publication.<key>`): publishing or scheduling needs `edit` (a creator saves a draft), and a record
      * published without a date is dated now. Left out (null), the status and date stay as they are (a new record:
      * the column's default, a draft). Publication is per record: a translation has its own.
@@ -80,14 +80,19 @@ class SaveRecord
      * reserved at the base, not held in the address space); after the record is stored, `RecordAddress::afterSave()`. An empty slug is made from the title, with `-2`, `-3`…
      * on a clash (the `HasPublicAddress` trait). Errors are keyed `address.slug`, and a parent's by its field
      * (`data.<foreign key>`, else `address.slug`). The trait then builds the path and moves the records below. Two
-     * saves that take one path at once both pass the checks; `sluggable()`'s unique index refuses the second, which
-     * comes out as the `address.slug` "taken" error (`insertOrSave()`, no query).
+     * saves that take one path at once both pass the checks; the writer's unique index of the path (`pathIndex()`)
+     * refuses the second, which comes out as the `address.slug` "taken" error; likewise two saves that take one
+     * language of a group (a new translation, a language move) give the second the `locale` "taken" error
+     * (`refusals()`, no query).
      *
      * @param  array<string, mixed>  $data  field name → form value
      * @param  (Closure(Model): void)|null  $alsoSave
      * @param  array<string, mixed>  $children  relation → list of rows (`id` and the sub-fields' form values); a
      *                                          relation left out keeps its rows as they are
-     * @param  array{status?: mixed, published_at?: mixed}|null  $publication
+     * @param  array{status?: mixed, published_at?: mixed, author_id?: mixed}|null  $publication  `author_id` (a resource
+     *                                                                                            whose form shows the author):
+     *                                                                                            left out, a saved record keeps
+     *                                                                                            its author
      * @param  array{slug?: mixed}|null  $address  the Address card of a resource with public pages (null: the
      *                                             record's slug stays as it is)
      *
@@ -131,13 +136,12 @@ class SaveRecord
         }
 
         $form = ResourceForm::for($resource);
-        $context = new FormContext($resource->target(), $resource instanceof ContentType ? $resource : null, $actor, $isNew, $resource, $translatable ? ($record?->getAttribute('locale') ?? $locale) : null, $record, $source);
+        $context = new FormContext($resource->target(), $resource->contentType(), $actor, $isNew, $resource, $translatable ? ($record?->getAttribute('locale') ?? $locale) : null, $record, $source);
         // A new translatable record is validated in its language (`unique()`, the relationships' choices).
         $validatedFor = $record ?? ($translatable ? $resource->newModel()->setAttribute('locale', $locale) : null);
         $publishes = $resource->publishes() && $publication !== null;
         $writer = $resource->addressWriter();
-        $public = $writer !== null;
-        $addressed = $public && $address !== null;
+        $addressed = $writer !== null && $address !== null;
         $validated = Validator::make(
             ['data' => $data, 'children' => $children, ...($publishes ? ['publication' => $publication] : []), ...($addressed ? ['address' => $address] : [])],
             [...$form->rules($validatedFor, $context), ...($publishes ? self::publicationRules($resource) : []), ...($addressed ? self::addressRules() : [])],
@@ -172,7 +176,7 @@ class SaveRecord
 
         $slug = $addressed ? trim(is_string($address['slug'] ?? null) ? $address['slug'] : '') : null;
 
-        return RecordTransaction::run($record, function () use ($resource, $form, $context, $record, $isNew, $values, $rows, $alsoSave, $shared, $source, $takesShared, $writesShared, $published, $writer, $public, $slug): Model {
+        return RecordTransaction::run($record, function () use ($resource, $form, $context, $record, $isNew, $values, $rows, $alsoSave, $shared, $source, $takesShared, $writesShared, $published, $writer, $slug): Model {
             $resource->saving($record, $values);
 
             $stored = $form->dehydrate($values, $isNew ? null : $record, $context);
@@ -207,8 +211,9 @@ class SaveRecord
 
             // Locks in one order for every save: an `under()` parent's row, then the record's table in key order (the
             // group's rows, the record, a parent of its own tree), all through `lockForSave()` on a public resource.
+            // (a saved record that moves stores itself here: its path below a new parent, its old address in a language move)
             if ($writer !== null) {
-                $this->addressErrors($resource, $form, $record, fn () => $this->address($writer, $resource, $record, $slug, $writesShared));
+                $this->addressErrors($resource, $form, $record, fn () => $this->refusals($resource, $writer, $record, fn () => $this->address($writer, $resource, $record, $slug, $writesShared)));
             } elseif ($writesShared) {
                 $this->lockGroup($record);
             }
@@ -216,11 +221,11 @@ class SaveRecord
             $this->fillSearchIndex($form, $record, $stored);
             // The trait's checks on the save (a slug moving records below past 255 characters) show in the card too.
             $writer !== null
-                ? $this->addressErrors($resource, $form, $record, function () use ($writer, $resource, $record, $isNew, $public): void {
-                    $this->insertOrSave($resource, $record, $isNew, $public);
+                ? $this->addressErrors($resource, $form, $record, function () use ($writer, $resource, $record): void {
+                    $this->refusals($resource, $writer, $record, fn (): bool => $record->save());
                     $writer->afterSave($resource, $record);
                 })
-                : $this->insertOrSave($resource, $record, $isNew, $public);
+                : $this->refusals($resource, null, $record, fn (): bool => $record->save());
 
             // a new translation joined its source's group
             if ($isNew && $source !== null && method_exists($record, 'touchTranslationGroup')) {
@@ -401,7 +406,12 @@ class SaveRecord
             return $record === null ? [...$stored, 'author_id' => $actor->getAuthIdentifier()] : $stored;
         }
 
-        $author = is_numeric($publication['author_id'] ?? null) ? (int) $publication['author_id'] : null;
+        // Left out (a save from code), a saved record keeps its author and a new one takes the actor (`handle()`).
+        if (! array_key_exists('author_id', $publication)) {
+            return $stored;
+        }
+
+        $author = is_numeric($publication['author_id']) ? (int) $publication['author_id'] : null;
 
         if ($author !== null && $author !== (int) $record?->getAttribute('author_id') && ! EntryAuthors::query($resource)->whereKey($author)->exists()) {
             throw ValidationException::withMessages(['publication.author_id' => __('hata::content.entry.author_invalid')]);
@@ -429,47 +439,40 @@ class SaveRecord
     }
 
     /**
-     * Whether the group has a record in the language, trashed ones counted (locked inside a save).
+     * Whether the group has a record in the language, trashed ones counted.
      */
-    private function groupHolds(Resource $resource, mixed $group, string $locale, bool $lock = false): bool
+    private function groupHolds(Resource $resource, mixed $group, string $locale): bool
     {
         $model = $resource->newModel();
-        $query = $model->newQueryWithoutScopes()->where(TranslationGroup::column($model), $group)->where('locale', $locale);
 
-        return ($lock ? $query->lockForUpdate() : $query)->first([$model->getKeyName()]) !== null;
+        return $model->newQueryWithoutScopes()->where(TranslationGroup::column($model), $group)->where('locale', $locale)->first([$model->getKeyName()]) !== null;
     }
 
     /**
-     * Saves the record; a new translatable one inside a savepoint, so that a translation of its language that another
-     * save stored after the check (the unique index refusing the insert) is a `locale` error, not a failure. On a
-     * resource with public pages, `sluggable()`'s unique index refusing the record's path (another save took it after
-     * the checks) is a `slug` error ("taken"), read from the database's message, with no query. Another unique index
+     * Runs a write of the save and turns a unique index's refusal that another save caused after the checks into the
+     * error the checks would have given, read from the database's message with no query: the address writer's path
+     * index (`RecordAddress::pathIndex()`) is the `slug` "taken" error, a translatable model's `(group, locale)` index
+     * the `locale` "taken" error (a new translation, or a language move, beaten by another save). Another unique index
      * refusing (a column's own) is thrown on.
+     *
+     * @template TResult
+     *
+     * @param  Closure(): TResult  $step
+     * @return TResult
      *
      * @throws ValidationException
      */
-    private function insertOrSave(Resource $resource, Model $record, bool $isNew, bool $public): void
+    private function refusals(Resource $resource, ?RecordAddress $writer, Model $record, Closure $step): mixed
     {
         try {
-            if (! $isNew || ! $resource->isTranslatable()) {
-                $record->save();
-
-                return;
-            }
-
-            try {
-                $record->getConnection()->transaction(fn (): bool => $record->save());
-            } catch (UniqueConstraintViolationException $exception) {
-                if (! ($public && self::refusesPath($resource, $record, $exception))
-                    && $this->groupHolds($resource, $record->getAttribute(TranslationGroup::column($record)), (string) $record->getAttribute('locale'), lock: true)) {
-                    throw ValidationException::withMessages(['locale' => __('hata::resources.translations.taken')]);
-                }
-
-                throw $exception;
-            }
+            return $step();
         } catch (UniqueConstraintViolationException $exception) {
-            if ($public && self::refusesPath($resource, $record, $exception)) {
+            if ($writer !== null && self::breaks($record, $writer->pathIndex($resource), $exception)) {
                 throw ValidationException::withMessages(['slug' => __('hata::resources.form.slug.taken')]);
+            }
+
+            if ($resource->isTranslatable() && self::breaks($record, [TranslationGroup::column($record), 'locale'], $exception)) {
+                throw ValidationException::withMessages(['locale' => __('hata::resources.translations.taken')]);
             }
 
             throw $exception;
@@ -477,14 +480,15 @@ class SaveRecord
     }
 
     /**
-     * Whether the refused write broke `sluggable()`'s unique index on the record's table: `(locale, path)` for a
-     * translatable resource, else `(path)`. MySQL, MariaDB, PostgreSQL and SQL Server name the index (Laravel's own
-     * name, `<prefix><table>_locale_path_unique`), SQLite its columns (`<table>.locale, <table>.path`).
+     * Whether the refused write broke the unique index on these columns of the record's table. MySQL, MariaDB,
+     * PostgreSQL and SQL Server name the index (Laravel's own name, `<prefix><table>_<columns>_unique`), SQLite its
+     * columns (`<table>.locale, <table>.path`).
+     *
+     * @param  list<string>  $columns
      */
-    private static function refusesPath(Resource $resource, Model $record, UniqueConstraintViolationException $exception): bool
+    private static function breaks(Model $record, array $columns, UniqueConstraintViolationException $exception): bool
     {
         $table = $record->getConnection()->getTablePrefix().$record->getTable();
-        $columns = $resource->isTranslatable() ? ['locale', 'path'] : ['path'];
         $index = strtolower(str_replace(['-', '.'], '_', $table.'_'.implode('_', $columns).'_unique'));
         $sqlite = 'UNIQUE constraint failed: '.implode(', ', array_map(fn (string $column): string => $table.'.'.$column, $columns));
         $message = $exception->getMessage();

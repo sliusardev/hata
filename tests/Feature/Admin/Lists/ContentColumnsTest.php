@@ -69,8 +69,32 @@ test('the content list renders Hata columns from the registry', function () {
         ->not->toContain(__('hata::content.list.columns.status'))
         ->not->toContain(__('hata::content.list.columns.author'));
 
+    // one column per active taxonomy of the type, in registration order, each headed by its name
     $posts = contentColumnHeaders(contentList('posts')->html());
-    expect($posts[1])->toBe('Categories / Tags');
+    expect(array_slice($posts, 1, 2))->toBe(['Categories', 'Tags']);
+});
+
+test('each taxonomy column shows only its own terms', function () {
+    $news = Entry::factory()->published()->create(['type' => 'categories', 'title' => 'News', 'slug' => 'news', 'path' => 'news']);
+    $roofs = Entry::factory()->published()->create(['type' => 'tags', 'title' => 'Roofs', 'slug' => 'roofs', 'path' => 'roofs']);
+    $post = Entry::factory()->published()->create(['type' => 'posts', 'title' => 'Open day', 'slug' => 'open-day', 'path' => 'open-day']);
+    $post->terms()->attach([$news->id, $roofs->id]);
+
+    $html = contentList('posts')->html();
+    $cell = function (string $taxonomy) use ($html, $post): string {
+        preg_match('/data-test="entry-terms-'.$taxonomy.'-'.$post->id.'"[^>]*>(.*?)<\/div>/s', $html, $match);
+
+        return trim(strip_tags($match[1] ?? ''));
+    };
+
+    expect($cell('categories'))->toBe('News')
+        ->and($cell('tags'))->toBe('Roofs');
+});
+
+test('a site removes one taxonomy column by its key', function () {
+    Hata::columns('content.@records')->remove('terms_tags');
+
+    expect(array_slice(contentColumnHeaders(contentList('posts')->html()), 1, 2))->toBe(['Categories', __('hata::content.list.columns.status')]);
 });
 
 test('the trash shows the removal column instead of status', function () {

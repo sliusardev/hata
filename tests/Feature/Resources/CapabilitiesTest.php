@@ -6,6 +6,7 @@ use Hata\Exceptions\ResourceRegistrationException;
 use Hata\Forms\Components\Repeater;
 use Hata\Forms\Components\Select;
 use Hata\Forms\Components\TextInput;
+use Hata\Resources\Concerns\Publishable;
 use Hata\Resources\Resource;
 use Hata\Resources\Resources;
 use Hata\Resources\Translations;
@@ -214,4 +215,15 @@ it('backfills an existing table', function () {
 
     expect($after->take(3)->pluck('translation_group')->all())->toBe($before)
         ->and($after->last()->locale)->toBe('uk');
+});
+
+it('tells a public record of a publishable model without the trash', function () {
+    $record = new class extends Model
+    {
+        use Publishable;
+    };
+    $record->forceFill(['status' => EntryStatus::Published, 'published_at' => now()->subDay()]);
+
+    expect($record->isPublic())->toBeTrue()
+        ->and($record->forceFill(['status' => EntryStatus::Draft])->isPublic())->toBeFalse();
 });

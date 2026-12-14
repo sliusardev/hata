@@ -133,6 +133,17 @@ class Entry extends Model implements PublicRecord, UsesMedia
     }
 
     /**
+     * The index the resource engine writes (`Searchable::fillSearchIndex()`, on the saved record, on the other records
+     * of its group when a shared field changes, on a linked record) is the entry's own: the same as the `saving` hook's.
+     *
+     * @param  array<int|string, mixed>  $texts
+     */
+    protected function searchIndexOf(array $texts): string
+    {
+        return mb_strtolower($this->searchIndexSource());
+    }
+
+    /**
      * Stores the search index again when it no longer matches the record (a shared field changed in another
      * translation, a field was made searchable), without touching the record's dates. Says whether it changed.
      */

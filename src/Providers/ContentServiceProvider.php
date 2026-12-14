@@ -16,6 +16,7 @@ use Hata\Support\Admin\Lists\ListContext;
 use Hata\Support\Admin\Lists\TableColumn;
 use Hata\Support\Content\ContentTypes;
 use Hata\Support\Permissions\PermissionRegistry;
+use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Support\Facades\Gate;
@@ -69,43 +70,45 @@ class ContentServiceProvider extends ServiceProvider
     }
 
     /**
-     * The columns of the content lists that are content's own: the terms of a record under each taxonomy of its type
-     * (`taxonomies`, order 15, on the lists of records whose type has an active taxonomy, the page's terms read in one
-     * query) and a term's number of records (`records`, order 20, on a taxonomy's list, a subquery of the page query).
+     * The columns of the content lists that are content's own: a record's terms under each taxonomy (`terms_<taxonomy>`,
+     * order 15, in registration order, on the lists of the types the taxonomy is active for, headed by its
+     * `pluralModelLabel()`; every such column eager-loads the same `terms`, so the page's terms of all taxonomies are
+     * read in one query) and a term's number of records (`records`, order 20, on a taxonomy's list, a subquery of the
+     * page query). The term columns are made when a records list first resolves its target, from the taxonomies
+     * registered by then.
      */
     private function registerListColumns(): void
     {
         $views = 'hata::partials.admin.lists.columns.content.';
 
-        Hata::columns('content.@records')->add(new TableColumn(
-            'taxonomies',
-            'hata::content.list.columns.taxonomies',
-            $views.'taxonomies',
-            with: ['terms' => fn (BelongsToMany $terms) => $terms->select(['entries.id', 'entries.type', 'entries.title'])],
-            visibleIn: function (ListContext $context): bool {
-                $types = $this->app->make(ContentTypes::class);
+        Hata::columns('content.@records')->addLazy(function () use ($views): array {
+            $types = $this->app->make(ContentTypes::class);
+            $with = ['terms' => fn (BelongsToMany $terms) => $terms->select(['entries.id', 'entries.type', 'entries.title'])];
+            $columns = [];
 
-                return $context->type !== null && array_any(
-                    $types->taxonomiesOf($context->type->key()),
-                    fn (ContentType $taxonomy): bool => $types->isActive($taxonomy->key()),
-                );
-            },
-            order: 15,
-            visibleFrom: 'lg',
-            // the list's active taxonomies by name (`Categories / Tags`)
-            heading: function (ListContext $context): ?string {
-                $types = $this->app->make(ContentTypes::class);
-                $names = [];
-
-                foreach ($context->type === null ? [] : $types->taxonomiesOf($context->type->key()) as $taxonomy) {
-                    if ($types->isActive($taxonomy->key())) {
-                        $names[] = $taxonomy->pluralModelLabel();
-                    }
+            foreach ($types->all() as $taxonomy) {
+                if (! $taxonomy->isTaxonomy()) {
+                    continue;
                 }
 
-                return $names === [] ? null : implode(' / ', $names);
-            },
-        ));
+                $key = $taxonomy->key();
+                $columns[] = new TableColumn(
+                    'terms_'.$key,
+                    $taxonomy->pluralModelLabel(),
+                    fn (Entry $record): View => view($views.'terms', ['record' => $record, 'taxonomy' => $key]),
+                    with: $with,
+                    visibleIn: fn (ListContext $context): bool => $context->type !== null
+                        && in_array($context->type->key(), $taxonomy->taxonomyOf(), true)
+                        && $types->isActive($key),
+                    order: 15,
+                    visibleFrom: 'lg',
+                    // the taxonomy's name in the interface's language of the request
+                    heading: fn (): string => $taxonomy->pluralModelLabel(),
+                );
+            }
+
+            return $columns;
+        });
 
         Hata::columns('content.@taxonomies')->add(new TableColumn(
             'records',

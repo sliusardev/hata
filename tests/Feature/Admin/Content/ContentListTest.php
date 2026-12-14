@@ -444,7 +444,7 @@ it('narrows posts by a term of their taxonomy', function () {
 
     entryList([], 'posts')
         ->assertSeeHtml(['data-test="list-filter-categories"', 'data-test="list-filter-tags"'])
-        ->assertSee(['Filed post', 'Loose post', 'Categories / Tags']);
+        ->assertSee(['Filed post', 'Loose post', 'Categories', 'Tags']);
 
     entryList(['filter' => ['categories' => (string) $news->id]], 'posts')->assertSee('Filed post')->assertDontSee('Loose post');
     entryList(['filter' => ['categories' => '999999']], 'posts')->assertSee(['Filed post', 'Loose post']);

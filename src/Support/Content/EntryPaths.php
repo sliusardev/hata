@@ -363,6 +363,16 @@ class EntryPaths implements RecordAddress
     }
 
     /**
+     * The entries' unique index of a path: `(type, locale, path)`.
+     *
+     * @return list<string>
+     */
+    public function pathIndex(Resource $resource): array
+    {
+        return ['type', 'locale', 'path'];
+    }
+
+    /**
      * `parent_id` for a tree type.
      *
      * @return list<string>

@@ -753,6 +753,16 @@ class ResourcePaths implements RecordAddress
     }
 
     /**
+     * `sluggable()`'s unique index: `(locale, path)` for a translatable resource, else `(path)`.
+     *
+     * @return list<string>
+     */
+    public function pathIndex(Resource $resource): array
+    {
+        return $resource->isTranslatable() ? ['locale', 'path'] : ['path'];
+    }
+
+    /**
      * The foreign keys that file the record under a parent (its tree's, the `under()` one's). In memory.
      *
      * @return list<string>
