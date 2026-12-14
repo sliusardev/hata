@@ -157,7 +157,7 @@ caches its config and routes, run `php artisan optimize` (or Admin → Maintenan
 - `panel`: the admin panel's path, interface languages, registration, the default role of registered users, the
   display timezone, colors, logos, the initial admin (`HATA_*`), and the width and alignment of its pages (below).
   Before 0.9 this section was `admin` and the path's variable `HATA_ADMIN_PATH`: rename both in a site's files.
-- `content`: the content types, the trash period, reserved slugs.
+- `content`: the content types, the trash period, reserved slugs, the transliterators of slugs (below).
 - `media`: the disk (`HATA_MEDIA_DISK`), optimization, upload limits, thumbnails.
 - `seo`: the sitemap and robots switches (`HATA_SITEMAP`, `HATA_ROBOTS`).
 - `resources` and `pages`: your resources and Hata pages (below).
@@ -195,6 +195,21 @@ read Laravel first, then Hata, then your `lang/`, so your own line wins.
 The **content** languages of the public site are a separate list, chosen in Admin → Site settings → Languages from a
 built-in catalogue. The installer stores the interface default as the first one. Details:
 `docs/specs/languages.md`.
+
+A new record's **slug** is made from its title in the record's language. Ukrainian follows Ukraine's passport standard
+(KMU resolution No. 55 of 2010): "Віталій Слюсар" → `vitalii-sliusar`, "Київ" → `kyiv`. Every other language gets
+Laravel's `Str::slug()` rules for it. To use another standard for a language, or to add one, point
+`content.transliterators` at a class that implements `Hata\Contracts\Transliterator`:
+
+```php
+'transliterators' => [
+    'uk' => \App\Support\Dstu9112Transliterator::class, // or null for Laravel's rules
+    'ru' => \App\Support\RussianTransliterator::class,
+    // '*' => …, for every language without its own
+],
+```
+
+Saved slugs never change; only new ones follow the rule.
 
 ## Using the admin
 
