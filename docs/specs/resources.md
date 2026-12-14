@@ -687,7 +687,9 @@ are `hata::forms.*`.
   `afterCommit`. Edit is the same with `…Save`. Anything thrown inside the transaction rolls the save back
   (`ProtectedActionException` with a field shows under it). A record already in the trash is not trashed again and
   runs no hook; `RestoreRecord`, `ForceDeleteRecord`, `SetRecordStatus` and the prune run none (`purging()` is the
-  purge's). A hook that serves both operations is a private method called from both, as in Filament. Cost: plain
+  purge's). A hook that serves both operations is a private method called from both, as in Filament. A subclass of a resource
+  that overrides a hook its parent uses calls `parent::` (`ContentType` uses `beforeCreate()` and `beforeSave()`: a
+  term's publication, the group's shared copy, the language guard of decision 63). Cost: plain
   method calls, no query.
 - **The address in `SaveRecord`** (a resource with an address writer, `Resource::addressWriter()`; `$address = ['slug' => …]` from the Address card,
   null to leave the slug as it is). `SaveRecord` and the Address card reach the address only through the writer, a

@@ -246,8 +246,9 @@ A content type's title uses it to keep a new record's slug following the title (
 **Server-side state hooks** (Filament 5's names and semantics; `Hata\Forms\Components\Concerns\HasStateHooks`, on every
 field; a resource's and a page's form only: a content type's own field, a theme setting and a repeater's row refuse
 them, `problemIn()`, `problemInRow()`). Each closure is called by the names of its parameters: `$state`, `$get`, `$set`,
-`$record` (null on a create form and a page form), `$operation` (`create`/`edit`), `$context`, and `$old` for
-`afterStateUpdated()`; a parameter typed `Hata\Forms\Get` or `Hata\Forms\Set` gets it whatever its name. `$get('path')`
+`$record` (the form's saved record, else null: a create form, a page form without one; a page's `getState()`
+validates without a record, so there `beforeStateDehydrated()` gets null and `create`), `$operation` (`create`/`edit`),
+`$context`, and `$old` for `afterStateUpdated()`; a parameter typed `Hata\Forms\Get` or `Hata\Forms\Set` gets it whatever its name. `$get('path')`
 reads the form's state and `$set('path', $value)` writes it, by a dotted path from the form's root (`title.en`); `$set`
 never calls another field's hook (Filament's default). Hata's form is flat, so a path is never relative to a container
 (Filament's `../`). Nothing runs for a field that declares none.
