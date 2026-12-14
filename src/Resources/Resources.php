@@ -91,6 +91,21 @@ class Resources
     private array $baseOwners = [];
 
     /**
+     * The public resources of each model class, in the order they registered: one, or several that share the model
+     * and tell their records apart (`Resource::ownsRecord()`).
+     *
+     * @var array<class-string<Model>, list<\Hata\Resources\Resource>>
+     */
+    private array $publicByModel = [];
+
+    /**
+     * The resources whose addresses sit at the root in each language (`atRoot()`), by locale, built on first ask.
+     *
+     * @var array<string, list<\Hata\Resources\Resource>>
+     */
+    private array $rootOwners = [];
+
+    /**
      * The card layouts of the resources whose `table()` arranges its columns with layout components, by key.
      *
      * @var array<string, Stack>
@@ -279,6 +294,8 @@ class Resources
         if ($address !== null) {
             $this->addresses[$key] = $address;
             $this->baseOwners[$key] = (string) $baseOwner;
+            $this->publicByModel[$resource::getModel()][] = $resource;
+            $this->rootOwners = [];
         }
 
         if ($kind === ResourceKind::Site) {
@@ -345,8 +362,9 @@ class Resources
      */
     private function checkPublicAddress(Resource $resource, PublicAddress $address, Model $model): string
     {
-        foreach ($this->publicResources() as $public) {
-            if ($public::getModel() === $model::class) {
+        foreach ($this->publicByModel[$model::class] ?? [] as $public) {
+            // a shared model (content's `entries`) is several resources' only when each tells its records apart
+            if (! self::sharesModel($public) || ! self::sharesModel($resource)) {
                 throw ResourceRegistrationException::modelAlreadyPublic($resource, $public);
             }
         }
@@ -355,6 +373,10 @@ class Resources
 
         if ($parent === null) {
             $this->checkPublicBases($resource, $address);
+
+            if (! $resource->isTranslatable() && in_array('', (array) $address->bases(), true)) {
+                throw ResourceRegistrationException::publicPages($resource, 'it is at the root and not translatable: a resource at the root must have a record per language (the Translatable trait).');
+            }
         } else {
             if ($parent->isTranslatable() !== $resource->isTranslatable()) {
                 throw ResourceRegistrationException::publicPages($resource, $resource->isTranslatable()
@@ -388,6 +410,16 @@ class Resources
         }
 
         return $parent === null ? $resource->key() : $this->baseOwners[$parent->key()];
+    }
+
+    /**
+     * Whether the resource tells its records apart from those of other resources of its model: it overrides both
+     * `ownsRecord()` and `addressScope()`. Read by reflection, at registration only.
+     */
+    private static function sharesModel(Resource $resource): bool
+    {
+        return (new ReflectionMethod($resource, 'ownsRecord'))->class !== Resource::class
+            && (new ReflectionMethod($resource, 'addressScope'))->class !== Resource::class;
     }
 
     /**
@@ -429,16 +461,19 @@ class Resources
      * Refuses a base that is not one slug, or that is reserved or claimed, in any language, by a public source: the
      * other resources' bases are the `resources` source's (ResourceSource), so one shared check covers them, content's
      * types and a module's source (PublicSources::assertBasesFree(), which checks nothing on a production web request).
+     * A base of `''` (the root) is never a clash: every root owner shares it.
      *
      * @throws ResourceRegistrationException
      */
     private function checkPublicBases(Resource $resource, PublicAddress $address): void
     {
-        $bases = array_values(array_unique((array) $address->bases()));
+        $declared = array_values(array_unique((array) $address->bases()));
 
-        if ($bases === []) {
-            throw ResourceRegistrationException::publicPages($resource, 'its address has no base: use PublicAddress::base() or under().');
+        if ($declared === []) {
+            throw ResourceRegistrationException::publicPages($resource, 'its address has no base: use PublicAddress::base(), root() or under().');
         }
+
+        $bases = array_values(array_filter($declared, fn (string $base): bool => $base !== ''));
 
         foreach ($bases as $base) {
             if (preg_match(PublicSlug::FORMAT, $base) !== 1) {
@@ -542,6 +577,10 @@ class Resources
      */
     public function atBase(string $base, string $locale): ?Resource
     {
+        if ($base === '') {
+            return null;
+        }
+
         foreach ($this->addresses as $key => $address) {
             if ($address->baseFor($locale) === $base) {
                 return $this->resources[$key];
@@ -590,7 +629,7 @@ class Resources
             return null;
         }
 
-        return $locales->route('content', ['path' => $base.'/'.$path], $locale);
+        return $locales->route('content', ['path' => $base === '' ? $path : $base.'/'.$path], $locale);
     }
 
     /**
@@ -627,17 +666,64 @@ class Resources
 
     /**
      * The resources whose addresses share the resource's base: the one that holds the base first, then each resource
-     * under it (at any depth) in the order they registered. One address space: a path is unique across them.
+     * under it (at any depth) in the order they registered. One address space: a path is unique across them. In a
+     * language where the resource sits at the root (`$locale` given and its base there `''`), every resource at the
+     * root in that language (`atRoot()`), whatever its table: the root is one space.
      *
      * @return list<\Hata\Resources\Resource>
      *
      * @throws InvalidArgumentException when the resource has no public pages
      */
-    public function sharingBase(Resource $resource): array
+    public function sharingBase(Resource $resource, ?string $locale = null): array
     {
         $owner = $this->baseOwner($resource)->key();
 
+        if ($locale !== null && $this->addresses[$owner]->isRootIn($locale)) {
+            return $this->atRoot($locale);
+        }
+
         return array_values(array_filter($this->publicResources(), fn (Resource $public): bool => $this->baseOwners[$public->key()] === $owner));
+    }
+
+    /**
+     * The resources whose addresses sit at the root in the language (their base owner's base there is `''`, the
+     * resources `under()` such an owner included), in the order they registered: the root owners the public lookup asks
+     * in turn. In memory, built once per language.
+     *
+     * @return list<\Hata\Resources\Resource>
+     */
+    public function atRoot(string $locale): array
+    {
+        return $this->rootOwners[$locale] ??= array_values(array_filter(
+            $this->publicResources(),
+            fn (Resource $public): bool => $this->addresses[$this->baseOwners[$public->key()]]->isRootIn($locale),
+        ));
+    }
+
+    /**
+     * Whether the resource's addresses sit at the root in the language. In memory.
+     *
+     * @throws InvalidArgumentException when the resource has no public pages
+     */
+    public function isAtRoot(Resource $resource, string $locale): bool
+    {
+        return $this->baseFor($resource, $locale) === '';
+    }
+
+    /**
+     * The registered public resource of the record (its model's exactly), if any, whatever other resource the model
+     * has in the admin: the only one of its model, or, for a model several resources share, the first that owns the
+     * record (`Resource::ownsRecord()`). In memory, no query.
+     */
+    public function publicResourceOf(Model $record): ?Resource
+    {
+        $candidates = $this->publicByModel[$record::class] ?? [];
+
+        if (count($candidates) === 1) {
+            return $candidates[0]->ownsRecord($record) ? $candidates[0] : null;
+        }
+
+        return array_find($candidates, fn (Resource $resource): bool => $resource->ownsRecord($record));
     }
 
     /**
@@ -653,8 +739,8 @@ class Resources
     }
 
     /**
-     * The bases the public resources hold in the language (a language missing from a base's array has none), in the
-     * order they registered. In memory.
+     * The bases the public resources hold in the language (a language missing from a base's array has none, and the
+     * root, `''`, is no base: `atRoot()` lists its owners), in the order they registered. In memory.
      *
      * @return list<string>
      */
@@ -665,7 +751,7 @@ class Resources
         foreach ($this->addresses as $address) {
             $base = $address->baseFor($locale);
 
-            if ($base !== null) {
+            if ($base !== null && $base !== '') {
                 $bases[] = $base;
             }
         }

@@ -4,6 +4,7 @@ namespace Hata\Support\Resources;
 
 use Hata\Actions\Resources\RecordTransaction;
 use Hata\Events\ResourcePathsMoved;
+use Hata\Hata;
 use Hata\Models\ResourceRedirect;
 use Hata\Resources\RecordAddress;
 use Hata\Resources\Resource;
@@ -55,16 +56,17 @@ class ResourcePaths implements RecordAddress
     }
 
     /**
-     * The record of a resource that shares the base (trashed or not, `$ignore` left out) that holds the path in the
-     * language (null: a resource without translations), read with its key and, on a model with a trash, its deletion
-     * time; null when the path is free. One query per resource sharing the base, at most.
+     * The record of a resource that shares the base in the language (`Resources::sharingBase()`: every root owner at
+     * the root), trashed or not, `$ignore` left out, that holds the path in the language (null: a resource without
+     * translations), read with its key and, on a model with a trash, its deletion time; null when the path is free.
+     * One query per model sharing the base (`byModel()`: the resources of one table are asked together), at most.
      */
     public function holder(Resource $resource, string $path, ?string $locale, ?Model $ignore = null): ?Model
     {
-        foreach ($this->resources->sharingBase($resource) as $sharing) {
-            $model = $sharing->newModel();
+        foreach (self::byModel($this->resources->sharingBase($resource, $locale)) as $group) {
+            $model = $group[0]->newModel();
             $columns = [$model->getKeyName(), ...(method_exists($model, 'getDeletedAtColumn') ? [$model->getDeletedAtColumn()] : [])];
-            $holder = $this->scope($sharing, $locale, $ignore)->where('path', $path)->first($columns);
+            $holder = $this->scope($group, $locale, $ignore)->where($model->qualifyColumn('path'), $path)->first($columns);
 
             if ($holder !== null) {
                 return $holder;
@@ -75,19 +77,54 @@ class ResourcePaths implements RecordAddress
     }
 
     /**
-     * Whether a slug may not be used where it sits: at the first level below the base, a reserved name
-     * (`ReservedSlugs`), as content's records at the top of the address. Below a parent nothing is reserved. In
-     * memory.
+     * Whether a record of a resource at the root in the language holds the path there, trashed or not: the root
+     * owners' answer to `PublicSource::holds()` (ResourceSource), which content's pages and a module's source at the
+     * root ask before they take a path. One query per model at the root, none when no resource is there.
      */
-    public function isReserved(?string $parentPath, string $slug): bool
+    public function holdsAtRoot(string $locale, string $path): bool
     {
-        return $parentPath === null && app(ReservedSlugs::class)->contains($slug);
+        foreach (self::byModel($this->resources->atRoot($locale)) as $group) {
+            $model = $group[0]->newModel();
+
+            if ($this->scope($group, $locale)->where($model->qualifyColumn('path'), $path)->exists()) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Whether a slug may not be used where it sits: at the first level below a base, a reserved name (`ReservedSlugs`),
+     * as content's records at the top of the address. At the root (the resource's base in the language is `''`) also
+     * any public source's base in the language (content's types', the resources', a module's) and a path another source
+     * at the root holds (`PublicSources::rootHolder()`, content's pages among them: one address space across tables).
+     * Below a parent nothing is reserved. In memory below a base; at the root the other root sources' `holds()` (two
+     * queries for content's pages), asked only when the rest let the slug through.
+     */
+    public function isReserved(Resource $resource, ?string $locale, ?string $parentPath, string $slug): bool
+    {
+        if ($parentPath !== null) {
+            return false;
+        }
+
+        if (app(ReservedSlugs::class)->contains($slug)) {
+            return true;
+        }
+
+        if ($locale === null || ! $this->resources->isAtRoot($resource, $locale)) {
+            return false;
+        }
+
+        $sources = Hata::publicSources();
+
+        return $sources->isBase($locale, $slug) || $sources->rootHolder($locale, $slug, except: ResourceSource::KEY) !== null;
     }
 
     /**
      * The slug with `-2`, `-3` and so on added while the path it gives the record is taken (`holder()`'s rule; the record
-     * itself does not take its own path) or reserved (`isReserved()`). One query per resource sharing the base,
-     * whatever the number of tries.
+     * itself does not take its own path) or reserved (`isReserved()`). One query per model sharing the base, whatever
+     * the number of tries (at the root, the other root sources' `holds()` per try).
      */
     public function uniqueSlug(Resource $resource, Model $record, string $slug): string
     {
@@ -95,13 +132,64 @@ class ResourcePaths implements RecordAddress
         $locale = $this->localeOf($resource, $record);
         $taken = [];
 
-        foreach ($this->resources->sharingBase($resource) as $sharing) {
-            foreach (Slugs::candidates($this->scope($sharing, $locale, $record), $this->join($parentPath, $slug))->pluck('path') as $path) {
+        foreach (self::byModel($this->resources->sharingBase($resource, $locale)) as $group) {
+            foreach (Slugs::candidates($this->scope($group, $locale, $record), $this->join($parentPath, $slug))->pluck('path') as $path) {
                 $taken[$path] = true;
             }
         }
 
-        return Slugs::firstFree($slug, fn (string $candidate): bool => isset($taken[$this->join($parentPath, $candidate)]) || $this->isReserved($parentPath, $candidate));
+        return Slugs::firstFree($slug, fn (string $candidate): bool => isset($taken[$this->join($parentPath, $candidate)]) || $this->isReserved($resource, $locale, $parentPath, $candidate));
+    }
+
+    /**
+     * The resources grouped by their model (so by table), in the order each model first appears: one query asks a
+     * group, its resources' `addressScope()`s joined with `or` (`narrow()`).
+     *
+     * @param  list<resource>  $resources
+     * @return list<non-empty-list<resource>>
+     */
+    public static function byModel(array $resources): array
+    {
+        $groups = [];
+
+        foreach ($resources as $resource) {
+            $groups[$resource::getModel()][] = $resource;
+        }
+
+        return array_values($groups);
+    }
+
+    /**
+     * Narrows a query of a group's model to the group's records: each resource's `addressScope()` joined with `or`;
+     * nothing when one of them takes the whole table (its scope adds no condition).
+     *
+     * @template TModel of Model
+     *
+     * @param  Builder<TModel>  $query
+     * @param  non-empty-list<resource>  $group
+     * @return Builder<TModel>
+     */
+    public static function narrow(Builder $query, array $group): Builder
+    {
+        $scopes = [];
+
+        foreach ($group as $resource) {
+            /** @var Builder<Model> $probe */
+            $probe = $query->getModel()->newQueryWithoutScopes();
+            $resource->addressScope($probe);
+
+            if ($probe->getQuery()->wheres === []) {
+                return $query;
+            }
+
+            $scopes[] = $probe->getQuery();
+        }
+
+        return $query->where(function (Builder $nested) use ($scopes): void {
+            foreach ($scopes as $scope) {
+                $nested->getQuery()->addNestedWhereQuery($scope, 'or');
+            }
+        });
     }
 
     /**
@@ -154,11 +242,11 @@ class ResourcePaths implements RecordAddress
         /** @var list<array{string, int|string, string}> $moved resource key, record key, old path */
         $moved = [[$resource->key(), $record->getKey(), $oldPath]];
 
-        foreach ($this->atOrBelow($resource) as $below) {
+        foreach ($this->atOrBelow($resource, $locale) as $below) {
             $model = $below->newModel();
             // The record itself is left out: moved under a parent of another language, its new path may start with its old one.
             $self = $below->key() === $resource->key();
-            $rows = $this->scope($below, $locale, $self ? $record : null)->where('path', 'like', $oldPath.'/%')->pluck('path', $model->getKeyName());
+            $rows = $this->scope([$below], $locale, $self ? $record : null)->where($model->qualifyColumn('path'), 'like', $oldPath.'/%')->pluck('path', $model->getKeyName());
 
             if ($rows->isEmpty()) {
                 continue;
@@ -428,7 +516,7 @@ class ResourcePaths implements RecordAddress
         $locale = $this->localeOf($resource, $record);
 
         if ($record->exists && is_string($stored) && PathPrefix::overflows(
-            array_map(fn (Resource $below): Builder => $this->scope($below, $locale), $this->atOrBelow($resource)),
+            array_map(fn (Resource $below): Builder => $this->scope([$below], $locale), $this->atOrBelow($resource, $locale)),
             $stored,
             $this->join($parentPath, $slug),
             PublicSlug::MAX_PATH,
@@ -495,8 +583,9 @@ class ResourcePaths implements RecordAddress
 
     /**
      * The `saved` event: when the path changed, moves the records below it and keeps the old paths
-     * (`moveDescendants()`, no redirects for a record just restored); a record that had no path frees its new one of
-     * any redirect.
+     * (`moveDescendants()`, no redirects for a record just restored); a record that changed language keeps its old
+     * address in the old language as a redirect (`relocated()`); a record that had no path frees its new one of any
+     * redirect.
      */
     public function saved(Model $record): void
     {
@@ -504,7 +593,19 @@ class ResourcePaths implements RecordAddress
         $old = $record->getOriginal('path');
         $new = $record->getAttribute('path');
 
-        if ($resource === null || $old === $new || ! is_string($new)) {
+        if ($resource === null || ! is_string($new)) {
+            return;
+        }
+
+        $oldLocale = $resource->isTranslatable() ? $record->getOriginal('locale') : null;
+
+        if (is_string($old) && $old !== '' && is_string($oldLocale) && $oldLocale !== $this->localeOf($resource, $record)) {
+            $this->relocated($resource, $record, $oldLocale, $old, $new);
+
+            return;
+        }
+
+        if ($old === $new) {
             return;
         }
 
@@ -515,6 +616,32 @@ class ResourcePaths implements RecordAddress
         }
 
         $this->moveDescendants($resource, $record, $old, $new, ! $this->isRestoring($record, dirty: false));
+    }
+
+    /**
+     * After a record moved to another language (it has nothing filed under it: `saving()` refused that): its old
+     * address stays as a redirect in the old language (none for a record just restored, whose old address answered
+     * nothing in the trash), and a redirect at its new path in the new language goes. Two deletes and an insert.
+     */
+    private function relocated(Resource $resource, Model $record, string $oldLocale, string $oldPath, string $newPath): void
+    {
+        $this->forgetRedirectsAt($resource, $this->localeOf($resource, $record), [$newPath]);
+        $this->forgetRedirectsAt($resource, $oldLocale, [$oldPath]);
+
+        if ($this->isRestoring($record, dirty: false)) {
+            return;
+        }
+
+        $now = now();
+
+        ResourceRedirect::query()->insert([
+            'resource' => $resource->key(),
+            'locale' => $oldLocale,
+            'path' => $oldPath,
+            'record_key' => $record->getKey(),
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
     }
 
     /**
@@ -531,18 +658,12 @@ class ResourcePaths implements RecordAddress
     }
 
     /**
-     * The registered resource with public pages of the record's model (exactly its class), if any, whatever other
-     * resource the model has in the admin. In memory.
+     * The registered resource with public pages of the record (`Resources::publicResourceOf()`: its model's, the one
+     * that owns it on a shared model), if any, whatever other resource the model has in the admin. In memory.
      */
     public function publicResourceOf(Model $record): ?Resource
     {
-        foreach ($this->resources->publicResources() as $resource) {
-            if ($resource::getModel() === $record::class) {
-                return $resource;
-            }
-        }
-
-        return null;
+        return $this->resources->publicResourceOf($record);
     }
 
     /**
@@ -644,9 +765,9 @@ class ResourcePaths implements RecordAddress
      *
      * @return list<resource>
      */
-    private function atOrBelow(Resource $resource): array
+    private function atOrBelow(Resource $resource, ?string $locale): array
     {
-        return array_values(array_filter($this->resources->sharingBase($resource), function (Resource $sharing) use ($resource): bool {
+        return array_values(array_filter($this->resources->sharingBase($resource, $locale), function (Resource $sharing) use ($resource): bool {
             for ($current = $sharing; $current !== null; $current = $this->parentResource($current)) {
                 if ($current->key() === $resource->key()) {
                     return true;
@@ -754,13 +875,14 @@ class ResourcePaths implements RecordAddress
     }
 
     /**
-     * `sluggable()`'s unique index: `(locale, path)` for a translatable resource, else `(path)`.
+     * The table's unique index of a path (`Resource::pathIndex()`: `(locale, path)` for a translatable resource, else
+     * `(path)`).
      *
      * @return list<string>
      */
     public function pathIndex(Resource $resource): array
     {
-        return $resource->isTranslatable() ? ['locale', 'path'] : ['path'];
+        return $resource->pathIndex();
     }
 
     /**
@@ -788,29 +910,30 @@ class ResourcePaths implements RecordAddress
     }
 
     /**
-     * Records of the resource in the language (every record for a resource without translations), trashed ones
-     * included, except `$ignore`.
+     * Records of the resources of one model (`byModel()`) in the language (every record for a resource without
+     * translations), trashed ones included, except `$ignore`, narrowed to the group's records (`narrow()`).
      *
+     * @param  non-empty-list<resource>  $group
      * @return Builder<Model>
      */
-    private function scope(Resource $resource, ?string $locale, ?Model $ignore = null): Builder
+    private function scope(array $group, ?string $locale, ?Model $ignore = null): Builder
     {
-        $model = $resource->newModel();
+        $model = $group[0]->newModel();
 
-        return $model->newQueryWithoutScopes()
+        return self::narrow($model->newQueryWithoutScopes(), $group)
             ->when($locale !== null, fn (Builder $query) => $query->where($model->qualifyColumn('locale'), $locale))
             ->when($ignore !== null && $ignore->exists && $ignore::class === $model::class, fn (Builder $query) => $query->whereKeyNot($ignore?->getKey()));
     }
 
     /**
-     * Removes the redirects at these paths in the language, of every resource that shares the base (one address
-     * space): a path a record holds answers with the record.
+     * Removes the redirects at these paths in the language, of every resource that shares the base there (one address
+     * space; every root owner at the root): a path a record holds answers with the record.
      *
      * @param  list<string>  $paths
      */
     private function forgetRedirectsAt(Resource $resource, ?string $locale, array $paths): void
     {
-        $keys = array_map(fn (Resource $sharing): string => $sharing->key(), $this->resources->sharingBase($resource));
+        $keys = array_map(fn (Resource $sharing): string => $sharing->key(), $this->resources->sharingBase($resource, $locale));
 
         foreach (array_chunk($paths, PathPrefix::CHUNK) as $chunk) {
             ResourceRedirect::query()

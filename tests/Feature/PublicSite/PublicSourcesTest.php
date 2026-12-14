@@ -104,9 +104,15 @@ it('refuses a source base equal to a content type base', function () {
         ->toThrow(fn (LogicException $exception) => expect($exception->getMessage())->toContain('[widgets]')->toContain('[products]'));
 });
 
-it('refuses a source at the root, which content holds', function () {
-    expect(fn () => Hata::publicSources()->add(widgetSource('')))
-        ->toThrow(fn (LogicException $exception) => expect($exception->getMessage())->toContain('[widgets]')->toContain('[pages]'));
+it('lets a source share the root with content\'s pages, asked after them', function () {
+    Hata::publicSources()->add(widgetSource(''));
+
+    $this->get('/blue')->assertOk()->assertSeeText('The blue widget');
+    $this->get('/missing')->assertNotFound();
+
+    Entry::factory()->page()->published()->inLocale('en')->create(['title' => 'Blue page', 'slug' => 'blue', 'path' => 'blue']);
+
+    $this->get('/blue')->assertOk()->assertSeeText('Blue page')->assertDontSeeText('The blue widget');
 });
 
 it('refuses a content type whose base a source already claims', function () {

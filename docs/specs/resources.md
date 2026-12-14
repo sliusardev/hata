@@ -115,6 +115,9 @@ on the model (below).
 | `addressPlacement()` | where the form draws the record's address: `'title'` (default), a full-width field right under the title in the main column; `'aside'`, the Address card in the side column ("The form", "The address") |
 | `addressWriter()` | what writes a saved record's public address and gives the Address card its prefix (`Hata\Resources\RecordAddress`): `ResourcePaths` for a resource registered with public pages, else null ("Public pages: slugs, paths and redirects") |
 | `publicAddress()` | how the records are addressed on the public site (`Hata\Resources\PublicAddress`), or null: no public pages (the default) |
+| `addressScope(Builder $query)`, `ownsRecord(Model $record)` | for several public resources on one model: narrow a query of the table to this resource's records (nothing by default), and tell whether a record is this one's (true by default); both overridden, and agreeing, or a second public resource of the model is refused ("Public pages: declaring") |
+| `pathIndex()` | the columns of the table's unique path index a duplicate-path refusal maps to `slug`: `(locale, path)` translatable, else `(path)` |
+| `hasPublicList()` | true: the bare base lists the records; false answers 404 there and leaves the list out of the sitemap (no list at the root either way) |
 | `hasPublicPages()` (final) | whether the resource registered with an address (`Resources::address()`) |
 | `getPublicEloquentQuery()` | the base of everything public (the router, the lists, the sitemap): the model's query, `public()` when `Publishable`, without trashed; not `getEloquentQuery()`, which may depend on the signed-in user |
 | `getPublicListQuery()`, `getPublicChildrenQuery($record)`, `getPublicRecordsQuery($record)` | what the bare base lists (the roots of a tree, else every public record), a record's tree children (none without a tree) and the records of the first resource `under()` it filed directly under the record (null without one) |
@@ -1275,9 +1278,28 @@ public function publicAddress(): ?PublicAddress
 | flat | `PublicAddress::base('dealers')` | `/<base>/<slug>` |
 | a tree in itself | `->nestedIn('parent')` (a `BelongsTo` to the same model) | `/<base>/<parent…>/<slug>` |
 | under another resource | `PublicAddress::under(Category::class, 'category')` (a `BelongsTo` to its model) | `/<parent's base>/<parent's path>/<slug>`, sharing the parent's base |
+| at the root | `PublicAddress::root()` (`->nestedIn()` allowed), or `''` for a language in `base([...])` | `/<slug>` (`/<parent…>/<slug>` for a tree), beside content's pages |
 
 - **The base** is one slug for every language, or `locale => slug`; a language missing from the array has no pages,
   no alternates and no sitemap lines in it. Each base becomes a reserved name for content's pages in its languages.
+- **The root** (`PublicAddress::root()`, a base of `''` in every language, or `base(['uk' => '', 'en' => 'blog'])`, at
+  the root in Ukrainian and at `/blog` in English): the records live at `/<slug>`. A resource `under()` a root owner
+  files its records below the owner's paths, as below a base. Every root owner of a language, whatever its table (and
+  content's pages, and a module's source at the root), shares **one address space** there: a path at the root is held
+  once ("Public pages: slugs, paths and redirects"). A resource at the root has no list in that language (the bare
+  root is the home page), so neither a list page nor a list sitemap line, and a theme needs no `list` view for a
+  resource at the root in every language. A resource at the root must be translatable (a registration error
+  otherwise). `Resources::atRoot($locale)` lists the root owners of a language in registration order (in memory),
+  `Resources::isAtRoot($resource, $locale)` asks for one; `Resources::publicBases()` never returns `''`.
+- **Several resources on one model** (content's types over `entries`, from 6b's second task): each must override both
+  `ownsRecord(Model $record): bool` (is this record mine, in memory) and `addressScope(Builder $query): void` (narrow
+  a query of the table to mine: `where('type', …)`), which must agree; a second public resource of a model is refused
+  otherwise. `Resources::publicResourceOf($record)` finds a record's resource from an in-memory map by model class and
+  `ownsRecord()` (no query); the address hooks use it, so a record no resource owns gets no path.
+- **`pathIndex(): list<string>`** names the table's unique index of a path, which a duplicate-path refusal maps to
+  `slug`: `(locale, path)` for a translatable resource, else `(path)`, by default; a shared table names its own.
+- **`hasPublicList(): bool`** (true by default): false answers 404 at the bare base and leaves the list out of the
+  sitemap and the record's trail.
 - **The fields** a record's page prints are none unless named by `fields()`, since an admin form may hold internal
   ones (costs, notes). Without it the built-in view shows the title, the image and the description.
 - **`description($column)`** gives the head's description, **`image($mediaColumn)`** the head's image and the lists'
@@ -1310,9 +1332,21 @@ an import, a seeder, a site's own code) keeps them, not only `SaveRecord`:
   `-2`, `-3`… while the path is taken in its language by a record of any resource that shares the base
   (`Resources::sharingBase()`: one address space), trashed records included (`holder()`, `uniqueSlug()`; the candidates
   query and the `-2`, `-3`… loop are `Slugs::candidates()` and `Slugs::firstFree()`, shared with content's
-  `EntryPaths::suggest()`). A save that changes none of those costs no query; one that does reads the parent (one query
-  when the relation is not loaded, a trashed parent included) and one query per resource sharing the base. A reserved
-  name (`ReservedSlugs`) at the first level below the base counts as taken. A rename or move that would give a record
+  `EntryPaths::suggest()`). The resources sharing the base are asked one query per model (`ResourcePaths::byModel()`;
+  several resources of one table, their `addressScope()`s joined with `or` by `ResourcePaths::narrow()`, cost one
+  query together). A save that changes none of those costs no query; one that does reads the parent (one query
+  when the relation is not loaded, a trashed parent included) and one query per model sharing the base. A reserved
+  name (`ReservedSlugs`) at the first level below the base counts as taken (`ResourcePaths::isReserved()`).
+- **At the root** (the record's base in its language is `''`) the address space is every root owner of the language
+  (`Resources::sharingBase($resource, $locale)` gives `atRoot($locale)`), whatever its table, and the first segment of
+  a root record (not one below a parent) may also not be any public source's base in the language (content's types',
+  the resources', a module's: `PublicSources::isBase()`) nor a path another source at the root holds
+  (`PublicSources::rootHolder($locale, $path, except: 'resources')`, its `holds()`: content's pages, trashed ones and
+  their old paths included, two queries; a module's). Both count as reserved (`resources.form.slug.reserved` in the
+  form, a suffix on a plain save). The other direction is content's: `EntryPaths::isReserved()` asks
+  `rootHolder($locale, $slug, except: 'content')`, so a page's slug a root record holds (trashed too) is refused or
+  suffixed (`ResourceSource::holds()` → `ResourcePaths::holdsAtRoot()`, one query per root table, none without a
+  root resource). The redirects a new path frees are those of every root owner of the language. A rename or move that would give a record
   below (this table and each `under()` one, same language) a path over 255 characters is a `slug` validation error
   (`resources.form.slug.descendants_too_long`): `PathPrefix::overflows()`, the check content's form runs too, one
   `MAX(LENGTH(path))` query per table, only when the path changes and grows. A record filed under itself or a record
@@ -1342,11 +1376,17 @@ an import, a seeder, a site's own code) keeps them, not only `SaveRecord`:
   $newPath)` does the same for a path given in code; a path the slug does not give lasts until the next save that
   changes the slug, the parent or the language, which builds the path from the slug again and moves the record
   there.
+- **Moving to another language** (a save that changes `locale`; the record has nothing filed under it, see above):
+  its path is built again in the new language (suffixed when taken there), its old address stays in
+  `resource_redirects` as a 301 in the **old** language (to the record, which now answers in the new one), and the
+  redirects at its old path in the old language and at its new path in the new one go (two deletes and an insert; no
+  redirect for a record leaving the trash in the same save). Content's language move behaves the same.
 - **Transaction**: a save or a delete outside a transaction runs in one (the trait's `save()` and `delete()`, which
   `forceDelete()` runs too, through the model's connection), so the record and everything it moved or detached are
   written together, or nothing when the delete fails; inside the admin's actions it is theirs.
 - **The hooks find the resource** among the registered resources with public pages whose model is exactly the
-  record's class (`ResourcePaths::publicResourceOf()`), so an admin-only resource of the same model registered first
+  record's class, the one that `ownsRecord()` on a shared model (`Resources::publicResourceOf()`, which
+  `ResourcePaths::publicResourceOf()` asks; in memory), so an admin-only resource of the same model registered first
   does not hide it. `ResourcePaths` is bound scoped (one per request or queued job).
 - **Event**: each move dispatches `Hata\Events\ResourcePathsMoved` (`resourceKey`, `locale`, `oldPath`, `newPath`)
   after the commit, for a module's cache or search engine.
@@ -1421,10 +1461,18 @@ against the resources' bases the same way). The router, `LookUpContent` (before 
 preview and the redirects are content's ([content](content.md), Public side); only what the source answers is its own:
 
 - **Bases**: the bases the resources that hold one have in the language (`Resources::publicBases()`; an `under()`
-  resource shares its parent's), matched in memory, so an address whose first segment is no resource's base adds no
-  query (asserted for `/about`). A language missing from a base's array has no addresses: `/pl/catalog/…` is content's
+  resource shares its parent's), and the root (`''`) while some resource sits there in the language
+  (`Resources::atRoot()`), matched in memory, so an address whose first segment is no resource's base, on a site with
+  no resource at the root, adds no query (asserted for `/about`). A language missing from a base's array has no addresses: `/pl/catalog/…` is content's
   to answer (404), and no alternate or switcher entry leads there.
-- **Lookup** (no viewer): the bare base is the base owner's list (no query yet); below it, one query per resource
+- **At the root** the router asks content's pages first, then this source (`PublicSources::claim()`, [admin-extensions](admin-extensions.md)
+  "Public pages: sources"): one query per model at the root (the root owners in registration order, the resources of
+  one table in one query through their `addressScope()`s), the first that holds the path answering (a record of a
+  shared table goes to the resource that `ownsRecord()` it), then on a miss **one** query on `resource_redirects`
+  across every root owner of the language and one for the record it points to. `ResourceSource::holds()` answers the
+  other root sources (`ResourcePaths::holdsAtRoot()`).
+- **Lookup** (no viewer): the bare base is the base owner's list (no query yet; none, a 404, when `hasPublicList()`
+  is false); below it, one query per resource
   sharing the base, in the order the parent comes first, on the bare model query `where(locale, path)` (no `locale`
   for a resource without translations; drafts and scheduled records included, trashed ones left out by `SoftDeletes`'
   own scope): one query for a record of the base's owner, two for one of the resource under it. On a miss, one query
@@ -1596,7 +1644,15 @@ that does pays what "Public pages: slugs, paths and redirects" states, a fixed n
 address outside the resources' bases costs nothing (matched in memory); a record costs one query (two for one of a
 resource under another), one for its translations (none without translations or on a one-language site) and one more
 only when the resource overrides `getPublicEloquentQuery()`; a miss one per resource sharing the base and one on
-`resource_redirects` (a redirect one more for its record). Its page then runs a fixed number of queries, whatever the
+`resource_redirects` (a redirect one more for its record).
+
+At the root (asserted, `PublicRootTest`): an address whose first segment is a base, or a site with no resource at the
+root, asks no resource table (a root miss costs content's two queries, as before); each root table adds one query to a
+root miss and the root owners share one redirect query (a miss with the pages and one root resource: four; with a
+second root table: five; several resources of one table: one query together); a page at the root asks no resource
+table; a root record costs content's miss (two queries: the page, its redirect) and then one per root table up to the
+one holding it, until content's pages move onto the resource engine (6b, task 3). A save of a root record whose path
+changes adds the other root sources' `holds()` per slug tried (two queries for content's pages). Its page then runs a fixed number of queries, whatever the
 depth: one for its ancestors per resource that may hold them (none at the top), one for its children (a tree only), two
 for the records under it (a page and its count; none when `getPublicRecordsQuery()` is null), one per relationship field
 made public, one `BodySanitizer::clean()` per rich text field made public (CPU, no query), and one for all the pictures
@@ -1650,6 +1706,16 @@ computed list is better cached by the site. The content width reads two config v
 - A saved translatable record keeps its language in the admin (no move to another language, unlike content's). A save
   in code may change it, but not while records are filed under it (its tree's children or an `under()` resource's
   records, trashed ones included): `hata::resources.form.address.locale_has_children`.
+- A resource at the root must be translatable: a root without translations would hold one path in every language at
+  once, against pages per language.
+- The root's one address space is kept by the save's checks across tables (and by each table's unique index inside
+  it): two saves at the same moment in two root tables at the same path may both commit, and the lookup then answers
+  the earlier root claimer (content's page first, then the resources in registration order). Rows written around Hata
+  are answered the same way. A redirect at the root is answered only after every root claimer's records missed, and
+  content's pages answer their own redirects before the resources' records are asked (until content moves onto the
+  engine).
+- Several resources on one table share its unique index: a row of a kind no resource owns still holds its path in the
+  index (an `insert()` written around Hata).
 - A record's page lists only the records filed directly under it (a resource changes that with
   `getPublicRecordsQuery()`), and its tree children are not paginated (all of them, in one query).
 - A delete for good detaches only the record's direct children. A child the database deletes with it by a cascade
@@ -1696,7 +1762,10 @@ The fixture resources (`MakerResource`, `MachineResource`, a read-only `OfficeRe
 search with Cyrillic, the sort whitelist, filters, the query count), the form (every field kind through a real column, a
 relationship `Select` over 200 records, a relationship `Repeater`'s add, change, remove and reorder, forged ids and
 attributes, `unique()`; the relationship `CheckboxList` over `Machine::tags()` and a hook's `ProtectedActionException`
-in `tests/Feature/Forms/CheckboxListTest.php` and `PasswordAndDehydrationTest.php`), the public pages' sitemap lines (`PublicSitemapTest`) and `hata:resources-paths`
+in `tests/Feature/Forms/CheckboxListTest.php` and `PasswordAndDehydrationTest.php`), the public pages' sitemap lines (`PublicSitemapTest`), resources at the root beside content's pages
+(`PublicRootTest`, with `LandingResource`, `KindLandingResource` and `NoticeResource`: lookup, one address space both
+ways and across tables, reserved names and bases, redirects after a rename and a language move, a module source at the
+root, the query counts) and `hata:resources-paths`
 (`ResourcesPathsCommandTest`; `resource_records()` is `tests/Feature/Themes/ResourceRecordsHelperTest`), the permissions
 per action, read-only resources, media usages, a site's column, filter, action and card on `resources.<key>`, replaced
 pages, the generator and the reindex command, and the trash (`TrashTest`: trash, restore, a taken language with the

@@ -3,6 +3,7 @@
 namespace Hata\Support\Content;
 
 use Hata\Content\ContentType;
+use Hata\Hata;
 use Hata\Models\Entry;
 use Hata\Models\EntryRedirect;
 use Hata\Resources\RecordAddress;
@@ -65,8 +66,9 @@ class EntryPaths implements RecordAddress
 
     /**
      * Whether a slug may not be used because it would sit at the top of the address (no parent, and a type with
-     * no base) and means something else: a reserved name, or the base of any registered type or resource with public
-     * pages in that language. A block type's slug is an internal name, never an address, so nothing is reserved for it.
+     * no base) and means something else: a reserved name, the base of any registered type or resource with public
+     * pages in that language, or a path another source at the root holds (`PublicSources::rootHolder()`: a resource
+     * at the root, one query per its model; none when no other source is at the root). A block type's slug is an internal name, never an address, so nothing is reserved for it.
      */
     public function isReserved(ContentType $type, string $locale, ?Entry $parent, string $slug): bool
     {
@@ -84,7 +86,9 @@ class EntryPaths implements RecordAddress
             }
         }
 
-        return in_array($slug, $this->resources->publicBases($locale), true);
+        // the root is one address space: a path a resource at the root (or a module's source there) holds is taken
+        return in_array($slug, $this->resources->publicBases($locale), true)
+            || Hata::publicSources()->rootHolder($locale, $slug, except: ContentSource::KEY) !== null;
     }
 
     public function pathFor(ContentType $type, ?Entry $parent, string $slug): string

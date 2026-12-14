@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Model;
 
 /**
  * A slug typed in a public resource's Address card (`PublicSlug`'s checks): not reserved at the first level below
- * the base, and the path it gives the record under its parent (the one loaded on the record: `SaveRecord` validates
+ * the base (at the root also no public base and no path another root source holds: `ResourcePaths::isReserved()`), and the path it gives the record under its parent (the one loaded on the record: `SaveRecord` validates
  * after `ResourcePaths::lockForSave()` kept the locked row there) not held in the record's language by another record
  * of any resource that shares the base, trashed ones included. Messages `hata::resources.form.slug.*`.
  */
@@ -30,7 +30,9 @@ class ResourceSlug extends PublicSlug
 
     protected function isReserved(string $slug): bool
     {
-        return app(ResourcePaths::class)->isReserved($this->parentPath(), $slug);
+        $paths = app(ResourcePaths::class);
+
+        return $paths->isReserved($this->resource, $paths->localeOf($this->resource, $this->record), $this->parentPath(), $slug);
     }
 
     protected function pathFor(string $slug): string

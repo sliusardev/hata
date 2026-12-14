@@ -14,6 +14,9 @@ use LogicException;
  * The sources of public addresses (`Hata::publicSources()`), in order: Hata registers `content` (ContentSource), a
  * module adds its own. Bound as a singleton.
  *
+ * The root (`''`) is shared: every source that claims it answers there in turn (claim()), in one address space that
+ * each keeps by asking the others before it takes a path (rootHolder(), PublicSource::holds()).
+ *
  * Two sources never claim one base in any language: adding a source checks its bases against the others' and the
  * reserved names (assertBaseFree()); content's types and the resources are checked as they register
  * (ContentTypes::register(), Resources::register()), so adding their sources checks nothing and costs nothing.
@@ -76,29 +79,67 @@ final class PublicSources extends Registry
     }
 
     /**
-     * The source that answers an address whose first segment is `$firstSegment`, and the base it claimed: the source
-     * whose base in the language is that segment, else the one claiming the root (`''`, the whole path is its own).
-     * In memory, no query.
+     * The sources that may answer an address whose first segment is `$firstSegment`, each with the base it claimed:
+     * the one source whose base in the language is that segment, alone; else every source claiming the root (`''`,
+     * the whole path is its own), in order, to be asked in turn until one answers (ContentRouter). Empty when none
+     * claims it. In memory, no query.
      *
-     * @return array{0: PublicSource, 1: string}|null
+     * @return list<array{0: PublicSource, 1: string}>
      */
-    public function claim(string $locale, string $firstSegment): ?array
+    public function claim(string $locale, string $firstSegment): array
     {
-        $root = null;
+        $roots = [];
 
         foreach ($this->all() as $source) {
             foreach ($source->bases($locale) as $base) {
-                if ($base === $firstSegment) {
-                    return [$source, $base];
+                if ($base === $firstSegment && $base !== '') {
+                    return [[$source, $base]];
                 }
 
-                if ($base === '' && $root === null) {
-                    $root = $source;
+                if ($base === '') {
+                    $roots[$source->key] = [$source, ''];
                 }
             }
         }
 
-        return $root === null ? null : [$root, ''];
+        return array_values($roots);
+    }
+
+    /**
+     * The sources that claim the root in the language (`''` in bases()), in order. In memory.
+     *
+     * @return list<PublicSource>
+     */
+    public function atRoot(string $locale): array
+    {
+        return array_values(array_filter($this->all(), fn (PublicSource $source): bool => in_array('', $source->bases($locale), true)));
+    }
+
+    /**
+     * The first source at the root in the language, other than `$except`, that holds the path there
+     * (PublicSource::holds()): what a root owner asks before it takes a path, so a path at the root is held once
+     * across sources. The resources ask it for the others (content's pages, a module's), content's pages for the
+     * resources at the root, a module's writes for everyone. Each source asked costs its own `holds()`; none for a
+     * language where no other source is at the root.
+     */
+    public function rootHolder(string $locale, string $path, ?string $except = null): ?PublicSource
+    {
+        foreach ($this->atRoot($locale) as $source) {
+            if ($source->key !== $except && $source->holds($locale, $path)) {
+                return $source;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Whether the segment is a base some source claims in the language (the root, `''`, is none). In memory: a root
+     * record's first segment may not be one.
+     */
+    public function isBase(string $locale, string $segment): bool
+    {
+        return $segment !== '' && array_any($this->all(), fn (PublicSource $source): bool => in_array($segment, $source->bases($locale), true));
     }
 
     /**
@@ -146,7 +187,8 @@ final class PublicSources extends Registry
 
     /**
      * Every base the sources claim in some language of the catalogue, with its owner (PublicSource::baseOwner(), the
-     * first claimant), leaving out the source or the owner `$except`. Each source's bases() runs once per catalogue
+     * first claimant), leaving out the source or the owner `$except`, and the root (`''`): several sources share it, so
+     * it is never a clash. Each source's bases() runs once per catalogue
      * language (about 130); call it once and look bases up in the result.
      *
      * @return array<string, string> base => owner
@@ -163,7 +205,7 @@ final class PublicSources extends Registry
 
             foreach ($locales as $locale) {
                 foreach ($source->bases($locale) as $base) {
-                    if (isset($claims[$base])) {
+                    if ($base === '' || isset($claims[$base])) {
                         continue;
                     }
 

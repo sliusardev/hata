@@ -77,11 +77,23 @@ class ResourceSource extends PublicSource
     }
 
     /**
-     * The bases of the resources that hold one in the language; a language missing from a base's array has none.
+     * The bases of the resources that hold one in the language (a language missing from a base's array has none), and
+     * the root (`''`) when some resource sits there in the language.
      */
     public function bases(string $locale): array
     {
-        return $this->resources->publicBases($locale);
+        $bases = $this->resources->publicBases($locale);
+
+        return $this->resources->atRoot($locale) === [] ? $bases : [...$bases, ''];
+    }
+
+    /**
+     * Whether a record of a resource at the root holds the path, trashed or not (`ResourcePaths::holdsAtRoot()`): one
+     * query per model at the root.
+     */
+    public function holds(string $locale, string $path): bool
+    {
+        return app(ResourcePaths::class)->holdsAtRoot($locale, $path);
     }
 
     /**
@@ -93,11 +105,17 @@ class ResourceSource extends PublicSource
     }
 
     /**
-     * The bare base is the list of its owner; below it, the record at the path of the first resource sharing the base
-     * that holds it, else the record an old path points to. Runs before the session, with no viewer.
+     * The bare base is the list of its owner (none when it has no list: `hasPublicList()`); below it, the record at
+     * the path of the first resource sharing the base that holds it, else the record an old path points to. At the
+     * root, the record at the full path of the first resource at the root that holds it (`lookupAtRoot()`). Runs
+     * before the session, with no viewer.
      */
     public function lookup(string $locale, string $base, string $rest): ?PublicLookup
     {
+        if ($base === '') {
+            return $rest === '' ? null : $this->lookupAtRoot($locale, $rest);
+        }
+
         $owner = $this->resources->atBase($base, $locale);
 
         if ($owner === null) {
@@ -105,7 +123,7 @@ class ResourceSource extends PublicSource
         }
 
         if ($rest === '') {
-            return new PublicLookup($this, null, redirect: false, list: $owner);
+            return $owner->hasPublicList() ? new PublicLookup($this, null, redirect: false, list: $owner) : null;
         }
 
         $sharing = $this->resources->sharingBase($owner);
@@ -123,6 +141,36 @@ class ResourceSource extends PublicSource
         }
 
         return $this->redirectAt($sharing, $locale, $rest);
+    }
+
+    /**
+     * The record at the path of the resources at the root in the language (`Resources::atRoot()`), in the order they
+     * registered: one query per model (the resources of one table asked together, `ResourcePaths::narrow()`), the
+     * first that holds it answering; on a miss one query on `resource_redirects` across them all, and one for the
+     * record an old path points to. None when no resource is at the root.
+     */
+    private function lookupAtRoot(string $locale, string $path): ?PublicLookup
+    {
+        $owners = $this->resources->atRoot($locale);
+
+        if ($owners === []) {
+            return null;
+        }
+
+        foreach (ResourcePaths::byModel($owners) as $group) {
+            $model = $group[0]->newModel();
+            $record = ResourcePaths::narrow($model->newQuery(), $group)
+                ->where($model->qualifyColumn('locale'), $locale)
+                ->where($model->qualifyColumn('path'), $path)
+                ->first();
+            $resource = $record === null ? null : $this->resources->publicResourceOf($record);
+
+            if ($record !== null && $resource !== null) {
+                return new PublicLookup($this, $this->record($resource, $record), redirect: false);
+            }
+        }
+
+        return $this->redirectAt($owners, $locale, $path);
     }
 
     /**
@@ -187,7 +235,7 @@ class ResourceSource extends PublicSource
 
     /**
      * For each public resource in the sitemap (`inSitemap()`), in the order they registered: a base owner's list in
-     * each active language where it has a base, then every public record with an address in each such language, with
+     * each active language where it has a base (not the root) and a list (`hasPublicList()`), then every public record with an address in each such language, with
      * its `lastmod` (`updated_at`) and its alternates. Streamed a chunk at a time (`SITEMAP_CHUNK`, by key): one query
      * per chunk, and for a translatable resource on a site with more than one language with a base one more for the
      * chunk's translations. A language where the resource has no base gets neither lines nor alternates.
@@ -205,8 +253,10 @@ class ResourceSource extends PublicSource
                 continue;
             }
 
-            if ($this->resources->baseOwner($resource) === $resource) {
-                yield from $this->sitemapList($resource, $locales);
+            $listed = array_values(array_filter($locales, fn (string $code): bool => ! $this->resources->isAtRoot($resource, $code)));
+
+            if ($this->resources->baseOwner($resource) === $resource && $resource->hasPublicList() && $listed !== []) {
+                yield from $this->sitemapList($resource, $listed);
             }
 
             yield from $this->sitemapRecords($resource, $locales);

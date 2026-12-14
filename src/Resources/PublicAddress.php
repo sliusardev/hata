@@ -9,8 +9,10 @@ use Illuminate\Support\Traits\Macroable;
  * (`base('dealers')` → `/dealers/<slug>`), a tree in itself (`->nestedIn('parent')` → `/<base>/<parent…>/<slug>`), or
  * under another resource's records, sharing its base (`under(CategoryResource::class, 'category')` →
  * `/<category's base>/<category's path>/<slug>`). A base is one slug per language (`base(['en' => 'catalog', 'uk' =>
- * 'kataloh'])`, or one string for every language); a language missing from the array has no pages. An `under()`
- * address has no base of its own: `Resources` resolves it to the parent's.
+ * 'kataloh'])`, or one string for every language); a language missing from the array has no pages. A base of `''`
+ * puts the records at the site's root (`root()`, or `''` for a language in the array: `/<slug>`), one address space
+ * shared by every root owner of the language, whatever its table (content's pages among them). An `under()` address has
+ * no base of its own: `Resources` resolves it to the parent's.
  *
  * Immutable: every method returns a new address. Checked when the resource registers (`Resources::register()`).
  */
@@ -41,6 +43,24 @@ final class PublicAddress
     public static function base(string|array $base): self
     {
         return new self(base: $base);
+    }
+
+    /**
+     * Records at the site's root in every language (`/<slug>`, a tree with `nestedIn()`): a base of `''`. The root is
+     * one address space: a path there is held once across every root owner, and the first segment of a root record
+     * may not be a reserved name nor any public base of the language.
+     */
+    public static function root(): self
+    {
+        return new self(base: '');
+    }
+
+    /**
+     * Whether the records sit at the site's root in the language (a base of `''`). In memory.
+     */
+    public function isRootIn(string $locale): bool
+    {
+        return $this->baseFor($locale) === '';
     }
 
     /**
@@ -91,8 +111,8 @@ final class PublicAddress
     }
 
     /**
-     * The base in the language, or null: an `under()` address has none of its own, and a language missing from the
-     * array has no pages.
+     * The base in the language (`''` at the root), or null: an `under()` address has none of its own, and a language
+     * missing from the array has no pages.
      */
     public function baseFor(string $locale): ?string
     {

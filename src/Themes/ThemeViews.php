@@ -305,7 +305,9 @@ final class ThemeViews
         $resources = app(Resources::class);
 
         foreach ($resources->publicResources() as $resource) {
-            $views = $resources->baseOwner($resource) === $resource ? ['show', 'list'] : ['show'];
+            // a resource at the root in every language, or without a list, has no list to draw
+            $listed = $resources->baseOwner($resource) === $resource && $resource->hasPublicList() && $resources->address($resource)?->bases() !== '';
+            $views = $listed ? ['show', 'list'] : ['show'];
 
             foreach ($views as $view) {
                 if (! $this->found($finder, "resources.{$resource->key()}.{$view}")) {

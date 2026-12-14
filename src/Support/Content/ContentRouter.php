@@ -13,7 +13,8 @@ use Hata\Support\PublicSite\PublicSources;
  *
  * The bases come from code, so the route is a single cacheable wildcard. The first segment is matched against the
  * sources' bases in memory (PublicSources::claim()): the source whose base it is answers the rest of the path, else
- * the source at the root (content's pages) answers the full path, and an address no source claims costs no query.
+ * the sources at the root (content's pages, the resources at the root, a module's) are asked the full path in turn
+ * until one answers, and an address no source claims costs no query.
  * The lookup needs no viewer and runs before the session (LookUpContent); what the viewer may see is then the
  * source's resolve().
  */
@@ -37,7 +38,8 @@ class ContentRouter
 
     /**
      * What the address holds, whoever asks: the claiming source's lookup (PublicSource::lookup()) with the claimed
-     * base and the path below it. No query for an address no source claims.
+     * base and the path below it, or the first answer of the sources at the root, asked in order. No query for an
+     * address no source claims.
      */
     public function lookup(string $locale, string $path): ?PublicLookup
     {
@@ -48,15 +50,16 @@ class ContentRouter
         }
 
         $segments = explode('/', $path, 2);
-        $claim = $this->sources->claim($locale, $segments[0]);
 
-        if ($claim === null) {
-            return null;
+        foreach ($this->sources->claim($locale, $segments[0]) as [$source, $base]) {
+            $lookup = $source->lookup($locale, $base, $base === '' ? $path : ($segments[1] ?? ''));
+
+            if ($lookup !== null) {
+                return $lookup;
+            }
         }
 
-        [$source, $base] = $claim;
-
-        return $source->lookup($locale, $base, $base === '' ? $path : ($segments[1] ?? ''));
+        return null;
     }
 
     /**

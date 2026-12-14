@@ -175,13 +175,16 @@ class ResourcePage
     }
 
     /**
-     * The address of the list of the base the resource's records sit at, in the language; null without a base there.
+     * The address of the list of the base the resource's records sit at, in the language; null without a base there,
+     * at the root (the bare root is the home page) and for a base owner without a list (`hasPublicList()`).
      */
     public function listUrl(Resource $resource, string $locale): ?string
     {
         $base = $this->resources->baseFor($resource, $locale);
 
-        return $base === null ? null : $this->locales()->route('content', ['path' => $base], $locale);
+        return $base === null || $base === '' || ! $this->resources->baseOwner($resource)->hasPublicList()
+            ? null
+            : $this->locales()->route('content', ['path' => $base], $locale);
     }
 
     /**
@@ -243,7 +246,7 @@ class ResourcePage
     }
 
     /**
-     * The trail above a record: its base's list, then its ancestors, each with its address.
+     * The trail above a record: its base's list (when it has one there), then its ancestors, each with its address.
      *
      * @param  Collection<int, Model>  $ancestors
      * @return list<array{label: string, url: string|null}>
@@ -251,7 +254,9 @@ class ResourcePage
     private function trail(Resource $resource, string $locale, Collection $ancestors): array
     {
         $owner = $this->resources->baseOwner($resource);
-        $trail = [['label' => $owner->pluralModelLabel(), 'url' => $this->listUrl($resource, $locale)]];
+        $listUrl = $this->listUrl($resource, $locale);
+        // no list at the root (or for an owner without one): the trail starts at the ancestors
+        $trail = $listUrl === null ? [] : [['label' => $owner->pluralModelLabel(), 'url' => $listUrl]];
 
         foreach ($ancestors as $ancestor) {
             $holder = $this->paths->publicResourceOf($ancestor) ?? $owner;

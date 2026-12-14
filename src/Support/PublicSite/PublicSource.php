@@ -36,7 +36,8 @@ abstract class PublicSource implements Entry
 
     /**
      * The first segments this source claims in the language, matched in memory. `''` claims the root (the whole
-     * path is the source's); only content does.
+     * path is the source's): content's pages, the resources at the root, a module's records. Several sources may claim
+     * the root; they share one address space there (`holds()`), and the router asks them in order until one answers.
      *
      * @return list<string>
      */
@@ -66,6 +67,18 @@ abstract class PublicSource implements Entry
      * @return Generator<int, string>
      */
     abstract public function sitemap(array $activeLocales): Generator;
+
+    /**
+     * Whether a record of the source holds the path at the root in the language (trashed ones included, where the
+     * source has a trash): the other root owners ask it before they take a path there, so a path at the root is held
+     * once (`PublicSources::rootHolder()`; resources ask it when a root record's slug is checked, content's pages too).
+     * Asked of a source that claims the root (`''` in bases()). By default whether its lookup answers the path; a
+     * source whose lookup leaves out trashed records overrides it.
+     */
+    public function holds(string $locale, string $path): bool
+    {
+        return $this->lookup($locale, '', $path) !== null;
+    }
 
     /**
      * When the source's addresses last changed, for the sitemap's `Last-Modified`; null when the sitemap's own query

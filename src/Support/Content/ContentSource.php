@@ -96,6 +96,30 @@ class ContentSource extends PublicSource
     }
 
     /**
+     * Whether a record of a type at the root in the language holds the path, trashed or not (a trashed page may come
+     * back), or an old path of one leads from it (the pages answer before the resources at the root, so their redirect
+     * would hide a record there). Every registered routable type at the root counts, switched on or off. One query for
+     * a record, two on a miss; none when no type is at the root in the language.
+     */
+    public function holds(string $locale, string $path): bool
+    {
+        $types = [];
+
+        foreach ($this->types()->registeredRoutable() as $type) {
+            if (trim((string) $type->base($locale), '/') === '') {
+                $types[] = $type->key();
+            }
+        }
+
+        if ($types === []) {
+            return false;
+        }
+
+        return Entry::withTrashed()->whereIn('type', $types)->where('locale', $locale)->where('path', $path)->exists()
+            || EntryRedirect::query()->whereIn('type', $types)->where('locale', $locale)->where('path', $path)->exists();
+    }
+
+    /**
      * What the address holds, whoever asks: the record at the path in any status (trashed ones left out), else the
      * live record an old path points to. Needs no session or user, so it runs before the session starts
      * (LookUpContent) and a miss costs nothing more. One query for a record, two for a redirect or a miss; none for

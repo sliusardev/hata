@@ -509,19 +509,20 @@ Hata::formCards(['resources.users', 'profile', 'register'])->add(new FormCard('p
 Every public address that is not a route of its own is answered through a **public source**
 (`Hata\Support\PublicSite\PublicSource`, an `Entry` of the registry `Hata::publicSources()`,
 `Hata\Support\PublicSite\PublicSources`). `ContentRouter` names no model: it asks the sources in order. Hata registers
-`content` (`Hata\Support\Content\ContentSource`, order 0, claiming the root) and `resources`
-(`Hata\Support\Resources\ResourceSource`, order 10); a module adds its own with
+`content` (`Hata\Support\Content\ContentSource`, order 0, claiming the root for the pages) and `resources`
+(`Hata\Support\Resources\ResourceSource`, order 10, claiming the root too while some resource sits there); a module adds its own with
 `Hata::publicSources()->add(new ShopSource('shop', order: 20))` in its provider's `boot()` and gets the router,
 `LookUpContent`, previews, redirects, `hreflang`, the switcher and the sitemap without touching Hata.
 
 | Method | What the source does |
 |---|---|
-| `bases(string $locale): list<string>` | the first segments it claims in the language, matched in memory (`''` claims the root; only content does) |
+| `bases(string $locale): list<string>` | the first segments it claims in the language, matched in memory (`''` claims the root, which several sources may share) |
 | `lookup($locale, $base, $rest): ?PublicLookup` | what the address holds, before the session and with no viewer: a record, a redirect to one, or a list (`$rest` is `''` at the bare base) |
 | `resolve(PublicLookup $lookup, $locale, ?HataUser $viewer): ?PublicMatch` | what this viewer gets: the record (a preview when it is hidden and the viewer may edit it), the list, a redirect, or null for a 404 |
 | `respond(PublicMatch $match, Request $request): Response` | the page |
 | `sitemap(array $activeLocales): Generator` | its `<url>` chunks (`Sitemap::url()` builds one) |
 | `lastModified(): ?CarbonImmutable` | when its addresses last changed, for the sitemap's `Last-Modified`; null by default |
+| `holds(string $locale, string $path): bool` | for a source at the root: whether a record of it holds the path there (trashed ones included where it has a trash). By default `lookup($locale, '', $path) !== null`; content counts its trashed pages and old paths, resources their root records, trashed ones included |
 | `baseOwner($base, $locale): string` | who holds a base, for the message of a clash: the source's key by default (content names the type) |
 | `checksOwnBases(): bool` | false by default: the source's bases are checked when it is added. Content and resources answer true, since their types and resources check their own bases as they register |
 | `maySomePreview(HataUser $user): bool` | whether the user may preview some record of the source; a content language that is switched off opens only for such a user (`SetContentLocale`). False by default |
@@ -539,12 +540,24 @@ order, for `hreflang` and the switcher (no query). A record is handed over as a 
   source `checksOwnBases()`. The checks run in development, in the test suite and in every Artisan command, never on a
   web request of a production site (`PublicSources::checksBases()`): the bases come from code, so a clash is found
   before the site serves it, and a production boot pays nothing for it.
+- **The root is shared.** Any number of sources may claim `''`; the root is never a clash. `PublicSources::claim()`
+  returns the one source whose base the first segment is, alone, or else every root claimer in order, and
+  `ContentRouter` asks them in turn until one's `lookup()` answers (content's pages, then the resources at the root,
+  then a module's by its `order`; a base claimer that misses is a 404, the root ones are not asked). The root is one
+  address space: before a root owner takes a path it asks the others, `PublicSources::rootHolder($locale, $path,
+  except: <own key>)` (the first other root source whose `holds()` says yes, or null; `atRoot($locale)` lists the root
+  claimers). Resources ask it when a root record's slug is checked, content's pages when a page's slug is, and a
+  module's own writes must ask it the same way, so a page cannot take a path a module serves and the module cannot
+  take a page's. `PublicSources::isBase($locale, $segment)` tells a root owner a first segment is some source's base.
+  Each source's `holds()` is asked only on such a write; a lookup never asks it.
 - `modify()` does not check the bases again; `remove()` frees them (content's pages may then take them).
 - **A site's own routes always win**: the content route is a `fallback()`, so a route the site declares inside a base
   (`/catalog/special`) is matched first.
 - A source is kept for the whole process: it never holds a request-scoped service, it resolves one when it needs it.
 - **Cost.** `claim()` is in memory; an address no source claims costs nothing more. A source's own queries are its
-  own.
+  own; at the root a miss costs every root claimer's lookup in turn, so each source at the root adds its own miss
+  queries to a root miss (content's pages two, the resources one per root table and one for redirects), and a hit of
+  a later claimer pays the earlier ones' misses.
 
 ## Public pages: view data and head
 

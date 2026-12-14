@@ -709,6 +709,48 @@ abstract class Resource
     }
 
     /**
+     * Narrows a query of the model's table to this resource's records, for a resource that shares its table with
+     * other public resources (content's types over `entries`: `where('type', …)`). The address engine groups the
+     * resources of one table into one query and joins their scopes with `or`, so several resources on one table cost
+     * one query. Nothing by default: the whole table is the resource's. Must agree with `ownsRecord()`.
+     *
+     * @param  Builder<Model>  $query
+     */
+    public function addressScope(Builder $query): void {}
+
+    /**
+     * Whether the record of the model is this resource's, for a model several public resources share (the address
+     * hooks and the public lookup find a record's resource with it, in memory: no query). True by default. Must agree
+     * with `addressScope()`.
+     */
+    public function ownsRecord(Model $record): bool
+    {
+        return true;
+    }
+
+    /**
+     * The columns of the table's unique index of a path, which a duplicate-path refusal maps to the `slug` field:
+     * `(locale, path)` for a translatable resource, else `(path)` (`$table->sluggable()`); a shared table's own
+     * (content's `(type, locale, path)`).
+     *
+     * @return list<string>
+     */
+    public function pathIndex(): array
+    {
+        return $this->isTranslatable() ? ['locale', 'path'] : ['path'];
+    }
+
+    /**
+     * Whether the bare base lists the records (`/<base>`); false answers 404 there and leaves the list out of the
+     * sitemap (a taxonomy's terms are its lists). A resource at the root has no list in that language whatever this
+     * says: the bare root is the home page.
+     */
+    public function hasPublicList(): bool
+    {
+        return true;
+    }
+
+    /**
      * Whether the resource has public pages: it registered with an address (`Resources::address()`).
      */
     final public function hasPublicPages(): bool
