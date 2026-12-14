@@ -10,7 +10,6 @@ use Hata\Models\Media;
 use Hata\Pages\Page;
 use Hata\Resources\Resource;
 use Hata\Resources\ResourceForm;
-use Hata\Resources\ResourceKind;
 use Hata\Support\Admin\Lists\SortColumn;
 use Hata\Support\Admin\Lists\TableColumn;
 use Hata\Support\Translation\VendorTranslations;
@@ -235,9 +234,10 @@ abstract class Column
      */
     private function selectLabels(Resource $resource): array
     {
-        // a content type's form is built when a page first asks for it, never while it registers (its taxonomies may
-        // come later, and the build reads the registry being made)
-        if ($this->countOf !== null || $this->isRelated() || $resource->kind() === ResourceKind::Content) {
+        // only a text or badge column draws labels (a view, a date, an image or a count does not), so the form is read
+        // for no other; a dotted name matches a field of that name (a content type's `fields.mood`), never a relation's
+        // column; a content type's columns are compiled when its list first asks, never while it registers
+        if ($this->countOf !== null || $this->view !== null || ! in_array($this->format, ['text', 'badge'], true)) {
             return [];
         }
 
@@ -451,7 +451,7 @@ abstract class Column
     /**
      * @return Closure(Builder<Model>, string): void|null
      */
-    private function sort(): ?Closure
+    protected function sort(): ?Closure
     {
         if (! $this->sortable || $this->isRelated()) {
             return null;

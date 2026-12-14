@@ -50,7 +50,7 @@ new #[Layout('hata::layouts.app')] class extends ResourceListPage {
         $deletingRecord = $this->deletingRecord;
         $deletingTitle = $deletingRecord !== null ? $resource->getRecordTitle($deletingRecord) : '';
         // why this record may not be deleted (`Resource::deletionDenial()`): the dialog says so and offers no confirm
-        $deletingDenial = $deletingRecord !== null && $showDeleteModal ? $resource->deletionDenial($deletingRecord, auth()->user()) : null;
+        $deletingDenial = $deletingRecord !== null && $showDeleteModal ? app(\Hata\Actions\Resources\DeleteRecord::class)->denial(auth()->user(), $resource, $deletingRecord) : null;
     @endphp
     <x-hata::confirm-modal
         wire:model.self="showDeleteModal"

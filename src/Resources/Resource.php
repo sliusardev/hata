@@ -502,6 +502,31 @@ abstract class Resource
     }
 
     /**
+     * Why the records under a record of a tree (`treeRelation()`) may not go to the trash with it, as a text to show,
+     * or null (the default): the home page under a page. `$keys` are the live records below it; asked only when there
+     * are some, by `DeleteRecord` (which then refuses the whole delete) and by the delete dialogs.
+     *
+     * @param  list<int|string>  $keys
+     */
+    public function subtreeDenial(array $keys, HataUser $user): ?string
+    {
+        return null;
+    }
+
+    /**
+     * The columns the resource's list selects for its rows, or null (the default) for every column. A model with
+     * heavy columns no list cell reads (a body, a search index) names the ones its columns, actions and links need;
+     * the key is always added, and a column's own `with` may add more (`addSelect`, `withCount`). The tab counts and
+     * the actions read their records through their own queries.
+     *
+     * @return list<string>|null
+     */
+    public function getTableSelect(): ?array
+    {
+        return null;
+    }
+
+    /**
      * Whether the resource only shows its records: no Add, no Delete, no bulk actions, its form opens for viewing
      * only, and every write is refused whatever the user's permissions (`allows()`). Only `<key>.view` is
      * registered for it.

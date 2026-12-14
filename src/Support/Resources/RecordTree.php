@@ -3,6 +3,7 @@
 namespace Hata\Support\Resources;
 
 use Hata\Resources\Resource;
+use Hata\Support\Database\ColumnsSql;
 use Hata\Support\Localization\ContentLocales;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -32,24 +33,26 @@ final class RecordTree
      * Depth-first order, one query and nothing per row: by path, with `/` read as a space, which sorts before `-` and
      * every letter and digit (a slug holds no space), so `about/team` comes right after `about` and before
      * `about-us`. On a translatable resource of a site with several languages, each language's tree in turn, in the
-     * site's order of languages. Reads the list's own `path` and `locale` (a list query joins no table).
+     * site's order of languages, unless the list shows one (`$oneLanguage`). The columns are qualified with the model's
+     * table, so a filter or a query that joins another table holding a `path` or a `locale` leaves them unambiguous.
      *
      * @param  Builder<*>  $query
      * @return Builder<*>
      */
-    public function sort(Builder $query): Builder
+    public function sort(Builder $query, bool $oneLanguage = false): Builder
     {
-        $codes = $this->resource->isTranslatable() ? app(ContentLocales::class)->codes() : [];
+        $model = $query->getModel();
+        $codes = $this->resource->isTranslatable() && ! $oneLanguage ? app(ContentLocales::class)->codes() : [];
 
         if (count($codes) > 1) {
             foreach ($codes as $code) {
-                $query->orderByRaw('case when locale = ? then 0 else 1 end', [$code]);
+                $query->orderBy(new ColumnsSql('case when %s = %s then 0 else 1 end', [$model->qualifyColumn('locale')], [$code]));
             }
         }
 
         return $query
-            ->orderByRaw("replace(path, '/', ' ') asc")
-            ->orderBy($query->getModel()->getQualifiedKeyName());
+            ->orderBy(new ColumnsSql("replace(%s, '/', ' ')", [$model->qualifyColumn('path')]))
+            ->orderBy($model->getQualifiedKeyName());
     }
 
     /**

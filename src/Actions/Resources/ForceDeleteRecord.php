@@ -59,10 +59,22 @@ class ForceDeleteRecord
 
         $deleted = 0;
         $refused = 0;
+        $tree = RecordTree::for($resource);
+        $gone = [];
 
-        foreach ($records as $record) {
+        // a tree's parents first: a record that went with its parent is counted, not deleted again
+        foreach ($tree !== null ? $records->sortBy(fn (Model $record): int => substr_count((string) $record->getAttribute('path'), '/')) : $records as $record) {
+            if (isset($gone[$record->getKey()])) {
+                $deleted++;
+
+                continue;
+            }
+
             try {
-                $this->handle($actor, $resource, $record);
+                foreach ($this->handle($actor, $resource, $record) as $key) {
+                    $gone[$key] = true;
+                }
+
                 $deleted++;
             } catch (AuthorizationException) {
                 $refused++;
@@ -79,11 +91,13 @@ class ForceDeleteRecord
     }
 
     /**
+     * @return list<int|string> the keys of the trashed records below it that went for good with it (a tree's)
+     *
      * @throws AuthorizationException when the resource has no trash, the record is not its model, or the user may not delete it
      * @throws ProtectedActionException when the record is not in the trash, the resource's `deletionDenial()` gives a
      *                                  reason, or other records still refer to it
      */
-    public function handle(HataUser $actor, Resource $resource, Model $record): void
+    public function handle(HataUser $actor, Resource $resource, Model $record): array
     {
         if (! $resource->trashes() || ! $record instanceof ($resource::getModel()) || ! $resource->allows('delete', $actor, $record)) {
             throw new AuthorizationException;
@@ -128,6 +142,8 @@ class ForceDeleteRecord
 
             throw ProtectedActionException::because('hata::resources.messages.in_use', ['title' => $resource->getRecordTitle($record)]);
         }
+
+        return $below;
     }
 
     /**

@@ -26,6 +26,17 @@ final class TargetScope
         return $entry === null ? $this : $this->record('add', $entry);
     }
 
+    /**
+     * Adds the entries a closure makes, when a list or form first resolves one of the targets (`DeferredEntries`):
+     * no cost for a request that draws none. The entries replay as `add()` calls in this call's place.
+     *
+     * @param  Closure(): list<Entry>  $entries
+     */
+    public function addLazy(Closure $entries): static
+    {
+        return $this->record('add', new DeferredEntries($entries));
+    }
+
     public function remove(string $key): static
     {
         return $this->record('remove', $key);

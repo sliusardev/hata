@@ -7,13 +7,17 @@ use Hata\Content\Types\CategoriesType;
 use Hata\Content\Types\PostsType;
 use Hata\Content\Types\TagsType;
 use Hata\Enums\EntryStatus;
+use Hata\Forms\Components\Select;
 use Hata\Hata;
 use Hata\Models\Entry;
 use Hata\Models\Media;
 use Hata\Resources\Resources;
+use Hata\Support\Admin\Lists\ListContext;
 use Hata\Support\Admin\Lists\RowAction;
+use Hata\Support\Admin\Lists\TableColumns;
 use Hata\Support\Content\ContentTypes;
 use Hata\Support\Settings\SiteSettings;
+use Hata\Tables\Columns\TextColumn;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Livewire\Features\SupportTesting\Testable;
@@ -25,7 +29,7 @@ use Tests\Fixtures\Lists\ArchiveHandler;
  * measured on the content list before it moved onto the resource list (release 6a, Task 3 Step 1) and held since: the
  * list may not cost more, and costs the same for 1 and 20 records.
  */
-const CONTENT_LIST_QUERY_BASELINE = ['pages' => 6, 'posts' => 8, 'posts_term' => 9];
+const CONTENT_LIST_QUERY_BASELINE = ['pages' => 6, 'posts' => 8, 'posts_term' => 9, 'pages_title' => 6];
 
 beforeEach(function () {
     app(ContentTypes::class)->register(new PostsType)->register(new CategoriesType)->register(new TagsType);
@@ -95,7 +99,7 @@ function seedContentList(int $count): void
         $parent = $index % 3 === 0 ? null : $page;
 
         $post = Entry::factory()->published()->create(['type' => 'posts', 'title' => 'Post '.$index, 'slug' => 'post-'.$slug, 'path' => 'post-'.$slug, 'author_id' => $author->id]);
-        Entry::factory()->translationOf($post, 'uk')->create();
+        Entry::factory()->translationOf($post, 'uk')->create(['author_id' => $author->id]);
         $post->terms()->attach([$category->id, $tag->id]);
     }
 }
@@ -472,4 +476,110 @@ it('prunes the trash when the list opens, at most once an hour', function () {
     Cache::flush();
     entryList();
     expect(Entry::withTrashed()->find($again->id))->toBeNull();
+});
+
+it('reads only the columns a row needs, never the body, the excerpt, the SEO texts or the search index', function () {
+    Entry::factory()->published()->create(['title' => 'Heavy', 'body' => '<p>'.str_repeat('Long body ', 50).'</p>']);
+
+    $record = entryList()->instance()->records->first();
+    $expected = app(Resources::class)->get('pages')->getTableSelect();
+
+    expect(array_keys($record->getAttributes()))->toEqualCanonicalizing($expected)
+        ->and($record->getAttributes())->not->toHaveKeys(['body', 'search_index', 'excerpt', 'seo_title', 'seo_description']);
+});
+
+it('opens a flat type newest published first, by the Date column', function () {
+    $this->travelTo('2026-03-04 10:00:00');
+    Entry::factory()->published()->create(['type' => 'posts', 'title' => 'Old news', 'slug' => 'old', 'path' => 'old', 'published_at' => '2026-01-01 08:00:00']);
+    Entry::factory()->published()->create(['type' => 'posts', 'title' => 'Fresh news', 'slug' => 'fresh', 'path' => 'fresh', 'published_at' => '2026-03-01 08:00:00']);
+    Entry::query()->where('slug', 'old')->update(['updated_at' => '2026-03-04 09:00:00']);
+
+    entryList([], 'posts')
+        ->assertSee([__('hata::content.list.columns.date'), __('hata::content.list.columns.updated')])
+        ->assertSeeInOrder(['Fresh news', 'Old news'])
+        ->call('sortBy', 'updated_at')
+        ->assertSeeInOrder(['Old news', 'Fresh news']);
+});
+
+it('keeps the home page out of the trash when a page above it is trashed, from the row, the bulk bar and the form', function () {
+    $parent = Entry::factory()->page()->published()->create(['title' => 'Parent', 'slug' => 'parent', 'path' => 'parent']);
+    $home = Entry::factory()->page()->published()->childOf($parent)->create(['title' => 'Home', 'slug' => 'home', 'path' => 'parent/home']);
+    config(['hata.content.home_page' => $home->id]);
+
+    entryList()
+        ->call('confirmRowAction', 'delete', $parent->id)
+        ->assertSeeHtml('data-test="delete-denial"')
+        ->call('deleteRecord', $parent->id)
+        ->assertDispatched('toast-show', fn (string $event, array $params): bool => $params['slots']['text'] === __('hata::content.form.home_locked'));
+
+    entryList()->set('selected', [(string) $parent->id])->call('confirmBulkAction', 'delete')->call('runPendingBulkAction');
+
+    Livewire::test('hata::admin.resources.edit', ['resource' => 'pages', 'record' => $parent->id])
+        ->call('confirmDelete')
+        ->assertSeeHtml('data-test="delete-denial"')
+        ->call('delete');
+
+    expect($parent->fresh()->trashed())->toBeFalse()->and($home->fresh()->trashed())->toBeFalse();
+});
+
+it('offers the terms of the language the list shows', function () {
+    $news = Entry::factory()->published()->create(['type' => 'categories', 'title' => 'News', 'slug' => 'news', 'path' => 'news']);
+    Entry::factory()->published()->translationOf($news, 'uk')->create(['title' => 'Новини', 'slug' => 'novyny', 'path' => 'novyny']);
+
+    expect(entryList([], 'posts')->instance()->listFilterOptions['categories'])->toContain('News (EN)', 'Новини (UK)')
+        ->and(entryList(['filter' => ['locale' => 'uk']], 'posts')->instance()->listFilterOptions['categories'])->toBe([
+            (string) Entry::query()->where('slug', 'novyny')->value('id') => 'Новини',
+        ]);
+});
+
+it('counts a bulk restore and delete for good by what each run took', function () {
+    $parent = Entry::factory()->create(['title' => 'Parent', 'slug' => 'parent', 'path' => 'parent']);
+    $child = Entry::factory()->childOf($parent)->create(['title' => 'Child', 'slug' => 'child', 'path' => 'parent/child']);
+    $pages = app(Resources::class)->get('pages');
+    app(DeleteRecord::class)->handle(auth()->user(), $pages, $parent);
+
+    entryList(['tab' => 'trash'])
+        ->set('selected', [(string) $child->id, (string) $parent->id])
+        ->call('confirmBulkAction', 'restore')
+        ->assertDispatched('toast-show', fn (string $event, array $params): bool => $params['slots']['text'] === trans_choice('hata::resources.trash.restored_many', 2));
+
+    app(DeleteRecord::class)->handle(auth()->user(), $pages, $parent->fresh());
+
+    entryList(['tab' => 'trash'])
+        ->set('selected', [(string) $child->id, (string) $parent->id])
+        ->call('confirmBulkAction', 'force-delete')
+        ->call('runPendingBulkAction')
+        ->assertDispatched('toast-show', fn (string $event, array $params): bool => $params['slots']['text'] === trans_choice('hata::resources.trash.deleted_many', 2));
+
+    expect(Entry::withTrashed()->count())->toBe(0);
+});
+
+it('labels a content type\'s column over a Select of its form', function () {
+    app(ContentTypes::class)->register(new class extends PostsType
+    {
+        public function key(): string
+        {
+            return 'moods';
+        }
+
+        public function base(string $locale): ?string
+        {
+            return 'moods';
+        }
+
+        public function fields(): array
+        {
+            return [Select::make('mood')->options(['calm' => 'Calm mood'])];
+        }
+
+        public function table(): array
+        {
+            return [...parent::table(), TextColumn::make('fields.mood')];
+        }
+    });
+
+    $column = app(TableColumns::class)->resolve('content.moods')->find('fields.mood');
+    $entry = (new Entry)->setAttribute('fields', ['mood' => 'calm']);
+
+    expect(($column->value)($entry, new ListContext('content.moods', null)))->toBe('Calm mood');
 });

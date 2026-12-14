@@ -87,10 +87,27 @@ class DeleteRecord
     }
 
     /**
+     * Why the record may not be deleted, for the delete dialogs: the resource's `deletionDenial()`, else, on a tree
+     * with a trash, its `subtreeDenial()` of the live records below it (one query for their keys).
+     */
+    public function denial(HataUser $actor, Resource $resource, Model $record): ?string
+    {
+        $denial = $resource->deletionDenial($record, $actor);
+
+        if ($denial !== null || ! $resource->trashes() || RecordTrash::isTrashed($record)) {
+            return $denial;
+        }
+
+        $keys = RecordTree::for($resource)?->descendantKeys($record) ?? [];
+
+        return $keys === [] ? null : $resource->subtreeDenial($keys, $actor);
+    }
+
+    /**
      * @return list<int|string> the keys of the records below it that went to the trash with it (a tree resource's)
      *
      * @throws AuthorizationException when the user may not delete the record, or the resource is read-only
-     * @throws ProtectedActionException with the resource's `deletionDenial()`, or when other records still refer to it
+     * @throws ProtectedActionException with the resource's `deletionDenial()` or `subtreeDenial()`, or when other records still refer to it
      *                                  (a resource without a trash)
      */
     public function handle(HataUser $actor, Resource $resource, Model $record): array
@@ -111,10 +128,16 @@ class DeleteRecord
                 return [];
             }
 
-            return RecordTransaction::run($record, function () use ($resource, $record): array {
+            return RecordTransaction::run($record, function () use ($resource, $record, $actor): array {
                 $resource->deleting($record);
                 $below = RecordTree::for($resource)?->descendants($record);
+                /** @var list<int|string> $keys */
                 $keys = $below === null ? [] : $below->pluck($record->getQualifiedKeyName())->all();
+                $denial = $keys === [] ? null : $resource->subtreeDenial($keys, $actor);
+
+                if ($denial !== null) {
+                    throw new ProtectedActionException($denial);
+                }
 
                 $record->delete();
 
@@ -123,7 +146,6 @@ class DeleteRecord
                     $below->getModel()->newQueryWithoutScopes()->whereKey($keys)->whereNull(RecordTrash::column($record))->update([RecordTrash::attribute($record) => RecordTrash::storedAt($record)]);
                 }
 
-                /** @var list<int|string> $keys */
                 return $keys;
             });
         }

@@ -55,4 +55,15 @@ class PagesType extends ContentType
 
         return $record instanceof Entry && $home !== null && (int) $record->entry_group_id === $home ? (string) __('hata::content.form.home_locked') : null;
     }
+
+    /**
+     * The home page stays out of the trash when a page above it goes there too (one query, only with a home page
+     * chosen).
+     */
+    public function subtreeDenial(array $keys, HataUser $user): ?string
+    {
+        $home = app(HomePage::class)->groupId();
+
+        return $home !== null && Entry::query()->whereKey($keys)->where('entry_group_id', $home)->exists() ? (string) __('hata::content.form.home_locked') : null;
+    }
 }

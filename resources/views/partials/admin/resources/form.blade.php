@@ -224,7 +224,7 @@
 
     @if ($canDelete)
         {{-- why the record may not be deleted (`Resource::deletionDenial()`), asked only while the dialog is open --}}
-        @php($deleteDenial = $this->showDeleteModal ? $resource->deletionDenial($record, auth()->user()) : null)
+        @php($deleteDenial = $this->showDeleteModal ? app(\Hata\Actions\Resources\DeleteRecord::class)->denial(auth()->user(), $resource, $record) : null)
         <x-hata::confirm-modal
             wire:model.self="showDeleteModal"
             :heading="$resource->trashes() ? __('hata::resources.trash.move_heading') : __('hata::resources.actions.delete_heading')"

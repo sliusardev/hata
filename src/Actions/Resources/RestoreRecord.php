@@ -49,10 +49,21 @@ class RestoreRecord
 
         $restored = 0;
         $refused = 0;
+        $back = [];
 
+        // a record an earlier one brought back (an ancestor, or one trashed with it) is counted, not restored again
         foreach ($records as $record) {
+            if (isset($back[$record->getKey()])) {
+                $restored++;
+
+                continue;
+            }
+
             try {
-                $this->handle($actor, $resource, $record);
+                foreach ($this->handle($actor, $resource, $record) as $key) {
+                    $back[$key] = true;
+                }
+
                 $restored++;
             } catch (AuthorizationException) {
                 $refused++;
@@ -69,20 +80,23 @@ class RestoreRecord
     }
 
     /**
+     * @return list<int|string> the keys of the other records it brought back (a tree's trashed ancestors and the
+     *                          records trashed with it)
+     *
      * @throws AuthorizationException when the resource has no trash, the record is not its model, or the user may not edit it
      * @throws ProtectedActionException when a live record of the group holds the record's language
      */
-    public function handle(HataUser $actor, Resource $resource, Model $record): void
+    public function handle(HataUser $actor, Resource $resource, Model $record): array
     {
         if (! $resource->trashes() || ! $record instanceof ($resource::getModel()) || ! $resource->allows('edit', $actor, $record)) {
             throw new AuthorizationException;
         }
 
         if (! RecordTrash::isTrashed($record)) {
-            return;
+            return [];
         }
 
-        RecordTransaction::run($record, function () use ($resource, $record): void {
+        return RecordTransaction::run($record, function () use ($resource, $record): array {
             if ($resource->isTranslatable() && $this->languageTaken($record)) {
                 throw ProtectedActionException::because('hata::resources.trash.restore_taken');
             }
@@ -104,6 +118,9 @@ class RestoreRecord
             if ($together !== []) {
                 $record->newQueryWithoutScopes()->whereKey($together)->update([$column => null]);
             }
+
+            /** @var list<int|string> */
+            return [...$ancestors, ...$together];
         });
     }
 

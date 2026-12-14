@@ -345,13 +345,20 @@ switched-off content type). The address keeps the search (`q`), the sort (`sort`
 instead, with the list's view (`tab`, `q`, `locale`, `sort`, `dir`; a block type's list is the Blocks page).
 
 **A tree** (`treeRelation()`: a resource whose public address is `nestedIn()` a parent, and the hierarchical content
-types) is listed in tree order by default on every tab but the Trash (`Hata\Support\Resources\RecordTree::sort()`:
+types; **a change since 2026-12-14 for an existing tree resource**, whose list was flat by its `defaultSort()`) is listed in tree order by default on every tab but the Trash (`Hata\Support\Resources\RecordTree::sort()`:
 the stored `path` with `/` read as a space, so `about/team` comes right after `about` and before `about-us`, then the
 key; on a translatable resource of a site with several languages, each language's tree in turn, in the site's order of
 languages; part of the page's one query, no recursion). On the All tab with no search and no filter but the language,
 the first cell is indented by the record's depth (`RecordTree::depths()`, the slashes of its path; up to six levels,
 an arrow below the top, `data-depth`). Sorting by a column makes the list flat, and a "Tree order" button in the
-toolbar (`resetSort()`, `data-test="tree-order"`) brings the tree back. The cost is the flat list's.
+toolbar (`resetSort()`, `data-test="tree-order"`) brings the tree back. The cost is the flat list's. Known limit: the
+depth counts every slash of the stored path, so the rows of a tree filed `under()` another resource (whose paths start
+with the parent record's path) are all indented by that prefix.
+
+**The columns a list reads.** `Resource::getTableSelect(): ?array` names the columns the list selects (the key always
+added; a column's own `with` may add more); null, the default, is every column. A model with heavy columns no cell
+reads names the rest (a content type: everything but the body, the excerpt, the SEO texts and the search index). The
+tab counts and every action read their records through their own queries, whole.
 
 **Columns.** `TextColumn::make('name')` is compiled to a `TableColumn` under `resources.<key>` (orders 10, 20, … in the
 order of `table()`), so a module's columns sit beside the resource's own and any of them can be reordered, changed or
@@ -1051,7 +1058,8 @@ of it is read, and a new record still gets the default language.
   scheduled), a missing switched-on language a dashed "+" linking to its empty form for a user who may `create`. The
   page reads the groups once for its page, never per row. Hata's filter `locale` (order 5): "All languages" (the
   default; every record is a row) or one language (switched-off ones marked "off"), in the address as
-  `filter[locale]`; its value is remembered in the session (`<target>.locale`: `resources.<key>.locale`,
+  `filter[locale]` ("All languages" by default is **a change since 2026-12-14** for an existing translatable
+  resource, whose list opened in the site's default language); its value is remembered in the session (`<target>.locale`: `resources.<key>.locale`,
   `content.<key>.locale`) as the language a new record starts in, and the list opens in it when the address names no
   language ("All languages" until one is chosen; choosing it again forgets the language). The filter is a
   registry entry on `resources.*` ([admin-extensions](admin-extensions.md)).
@@ -1116,15 +1124,21 @@ none of it. The days a record stays in the trash are `hata.content.trash_days` (
   the resource's `deleting()` hook runs, then Laravel's `delete()`; its media usages stay, and so do its translations
   (a trashed translation still holds its language). The dialog says "Move the record to the trash?" with the days it
   can be restored in; the toast "moved to the trash". A record already in the trash is left as it is.
-- **A tree's trash** (`treeRelation()`, `Hata\Support\Resources\RecordTree`): Delete takes the live records under
+- **A tree's trash** (`treeRelation()`, `Hata\Support\Resources\RecordTree`; **a change since 2026-12-14 for an
+  existing tree resource**, whose Delete trashed the one record): Delete takes the live records under
   the record (same language on a translatable resource, path under its path) along, with the record's own stored
   `deleted_at`, in one `UPDATE` (no model events for them); `handle()` returns their keys. The dialogs say how many go
   along (`resources.trash.with_descendants`, `data-test="delete-descendants"`; one count query when the dialog opens),
   and so does the toast (`resources.messages.trashed_with_descendants`). A bulk Delete takes the picked records
-  parents first, and a record that went with its parent counts as deleted. Restore brings the record's trashed
+  parents first, and a record that went with its parent counts as deleted. `Resource::subtreeDenial($keys, $user)`
+  may refuse the records below (null by default; the pages type refuses when the home page is among them): the whole
+  delete is refused with its text, and the dialogs show it (`DeleteRecord::denial()`). Restore brings the record's trashed
   ancestors back first (the prefixes of its path; they come back alone) and then the records under it that were
   trashed with it (the same stored `deleted_at`), so a restored record never sits under a trashed one; a record
-  trashed on its own before stays in the trash. Delete for good (and Empty trash, the prune) takes every trashed
+  trashed on its own before stays in the trash. Those ancestors and records are restored by one `UPDATE` each, with no
+  model events (the restored record itself goes through `restore()`), as the subtree is trashed: a site's observer of
+  the model sees only the record acted on. A bulk Restore or Delete for good counts a record an earlier one already
+  took (`handle()` returns the keys it took along) and does not act on it again. Delete for good (and Empty trash, the prune) takes every trashed
   record under the record's path with it; live records under it cannot exist. A trashed record keeps its path, so its
   address stays taken. Paths are compared as stored, so a record moved by hand outside Hata's writes is not followed.
 - **The Trash tab** (last, set apart with its icon; after All, or after Published, Drafts and Scheduled on a

@@ -59,6 +59,7 @@ test('the content list renders Hata columns from the registry', function () {
         __('hata::content.list.columns.title'),
         __('hata::content.list.columns.status'),
         __('hata::content.list.columns.author'),
+        __('hata::content.list.columns.date'),
         __('hata::content.list.columns.updated'),
         __('hata::content.list.columns.actions'),
     ]);
@@ -81,6 +82,7 @@ test('the trash shows the removal column instead of status', function () {
     expect(contentColumnHeaders($html))->toBe([
         __('hata::content.list.columns.title'),
         __('hata::content.list.columns.author'),
+        __('hata::content.list.columns.date'),
         __('hata::content.list.columns.updated'),
         __('hata::content.list.columns.removal'),
         __('hata::content.list.columns.actions'),

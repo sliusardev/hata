@@ -130,6 +130,14 @@ abstract class TargetedRegistry
                         continue;
                     }
 
+                    if ($payload instanceof DeferredEntries) {
+                        foreach ($payload->entries() as $entry) {
+                            $registry->add($entry);
+                        }
+
+                        continue;
+                    }
+
                     match ($operation) {
                         'add' => $registry->add($payload),
                         'modify' => $registry->modify($payload[0], $payload[1]),

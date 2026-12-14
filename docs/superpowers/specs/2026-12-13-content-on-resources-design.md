@@ -243,7 +243,8 @@ the `livewire/admin/content/*` views and `partials/admin/content/entry-form`. Th
 content's `LinkTranslations` goes too.
 
 **Kept for the Blocks list until item 7 (a second allowed duplicate, with its removal point):** `ListsEntries`,
-`TrashEntry`, `RestoreEntry`, `DeleteEntry`, `EmptyEntryTrash`, `BulkEntries`, `SetEntryStatus` and the partials
+`EntryListQuery` (stripped to the Blocks list's flat query; `ListsEntries` builds its query through it; added
+2026-12-14, Task 3 review), `TrashEntry`, `RestoreEntry`, `DeleteEntry`, `EmptyEntryTrash`, `BulkEntries`, `SetEntryStatus` and the partials
 `partials/admin/content/{list-table,list-tabs,list-dialogs}`, used by `BlockListPage` alone; each gets a docblock
 line "Blocks list only; removed in roadmap item 7". Content types' lists never call them.
 

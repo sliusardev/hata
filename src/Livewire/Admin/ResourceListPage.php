@@ -21,6 +21,7 @@ use Hata\Support\Admin\Lists\BulkAction;
 use Hata\Support\Admin\Lists\ListContext;
 use Hata\Support\Admin\Lists\RowAction;
 use Hata\Support\Content\PublicationStates;
+use Hata\Support\Localization\ContentLocales;
 use Hata\Support\Resources\RecordTrash;
 use Hata\Support\Resources\RecordTree;
 use Hata\Support\Resources\ResourceTranslations;
@@ -269,7 +270,16 @@ abstract class ResourceListPage extends Component
     #[Computed]
     public function records(): LengthAwarePaginator
     {
-        $query = $this->applyFilters($this->applyColumnLoads($this->recordQuery()));
+        $query = $this->recordQuery();
+        $select = $this->resource->getTableSelect();
+
+        // a resource that names its list's columns: only those, before the columns' own loads add theirs
+        if ($select !== null) {
+            $model = $query->getModel();
+            $query->select(array_values(array_unique(array_map($model->qualifyColumn(...), [$model->getKeyName(), ...$select]))));
+        }
+
+        $query = $this->applyFilters($this->applyColumnLoads($query));
         $term = trim($this->search);
 
         if ($this->searchable && $term !== '') {
@@ -282,7 +292,7 @@ abstract class ResourceListPage extends Component
 
         if ($sort === self::TREE_SORT && ($tree = RecordTree::for($this->resource)) !== null) {
             /** @var LengthAwarePaginator<int, Model> $records */
-            $records = $tree->sort($query)->paginate($this->resource->perPage());
+            $records = $tree->sort($query, $this->listContext()->locale !== null)->paginate($this->resource->perPage());
 
             return $this->withTranslations($records);
         }
@@ -634,7 +644,10 @@ abstract class ResourceListPage extends Component
 
     protected function listContext(): ListContext
     {
-        return new ListContext($this->resource->target(), $this->resource->contentType(), $this->tab, resource: $this->resource);
+        $locale = $this->filters['locale'] ?? null;
+        $shown = $this->resource->isTranslatable() && is_string($locale) && in_array($locale, app(ContentLocales::class)->codes(), true);
+
+        return new ListContext($this->resource->target(), $this->resource->contentType(), $this->tab, resource: $this->resource, locale: $shown ? $locale : null);
     }
 
     /**

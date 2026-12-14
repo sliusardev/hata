@@ -751,15 +751,17 @@ The content lists and forms trash, restore and delete for good through the resou
 tree's rules: the live pages under a page go to the trash with it, sharing its stored `deleted_at`; a restored page
 brings its trashed parents back first, then the pages trashed with it; a page deleted for good takes every trashed page
 under it). `ContentType::purging()` clears the home page setting when the home page goes and removes the groups left
-with no record. The home page cannot be moved to the trash from the form, the row or a bulk Delete
-(`PagesType::deletionDenial()`, `content.form.home_locked`).
+with no record. The home page cannot be moved to the trash from the form, the row or a bulk Delete, neither on its own
+(`PagesType::deletionDenial()`) nor with a page above it (`PagesType::subtreeDenial()`: the whole delete is refused, one
+query), with `content.form.home_locked`.
 
 | Action | Permission | Meaning |
 |---|---|---|
 | `PruneEntryTrash::handle(): int` | none (decision 16) | deletes for good what was trashed more than `hata.content.trash_days` days ago, with every trashed record under it (even one trashed after the cut-off), 200 records per chunk, a transaction per chunk; a `trash_days` below 1 prunes nothing. The resources' prune (`PruneRecordTrash`, `hata:resources-prune-trash`) leaves content types to it |
 
-The Blocks list (until roadmap item 7) keeps content's own actions, marked "Blocks list only": `TrashEntry`,
-`RestoreEntry`, `DeleteEntry`, `EmptyEntryTrash`, `BulkEntries` and `SetEntryStatus`, with the same tree rules except
+The Blocks list (until roadmap item 7) keeps content's own list code, an allowed duplicate marked "Blocks list only;
+removed in roadmap item 7.": `ListsEntries`, `EntryListQuery` (its flat query), `TrashEntry`, `RestoreEntry`,
+`DeleteEntry`, `EmptyEntryTrash`, `BulkEntries`, `SetEntryStatus` and the partials `content/list-*`, with the same tree rules except
 that `RestoreEntry` makes a page whose parent is still in the trash a top-level page instead of restoring the parent.
 
 `DeleteEntry::purge($records)` (trashed records loaded with `id`, `type`, `locale` and `path`) is the removal both
@@ -806,19 +808,25 @@ admin", "Trash in the admin"), at `admin.content.index`. What content adds:
 - Columns: `ContentType::table()`: the title (`Hata\Content\Columns\EntryTitleColumn`, the view
   `partials/admin/lists/columns/content/title`: the image's thumbnail for a type with the image part, the title, the
   home page's badge, the status badge on a phone, the address `url(false)` of a routable type; `data-test="entry-row-<id>"`),
-  the author (a type with authors) and the updated date; then the registered ones: the terms (`content.@records`,
+  the author (a type with authors), the Date (`EntryDateColumn`: published on, else made on, sorted by
+  `coalesce(published_at, created_at)`, the order a flat type opens in, newest first, as before) and Updated (`updated_at`, sortable); then the registered ones: the terms (`content.@records`,
   headed by the type's taxonomies), the records of a term (`content.@taxonomies`), the status (`content.*`, a type
   that publishes, not in the trash) and the removal date in the trash ([admin-extensions](admin-extensions.md)).
 - A select per taxonomy of the type narrows the list to one of its terms (`filter[<taxonomy>]=<id>`,
-  `Hata\Content\TermFilter`, registered when the taxonomy registers; at most 300 options; a taxonomy whose
+  `Hata\Content\TermFilter`, registered when the taxonomy registers; its options are the terms of the language the list
+shows, else of every language with their codes; at most 300; a taxonomy whose
   `hasListFilter()` is false has none). Search is the search index (title, slug and what the type declares searchable).
 - Row menu and bulk bar: the resources' (Edit, View on site for a routable type, Delete, Publish, Unpublish; in the
   trash Restore and Delete for good; "Empty the trash"), each through its resource action, plus what a site registers
   on `content.*`, a group or the type.
 - Opening the list prunes the trash (`PruneEntryTrash`) after the response at most once an hour (cache key
   `content.prune_trash`).
+- Rows read only what they draw (`ContentType::getTableSelect()`): the keys, type, language, parent, author and image
+  ids, title, slug, path, template, status, the dates and the `fields`/`shared` JSON (a site's column may read them);
+  never the body, the excerpt, the SEO texts or the search index (pinned by `ContentListTest`).
 - Cost: the same queries for 1 and 20 rows, no more than the list it replaced: 6 for pages, 8 for posts (with their
-  terms), 8 for posts narrowed to a term (`ContentListTest`).
+  terms), 8 for posts narrowed to a term, 6 for pages sorted by title (`ContentListTest`). A type's columns and filters
+  are compiled when its list first asks (`TargetScope::addLazy()`), so a request that draws no list builds none.
 
 **Translation slots.** The chips and the language card are neutral partials (`partials/admin/translations/chips` and
 `rows`, shared with resources) drawn from a list of `Hata\Support\Admin\Translations\TranslationSlot`, one per language of

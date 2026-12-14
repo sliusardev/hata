@@ -15,9 +15,9 @@ use Illuminate\Database\Query\Builder as QueryBuilder;
  * registered on `content.@records` when the taxonomy registers (`ContentTypes::register()`), so a taxonomy registered
  * after its types still gets one. Shown on a list whose type the taxonomy classifies while the taxonomy is on and
  * wants a filter (`ContentType::hasListFilter()`); several of them narrow the list to records filed under all their
- * terms. Its options are the live terms of the site's languages in tree order, each with its language's code on a
- * site of several (one query per list render, at most `OPTIONS` terms); a value that is not one of them narrows
- * nothing. Registering costs no query.
+ * terms. Its options are the live terms of the language the list shows, else of every language of the site, each then
+ * with its language's code on a site of several, in tree order (one query per list render, at most `OPTIONS` terms);
+ * a value that is not one of them narrows nothing. Registering costs no query.
  */
 final class TermFilter
 {
@@ -33,9 +33,8 @@ final class TermFilter
         return new TableFilter(
             key: $key,
             label: "{$taxonomy->translationGroup('content')}.types.{$key}.plural",
-            options: function () use ($key): array {
-                $locales = app(ContentLocales::class);
-                $codes = $locales->codes();
+            options: function (ListContext $context) use ($key): array {
+                $codes = $context->locale !== null ? [$context->locale] : app(ContentLocales::class)->codes();
                 $options = [];
 
                 $terms = Entry::query()

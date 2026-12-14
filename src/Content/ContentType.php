@@ -3,6 +3,7 @@
 namespace Hata\Content;
 
 use Closure;
+use Hata\Content\Columns\EntryDateColumn;
 use Hata\Content\Columns\EntryTitleColumn;
 use Hata\Contracts\HataUser;
 use Hata\Enums\EntryStatus;
@@ -665,18 +666,35 @@ abstract class ContentType extends Resource
         return [
             EntryTitleColumn::make('title')->forType($this)->label('hata::content.list.columns.title')->sortable(),
             ...($this->supports('author') ? [TextColumn::make('author.name')->label('hata::content.list.columns.author')->visibleFrom('lg')] : []),
+            EntryDateColumn::forList(),
             TextColumn::make('updated_at')->label('hata::content.list.columns.updated')->date()->sortable()->visibleFrom('lg'),
         ];
     }
 
     /**
-     * A tree type opens in tree order (`RecordTree`); any other newest change first.
+     * A tree type opens in tree order (`RecordTree`); any other newest first by the `date` column (published on, else
+     * made on), as the content list always did. A site that removes the `date` column from a list names another
+     * default here.
      *
      * @return array{string, 'asc'|'desc'}
      */
     public function defaultSort(): array
     {
-        return ['updated_at', 'desc'];
+        return ['date', 'desc'];
+    }
+
+    /**
+     * The columns the list reads (`Resource::getTableSelect()`): what a row, its chips, its links and the columns
+     * draw, the JSON values a site's column may read, never the body, the excerpt, the SEO texts or the search index.
+     *
+     * @return list<string>
+     */
+    public function getTableSelect(): array
+    {
+        return [
+            'id', 'entry_group_id', 'type', 'locale', 'parent_id', 'author_id', 'image_id', 'title', 'slug', 'path',
+            'template', 'status', 'published_at', 'fields', 'shared', 'created_at', 'updated_at', 'deleted_at',
+        ];
     }
 
     /**

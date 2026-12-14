@@ -287,14 +287,39 @@ class Resources
             Hata::rowActions($resource->target())->modify('edit', fn (RowAction $action): RowAction => $action->with(label: 'hata::resources.actions.view', icon: 'eye'));
         }
 
-        foreach ($columns as $index => $column) {
-            Hata::columns($resource->target())->add($column->toTableColumn($resource, ($index + 1) * 10));
-        }
+        $compileColumns = function () use ($columns, $resource): array {
+            $compiled = [];
 
-        $order = 0;
+            foreach ($columns as $index => $column) {
+                $compiled[] = $column->toTableColumn($resource, ($index + 1) * 10);
+            }
 
-        foreach ($resource->filters() as $filter) {
-            Hata::filters($resource->target())->add($filter->toTableFilter($resource, $order += 10));
+            return $compiled;
+        };
+        $compileFilters = function () use ($resource): array {
+            $compiled = [];
+            $order = 0;
+
+            foreach ($resource->filters() as $filter) {
+                $compiled[] = $filter->toTableFilter($resource, $order += 10);
+            }
+
+            return $compiled;
+        };
+
+        // a content type's columns and filters are compiled when its list first asks (a request that draws no list
+        // builds none); a resource's at once, so a mistake in them is a registration error
+        if ($kind === ResourceKind::Content) {
+            Hata::columns($resource->target())->addLazy($compileColumns);
+            Hata::filters($resource->target())->addLazy($compileFilters);
+        } else {
+            foreach ($compileColumns() as $column) {
+                Hata::columns($resource->target())->add($column);
+            }
+
+            foreach ($compileFilters() as $filter) {
+                Hata::filters($resource->target())->add($filter);
+            }
         }
 
         foreach ($actions as $action) {

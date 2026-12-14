@@ -10,7 +10,8 @@ use Hata\Resources\Resource;
  * `content.@blocks`, `resources.machines`), the content type (null for users, a resource, and a list of several
  * types: the Blocks list), the content types whose records the list holds in its current view (one for a content
  * type's list, the block types the Blocks list shows, none for users and a resource), the open tab (`all`, `trash`,
- * …) and the resource of a resource's list (null elsewhere).
+ * …), the resource of a resource's list (null elsewhere) and the one language the list shows (`$locale`, a code of the
+ * site; null for every language, or a list without languages).
  */
 final readonly class ListContext
 {
@@ -28,6 +29,7 @@ final readonly class ListContext
         public string $tab = 'all',
         array $types = [],
         public ?Resource $resource = null,
+        public ?string $locale = null,
     ) {
         $this->types = $types === [] && $type !== null ? [$type] : $types;
     }
