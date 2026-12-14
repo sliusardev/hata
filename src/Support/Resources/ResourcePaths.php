@@ -6,7 +6,6 @@ use Hata\Actions\Resources\RecordTransaction;
 use Hata\Events\ResourcePathsMoved;
 use Hata\Hata;
 use Hata\Models\ResourceRedirect;
-use Hata\Resources\RecordAddress;
 use Hata\Resources\Resource;
 use Hata\Resources\Resources;
 use Hata\Rules\PublicSlug;
@@ -25,16 +24,17 @@ use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 
 /**
- * Slugs and paths of the records of resources with public pages (`Resource::publicAddress()`), the counterpart of
- * content's `EntryPaths`: a record's path is its parent's path and its slug (its slug alone at the base), unique in
- * its language across every resource that shares the base (`Resources::sharingBase()`), trashed records included.
- * The `HasPublicAddress` trait keeps it in step on every Eloquent save (`saving()`, `saved()`) and delete for good
- * (`deleting()`), so an import or a seeder gets what the admin gets; the purge of a trash, which runs no model event,
- * calls `purging()`. A record of a model without a registered public resource costs nothing: the registry is read in
- * memory and the hooks return. It is the address writer of a resource with public pages (`RecordAddress`,
- * `Resource::addressWriter()`): `SaveRecord` locks through it, checks the typed slug and asks the Address card's prefix.
+ * Slugs and paths of the records of resources with public pages (`Resource::publicAddress()`), content's types among
+ * them (`entries`, a table several resources share): a record's path is its parent's path and its slug (its slug alone
+ * at the base), unique in its language across every resource that shares the base (`Resources::sharingBase()`; every
+ * root owner at the root), trashed records included. The `HasPublicAddress` trait keeps it in step on every Eloquent
+ * save (`saving()`, `saved()`) and delete for good (`deleting()`), so an import or a seeder gets what the admin gets;
+ * the purge of a trash, which runs no model event, calls `purging()`. A record of a model without a registered public
+ * resource (a block type's entry) costs nothing: the registry is read in memory and the hooks return. `SaveRecord`
+ * locks through it (`lockForSave()`), checks the typed slug (`beforeSave()`) and the Address card asks it the prefix
+ * (`prefix()`, `root()`).
  */
-class ResourcePaths implements RecordAddress
+class ResourcePaths
 {
     /**
      * Whether the children of a foreign key are detached before a delete for good, by `connection|table|column`.
@@ -233,8 +233,8 @@ class ResourcePaths implements RecordAddress
 
     /**
      * After the record's own row moved from `$oldPath` to `$newPath`: gives every record below the old path the new
-     * prefix, in the record's language, in this resource's table and in each resource under it (`PathPrefix::replace()`,
-     * one `UPDATE` per table), trashed ones included; stores each old path as a redirect to its record, keyed by the
+     * prefix, in the record's language, in this resource's records and in each resource under it (`PathPrefix::replace()`,
+     * one `UPDATE` per resource, narrowed by its `addressScope()` on a shared table), trashed ones included; stores each old path as a redirect to its record, keyed by the
      * record's own resource (none with `$keepOldPaths = false`: a record restored from the trash, whose old addresses
      * answered nothing there); removes the redirects whose path a record now holds; and dispatches `ResourcePathsMoved`
      * after the commit. A fixed number of queries whatever the number of records below: a select and an update per
@@ -261,13 +261,10 @@ class ResourcePaths implements RecordAddress
             }
 
             PathPrefix::replace(
-                $model->getConnection(),
-                $model->getTable(),
+                $this->scope([$below], $locale, $self ? $record : null),
                 $oldPath,
                 $newPath,
-                $locale === null ? [] : ['locale' => $locale],
                 $model->usesTimestamps() ? $model->getUpdatedAtColumn() : null,
-                $self ? [$model->getKeyName() => $record->getKey()] : [],
             );
 
             foreach ($rows as $key => $path) {
@@ -325,8 +322,8 @@ class ResourcePaths implements RecordAddress
      * translation group (a save that writes `shared()` values to them), and reads them fresh. One order for every
      * save: an `under()` parent's table first (its row), then the record's table in one key-ordered statement
      * (`SaveLock::rows()`: the group's rows, the record, a parent of its own tree), so two saves of one group, or of a
-     * record and its parent, never hold a row each while waiting for the other's. The record must still have the
-     * language and path it was loaded with (else a `slug` error: another save changed it meanwhile); the parent must
+     * record and its parent, never hold a row each while waiting for the other's. The record must still be out of the
+     * trash with the language and path it was loaded with (else a `slug` error: another save changed it meanwhile); the parent must
      * still exist (in the trash too), be in the record's language when it is being chosen or the language changes
      * (a record that keeps both stays saveable), and not be the record or a record below it (an error on the foreign
      * key, the field that chose it). The fresh parent is kept on the record, so its path is built
@@ -363,6 +360,7 @@ class ResourcePaths implements RecordAddress
         }
 
         if ($ownKey !== null && ($own === null
+            || RecordTrash::isTrashed($own)
             || ($resource->isTranslatable() && $own->getAttribute('locale') !== $record->getOriginal('locale'))
             || (string) $own->getAttribute('path') !== (string) $record->getOriginal('path'))) {
             throw ValidationException::withMessages(['slug' => __('hata::resources.form.address.changed_meanwhile')]);
@@ -382,6 +380,11 @@ class ResourcePaths implements RecordAddress
 
         // Only a parent being chosen, or a language being changed: a record kept as it was stays saveable.
         $choosing = ! $record->exists || $record->isDirty([$foreignKey, 'locale']);
+
+        // a live record is never filed under one in the trash (the tree trash keeps them together)
+        if ($choosing && RecordTrash::isTrashed($parent)) {
+            throw ValidationException::withMessages([$foreignKey => __('hata::resources.form.address.parent_gone')]);
+        }
 
         if ($choosing && $locale !== null && $parentResource->isTranslatable() && $parent->getAttribute('locale') !== $locale) {
             throw ValidationException::withMessages([$foreignKey => __('hata::resources.form.address.parent_language')]);
@@ -413,14 +416,9 @@ class ResourcePaths implements RecordAddress
     }
 
     /**
-     * Nothing: the model's `saved` event moves what is below a new path (`saved()`), for every save.
-     */
-    public function afterSave(Resource $resource, Model $record): void {}
-
-    /**
      * The Address card's prefix in the language: `/`, the language's prefix, the base and the parent's path, each
-     * followed by `/`. The parent's path comes from the record's own stored path while its parent keys are as stored
-     * (no query), else from the parent they name (`parentPath()`, one query).
+     * followed by `/`. The parent's path comes from the record's own stored path while its parent keys and language
+     * are as stored (no query), else from the parent they name (`parentPath()`, one query).
      */
     public function prefix(Resource $resource, Model $record, string $locale): string
     {
@@ -428,7 +426,7 @@ class ResourcePaths implements RecordAddress
         $root = '/'.implode('/', array_filter([$locales->canonicalPrefix($locale), $this->resources->baseFor($resource, $locale)], fn (?string $segment): bool => $segment !== null && $segment !== ''));
         $root = $root === '/' ? '/' : $root.'/';
         $stored = $record->exists ? $record->getAttribute('path') : null;
-        $parentPath = is_string($stored) && $stored !== '' && ! $record->isDirty($this->parentKeys($resource, $record))
+        $parentPath = is_string($stored) && $stored !== '' && ! $record->isDirty([...$this->parentKeys($resource, $record), 'locale'])
             ? (str_contains($stored, '/') ? substr($stored, 0, (int) strrpos($stored, '/')) : null)
             : $this->parentPath($resource, $record);
 
@@ -484,8 +482,8 @@ class ResourcePaths implements RecordAddress
      * admin validates first, so it never sees the suffix). A saved record does not change language while records are
      * filed under it (a `locale` validation error: they would stay in the old one); a record is never filed under
      * itself or a record below it in its language. A rename or a move that would give a record below a path over
-     * `PublicSlug::MAX_PATH` characters is a `slug` validation error (`PathPrefix::overflows()`, content's check: one
-     * query per table below, only when the path changes). A save that changes neither the slug, the parent nor the
+     * `PublicSlug::MAX_PATH` characters is a validation error (`PathPrefix::overflows()`: one query per table below, only
+     * when the path changes), keyed by the parent's foreign key when only the parent changed, else `slug`. A save that changes neither the slug, the parent nor the
      * language costs no query.
      */
     public function saving(Model $record): void
@@ -529,7 +527,10 @@ class ResourcePaths implements RecordAddress
             $this->join($parentPath, $slug),
             PublicSlug::MAX_PATH,
         )) {
-            throw ValidationException::withMessages(['slug' => __('hata::resources.form.slug.descendants_too_long', ['max' => PublicSlug::MAX_PATH])]);
+            // the parent's field when only the parent changed, else the slug's
+            $parentKey = $slug === $record->getOriginal('slug') ? array_find($this->parentKeys($resource, $record), fn (string $key): bool => $record->isDirty($key)) : null;
+
+            throw ValidationException::withMessages([$parentKey ?? 'slug' => __('hata::resources.form.slug.descendants_too_long', ['max' => PublicSlug::MAX_PATH])]);
         }
 
         $record->setAttribute('slug', $slug);

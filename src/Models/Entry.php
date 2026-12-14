@@ -7,8 +7,10 @@ use Hata\Contracts\HataUser;
 use Hata\Contracts\UsesMedia;
 use Hata\Database\Factories\EntryFactory;
 use Hata\Enums\EntryStatus;
+use Hata\Models\Concerns\HasBlockSlug;
 use Hata\Models\Concerns\HasSearchIndex;
 use Hata\Resources\Concerns\HasAuthor;
+use Hata\Resources\Concerns\HasPublicAddress;
 use Hata\Resources\Concerns\Publishable;
 use Hata\Resources\Concerns\Searchable;
 use Hata\Resources\Concerns\Translatable;
@@ -35,9 +37,11 @@ use Illuminate\Support\Facades\Gate;
 
 /**
  * One content record in one language (a page, a post, a term, a block). Soft deletes are the trash. It is a resource's
- * model: its translations are a group on `entry_group_id` (`Translatable`, a row of `entry_groups` the anchor that
- * blocks' placements, the home page and menu links point at), its publishing `Publishable`'s, its author `HasAuthor`'s,
- * and the values of its type's shared fields its own `shared` JSON, the same on every record of the group.
+ * model: a routable type's records have public pages (`HasPublicAddress`: every Eloquent save keeps the slug and path),
+ * a block type's have internal ones (`HasBlockSlug`); its translations are a group on `entry_group_id` (`Translatable`,
+ * a row of `entry_groups` the anchor that blocks' placements, the home page and menu links point at), its publishing
+ * `Publishable`'s, its author `HasAuthor`'s, and the values of its type's shared fields its own `shared` JSON, the same
+ * on every record of the group.
  *
  * @property int $id
  * @property int $entry_group_id
@@ -75,10 +79,13 @@ use Illuminate\Support\Facades\Gate;
 class Entry extends Model implements PublicRecord, UsesMedia
 {
     use HasAuthor;
+    use HasBlockSlug;
 
     /** @use HasFactory<EntryFactory> */
     use HasFactory;
 
+    // before the search index (`HasSearchIndex`): its `saving` hook reads the slug these make
+    use HasPublicAddress;
     use HasSearchIndex, Searchable {
         Searchable::scopeSearch insteadof HasSearchIndex;
     }

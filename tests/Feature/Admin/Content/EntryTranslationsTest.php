@@ -8,7 +8,7 @@ use Hata\Exceptions\ProtectedActionException;
 use Hata\Models\Entry;
 use Hata\Models\EntryGroup;
 use Hata\Support\Content\ContentTypes;
-use Hata\Support\Content\EntryPaths;
+use Hata\Support\Resources\ResourcePaths;
 use Hata\Support\Settings\SiteSettings;
 use Illuminate\Validation\ValidationException;
 use Livewire\Features\SupportTesting\Testable;
@@ -251,32 +251,40 @@ test('a page can be dated before 1970 and after 2038', function (string $date) {
 })->with(['1965-05-01', '2040-02-03']);
 
 test('a save is refused when its parent left the language or moved under the record meanwhile', function () {
-    $paths = app(EntryPaths::class);
-    $page = Entry::factory()->create(['slug' => 'team', 'path' => 'team']);
-    $parent = Entry::factory()->create(['slug' => 'company', 'path' => 'company']);
+    $paths = app(ResourcePaths::class);
+    $pages = pagesType();
+    $page = Entry::factory()->create(['slug' => 'team']);
+    $parent = Entry::factory()->create(['slug' => 'company']);
     $refused = fn (Closure $save, string $field) => expect($save)
         ->toThrow(fn (ValidationException $exception) => expect($exception->errors())->toHaveKey($field));
+    // the page being filed under the parent, and a new page under it
+    $choose = function () use ($page, $parent): Entry {
+        $page->parent_id = $parent->id;
+        $page->setRelation('parent', $parent);
 
-    $paths->lockEntries($page, $parent, 'en');
+        return $page;
+    };
+    $new = fn (): Entry => new Entry(['type' => 'pages', 'locale' => 'en', 'parent_id' => $parent->id]);
+
+    $paths->lockForSave($pages, $choose());
 
     // The parent took another language after it was validated.
     Entry::query()->whereKey($parent->id)->update(['locale' => 'uk']);
-    $refused(fn () => $paths->lockEntries($page, $parent, 'en'), 'parent_id');
-    $refused(fn () => $paths->lockEntries(null, $parent, 'en'), 'parent_id');
+    $refused(fn () => $paths->lockForSave($pages, $choose()), 'parent_id');
+    $refused(fn () => $paths->lockForSave($pages, $new()), 'parent_id');
 
     // The parent was moved under the record itself.
     Entry::query()->whereKey($parent->id)->update(['locale' => 'en', 'path' => 'team/company']);
-    $parent->path = 'team/company';
-    $refused(fn () => $paths->lockEntries($page, $parent, 'en'), 'parent_id');
+    $refused(fn () => $paths->lockForSave($pages, $choose()), 'parent_id');
 
     // The parent went to the trash.
     Entry::query()->whereKey($parent->id)->update(['path' => 'company', 'deleted_at' => now()]);
-    $parent->path = 'company';
-    $refused(fn () => $paths->lockEntries($page, $parent, 'en'), 'parent_id');
+    $refused(fn () => $paths->lockForSave($pages, $choose()), 'parent_id');
 
     // The record itself was moved by another request.
+    Entry::query()->whereKey($parent->id)->update(['deleted_at' => null]);
     Entry::query()->whereKey($page->id)->update(['path' => 'our-team']);
-    $refused(fn () => $paths->lockEntries($page, null, 'en'), 'slug');
+    $refused(fn () => $paths->lockForSave($pages, $page), 'slug');
 });
 
 test('linking decides from the stored records, not from the loaded ones', function () {

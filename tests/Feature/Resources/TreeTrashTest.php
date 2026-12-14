@@ -6,10 +6,12 @@ use Hata\Actions\Resources\ForceDeleteRecord;
 use Hata\Actions\Resources\PruneRecordTrash;
 use Hata\Models\Entry;
 use Hata\Resources\Resources;
+use Hata\Support\Content\ContentTypes;
 use Hata\Support\Settings\SiteSettings;
 use Illuminate\Database\Eloquent\Model;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
+use Tests\Fixtures\Content\BannersBlockType;
 use Tests\Fixtures\Resources\CatalogSection;
 use Tests\Fixtures\Resources\CatalogSectionResource;
 
@@ -137,22 +139,31 @@ it('moves picked rows to the trash parents first, counting a child that went wit
     expect($second->fresh()->trashed())->toBeTrue()->and($beside->fresh()->trashed())->toBeFalse();
 })->with('trees');
 
-it('leaves content to its own prune: the resources prune skips the content types', function () {
-    $old = Entry::factory()->create();
+it('prunes the content types with the resources, each with its trashed subtree, and leaves the block types to content\'s prune', function () {
+    app(ContentTypes::class)->register(new BannersBlockType);
+    $old = Entry::factory()->create(['slug' => 'old']);
+    $below = Entry::factory()->childOf($old)->create(['slug' => 'below']);
+    $below->delete();
     $old->delete();
+    // the child is in the trash too, since later: it goes with its parent whenever it was trashed
     Entry::withTrashed()->whereKey($old->id)->update(['deleted_at' => now()->subDays(60)]);
+    $banner = Entry::factory()->create(['type' => 'banners', 'slug' => 'old']);
+    $banner->delete();
+    Entry::withTrashed()->whereKey($banner->id)->update(['deleted_at' => now()->subDays(60)]);
     $section = trashSection('old');
     $section->delete();
     CatalogSection::withTrashed()->whereKey($section->id)->update(['deleted_at' => now()->subDays(60)]);
 
     app(PruneRecordTrash::class)->handle();
 
-    expect(Entry::withTrashed()->find($old->id))->not->toBeNull()
+    expect(Entry::withTrashed()->find($old->id))->toBeNull()
+        ->and(Entry::withTrashed()->find($below->id))->toBeNull()
+        ->and(Entry::withTrashed()->find($banner->id))->not->toBeNull()
         ->and(CatalogSection::withTrashed()->find($section->id))->toBeNull();
 
     $this->artisan('hata:content-prune-trash')->assertSuccessful();
 
-    expect(Entry::withTrashed()->find($old->id))->toBeNull();
+    expect(Entry::withTrashed()->find($banner->id))->toBeNull();
 });
 
 it('deletes a trashed child for good and leaves its parent in the trash', function () {

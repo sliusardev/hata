@@ -2,9 +2,11 @@
 
 use Hata\Models\ResourceRedirect;
 use Hata\Resources\Resources;
+use Hata\Support\Content\ContentTypes;
 use Hata\Support\Settings\SiteSettings;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Tests\Fixtures\ProductsType;
 use Tests\Fixtures\Resources\CatalogItemResource;
 use Tests\Fixtures\Resources\CatalogSectionResource;
 use Tests\Fixtures\Resources\DealerResource;
@@ -142,4 +144,22 @@ it('counts the rows no root leads to', function () {
     $this->artisan('hata:resources-paths', ['resource' => 'catalog-sections'])
         ->expectsOutputToContain('Built the paths of 1 of 1 records of [catalog-sections]; 2 not reached from a root.')
         ->assertSuccessful();
+});
+
+it('builds the paths of content types\' rows too, each type in its own address space', function () {
+    app(ContentTypes::class)->register(new ProductsType);
+    $insert = fn (string $type, string $slug, ?int $parent = null): int => (int) DB::table('entries')->insertGetId([
+        'entry_group_id' => DB::table('entry_groups')->insertGetId(['type' => $type, 'created_at' => now(), 'updated_at' => now()]),
+        'type' => $type, 'locale' => 'en', 'title' => ucfirst($slug), 'slug' => $slug, 'path' => 'raw-'.$slug, 'parent_id' => $parent,
+        'status' => 'draft', 'created_at' => now(), 'updated_at' => now(),
+    ]);
+    $about = $insert('pages', 'about');
+    $team = $insert('pages', 'team', $about);
+    $product = $insert('products', 'about');
+
+    $this->artisan('hata:resources-paths')->assertSuccessful();
+
+    expect(DB::table('entries')->whereIn('id', [$about, $team, $product])->orderBy('id')->pluck('path')->all())
+        ->toBe(['about', 'about/team', 'about'])
+        ->and(ResourceRedirect::query()->count())->toBe(0);
 });

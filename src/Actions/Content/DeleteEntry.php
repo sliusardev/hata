@@ -7,6 +7,7 @@ use Hata\Exceptions\ProtectedActionException;
 use Hata\Models\Entry;
 use Hata\Models\EntryGroup;
 use Hata\Models\MediaUsage;
+use Hata\Models\ResourceRedirect;
 use Hata\Support\Content\HomePage;
 use Hata\Support\Settings\SiteSettings;
 use Illuminate\Database\Eloquent\Builder;
@@ -15,8 +16,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 
 /**
- * Blocks list only; removed in roadmap item 7. Its `purge()` is also the entries' prune's (`PruneEntryTrash`),
- * content's own until it folds into `PruneRecordTrash`.
+ * Blocks list only; removed in roadmap item 7. Its `purge()` is also the block types' prune's (`PruneEntryTrash`).
  */
 class DeleteEntry
 {
@@ -24,7 +24,7 @@ class DeleteEntry
      * Deletes a record in the trash for good, with every trashed record under its path (same type and language),
      * whenever each was trashed: none may be left with a path under a prefix that is free again. Nothing live can be
      * under a trashed record (trashing takes the live descendants along, and a trashed record is never a valid
-     * parent), and only trashed rows are touched. The redirects go with the records (foreign key), their media
+     * parent), and only trashed rows are touched. The redirects to the records go with them, their media
      * usages are removed, and a group left without records goes too, with its usages.
      *
      * @throws ProtectedActionException when the record is not in the trash
@@ -44,9 +44,9 @@ class DeleteEntry
 
     /**
      * Removes trashed records for good with every trashed record under their paths, without authorization (for
-     * this action and PruneEntryTrash, inside their transaction): their media usages, the rows (redirects follow by
-     * foreign key), then the groups left without any record, trashed ones counted, with their usages. Six queries
-     * whatever the number of records.
+     * this action and PruneEntryTrash, inside their transaction): their media usages and redirects, the rows, then the
+     * groups left without any record, trashed ones counted, with their usages. Seven queries whatever the number of
+     * records.
      *
      * The selection locks its rows (`lockForUpdate()`), and the usage and row deletes are limited to rows still in
      * the trash, so a record another request restored before the lock was taken (or, on SQLite, which has no row
@@ -70,7 +70,7 @@ class DeleteEntry
                 }
             })
             ->lockForUpdate()
-            ->get(['id', 'entry_group_id']);
+            ->get(['id', 'entry_group_id', 'type']);
 
         $ids = $entries->modelKeys();
         $groupIds = array_values(array_unique($entries->map(fn (Entry $entry): int => (int) $entry->entry_group_id)->all()));
@@ -85,6 +85,11 @@ class DeleteEntry
         MediaUsage::query()
             ->where('usable_type', (new Entry)->getMorphClass())
             ->whereIn('usable_id', Entry::onlyTrashed()->whereKey($ids)->select('id'))
+            ->delete();
+
+        ResourceRedirect::query()
+            ->whereIn('resource', $entries->pluck('type')->unique()->values()->all())
+            ->whereIn('record_key', Entry::onlyTrashed()->whereKey($ids)->select('id'))
             ->delete();
 
         $removed = (int) Entry::onlyTrashed()->whereKey($ids)->forceDelete();

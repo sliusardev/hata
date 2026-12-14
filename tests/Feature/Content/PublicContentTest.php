@@ -4,11 +4,10 @@ use App\Models\User;
 use Hata\Http\Middleware\LookUpContent;
 use Hata\Http\Middleware\SetContentLocale;
 use Hata\Models\Entry;
-use Hata\Models\EntryRedirect;
 use Hata\Models\Media;
+use Hata\Models\ResourceRedirect;
 use Hata\Support\Content\ContentRouter;
 use Hata\Support\Content\ContentTypes;
-use Hata\Support\Content\EntryPaths;
 use Hata\Support\Localization\ContentLocales;
 use Hata\Support\Localization\ReservedSlugs;
 use Hata\Support\Settings\SiteSettings;
@@ -71,7 +70,7 @@ function hiddenContent(): void
 {
     $draft = Entry::factory()->page()->draft()->inLocale('uk')->create(['slug' => 'draft', 'path' => 'draft']);
     Entry::factory()->page()->scheduled()->inLocale('uk')->create(['slug' => 'scheduled', 'path' => 'scheduled']);
-    EntryRedirect::query()->create(['type' => 'pages', 'locale' => 'uk', 'path' => 'old-draft', 'entry_id' => $draft->id]);
+    ResourceRedirect::query()->create(['resource' => 'pages', 'locale' => 'uk', 'path' => 'old-draft', 'record_key' => $draft->id]);
 }
 
 function pageEditor(): User
@@ -396,8 +395,8 @@ describe('languages', function () {
 describe('redirects', function () {
     it('answers 301 from an old path to the current address, in both languages', function () {
         [$about, $aboutUs] = aboutPages();
-        EntryRedirect::query()->create(['type' => 'pages', 'locale' => 'uk', 'path' => 'pro-nas', 'entry_id' => $about->id]);
-        EntryRedirect::query()->create(['type' => 'pages', 'locale' => 'en', 'path' => 'who-we-are', 'entry_id' => $aboutUs->id]);
+        ResourceRedirect::query()->create(['resource' => 'pages', 'locale' => 'uk', 'path' => 'pro-nas', 'record_key' => $about->id]);
+        ResourceRedirect::query()->create(['resource' => 'pages', 'locale' => 'en', 'path' => 'who-we-are', 'record_key' => $aboutUs->id]);
 
         $response = $this->get('/pro-nas')->assertStatus(301)->assertRedirect(url('/about'));
         expect($response->headers->get('Cache-Control'))->toContain('no-cache');
@@ -408,7 +407,7 @@ describe('redirects', function () {
 
     it('redirects to a page that is not public only for an editor', function () {
         $draft = Entry::factory()->page()->draft()->inLocale('uk')->create(['slug' => 'new', 'path' => 'new']);
-        EntryRedirect::query()->create(['type' => 'pages', 'locale' => 'uk', 'path' => 'old', 'entry_id' => $draft->id]);
+        ResourceRedirect::query()->create(['resource' => 'pages', 'locale' => 'uk', 'path' => 'old', 'record_key' => $draft->id]);
 
         $this->get('/old')->assertNotFound();
 
@@ -418,8 +417,7 @@ describe('redirects', function () {
 
     it('follows a slug changed through the form\'s rules', function () {
         [$about] = aboutPages();
-        app(EntryPaths::class)->move($about, 'company');
-        $about->save();
+        $about->update(['slug' => 'company']);
 
         $this->get('/about')->assertStatus(301)->assertRedirect(url('/company'));
         $this->get('/company')->assertOk();
@@ -528,7 +526,8 @@ describe('addresses that cannot be content', function () {
         app(ContentTypes::class)->register(new ProductsType);
         $deep = 'a/b1/2024/x-y-z-9/'.str_repeat('long-slug-', 10).'end/q';
         $long = implode('-', array_fill(0, 63, 'ab1')).'-x';
-        $page = Entry::factory()->page()->inLocale('en')->create(['slug' => 'q', 'path' => $deep]);
+        // a path written around the engine (an import), which the router still answers
+        $page = Entry::factory()->page()->inLocale('en')->createQuietly(['slug' => 'q', 'path' => $deep]);
         $product = Entry::factory()->create(['type' => 'products', 'locale' => 'uk', 'slug' => $long, 'path' => $long]);
 
         expect(strlen($long))->toBeLessThanOrEqual(255)
@@ -550,7 +549,7 @@ describe('cost', function () {
         $page = publicQueriesOf(fn () => $this->get('/about')->assertOk()->assertSee('<link rel="alternate" hreflang="de"', escape: false));
 
         expect($page - $home)->toBeLessThanOrEqual(6)
-            ->and(publicQueriesOf(fn () => $this->get('/about')->assertOk(), ['entries', 'entry_redirects', 'media']))->toBeLessThanOrEqual(4);
+            ->and(publicQueriesOf(fn () => $this->get('/about')->assertOk(), ['entries', 'resource_redirects', 'media']))->toBeLessThanOrEqual(4);
     });
 
     it('makes one query for a plain page on a one-language site', function () {
@@ -601,7 +600,7 @@ describe('cost', function () {
         foreach (['/draft', '/scheduled', '/old-draft', '/missing'] as $uri) {
             $queries[$uri] = publicQueriesOf(function () use ($uri, &$responses): void {
                 $responses[$uri] = $this->get($uri)->assertNotFound();
-            }, ['entries', 'entry_redirects', 'media']);
+            }, ['entries', 'resource_redirects', 'media']);
         }
 
         $shapes = array_map(fn ($response): array => [
@@ -626,7 +625,7 @@ describe('cost', function () {
         foreach (['/draft', '/scheduled', '/old-draft', '/missing'] as $uri) {
             $queries[$uri] = publicQueriesOf(function () use ($uri, &$responses): void {
                 $responses[$uri] = $this->get($uri)->assertNotFound();
-            }, ['entries', 'entry_redirects', 'media']);
+            }, ['entries', 'resource_redirects', 'media']);
         }
 
         // Cookie values are encrypted afresh on every response, so cookies compare by name.
@@ -644,7 +643,7 @@ describe('cost', function () {
 
     it('starts the session for a public page and a redirect to one, also without a cookie', function () {
         [$about] = aboutPages();
-        EntryRedirect::query()->create(['type' => 'pages', 'locale' => 'uk', 'path' => 'pro-nas', 'entry_id' => $about->id]);
+        ResourceRedirect::query()->create(['resource' => 'pages', 'locale' => 'uk', 'path' => 'pro-nas', 'record_key' => $about->id]);
 
         $sessionCookie = fn ($response): bool => collect($response->headers->getCookies())->contains(fn ($cookie): bool => $cookie->getName() === config('session.cookie'));
 
@@ -663,10 +662,10 @@ describe('cost', function () {
 
     it('answers a miss and a redirect with at most two content queries', function () {
         [$about] = aboutPages();
-        EntryRedirect::query()->create(['type' => 'pages', 'locale' => 'uk', 'path' => 'pro-nas', 'entry_id' => $about->id]);
+        ResourceRedirect::query()->create(['resource' => 'pages', 'locale' => 'uk', 'path' => 'pro-nas', 'record_key' => $about->id]);
 
-        expect(publicQueriesOf(fn () => $this->get('/nothing-here')->assertNotFound(), ['entries', 'entry_redirects']))->toBeLessThanOrEqual(2)
-            ->and(publicQueriesOf(fn () => $this->get('/pro-nas')->assertStatus(301), ['entries', 'entry_redirects']))->toBeLessThanOrEqual(2);
+        expect(publicQueriesOf(fn () => $this->get('/nothing-here')->assertNotFound(), ['entries', 'resource_redirects']))->toBeLessThanOrEqual(2)
+            ->and(publicQueriesOf(fn () => $this->get('/pro-nas')->assertStatus(301), ['entries', 'resource_redirects']))->toBeLessThanOrEqual(2);
     });
 });
 

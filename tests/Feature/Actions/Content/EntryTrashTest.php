@@ -2,18 +2,19 @@
 
 use App\Models\User;
 use Hata\Actions\Content\DeleteEntry;
-use Hata\Actions\Content\PruneEntryTrash;
 use Hata\Actions\Content\RestoreEntry;
 use Hata\Actions\Content\TrashEntry;
 use Hata\Actions\Media\DeleteMedia;
+use Hata\Actions\Resources\PruneRecordTrash;
+use Hata\Actions\Resources\RestoreRecord;
 use Hata\Enums\SystemRole;
 use Hata\Exceptions\ProtectedActionException;
 use Hata\Models\Entry;
 use Hata\Models\EntryGroup;
-use Hata\Models\EntryRedirect;
 use Hata\Models\Media;
 use Hata\Models\MediaUsage;
-use Hata\Rules\EntrySlug;
+use Hata\Models\ResourceRedirect;
+use Hata\Rules\ResourceSlug;
 use Hata\Support\Content\ContentTypes;
 use Hata\Support\Settings\SiteSettings;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -55,37 +56,9 @@ function trashedEntry(int $id): ?Entry
 
 function slugIsFree(string $slug, string $locale = 'en'): bool
 {
-    $rule = new EntrySlug(app(ContentTypes::class)->get('pages'), $locale, null, null);
+    $rule = new ResourceSlug(app(ContentTypes::class)->get('pages'), new Entry(['type' => 'pages', 'locale' => $locale]));
 
     return Validator::make(['slug' => $slug], ['slug' => [$rule]])->passes();
-}
-
-/**
- * After each slug suggestion for a top-level `team`, another "request" creates a page at the next of `$paths`.
- *
- * @param  list<string>  $paths
- * @return Closure(): list<string> the paths taken so far
- */
-function takePathsAfterSuggestion(array $paths): Closure
-{
-    $taken = [];
-    $busy = false;
-
-    DB::listen(function (QueryExecuted $query) use (&$taken, &$busy, $paths): void {
-        if ($busy || ! in_array('team-%', $query->bindings, true) || count($taken) >= count($paths)) {
-            return;
-        }
-
-        $busy = true;
-        $path = $paths[count($taken)];
-        Entry::factory()->page()->create(['slug' => $path, 'path' => $path]);
-        $taken[] = $path;
-        $busy = false;
-    });
-
-    return function () use (&$taken): array {
-        return $taken;
-    };
 }
 
 test('trashing a page trashes its descendants at one instant; they leave the public scope and keep their paths', function () {
@@ -138,7 +111,7 @@ test('trashing costs the same number of queries whatever the number of descendan
         ->and($count(30))->toBe($small);
 });
 
-test('restoring brings back the descendants trashed with the page, not a child trashed earlier on its own', function () {
+test('restoring brings back the descendants trashed with the page, not a child trashed earlier on its own (the engine\'s tree trash)', function () {
     [$root, $child, $grandchild] = trashTree();
     $earlier = Entry::factory()->childOf($root)->create(['slug' => 'old', 'path' => 'about/old']);
 
@@ -147,7 +120,8 @@ test('restoring brings back the descendants trashed with the page, not a child t
     $this->travelBack();
 
     app(TrashEntry::class)->handle($this->editor, $root);
-    $restored = app(RestoreEntry::class)->handle($this->editor, trashedEntry($root->id));
+    $restored = trashedEntry($root->id);
+    app(RestoreRecord::class)->handle($this->editor, app(ContentTypes::class)->get('pages'), $restored);
 
     expect($restored->trashed())->toBeFalse()
         ->and($child->fresh()->trashed())->toBeFalse()
@@ -157,113 +131,14 @@ test('restoring brings back the descendants trashed with the page, not a child t
         ->and($restored->fresh()->path)->toBe('about');
 });
 
-test('a child trashed on its own before its parent comes back at the top level, and the parent later comes back without it', function () {
-    [$root, $child, $grandchild] = trashTree();
-
-    $this->travel(-1)->days();
-    app(TrashEntry::class)->handle($this->editor, $child);
-    $this->travelBack();
-    app(TrashEntry::class)->handle($this->editor, $root);
-
-    $restored = app(RestoreEntry::class)->handle($this->editor, trashedEntry($child->id));
-
-    expect($restored->fresh())
-        ->trashed()->toBeFalse()
-        ->parent_id->toBeNull()
-        ->slug->toBe('team')
-        ->path->toBe('team')
-        ->and($grandchild->fresh()->path)->toBe('team/lead')
-        ->and(EntryRedirect::query()->count())->toBe(0)
-        ->and(trashedEntry($root->id)->descendantsCount())->toBe(0);
-
-    $parent = app(RestoreEntry::class)->handle($this->editor, trashedEntry($root->id));
-
-    expect($parent->fresh()->path)->toBe('about')
-        ->and($parent->descendantsCount())->toBe(0)
-        ->and($restored->fresh()->path)->toBe('team')
-        ->and(Entry::onlyTrashed()->count())->toBe(0);
-});
-
-test('a page whose parent is still in the trash is restored at the top level, with a suffix when the path is taken', function () {
-    [$root, $child, $grandchild] = trashTree();
-    Entry::factory()->page()->create(['slug' => 'team', 'path' => 'team']);
-
-    $this->travel(-1)->days();
-    app(TrashEntry::class)->handle($this->editor, $child);
-    $this->travelBack();
-    app(TrashEntry::class)->handle($this->editor, $root);
-
-    $restored = app(RestoreEntry::class)->handle($this->editor, trashedEntry($child->id));
-
-    expect($restored->fresh())
-        ->parent_id->toBeNull()
-        ->slug->toBe('team-2')
-        ->path->toBe('team-2')
-        ->and($grandchild->fresh()->path)->toBe('team-2/lead')
-        ->and(trashedEntry($root->id)->trashed())->toBeTrue();
-});
-
-test('a page restored to the top level never takes a reserved name', function () {
-    $root = Entry::factory()->page()->create(['slug' => 'section', 'path' => 'section']);
-    $child = Entry::factory()->childOf($root)->create(['slug' => 'admin', 'path' => 'section/admin']);
-
-    $this->travel(-1)->days();
-    app(TrashEntry::class)->handle($this->editor, $child);
-    $this->travelBack();
-    app(TrashEntry::class)->handle($this->editor, $root);
-
-    expect(app(RestoreEntry::class)->handle($this->editor, trashedEntry($child->id))->fresh()->path)->toBe('admin-2');
-});
-
-test('a restore whose new path is taken meanwhile tries once more with a fresh suggestion', function () {
-    [$root, $child, $grandchild] = trashTree();
-
-    $this->travel(-1)->days();
-    app(TrashEntry::class)->handle($this->editor, $child);
-    $this->travelBack();
-    app(TrashEntry::class)->handle($this->editor, $root);
-
-    $taken = takePathsAfterSuggestion(['team']);
-
-    $restored = app(RestoreEntry::class)->handle($this->editor, trashedEntry($child->id));
-
-    expect($taken())->toBe(['team'])
-        ->and($restored->fresh())
-        ->path->toBe('team-2')
-        ->slug->toBe('team-2')
-        ->parent_id->toBeNull()
-        ->trashed()->toBeFalse()
-        ->and($grandchild->fresh()->path)->toBe('team-2/lead');
-});
-
-test('a restore whose new path is taken twice is refused and changes nothing', function () {
-    [$root, $child, $grandchild] = trashTree();
-
-    $this->travel(-1)->days();
-    app(TrashEntry::class)->handle($this->editor, $child);
-    $this->travelBack();
-    app(TrashEntry::class)->handle($this->editor, $root);
-
-    $taken = takePathsAfterSuggestion(['team', 'team-2']);
-
-    expect(fn () => app(RestoreEntry::class)->handle($this->editor, trashedEntry($child->id)))
-        ->toThrow(ProtectedActionException::class, __('hata::content.entry.restore_conflict'))
-        ->and($taken())->toBe(['team', 'team-2'])
-        ->and(trashedEntry($child->id))
-        ->trashed()->toBeTrue()
-        ->path->toBe('about/team')
-        ->parent_id->toBe($root->id)
-        ->and(trashedEntry($grandchild->id)->path)->toBe('about/team/lead');
-});
-
 test('deleting for good removes every trashed record under the page, their redirects and usages, and a group left empty', function () {
     [$root, $child, $grandchild] = trashTree();
     $earlier = Entry::factory()->childOf($root)->create(['slug' => 'old', 'path' => 'about/old']);
     $translation = Entry::factory()->translationOf($child, 'uk')->create(['slug' => 'komanda', 'path' => 'komanda']);
     $media = Media::factory()->image()->create();
 
-    EntryRedirect::create(['type' => 'pages', 'locale' => 'en', 'path' => 'old-about', 'entry_id' => $root->id]);
-    EntryRedirect::create(['type' => 'pages', 'locale' => 'en', 'path' => 'about/old-lead', 'entry_id' => $grandchild->id]);
+    ResourceRedirect::create(['resource' => 'pages', 'locale' => 'en', 'path' => 'old-about', 'record_key' => $root->id]);
+    ResourceRedirect::create(['resource' => 'pages', 'locale' => 'en', 'path' => 'about/old-lead', 'record_key' => $grandchild->id]);
     MediaUsage::sync($root, 'image', [$media->id]);
     MediaUsage::sync($grandchild, 'body', [$media->id]);
     MediaUsage::sync($earlier, 'image', [$media->id]);
@@ -285,7 +160,7 @@ test('deleting for good removes every trashed record under the page, their redir
     expect($announced)->toBe(3)
         ->and($before - Entry::withTrashed()->count())->toBe($announced + 1)
         ->and(Entry::withTrashed()->pluck('id')->all())->toBe([$translation->id])
-        ->and(EntryRedirect::query()->count())->toBe(0)
+        ->and(ResourceRedirect::query()->count())->toBe(0)
         ->and(EntryGroup::query()->pluck('id')->sort()->values()->all())->toBe([$child->entry_group_id])
         ->and(MediaUsage::query()->get()->map(fn (MediaUsage $usage): string => $usage->usable_type.':'.$usage->field)->sort()->values()->all())
         ->toBe(['entry:image', 'entry:shared.photos'])
@@ -370,7 +245,7 @@ test('pruning deletes what was trashed more than the configured days ago, with e
     $this->travelBack();
 
     // Removed: old (31 days) with old/team and old/team/lead (40); recent/team and its child (40) on their own.
-    expect(app(PruneEntryTrash::class)->handle())->toBe(5)
+    expect(app(PruneRecordTrash::class)->handle())->toBe(5)
         ->and(Entry::withTrashed()->pluck('id')->sort()->values()->all())->toBe([$recent->id, $live->id])
         ->and(trashedEntry($recent->id)->trashed())->toBeTrue()
         ->and(EntryGroup::query()->whereKey($old->entry_group_id)->exists())->toBeFalse()
@@ -383,7 +258,7 @@ test('pruning a record also removes a record under it trashed after the cut-off'
     Entry::withTrashed()->whereKey($root->id)->update(['deleted_at' => now()->subDays(31)]);
     Entry::withTrashed()->whereKey([$child->id, $grandchild->id])->update(['deleted_at' => now()->subDays(5)]);
 
-    expect(app(PruneEntryTrash::class)->handle())->toBe(3)
+    expect(app(PruneRecordTrash::class)->handle())->toBe(3)
         ->and(Entry::withTrashed()->count())->toBe(0);
 });
 
@@ -392,19 +267,19 @@ test('pruning removes nothing while the trash keeps records for less than a day'
     Entry::withTrashed()->whereKey($root->id)->update(['deleted_at' => now()->subDays(400)]);
     config(['hata.content.trash_days' => $days]);
 
-    expect(app(PruneEntryTrash::class)->handle())->toBe(0)
+    expect(app(PruneRecordTrash::class)->handle())->toBe(0)
         ->and(trashedEntry($root->id)?->trashed())->toBeTrue();
 })->with([0, -1]);
 
-test('hata:content-prune-trash prunes and runs daily', function () {
+test('hata:resources-prune-trash prunes the content types and runs daily', function () {
     $page = Entry::factory()->page()->create();
     $this->travel(-31)->days();
     app(TrashEntry::class)->handle($this->editor, $page);
     $this->travelBack();
 
-    $this->artisan('hata:content-prune-trash')->expectsOutputToContain('Removed 1 trashed record(s).')->assertSuccessful();
+    $this->artisan('hata:resources-prune-trash')->expectsOutputToContain('Removed 1 trashed record(s).')->assertSuccessful();
 
-    $events = collect(app(Schedule::class)->events())->filter(fn ($event) => str_contains((string) $event->command, 'hata:content-prune-trash'));
+    $events = collect(app(Schedule::class)->events())->filter(fn ($event) => str_contains((string) $event->command, 'hata:resources-prune-trash'));
 
     expect(trashedEntry($page->id))->toBeNull()
         ->and($events)->toHaveCount(1)
@@ -438,7 +313,7 @@ test('a record restored by another request between the purge\'s selection and it
     [$root, $child] = trashTree();
     $media = Media::factory()->image()->create();
     MediaUsage::sync($child, 'image', [$media->id]);
-    EntryRedirect::create(['type' => 'pages', 'locale' => 'en', 'path' => 'old-team', 'entry_id' => $child->id]);
+    ResourceRedirect::create(['resource' => 'pages', 'locale' => 'en', 'path' => 'old-team', 'record_key' => $child->id]);
 
     app(TrashEntry::class)->handle($this->editor, $root);
 
@@ -459,6 +334,6 @@ test('a record restored by another request between the purge\'s selection and it
         ->and(trashedEntry($root->id))->toBeNull()
         ->and($child->fresh())->not->toBeNull()
         ->and(MediaUsage::query()->where('usable_id', $child->id)->where('field', 'image')->exists())->toBeTrue()
-        ->and(EntryRedirect::query()->where('entry_id', $child->id)->exists())->toBeTrue()
+        ->and(ResourceRedirect::query()->where('record_key', $child->id)->exists())->toBeTrue()
         ->and(EntryGroup::query()->whereKey($child->entry_group_id)->exists())->toBeTrue();
 });

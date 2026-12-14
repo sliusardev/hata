@@ -44,6 +44,7 @@ use Hata\Support\Localization\Language;
 use Hata\Support\PublicSite\Slugs;
 use Hata\Support\Resources\RecordTrash;
 use Hata\Support\Resources\RecordTree;
+use Hata\Support\Resources\ResourcePaths;
 use Hata\Support\Resources\ResourceSource;
 use Hata\Support\Resources\ResourceTranslations;
 use Hata\Support\Resources\TranslationGroup;
@@ -946,7 +947,7 @@ abstract class ResourceFormPage extends Component
      */
     public function addressParentKeys(): array
     {
-        return $this->resource->addressWriter()?->parentKeys($this->resource, $this->resource->newModel()) ?? [];
+        return $this->resource->hasPublicPages() ? app(ResourcePaths::class)->parentKeys($this->resource, $this->resource->newModel()) : [];
     }
 
     /**
@@ -1340,7 +1341,7 @@ abstract class ResourceFormPage extends Component
      */
     private function fillAddress(?Model $saved): void
     {
-        if ($this->resource->addressWriter() === null) {
+        if (! $this->resource->hasPublicPages()) {
             return;
         }
 
@@ -1407,11 +1408,11 @@ abstract class ResourceFormPage extends Component
     {
         $resources = app(Resources::class);
         $resource = $this->resource;
-        $writer = $resource->addressWriter();
-
-        if ($writer === null) {
+        if (! $resource->hasPublicPages()) {
             return null;
         }
+
+        $paths = app(ResourcePaths::class);
 
         $locales = app(ContentLocales::class);
         $record = $this->record;
@@ -1426,7 +1427,7 @@ abstract class ResourceFormPage extends Component
             $probe->setAttribute('locale', $locale);
         }
         $fields = collect($this->form->valueFields())->keyBy('name');
-        $parentKeys = $writer->parentKeys($resource, $probe);
+        $parentKeys = $paths->parentKeys($resource, $probe);
 
         foreach ($parentKeys as $foreignKey) {
             if ($fields->has($foreignKey) && array_key_exists($foreignKey, $this->data)) {
@@ -1434,19 +1435,13 @@ abstract class ResourceFormPage extends Component
             }
         }
 
-        $prefix = $writer->prefix($resource, $probe, $locale);
-
-        // a record without an address (a block type's) has no card
-        if ($prefix === null) {
-            return null;
-        }
-
-        $root = $writer->root($resource, $locale);
+        $prefix = $paths->prefix($resource, $probe, $locale);
+        $root = $paths->root($resource, $locale);
         $hasBase = $root !== null;
         $root ??= '/'.implode('', array_map(fn (string $segment): string => trim($segment, '/').'/', array_filter([$locales->canonicalPrefix($locale)], fn (?string $segment): bool => $segment !== null && $segment !== '')));
         // the parent's path is what the prefix holds after the root
         $parentPath = strlen($prefix) > strlen($root) ? substr($prefix, strlen($root), -1) : null;
-        $relation = $writer->parentRelation($resource, $probe);
+        $relation = $paths->parentRelation($resource, $probe);
         $activeKey = $relation !== null ? $probe->{$relation}()->getForeignKeyName() : null;
         $url = $record !== null && ! $this->trashed() && ! $moving ? $resource->getPublicUrl($record, $locale) : null;
         // The lookup's own rule (a narrowed public query is one query, by the key): a record it hides opens as a preview.

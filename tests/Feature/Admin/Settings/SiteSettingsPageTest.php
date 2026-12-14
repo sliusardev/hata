@@ -183,8 +183,8 @@ test('the home page search finds live pages of the default language by title or 
 
 test('the page holds only the chosen home page as an option, and a stored one gone stays marked', function () {
     $this->actingAs(siteSettingsAdmin());
-    $chosen = Entry::factory()->published()->create(['title' => 'Welcome', 'path' => 'welcome']);
-    $other = Entry::factory()->published()->create(['title' => 'Other page', 'path' => 'other']);
+    $chosen = Entry::factory()->published()->create(['title' => 'Welcome', 'slug' => 'welcome']);
+    $other = Entry::factory()->published()->create(['title' => 'Other page', 'slug' => 'other']);
     config(['hata.content.home_page' => $chosen->id]);
 
     Livewire::test(SiteSettingsPage::class)

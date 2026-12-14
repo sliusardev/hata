@@ -19,7 +19,6 @@ use Hata\Resources\Concerns\Translatable;
 use Hata\Support\Admin\ContentWidth;
 use Hata\Support\Localization\ContentLocales;
 use Hata\Support\PublicSite\Slugs;
-use Hata\Support\Resources\ResourcePaths;
 use Hata\Support\Resources\ResourceSource;
 use Hata\Support\Resources\SharedDifferences;
 use Hata\Support\Seo\PageMeta;
@@ -1100,14 +1099,5 @@ abstract class Resource
     public function treeRelation(): ?string
     {
         return $this->registeredAddress()?->treeRelation();
-    }
-
-    /**
-     * What writes the public address of a record `SaveRecord` saves, and gives the Address card its prefix:
-     * `ResourcePaths` for a resource registered with public pages (`publicAddress()`), else null (no address).
-     */
-    public function addressWriter(): ?RecordAddress
-    {
-        return $this->registeredAddress() === null ? null : app(ResourcePaths::class);
     }
 }

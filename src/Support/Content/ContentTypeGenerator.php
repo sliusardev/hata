@@ -5,7 +5,7 @@ namespace Hata\Support\Content;
 use Hata\Content\BlockType;
 use Hata\Hata;
 use Hata\Models\Entry;
-use Hata\Rules\EntrySlug;
+use Hata\Rules\PublicSlug;
 use Hata\Support\Install\ConfigFileEdits;
 use Hata\Support\Localization\LanguageCatalog;
 use Hata\Support\Localization\ReservedSlugs;
@@ -169,7 +169,7 @@ class ContentTypeGenerator
      */
     private function assertUsableBase(string $base): void
     {
-        if (preg_match(EntrySlug::FORMAT, $base) !== 1) {
+        if (preg_match(PublicSlug::FORMAT, $base) !== 1) {
             throw new InvalidArgumentException("The base [{$base}] must be one address segment of lowercase Latin letters, digits and single hyphens.");
         }
 

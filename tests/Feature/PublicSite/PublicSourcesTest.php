@@ -110,7 +110,11 @@ it('lets a source share the root with content\'s pages, asked after them', funct
     $this->get('/blue')->assertOk()->assertSeeText('The blue widget');
     $this->get('/missing')->assertNotFound();
 
-    Entry::factory()->page()->published()->inLocale('en')->create(['title' => 'Blue page', 'slug' => 'blue', 'path' => 'blue']);
+    // a page's save keeps out of a path the source holds (`holds()`)
+    expect(Entry::factory()->page()->published()->inLocale('en')->create(['title' => 'Blue page', 'slug' => 'blue'])->path)->toBe('blue-2');
+
+    // one written around the engine at the source's path answers first
+    Entry::factory()->page()->published()->inLocale('en')->createQuietly(['title' => 'Blue page', 'slug' => 'blue', 'path' => 'blue']);
 
     $this->get('/blue')->assertOk()->assertSeeText('Blue page')->assertDontSeeText('The blue widget');
 });

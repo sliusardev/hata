@@ -7,10 +7,9 @@ use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Database\Eloquent\Model;
 
 /**
- * A slug typed for a record with a public address, the rule content's records (`EntrySlug`) and the records of
- * resources with public pages (`ResourceSlug`) share: the slug format, not reserved where it sits, a resulting path of
- * at most `MAX_PATH` characters, and not held by another record (a holder in the trash is named, so the user knows to
- * restore it or delete it for good). Each failure is `<messages()>.<format|reserved|too_long|taken|taken_trashed>`.
+ * A slug typed for a record with a public address (`ResourceSlug`, content's types among them): the slug format, not
+ * reserved where it sits, a resulting path of at most `MAX_PATH` characters, and not held by another record (a holder
+ * in the trash is named, so the user knows to restore it or delete it for good). Each failure is `<messages()>.<format|reserved|too_long|taken|taken_trashed>`.
  */
 abstract class PublicSlug implements ValidationRule
 {
@@ -22,7 +21,7 @@ abstract class PublicSlug implements ValidationRule
     public const MAX_PATH = 255;
 
     /**
-     * The translation group of the messages (`hata::content.slug`).
+     * The translation group of the messages (`hata::resources.form.slug`).
      */
     abstract protected function messages(): string;
 

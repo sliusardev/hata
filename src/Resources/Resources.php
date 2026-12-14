@@ -282,7 +282,12 @@ class Resources
         }
 
         $this->checkPublicPages($resource, $address);
-        $baseOwner = $address === null || $instance === null ? null : $this->checkPublicAddress($resource, $address, $instance);
+        $baseOwner = match (true) {
+            $address === null => null,
+            $kind === ResourceKind::Content => $this->checkContentAddress($resource, $address),
+            $instance === null => null,
+            default => $this->checkPublicAddress($resource, $address, $instance),
+        };
 
         $this->resources[$key] = $resource;
         $this->panels[$key] = [$panel];
@@ -410,6 +415,30 @@ class Resources
         }
 
         return $parent === null ? $resource->key() : $this->baseOwners[$parent->key()];
+    }
+
+    /**
+     * A content type's address (`ContentType::publicAddress()`), checked without building `Entry` (a type may register
+     * before the database's event dispatcher is set): at its own base (a type is never `under()` another resource), and
+     * the other public resources of `entries` content types that tell their records apart. Its bases are content's
+     * checks (`ContentTypes::register()` against the other sources, `ContentTypes::assertValidBases()` for the format,
+     * which `hata:content-check` and the suite run). Gives the type's key, its own base owner.
+     *
+     * @throws ResourceRegistrationException
+     */
+    private function checkContentAddress(Resource $resource, PublicAddress $address): string
+    {
+        foreach ($this->publicByModel[$resource::getModel()] ?? [] as $public) {
+            if (! self::sharesModel($public) || ! self::sharesModel($resource)) {
+                throw ResourceRegistrationException::modelAlreadyPublic($resource, $public);
+            }
+        }
+
+        if ($address->parentResource() !== null) {
+            throw ResourceRegistrationException::publicPages($resource, 'a content type sits at a base of its own (or the root): it cannot be under() another resource.');
+        }
+
+        return $resource->key();
     }
 
     /**
@@ -872,8 +901,16 @@ class Resources
     {
         $key = $type->key();
 
-        if (($this->resources[$key] ?? null)?->kind() === ResourceKind::Content) {
-            unset($this->resources[$key], $this->panels[$key], $this->layouts[$key]);
+        $earlier = $this->resources[$key] ?? null;
+
+        if ($earlier?->kind() === ResourceKind::Content) {
+            unset($this->resources[$key], $this->panels[$key], $this->layouts[$key], $this->addresses[$key], $this->baseOwners[$key]);
+
+            foreach ($this->publicByModel as $model => $public) {
+                $this->publicByModel[$model] = array_values(array_filter($public, fn (Resource $resource): bool => $resource !== $earlier));
+            }
+
+            $this->rootOwners = [];
         }
 
         $this->register($type);

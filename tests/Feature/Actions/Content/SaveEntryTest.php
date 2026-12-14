@@ -10,9 +10,9 @@ use Hata\Forms\Components\MediaFile;
 use Hata\Forms\Components\RichEditor;
 use Hata\Models\Entry;
 use Hata\Models\EntryGroup;
-use Hata\Models\EntryRedirect;
 use Hata\Models\Media;
 use Hata\Models\MediaUsage;
+use Hata\Models\ResourceRedirect;
 use Hata\Support\Content\ContentTypes;
 use Hata\Support\Content\EntryAuthors;
 use Hata\Support\Settings\SiteSettings;
@@ -116,7 +116,7 @@ test('creating a page makes its group and path, sets the actor as author, cleans
     $image = Media::factory()->image()->create();
     $inBody = Media::factory()->image()->create();
     $holder = Entry::factory()->page()->inLocale('uk')->create(['slug' => 'old', 'path' => 'old']);
-    EntryRedirect::create(['type' => 'pages', 'locale' => 'uk', 'path' => 'pro-nas', 'entry_id' => $holder->id]);
+    ResourceRedirect::create(['resource' => 'pages', 'locale' => 'uk', 'path' => 'pro-nas', 'record_key' => $holder->id]);
 
     $entry = createEntryAs($this->editor, 'pages', 'uk', [
         'title' => 'Про нас',
@@ -139,7 +139,7 @@ test('creating a page makes its group and path, sets the actor as author, cleans
         ->and($entry->body)->toContain('<p>Текст</p>', 'data-media-id="'.$inBody->id.'"')
         ->and($entry->body)->not->toContain('script', 'onclick')
         ->and(usagesOf($entry))->toBe(["body:{$inBody->id}", "image_id:{$image->id}"])
-        ->and(EntryRedirect::query()->where('path', 'pro-nas')->exists())->toBeFalse();
+        ->and(ResourceRedirect::query()->where('path', 'pro-nas')->exists())->toBeFalse();
 });
 
 test('changing the slug or the parent moves the descendants and keeps the old paths; type and language never change', function () {
@@ -158,7 +158,7 @@ test('changing the slug or the parent moves the descendants and keeps the old pa
         ->type->toBe('pages')
         ->and($team->fresh()->path)->toBe('company/team')
         ->and($lead->fresh()->path)->toBe('company/team/lead')
-        ->and(EntryRedirect::query()->orderBy('path')->pluck('path')->all())->toBe(['about', 'about/team', 'about/team/lead']);
+        ->and(ResourceRedirect::query()->orderBy('path')->pluck('path')->all())->toBe(['about', 'about/team', 'about/team/lead']);
 
     updateEntryAs($this->editor, $team->fresh(), ['title' => 'Команда', 'slug' => 'team', 'parent_id' => null]);
 
@@ -399,7 +399,7 @@ test('a tampered value is a field error and nothing is stored', function (string
         Entry::withTrashed()->orderBy('id')->get()->map->only(['id', 'title', 'slug', 'path', 'parent_id', 'author_id', 'image_id', 'body'])->all(),
         EntryGroup::query()->count(),
         MediaUsage::query()->count(),
-        EntryRedirect::query()->count(),
+        ResourceRedirect::query()->count(),
     ];
     $before = $snapshot();
 
@@ -590,7 +590,7 @@ test('a slug or parent change that would push a subpage past 255 characters is r
         ->toThrow(fn (ValidationException $e) => expect($e->errors())->toHaveKey('data.parent_id')->not->toHaveKey('address.slug'))
         ->and($top->fresh()->path)->toBe('a')
         ->and($child->fresh()->path)->toBe($child->path)
-        ->and(EntryRedirect::query()->count())->toBe(0);
+        ->and(ResourceRedirect::query()->count())->toBe(0);
 
     updateEntryAs($this->editor, $top->fresh(), ['title' => 'А', 'slug' => 'b']);
 

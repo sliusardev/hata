@@ -23,9 +23,10 @@ test('it passes when no page sits at the base path of another type', function ()
 
 test('it lists the pages at and under the base path of another type, in every language and in the trash', function () {
     app(ContentTypes::class)->register(new ProductsType);
-    $page = Entry::factory()->create(['slug' => 'products', 'path' => 'products']);
-    Entry::factory()->childOf($page)->create(['slug' => 'sale', 'path' => 'products/sale']);
-    Entry::factory()->inLocale('uk')->create(['slug' => 'products', 'path' => 'products', 'deleted_at' => now()]);
+    // stored before the type was added: a save keeps out of a base, so these are written around the engine
+    $page = Entry::factory()->createQuietly(['slug' => 'products', 'path' => 'products']);
+    Entry::factory()->childOf($page)->createQuietly(['slug' => 'sale', 'path' => 'products/sale']);
+    Entry::factory()->inLocale('uk')->createQuietly(['slug' => 'products', 'path' => 'products', 'deleted_at' => now()]);
 
     $this->artisan('hata:content-check')
         ->expectsOutputToContain('3 record(s) cannot be reached')

@@ -131,7 +131,8 @@ trait ListsEntries
         $this->locale = $this->validLocale($this->locale !== '' ? $this->locale : (string) session(self::LOCALE_SESSION_KEY));
         session()->put(self::LOCALE_SESSION_KEY, $this->locale);
 
-        // At most once an hour, after the response is sent: records whose time in the trash is over.
+        // At most once an hour, after the response is sent: block records whose time in the trash is over (block types
+        // only; removed in roadmap item 7).
         if (Cache::add('content.prune_trash', true, now()->addHour())) {
             defer(function (): void {
                 try {

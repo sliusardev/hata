@@ -7,6 +7,7 @@ use Hata\Blocks\MenuLink;
 use Hata\Content\ContentType;
 use Hata\Contracts\HataUser;
 use Hata\Resources\Resource;
+use Hata\Resources\ResourceKind;
 use Hata\Resources\Resources;
 use Hata\Rules\LinkTargets;
 use Hata\Support\Content\ContentTypes;
@@ -53,8 +54,8 @@ class Link extends Field
     }
 
     /**
-     * The resources a `record` link may name: those with public pages, by key, in the order they registered. In
-     * memory.
+     * The resources a `record` link may name: those with public pages, by key, in the order they registered; not
+     * content's types, whose records an `entry` link names. In memory.
      *
      * @return array<string, resource>
      */
@@ -63,7 +64,9 @@ class Link extends Field
         $resources = [];
 
         foreach (app(Resources::class)->publicResources() as $resource) {
-            $resources[$resource->key()] = $resource;
+            if ($resource->kind() !== ResourceKind::Content) {
+                $resources[$resource->key()] = $resource;
+            }
         }
 
         return $resources;

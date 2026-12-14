@@ -11,8 +11,9 @@ type, fields, a taxonomy) is in `docs/installing.md`, section "Content types". D
 
 `Hata\Content\ContentType` is the base of one kind of content. It extends `Hata\Resources\Resource` (kind
 `ResourceKind::Content`, release 6a): its admin form is the resource form (`ResourceFormPage`, below), its model is
-`Entry` (`getModel()`; `newModel()` is an `Entry` of the type, `getEloquentQuery()` the type's records), its address
-writer `EntryPaths`, its tree relation `parent`, and `can()` goes through `EntryPolicy`, so a site's gate rules apply.
+`Entry` (`getModel()`; `newModel()` is an `Entry` of the type, `getEloquentQuery()` the type's records), a public
+resource of the shared `entries` table (6b: `publicAddress()`, `addressScope()`, `ownsRecord()`, `pathIndex()`, "Slugs,
+paths and redirects"), its tree relation `parent`, and `can()` goes through `EntryPolicy`, so a site's gate rules apply.
 The site-facing names are Filament's (decision 94). A type is a small class:
 
 | Method | Meaning |
@@ -39,7 +40,7 @@ The site-facing names are Filament's (decision 94). A type is a small class:
 | `maxContentWidth()`, `contentAlignment()` | the width (`'full'`, `'3xl'` … `'7xl'`, `'screen-2xl'`) and the alignment (`'left'`, `'center'`) of the type's admin list and form; null (the default) takes the panel's `hata.panel.max_content_width`/`content_alignment`, else the list full and the form `7xl`, aligned left; `contentWidth()` (final) resolves them, under the browser key `content.<type>`, or `blocks` for a block type's forms, the Blocks list's ([admin-extensions](admin-extensions.md), "Content width and alignment") |
 | `permission($action)` | `"{key}.{action}"` |
 | `form()` | the resource form of the type, built from the parts above (title, body, excerpt, a "Details" section of `localFields()` named `fields.<name>`, the SEO section; in the side column a section per taxonomy with its `Terms` field, "For all languages" with `sharedFields()` named `shared.<name>`, the image, "Attributes" with the parent and the template). A type may override it like any resource's form; the Address, Publication, Language and author parts are the page's own cards |
-| `assertValidBase($locale)` | throws `InvalidArgumentException` when `base($locale)` is neither null nor one segment matching `EntrySlug::FORMAT` (`blog/news`, `/blog`, `Blog` and `''` are refused): `Entry::url()` would build an address the content route never matches |
+| `assertValidBase($locale)` | throws `InvalidArgumentException` when `base($locale)` is neither null nor one segment matching `PublicSlug::FORMAT` (`blog/news`, `/blog`, `Blog` and `''` are refused): `Entry::url()` would build an address the content route never matches |
 
 `Hata\Support\Content\ContentTypes` (singleton) holds the registered types: `register()`, `all()`, `find()`,
 `get()` (throws on an unknown key), `active()`, `routable()` (the active types with public addresses, a list),
@@ -166,7 +167,7 @@ other failure midway (a file that cannot be written) puts every changed file bac
 lines, run `hata:permissions-sync`, give the permissions to roles, and rebuild the config and route caches if they are
 cached. The command only writes files; it runs no migration and writes nothing to the database.
 
-`config/hata.php` → `hata.content.trash_days` (30): how long a trashed record is kept (`PruneEntryTrash`).
+`config/hata.php` → `hata.content.trash_days` (30): how long a trashed record is kept (the resources' `PruneRecordTrash`; `PruneEntryTrash` for block types).
 
 ## Fields
 
@@ -357,7 +358,9 @@ Everything is printed escaped.
 ## Records
 
 Tables: `entry_groups` (`type` and timestamps: the anchor of a group of translations, which block placements, the
-home page and menu links point at), `entries` and `entry_redirects`. Columns as in the design; `entries.shared`
+home page and menu links point at) and `entries` (a record's old paths are rows of the resources' `resource_redirects`,
+keyed by the type's key and the record's id: migration `merge_entry_redirects_into_resource_redirects`, 6b, moved the
+former `entry_redirects` rows there and dropped that table; its `down()` moves them back). Columns as in the design; `entries.shared`
 (nullable JSON, migration `entries_on_resource_contract`, 6a) holds the values of the type's shared fields, the same on
 every record of a group. That migration moved each group's former `entry_groups.shared` to every record of it (trashed
 ones too, one `UPDATE` per group, 500 groups per chunk) and the media usages recorded on a group to each of its
@@ -370,16 +373,18 @@ range on MySQL is 1970 to 2038. `parent_id` has no explicit
 index: MySQL creates one for its foreign key; on SQLite the column has none. The
 path index is 307 characters wide, which fits MySQL's limit on utf8mb4 (checked on MySQL 8). Deleting a user
 nulls `author_id`, deleting a media file nulls `image_id`, deleting a parent nulls `parent_id`, deleting an entry
-for good removes its redirects. `template` (nullable, 64; migration `add_template_to_entries_table`) holds the key
+for good removes its redirects (the purge's delete, no foreign key: `resource_redirects` serves every resource). `template` (nullable, 64; migration `add_template_to_entries_table`) holds the key
 of a theme's per-record template, belonging to no particular theme: a key the theme in use lacks is kept and skipped at render
 (`docs/specs/themes.md`, "A template for one record").
 
 `Hata\Models\EntryGroup`: the anchor row, made by `Entry::newTranslationGroup()`, its `updated_at`
 moved and an emptied one deleted by `Entry::touchTranslationGroup()` (`deleteEmptied()`); `entries()`; `takenLocales($groupId)` (the languages the group
 holds a record in, trashed ones included) and `recordIn($groupId, $locale)` (that record, trashed or not) are the one
-answer to "is this language taken" for the content list's translation chips. `Hata\Models\EntryRedirect`: `entry()`.
+answer to "is this language taken" for the content list's translation chips.
 
-`Hata\Models\Entry` (soft deletes are the trash; `HasSearchIndex` from title and slug). It is on the resource storage
+`Hata\Models\Entry` (soft deletes are the trash; `HasSearchIndex` from title and slug; `HasPublicAddress`, the
+resource address engine's model events, booted before `HasSearchIndex` so the index sees the final slug; `HasBlockSlug`,
+a block type's internal slug, "Slugs, paths and redirects"). It is on the resource storage
 contract ([resources](resources.md), "Translations, publishing and trash"): `Translatable` with its group column
 `entry_group_id` (`translationGroupColumn()`; `newTranslationGroup()` inserts an `entry_groups` row of the record's type
 and returns its id; `touchTranslationGroup()` moves the row's `updated_at`, or deletes it when no record is left in it,
@@ -414,17 +419,31 @@ group and type).
 
 ## Slugs, paths and redirects
 
-`Hata\Support\Content\EntryPaths` (resolved from the container):
+A routable type's records are addressed by the resource address engine, `Hata\Support\Resources\ResourcePaths`,
+through `Entry`'s `HasPublicAddress` model events ([resources](resources.md), "Public pages: slugs, paths and
+redirects"; release 6b), so every Eloquent save keeps the rules, not only the admin's. What is content's own:
 
-| Method | Meaning |
-|---|---|
-| `slugFrom($title, $locale = null)` | `Slugs::from()` in that language (below); may be empty |
-| `suggest($type, $locale, $parent, $title, $ignore = null)` | the generated slug with `-2`, `-3`... added while its path is taken. Taken means a record of the same type and language holds the path, trashed or not, or the slug is reserved at the top of the address (`isReserved()`). One query (more at the root when another source sits there: `isReserved()`). A path held only by a redirect row of its own type is free |
-| `pathFor($type, $parent, $slug)` | the parent's path and the slug |
-| `move($entry, $newPath, $keepOldPaths = true)` | for the caller's transaction: sets the record's path, rewrites the path of every descendant (same type and language, trashed included, matched by the old path followed by `/`) with one `UPDATE`, deletes the redirect rows whose path a record now holds, and stores every old path in `entry_redirects` with one upsert (an existing row for that path is pointed at the record). Five queries whatever the number of descendants. With `$keepOldPaths = false` no redirect is stored (a record restored from the trash). The SQL concat is the one driver-specific part (`||` on SQLite, `CONCAT` on MySQL) |
-| `relocate($entry, $locale, $path)` | for the caller's transaction, when a record without descendants takes another language: stores the old (type, language, path) in `entry_redirects` pointing at the record (upsert), deletes a redirect row holding the new language and path, and sets the record's `locale` and `path` without saving. `move()` is not used for it: it matches descendants by the path prefix, which in the new language would be unrelated records |
-| `lockEntries($entry, $parent, $locale, $group = null)` | for the caller's transaction, before it writes: locks the record's row and the parent's (with `$group`, every row of that group too, trashed ones counted) in id order (two saves never wait on each other) and checks what validation saw still holds: the record is live with the language and path the caller loaded (else a `slug` error, `content.entry.changed_meanwhile`), the parent is a live record of the language at the same path and not the record or anything under it (else `parent_id`, `content.entry.parent_invalid`). `SaveRecord` calls it through `EntryPaths::lockForSave()` (with the group when the type has shared fields and the save may write them, an editor's translation or an update, so two saves of one group's shared values serialize on its rows), so a page cannot land under a parent that has just left the language, and two pages cannot be moved under each other |
-| `isReserved($type, $locale, $parent, $slug)` | the one answer to "reserved at the top of the address": no parent, a type with no base, and the slug is in `ReservedSlugs`, is the base of any registered type or of a resource with public pages (`Resources::publicBases()`) in that language, or is a path another public source at the root holds (`PublicSources::rootHolder($locale, $slug, except: 'content')`: a record of a resource at the root, trashed or not, or one's old path, one query per root table and one for the redirects; a module's source at the root; no query when no other source is at the root). The root is one address space ([resources](resources.md), "Public pages: slugs, paths and redirects"). Used by both `suggest()` and `EntrySlug` |
+- **The address** is `ContentType::publicAddress()` (overridable), built once at registration from `base()` and
+  `hierarchical()`: `PublicAddress::root()` when the type has no base in any content language (`pages`), else
+  `base(<slug>)` (`base([locale => slug])` when the languages differ); `nestedIn('parent')` for a tree type;
+  `description('excerpt')` and `image('image_id')` when the type supports them; null for a block type (`routable()`
+  false). A type without a base is a root owner beside a resource at the root: **one address space** at the root.
+- **Several types on `entries`**: `addressScope()` adds `where type = <key>`, `ownsRecord()` is an `Entry` of the type,
+  `pathIndex()` is `(type, locale, path)`. A path is unique per type and language (a post and a page may share one
+  below different bases), trashed records included.
+- **The rules** are the engine's, with its messages `resources.form.slug.*` (`format`, `reserved`, `too_long`,
+  `taken`, `taken_trashed`, `descendants_too_long`) and `resources.form.address.*` (`changed_meanwhile`, `parent_gone`,
+  `parent_language`, `parent_below`, `locale_has_children`) through `Hata\Rules\ResourceSlug`: an empty slug is made
+  from the title (`Slugs::from()` in the record's language, `-2`, `-3`… while taken); a `ReservedSlugs` name is refused
+  at the first level of the address (at the root, and below a base), and at the root also any public source's base and
+  a path another source holds; a parent is a live record of the same type and language, not the record or below it
+  (`lockForSave()` locks the record's row, the parent's and, when shared values are written, the group's, and checks
+  them again); a rename or move rewrites every descendant's path (trashed ones included) with one `UPDATE`
+  (`PathPrefix::replace()`), bumps their `updated_at` and stores the old paths as redirects; a move to another language
+  keeps the old address as a 301; a restore onto a taken path gets a suffix and stores no redirect.
+- **Block types** have no address. `Hata\Models\Concerns\HasBlockSlug` ("Block types only; removed in roadmap item
+  7.") gives a block's record an internal slug (from the slug, else the title, else the type's key; `-2`, `-3`… within
+  the type and language, trashed included) and `path = slug`; nothing is reserved for it and no redirect is stored.
 
 A slug is made by `Hata\Support\PublicSite\Slugs::from($text, $locale = null)` (content's and resources' one rule;
 the site's default content language when null): the language's transliterator from `hata.content.transliterators`
@@ -437,22 +456,8 @@ dropped; Ы Э Ё Ў Ъ, outside the Ukrainian alphabet, follow the same pattern
 (Laravel's rules); a site replaces, adds or drops one (null) in its config, the map merging key by key. A class that
 does not implement the contract is an `InvalidArgumentException`. Saved slugs are never rewritten; no query (decision 110).
 
-`Hata\Rules\EntrySlug($type, $locale, $parent, $ignore)` checks, in this order: the format `^[a-z0-9]+(-[a-z0-9]+)*$`;
-not reserved (only for a record at the top of the address, that is without a parent and in a type with no base:
-`ReservedSlugs`, the base of any registered type or of a resource with public pages (`Resources::publicBases()`) in
-that language, or a path another source at the root holds, `isReserved()`'s rule); the full path at most 255 characters; not taken by another record of the type and language, trashed ones
-included, the record being edited excepted (one query; when the holder is in the trash the message says so,
-`content.slug.taken_trashed`: restore it or delete it for good). Messages are `content.slug.*`. An empty value is left
-to `required`. The format is anchored with `\A` and `\z` (`EntrySlug::FORMAT`), so `"about\n"` is refused. The order of
-the checks and the format are `Hata\Rules\PublicSlug`'s, which `EntrySlug` and a public resource's `ResourceSlug` both
-extend; the row locks of `lockEntries()` are `Hata\Support\PublicSite\SaveLock`'s, shared with
-`ResourcePaths::lockForSave()`. `EntryPaths` implements `Hata\Resources\RecordAddress` (the resource engine's address
-writer, [resources](resources.md), "Public pages: slugs, paths and redirects") until content's addresses move onto the
-resource address engine (6b): `lockForSave()` (`lockEntries()` of the record, its `parent` and, when asked, its group),
-`beforeSave()` (an empty slug made with `suggest()`, a reserved one a `slug` error, the path built under the parent and
-a changed one `move()`d), `afterSave()` (nothing) and `prefix()` (`/`, the language's prefix, the type's base and the
-parent's path; null for a block type). The address field (the prefix shown read-only, then the slug) is the component
-`<x-hata::admin.address-input>`, which a public resource's Address card draws too.
+The address field (the prefix shown read-only, then the slug) is the component `<x-hata::admin.address-input>`, which
+a public resource's Address card draws too; its prefix is `ResourcePaths::prefix()`.
 
 ## Body
 
@@ -696,7 +701,7 @@ alsoSave:, translation:, publication:, address:)` with the type as the resource 
 | Part | Rule |
 |---|---|
 | `title` | required, at most 255 |
-| `address.slug` | `EntryPaths::beforeSave()` (the type's address writer): required, `EntrySlug` under the parent in the record's language (format, free, not reserved, the path within 255 characters); for a saved record of a tree type whose slug or parent changes, no descendant (trashed ones included) may get a path over 255 characters (`content.slug.descendants_too_long`, keyed `parent_id` when only the parent changed, else `address.slug`; one query for the longest descendant path). A path held by a redirect row takes it over (the row goes) |
+| `address.slug` | the resource engine's (`ResourcePaths`, "Slugs, paths and redirects" above): `ResourceSlug` under the parent in the record's language (format, free, not reserved, the path within 255 characters); for a saved record of a tree type whose slug or parent changes, no descendant (trashed ones included) may get a path over 255 characters (`resources.form.slug.descendants_too_long`, keyed `data.parent_id` when only the parent changed, else `address.slug`). An empty slug is made from the title. A path held by a redirect row takes it over (the row goes) |
 | `parent_id` | tree type: nullable, a record of the same type and language outside the trash, neither the record itself nor one of its descendants (the select's narrowed query); a flat type has no parent field, and a sent one is ignored |
 | `author_id` | the author select of the Publication card for a user with the type's `edit` (`EntryAuthors`, plus the record's current author); a new record without one gets the actor (`authoredInForm()`) |
 | `image_id` | `MediaFile('image_id')->accept('image')` |
@@ -721,9 +726,7 @@ A new translation of a type that declares no shared field still takes its group'
 create only, `ContentType::beforeCreate()`). Shared values, linking, unlinking and moving to another language are the
 engine's ([resources](resources.md), "Saving translations"): `LinkTranslation`, `UnlinkTranslation` and
 `SaveRecord` with a `NewTranslation` of another language on a saved record (decision 63; refused while pages are filed
-under it, `resources.translations.move_has_children`), and `EntryPaths` keeps the old address as a redirect.
-Delete, restore and delete for good on the form run content's own actions (`TrashEntry`, `RestoreEntry`,
-`DeleteEntry`), registered as `content.*` row actions.
+under it, `resources.translations.move_has_children`), and the address engine keeps the old address as a redirect.
 
 `Hata\Support\Content\EntryAuthors::query($type)`: the users who hold `<type>.create` directly or through a role, and
 super admins; `options($type)` gives `id => name` by name.
@@ -751,7 +754,7 @@ record is in the trash is gone from the record (image cleared, body without its 
 
 ## Trash
 
-Soft deletes are the trash. A trashed record keeps its path, which stays taken for slugs (`EntrySlug`, `suggest()`)
+Soft deletes are the trash. A trashed record keeps its path, which stays taken for slugs (`resources.form.slug.taken_trashed`)
 while it is there; `public()` leaves it out. No trashed record is ever left under a path whose record is gone: the
 path rules only see exact matches, so such an orphan would collide with a later page at that prefix. Nothing live can
 sit under a trashed record either (trashing takes the live descendants along, and a trashed record is never a valid
@@ -768,23 +771,23 @@ query), with `content.form.home_locked`.
 
 | Action | Permission | Meaning |
 |---|---|---|
-| `PruneEntryTrash::handle(): int` | none (decision 16) | deletes for good what was trashed more than `hata.content.trash_days` days ago, with every trashed record under it (even one trashed after the cut-off), 200 records per chunk, a transaction per chunk; a `trash_days` below 1 prunes nothing. The resources' prune (`PruneRecordTrash`, `hata:resources-prune-trash`) leaves content types to it |
+| `PruneEntryTrash::handle(): int` | none (decision 16) | Block types only; removed in roadmap item 7: deletes for good the block records trashed more than `hata.content.trash_days` days ago, 200 records per chunk, a transaction per chunk; a `trash_days` below 1 prunes nothing; no query without a block type. The routable types are pruned by the resources' `PruneRecordTrash` (`hata:resources-prune-trash`, each type narrowed by its `addressScope()`, with every trashed record under a pruned one) |
 
 The Blocks list (until roadmap item 7) keeps content's own list code, an allowed duplicate marked "Blocks list only;
 removed in roadmap item 7.": `ListsEntries`, `EntryListQuery` (its flat query), `TrashEntry`, `RestoreEntry`,
 `DeleteEntry`, `EmptyEntryTrash`, `BulkEntries`, `SetEntryStatus` and the partials `content/list-*`, with the same tree rules except
-that `RestoreEntry` makes a page whose parent is still in the trash a top-level page instead of restoring the parent.
+that `RestoreEntry` only takes a record out of the trash (blocks are flat).
 
 `DeleteEntry::purge($records)` (trashed records loaded with `id`, `type`, `locale` and `path`) is the removal both
 share, without authorization: it loads the records with every trashed record under their paths with
-`lockForUpdate()`, then removes the media usages of those still in the trash (a subquery), the rows still in the
-trash (`onlyTrashed()`; their redirects follow by foreign key), then every group left with no record (trashed ones
+`lockForUpdate()`, then removes the media usages of those still in the trash (a subquery), their redirects in
+`resource_redirects`, the rows still in the trash (`onlyTrashed()`), then every group left with no record (trashed ones
 counted) with its usages. A record another request restored meanwhile is therefore left alive with its usages and
 redirects (on MySQL the lock makes such a restore wait; SQLite has no row locks, and the trash filter covers a restore
-until the transaction's first write, after which SQLite lets no other writer in). Six queries whatever the number of
+until the transaction's first write, after which SQLite lets no other writer in). Seven queries whatever the number of
 records. A group that still has a record in another language stays.
 
-`hata:content-prune-trash` prints "Removed N trashed record(s)." and runs `daily()` from `HataServiceProvider` (the schedule) next to
+`hata:content-prune-trash` (block types only; removed in roadmap item 7) prints "Removed N trashed record(s)." and runs `daily()` from `HataServiceProvider` (the schedule) next to
 `hata:media-prune-deleted`. The admin list prunes too, so no cron is required.
 
 A content language that has records, trashed ones included, cannot be removed (`RemoveContentLocale`, see the
@@ -831,7 +834,8 @@ shows, else of every language with their codes; at most 300; a taxonomy whose
 - Row menu and bulk bar: the resources' (Edit, View on site for a routable type, Delete, Publish, Unpublish; in the
   trash Restore and Delete for good; "Empty the trash"), each through its resource action, plus what a site registers
   on `content.*`, a group or the type.
-- Opening the list prunes the trash (`PruneEntryTrash`) after the response at most once an hour (cache key
+- Opening the list prunes the type's trash (`PruneRecordTrash::forResource()`) after the response at most once an
+  hour (cache key `resources.prune_trash.<key>`); the Blocks list prunes the block types (`PruneEntryTrash`, cache key
   `content.prune_trash`).
 - Rows read only what they draw (`ContentType::getTableSelect()`): the keys, type, language, parent, author and image
   ids, title, slug, path, template, status, the dates and the `fields`/`shared` JSON (a site's column may read them);
@@ -880,7 +884,7 @@ type's key) and `record` (the id); every link is `ContentType::getUrl()` / `Entr
 - **Closed types.** A switched-off type (Site settings → Content types) answers 404 on mount and on every later update
   of a form that was open when it was switched off; its links still build. A record of another type under the type's
   address is 404.
-- **Address** (`EntryPaths` as the writer), a full-width field right under the title in the main column (the
+- **Address** (the resource address engine), a full-width field right under the title in the main column (the
   resource default `addressPlacement()` `'title'`, [resources](resources.md), "The address"): the prefix (`/`, the
   language's address prefix, the type's base, the parent's path), the slug, and a saved record's full address as a
   link (the header's "View on site" is the one button); a block type has none. A new record's slug follows its title in the browser
@@ -996,7 +1000,7 @@ for a user any source allows to preview something (`PublicSource::maySomePreview
 2. Otherwise a record of the types without a base (`pages`) by the full path (one indexed lookup on `type, locale,
    path` for any depth; with several such types the earliest registered wins), whatever its status; trashed records
    are left out.
-3. On a miss, one lookup in `entry_redirects` (`type, locale, path`, joined to the live record by a subquery): found →
+3. On a miss, one lookup in `resource_redirects` (`resource, locale, path`, joined to the live record by a subquery): found →
    a `PublicLookup` with `redirect: true` and that record.
 4. Null.
 
@@ -1107,7 +1111,7 @@ shared theme (`resources/css/theme.css`: the dark variant, fonts, zinc, accent a
 outside those paths must be added to its `@source` list.
 
 **Cost per page view** (asserted: at most 6 queries more than the home page in the same setup, and at most 5 that read
-`entries`, `entry_redirects` or `media`; the home page makes none in the tests):
+`entries`, `resource_redirects` or `media`; the home page makes none in the tests):
 
 1. `select * from entries where locale = ? and path = ? and type in (?) and deleted_at is null`
 2. `select id, entry_group_id, type, locale, path from entries where entry_group_id in (?) and status = 'published' and
@@ -1245,7 +1249,7 @@ homes and content's lines:
   such as `home_page` cleared in Site settings or by a purge, leaves no `updated_at` behind), and the latest of the
   other sources' `lastModified()` (content's is covered by that query: none; the resources' is one query per public
   resource table, [resources](resources.md), "Public pages: the sitemap and `resource_records()`"). A matching
-  `If-Modified-Since` gets 304 and no body is built. Moving a page bumps its descendants' `updated_at` (`EntryPaths`),
+  `If-Modified-Since` gets 304 and no body is built. Moving a page bumps its descendants' `updated_at` (`PathPrefix::replace()`),
   so `lastmod` follows a move; filing a record under other terms touches it (the `Terms` field's save).
 - Known limit: one file; there is no split into several files past 50,000 URLs.
 
@@ -1351,17 +1355,19 @@ test-only `Tests\Fixtures\ProductsType` (`tests/fixtures/ProductsType.php`) has 
 `price` shared; tests register it themselves.
 `tests/Feature/Admin/Content/RichTextComponentTest.php`: the editor component's binding config (no `wire:model` on the page), the image button only with `media.view`, read-only without a toolbar. The editor itself runs only in a browser and has no automated test; `isContentEdit()` and `normalizeHref()` were checked once with a Node script against the installed Tiptap (the extension manager's plugins on a headless editor), not kept in the suite. The form's browser side (the slug following as typed, the SEO preview's text, leave-page warning, Ctrl/Cmd+S, scrolling to an error) has no automated test either; `ContentFormTest` checks what the server draws and answers for them (the watcher, `slugFromTitle()` with no query, the free slug on Save, the preview's markup).
 `tests/Feature/Content/BodyTest.php`: hostile inputs as a dataset with the exact output, allowed markup kept, Cyrillic round trip, long body, a body of `&` under the form's limit kept whole, `mediaIds()`, `withoutMedia()`, rendering (one query, versioned URL, dropped images, alt fallback, no query without images).
-`tests/Feature/Content/EntryPathsTest.php`: suggested slugs, the slug rule (a trailing newline, the message for a holder in the trash), `move()` (descendants, redirects, the same
-query count for 2 and 50 descendants, redirect rows that already exist).
+`tests/Feature/Content/ContentPathsTest.php`: content on the address engine: slugs from titles, numbering (trashed
+included), reserved names, type-scoped paths, `ResourceSlug` for a page (a trailing newline, the message for a holder in
+the trash), moving descendants (redirects, the same query count for 2 and 50 descendants, none on a title-only save,
+redirect rows that already exist, `PathPrefix::replace()` with a table prefix) and a block's internal slug.
+`tests/Feature/Database/MergeEntryRedirectsTest.php`: the 6b migration moving `entry_redirects` into
+`resource_redirects` and back, other resources' rows untouched.
 `tests/Feature/Actions/Content/EntryTrashTest.php`: trashing a tree (one instant, out of `public()`, the path still
 taken, `descendantsCount()`), the same query count for 2 and 30 descendants, restoring exactly what was trashed
-together, a child trashed before its parent restored to the top level while the parent is in the trash (suffix for a
-taken path and for a reserved name) and the parent restored later without it, the retry when the new path is taken
-meanwhile (and the refusal when it is taken twice), deleting for good (every trashed record under the page, the count
+together (`RestoreRecord`), deleting for good (every trashed record under the page, the count
 equal to `descendantsCount()`, redirects, usages, an emptied group, a group kept for another language), no live record
 under a trashed one, the address free again after a delete for good (a new `about` with a child `team`), a live record
-refused, permissions, pruning (31 and 29 days, a child trashed 40 days ago with or without its parent, a record under
-a pruned one trashed after the cut-off), the command and its schedule, a file deleted while its record is in the
+refused, permissions, pruning through `PruneRecordTrash` (31 and 29 days, a child trashed 40 days ago with or without its parent, a record under
+a pruned one trashed after the cut-off), `hata:resources-prune-trash` and its schedule, a file deleted while its record is in the
 trash, and a record restored between the purge's selection and its delete surviving with its usages and redirects. `tests/Feature/Models/MediaUsageTest.php` checks that `forgetAll()` reaches
 a trashed record and a `Setting`; `tests/Feature/Localization/ContentLanguagesTest.php` the language removal rule.
 `tests/Feature/Actions/Content/SaveEntryTest.php`: create (group, path, author, cleaned body, usages, a redirect row

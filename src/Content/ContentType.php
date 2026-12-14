@@ -20,16 +20,16 @@ use Hata\Forms\Components\Textarea;
 use Hata\Forms\Components\TextInput;
 use Hata\Models\Entry;
 use Hata\Models\EntryGroup;
-use Hata\Resources\RecordAddress;
+use Hata\Resources\PublicAddress;
 use Hata\Resources\Resource;
 use Hata\Resources\ResourceKind;
-use Hata\Rules\EntrySlug;
+use Hata\Rules\PublicSlug;
 use Hata\Support\Admin\Forms\FormContext;
 use Hata\Support\Content\ContentTypes;
-use Hata\Support\Content\EntryPaths;
 use Hata\Support\Content\HomePage;
 use Hata\Support\Database\ColumnsSql;
 use Hata\Support\Localization\ContentLocales;
+use Hata\Support\Localization\LanguageCatalog;
 use Hata\Support\Settings\SiteSettings;
 use Hata\Tables\Columns\Column;
 use Hata\Tables\Columns\Layout\Component;
@@ -125,12 +125,69 @@ abstract class ContentType extends Resource
     }
 
     /**
-     * `EntryPaths` until content's addresses move onto the resource address engine (6b): a routable type's records
-     * get their public path from it, a block type's an internal one (it gives no Address card prefix).
+     * How the type's records are addressed (`Resource::publicAddress()`): built from `base()` in every language of the
+     * catalogue (`''` where the type has none: at the root, one address space with every root owner; `root()` when it
+     * has none in any language), a tree through `parent` when `hierarchical()`, the excerpt as the head's description
+     * and the image as its picture where the type `supports()` them. Null for a block type (no addresses). A type may
+     * return its own address, as any resource. Read once, when the type registers: one `base()` call per catalogue
+     * language, no query.
      */
-    public function addressWriter(): ?RecordAddress
+    public function publicAddress(): ?PublicAddress
     {
-        return app(EntryPaths::class);
+        if (! $this->routable()) {
+            return null;
+        }
+
+        $bases = [];
+
+        foreach (app(LanguageCatalog::class)->codes() as $locale) {
+            $bases[$locale] = trim((string) $this->base($locale), '/');
+        }
+
+        $distinct = array_values(array_unique($bases));
+        $address = match (true) {
+            $distinct === [''] => PublicAddress::root(),
+            count($distinct) === 1 => PublicAddress::base($distinct[0]),
+            default => PublicAddress::base($bases),
+        };
+
+        if ($this->hierarchical()) {
+            $address = $address->nestedIn('parent');
+        }
+
+        if ($this->supports('excerpt')) {
+            $address = $address->description('excerpt');
+        }
+
+        return $this->supports('image') ? $address->image('image_id') : $address;
+    }
+
+    /**
+     * The type's rows of the shared `entries` table: `type` is its key.
+     *
+     * @param  Builder<Model>  $query
+     */
+    public function addressScope(Builder $query): void
+    {
+        $query->where($query->qualifyColumn('type'), $this->key());
+    }
+
+    /**
+     * Whether the entry is of this type (`entries.type`). In memory.
+     */
+    public function ownsRecord(Model $record): bool
+    {
+        return $record instanceof Entry && $record->getAttribute('type') === $this->key();
+    }
+
+    /**
+     * The entries' unique index of a path: `(type, locale, path)`.
+     *
+     * @return list<string>
+     */
+    public function pathIndex(): array
+    {
+        return ['type', 'locale', 'path'];
     }
 
     /**
@@ -279,7 +336,7 @@ abstract class ContentType extends Resource
     }
 
     /**
-     * Refuses a base that is not one segment in the slug format (EntrySlug::FORMAT), such as `blog/news`, `/blog` or
+     * Refuses a base that is not one segment in the slug format (PublicSlug::FORMAT), such as `blog/news`, `/blog` or
      * `Blog`: the content route would never match the addresses Entry::url() builds with it. Null (the root) passes.
      *
      * @throws InvalidArgumentException
@@ -288,7 +345,7 @@ abstract class ContentType extends Resource
     {
         $base = $this->base($locale);
 
-        if ($base !== null && preg_match(EntrySlug::FORMAT, $base) !== 1) {
+        if ($base !== null && preg_match(PublicSlug::FORMAT, $base) !== 1) {
             throw new InvalidArgumentException("The base [{$base}] of content type [{$this->key()}] in [{$locale}] is not a slug.");
         }
     }

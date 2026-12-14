@@ -7,8 +7,8 @@ use Hata\Models\Entry;
 use Hata\Support\Admin\AdminMenu;
 use Hata\Support\Admin\DashboardWidgets;
 use Hata\Support\Content\ContentTypes;
-use Hata\Support\Content\EntryPaths;
 use Hata\Support\Permissions\PermissionRegistry;
+use Hata\Support\Resources\ResourcePaths;
 use Hata\Support\Settings\SiteSettings;
 use Livewire\Livewire;
 use Tests\Fixtures\Content\BannersBlockType;
@@ -103,12 +103,12 @@ it('never makes a block type an item of the menu: its records are on the Blocks 
 
 it('reserves no slug for a block: its slug is an internal name, never an address', function () {
     app(ContentTypes::class)->register(new ProductsType);
-    $paths = app(EntryPaths::class);
-    $banners = app(ContentTypes::class)->get('banners');
+    $paths = app(ResourcePaths::class);
+    $block = Entry::factory()->create(['type' => 'banners', 'title' => 'Login', 'slug' => '']);
 
-    expect($paths->isReserved($banners, 'en', null, 'login'))->toBeFalse()
-        ->and($paths->isReserved($banners, 'en', null, 'products'))->toBeFalse()
-        ->and($paths->suggest($banners, 'en', null, 'Login'))->toBe('login')
+    expect($paths->publicResourceOf($block))->toBeNull()
+        ->and($block->path)->toBe('login')
+        ->and(Entry::factory()->create(['type' => 'banners', 'title' => 'Products', 'slug' => ''])->path)->toBe('products')
         ->and($paths->isReserved(app(ContentTypes::class)->get('pages'), 'en', null, 'login'))->toBeTrue();
 });
 

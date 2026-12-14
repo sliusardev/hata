@@ -9,11 +9,9 @@ use Hata\Models\Entry;
 use Hata\Models\ResourceRedirect;
 use Hata\Resources\PublicAddress;
 use Hata\Resources\Resources;
-use Hata\Rules\EntrySlug;
 use Hata\Rules\ResourceSlug;
 use Hata\Support\Content\ContentSource;
 use Hata\Support\Content\ContentTypes;
-use Hata\Support\Content\EntryPaths;
 use Hata\Support\PublicSite\PublicLookup;
 use Hata\Support\PublicSite\PublicMatch;
 use Hata\Support\PublicSite\PublicRecord;
@@ -147,12 +145,14 @@ describe('registration', function () {
         $resources->register($landings = new LandingResource);
         $resources->register($notices = new NoticeResource);
         $resources->register($catalog = new CatalogSectionResource);
+        // content's pages are a root owner too, registered first
+        $pages = $resources->get('pages');
 
-        expect($resources->atRoot('en'))->toBe([$landings, $notices])
-            ->and($resources->atRoot('uk'))->toBe([$landings])
+        expect($resources->atRoot('en'))->toBe([$pages, $landings, $notices])
+            ->and($resources->atRoot('uk'))->toBe([$pages, $landings])
             ->and($resources->publicBases('en'))->toBe(['catalog'])
             ->and($resources->publicBases('uk'))->toBe(['oholoshennia', 'kataloh'])
-            ->and($resources->sharingBase($notices, 'en'))->toBe([$landings, $notices])
+            ->and($resources->sharingBase($notices, 'en'))->toBe([$pages, $landings, $notices])
             ->and($resources->sharingBase($notices, 'uk'))->toBe([$notices])
             ->and($resources->sharingBase($catalog, 'en'))->toBe([$catalog])
             ->and(app(ResourceSource::class)->bases('en'))->toBe(['catalog', ''])
@@ -305,22 +305,24 @@ describe('one address space', function () {
         app(Resources::class)->register(new LandingResource);
     });
 
-    it('suffixes and refuses a root record\'s slug a page holds, trashed or as an old path', function () {
+    it('suffixes and refuses a root record\'s slug a page holds, trashed or not, and takes over a page\'s old path', function () {
         rootPage('about');
         rootPage('gone')->delete();
-        $moved = rootPage('old');
-        app(EntryPaths::class)->move($moved, 'new');
+        rootPage('old')->update(['slug' => 'new']);
 
         expect(rootLanding('about')->path)->toBe('about-2')
             ->and(rootLanding('gone')->path)->toBe('gone-2')
-            ->and(rootLanding('old')->path)->toBe('old-2')
+            // one address space: a record takes an old path, whose redirect goes, as below a base
+            ->and(rootLanding('old')->path)->toBe('old')
+            ->and(ResourceRedirect::query()->where('path', 'old')->exists())->toBeFalse()
             // a page of another language does not count
             ->and(rootLanding('about', 'uk')->path)->toBe('about');
 
         $landing = new Landing(['locale' => 'en']);
         $validator = Validator::make(['slug' => 'about'], ['slug' => [new ResourceSlug(app(Resources::class)->get('landings'), $landing)]]);
 
-        expect($validator->errors()->first('slug'))->toBe(__('hata::resources.form.slug.reserved'));
+        // a page is a record of the same address space: the path is taken, not reserved
+        expect($validator->errors()->first('slug'))->toBe(__('hata::resources.form.slug.taken'));
     });
 
     it('refuses and suffixes a page slug a root record holds', function () {
@@ -328,22 +330,26 @@ describe('one address space', function () {
         rootLanding('hidden')->delete();
         $pages = app(ContentTypes::class)->get('pages');
 
-        expect(app(EntryPaths::class)->suggest($pages, 'en', null, 'Promo'))->toBe('promo-2')
-            ->and(app(EntryPaths::class)->suggest($pages, 'en', null, 'Hidden'))->toBe('hidden-2')
-            ->and(app(EntryPaths::class)->suggest($pages, 'uk', null, 'Promo'))->toBe('promo')
-            ->and(Validator::make(['slug' => 'promo'], ['slug' => [new EntrySlug($pages, 'en')]])->fails())->toBeTrue();
+        expect(rootPage('promo')->path)->toBe('promo-2')
+            ->and(rootPage('hidden')->path)->toBe('hidden-2')
+            ->and(rootPage('promo', 'uk')->path)->toBe('promo')
+            ->and(Validator::make(['slug' => 'promo'], ['slug' => [new ResourceSlug($pages, new Entry(['type' => 'pages', 'locale' => 'en']))]])->errors()->first('slug'))
+            ->toBe(__('hata::resources.form.slug.taken'));
     });
 
-    it('refuses a page slug a root record left as an old path', function () {
+    it('lets a page take a root record\'s old path, which a module source at the root may not', function () {
         $offer = rootLanding('offer');
         $offer->update(['slug' => 'deal']);
         $pages = app(ContentTypes::class)->get('pages');
 
-        expect(app(ResourcePaths::class)->holdsAtRoot('en', 'offer'))->toBeTrue()
-            ->and(app(EntryPaths::class)->suggest($pages, 'en', null, 'Offer'))->toBe('offer-2')
-            ->and(Validator::make(['slug' => 'offer'], ['slug' => [new EntrySlug($pages, 'en')]])->fails())->toBeTrue();
-
         $this->get('/offer')->assertStatus(301)->assertRedirect(url('deal'));
+
+        expect(app(ResourcePaths::class)->holdsAtRoot('en', 'offer'))->toBeTrue()
+            ->and(Validator::make(['slug' => 'offer'], ['slug' => [new ResourceSlug($pages, new Entry(['type' => 'pages', 'locale' => 'en']))]])->passes())->toBeTrue()
+            ->and(rootPage('offer')->path)->toBe('offer')
+            ->and(ResourceRedirect::query()->where('path', 'offer')->exists())->toBeFalse();
+
+        $this->get('/offer')->assertOk()->assertSee('Offer page');
     });
 
     it('holds a path once across root tables', function () {
@@ -383,12 +389,13 @@ describe('one address space', function () {
 
         expect($sources->rootHolder('en', 'shop-item')?->key)->toBe('shop')
             ->and($sources->rootHolder('en', 'promo')?->key)->toBe(ResourceSource::KEY)
-            ->and($sources->rootHolder('en', 'about')?->key)->toBe(ContentSource::KEY)
-            ->and($sources->rootHolder('en', 'about', except: ContentSource::KEY))->toBeNull()
+            // content's pages are root owners of the resources' engine: its `holds()` answers for them
+            ->and($sources->rootHolder('en', 'about')?->key)->toBe(ResourceSource::KEY)
+            ->and($sources->rootHolder('en', 'about', except: ResourceSource::KEY))->toBeNull()
             ->and($sources->rootHolder('en', 'nothing'))->toBeNull()
             ->and(array_map(fn (PublicSource $source): string => $source->key, $sources->atRoot('en')))->toBe([ContentSource::KEY, ResourceSource::KEY, 'shop'])
             ->and(rootLanding('shop-item')->path)->toBe('shop-item-2')
-            ->and(app(EntryPaths::class)->suggest(app(ContentTypes::class)->get('pages'), 'en', null, 'Shop item'))->toBe('shop-item-3');
+            ->and(rootPage('shop-item')->path)->toBe('shop-item-3');
     });
 });
 

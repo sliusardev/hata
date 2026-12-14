@@ -1,6 +1,7 @@
 <?php
 
-use Hata\Rules\EntrySlug;
+use Hata\Models\Entry;
+use Hata\Rules\ResourceSlug;
 use Hata\Support\Content\ContentTypes;
 use Hata\Support\Localization\ReservedSlugs;
 use Hata\Support\Settings\SiteSettings;
@@ -325,9 +326,9 @@ describe('hata:themes-link', function () {
 });
 
 it('reserves themes as the first segment of a page address', function () {
-    $rule = new EntrySlug(app(ContentTypes::class)->get('pages'), 'en');
+    $rule = new ResourceSlug(app(ContentTypes::class)->get('pages'), new Entry(['type' => 'pages', 'locale' => 'en']));
 
     expect(app(ReservedSlugs::class)->contains('themes'))->toBeTrue()
         ->and(Validator::make(['slug' => 'themes'], ['slug' => [$rule]])->errors()->get('slug'))
-        ->toBe([__('hata::content.slug.reserved')]);
+        ->toBe([__('hata::resources.form.slug.reserved')]);
 });

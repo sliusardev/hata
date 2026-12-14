@@ -68,7 +68,8 @@ it('lists the invalid variants in hata:content-check', function () {
 });
 
 it('lists in hata:content-check a record whose first segment is a language prefix', function () {
-    Entry::factory()->create(['slug' => 'ua', 'path' => 'ua']);
+    // stored before the prefix was chosen: a save keeps out of a language prefix, so written around the engine
+    Entry::factory()->createQuietly(['slug' => 'ua', 'path' => 'ua']);
     Entry::factory()->create(['slug' => 'about', 'path' => 'about']);
 
     $this->artisan('hata:content-check')
@@ -85,7 +86,7 @@ it('leaves out of hata:content-check a record of a type with a base, reachable u
 
     $this->artisan('hata:content-check')->assertSuccessful();
 
-    Entry::factory()->create(['slug' => 'kr', 'path' => 'kr']);
+    Entry::factory()->createQuietly(['slug' => 'kr', 'path' => 'kr']);
 
     $this->artisan('hata:content-check')
         ->expectsOutputToContain('1 record(s) cannot be reached: their address starts with a language prefix')

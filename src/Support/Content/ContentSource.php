@@ -9,7 +9,7 @@ use Hata\Content\ContentType;
 use Hata\Content\Types\PagesType;
 use Hata\Contracts\HataUser;
 use Hata\Models\Entry;
-use Hata\Models\EntryRedirect;
+use Hata\Models\ResourceRedirect;
 use Hata\Support\Localization\ContentLocales;
 use Hata\Support\PublicSite\PublicLookup;
 use Hata\Support\PublicSite\PublicMatch;
@@ -30,12 +30,13 @@ use LogicException;
 
 /**
  * The content records as a public source (`content`, Hata's first): the bases of the routable types in each language
- * (a type without a base claims the root), records by their path, the old paths in `entry_redirects`, a type's list
- * at its bare base, a taxonomy's terms, and their sitemap lines.
+ * (a type without a base claims the root), records by their path, the old paths in `resource_redirects` (written by
+ * the address engine, `ResourcePaths`, under the type's key), a type's list at its bare base, a taxonomy's terms, and
+ * their sitemap lines. Until Task 3 of 6b folds it into the resources' source (`ResourceSource`).
  *
  * The bases come from code (the registered types), so the route is a single cacheable wildcard. A first segment
  * equal to a type's base in that language means a record of that type; anything else is a page by its full path.
- * On a miss the old paths in `entry_redirects` are looked up. The lookup needs no viewer and runs before the session
+ * On a miss the old paths in `resource_redirects` are looked up. The lookup needs no viewer and runs before the session
  * (LookUpContent); a record that is not public is then shown only to a viewer who may edit its type (resolve()).
  *
  * Kept for the whole process: the registry, the languages and the request-scoped services are resolved per call.
@@ -96,27 +97,14 @@ class ContentSource extends PublicSource
     }
 
     /**
-     * Whether a record of a type at the root in the language holds the path, trashed or not (a trashed page may come
-     * back), or an old path of one leads from it (the pages answer before the resources at the root, so their redirect
-     * would hide a record there). Every registered routable type at the root counts, switched on or off. One query for
-     * a record, two on a miss; none when no type is at the root in the language.
+     * Nothing, until Task 3 folds this source into the resources' (6b): content's types are root owners of the address
+     * engine, so a path a root type's record holds (or one of its old paths) is the resources' `holds()` answer
+     * (`ResourcePaths::holdsAtRoot()`), asked by a module's source at the root; a resource at the root finds it in its
+     * own address space (`ResourcePaths::holder()`).
      */
     public function holds(string $locale, string $path): bool
     {
-        $types = [];
-
-        foreach ($this->types()->registeredRoutable() as $type) {
-            if (trim((string) $type->base($locale), '/') === '') {
-                $types[] = $type->key();
-            }
-        }
-
-        if ($types === []) {
-            return false;
-        }
-
-        return Entry::withTrashed()->whereIn('type', $types)->where('locale', $locale)->where('path', $path)->exists()
-            || EntryRedirect::query()->whereIn('type', $types)->where('locale', $locale)->where('path', $path)->exists();
+        return false;
     }
 
     /**
@@ -148,9 +136,9 @@ class ContentSource extends PublicSource
             return new PublicLookup($this, $entry, redirect: false);
         }
 
-        $target = $this->first($types, Entry::query()->whereIn('id', EntryRedirect::query()
-            ->select('entry_id')
-            ->whereIn('type', $types)
+        $target = $this->first($types, Entry::query()->whereIn('id', ResourceRedirect::query()
+            ->select('record_key')
+            ->whereIn('resource', $types)
             ->where('locale', $locale)
             ->where('path', $recordPath)));
 

@@ -95,6 +95,21 @@ listed by `php artisan hata:content-check`. `content.prefix_default` (default fa
 (`content_prefix_default`): whether the default language's addresses carry its prefix. Which variant a language uses
 is chosen in Site settings → Languages and stored in `content.locales`. See `docs/specs/languages.md`.
 
+### What changed for v0.23.0 (content's addresses on the resource address engine)
+
+Run `php artisan migrate`: migration `merge_entry_redirects_into_resource_redirects` moves every `entry_redirects` row
+into `resource_redirects` (`resource` = the type's key, `record_key` = the entry's id) and drops `entry_redirects`; its
+`down()` moves them back. Pages and posts are now public resources of `entries` ([resources](resources.md), "Public
+pages: declaring"; [content](content.md), "Slugs, paths and redirects"): every Eloquent save of an entry builds its
+slug and path (an empty slug from the title), moves its descendants and stores redirects, as for a resource; a block
+keeps an internal slug. `php artisan hata:resources-paths` builds content types' paths too. **Breaking**, with no
+alias: `Hata\Support\Content\EntryPaths`, `Hata\Rules\EntrySlug` (use `ResourceSlug`), `Hata\Models\EntryRedirect`
+(use `ResourceRedirect`), `Hata\Resources\RecordAddress`, `Resource::addressWriter()` (use `hasPublicPages()` and
+`ResourcePaths`) and the `hata::content.slug.*` messages (now `hata::resources.form.slug.*`) are gone. Content types'
+trash is pruned by `hata:resources-prune-trash`; `hata:content-prune-trash` prunes block types only (until roadmap
+item 7). A reserved name is refused at the first level below a type's base too, and a page and a root record share
+one address space at the root.
+
 ### What changed for v0.22.0 (Ukrainian slugs by KMU 2010)
 
 No migration; saved slugs stay as they are. A **new** slug is made in its record's language: Ukrainian by Ukraine's
@@ -102,7 +117,7 @@ passport standard (KMU 2010: `Жовта хата` → `zhovta-khata`, was `zovt
 `Str::slug()` rules for that language (German `Müller` → `mueller`). Media file names stay Ukrainian, now by KMU 2010.
 New: `config/hata.php` → `content.transliterators` (a code, or `*`, to a
 `Hata\Contracts\Transliterator` class; null for Laravel's rules), `Slugs::from($text, $locale = null)`,
-`EntryPaths::slugFrom($title, $locale = null)` ([content](content.md), "Slugs, paths and redirects"; decision 110). A
+`EntryPaths::slugFrom($title, $locale = null)` (gone in v0.23.0; [content](content.md), "Slugs, paths and redirects"; decision 110). A
 `slugFor()` override that calls `Str::slug()` itself keeps its own rule; call `Slugs::from()` with the record's language
 to follow the site's.
 
@@ -888,9 +903,9 @@ Every command Hata ships is `hata:<thing>` (decision 91; no aliases).
 | `hata:content-check` | lists records whose address a type's base, a reserved slug or a language prefix hides |
 | `hata:content-reindex-search` | rebuilds the content records' search index |
 | `hata:resources-reindex-search {resource?}` | rebuilds the resources' search index |
-| `hata:resources-paths {resource?}` | builds the slugs and paths of the records of resources with public pages written around the model (an `insert()`, an import, a table that just got `sluggable()`), roots first, without redirects; like a save it normalises existing slugs and suffixes them on a clash, skips (and names) a row whose path would pass 255 characters, and counts the rows no root leads to; safe to run again ([resources](resources.md), "Public pages: slugs, paths and redirects") |
-| `hata:content-prune-trash` | deletes records in the trash for longer than `content.trash_days` (scheduled daily) |
-| `hata:resources-prune-trash` | deletes for good the resources' records in the trash for longer than `content.trash_days` (scheduled daily) |
+| `hata:resources-paths {resource?}` | builds the slugs and paths of the records of resources with public pages (content types included) written around the model (an `insert()`, an import, a table that just got `sluggable()`), roots first, without redirects; like a save it normalises existing slugs and suffixes them on a clash, skips (and names) a row whose path would pass 255 characters, and counts the rows no root leads to; safe to run again ([resources](resources.md), "Public pages: slugs, paths and redirects") |
+| `hata:content-prune-trash` | deletes block records in the trash for longer than `content.trash_days` (scheduled daily; block types only, removed in roadmap item 7) |
+| `hata:resources-prune-trash` | deletes for good the resources' records, content types' included, in the trash for longer than `content.trash_days` (scheduled daily) |
 | `hata:media-optimize [--restart]` | optimizes the existing images ([media](media.md)) |
 | `hata:media-move-disk {public\|s3} [--restart]` | moves the media files to another disk |
 | `hata:media-prune-deleted` | deletes the replaced and deleted media objects when due (scheduled daily) |

@@ -2,7 +2,7 @@
 
 use App\Models\User;
 use Hata\Actions\Content\DeleteEntry;
-use Hata\Actions\Content\PruneEntryTrash;
+use Hata\Actions\Resources\PruneRecordTrash;
 use Hata\Actions\Resources\UnlinkTranslation;
 use Hata\Models\Entry;
 use Hata\Models\Setting;
@@ -332,7 +332,7 @@ describe('deleting the chosen page for good', function () {
         $uk->delete();
         Entry::onlyTrashed()->whereKey($uk->id)->update(['deleted_at' => now()->subDays(31)]);
 
-        app(PruneEntryTrash::class)->handle();
+        app(PruneRecordTrash::class)->handle();
 
         expect(config('hata.content.home_page'))->toBeNull()
             ->and(Setting::query()->where('key', 'home_page')->exists())->toBeFalse();

@@ -2,14 +2,14 @@
 
 use App\Models\User;
 use Hata\Models\Entry;
-use Hata\Resources\RecordAddress;
 use Hata\Resources\Resource;
 use Hata\Resources\ResourceKind;
 use Hata\Resources\Resources;
 use Hata\Resources\RoleResource;
 use Hata\Resources\UserResource;
+use Hata\Support\Content\ContentTypes;
 use Hata\Support\Permissions\PermissionRegistry;
-use Hata\Support\Resources\ResourcePaths;
+use Tests\Fixtures\Content\BannersBlockType;
 use Tests\Fixtures\Resources\CatalogSectionResource;
 use Tests\Fixtures\Resources\MachineResource;
 use Tests\Fixtures\Resources\MakerResource;
@@ -85,16 +85,32 @@ it('names a resource\'s extension targets, its own and the generic one', functio
         ->and($products->targets())->toBe(['resources.products', 'resources.*'])
         ->and($products->isAvailable())->toBeTrue()
         ->and($products->treeRelation())->toBeNull()
-        ->and($products->addressWriter())->toBeNull();
+        ->and($products->hasPublicPages())->toBeFalse();
 });
 
-it('reads the tree of a resource with public pages from its address, and writes its address through ResourcePaths', function () {
+it('reads the tree of a resource with public pages from its address', function () {
     $sections = new CatalogSectionResource;
     app(Resources::class)->register($sections);
 
     expect($sections->treeRelation())->toBe('parent')
-        ->and($sections->addressWriter())->toBeInstanceOf(ResourcePaths::class)
-        ->and($sections->addressWriter())->toBeInstanceOf(RecordAddress::class);
+        ->and($sections->hasPublicPages())->toBeTrue();
+});
+
+it('makes a routable content type a public resource of the shared entries table, and a block type none', function () {
+    app(ContentTypes::class)->register(new BannersBlockType);
+    $resources = app(Resources::class);
+    $pages = $resources->get('pages');
+    $page = new Entry(['type' => 'pages']);
+
+    expect($pages->hasPublicPages())->toBeTrue()
+        ->and($resources->address($pages)?->isRootIn('en'))->toBeTrue()
+        ->and($resources->address($pages)?->treeRelation())->toBe('parent')
+        ->and($pages->pathIndex())->toBe(['type', 'locale', 'path'])
+        ->and($pages->ownsRecord($page))->toBeTrue()
+        ->and($pages->ownsRecord(new Entry(['type' => 'banners'])))->toBeFalse()
+        ->and($resources->publicResourceOf($page))->toBe($pages)
+        ->and($resources->publicResourceOf(new Entry(['type' => 'banners'])))->toBeNull()
+        ->and($resources->get('banners')->hasPublicPages())->toBeFalse();
 });
 
 it('answers 404 on the pages of a resource that is not available, whatever its kind', function () {

@@ -17,8 +17,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 /**
  * A record saved through Eloquent keeps its slug and path itself (`HasPublicAddress`), but rows written around it (an
  * `insert()`, an import, a table that just got `sluggable()`) have none, so they have no page. This builds them for
- * one resource with public pages or for all of them (in the order they registered: a resource before those under it),
- * roots first: a tree level by level, each record's parent read in the same eager load per chunk (`ResourcePaths::refill()`:
+ * one resource with public pages or for all of them (in the order they registered: content's types, then the site's
+ * resources, a resource before those under it), roots first: a tree level by level, each record's parent read in the same eager load per chunk (`ResourcePaths::refill()`:
  * an empty slug made from the title, a taken path suffixed, no redirect stored). Every row is read through the model
  * (neither the global scopes nor the trash narrow it), 500 at a time. As `ResourcePaths::saving()` does, an existing slug is made a
  * slug again and suffixed on a clash. A row whose path would pass `PublicSlug::MAX_PATH` is skipped with a warning
@@ -57,7 +57,7 @@ class ResourcesPathsCommand extends Command
         foreach ($targets as $resource) {
             [$written, $checked, $tooLong] = $this->fill($resources, $paths, $resource);
             // a row a tree never reaches from a root: its parent is missing, or the parents form a cycle
-            $unreached = $resource->newModel()->newQueryWithoutScopes()->count() - $checked;
+            $unreached = ResourcePaths::narrow($resource->newModel()->newQueryWithoutScopes(), [$resource])->count() - $checked;
 
             foreach ($tooLong as $recordKey) {
                 $this->components->warn("Skipped the record [{$recordKey}] of [{$resource->key()}]: its path would be longer than ".PublicSlug::MAX_PATH.' characters.');
@@ -84,7 +84,8 @@ class ResourcesPathsCommand extends Command
         $treeKey = $tree === null ? null : $this->belongsTo($model, $tree)->getQualifiedForeignKeyName();
         // the parents (trashed or not) come with each chunk, so a record's parent path costs no query of its own
         $with = array_fill_keys(array_values(array_filter([$tree, $address?->parentRelation()])), fn ($query) => $query->withoutGlobalScopes());
-        $query = fn (): Builder => $model->newQueryWithoutScopes()->with($with);
+        // a shared table (content's `entries`) narrowed to the resource's rows (`addressScope()`)
+        $query = fn (): Builder => ResourcePaths::narrow($model->newQueryWithoutScopes(), [$resource])->with($with);
         $counts = [0, 0];
         $tooLong = [];
 

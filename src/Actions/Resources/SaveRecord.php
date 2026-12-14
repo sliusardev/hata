@@ -14,13 +14,13 @@ use Hata\Models\MediaUsage;
 use Hata\Resources\Concerns\HasAuthor;
 use Hata\Resources\Concerns\Searchable;
 use Hata\Resources\NewTranslation;
-use Hata\Resources\RecordAddress;
 use Hata\Resources\Resource;
 use Hata\Resources\ResourceForm;
 use Hata\Rules\PublicSlug;
 use Hata\Support\Admin\Forms\FormContext;
 use Hata\Support\Content\EntryAuthors;
 use Hata\Support\Localization\ContentLocales;
+use Hata\Support\Resources\ResourcePaths;
 use Hata\Support\Resources\TranslationGroup;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Model;
@@ -76,15 +76,15 @@ class SaveRecord
      * published without a date is dated now. Left out (null), the status and date stay as they are (a new record:
      * the column's default, a draft). Publication is per record: a translation has its own.
      *
-     * On a resource with an address writer (`Resource::addressWriter()`: `ResourcePaths` for one with public pages),
-     * inside the transaction, before anything is written: the parent's row and the record's own are locked and read
-     * fresh (`RecordAddress::lockForSave()`: the record unchanged since it was loaded, the parent still there, in the
+     * On a resource with public pages (`Resource::hasPublicPages()`, content's routable types among them), inside the
+     * transaction, before anything is written: the parent's row and the record's own are locked and read fresh
+     * (`ResourcePaths::lockForSave()`: the record unchanged since it was loaded, the parent still there, in the
      * record's language and not below the record), then `$address['slug']` is put on the record and checked against
-     * the locked parent (`RecordAddress::beforeSave()`; `ResourcePaths` checks it with `ResourceSlug`: the format, not
-     * reserved at the base, not held in the address space); after the record is stored, `RecordAddress::afterSave()`. An empty slug is made from the title, with `-2`, `-3`…
-     * on a clash (the `HasPublicAddress` trait). Errors are keyed `address.slug`, and a parent's by its field
+     * the locked parent (`ResourcePaths::beforeSave()`, `ResourceSlug`: the format, not reserved at the base, not held
+     * in the address space). An empty slug is made from the title, with `-2`, `-3`… on a clash (the `HasPublicAddress`
+     * trait). Errors are keyed `address.slug`, and a parent's by its field
      * (`data.<foreign key>`, else `address.slug`). The trait then builds the path and moves the records below. Two
-     * saves that take one path at once both pass the checks; the writer's unique index of the path (`pathIndex()`)
+     * saves that take one path at once both pass the checks; the unique index of the path (`Resource::pathIndex()`)
      * refuses the second, which comes out as the `address.slug` "taken" error; likewise two saves that take one
      * language of a group (a new translation, a language move) give the second the `locale` "taken" error
      * (`refusals()`, no query).
@@ -144,8 +144,8 @@ class SaveRecord
         // A new translatable record is validated in its language (`unique()`, the relationships' choices).
         $validatedFor = $record ?? ($translatable ? $resource->newModel()->setAttribute('locale', $locale) : null);
         $publishes = $resource->publishes() && $publication !== null;
-        $writer = $resource->addressWriter();
-        $addressed = $writer !== null && $address !== null;
+        $paths = $resource->hasPublicPages() ? app(ResourcePaths::class) : null;
+        $addressed = $paths !== null && $address !== null;
         $resource->beforeValidate($record, $data);
         $validated = Validator::make(
             ['data' => $data, 'children' => $children, ...($publishes ? ['publication' => $publication] : []), ...($addressed ? ['address' => $address] : [])],
@@ -182,7 +182,7 @@ class SaveRecord
 
         $slug = $addressed ? trim(is_string($address['slug'] ?? null) ? $address['slug'] : '') : null;
 
-        return RecordTransaction::run($record, function () use ($resource, $form, $context, $record, $isNew, $values, $rows, $alsoSave, $shared, $source, $takesShared, $writesShared, $published, $writer, $slug): Model {
+        return RecordTransaction::run($record, function () use ($resource, $form, $context, $record, $isNew, $values, $rows, $alsoSave, $shared, $source, $takesShared, $writesShared, $published, $paths, $slug): Model {
             $stored = $form->dehydrate($values, $isNew ? null : $record, $context);
 
             if ($published !== null) {
@@ -221,20 +221,17 @@ class SaveRecord
             // Locks in one order for every save: an `under()` parent's row, then the record's table in key order (the
             // group's rows, the record, a parent of its own tree), all through `lockForSave()` on a public resource.
             // (a saved record that moves stores itself here: its path below a new parent, its old address in a language move)
-            if ($writer !== null) {
-                $this->addressErrors($resource, $form, $record, fn () => $this->refusals($resource, $writer, $record, fn () => $this->address($writer, $resource, $record, $slug, $writesShared)));
+            if ($paths !== null) {
+                $this->addressErrors($resource, $form, $record, fn () => $this->refusals($resource, true, $record, fn () => $this->address($paths, $resource, $record, $slug, $writesShared)));
             } elseif ($writesShared) {
                 $this->lockGroup($record);
             }
 
             $this->fillSearchIndex($form, $record, $stored);
             // The trait's checks on the save (a slug moving records below past 255 characters) show in the card too.
-            $writer !== null
-                ? $this->addressErrors($resource, $form, $record, function () use ($writer, $resource, $record): void {
-                    $this->refusals($resource, $writer, $record, fn (): bool => $record->save());
-                    $writer->afterSave($resource, $record);
-                })
-                : $this->refusals($resource, null, $record, fn (): bool => $record->save());
+            $paths !== null
+                ? $this->addressErrors($resource, $form, $record, fn (): bool => $this->refusals($resource, true, $record, fn (): bool => $record->save()))
+                : $this->refusals($resource, false, $record, fn (): bool => $record->save());
 
             // a new translation joined its source's group
             if ($isNew && $source !== null && method_exists($record, 'touchTranslationGroup')) {
@@ -294,7 +291,7 @@ class SaveRecord
     /**
      * Whether the saved record may move to the language: a switched-on one its group has no record in (a trashed one
      * counted), and nothing filed under it (its tree's children, trashed ones too). The rest (the parent's
-     * translation, a free slug, the old address as a redirect) is the form's and the address writer's.
+     * translation, a free slug, the old address as a redirect) is the form's and `ResourcePaths`'.
      *
      * @throws ValidationException keyed `locale`
      */
@@ -333,22 +330,22 @@ class SaveRecord
     }
 
     /**
-     * Locks and checks the record's parent (`RecordAddress::lockForSave()`, with the group's rows when the save writes
+     * Locks and checks the record's parent (`ResourcePaths::lockForSave()`, with the group's rows when the save writes
      * shared values to them), then puts the typed slug on the record and checks it under the parent
-     * (`RecordAddress::beforeSave()`, on every save: a new parent or language moves the path too); an empty one is
+     * (`ResourcePaths::beforeSave()`, on every save: a new parent or language moves the path too); an empty one is
      * left to be made from the title. Null `$slug`: no Address card, the record's slug stays.
      *
      * @throws ValidationException
      */
-    private function address(RecordAddress $writer, Resource $resource, Model $record, ?string $slug, bool $lockGroup): void
+    private function address(ResourcePaths $paths, Resource $resource, Model $record, ?string $slug, bool $lockGroup): void
     {
-        $writer->lockForSave($resource, $record, $lockGroup);
+        $paths->lockForSave($resource, $record, $lockGroup);
 
         if ($slug !== null) {
             $record->setAttribute('slug', $slug);
         }
 
-        $writer->beforeSave($resource, $record);
+        $paths->beforeSave($resource, $record);
     }
 
     /**
@@ -369,7 +366,7 @@ class SaveRecord
             return $step();
         } catch (ValidationException $exception) {
             $fields = array_map(fn (Field $field): string => $field->name, $form->valueFields());
-            $parentKeys = $resource->addressWriter()?->parentKeys($resource, $record) ?? [];
+            $parentKeys = $resource->hasPublicPages() ? app(ResourcePaths::class)->parentKeys($resource, $record) : [];
             $errors = [];
 
             foreach ($exception->errors() as $key => $messages) {
@@ -459,8 +456,8 @@ class SaveRecord
 
     /**
      * Runs a write of the save and turns a unique index's refusal that another save caused after the checks into the
-     * error the checks would have given, read from the database's message with no query: the address writer's path
-     * index (`RecordAddress::pathIndex()`) is the `slug` "taken" error, a translatable model's `(group, locale)` index
+     * error the checks would have given, read from the database's message with no query: a public resource's path
+     * index (`Resource::pathIndex()`) is the `slug` "taken" error, a translatable model's `(group, locale)` index
      * the `locale` "taken" error (a new translation, or a language move, beaten by another save). Another unique index
      * refusing (a column's own) is thrown on.
      *
@@ -471,12 +468,12 @@ class SaveRecord
      *
      * @throws ValidationException
      */
-    private function refusals(Resource $resource, ?RecordAddress $writer, Model $record, Closure $step): mixed
+    private function refusals(Resource $resource, bool $addressed, Model $record, Closure $step): mixed
     {
         try {
             return $step();
         } catch (UniqueConstraintViolationException $exception) {
-            if ($writer !== null && self::breaks($record, $writer->pathIndex($resource), $exception)) {
+            if ($addressed && self::breaks($record, $resource->pathIndex(), $exception)) {
                 throw ValidationException::withMessages(['slug' => __('hata::resources.form.slug.taken')]);
             }
 

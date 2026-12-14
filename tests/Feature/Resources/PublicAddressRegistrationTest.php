@@ -8,7 +8,7 @@ use Hata\Resources\PublicAddress;
 use Hata\Resources\Resource;
 use Hata\Resources\Resources;
 use Hata\Support\Content\ContentTypes;
-use Hata\Support\Content\EntryPaths;
+use Hata\Support\Resources\ResourcePaths;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -215,7 +215,8 @@ it('accepts the three fixture resources and orders the base-sharing chain', func
     $resources->register($dealers = new DealerResource);
     $resources->register(publicResource(null, CatalogSection::class, 'plain-sections'));
 
-    expect($resources->publicResources())->toBe([$sections, $items, $dealers])
+    // content's pages register first (a content type is a public resource of `entries`)
+    expect($resources->publicResources())->toBe([$resources->get('pages'), $sections, $items, $dealers])
         ->and($resources->sharingBase($items))->toBe([$sections, $items])
         ->and($resources->sharingBase($sections))->toBe([$sections, $items])
         ->and($resources->sharingBase($dealers))->toBe([$dealers])
@@ -233,7 +234,7 @@ it('reserves every resource base for pages at the root, in its own languages', f
     app(Resources::class)->register(new CatalogSectionResource);
     app(Resources::class)->register(new DealerResource);
 
-    $paths = app(EntryPaths::class);
+    $paths = app(ResourcePaths::class);
     $pages = app(ContentTypes::class)->get(PagesType::KEY);
 
     expect($paths->isReserved($pages, 'en', null, 'catalog'))->toBeTrue()

@@ -3,7 +3,7 @@
 use App\Models\User;
 use Hata\Actions\Resources\SaveRecord;
 use Hata\Models\Entry;
-use Hata\Models\EntryRedirect;
+use Hata\Models\ResourceRedirect;
 use Hata\Resources\NewTranslation;
 use Hata\Support\Content\ContentTypes;
 use Hata\Support\Settings\SiteSettings;
@@ -62,7 +62,7 @@ test('a saved record moves to a free language on Save, and its old address leads
     $form->call('save')->assertHasNoErrors();
 
     expect($page->fresh())->locale->toBe('uk')->path->toBe('about')
-        ->and(EntryRedirect::query()->where(['type' => 'pages', 'locale' => 'en', 'path' => 'about'])->value('entry_id'))->toBe($page->id);
+        ->and(ResourceRedirect::query()->where(['resource' => 'pages', 'locale' => 'en', 'path' => 'about'])->value('record_key'))->toBe($page->id);
 
     auth()->logout();
 

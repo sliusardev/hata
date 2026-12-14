@@ -6,6 +6,7 @@ use Hata\Content\ContentType;
 use Hata\Models\Entry;
 use Hata\Resources\PublicAddress;
 use Hata\Resources\Resource;
+use Hata\Resources\ResourceKind;
 use Hata\Resources\Resources;
 use Hata\Support\Seo\PageMeta;
 use Illuminate\Database\Eloquent\Model;
@@ -325,6 +326,11 @@ final class ThemeViews
         $resources = app(Resources::class);
 
         foreach ($resources->publicResources() as $resource) {
+            // content's types are drawn from content's own views (`content/<type>/…`)
+            if ($resource->kind() === ResourceKind::Content) {
+                continue;
+            }
+
             // a resource at the root in every language, or without a list, has no list to draw
             $listed = $resources->baseOwner($resource) === $resource && $resource->hasPublicList() && ! self::rootEverywhere($resources->address($resource));
             $views = $listed ? ['show', 'list'] : ['show'];

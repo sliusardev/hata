@@ -10,8 +10,9 @@ use Illuminate\Support\Str;
 use InvalidArgumentException;
 
 /**
- * The slug rules content records (`EntryPaths`) and the records of resources with public pages (`ResourcePaths`)
- * share: a slug from a text, the paths a free slug must avoid, and the first free one with `-2`, `-3`… added.
+ * The slug rules of public records (`ResourcePaths`, content's types among them) and of block records' internal
+ * names (`HasBlockSlug`): a slug from a text, the paths a free slug must avoid, and the first free one with `-2`, `-3`…
+ * added.
  */
 final class Slugs
 {

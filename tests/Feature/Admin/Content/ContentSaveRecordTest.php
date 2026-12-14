@@ -36,6 +36,8 @@ function contentPagesType(): ContentType
 function entryRace(Closure $race): void
 {
     $done = false;
+    // booted first, so the race runs after the model's own `saving` hooks (the address engine's checks)
+    new Entry;
 
     Entry::saving(function () use (&$done, $race): void {
         if ($done) {
@@ -80,7 +82,8 @@ test('a save from code without author_id keeps the record\'s author; a new recor
 });
 
 test('a path another save took after the checks is the address card\'s "taken" error', function () {
-    entryRace(fn () => Entry::factory()->create(['title' => 'Other', 'slug' => 'about', 'path' => 'about']));
+    // written around the engine, as a save that has passed its own checks writes
+    entryRace(fn () => Entry::factory()->createQuietly(['title' => 'Other', 'slug' => 'about', 'path' => 'about']));
 
     expect(contentSaveErrors(fn () => app(SaveRecord::class)->handle($this->admin, contentPagesType(), null, ['title' => 'About'])))
         ->toBe(['address.slug' => [__('hata::resources.form.slug.taken')]])
@@ -89,7 +92,7 @@ test('a path another save took after the checks is the address card\'s "taken" e
 
 test('a rename into a path another save took after the checks is the "taken" error', function () {
     $page = Entry::factory()->create(['title' => 'About', 'slug' => 'about', 'path' => 'about']);
-    entryRace(fn () => Entry::factory()->create(['title' => 'Other', 'slug' => 'team', 'path' => 'team']));
+    entryRace(fn () => Entry::factory()->createQuietly(['title' => 'Other', 'slug' => 'team', 'path' => 'team']));
 
     expect(contentSaveErrors(fn () => app(SaveRecord::class)->handle($this->admin, contentPagesType(), $page, ['title' => 'About'], address: ['slug' => 'team'])))
         ->toBe(['address.slug' => [__('hata::resources.form.slug.taken')]])

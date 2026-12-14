@@ -8,8 +8,7 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 
 /**
- * The row locks a save of a record with a public address takes before it builds a path from its parent, shared by
- * content's records (`EntryPaths::lockEntries()`) and the records of resources with public pages
+ * The row locks a save of a record with a public address takes before it builds a path from its parent
  * (`ResourcePaths::lockForSave()`): the rows are locked in the order of their key, so two saves that lock the same
  * rows never wait on each other's, and read fresh, so the path is built from what is stored now, not from what the
  * page loaded.

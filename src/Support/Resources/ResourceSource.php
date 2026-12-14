@@ -8,6 +8,7 @@ use Generator;
 use Hata\Contracts\HataUser;
 use Hata\Models\ResourceRedirect;
 use Hata\Resources\Resource;
+use Hata\Resources\ResourceKind;
 use Hata\Resources\Resources;
 use Hata\Support\Localization\ContentLocales;
 use Hata\Support\PublicSite\PublicLookup;
@@ -73,18 +74,38 @@ class ResourceSource extends PublicSource
      */
     public function maySomePreview(HataUser $user): bool
     {
-        return array_any($this->resources->publicResources(), fn (Resource $resource): bool => $resource->allows('edit', $user));
+        return array_any($this->served(), fn (Resource $resource): bool => $resource->allows('edit', $user));
     }
 
     /**
      * The bases of the resources that hold one in the language (a language missing from a base's array has none), and
-     * the root (`''`) when some resource sits there in the language.
+     * the root (`''`) when some resource sits there in the language (content's root types too: `holds()` answers for
+     * them). Content's own bases are content's source's until Task 3 of 6b.
      */
     public function bases(string $locale): array
     {
-        $bases = $this->resources->publicBases($locale);
+        $bases = [];
+
+        foreach ($this->served() as $resource) {
+            $base = $this->resources->address($resource)?->baseFor($locale);
+
+            if ($base !== null && $base !== '') {
+                $bases[] = $base;
+            }
+        }
 
         return $this->resources->atRoot($locale) === [] ? $bases : [...$bases, ''];
+    }
+
+    /**
+     * The public resources this source answers for: every one but content's types, which content's source
+     * (`ContentSource`) still answers until Task 3 of 6b. In memory.
+     *
+     * @return list<\Hata\Resources\Resource>
+     */
+    private function served(): array
+    {
+        return array_values(array_filter($this->resources->publicResources(), fn (Resource $resource): bool => $resource->kind() !== ResourceKind::Content));
     }
 
     /**
@@ -151,7 +172,8 @@ class ResourceSource extends PublicSource
      */
     private function lookupAtRoot(string $locale, string $path): ?PublicLookup
     {
-        $owners = $this->resources->atRoot($locale);
+        // content's root types are answered by content's source until Task 3 of 6b
+        $owners = array_values(array_filter($this->resources->atRoot($locale), fn (Resource $owner): bool => $owner->kind() !== ResourceKind::Content));
 
         if ($owners === []) {
             return null;
@@ -242,7 +264,7 @@ class ResourceSource extends PublicSource
      */
     public function sitemap(array $activeLocales): Generator
     {
-        foreach ($this->resources->publicResources() as $resource) {
+        foreach ($this->served() as $resource) {
             if (! $resource->inSitemap()) {
                 continue;
             }
@@ -273,7 +295,7 @@ class ResourceSource extends PublicSource
     {
         $moments = [];
 
-        foreach ($this->resources->publicResources() as $resource) {
+        foreach ($this->served() as $resource) {
             $model = $resource->newModel();
             $updated = $model->usesTimestamps() ? $model->getUpdatedAtColumn() : null;
 

@@ -15,7 +15,6 @@ use Hata\Models\Concerns\HasSearchIndex;
 use Hata\Panels\Concerns\InteractsWithPanel;
 use Hata\Resources\Concerns\Searchable;
 use Hata\Resources\Resource;
-use Hata\Resources\ResourceKind;
 use Hata\Resources\Resources;
 use Hata\Support\Admin\Lists\BulkAction;
 use Hata\Support\Admin\Lists\ListContext;
@@ -847,8 +846,7 @@ abstract class ResourceListPage extends Component
     {
         $resource = $this->resource;
 
-        // the entries' trash is pruned as one, whichever content type's list opens (`PruneEntryTrash`)
-        $key = $resource->kind() === ResourceKind::Content ? 'content.prune_trash' : 'resources.prune_trash.'.$resource->key();
+        $key = 'resources.prune_trash.'.$resource->key();
 
         if (! $resource->trashes() || ! Cache::add($key, true, now()->addHour())) {
             return;

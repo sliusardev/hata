@@ -8,7 +8,6 @@ use Hata\Forms\FormPlace;
 use Hata\Models\Entry;
 use Hata\Support\Admin\Forms\FormContext;
 use Hata\Support\Content\ContentTypes;
-use Hata\Support\Content\EntryPaths;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
@@ -234,17 +233,13 @@ class Terms extends Field
             return $existing;
         }
 
-        $paths = app(EntryPaths::class);
-        $slug = $paths->suggest($taxonomy, $locale, null, $name);
-        $slug = $slug !== '' ? $slug : $paths->suggest($taxonomy, $locale, null, $taxonomy->key());
-
+        // the slug and path are made from the title on the save (`HasPublicAddress`: the type's key when the title
+        // gives none, `-2`… while taken)
         $term = new Entry;
         $term->forceFill([
             'type' => $taxonomy->key(),
             'locale' => $locale,
             'title' => mb_substr($name, 0, 255),
-            'slug' => $slug,
-            'path' => $paths->pathFor($taxonomy, null, $slug),
             'status' => EntryStatus::Published,
             'published_at' => now(),
         ])->save();
