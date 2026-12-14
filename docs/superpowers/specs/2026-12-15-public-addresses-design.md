@@ -227,6 +227,10 @@ end ([focused tests per change], [parallel DB suites]).
   and `home: true`; `HomePage`, `HomeController`, `ResourceSource::respond()` home redirect.
 - Sitemap: content lines and `newestPerType()` in `ResourceSource`; `Sitemap::homes()` reads it.
 - `ContentSource`, `EntryPage` removed; `LookUpContent`, `SetContentLocale`, `ContentController` on the one source.
+- The home: `HomePage` resolves through a chain (the site's own `/` route always wins; then the chosen pages
+  record, the theme's home view, Hata's introduction), so v0.24.0 adds `Hata::home()` and a record of any public
+  resource without changing it (owner 2026-12-15). A test of a site with `content.types = []` (admin, public site,
+  home, sitemap) and of a site route for `/`.
 - Tests: every public content test (pages, posts, terms, lists, previews, languages off, alternates, home, sitemap,
   robots, theme views, `publicViewData`/`publicMeta` on `content.*`) green unchanged except class names; query
   counts held.
