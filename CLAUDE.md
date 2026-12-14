@@ -143,6 +143,7 @@ name to this index, in the same commit.
 106. The account pages are a cluster of Pages outside the admin
 107. Panels: the admin is the first panel, definitions are global and panels list where they appear, one shared sign-in
 108. Content types are resources over `entries`
+109. Filament 5 state and lifecycle hooks
 
 ## Conventions
 

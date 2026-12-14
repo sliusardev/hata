@@ -525,7 +525,7 @@ its fields are read, that the relation is a `belongsToMany` of the model (an `In
 - **Fills** the edit form with the keys of the related records: from the relation when the record has it loaded (a
   resource whose query eager loads it pays nothing), else one query of the keys (`allRelatedIds()`); a new record none.
 - **Saves** after the record, inside `SaveRecord`'s transaction, after the relationship `Repeater`s' rows and before the
-  form cards (`$alsoSave`) and `saved()`: `sync()` of the checked keys (ints for an integer key), or the
+  form cards (`$alsoSave`) and `afterCreate()`/`afterSave()`: `sync()` of the checked keys (ints for an integer key), or the
   `saveRelationshipsUsing()` closure with `$record`, `$state` (the keys) and `$context` (the form's `FormContext`, null outside a form). The record's loaded relation is dropped, so
   the form refills from the database. Never written to an attribute. A field the data does not hold, one that is
   `disabled()` or one whose `dehydrated()` says no is not written at all.

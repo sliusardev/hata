@@ -86,7 +86,7 @@ path, redirects and the trash like any record, so it has the same list and form 
   address, the description (`excerpt`), the parent (a tree taxonomy), the language card and the SEO card; the list has
   no status tabs and columns and shows how many records are filed under each term (`withCount('termRecords')`).
 - A term is always published: `SaveRecord` saves a record of any type without `supports('publication')` as
-  published (`ContentType::saving()`), `SetEntryStatus` leaves such a record alone, and creating one needs only `create`.
+  published (`ContentType::beforeCreate()`), `SetEntryStatus` leaves such a record alone, and creating one needs only `create`.
 - It has no switch of its own: `ContentTypes::isActive()` is true while a type it belongs to is on. The sidebar lists it
   after that type, and Site settings → Content types names it under the type's row.
 - A record of such a type is filed under terms **of its own language** (as in Polylang; the user's choice):
@@ -707,7 +707,7 @@ body. A site hides a kit part by subclassing the kit type, overriding `without()
 `config/hata.php` in its place (same key, so records, permissions and addresses stay).
 
 A new translation of a type that declares no shared field still takes its group's `shared` value (one query, on that
-create only, `ContentType::saving()`). Shared values, linking, unlinking and moving to another language are the
+create only, `ContentType::beforeCreate()`). Shared values, linking, unlinking and moving to another language are the
 engine's ([resources](resources.md), "Saving translations"): `LinkTranslation`, `UnlinkTranslation` and
 `SaveRecord` with a `NewTranslation` of another language on a saved record (decision 63; refused while pages are filed
 under it, `resources.translations.move_has_children`), and `EntryPaths` keeps the old address as a redirect.
