@@ -165,3 +165,17 @@ it('deletes a trashed child for good and leaves its parent in the trash', functi
     expect(CatalogSection::withTrashed()->find($first->getKey()))->toBeNull()
         ->and(CatalogSection::onlyTrashed()->whereKey([$parent->getKey(), $second->getKey()])->count())->toBe(2);
 });
+
+it('restores picked rows parents first, bringing back what went with each, whatever the order of the picks', function (string $resource, Closure $make) {
+    [$parent, $first, $second] = treeOf($make);
+    app(DeleteRecord::class)->handle(auth()->user(), app(Resources::class)->get($resource), $parent);
+
+    treeTrashList($resource, ['tab' => 'trash'])
+        ->set('selected', [(string) $first->getKey(), (string) $parent->getKey()])
+        ->call('confirmBulkAction', 'restore')
+        ->assertDispatched('toast-show', fn (string $event, array $params): bool => $params['slots']['text'] === trans_choice('hata::resources.trash.restored_many', 2));
+
+    expect($parent->fresh()->trashed())->toBeFalse()
+        ->and($first->fresh()->trashed())->toBeFalse()
+        ->and($second->fresh()->trashed())->toBeFalse();
+})->with('trees');

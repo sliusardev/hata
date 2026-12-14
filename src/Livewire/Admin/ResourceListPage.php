@@ -304,7 +304,9 @@ abstract class ResourceListPage extends Component
         } elseif ($registered !== null) {
             $registered($query, $direction);
         } else {
-            $query->orderBy($query->getModel()->qualifyColumn($sort), $direction);
+            // only the default reaches here (a chosen sort needs its column): ordered by the resource, whatever the
+            // table shows
+            $this->resource->applyDefaultSort($query, $direction);
         }
 
         if ($sort !== $keyName) {

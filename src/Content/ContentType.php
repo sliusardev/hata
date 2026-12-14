@@ -28,6 +28,7 @@ use Hata\Support\Admin\Forms\FormContext;
 use Hata\Support\Content\ContentTypes;
 use Hata\Support\Content\EntryPaths;
 use Hata\Support\Content\HomePage;
+use Hata\Support\Database\ColumnsSql;
 use Hata\Support\Localization\ContentLocales;
 use Hata\Support\Settings\SiteSettings;
 use Hata\Tables\Columns\Column;
@@ -673,14 +674,24 @@ abstract class ContentType extends Resource
 
     /**
      * A tree type opens in tree order (`RecordTree`); any other newest first by the `date` column (published on, else
-     * made on), as the content list always did. A site that removes the `date` column from a list names another
-     * default here.
+     * made on), as the content list always did, also when a site's `table()` leaves out the `date` column
+     * (`applyDefaultSort()`).
      *
      * @return array{string, 'asc'|'desc'}
      */
     public function defaultSort(): array
     {
         return ['date', 'desc'];
+    }
+
+    /**
+     * The `date` order on the record's own columns, for a list whose table leaves out the `date` column.
+     */
+    public function applyDefaultSort(Builder $query, string $direction): void
+    {
+        $model = $query->getModel();
+
+        $query->orderBy(new ColumnsSql('coalesce(%s, %s)', [$model->qualifyColumn('published_at'), $model->qualifyColumn('created_at')]), $direction);
     }
 
     /**

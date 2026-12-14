@@ -583,3 +583,36 @@ it('labels a content type\'s column over a Select of its form', function () {
 
     expect(($column->value)($entry, new ListContext('content.moods', null)))->toBe('Calm mood');
 });
+
+it('opens and sorts the list of a type whose table leaves out the Date column', function () {
+    app(ContentTypes::class)->register(new class extends PostsType
+    {
+        public function key(): string
+        {
+            return 'notes';
+        }
+
+        public function base(string $locale): ?string
+        {
+            return 'notes';
+        }
+
+        public function table(): array
+        {
+            return array_values(array_filter(parent::table(), fn ($column): bool => $column->name !== 'date'));
+        }
+    });
+    $this->actingAs(User::factory()->withPermissions(['admin.access', 'notes.view'])->create());
+    $this->travelTo('2026-03-04 10:00:00');
+    Entry::factory()->published()->create(['type' => 'notes', 'title' => 'Old note', 'slug' => 'old', 'path' => 'old', 'published_at' => '2026-01-01 08:00:00']);
+    Entry::factory()->published()->create(['type' => 'notes', 'title' => 'New note', 'slug' => 'new', 'path' => 'new', 'published_at' => '2026-03-01 08:00:00']);
+
+    entryList([], 'notes')
+        ->assertOk()
+        ->assertSeeInOrder(['New note', 'Old note'])
+        ->assertDontSee(__('hata::content.list.columns.date'))
+        ->call('sortBy', 'title')
+        ->assertSeeInOrder(['New note', 'Old note'])
+        ->call('sortBy', 'title')
+        ->assertSeeInOrder(['Old note', 'New note']);
+});

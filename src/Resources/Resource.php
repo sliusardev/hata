@@ -363,6 +363,19 @@ abstract class Resource
     }
 
     /**
+     * Orders the list by its default (`defaultSort()`) when no visible sortable column of that key gives the order
+     * (a site's `table()` may leave it out): by the model's column of that name. A resource whose default key is no
+     * column of its table (a content type's `date`) orders by real columns here instead.
+     *
+     * @param  Builder<*>  $query
+     * @param  'asc'|'desc'  $direction
+     */
+    public function applyDefaultSort(Builder $query, string $direction): void
+    {
+        $query->orderBy($query->getModel()->qualifyColumn($this->defaultSort()[0]), $direction);
+    }
+
+    /**
      * The list's order while the user has chosen none: the model's key, newest first.
      *
      * @return array{string, 'asc'|'desc'}

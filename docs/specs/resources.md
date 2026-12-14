@@ -450,6 +450,9 @@ column, which holds the lowercased text of the fields and columns marked `search
 way on SQLite, MySQL and PostgreSQL, Cyrillic included (decisions 20 and 84). See "The search index" below.
 
 **Sorting.** Only a sortable column of the table sorts; anything else in the address falls back to `defaultSort()`.
+The default order is the visible sortable column of that key when the table has one, else
+`Resource::applyDefaultSort($query, $direction)` (by default the model's column of that name; a content type orders by
+`coalesce(published_at, created_at)`, so a `table()` without its `date` column still opens).
 
 **Actions.** Hata's own, registered on `resources.*` and `content.*` (so a site removes or changes them by key; on
 `content.*` each needs the list's resource, so the Blocks list keeps its own):
@@ -1138,7 +1141,8 @@ none of it. The days a record stays in the trash are `hata.content.trash_days` (
   trashed on its own before stays in the trash. Those ancestors and records are restored by one `UPDATE` each, with no
   model events (the restored record itself goes through `restore()`), as the subtree is trashed: a site's observer of
   the model sees only the record acted on. A bulk Restore or Delete for good counts a record an earlier one already
-  took (`handle()` returns the keys it took along) and does not act on it again. Delete for good (and Empty trash, the prune) takes every trashed
+  took (`handle()` returns the keys it took along) and does not act on it again; both take a tree's picked records
+parents first, so a picked parent brings back (or takes) the records that went with it whatever the order of the picks. Delete for good (and Empty trash, the prune) takes every trashed
   record under the record's path with it; live records under it cannot exist. A trashed record keeps its path, so its
   address stays taken. Paths are compared as stored, so a record moved by hand outside Hata's writes is not followed.
 - **The Trash tab** (last, set apart with its icon; after All, or after Published, Drafts and Scheduled on a

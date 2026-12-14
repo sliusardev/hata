@@ -51,8 +51,11 @@ class RestoreRecord
         $refused = 0;
         $back = [];
 
-        // a record an earlier one brought back (an ancestor, or one trashed with it) is counted, not restored again
-        foreach ($records as $record) {
+        $tree = RecordTree::for($resource);
+
+        // a tree's parents first, so each brings back the records trashed with it; a record an earlier one brought
+        // back (an ancestor, or one trashed with it) is counted, not restored again
+        foreach ($tree !== null ? $records->sortBy(fn (Model $record): int => substr_count((string) $record->getAttribute('path'), '/')) : $records as $record) {
             if (isset($back[$record->getKey()])) {
                 $restored++;
 
