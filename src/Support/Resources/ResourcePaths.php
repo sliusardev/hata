@@ -153,8 +153,8 @@ class ResourcePaths
      * The resources grouped by their model (so by table), in the order each model first appears: one query asks a
      * group, its resources' `addressScope()`s joined with `or` (`narrow()`).
      *
-     * @param  list<resource>  $resources
-     * @return list<non-empty-list<resource>>
+     * @param  list<\Hata\Resources\Resource>  $resources
+     * @return list<non-empty-list<\Hata\Resources\Resource>>
      */
     public static function byModel(array $resources): array
     {
@@ -174,7 +174,7 @@ class ResourcePaths
      * @template TModel of Model
      *
      * @param  Builder<TModel>  $query
-     * @param  non-empty-list<resource>  $group
+     * @param  non-empty-list<\Hata\Resources\Resource>  $group
      * @return Builder<TModel>
      */
     public static function narrow(Builder $query, array $group): Builder
@@ -324,8 +324,9 @@ class ResourcePaths
      * (`SaveLock::rows()`: the group's rows, the record, a parent of its own tree), so two saves of one group, or of a
      * record and its parent, never hold a row each while waiting for the other's. The record must still be out of the
      * trash with the language and path it was loaded with (else a `slug` error: another save changed it meanwhile); the parent must
-     * still exist (in the trash too), be in the record's language when it is being chosen or the language changes
-     * (a record that keeps both stays saveable), and not be the record or a record below it (an error on the foreign
+     * still exist, be a record of its own resource (on a shared table), be out of the trash and in the record's
+     * language when it is being chosen or the language changes (a record that keeps both stays saveable), and not be
+     * the record or a record below it (an error on the foreign
      * key, the field that chose it). The fresh parent is kept on the record, so its path is built
      * from the locked row. One query per table (one in all for a tree), none for a new record at the base without a
      * group to lock.
@@ -377,6 +378,8 @@ class ResourcePaths
         if (! $parent instanceof Model || $parentResource === null) {
             throw ValidationException::withMessages([$foreignKey => __('hata::resources.form.address.parent_gone')]);
         }
+
+        $this->assertParentOwned($parentResource, $parent, $foreignKey);
 
         // Only a parent being chosen, or a language being changed: a record kept as it was stays saveable.
         $choosing = ! $record->exists || $record->isDirty([$foreignKey, 'locale']);
@@ -507,6 +510,12 @@ class ResourcePaths
 
         $slug = $this->slugOf($resource, $record);
         [$parent, $parentResource] = $this->parentOf($resource, $record);
+
+        if ($parent !== null && $parentResource !== null) {
+            $relation = (string) $this->parentRelation($resource, $record);
+            $this->assertParentOwned($parentResource, $parent, $this->belongsTo($record, $relation)->getForeignKeyName());
+        }
+
         $parentPath = $this->pathOfParent($parent, $parentResource);
 
         // Only a parent of the record's own tree, in its language, can be the record or below it: paths are per language.
@@ -775,7 +784,7 @@ class ResourcePaths
     /**
      * The resource and every resource under it at any depth (its records' paths start with this one's records').
      *
-     * @return list<resource>
+     * @return list<\Hata\Resources\Resource>
      */
     private function atOrBelow(Resource $resource, ?string $locale): array
     {
@@ -853,6 +862,19 @@ class ResourcePaths
     }
 
     /**
+     * Refuses a parent its resource does not own: on a shared table (content's types on `entries`) a foreign key may
+     * name a row of another resource, whose moves would never rewrite the record's path. In memory.
+     *
+     * @throws ValidationException keyed by the parent's foreign key
+     */
+    private function assertParentOwned(Resource $parentResource, Model $parent, string $foreignKey): void
+    {
+        if (! $parentResource->ownsRecord($parent)) {
+            throw ValidationException::withMessages([$foreignKey => __('hata::resources.form.address.parent_type')]);
+        }
+    }
+
+    /**
      * The resource of the parents the relation files the resource's records under: itself for its tree's, else the
      * `under()` one.
      */
@@ -925,7 +947,7 @@ class ResourcePaths
      * Records of the resources of one model (`byModel()`) in the language (every record for a resource without
      * translations), trashed ones included, except `$ignore`, narrowed to the group's records (`narrow()`).
      *
-     * @param  non-empty-list<resource>  $group
+     * @param  non-empty-list<\Hata\Resources\Resource>  $group
      * @return Builder<Model>
      */
     private function scope(array $group, ?string $locale, ?Model $ignore = null): Builder

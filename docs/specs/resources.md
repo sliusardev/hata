@@ -710,7 +710,9 @@ are `hata::forms.*`.
   loaded with (`resources.form.address.changed_meanwhile` on `address.slug`); the parent must still exist (`parent_gone`),
   be out of the trash when it is being chosen (`parent_gone`: nothing live is filed under a trashed record), be in the
   record's language when a parent is being chosen or the language changes (`parent_language`; a record that keeps both
-  stays saveable) and not be the record or below it in that language (`parent_below`), each on the parent's field
+  stays saveable), be a record its resource `ownsRecord()` (`parent_type`: on a shared table a key may name another
+  resource's row, whose moves would never reach the record; checked in memory, by every save's `saving` hook too) and
+  not be the record or below it in that language (`parent_below`), each on the parent's field
   (`data.<foreign key>`, else `address.slug`). The locks are always taken in one order: an `under()` parent's row in its
   own table first, then in the record's table one key-ordered `SaveLock::rows()` statement for every row the save needs
   there (the translation group's rows when the save writes `shared()` values to them, the record, a parent of its own
@@ -1381,7 +1383,7 @@ an import, a seeder, a site's own code) keeps them, not only `SaveRecord`:
 - **Renaming or moving** (`saved`): when the path changed, `moveDescendants()` gives every record below the old path
   (this resource's table and each resource under it at any depth, same language, trashed ones included) the new
   prefix in one `UPDATE` per table (`Hata\Support\PublicSite\PathPrefix::replace()`, an `UPDATE` over the rows of the
-  resource's `addressScope()` below the old path), stores every old path in `resource_redirects` keyed by each row's own resource and
+  resource's `addressScope()` below the old path, the model's global scopes dropped so trashed rows move too), stores every old path in `resource_redirects` keyed by each row's own resource and
   key, and removes the redirects whose path a record now holds (the new paths, and the old ones being replaced). A
   fixed number of queries whatever the number of records below: a select and an update per table, then a delete and
   an insert per 500 paths (`PathPrefix::CHUNK`, so a move of thousands of records stays below PostgreSQL's and

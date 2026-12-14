@@ -433,17 +433,20 @@ redirects"; release 6b), so every Eloquent save keeps the rules, not only the ad
   below different bases), trashed records included.
 - **The rules** are the engine's, with its messages `resources.form.slug.*` (`format`, `reserved`, `too_long`,
   `taken`, `taken_trashed`, `descendants_too_long`) and `resources.form.address.*` (`changed_meanwhile`, `parent_gone`,
-  `parent_language`, `parent_below`, `locale_has_children`) through `Hata\Rules\ResourceSlug`: an empty slug is made
+  `parent_language`, `parent_below`, `parent_type`, `locale_has_children`) through `Hata\Rules\ResourceSlug`: an empty slug is made
   from the title (`Slugs::from()` in the record's language, `-2`, `-3`… while taken); a `ReservedSlugs` name is refused
   at the first level of the address (at the root, and below a base), and at the root also any public source's base and
-  a path another source holds; a parent is a live record of the same type and language, not the record or below it
-  (`lockForSave()` locks the record's row, the parent's and, when shared values are written, the group's, and checks
+  a path another source holds; a parent is a live record of the same type and language, not the record or below it (a
+  parent of another type is `parent_type` on any save, a plain Eloquent one too: the other type's moves would never
+  rewrite the record's path) (`lockForSave()` locks the record's row, the parent's and, when shared values are written, the group's, and checks
   them again); a rename or move rewrites every descendant's path (trashed ones included) with one `UPDATE`
   (`PathPrefix::replace()`), bumps their `updated_at` and stores the old paths as redirects; a move to another language
   keeps the old address as a 301; a restore onto a taken path gets a suffix and stores no redirect.
 - **Block types** have no address. `Hata\Models\Concerns\HasBlockSlug` ("Block types only; removed in roadmap item
   7.") gives a block's record an internal slug (from the slug, else the title, else the type's key; `-2`, `-3`… within
   the type and language, trashed included) and `path = slug`; nothing is reserved for it and no redirect is stored.
+- **A type no content type has** (removed from the config): its stored rows keep their paths on a save; one saved
+  without a path is an `InvalidArgumentException` naming the type (`HasBlockSlug`), never the database's NOT NULL error.
 
 A slug is made by `Hata\Support\PublicSite\Slugs::from($text, $locale = null)` (content's and resources' one rule;
 the site's default content language when null): the language's transliterator from `hata.content.transliterators`

@@ -98,8 +98,8 @@ is chosen in Site settings → Languages and stored in `content.locales`. See `d
 ### What changed for v0.23.0 (content's addresses on the resource address engine)
 
 Run `php artisan migrate`: migration `merge_entry_redirects_into_resource_redirects` moves every `entry_redirects` row
-into `resource_redirects` (`resource` = the type's key, `record_key` = the entry's id) and drops `entry_redirects`; its
-`down()` moves them back. Pages and posts are now public resources of `entries` ([resources](resources.md), "Public
+into `resource_redirects` (`resource` = the type's key, `record_key` = the entry's id) and drops `entry_redirects` (a row
+`resource_redirects` already holds at the same address is kept); its `down()` moves them back. Pages and posts are now public resources of `entries` ([resources](resources.md), "Public
 pages: declaring"; [content](content.md), "Slugs, paths and redirects"): every Eloquent save of an entry builds its
 slug and path (an empty slug from the title), moves its descendants and stores redirects, as for a resource; a block
 keeps an internal slug. `php artisan hata:resources-paths` builds content types' paths too. **Breaking**, with no

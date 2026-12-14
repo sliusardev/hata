@@ -28,7 +28,10 @@ it('moves content\'s redirects into resource_redirects and drops entry_redirects
     DB::table('entry_redirects')->insert([
         ['type' => 'pages', 'locale' => 'en', 'path' => 'company', 'entry_id' => $about->id, 'created_at' => now(), 'updated_at' => now()],
         ['type' => 'pages', 'locale' => 'uk', 'path' => 'komanda', 'entry_id' => $team->id, 'created_at' => now(), 'updated_at' => now()],
+        ['type' => 'pages', 'locale' => 'en', 'path' => 'held', 'entry_id' => $team->id, 'created_at' => now(), 'updated_at' => now()],
     ]);
+    // already in resource_redirects at the same address: kept, the entry row skipped
+    ResourceRedirect::create(['resource' => 'pages', 'locale' => 'en', 'path' => 'held', 'record_key' => $about->id]);
 
     $migration->up();
 
@@ -36,6 +39,7 @@ it('moves content\'s redirects into resource_redirects and drops entry_redirects
         ->and(ResourceRedirect::query()->where('resource', 'pages')->orderBy('path')->get(['locale', 'path', 'record_key'])->toArray())
         ->toBe([
             ['locale' => 'en', 'path' => 'company', 'record_key' => $about->id],
+            ['locale' => 'en', 'path' => 'held', 'record_key' => $about->id],
             ['locale' => 'uk', 'path' => 'komanda', 'record_key' => $team->id],
         ]);
 
@@ -43,7 +47,7 @@ it('moves content\'s redirects into resource_redirects and drops entry_redirects
 
     $migration->down();
 
-    expect(DB::table('entry_redirects')->orderBy('path')->pluck('path')->all())->toBe(['company', 'komanda'])
+    expect(DB::table('entry_redirects')->orderBy('path')->pluck('path')->all())->toBe(['company', 'held', 'komanda'])
         ->and(ResourceRedirect::query()->orderBy('path')->pluck('path')->all())->toBe(['old-catalog', 'old-notice']);
 
     $migration->up();

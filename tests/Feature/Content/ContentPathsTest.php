@@ -8,6 +8,7 @@ use Hata\Support\PublicSite\PathPrefix;
 use Hata\Support\Resources\ResourcePaths;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\ValidationException;
 use Tests\Fixtures\Content\BannersBlockType;
 use Tests\Fixtures\ProductsType;
 
@@ -300,4 +301,64 @@ test('a block type\'s record gets an internal slug, unique in its type and langu
     $first->update(['title' => 'Other']);
 
     expect($first->fresh()->path)->toBe('login');
+});
+
+/**
+ * A second tree type, `docs` at `/docs`, sharing `entries` with the pages.
+ */
+function registerDocsType(): void
+{
+    app(ContentTypes::class)->register(new class extends ProductsType
+    {
+        public function key(): string
+        {
+            return 'docs';
+        }
+
+        public function hierarchical(): bool
+        {
+            return true;
+        }
+
+        public function base(string $locale): ?string
+        {
+            return 'docs';
+        }
+    });
+}
+
+test('a parent of another type on the shared table is refused, on a plain save and in the save lock', function () {
+    registerDocsType();
+    $page = Entry::factory()->page()->create(['slug' => 'about']);
+    $docs = app(ContentTypes::class)->get('docs');
+    $refused = fn (Closure $save) => expect($save)->toThrow(fn (ValidationException $exception) => expect($exception->errors())
+        ->toBe(['parent_id' => [__('hata::resources.form.address.parent_type')]]));
+
+    // an import or a crafted payload: the page's moves would never rewrite the child's path
+    $refused(fn () => Entry::factory()->create(['type' => 'docs', 'slug' => 'intro', 'parent_id' => $page->id]));
+    $refused(fn () => $this->paths->lockForSave($docs, new Entry(['type' => 'docs', 'locale' => 'en', 'parent_id' => $page->id])));
+
+    $guide = Entry::factory()->create(['type' => 'docs', 'slug' => 'guide']);
+    $guide->parent_id = $page->id;
+    $refused(fn () => $guide->save());
+
+    expect(Entry::query()->where('type', 'docs')->pluck('path')->all())->toBe(['guide'])
+        ->and(Entry::factory()->create(['type' => 'docs', 'slug' => 'intro', 'parent_id' => $guide->id])->path)->toBe('guide/intro');
+});
+
+test('PathPrefix::replace() moves the trashed rows below too, whatever global scopes the query carries', function () {
+    $root = Entry::factory()->page()->create(['slug' => 'old']);
+    $trashed = Entry::factory()->childOf($root)->create(['slug' => 'gone']);
+    $trashed->delete();
+
+    expect(PathPrefix::replace(Entry::query()->where('type', 'pages')->where('locale', 'en'), 'old', 'new'))->toBe(1)
+        ->and(Entry::withTrashed()->find($trashed->id)->path)->toBe('new/gone');
+});
+
+test('an entry of a type no content type has keeps the path it is given, and without one is refused by name', function () {
+    $kept = Entry::factory()->create(['type' => 'retired', 'slug' => 'old', 'path' => 'old']);
+
+    expect($kept->fresh()->path)->toBe('old')
+        ->and(fn () => Entry::factory()->create(['type' => 'retired', 'slug' => 'new', 'path' => '']))
+        ->toThrow(InvalidArgumentException::class, '[retired]');
 });

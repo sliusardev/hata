@@ -25,13 +25,15 @@ final class PathPrefix
      * Gives every row of `$rows` (a query of one table, narrowed by its `where`s: the language, a shared table's
      * resource, a record left out) whose `path` starts with `$oldPath/` the prefix `$newPath` instead (and `$updatedAt`
      * the time, when given), in one `UPDATE` whatever the number of rows. The table and the columns go through the
-     * connection's grammar, so a table prefix applies as to every other query. Returns the number of rows moved.
+     * connection's grammar, so a table prefix applies as to every other query. The model's global scopes are dropped
+     * (trashed rows move too); only the query's own `where`s narrow it. Returns the number of rows moved.
      *
      * @param  Builder<covariant Model>  $rows
      */
     public static function replace(Builder $rows, string $oldPath, string $newPath, ?string $updatedAt = 'updated_at'): int
     {
-        $query = $rows->toBase()->where($rows->qualifyColumn('path'), 'like', $oldPath.'/%');
+        // without the model's global scopes: a `SoftDeletes` scope would leave the trashed rows below at the old path
+        $query = $rows->withoutGlobalScopes()->toBase()->where($rows->qualifyColumn('path'), 'like', $oldPath.'/%');
         $connection = $rows->getModel()->getConnection();
         $grammar = $connection->getQueryGrammar();
         $set = [$grammar->wrap('path').' = '.self::swap($connection, $oldPath)];

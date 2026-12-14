@@ -8,6 +8,7 @@ use Hata\Support\Content\ContentTypes;
 use Hata\Support\Localization\ContentLocales;
 use Hata\Support\PublicSite\Slugs;
 use Illuminate\Database\Eloquent\Builder;
+use InvalidArgumentException;
 
 /**
  * Block types only; removed in roadmap item 7. A block type's record has no public address (no public resource, so
@@ -15,6 +16,8 @@ use Illuminate\Database\Eloquent\Builder;
  * and language (`(type, locale, path)`), made on every Eloquent save that needs one: a new record, a new slug or a
  * new language. The slug made from the typed one, else the title, else the type's key, with `-2`, `-3`… while taken
  * (trashed records count); the path is the slug (a block type is flat). One query then; none for any other save.
+ * An entry of a type no registered content type has keeps the path it is given; saved without one it is an
+ * `InvalidArgumentException` naming the type (before the database's NOT NULL would refuse it). In memory.
  *
  * @phpstan-require-extends Entry
  */
@@ -23,7 +26,14 @@ trait HasBlockSlug
     public static function bootHasBlockSlug(): void
     {
         static::saving(function (Entry $entry): void {
-            if (! app(ContentTypes::class)->find((string) $entry->type) instanceof BlockType
+            $type = app(ContentTypes::class)->find((string) $entry->type);
+
+            // a type no longer (or never) registered: a stored row keeps its path, a row without one is refused
+            if ($type === null && (string) $entry->path === '') {
+                throw new InvalidArgumentException("An entry of the type [{$entry->type}] cannot get a path: no content type of that key is registered.");
+            }
+
+            if (! $type instanceof BlockType
                 || ($entry->exists && (string) $entry->path !== '' && ! $entry->isDirty(['slug', 'locale']))) {
                 return;
             }

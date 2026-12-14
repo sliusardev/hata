@@ -9,15 +9,24 @@ use Illuminate\Support\Facades\Schema;
 /**
  * Content's old paths join the resources' (release 6b): a content type is a resource with public pages, so its
  * redirects are rows of `resource_redirects` (`resource` = the type's key, `record_key` = the entry's id), and
- * `entry_redirects` goes. `down()` recreates it and moves back the rows that point at an entry of their type.
+ * `entry_redirects` goes; a row `resource_redirects` already holds at the same (resource, locale, path) is kept and
+ * the entry row skipped. `down()` recreates it and moves back the rows that point at an entry of their type.
  */
 return new class extends Migration
 {
     public function up(): void
     {
+        // a row already held at the same (resource, locale, path) stays: plain SQL, the same on every driver
         DB::table('resource_redirects')->insertUsing(
             ['resource', 'locale', 'path', 'record_key', 'created_at', 'updated_at'],
-            DB::table('entry_redirects')->select(['type', 'locale', 'path', 'entry_id', 'created_at', 'updated_at'])->orderBy('id'),
+            DB::table('entry_redirects')
+                ->select(['type', 'locale', 'path', 'entry_id', 'created_at', 'updated_at'])
+                ->whereNotExists(fn (Builder $query) => $query->select(DB::raw(1))
+                    ->from('resource_redirects')
+                    ->whereColumn('resource_redirects.resource', 'entry_redirects.type')
+                    ->whereColumn('resource_redirects.locale', 'entry_redirects.locale')
+                    ->whereColumn('resource_redirects.path', 'entry_redirects.path'))
+                ->orderBy('id'),
         );
 
         Schema::drop('entry_redirects');

@@ -69,6 +69,7 @@ return [
             'parent_gone' => 'The chosen parent no longer exists. Choose another one.',
             'parent_language' => 'The parent is in another language. Choose one in this record’s language.',
             'parent_below' => 'A record cannot be filed under itself or under a record below it.',
+            'parent_type' => 'The parent is a record of another kind. Choose one of this list.',
             'locale_has_children' => 'The language cannot change while other records are filed under this one: they would stay in the old language. Move them first.',
         ],
         'slug' => [
