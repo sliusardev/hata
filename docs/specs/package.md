@@ -95,6 +95,32 @@ listed by `php artisan hata:content-check`. `content.prefix_default` (default fa
 (`content_prefix_default`): whether the default language's addresses carry its prefix. Which variant a language uses
 is chosen in Site settings → Languages and stored in `content.locales`. See `docs/specs/languages.md`.
 
+### What changed for v0.20.0 (content types on the resource engine)
+
+Run `php artisan migrate`: two migrations move each group's shared values to every record of it (`entries.shared`)
+and rename the media usage field of a record's image (`image` → `image_id`). Both have a working `down()`.
+
+- **A content type is a resource** (decision 108): `ContentType extends Resource`. Rename in a site's types and
+  themes: `label()` → `modelLabel()`, `pluralLabel()` → `pluralModelLabel()`, `icon()` → `navigationIcon()`
+  (`content_type('posts')?->pluralModelLabel()` in a theme). Every resource hook (columns, filters, record actions,
+  form cards, `saving()`, `saved()`, `deletionDenial()` …) now works on a content type.
+- **Saving content from code** goes through the resource actions: `SaveRecord` (the `slug` in `address:`, the
+  status and date in `publication:`, a translation through `NewTranslation`), `DeleteRecord`, `RestoreRecord`,
+  `ForceDeleteRecord`, `SetRecordStatus`, `LinkTranslation` and `UnlinkTranslation` of `Hata\Actions\Resources`.
+  `CreateEntry`, `UpdateEntry`, `EntryWriter`, `LinkTranslations` and content's `UnlinkTranslation` are gone; the
+  Entry trash actions serve the Blocks list only until roadmap item 7.
+- **The admin pages**: the addresses and route names are unchanged; the route parameters are `{resource}` and
+  `{record}` (were `{type}` and `{entry}`), so build links with `getUrl()`. `EntryListPage`, `EntryFormPage` and
+  `EntryEditPage` are gone. Validation errors are keyed `data.*`, `publication.*`, `address.slug` and `locale`;
+  the browser events are `record-saved` and `record-form-invalid` (were `entry-saved`, `entry-form-invalid`).
+- **Changes for existing resources**: a resource whose records form a tree (`treeRelation()`) gets the tree order
+  in its list, and its trash takes a record's subtree and brings it back together; a translatable resource's list
+  opens on "All languages" until a language is chosen.
+- **New for every resource**: fields in a JSON column (`shared.price`), `afterStateUpdatedJs()` (Filament 5),
+  the `SeoPreview` field, `getTableSelect()` (the columns a list reads), `applyDefaultSort()`, `isAvailable()`,
+  `targets()`, moving a record to another language.
+- The `hata::content.form.*` lines of the old form are gone; a site that overrode them can delete its lines.
+
 ### What changed for v0.19.0 (panels)
 
 A site with only the admin needs nothing: `/admin`, `admin.*` and `Hata::menu()` etc. are unchanged. For code that
