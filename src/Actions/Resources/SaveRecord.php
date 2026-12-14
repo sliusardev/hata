@@ -36,21 +36,25 @@ use InvalidArgumentException;
 
 /**
  * Creates or updates one record of a resource from its form's data: the only way a resource's form writes. Only the
- * attributes of the resource's declared fields reach the model (`forceFill` of their stored values), whatever else
- * the data carries; likewise only the declared sub-fields of a `HasManyRepeater` reach a child.
+ * attributes of the resource's declared fields reach the model (`forceFill` of their stored values), and what the
+ * resource's `mutateFormDataBeforeCreate()` / `mutateFormDataBeforeSave()` adds, whatever else the data carries;
+ * likewise only the declared sub-fields of a `HasManyRepeater` reach a child.
  */
 class SaveRecord
 {
     /**
      * Authorizes `create` (no record) or `edit`, validates the data and the rows against the form's rules (errors
-     * keyed `data.<name>` and `children.<relation>.<index>.<sub>`), then in one transaction: the resource's
-     * `saving()`, the declared fields that the data holds written in their stored form (a `DatePicker` on the day the
+     * keyed `data.<name>` and `children.<relation>.<index>.<sub>`; the resource's `beforeValidate()` and
+     * `afterValidate()` around it), then in one transaction: the declared fields that the data holds in their stored
+     * form, through the resource's `mutateFormDataBeforeCreate()` / `mutateFormDataBeforeSave()` (a key it adds is
+     * written), then its `beforeCreate()` / `beforeSave()`, then written (a `DatePicker` on the day the
      * record already holds is left as it is, keeping a time; a `hidden()` field is neither validated nor written; a `disabled()` field is never validated nor taken from the
      * data: a saved record keeps its value, a new one gets the field's `default()`), the search index (a `Searchable` model), `save()`,
      * the rows of each `HasManyRepeater` that `$children` holds (`writeRows()`), the related records of each
      * relationship `CheckboxList` the data holds (`CheckboxList::saveRelationship()`: `sync()` or its
      * `saveRelationshipsUsing()`, a disabled option keeping its stored state), the media usages of the fields holding
-     * media, `$alsoSave` (the form cards, a failure comes out as `FormCardFailed`) and `saved()`. Anything thrown
+     * media, `$alsoSave` (the form cards, a failure comes out as `FormCardFailed`) and `afterCreate()` / `afterSave()`;
+     * the resource's `afterCommit()` once the transaction committed. Anything thrown
      * (a `ProtectedActionException` from a hook too) rolls the whole save back. A field whose `dehydrated()` says no
      * is validated but not written; `dehydrateStateUsing()` changes what is written (`Form::dehydrate()`).
      *
@@ -142,6 +146,7 @@ class SaveRecord
         $publishes = $resource->publishes() && $publication !== null;
         $writer = $resource->addressWriter();
         $addressed = $writer !== null && $address !== null;
+        $resource->beforeValidate($record, $data);
         $validated = Validator::make(
             ['data' => $data, 'children' => $children, ...($publishes ? ['publication' => $publication] : []), ...($addressed ? ['address' => $address] : [])],
             [...$form->rules($validatedFor, $context), ...($publishes ? self::publicationRules($resource) : []), ...($addressed ? self::addressRules() : [])],
@@ -150,6 +155,7 @@ class SaveRecord
         )->validate();
         $values = is_array($validated['data'] ?? null) ? $validated['data'] : [];
         $rows = is_array($validated['children'] ?? null) ? $validated['children'] : [];
+        $resource->afterValidate($record, $values);
         $published = $publishes ? $this->publication($resource, $actor, $record, $validated['publication'] ?? []) : null;
 
         // a new record of a model with an author names one: the actor, unless an editor chose one (also where the form
@@ -177,8 +183,6 @@ class SaveRecord
         $slug = $addressed ? trim(is_string($address['slug'] ?? null) ? $address['slug'] : '') : null;
 
         return RecordTransaction::run($record, function () use ($resource, $form, $context, $record, $isNew, $values, $rows, $alsoSave, $shared, $source, $takesShared, $writesShared, $published, $writer, $slug): Model {
-            $resource->saving($record, $values);
-
             $stored = $form->dehydrate($values, $isNew ? null : $record, $context);
 
             if ($published !== null) {
@@ -194,6 +198,9 @@ class SaveRecord
                 }
             }
 
+            // the resource's say on what is written; a key it adds is written too (a request's never reaches here)
+            $stored = $isNew ? $resource->mutateFormDataBeforeCreate($stored) : $resource->mutateFormDataBeforeSave($stored, $record);
+
             // An editor's new translation writes its shared JSON columns to the whole group: from the source's column,
             // so a key no field declares (any more) is kept on every record.
             if ($isNew && $source !== null && $writesShared) {
@@ -206,6 +213,8 @@ class SaveRecord
                     $stored[$column] = Form::storedValue($source->getAttribute($column));
                 }
             }
+
+            $isNew ? $resource->beforeCreate($record, $values) : $resource->beforeSave($record, $values);
 
             $record->forceFill($stored);
 
@@ -263,10 +272,10 @@ class SaveRecord
                 FormCardFailed::guard(fn () => $alsoSave($record));
             }
 
-            $resource->saved($record);
+            $isNew ? $resource->afterCreate($record, $values) : $resource->afterSave($record, $values);
 
             return $record;
-        });
+        }, fn () => $resource->afterCommit($record, $isNew ? 'create' : 'edit'));
     }
 
     /**

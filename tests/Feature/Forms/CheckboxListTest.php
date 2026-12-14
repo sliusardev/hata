@@ -61,7 +61,12 @@ function taggedMachines(array $form, string $key = 'tagged-machines'): Resource
             return [];
         }
 
-        public function saving(Model $record, array $data): void
+        public function beforeCreate(Model $record, array $data): void
+        {
+            $this->beforeSave($record, $data);
+        }
+
+        public function beforeSave(Model $record, array $data): void
         {
             if ($this->onSaving !== null) {
                 ($this->onSaving)($record, $data);

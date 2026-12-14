@@ -324,7 +324,7 @@ removed ones deleted.
 - A removed row that other rows still point at (a foreign key refuses the delete) is kept, and the save stops with
   the error `rows_in_use` under the rows. Nothing is saved.
 - **Removing a row deletes it with a query**, not through the child model: the child's model events and a
-  `deleting()` hook do not run.
+  `beforeDelete()` hook do not run.
 
 ### A relationship `Repeater`: a list
 
@@ -648,20 +648,49 @@ are `hata::forms.*`.
 - **`SaveRecord::handle(HataUser $actor, Resource $resource, ?Model $record, array $data, ?Closure $alsoSave = null,
   array $children = [], ?NewTranslation $translation = null, ?array $publication = null, ?array $address = null)`**
   (`Hata\Actions\Resources`) is the only way the form writes. It authorizes `create` or `edit`, validates the data and
-  the rows again on the server (so a forged request is a field error), then in one transaction: `saving()`, the declared
+  the rows again on the server (so a forged request is a field error), then in one transaction: the lifecycle hooks (below), the declared
   fields written with `forceFill` (nothing else from the request reaches the model; a field whose `dehydrated()` says
   no is left out, `dehydrateStateUsing()` applied), on a resource with public pages the
   address (below), the search index, `save()`, the relationship `Repeater`'s rows, the relationship `CheckboxList`s'
   related records (`sync()` or `saveRelationshipsUsing()`, a disabled option kept as stored), the media usages, the form
-  cards (`$alsoSave`) and `saved()`. Anything thrown rolls the whole save back. A `disabled()` field is left out of the
+  cards (`$alsoSave`) and `afterCreate()`/`afterSave()`. Anything thrown rolls the whole save back. A `disabled()` field is left out of the
   rules and the written values (a new record gets its default; a relationship `CheckboxList` is left as it is).
-- **A refusal from a hook.** A `Hata\Exceptions\ProtectedActionException` thrown during the save (`saving()`,
-  `saved()`, a `CheckboxList`'s `saveRelationshipsUsing()`) rolls it back and the page stays, with the values as typed:
+- **A refusal from a hook.** A `Hata\Exceptions\ProtectedActionException` thrown during the save (`beforeCreate()`/`beforeSave()`,
+  `afterCreate()`/`afterSave()`, a `CheckboxList`'s `saveRelationshipsUsing()`) rolls it back and the page stays, with the values as typed:
   `ProtectedActionException::because($key, $replace, field: 'roles')` shows its message under that field (error key
   `data.roles`, the first error scrolled into view), one without a field as a danger toast. Any resource may throw it,
   so a rule that needs the database (the last super admin) is checked inside the save's transaction. The transaction is the model's own connection's, so a model on
   another database is written atomically too; Hata's media usages (on the default connection) then run in a transaction
   of their own nested inside it (`RecordTransaction`).
+- **Lifecycle hooks** (Filament 5's names; methods of `Resource`, empty by default, decision 109). Filament puts them
+  on the create and edit pages and calls them without arguments; Hata's pages are generic, so they are the resource's
+  and take the record and the data. Hooks take `(record, data)`, mutators `(data, record)` and return the data (an
+  override may drop trailing parameters: `mutateFormDataBeforeSave(array $data): array` is valid). `$data` of the
+  before/after hooks is the validated form values; the mutators get the stored values.
+
+  | Hook | Runs | Where |
+  |---|---|---|
+  | `beforeFill(?Model $record): void` | before the form is filled, on opening the form and on the refill after a save | `ResourceFormPage` |
+  | `mutateFormDataBeforeFill(array $data, Model $record): array` | a saved record only: its stored values of the shown fields (`field => stored value`, a relationship list's keys too) before they become form state (`formatStateUsing()`, `afterStateHydrated()` after it); keys no field declares are dropped, a field left out comes up empty | `Form::stateFor()` |
+  | `afterFill(array $state, ?Model $record): array` | after the fill (and a new translation's copied values); returns the form state | `ResourceFormPage` |
+  | `beforeValidate(?Model $record, array $data): void` | before the server validates; a `ValidationException` stops the save | `SaveRecord`, outside the transaction |
+  | `afterValidate(?Model $record, array $data): void` | after validation | `SaveRecord`, outside |
+  | `mutateFormDataBeforeCreate(array $data): array`, `mutateFormDataBeforeSave(array $data, Model $record): array` | on the stored values (after `dehydrate()`, the publication, the disabled fields' defaults), before the shared values and anything is written; a key it adds reaches the model (`$data['user_id'] = …`), while the request still cannot add one | `SaveRecord`, in the transaction |
+  | `beforeCreate(Model $record, array $data): void`, `beforeSave(…)` | before the values are put on the record | in |
+  | `afterCreate(Model $record, array $data): void`, `afterSave(…)` | after the rows, relationships, media usages and form cards | in |
+  | `beforeDelete(Model $record): void` | before the delete or the move to the trash | `DeleteRecord`, in |
+  | `afterDelete(Model $record): void` | after the row is deleted or trashed (with its subtree) | `DeleteRecord`, in |
+  | `afterCommit(Model $record, string $operation): void` | once the transaction committed (`create`, `edit`, `delete`), through the connection's `afterCommit()`: inside an outer transaction it waits for that one, and never runs on a rollback | `SaveRecord`, `DeleteRecord` |
+
+  Order on create: `beforeValidate`, validation, `afterValidate`, then in the transaction `dehydrate()` (fields'
+  `beforeStateDehydrated()`), `mutateFormDataBeforeCreate`, `beforeCreate`, the write, `afterCreate`; then
+  `afterCommit`. Edit is the same with `…Save`. Anything thrown inside the transaction rolls the save back
+  (`ProtectedActionException` with a field shows under it). A record already in the trash is not trashed again and
+  runs no hook; `RestoreRecord`, `ForceDeleteRecord`, `SetRecordStatus` and the prune run none (`purging()` is the
+  purge's). A hook that serves both operations is a private method called from both, as in Filament. A subclass of a resource
+  that overrides a hook its parent uses calls `parent::` (`ContentType` uses `beforeCreate()` and `beforeSave()`: a
+  term's publication, the group's shared copy, the language guard of decision 63). Cost: plain
+  method calls, no query.
 - **The address in `SaveRecord`** (a resource with an address writer, `Resource::addressWriter()`; `$address = ['slug' => …]` from the Address card,
   null to leave the slug as it is). `SaveRecord` and the Address card reach the address only through the writer, a
   `Hata\Resources\RecordAddress`: `lockForSave($resource, $record, $withGroup)`, `beforeSave($resource, $record)` (the
@@ -692,7 +721,7 @@ are `hata::forms.*`.
 - **A `DatePicker` on the record's day keeps the stored value.** When a `DatePicker` submits the day the record already
   holds, the attribute is left as it is, so a time it holds is not cut to midnight.
 - **`DeleteRecord::handle(HataUser $actor, Resource $resource, Model $record)`** authorizes `delete`, then in one
-  transaction on the model's connection (as the save's): `deleting()`, the record's media usages, the row. A foreign key that refuses the delete keeps the record
+  transaction on the model's connection (as the save's): `beforeDelete()`, the record's media usages, the row, `afterDelete()`. A foreign key that refuses the delete keeps the record
   and the refusal says it is in use. Delete on the edit page goes through the list's `delete` row action.
 - **Read-only form.** A user with `view` but not `edit` sees the record read-only, as with content, and every write
   of a read-only form is a 403 (row actions of a relationship `Repeater` too).
@@ -1133,7 +1162,7 @@ translation has its own status and date.
   (else `AuthorizationException`) and a record that is not trashed (`ProtectedActionException`); publishing a record
   with no date, or with a date still ahead, dates it now (it goes live at once); unpublishing keeps the date. Only the
   status, the date and `updated_at` are written, through the model's `save()` (so the model's own events run), but
-  the resource's `saving()` and `saved()` hooks do not: they belong to the form's save (`SaveRecord`). As a list handler it is
+  the resource's save hooks (`beforeSave()`, `afterSave()` and the rest) do not: they belong to the form's save (`SaveRecord`). As a list handler it is
   `PublishRecord` and `UnpublishRecord` (each names its status), with `__invoke(Model|Collection $records, $actor,
   ListContext $context): string` like `DeleteRecord`'s: a bulk run counts what it changed and what it kept
   (`resources.messages.status_refused_many`).
@@ -1146,7 +1175,7 @@ keeps Delete as a delete for good, has no Trash tab and runs the queries it ran 
 none of it. The days a record stays in the trash are `hata.content.trash_days` (30), content's setting.
 
 - **Delete** (`DeleteRecord`, Hata's row and bulk `delete` and the form's Delete) moves the record to the trash:
-  the resource's `deleting()` hook runs, then Laravel's `delete()`; its media usages stay, and so do its translations
+  the resource's `beforeDelete()` hook runs, then Laravel's `delete()`, then `afterDelete()`; its media usages stay, and so do its translations
   (a trashed translation still holds its language). The dialog says "Move the record to the trash?" with the days it
   can be restored in; the toast "moved to the trash". A record already in the trash is left as it is.
 - **A tree's trash** (`treeRelation()`, `Hata\Support\Resources\RecordTree`; **a change since 2026-12-14 for an
@@ -1194,7 +1223,7 @@ parents first, so a picked parent brings back (or takes) the records that went w
   (`resources.trash.not_trashed`), and is refused with the resource's `deletionDenial()` when it gives one
   (`ProtectedActionException`, as `DeleteRecord`); Empty trash and the prune bypass `deletionDenial()`, as they
   bypass the model events. Its media usages and the row (the model's `forceDelete()`, so its events run; the
-  `deleting()` hook ran when it was trashed) in one transaction. A foreign key that still refuses is the "in use"
+  `beforeDelete()` hook ran when it was trashed) in one transaction. A foreign key that still refuses is the "in use"
   refusal (`resources.messages.in_use`) and the record stays in the trash; what points at it otherwise follows the
   site's own foreign keys.
 - **`EmptyRecordTrash::handle($actor, $resource, ?Closure $narrow = null): int`**: needs `delete`; every trashed
@@ -1341,7 +1370,7 @@ an import, a seeder, a site's own code) keeps them, not only `SaveRecord`:
   it), each one roots first: a tree level by level (the records without a parent, then the children of the level before;
   the keys of a level are held in memory), 500 rows a chunk, each chunk's parents in the same eager load (trashed ones
   too). Every row is read through the model without its global scopes, trashed ones included. `ResourcePaths::refill()`
-  gives each the slug `saving()` would (`slugOf()`: its own made a slug, else `slugFor()`'s, else the resource's key),
+  gives each the slug `ResourcePaths::saving()` would (`slugOf()`: its own made a slug, else `slugFor()`'s, else the resource's key),
   so, as on a save, **an existing slug is normalised too** (`Pumps A` → `pumps-a`), and the path from its parent's; a
   path that changes takes a free slug (`uniqueSlug()`: an existing slug gets `-2`, `-3`… on a clash, as on a save), and
   the row is written by one `UPDATE` without model events, redirects or moves (its descendants come later in the walk),
@@ -1608,10 +1637,10 @@ computed list is better cached by the site. The content width reads two config v
 - A relation filter lists at most 200 records; a relationship `Select` with more opens the search dialog.
 - A `modifyQueryUsing()` or `scopeFor()` that hides the record's current related value no longer fails the save (the
   stored key passes `exists`), but a native select does not list it among its choices.
-- A relationship `Repeater`'s row deletes skip the child model's events and `deleting()`.
-- Trash and model events: trashing runs the resource's `deleting()` hook once (and the model's own `delete()`
+- A relationship `Repeater`'s row deletes skip the child model's events and `beforeDelete()`.
+- Trash and model events: trashing runs the resource's `beforeDelete()` and `afterDelete()` hooks once (and the model's own `delete()`
   events); a single Delete for good (the row action, the form) runs the model's `forceDelete()` and its events but
-  not `deleting()` again; "Empty the trash" and the prune delete by query, without model events, so an observer (a
+  no resource hook again; "Empty the trash" and the prune delete by query, without model events, so an observer (a
   file cleanup, for one) does not run there.
 - The search index is filled by the form and the reindex command only; related columns are not indexed.
 - A `BelongsToMany` relation is edited only as a `CheckboxList` (every related record on the page: fine for roles or

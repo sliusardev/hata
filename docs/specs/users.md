@@ -34,8 +34,8 @@ class SiteUserResource extends \Hata\Resources\UserResource
 
 - A class that is not `UserResource` or a subclass of it is refused when the registry is built (boot), by an `InvalidArgumentException` naming `hata.users.resource`.
 - The key is always `users` (`key()` is final), so the routes, permissions and menu item stay Hata's. The model is always `Hata::userModel()`, resolved when first asked for. A core resource has no public pages.
-- The protection rules stay in `UserResource::can()`, `deleting()` and the roles field, so a subclass that keeps `parent::form()` keeps them. A subclass that drops the roles field drops only the roles from the form; `can()` still holds.
-- Rules 2 and 8 (only a super admin edits a super admin; a stronger user is view-only) live only in `UserResource::can()`, which `SaveRecord` asks before the save (the resource's `saving()` hook gets no actor). **A subclass that overrides `can()` must call `parent::can()`** (and narrow its answer), or it drops these rules.
+- The protection rules stay in `UserResource::can()`, `beforeDelete()` and the roles field, so a subclass that keeps `parent::form()` keeps them. A subclass that drops the roles field drops only the roles from the form; `can()` still holds.
+- Rules 2 and 8 (only a super admin edits a super admin; a stronger user is view-only) live only in `UserResource::can()`, which `SaveRecord` asks before the save (the resource's save hooks get no actor). **A subclass that overrides `can()` must call `parent::can()`** (and narrow its answer), or it drops these rules.
 - A host user model with `SoftDeletes` keeps its own soft delete: Delete calls the model's `delete()`, so the user is soft-deleted and leaves the list (the trait's scope), but Hata keeps no trash of a core resource (`Resource::trashes()` is false): no Trash tab, no Empty trash, no delete for good, and the prune (`hata:resources-prune-trash`, the list's hourly prune) never force-deletes the host's soft-deleted users. A soft-deleted super admin no longer counts as one for rule 3: `superAdminCount()` (the model's query, with the trait's scope) and `isLastSuperAdminLocked()` (the locked pivot rows, then the holders that are not trashed: one more query, only on such a model) agree.
 
 ## List
@@ -70,7 +70,7 @@ The numbers are the decisions' rules (decisions 21–31). They bind super admins
 | Rule | What | Where |
 |---|---|---|
 | 2 | only a super admin gives, removes or edits the super-admin role and edits a super admin | `SyncUserRoles`, `userUpdateDenial()` |
-| 3 | the last super admin is never deleted nor loses the role | `userDeletionDenial()` (the list's count), `UserResource::deleting()` and `SyncUserRoles` (locked rows) |
+| 3 | the last super admin is never deleted nor loses the role | `userDeletionDenial()` (the list's count), `UserResource::beforeDelete()` and `SyncUserRoles` (locked rows) |
 | 4 | nobody changes their own roles; nobody deletes themselves | `SyncUserRoles`, `userDeletionDenial()` |
 | 5 | a role is given or removed only by an actor who holds every permission of it (`canAssignRole()`) | `SyncUserRoles`, the form's disabled options |
 | 8 | **a stronger user is view-only**: a non-super-admin actor edits or deletes another user only when that user's permissions (direct and through roles) are a subset of the actor's own (`isStrongerThan()`); a super admin is always stronger than a non-super-admin. Otherwise `can('edit')` and `can('delete')` are false (`hata::users.errors.cannot_manage_stronger`) and the user's page opens read-only | `userUpdateDenial()`, `userDeletionDenial()` |
@@ -91,7 +91,7 @@ The numbers are the decisions' rules (decisions 21–31). They bind super admins
 | `CreateSuperAdmin` | none (CLI and seeder) | — |
 
 - `CreateUser` / `UpdateUser` / `DeleteUser` are thin wrappers for code and tests: they take `HataUser $actor` and the data (`email_verified` for the toggle, `password_confirmation` defaults to the password, `roles` as ids), refuse a role by name (`ProtectedActionException`) where the form would keep it silently, and take an optional `alsoSave` closure run with the user inside the transaction.
-- `UserResource::can()`: without a record, `users.<action>` through the Gate; with one, `view` needs `UserPolicy::view` or `update`, `edit` needs `UserPolicy::update` and no `userUpdateDenial()`, `delete` needs `UserPolicy::delete` and no `userDeletionDenial()`. `deleting()` checks rule 3 once more inside the delete's transaction, from locked rows (below).
+- `UserResource::can()`: without a record, `users.<action>` through the Gate; with one, `view` needs `UserPolicy::view` or `update`, `edit` needs `UserPolicy::update` and no `userUpdateDenial()`, `delete` needs `UserPolicy::delete` and no `userDeletionDenial()`. `beforeDelete()` checks rule 3 once more inside the delete's transaction, from locked rows (below).
 - The rules are in `Hata\Support\Permissions\AccessRules` (scoped: one per request), the permission checks in `Hata\Policies\UserPolicy`.
 
 ## Cost per request

@@ -14,7 +14,6 @@ use Hata\Pages\Page;
 use Hata\Resources\Resource;
 use Hata\Resources\Resources;
 use Hata\Support\Content\ContentTypes;
-use Illuminate\Database\Eloquent\Model;
 use Livewire\Livewire;
 use Tests\Fixtures\Resources\Machine;
 
@@ -179,8 +178,6 @@ it('draws on a resource\'s form, in a tab too', function () {
         {
             return [];
         }
-
-        public function saving(Model $record, array $data): void {}
     };
     app(Resources::class)->register($resource);
     $this->actingAs(User::factory()->withPermissions(['admin.access', 'js-machines.create', 'js-machines.view', 'js-machines.edit'])->create());

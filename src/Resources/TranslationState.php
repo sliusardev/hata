@@ -18,16 +18,18 @@ final class TranslationState
      * `Translatable` model the translation, in `$locale`, of the record the source points at (else nothing), and every
      * other field its `default()` or nothing. As a copy (`$copy`): every other value of the source as well, media and
      * relationship rows included (the rows without their ids, so Save inserts them). A `unique()` field starts empty
-     * in both: it names the record in its own language. Nothing is written. One query per relationship `Select` to a
-     * `Translatable` model the source points at, and for a copy one per relationship's rows.
+     * in both: it names the record in its own language. No field's `afterStateHydrated()` runs. Nothing is written.
+     * One query per relationship `Select` to a `Translatable` model the source points at, and for a copy one per
+     * relationship's rows.
      *
      * @return array{data: array<string, mixed>, children: array<string, list<array<string, mixed>>>}
      */
     public static function for(Resource $resource, Model $source, string $locale, bool $copy): array
     {
         $form = ResourceForm::for($resource);
-        $blank = $form->stateFor(null);
-        $copied = $form->stateFor($source);
+        // hook-free (`formState()`): the fields' `afterStateHydrated()` runs on the page's own fill, not on these
+        $blank = $form->formState(null);
+        $copied = $form->formState($source);
         $data = [];
         $carried = $resource->carriedToTranslation();
 

@@ -19,7 +19,7 @@ use Illuminate\Database\QueryException;
 
 /**
  * Deletes for good a record of a resource with a trash (`Resource::trashes()`) that is in the trash: its media usages
- * and the row, in one transaction (the model's own `forceDelete()`, so its events run; the resource's `deleting()`
+ * and the row, in one transaction (the model's own `forceDelete()`, so its events run; the resource's `beforeDelete()`
  * hook ran when it was trashed and does not run again). A row other rows still point at (a foreign key refuses the
  * delete) is kept in the trash, and the refusal says the record is in use; what points at it otherwise follows the
  * site's own foreign keys. A record with public pages first detaches the children the database would orphan (a

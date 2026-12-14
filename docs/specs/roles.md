@@ -76,9 +76,9 @@ is `RoleResource` or a subclass); its extension target is `resources.roles` (and
   `hata:permissions-sync --prune`) is not in the matrix's state, so saving the role drops it.
 - **super-admin:** opens in view mode (`can('edit')` is false), shows "This role has every permission" instead of the
   matrix, and nothing can be saved.
-- `RoleResource::saving()` refuses a change to super-admin (rule 1) inside the save's transaction, and gives a new
+- `RoleResource::beforeSave()` refuses a change to super-admin (rule 1) inside the save's transaction, and `beforeCreate()` gives a new
   role `is_system = false` and the `web` guard (`guard_name`, whatever the default guard);
-  `deleting()` checks rules 1, 6 and 7 again from the database.
+  `beforeDelete()` checks rules 1, 6 and 7 again from the database.
 
 ## Actions (`src/Actions/Roles`)
 

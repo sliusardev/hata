@@ -240,7 +240,7 @@ class UserResource extends Resource
      *
      * @throws ProtectedActionException
      */
-    public function deleting(Model $record): void
+    public function beforeDelete(Model $record): void
     {
         $rules = app(AccessRules::class);
 

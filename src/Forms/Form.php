@@ -667,26 +667,75 @@ class Form implements Htmlable
      * save never stores the default as that language's own value. A field with `formatStateUsing()` takes what its
      * closure gives of the stored value. A field `hidden()` in the form of the record (a saved model, else none) has no
      * key: its stored value never reaches the page's state, so never the browser (a save neither validates nor writes
-     * it, and a disabled field's default on create is the server's, `SaveRecord`).
+     * it, and a disabled field's default on create is the server's, `SaveRecord`). Once the whole state is built
+     * (`formState()`), each shown field's `afterStateHydrated()` runs on it, in form order.
+     *
+     * `$mutate` (a resource's `mutateFormDataBeforeFill()`) changes a saved model's stored values first: it gets the
+     * shown fields' `field => stored value` and returns them changed; a key no field declares is dropped, a field's
+     * key it leaves out comes up empty. Other stored values (an array, a new model) are not given to it.
      *
      * @param  array<string, mixed>|Model|null  $stored
+     * @param  (Closure(array<string, mixed>): array<string, mixed>)|null  $mutate
      * @return array<string, mixed>
      */
-    public function stateFor(array|Model|null $stored): array
+    public function stateFor(array|Model|null $stored, ?Closure $mutate = null): array
+    {
+        $state = $this->formState($stored, $mutate);
+        $record = $stored instanceof Model && $stored->exists ? $stored : null;
+        $context = null;
+
+        foreach ($this->valueFields() as $field) {
+            if ($field->afterStateHydratedCallback === null || $this->isFieldHidden($field, $record)) {
+                continue;
+            }
+
+            $field->callAfterStateHydrated($state, $record, $context ??= $this->contextOr(null));
+        }
+
+        return $state;
+    }
+
+    /**
+     * The form state of stored values as `stateFor()` describes it, before the fields' `afterStateHydrated()`; a
+     * subclass reshapes it here (`ResourceForm` nests a JSON column's fields), so the hooks see the state as the
+     * component holds it. Public for a state that is no fill of a page (`TranslationState`'s), on which no hook runs.
+     *
+     * @param  array<string, mixed>|Model|null  $stored
+     * @param  (Closure(array<string, mixed>): array<string, mixed>)|null  $mutate
+     * @return array<string, mixed>
+     */
+    public function formState(array|Model|null $stored, ?Closure $mutate = null): array
     {
         $state = [];
         $record = $stored instanceof Model && $stored->exists ? $stored : null;
+        $read = [];
 
         foreach ($this->valueFields() as $field) {
             if ($this->isFieldHidden($field, $record)) {
                 continue;
             }
 
-            [$value, $isStored] = match (true) {
+            $read[$field->name] = match (true) {
                 $stored instanceof Model => $this->modelValue($field, $stored),
                 is_array($stored) => [$stored[$field->name] ?? null, array_key_exists($field->name, $stored)],
                 default => [null, false],
             };
+        }
+
+        if ($mutate !== null && $record !== null) {
+            $mutated = $mutate(array_map(fn (array $value): mixed => $value[0], $read));
+
+            foreach ($read as $name => $value) {
+                $read[$name] = [$mutated[$name] ?? null, $value[1]];
+            }
+        }
+
+        foreach ($this->valueFields() as $field) {
+            if (! array_key_exists($field->name, $read)) {
+                continue;
+            }
+
+            [$value, $isStored] = $read[$field->name];
 
             if ($field->formatStateCallback !== null) {
                 $value = $field->formatState($value, $record, $this->contextOr(null));
@@ -757,7 +806,8 @@ class Form implements Htmlable
      * one whose `dehydrated()` says no for its value; a `CheckboxList`'s disabled options keep their stored state
      * (`keptOptions()`); then `dehydrateStateUsing()` changes the stored value (per
      * language for a `translatable()` field). With a saved record, a `DatePicker` on the day the record already holds
-     * is left out, so a time the attribute keeps is not cut to midnight.
+     * is left out, so a time the attribute keeps is not cut to midnight. Before any of it, each of those fields'
+     * `beforeStateDehydrated()` runs on the state (in form order), so what one sets is dehydrated as the field's value.
      *
      * @param  array<array-key, mixed>  $state
      * @return array<string, mixed>
@@ -766,8 +816,15 @@ class Form implements Htmlable
     {
         $stored = [];
         $context = $this->contextOr($context);
+        $fields = $this->enabledValueFields($record, $context);
 
-        foreach ($this->enabledValueFields($record, $context) as $field) {
+        foreach ($fields as $field) {
+            if ($field->beforeStateDehydratedCallback !== null && array_key_exists($field->name, $state)) {
+                $field->callBeforeStateDehydrated($state, $record, $context);
+            }
+        }
+
+        foreach ($fields as $field) {
             if (! array_key_exists($field->name, $state)) {
                 continue;
             }
@@ -985,16 +1042,18 @@ class Form implements Htmlable
     }
 
     /**
-     * Sets the bound component's `data` to the form state of the stored values (`stateFor()`).
+     * Sets the bound component's `data` to the form state of the stored values (`stateFor()`, with `$mutate` on a
+     * saved model's).
      *
      * @param  array<string, mixed>|Model|null  $state
+     * @param  (Closure(array<string, mixed>): array<string, mixed>)|null  $mutate
      *
      * @throws LogicException when the form is not bound to a component
      */
-    public function fill(array|Model|null $state = null): static
+    public function fill(array|Model|null $state = null, ?Closure $mutate = null): static
     {
         $component = $this->getLivewire();
-        $filled = $this->stateFor($state);
+        $filled = $this->stateFor($state, $mutate);
         $component->fill([self::STATE_PATH => $filled]);
 
         // What a disabled option keeps on the next save of a page form (`keptOptions()`, `keptSelectValue()`), out of the browser's reach.

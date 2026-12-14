@@ -461,21 +461,124 @@ abstract class Resource
     }
 
     /**
-     * Called before the record is saved, inside the save's transaction, with the validated form data.
+     * Called before the form page fills its form (Filament's name): on mount, a new record's form too (null), and on
+     * the refill after a save.
+     */
+    public function beforeFill(?Model $record): void {}
+
+    /**
+     * The saved record's stored values of the form's value fields (`field => stored value`, as the form reads them:
+     * a relationship list's keys too) before they become the form's state, on mount and on the refill after a save
+     * (Filament's name). Keys no field declares are dropped; a field's key left out comes up empty.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    public function mutateFormDataBeforeFill(array $data, Model $record): array
+    {
+        return $data;
+    }
+
+    /**
+     * Called once the form page filled its form (Filament's name), with its state (a new record's: defaults, a
+     * translation's copied values, a prefilled parent); what it returns is the form's state.
+     *
+     * @param  array<string, mixed>  $state
+     * @return array<string, mixed>
+     */
+    public function afterFill(array $state, ?Model $record): array
+    {
+        return $state;
+    }
+
+    /**
+     * Called before the server validates a save (null record: a create), with the form data as sent, outside the
+     * save's transaction. A `ValidationException` thrown here stops the save, shown as the form's errors.
      *
      * @param  array<string, mixed>  $data
      */
-    public function saving(Model $record, array $data): void {}
+    public function beforeValidate(?Model $record, array $data): void {}
 
     /**
-     * Called after the record is saved, inside the save's transaction.
+     * Called once a save is validated, with the validated form values, outside the save's transaction.
+     *
+     * @param  array<string, mixed>  $data
      */
-    public function saved(Model $record): void {}
+    public function afterValidate(?Model $record, array $data): void {}
 
     /**
-     * Called before the record is deleted, inside the delete's transaction.
+     * The stored values a new record is created with (`column => value`, after the fields' dehydration, the
+     * publication and the disabled fields' defaults), inside the save's transaction, before anything is written; a
+     * key it adds is written too (`$data['user_id'] = auth()->id()`), where the request can add none.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
      */
-    public function deleting(Model $record): void {}
+    public function mutateFormDataBeforeCreate(array $data): array
+    {
+        return $data;
+    }
+
+    /**
+     * As `mutateFormDataBeforeCreate()`, for a saved record's edit.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    public function mutateFormDataBeforeSave(array $data, Model $record): array
+    {
+        return $data;
+    }
+
+    /**
+     * Called before a new record takes its values (still unsaved, its language and group set), inside the save's
+     * transaction, with the validated form values. Anything thrown rolls the save back (a `ProtectedActionException`
+     * or a `ValidationException` shows on the form).
+     *
+     * @param  array<string, mixed>  $data
+     */
+    public function beforeCreate(Model $record, array $data): void {}
+
+    /**
+     * Called before a saved record takes its new values (its attributes still the stored ones), inside the save's
+     * transaction, with the validated form values.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    public function beforeSave(Model $record, array $data): void {}
+
+    /**
+     * Called after a new record is stored with its related rows, relationships, media usages and form cards, inside
+     * the save's transaction, with the validated form values.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    public function afterCreate(Model $record, array $data): void {}
+
+    /**
+     * As `afterCreate()`, for a saved record's edit.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    public function afterSave(Model $record, array $data): void {}
+
+    /**
+     * Called before the record is deleted or moved to the trash, inside the delete's transaction.
+     */
+    public function beforeDelete(Model $record): void {}
+
+    /**
+     * Called after the record is deleted or moved to the trash (with the records below it on a tree), inside the
+     * delete's transaction.
+     */
+    public function afterDelete(Model $record): void {}
+
+    /**
+     * Called once a save's or a delete's transaction committed (`create`, `edit` or `delete`), through the record's
+     * connection's `afterCommit()`: inside an outer transaction it waits for that one, and a rollback never calls it.
+     * The place for what must not run on data that may still be rolled back (a mail, a queued job, a cache).
+     */
+    public function afterCommit(Model $record, string $operation): void {}
 
     /**
      * Called before records in the trash are deleted for good (`ForceDeleteRecord`, the list's "Empty the trash",

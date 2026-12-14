@@ -253,19 +253,7 @@ abstract class ResourceFormPage extends Component
             }
         }
 
-        $this->form->fill($saved);
-        $this->children = $this->form->fillChildren($saved);
-
-        if ($saved === null && $this->source !== null) {
-            $state = TranslationState::for($this->resource, $this->source, $this->locale, $this->copy);
-            $this->data = [...$this->data, ...$state['data']];
-            $this->children = [...$this->children, ...$state['children']];
-        }
-
-        if ($saved === null) {
-            $this->prefillRelations();
-        }
-
+        $this->fillForm($saved);
         $this->fillPublication($saved);
         $this->fillAddress($saved);
         $this->decideRelatedModes();
@@ -739,8 +727,7 @@ abstract class ResourceFormPage extends Component
             return;
         }
 
-        $this->form->fill($saved);
-        $this->children = $this->form->fillChildren($saved);
+        $this->fillForm($saved);
         $this->loadedLocale = $this->resource->isTranslatable() ? (string) $saved->getAttribute('locale') : '';
         $this->locale = $this->loadedLocale !== '' ? $this->loadedLocale : $this->locale;
         $this->fillPublication($saved);
@@ -1121,6 +1108,32 @@ abstract class ResourceFormPage extends Component
         }
 
         return true;
+    }
+
+    /**
+     * Fills the form and its rows, on mount and after a save: the resource's `beforeFill()`, then the form state of
+     * the saved record (through `mutateFormDataBeforeFill()`), else a new record's defaults with the translation's
+     * copied values and the parents the address names, then `afterFill()`, whose state the form takes.
+     */
+    private function fillForm(?Model $saved): void
+    {
+        $resource = $this->resource;
+        $resource->beforeFill($saved);
+
+        $this->form->fill($saved, $saved !== null ? fn (array $data): array => $resource->mutateFormDataBeforeFill($data, $saved) : null);
+        $this->children = $this->form->fillChildren($saved);
+
+        if ($saved === null && $this->source !== null) {
+            $state = TranslationState::for($resource, $this->source, $this->locale, $this->copy);
+            $this->data = [...$this->data, ...$state['data']];
+            $this->children = [...$this->children, ...$state['children']];
+        }
+
+        if ($saved === null) {
+            $this->prefillRelations();
+        }
+
+        $this->data = $resource->afterFill($this->data, $saved);
     }
 
     /**

@@ -16,7 +16,7 @@ beforeEach(fn () => seedRolesAndPermissions());
 test('a new role takes the web guard whatever guard the model started with', function () {
     $role = new Role(['guard_name' => 'panel']);
 
-    (new RoleResource)->saving($role, ['label' => 'Moderator', 'name' => 'moderator']);
+    (new RoleResource)->beforeCreate($role, ['label' => 'Moderator', 'name' => 'moderator']);
 
     expect($role->guard_name)->toBe('web')
         ->and($role->is_system)->toBeFalse();

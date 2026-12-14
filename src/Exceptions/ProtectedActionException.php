@@ -8,7 +8,7 @@ use Illuminate\Auth\Access\AuthorizationException;
  * Thrown by actions when a protection rule forbids an operation (e.g. deleting the last
  * super admin). The message is translated and safe to show to the user.
  *
- * Thrown from a resource's save (a hook such as `saving()` or `saved()`, or a `CheckboxList`'s
+ * Thrown from a resource's save (a hook such as `beforeSave()` or `afterSave()`, or a `CheckboxList`'s
  * `saveRelationshipsUsing()`), it rolls the save back and `ResourceFormPage` shows it under the form field it names
  * (`$field`, the error key `data.<field>`), else as an error toast.
  */

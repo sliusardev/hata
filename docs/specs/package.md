@@ -95,6 +95,15 @@ listed by `php artisan hata:content-check`. `content.prefix_default` (default fa
 (`content_prefix_default`): whether the default language's addresses carry its prefix. Which variant a language uses
 is chosen in Site settings → Languages and stored in `content.locales`. See `docs/specs/languages.md`.
 
+### What changed for v0.21.0 (Filament 5 state and lifecycle hooks)
+
+No migration. **Breaking:** a resource's `saving()`, `saved()` and `deleting()` are gone, with no alias: rename them to
+`beforeCreate()`/`beforeSave()`, `afterCreate()`/`afterSave()` and `beforeDelete()` (same arguments; a hook that served
+both operations is a private method called from both). New on `Resource`: `beforeFill()`, `afterFill()`,
+`mutateFormDataBeforeFill/Create/Save()`, `beforeValidate()`, `afterValidate()`, `afterDelete()`, `afterCommit()`
+([resources](resources.md), "Lifecycle hooks"). New on fields: `live()`, `afterStateUpdated()`, `afterStateHydrated()`,
+`beforeStateDehydrated()` with `Hata\Forms\Get`/`Set` ([forms](forms.md)).
+
 ### What changed for v0.20.0 (content types on the resource engine)
 
 Run `php artisan migrate`: two migrations move each group's shared values to every record of it (`entries.shared`)

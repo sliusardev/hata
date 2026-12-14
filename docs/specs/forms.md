@@ -197,7 +197,7 @@ $operation)`, `fn (?Model $record, array $state)`); a parameter of another name 
 documented order (`fn ($value, $label)` for `disableOptionWhen()`), else its default. Each closure's parameters are
 read once per request. `disabled()` and `default()` keep their positional form (`$record`, `$context`).
 
-What Hata does **not** have (Filament's `live()`, `prefix()` and the like) is listed under "Not yet in Hata";
+What Hata does **not** have (Filament's `prefix()` and the like) is listed under "Not yet in Hata";
 `hidden()`/`visible()` are in Hata (a resource's and a page's field), and so are `visibleJs()`/`hiddenJs()` (below).
 
 **`visibleJs()` / `hiddenJs()`** (Filament 4's names; `Hata\Forms\Components\Concerns\HasJsVisibility`, on every field and
@@ -232,7 +232,7 @@ path (`$wire.$watch('data.<name>', …)`); it runs inside the form's Alpine comp
 component's methods. Not on the first fill, only on a change. Like `visibleJs()`, the code is the developer's, printed
 into the page as it is (never built from what a user typed), and only a resource's and a page's form take it (a content
 type's own field, a theme setting and a repeater's row refuse it: `problemIn()`, `problemInRow()`); `null` or blank
-removes it. There is no server-side `afterStateUpdated()` and no `live()` yet. Cost: none on the server.
+removes it. For a server-side reaction use `live()` and `afterStateUpdated()` (below). Cost: none on the server.
 
 ```php
 TextInput::make('name')->afterStateUpdatedJs(<<<'JS'
@@ -242,6 +242,49 @@ TextInput::make('name')->afterStateUpdatedJs(<<<'JS'
 
 A content type's title uses it to keep a new record's slug following the title (`followSlug($state)`,
 [content](content.md), "The form").
+
+**Server-side state hooks** (Filament 5's names and semantics; `Hata\Forms\Components\Concerns\HasStateHooks`, on every
+field; a resource's and a page's form only: a content type's own field, a theme setting and a repeater's row refuse
+them, `problemIn()`, `problemInRow()`). Each closure is called by the names of its parameters: `$state`, `$get`, `$set`,
+`$record` (the form's saved record, else null: a create form, a page form without one; a page's `getState()`
+validates without a record, so there `beforeStateDehydrated()` gets null and `create`), `$operation` (`create`/`edit`),
+`$context`, and `$old` for `afterStateUpdated()`; a parameter typed `Hata\Forms\Get` or `Hata\Forms\Set` gets it whatever its name. `$get('path')`
+reads the form's state and `$set('path', $value)` writes it, by a dotted path from the form's root (`title.en`); `$set`
+never calls another field's hook (Filament's default). Hata's form is flat, so a path is never relative to a container
+(Filament's `../`). Nothing runs for a field that declares none.
+
+- `afterStateHydrated(?Closure)`: after the form is filled (the first fill, the refill after a save, a page form's
+  `fill()`), once the whole state is built, field by field in form order; a hidden field is skipped. Where Filament calls
+  `$component->state(…)`, a Hata field sets its own value with `$set('<its name>', …)`. Unlike `formatStateUsing()` (one
+  stored value to its form value) it sees and may change the whole state. On a new translation the values copied from the source are put
+  over the filled state after it, so they win over a value the hook set.
+- `beforeStateDehydrated(?Closure)`: after validation, before any field's value becomes its stored value (a page's
+  `getState()`, a resource's `SaveRecord`), for each enabled field the state holds. What it sets is then stored through
+  that field (`dehydrated()`, `dehydrateStateUsing()`, `toStorage()`) and is not validated again: it is the developer's
+  value, not the request's. On a resource a field in a JSON column is a flat key here (`$get('specs.color')`, not
+  `$get('specs')['color']`); a relationship `CheckboxList` is saved from the validated values, not from this state.
+- `live(bool $onBlur = false, int|string|null $debounce = null)`: the browser sends a change of the field's value at
+  once, 150 ms after the last change by default (`debounce: 500` or `'500ms'`, `'1s'`), or with `onBlur` when the focus
+  leaves the field. The field views keep their `wire:model`: the field's wrapper watches its state path (Alpine) and
+  calls `$wire.$commit()`; a value the server's response brought (a hook that set its own field) is not sent back, and a
+  change undone within the pause sends nothing. Each change is one request that renders the page again: opt in only
+  where the server must react.
+- `afterStateUpdated(?Closure)`: runs on the server whenever Livewire updates the field's state, live or not (a
+  deferred field's hook runs with the next request that carries its value), with `$state` (a `translatable()` field's
+  whole map) and `$old`. Not for a hidden or disabled field, a read-only form, or a path no field declares; Livewire
+  refuses its `updating*`/`updated*` hooks called from the browser. An update that Livewire sends for a parent path (the whole `data`,
+  when every value changed) runs the hook of each field under it whose value changed; a field's hook runs once per
+  request, with `$old` as it was before the request's first update of it (two languages or two rows changed at once).
+  The server's own assignment (`$this->data = …`, `fill()`) runs none.
+
+```php
+TextInput::make('title')->live(onBlur: true)->afterStateUpdated(function (?string $state, Set $set): void {
+    $set('code', Str::slug($state ?? ''));
+}),
+TextInput::make('price')->beforeStateDehydrated(fn (Set $set, $state) => $set('price', round((float) $state, 2))),
+```
+
+Cost: none for a field without hooks; one closure call per declared hook; a `live()` field one request per change.
 
 ### SeoPreview
 
@@ -486,7 +529,7 @@ its fields are read, that the relation is a `belongsToMany` of the model (an `In
 - **Fills** the edit form with the keys of the related records: from the relation when the record has it loaded (a
   resource whose query eager loads it pays nothing), else one query of the keys (`allRelatedIds()`); a new record none.
 - **Saves** after the record, inside `SaveRecord`'s transaction, after the relationship `Repeater`s' rows and before the
-  form cards (`$alsoSave`) and `saved()`: `sync()` of the checked keys (ints for an integer key), or the
+  form cards (`$alsoSave`) and `afterCreate()`/`afterSave()`: `sync()` of the checked keys (ints for an integer key), or the
   `saveRelationshipsUsing()` closure with `$record`, `$state` (the keys) and `$context` (the form's `FormContext`, null outside a form). The record's loaded relation is dropped, so
   the form refills from the database. Never written to an attribute. A field the data does not hold, one that is
   `disabled()` or one whose `dehydrated()` says no is not written at all.
@@ -1095,7 +1138,8 @@ details are not fixed yet.
 | `Select::disableOptionWhen()` | the same name (with Hata's optional refusal message) |
 | `Select::getSearchResultsUsing()`, `getOptionLabelUsing()` | the same names (a resource's and a page's field) |
 | `Section::columns()`, `columnSpan()` | the same names (a resource's and a page's form) |
-| `live()`, `prefix()`/`suffix()` | not in Hata; length and range limits go through `rules()`; a field that shows or hides with another one's value uses `visibleJs()` |
+| `live()`, `afterStateUpdated()`, `afterStateHydrated()`, `beforeStateDehydrated()`, `Get`/`Set` | the same names (a resource's and a page's field); `partiallyRenderAfterStateUpdated()`/`skipRenderAfterStateUpdated()` not in Hata |
+| `prefix()`/`suffix()` | not in Hata; length and range limits go through `rules()` |
 | `DatePicker::placeholder()` | not in Hata: the native date input shows no placeholder |
 
 Hata's own, with no Filament counterpart: `MediaFile`, `Gallery`, `Link`, `MenuItems`, `shared()`, `translatable()`,
@@ -1157,7 +1201,7 @@ Declaring fields is code only: no query, no file read. What a form costs when it
 
 ## Known limits
 
-- No reactive (`live()`) fields: `hidden()`/`visible()` are decided when the form opens and saves, not as values change.
+- `hidden()`/`visible()` are decided when the form opens and saves, not as values change (they read the record and the operation, not the state; a field that shows with another one's value uses `visibleJs()`).
 - `disabled()`, `disableOptionWhen()` and `hidden()`/`visible()` are for resources and page forms only, and not for a repeater's sub-fields.
 - A theme setting with a `default()` that the user empties goes back to its default (an empty value is not stored).
 - One level of rows: a repeater holds no repeater, and a rich text field cannot sit in a row.

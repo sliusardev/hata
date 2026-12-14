@@ -26,7 +26,7 @@ beforeEach(function () {
 });
 
 /**
- * Registers a resource of machines (`secret-machines`) whose form holds the given fields and whose `saving()` runs
+ * Registers a resource of machines (`secret-machines`) whose form holds the given fields and whose `beforeCreate()` and `beforeSave()` run
  * `$onSaving`, and signs in a user who may create, view and edit it.
  *
  * @param  list<mixed>  $form
@@ -57,7 +57,12 @@ function secretMachines(array $form, ?Closure $onSaving = null): Resource
             return [];
         }
 
-        public function saving(Model $record, array $data): void
+        public function beforeCreate(Model $record, array $data): void
+        {
+            $this->beforeSave($record, $data);
+        }
+
+        public function beforeSave(Model $record, array $data): void
         {
             if ($this->onSaving !== null) {
                 ($this->onSaving)($record, $data);

@@ -19,13 +19,18 @@ class CatalogSectionResource extends Resource
     public static string $model = CatalogSection::class;
 
     /**
-     * What a test runs in `saving()` (a site's hook that changes the record), or null.
+     * What a test runs in `beforeSave()` and `beforeCreate()` (a site's hook that changes the record), or null.
      *
      * @var (Closure(Model): void)|null
      */
     public static ?Closure $savingUsing = null;
 
-    public function saving(Model $record, array $data): void
+    public function beforeCreate(Model $record, array $data): void
+    {
+        $this->beforeSave($record, $data);
+    }
+
+    public function beforeSave(Model $record, array $data): void
     {
         if (static::$savingUsing !== null) {
             (static::$savingUsing)($record);

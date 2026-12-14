@@ -68,7 +68,7 @@ final class ProfileResource extends Resource
      *
      * @param  array<string, mixed>  $data
      */
-    public function saving(Model $record, array $data): void
+    public function beforeSave(Model $record, array $data): void
     {
         if (array_key_exists('email', $data) && trim((string) $data['email']) !== (string) $record->getAttribute('email')) {
             $record->setAttribute('email_verified_at', null);
