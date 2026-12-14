@@ -17,6 +17,9 @@
     A `Tabs` in the layout is drawn by forms/tabs, whose panels draw their components here again with $groups, $path
     (the ids of the tabs they sit in), $keyPrefix (their wire:keys) and $bare (in a contained tab: the fields between
     sections without a card of their own, the tab's frame being theirs).
+    A field's wrapper carries one `x-init` (Field::xInit()) for its `afterStateUpdatedJs()` watcher and, for a `live()`
+    field, the watcher that sends its changes to the server (HasStateHooks::xLive()); the inputs' `wire:model` stay as
+    they are.
     `$afterField` (optional: `['name' => …, 'view' => …, 'data' => [...]]`) draws a view right after the field of that
     name, full width, in the field's card (a resource's address under its title).
 --}}
@@ -70,7 +73,7 @@
                     @php($panelField = $tabbed ? (clone $field)->label(false) : $field)
                     {{-- more than three languages are named by their address prefix (UA, PL, EN), the full name on hover --}}
                     @php($shortTabs = count($fieldLanguages) > 3)
-                    <div @class(['space-y-2', $field->columnSpanClasses()]) wire:key="field-{{ $field->name }}" data-test="field-{{ $field->name }}" @if ($tabbed) x-data="{ language: @js(($firstWithError ?? $fieldLanguages[0])->code) }" @endif @if ($field->xShow() !== null) x-show="{{ $field->xShow() }}" x-cloak @endif @if ($field->afterStateUpdatedJs !== null) x-init="{{ $field->xAfterStateUpdated('data.'.$field->name) }}" @endif>
+                    <div @class(['space-y-2', $field->columnSpanClasses()]) wire:key="field-{{ $field->name }}" data-test="field-{{ $field->name }}" @if ($tabbed) x-data="{ language: @js(($firstWithError ?? $fieldLanguages[0])->code) }" @endif @if ($field->xShow() !== null) x-show="{{ $field->xShow() }}" x-cloak @endif @if (($fieldInit = $field->xInit('data.'.$field->name)) !== null) x-init="{{ $fieldInit }}" @endif>
                         @if ($tabbed)
                             <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
                                 @unless ($field->isLabelHidden)
@@ -118,7 +121,7 @@
                     @endif
                     @continue
                 @endif
-                <div @if ($field->columnSpanClasses() !== '') class="{{ $field->columnSpanClasses() }}" @endif wire:key="field-{{ $field->name }}" data-test="field-{{ $field->name }}" @if ($field->xShow() !== null) x-show="{{ $field->xShow() }}" x-cloak @endif @if ($field->afterStateUpdatedJs !== null) x-init="{{ $field->xAfterStateUpdated('data.'.$field->name) }}" @endif>
+                <div @if ($field->columnSpanClasses() !== '') class="{{ $field->columnSpanClasses() }}" @endif wire:key="field-{{ $field->name }}" data-test="field-{{ $field->name }}" @if ($field->xShow() !== null) x-show="{{ $field->xShow() }}" x-cloak @endif @if (($fieldInit = $field->xInit('data.'.$field->name)) !== null) x-init="{{ $fieldInit }}" @endif>
                     @include($field->viewName(), [
                         'field' => $field,
                         'model' => Hata\Forms\Form::STATE_PATH.'.'.$field->name,

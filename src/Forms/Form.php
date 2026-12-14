@@ -667,12 +667,38 @@ class Form implements Htmlable
      * save never stores the default as that language's own value. A field with `formatStateUsing()` takes what its
      * closure gives of the stored value. A field `hidden()` in the form of the record (a saved model, else none) has no
      * key: its stored value never reaches the page's state, so never the browser (a save neither validates nor writes
-     * it, and a disabled field's default on create is the server's, `SaveRecord`).
+     * it, and a disabled field's default on create is the server's, `SaveRecord`). Once the whole state is built
+     * (`formState()`), each shown field's `afterStateHydrated()` runs on it, in form order.
      *
      * @param  array<string, mixed>|Model|null  $stored
      * @return array<string, mixed>
      */
     public function stateFor(array|Model|null $stored): array
+    {
+        $state = $this->formState($stored);
+        $record = $stored instanceof Model && $stored->exists ? $stored : null;
+        $context = null;
+
+        foreach ($this->valueFields() as $field) {
+            if ($field->afterStateHydratedCallback === null || $this->isFieldHidden($field, $record)) {
+                continue;
+            }
+
+            $field->callAfterStateHydrated($state, $record, $context ??= $this->contextOr(null));
+        }
+
+        return $state;
+    }
+
+    /**
+     * The form state of stored values as `stateFor()` describes it, before the fields' `afterStateHydrated()`; a
+     * subclass reshapes it here (`ResourceForm` nests a JSON column's fields), so the hooks see the state as the
+     * component holds it.
+     *
+     * @param  array<string, mixed>|Model|null  $stored
+     * @return array<string, mixed>
+     */
+    protected function formState(array|Model|null $stored): array
     {
         $state = [];
         $record = $stored instanceof Model && $stored->exists ? $stored : null;
@@ -757,7 +783,8 @@ class Form implements Htmlable
      * one whose `dehydrated()` says no for its value; a `CheckboxList`'s disabled options keep their stored state
      * (`keptOptions()`); then `dehydrateStateUsing()` changes the stored value (per
      * language for a `translatable()` field). With a saved record, a `DatePicker` on the day the record already holds
-     * is left out, so a time the attribute keeps is not cut to midnight.
+     * is left out, so a time the attribute keeps is not cut to midnight. Before any of it, each of those fields'
+     * `beforeStateDehydrated()` runs on the state (in form order), so what one sets is dehydrated as the field's value.
      *
      * @param  array<array-key, mixed>  $state
      * @return array<string, mixed>
@@ -766,8 +793,15 @@ class Form implements Htmlable
     {
         $stored = [];
         $context = $this->contextOr($context);
+        $fields = $this->enabledValueFields($record, $context);
 
-        foreach ($this->enabledValueFields($record, $context) as $field) {
+        foreach ($fields as $field) {
+            if ($field->beforeStateDehydratedCallback !== null && array_key_exists($field->name, $state)) {
+                $field->callBeforeStateDehydrated($state, $record, $context);
+            }
+        }
+
+        foreach ($fields as $field) {
             if (! array_key_exists($field->name, $state)) {
                 continue;
             }

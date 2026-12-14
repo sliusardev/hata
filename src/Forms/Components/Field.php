@@ -6,8 +6,11 @@ use Closure;
 use Hata\Blocks\MenuLink;
 use Hata\Forms\Components\Concerns\HasAfterStateUpdatedJs;
 use Hata\Forms\Components\Concerns\HasJsVisibility;
+use Hata\Forms\Components\Concerns\HasStateHooks;
 use Hata\Forms\Components\Concerns\ResponsiveColumns;
 use Hata\Forms\FormPlace;
+use Hata\Forms\Get;
+use Hata\Forms\Set;
 use Hata\Support\Admin\Forms\FormContext;
 use Hata\Support\Translation\VendorTranslations;
 use Illuminate\Database\Eloquent\Model;
@@ -15,6 +18,7 @@ use Illuminate\Support\Facades\Lang;
 use InvalidArgumentException;
 use ReflectionClass;
 use ReflectionFunction;
+use ReflectionNamedType;
 use ReflectionParameter;
 use ReflectionProperty;
 use WeakMap;
@@ -26,6 +30,7 @@ abstract class Field
 {
     use HasAfterStateUpdatedJs;
     use HasJsVisibility;
+    use HasStateHooks;
 
     public bool $isShared = false;
 
@@ -115,7 +120,7 @@ abstract class Field
     /**
      * The parameter names of each closure `evaluate()` has called.
      *
-     * @var WeakMap<Closure, list<array{name: string, default: mixed, optional: bool}>>|null
+     * @var WeakMap<Closure, list<array{name: string, default: mixed, optional: bool, type: string|null}>>|null
      */
     private static ?WeakMap $parameters = null;
 
@@ -523,7 +528,8 @@ abstract class Field
     /**
      * Calls a closure of the site with what it asks for, by the names of its parameters (`fn (string $operation)`,
      * `fn (?Model $record, array $state)`), as Filament does; a parameter of another name gets the value at its place
-     * in `$named` (so `fn ($v, $l)` works where `$value, $label` are given first), else its default, else null.
+     * in `$named` (so `fn ($v, $l)` works where `$value, $label` are given first), else its default, else null. A
+     * parameter typed `Get` or `Set` gets `$get` or `$set` whatever its name (`fn (Get $read)`), as in Filament.
      * Reads each closure's parameters once.
      *
      * @param  array<string, mixed>  $named  name => value, in the order of the closure's documented parameters
@@ -536,6 +542,7 @@ abstract class Field
                 'name' => $parameter->getName(),
                 'default' => $parameter->isDefaultValueAvailable() ? $parameter->getDefaultValue() : null,
                 'optional' => $parameter->isOptional(),
+                'type' => ($type = $parameter->getType()) instanceof ReflectionNamedType && ! $type->isBuiltin() ? $type->getName() : null,
             ],
             array_values(array_filter((new ReflectionFunction($closure))->getParameters(), fn (ReflectionParameter $parameter): bool => ! $parameter->isVariadic())),
         );
@@ -545,6 +552,8 @@ abstract class Field
         foreach ($parameters as $index => $parameter) {
             $arguments[] = match (true) {
                 array_key_exists($parameter['name'], $named) => $named[$parameter['name']],
+                $parameter['type'] === Get::class && array_key_exists('get', $named) => $named['get'],
+                $parameter['type'] === Set::class && array_key_exists('set', $named) => $named['set'],
                 array_key_exists($index, $positional) && ! $parameter['optional'] => $positional[$index],
                 default => $parameter['default'],
             };
@@ -696,6 +705,7 @@ abstract class Field
             $this->declaresVisibility() && ($content || $theme) => "uses hidden() or visible(): only a resource's or a page's field may (a {$noun} draws every field). Remove them.",
             $this->declaresJsVisibility() && ($content || $theme) => "uses visibleJs() or hiddenJs(): only a resource's or a page's field may (a {$noun} draws every field). Remove them.",
             $this->afterStateUpdatedJs !== null && ($content || $theme) => "uses afterStateUpdatedJs(): only a resource's or a page's field may (a {$noun}'s form runs no field code). Remove afterStateUpdatedJs().",
+            $this->declaredStateHooks() !== [] && ($content || $theme) => 'uses '.self::methodList($this->declaredStateHooks()).": only a resource's or a page's field may (a {$noun}'s form runs no field code). Remove ".self::removeWhat($this->declaredStateHooks()).'.',
             $this->columnSpan !== [] && ($content || $theme) => "uses columnSpan(): only a resource's or a page's field may (a {$noun}'s fields are drawn one under another). Remove columnSpan().",
             default => null,
         };
@@ -719,9 +729,43 @@ abstract class Field
             $this->declaresVisibility() => 'uses hidden() or visible() (a row draws every field). Remove them',
             $this->declaresJsVisibility() => 'uses visibleJs() or hiddenJs() (a row draws every field). Remove them',
             $this->afterStateUpdatedJs !== null => 'uses afterStateUpdatedJs() (a row\'s fields run no field code). Remove afterStateUpdatedJs()',
+            $this->declaredStateHooks() !== [] => 'uses '.self::methodList($this->declaredStateHooks()).' (a row\'s fields run no field code). Remove '.self::removeWhat($this->declaredStateHooks()),
             $this->columnSpan !== [] => 'uses columnSpan() (a row lays out its fields itself). Remove columnSpan()',
             default => null,
         };
+    }
+
+    /**
+     * Method names as a message lists them: `live()`, `live() and afterStateUpdated()`, `a(), b() and c()`.
+     *
+     * @param  non-empty-list<string>  $methods
+     */
+    private static function methodList(array $methods): string
+    {
+        $last = array_pop($methods);
+
+        return $methods === [] ? $last : implode(', ', $methods).' and '.$last;
+    }
+
+    /**
+     * What a message tells to remove: the one method, or `them`.
+     *
+     * @param  non-empty-list<string>  $methods
+     */
+    private static function removeWhat(array $methods): string
+    {
+        return count($methods) === 1 ? $methods[0] : 'them';
+    }
+
+    /**
+     * The Alpine `x-init` of the field's wrapper at the state path (`data.title`): the `afterStateUpdatedJs()` watcher
+     * and the `live()` one, each when declared, joined as statements; null when the field has neither.
+     */
+    public function xInit(string $statePath): ?string
+    {
+        $init = array_filter([$this->xAfterStateUpdated($statePath), $this->xLive($statePath)], fn (?string $part): bool => $part !== null);
+
+        return $init === [] ? null : implode('; ', $init);
     }
 
     /**

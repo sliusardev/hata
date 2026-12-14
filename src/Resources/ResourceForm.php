@@ -228,9 +228,9 @@ class ResourceForm extends Form
      * @param  array<string, mixed>|Model|null  $stored
      * @return array<string, mixed>
      */
-    public function stateFor(array|Model|null $stored): array
+    protected function formState(array|Model|null $stored): array
     {
-        $state = parent::stateFor(is_array($stored) ? $this->flattened($stored) : $stored);
+        $state = parent::formState(is_array($stored) ? $this->flattened($stored) : $stored);
 
         foreach ($this->valueFields() as $field) {
             if (str_contains($field->name, '.') && array_key_exists($field->name, $state)) {

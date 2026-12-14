@@ -9,6 +9,7 @@ use Hata\Forms\Components\Section;
 use Hata\Forms\Components\Select;
 use Hata\Forms\Components\Tabs;
 use Hata\Forms\Form;
+use Hata\Forms\Get;
 use Hata\Livewire\Admin\Concerns\HasRepeaterRows;
 use Hata\Models\Media;
 use Hata\Support\Admin\Forms\FormContext;
@@ -32,7 +33,10 @@ use function Livewire\store;
  * it tells the browser the form was saved; `saveAndGo()` saves through the component's `save()` and tells the browser
  * to go on.
  *
- * Every public method here is callable from the browser: each either changes only the form's own state (the repeater
+ * When Livewire updates a path of the state, the field's `afterStateUpdated()` runs (`updatedInteractsWithForm()`).
+ *
+ * Every public method here is callable from the browser (but the `updating`/`updated` trait hooks, which Livewire
+ * refuses there): each either changes only the form's own state (the repeater
  * rows), saves through the component's own `save()` (which validates through `getState()`), or reads; a Hata page
  * authorizes every request first (`GuardsPage`), a resource's form page in its own methods.
  *
@@ -69,6 +73,14 @@ trait InteractsWithForm
      * The bound form of this request.
      */
     private ?Form $boundForm = null;
+
+    /**
+     * The state a field held before Livewire's update of it in this request (`updatingInteractsWithForm()`), by the
+     * field's name, for its `afterStateUpdated()`'s `$old`.
+     *
+     * @var array<string, mixed>
+     */
+    private array $formOldStates = [];
 
     /**
      * The form, unbound: the component's `$this->form` binds it.
@@ -139,6 +151,75 @@ trait InteractsWithForm
         }
 
         app(MediaLookup::class)->want($this->form->mediaIds($this->data));
+    }
+
+    /**
+     * Before Livewire updates a path of the component (trait hook; Livewire refuses `updating*` called from the
+     * browser): for a path in the form's state whose field has `afterStateUpdated()`, keeps the field's state as it
+     * is, the `$old` of the hook. Nothing for any other path.
+     */
+    public function updatingInteractsWithForm(string $path, mixed $value): void
+    {
+        $field = $this->updatedFormField($path);
+
+        if ($field !== null) {
+            $this->formOldStates[$field->name] = (new Get($this->data))($field->name);
+        }
+    }
+
+    /**
+     * After Livewire updated a path of the component (trait hook, refused from the browser as `updating*`): for a path
+     * in the form's state (`data.title`, a `translatable()` field's `data.title.en`, a repeater row's
+     * `data.rows.0.city`), runs the `afterStateUpdated()` of the field it belongs to, with the field's whole state, the
+     * state before the update, and `$get`/`$set` over `data`; live or deferred, as Filament does. Not for a path no
+     * field declares, a field without the hook, a hidden or disabled one, nor in a read-only form. Costs a string check
+     * per update of another property, and one field lookup per update of the form's state.
+     */
+    public function updatedInteractsWithForm(string $path, mixed $value): void
+    {
+        $field = $this->updatedFormField($path);
+
+        if ($field === null) {
+            return;
+        }
+
+        $old = $this->formOldStates[$field->name] ?? null;
+        unset($this->formOldStates[$field->name]);
+
+        $field->callAfterStateUpdated($this->data, $old, $this->formRecord(), $this->formContext());
+    }
+
+    /**
+     * The field whose state the updated path is in and whose `afterStateUpdated()` runs for it: the field named by
+     * the path's leading segments after `data.` (the shortest that names one: `title` of `title.en`, `specs.color` of
+     * a JSON column's field), when it has the hook and is neither hidden nor disabled in an editable form; else null.
+     */
+    private function updatedFormField(string $path): ?Field
+    {
+        if (! str_starts_with($path, Form::STATE_PATH.'.')) {
+            return null;
+        }
+
+        $segments = explode('.', substr($path, strlen(Form::STATE_PATH) + 1));
+        $name = '';
+        $field = null;
+
+        foreach ($segments as $segment) {
+            $name = $name === '' ? $segment : $name.'.'.$segment;
+            $field = $this->form->field($name);
+
+            if ($field !== null) {
+                break;
+            }
+        }
+
+        if ($field === null || $field->afterStateUpdatedCallback === null || $this->formReadOnly()) {
+            return null;
+        }
+
+        $record = $this->formRecord();
+
+        return $this->fieldReadOnly($field) || $this->form->isFieldHidden($field, $record, $this->formContext()) ? null : $field;
     }
 
     /**
