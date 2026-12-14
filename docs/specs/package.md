@@ -99,8 +99,8 @@ is chosen in Site settings → Languages and stored in `content.locales`. See `d
 
 No migration; saved slugs stay as they are. A **new** slug is made in its record's language: Ukrainian by Ukraine's
 passport standard (KMU 2010: `Жовта хата` → `zhovta-khata`, was `zovta-xata`), other languages by Laravel's
-`Str::slug()` rules for that language (German `Müller` → `mueller`). Media file names follow the site's default content
-language (they were always Ukrainian). New: `config/hata.php` → `content.transliterators` (a code, or `*`, to a
+`Str::slug()` rules for that language (German `Müller` → `mueller`). Media file names stay Ukrainian, now by KMU 2010.
+New: `config/hata.php` → `content.transliterators` (a code, or `*`, to a
 `Hata\Contracts\Transliterator` class; null for Laravel's rules), `Slugs::from($text, $locale = null)`,
 `EntryPaths::slugFrom($title, $locale = null)` ([content](content.md), "Slugs, paths and redirects"; decision 110). A
 `slugFor()` override that calls `Str::slug()` itself keeps its own rule; call `Slugs::from()` with the record's language

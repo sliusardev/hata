@@ -12,7 +12,7 @@ final class MediaNames
      */
     public static function unique(string $originalName, string $extension, ?int $ignoreId = null): string
     {
-        $base = Slugs::from(pathinfo($originalName, PATHINFO_FILENAME));
+        $base = Slugs::from(pathinfo($originalName, PATHINFO_FILENAME), 'uk');
         $base = $base === '' ? 'file' : $base;
 
         $taken = fn (string $name): bool => Media::query()
