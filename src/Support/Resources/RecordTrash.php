@@ -46,6 +46,23 @@ final class RecordTrash
         return self::only($resource->recordQuery());
     }
 
+    /**
+     * When the record went to the trash, as stored (the column's own text: an exact match for the records trashed
+     * with it), or null for a live record.
+     */
+    public static function storedAt(Model $record): mixed
+    {
+        return $record->getAttributes()[self::attribute($record)] ?? null;
+    }
+
+    /**
+     * The model's "deleted at" column unqualified, as an update writes it.
+     */
+    public static function attribute(Model $model): string
+    {
+        return method_exists($model, 'getDeletedAtColumn') ? (string) $model->getDeletedAtColumn() : 'deleted_at';
+    }
+
     public static function isTrashed(Model $record): bool
     {
         return method_exists($record, 'trashed') && $record->trashed();

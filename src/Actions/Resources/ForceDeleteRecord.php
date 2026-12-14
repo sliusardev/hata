@@ -9,8 +9,10 @@ use Hata\Models\MediaUsage;
 use Hata\Resources\Resource;
 use Hata\Support\Admin\Lists\ListContext;
 use Hata\Support\Resources\RecordTrash;
+use Hata\Support\Resources\RecordTree;
 use Hata\Support\Resources\ResourcePaths;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\QueryException;
@@ -24,7 +26,11 @@ use Illuminate\Database\QueryException;
  * nullable foreign key with no constraint or `ON DELETE SET NULL`) to the base, through its model's `deleting` event
  * (`HasPublicAddress`, `ResourcePaths::deleting()`); a cascade or a restriction applies as before. Needs
  * `delete`, and is refused with the resource's `deletionDenial()` when it gives one (as `DeleteRecord` is); the
- * purge of `EmptyRecordTrash` and `PruneRecordTrash` bypasses it, as it bypasses the model events. Also the handler of Hata's row and bulk `force-delete` in a resource's Trash tab, and the purge
+ * purge of `EmptyRecordTrash` and `PruneRecordTrash` bypasses it, as it bypasses the model events. On a tree resource
+ * (`Resource::treeRelation()`) the trashed records below it go for good with it (first, without model events, as the
+ * purge deletes them): none is left in the trash under a parent that is gone. The resource's `purging()` hook runs
+ * inside the transaction before the rows go (content's: the home page setting, the emptied groups). Also the handler
+ * of Hata's row and bulk `force-delete` in a resource's (and a content type's) Trash tab, and the purge
  * `EmptyRecordTrash` and `PruneRecordTrash` share (`purge()`).
  */
 class ForceDeleteRecord
@@ -93,8 +99,16 @@ class ForceDeleteRecord
             throw new ProtectedActionException($denial);
         }
 
+        $below = RecordTree::for($resource)?->descendantKeys($record) ?? [];
+
         try {
-            RecordTransaction::run($record, function () use ($record): void {
+            RecordTransaction::run($record, function () use ($resource, $record, $below): void {
+                $after = $resource->purging([$record->getKey(), ...$below]);
+
+                if ($below !== []) {
+                    $this->purgeRows($record, $below, null);
+                }
+
                 MediaUsage::query()
                     ->where('usable_type', $record->getMorphClass())
                     ->where('usable_id', $record->getKey())
@@ -102,6 +116,10 @@ class ForceDeleteRecord
 
                 // The `SoftDeletes` model's own `forceDelete()`, with its events.
                 $record->forceDelete();
+
+                if ($after !== null) {
+                    $after();
+                }
             });
         } catch (QueryException $exception) {
             if (! self::refusedByForeignKey($exception)) {
@@ -120,20 +138,21 @@ class ForceDeleteRecord
      * When a foreign key refuses the batch, each row is tried in its own transaction and the ones still referred to
      * stay in the trash. With `$trashedBefore` (the prune's cutoff) a row is deleted only
      * while it was trashed before then, checked again under the lock: one restored and trashed again since it was
-     * selected keeps its new days in the trash.
+     * selected keeps its new days in the trash. With the `$resource`, a tree resource's trashed records below the
+     * rows go with them (one query more), and the resource's `purging()` hook runs before they go.
      *
      * @param  list<int|string>  $keys  The rows' keys, integers as every resource's (`Resources::register()`); read as
      *                                  integers under the lock.
      * @return int How many rows were deleted.
      */
-    public function purge(Model $model, array $keys, ?CarbonInterface $trashedBefore = null): int
+    public function purge(Model $model, array $keys, ?CarbonInterface $trashedBefore = null, ?Resource $resource = null): int
     {
         if ($keys === []) {
             return 0;
         }
 
         try {
-            return RecordTransaction::run($model, fn (): int => $this->purgeRows($model, $keys, $trashedBefore));
+            return RecordTransaction::run($model, fn (): int => $this->purgeRows($model, $keys, $trashedBefore, $resource));
         } catch (QueryException $exception) {
             if (! self::refusedByForeignKey($exception)) {
                 throw $exception;
@@ -144,7 +163,7 @@ class ForceDeleteRecord
 
         foreach ($keys as $key) {
             try {
-                $removed += RecordTransaction::run($model, fn (): int => $this->purgeRows($model, [$key], $trashedBefore));
+                $removed += RecordTransaction::run($model, fn (): int => $this->purgeRows($model, [$key], $trashedBefore, $resource));
             } catch (QueryException $exception) {
                 if (! self::refusedByForeignKey($exception)) {
                     throw $exception;
@@ -158,7 +177,7 @@ class ForceDeleteRecord
     /**
      * @param  list<int|string>  $keys
      */
-    private function purgeRows(Model $model, array $keys, ?CarbonInterface $trashedBefore): int
+    private function purgeRows(Model $model, array $keys, ?CarbonInterface $trashedBefore, ?Resource $resource = null): int
     {
         // Locked first, and only rows still in the trash (and still past the cutoff): one another request restored
         // meanwhile stays, with its usages. A resource's keys are integers (`Resources::register()`).
@@ -174,6 +193,12 @@ class ForceDeleteRecord
             return 0;
         }
 
+        if ($resource !== null && $resource->treeRelation() !== null) {
+            $trashed = [...$trashed, ...$this->trashedBelow($model, $resource, $trashed)];
+        }
+
+        $after = $resource?->purging($trashed);
+
         $this->paths->purging($model, $trashed);
 
         MediaUsage::query()
@@ -181,7 +206,44 @@ class ForceDeleteRecord
             ->whereIn('usable_id', $trashed)
             ->delete();
 
-        return $model->newQueryWithoutScopes()->whereKey($trashed)->toBase()->delete();
+        $removed = $model->newQueryWithoutScopes()->whereKey($trashed)->toBase()->delete();
+
+        if ($after !== null) {
+            $after();
+        }
+
+        return $removed;
+    }
+
+    /**
+     * The keys of the trashed records below the rows of a tree resource, in each row's language (whenever each was
+     * trashed), the rows themselves left out: one query for the rows' paths, one for those below them.
+     *
+     * @param  list<int>  $keys
+     * @return list<int>
+     */
+    private function trashedBelow(Model $model, Resource $resource, array $keys): array
+    {
+        $translatable = $resource->isTranslatable();
+        $rows = $model->newQueryWithoutScopes()->whereKey($keys)->get([$model->getKeyName(), 'path', ...($translatable ? ['locale'] : [])])
+            ->filter(fn (Model $row): bool => is_string($row->getAttribute('path')) && $row->getAttribute('path') !== '');
+
+        if ($rows->isEmpty()) {
+            return [];
+        }
+
+        return array_values(array_map(intval(...), RecordTrash::only($resource->recordQuery())
+            ->whereKeyNot($keys)
+            ->where(function (Builder $query) use ($rows, $translatable, $model): void {
+                foreach ($rows as $row) {
+                    $query->orWhere(fn (Builder $below) => $below
+                        ->where($model->qualifyColumn('path'), 'like', $row->getAttribute('path').'/%')
+                        ->when($translatable, fn (Builder $below) => $below->where($model->qualifyColumn('locale'), $row->getAttribute('locale'))));
+                }
+            })
+            ->lockForUpdate()
+            ->pluck($model->getQualifiedKeyName())
+            ->all()));
     }
 
     /**

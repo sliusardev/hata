@@ -36,6 +36,8 @@ final readonly class TableView implements Htmlable
      * @param  (Closure(Model): (string|array<array-key, mixed>|null))|null  $recordClasses  a row's own classes
      * @param  ContentGrid|null  $grid  the card grid (`contentGrid()`); null draws the table
      * @param  Stack|null  $layout  the card's arrangement (`table()` with `Stack`/`Split`); null: a column per line
+     * @param  array<int|string, int>|null  $depths  each row's depth in a tree by key, indenting its first column; null: none
+     * @param  bool  $treeOrder  "Tree order" in the toolbar, back to a tree's order from a sorted column (the page's `resetSort`)
      */
     public function __construct(
         public array $columns,
@@ -56,6 +58,8 @@ final readonly class TableView implements Htmlable
         public ?Closure $recordClasses = null,
         public ?ContentGrid $grid = null,
         public ?Stack $layout = null,
+        public ?array $depths = null,
+        public bool $treeOrder = false,
     ) {}
 
     public function toHtml(): string

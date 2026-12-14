@@ -216,7 +216,7 @@ describe('content type pages', function () {
         config(['hata.panel.content_alignment' => 'center']);
         $page = Entry::factory()->page()->create();
 
-        expect(contentArea(Livewire::test('hata::admin.content.index', ['resource' => 'pages'])->html()))
+        expect(contentArea(Livewire::test('hata::admin.resources.index', ['resource' => 'pages'])->html()))
             ->toBe(['max-w-7xl', 'hata.content-width.content.pages', 'full'])
             ->and(contentArea(Livewire::test('hata::admin.resources.edit', ['resource' => 'pages', 'record' => $page->id])->html()))
             ->toBe(['max-w-7xl', 'hata.content-width.content.pages', 'center']);
@@ -234,7 +234,7 @@ describe('content type pages', function () {
             }
         });
 
-        expect(contentArea(Livewire::test('hata::admin.content.index', ['resource' => 'posts'])->html()))
+        expect(contentArea(Livewire::test('hata::admin.resources.index', ['resource' => 'posts'])->html()))
             ->toBe(['max-w-screen-2xl', 'hata.content-width.content.posts', 'left'])
             ->and(contentArea(Livewire::test('hata::admin.resources.create', ['resource' => 'posts'])->html()))
             ->toBe(['max-w-screen-2xl', 'hata.content-width.content.posts', 'left'])

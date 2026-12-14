@@ -1,3 +1,4 @@
+{{-- Blocks list only; removed in roadmap item 7. --}}
 {{-- The confirmation dialogs of a list of records (ListsEntries). Needs $trashDays. --}}
 <x-hata::confirm-modal
     wire:model.self="showTrashModal"

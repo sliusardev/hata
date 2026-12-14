@@ -10,6 +10,7 @@ return [
         'create' => 'Add',
         'search' => 'Search',
         'select_all' => 'Select every record on the page',
+        'tree_order' => 'Tree order',
         'sort' => [
             'label' => 'Sort by',
             'default' => 'Default order',
@@ -119,6 +120,7 @@ return [
         'deleted' => '“:title” deleted.',
         'deleted_many' => ':count record deleted.|:count records deleted.',
         'trashed' => '“:title” moved to the trash.',
+        'trashed_with_descendants' => '“:title” and the :count record under it moved to the trash.|“:title” and the :count records under it moved to the trash.',
         'trashed_many' => ':count record moved to the trash.|:count records moved to the trash.',
         'in_use' => '“:title” is in use by other records, so it was not deleted.',
         'refused_many' => ':count picked record was not deleted: it is in use, or your role may not delete it.|:count picked records were not deleted: they are in use, or your role may not delete them.',
@@ -145,6 +147,7 @@ return [
         'move_many_confirm' => 'The selected records go to the trash. You can restore them within :count day.|The selected records go to the trash. You can restore them within :count days.',
         'delete_heading' => 'Delete the record for good?',
         'delete_record_confirm' => '“:title” will be deleted for good. This cannot be undone.',
+        'with_descendants' => 'The :count record under it goes with it.|The :count records under it go with it.',
         'delete_many_confirm' => 'The selected records will be deleted for good. This cannot be undone.',
         'deleted' => '“:title” is deleted for good.',
         'deleted_many' => ':count record deleted for good.|:count records deleted for good.',

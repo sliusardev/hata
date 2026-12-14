@@ -47,6 +47,12 @@ use InvalidArgumentException;
 class ResourcesServiceProvider extends ServiceProvider
 {
     /**
+     * Where Hata's own list entries of a resource are registered: every resource's list, and every content type's
+     * (`content.*`: the Blocks list, which is no resource's, shows none of them).
+     */
+    private const array LIST_TARGETS = ['resources.*', 'content.*'];
+
+    /**
      * Binds the registry with the resources listed in `config/hata.php` → `resources`, in that order, and adds its
      * public source (`resources`, ResourceSource, after content's) to `Hata::publicSources()`. A config cache built
      * before the list existed has no such key; the site then has no resources. `ResourcePaths` and
@@ -217,6 +223,8 @@ class ResourcesServiceProvider extends ServiceProvider
      * the record is deleted for good, read from the row), Restore (`restore` 10, needs `edit`) and Delete for good
      * (`force-delete` 20, needs `delete`, asks first) in the "⋮" menu, and the same two in the bulk bar (`restore` 10,
      * `force-delete` 20). Shown in the Trash tab only, where Hata's own Edit, Delete, Publish and Unpublish are not.
+     * The actions are a content type's too (`content.*`, where the Blocks list, which is no resource's, shows none of
+     * them); its trashed rows' column is content's own (`removal` on `content.*`, `HataServiceProvider`).
      */
     private function registerTrashEntries(): void
     {
@@ -233,7 +241,7 @@ class ResourcesServiceProvider extends ServiceProvider
             visibleFrom: 'md',
         ));
 
-        Hata::rowActions('resources.*')
+        Hata::rowActions(self::LIST_TARGETS)
             ->add(new RowAction(
                 key: 'restore',
                 label: 'hata::resources.actions.restore',
@@ -255,7 +263,7 @@ class ResourcesServiceProvider extends ServiceProvider
                 modalDescription: 'hata::resources.trash.delete_record_confirm',
             ));
 
-        Hata::bulkActions('resources.*')
+        Hata::bulkActions(self::LIST_TARGETS)
             ->add(new BulkAction(
                 key: 'restore',
                 label: 'hata::resources.actions.restore',
@@ -283,11 +291,13 @@ class ResourcesServiceProvider extends ServiceProvider
      * 16) and the bulk bar (`publish` 20, `unpublish` 21) of every publishing resource's list (a `Publishable` model),
      * none of them in a trash. They need `edit`; in the "⋮" menu Publish is offered for a record that is not published
      * yet (a draft, or one scheduled for later: publishing dates it now), Unpublish for one that is published or
-     * scheduled. The badge reads the row's own columns: no query.
+     * scheduled. The badge reads the row's own columns: no query. All of them only where editors set the publication
+     * (`publishesInForm()`: not a term's list). The actions are a content type's too (`content.*`), the badge is
+     * content's own there (`status` on `content.*`, `HataServiceProvider`).
      */
     private function registerPublishingEntries(): void
     {
-        $publishes = fn (ListContext $context): bool => ! $context->isTrash() && ($context->resource?->publishes() ?? false);
+        $publishes = fn (ListContext $context): bool => ! $context->isTrash() && $context->resource !== null && $context->resource->publishes() && $context->resource->publishesInForm();
         $edits = fn (HataUser $user, Model $record, ListContext $context): bool => $context->resource?->allows('edit', $user, $record) ?? false;
         $state = function (Model $record): ?EntryState {
             $state = method_exists($record, 'state') ? $record->state() : null;
@@ -304,7 +314,7 @@ class ResourcesServiceProvider extends ServiceProvider
             visibleFrom: 'md',
         ));
 
-        Hata::rowActions('resources.*')
+        Hata::rowActions(self::LIST_TARGETS)
             ->add(new RowAction(
                 key: 'publish',
                 label: 'hata::resources.actions.publish',
@@ -328,7 +338,7 @@ class ResourcesServiceProvider extends ServiceProvider
 
         $mayEdit = fn (HataUser $user, ListContext $context): bool => $context->resource?->allows('edit', $user) ?? false;
 
-        Hata::bulkActions('resources.*')
+        Hata::bulkActions(self::LIST_TARGETS)
             ->add(new BulkAction(
                 key: 'publish',
                 label: 'hata::resources.actions.publish',
@@ -351,14 +361,14 @@ class ResourcesServiceProvider extends ServiceProvider
 
     /**
      * The language filter (`locale`, in the address as `filter[locale]`) of every resource's list, shown only for a
-     * `Translatable` model on a site with more than one content language. The translation chips are no column: the
+     * `Translatable` model on a site with more than one content language (a content type's list too, `content.*`). The translation chips are no column: the
      * list draws them under each row's title (`ResourceListPage::showsTranslations()`), as the content list does.
      */
     private function registerTranslationEntries(): void
     {
         $shown = fn (ListContext $context): bool => $context->resource !== null && ResourceTranslations::shown($context->resource);
 
-        Hata::filters('resources.*')->add(new TableFilter(
+        Hata::filters(self::LIST_TARGETS)->add(new TableFilter(
             key: 'locale',
             label: 'hata::resources.list.language',
             options: function (): array {
@@ -511,14 +521,14 @@ class ResourcesServiceProvider extends ServiceProvider
      * Edit is View (relabelled by `Resources::register()`) for a user who may view, and Delete stays registered but
      * allows nothing, so a forged row delete is a 403 rather than a 404 (a forged bulk delete is a 404: the bulk bar
      * names only the actions it shows). A site removes or changes them by key under
-     * `resources.*` or `resources.<key>`; the list runs a Delete whose handler is still `DeleteRecord` itself, so its
-     * dialog can name the record.
+     * `resources.*` or `resources.<key>` (a content type's: `content.*`, its group or `content.<key>`); the list runs a
+     * Delete whose handler is still `DeleteRecord` itself, so its dialog can name the record.
      */
     private function registerListActions(): void
     {
         $allows = fn (string $action): \Closure => fn (HataUser $user, Model $record, ListContext $context): bool => $context->resource?->allows($action, $user, $record) ?? false;
 
-        Hata::rowActions('resources.*')
+        Hata::rowActions(self::LIST_TARGETS)
             ->add(RowAction::link(
                 'edit',
                 'hata::resources.actions.edit',
@@ -559,16 +569,18 @@ class ResourcesServiceProvider extends ServiceProvider
                 label: 'hata::resources.actions.delete',
                 icon: 'trash',
                 handler: DeleteRecord::class,
+                visibleIn: fn (ListContext $context): bool => ! $context->isTrash() && $context->resource !== null,
                 permission: $allows('delete'),
                 order: 20,
                 danger: true,
             ));
 
-        Hata::bulkActions('resources.*')->add(new BulkAction(
+        Hata::bulkActions(self::LIST_TARGETS)->add(new BulkAction(
             key: 'delete',
             label: 'hata::resources.actions.delete',
             icon: 'trash',
             handler: DeleteRecord::class,
+            visibleIn: fn (ListContext $context): bool => ! $context->isTrash() && $context->resource !== null,
             permission: fn (HataUser $user, ListContext $context): bool => $context->resource?->allows('delete', $user) ?? false,
             order: 10,
             danger: true,

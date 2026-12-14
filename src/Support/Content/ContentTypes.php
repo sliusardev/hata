@@ -4,9 +4,11 @@ namespace Hata\Support\Content;
 
 use Hata\Content\BlockType;
 use Hata\Content\ContentType;
+use Hata\Content\TermFilter;
 use Hata\Forms\Components\Field;
 use Hata\Forms\Components\Placeholder;
 use Hata\Forms\FormPlace;
+use Hata\Hata;
 use Hata\Resources\Resource;
 use Hata\Resources\Resources;
 use Hata\Support\Localization\LanguageCatalog;
@@ -47,7 +49,7 @@ class ContentTypes
      * Also refuses a base that another public source (a module's, not content) claims in some language
      * (assertBasesFree()), and anything in `fields()` that is not a field (a content type's form has no sections or tabs).
      * A type is also a resource of kind `Content` (`Resources::register()`, in the admin), found by its key wherever a
-     * resource is. Costs no query.
+     * resource is; a taxonomy adds its filter to its types' lists (`TermFilter`). Costs no query.
      *
      * @throws InvalidArgumentException
      * @throws LogicException when the type does not declare `key()`
@@ -97,6 +99,11 @@ class ContentTypes
 
         $this->types[$type->key()] = $type;
         $this->permissions->register($type->key(), self::ACTIONS, $type->translationGroup('permissions'));
+
+        // a taxonomy's filter on the lists of the types it classifies (no query: its options are read by a list)
+        if ($type->isTaxonomy()) {
+            Hata::filters('content.@records')->add(TermFilter::for($type));
+        }
 
         // into the resource registry once it is built (it takes the types registered so far when it is): building it
         // here would boot the resources' models before Eloquent's event dispatcher is set, losing their model events

@@ -20,7 +20,8 @@ use Hata\Support\Admin\Registry\HasChanges;
  * `title`, escaped). `$wrap` lets the cell's text wrap (a table's cells stay on one line otherwise), and `$lineClamp`
  * shows at most that many lines of a `Closure` value and hides the rest (it needs `$wrap`). `$class` holds the classes of
  * the value (a text column's `weight()`, `size()`, `color()`), and `$cover` marks an image drawn 100% wide, which spans
- * a card's top when it is the card's first component.
+ * a card's top when it is the card's first component. `$heading` is a `Closure(ListContext): ?string` that names the
+ * column on one list in place of `$label` (null keeps the label), asked once per list render.
  *
  * The options after `value` are best given as named arguments.
  */
@@ -52,5 +53,6 @@ final readonly class TableColumn implements Entry
         public ?int $lineClamp = null,
         public ?string $class = null,
         public bool $cover = false,
+        public ?Closure $heading = null,
     ) {}
 }

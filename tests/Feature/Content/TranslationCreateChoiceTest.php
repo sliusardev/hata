@@ -102,7 +102,7 @@ it('offers both choices in the language card', function () {
 it('links a grey chip to the empty form', function () {
     $page = Entry::factory()->published()->create(['title' => 'Home']);
 
-    $chips = Str::of(Livewire::test('hata::admin.content.index', ['resource' => 'pages'])->html())
+    $chips = Str::of(Livewire::test('hata::admin.resources.index', ['resource' => 'pages'])->html())
         ->after('data-test="translations-'.$page->id.'"')->before('</div>')->toString();
 
     expect($chips)->toContain('data-test="chip-uk" data-state="missing"')

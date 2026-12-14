@@ -11,6 +11,8 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 
 /**
+ * Blocks list only; removed in roadmap item 7.
+ *
  * The list's actions on several picked records of one type. Ids that are not records of the type in the state the
  * action needs are left out, so a stale pick does nothing.
  */

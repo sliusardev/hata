@@ -1,3 +1,4 @@
+{{-- Blocks list only; removed in roadmap item 7. --}}
 {{-- The table of a list of records (ListsEntries) and its bulk bar. A row's actions follow its own type's abilities. --}}
 <div class="rounded-xl border border-zinc-200 bg-white px-4 shadow-xs dark:border-zinc-700 dark:bg-zinc-900/40">
     <flux:table :paginate="$this->entries" pagination:class="pb-3">

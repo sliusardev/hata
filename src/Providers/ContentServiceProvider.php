@@ -2,10 +2,6 @@
 
 namespace Hata\Providers;
 
-use Closure;
-use Hata\Actions\Content\DeleteEntry;
-use Hata\Actions\Content\RestoreEntry;
-use Hata\Actions\Content\TrashEntry;
 use Hata\Content\BlockType;
 use Hata\Content\Cards\BlockPlacementCard;
 use Hata\Content\Cards\HomePageCard;
@@ -17,10 +13,11 @@ use Hata\Models\Entry;
 use Hata\Support\Admin\AdminMenu;
 use Hata\Support\Admin\AdminMenuItem;
 use Hata\Support\Admin\Lists\ListContext;
-use Hata\Support\Admin\Lists\RowAction;
+use Hata\Support\Admin\Lists\TableColumn;
 use Hata\Support\Content\ContentTypes;
 use Hata\Support\Permissions\PermissionRegistry;
-use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
 
@@ -68,48 +65,56 @@ class ContentServiceProvider extends ServiceProvider
         Hata::formCards('content.@blocks')->add(BlockPlacementCard::card());
         Hata::formCards('content.pages')->add(HomePageCard::card());
 
-        $this->registerFormActions();
+        $this->registerListColumns();
     }
 
     /**
-     * Delete, Restore and Delete for good of a content form, by content's rules (the subtree goes with its page;
-     * `TrashEntry`, `RestoreEntry`, `DeleteEntry`): row actions on `content.*` the content form runs, offered only
-     * where a list context names the type's resource (the form's), so the content list keeps its own.
+     * The columns of the content lists that are content's own: the terms of a record under each taxonomy of its type
+     * (`taxonomies`, order 15, on the lists of records whose type has an active taxonomy, the page's terms read in one
+     * query) and a term's number of records (`records`, order 20, on a taxonomy's list, a subquery of the page query).
      */
-    private function registerFormActions(): void
+    private function registerListColumns(): void
     {
-        $allows = fn (string $action): Closure => fn (HataUser $user, Model $record, ListContext $context): bool => $context->resource?->allows($action, $user, $record) ?? false;
+        $views = 'hata::partials.admin.lists.columns.content.';
 
-        Hata::rowActions('content.*')
-            ->add(new RowAction(
-                key: 'delete',
-                label: 'hata::resources.actions.delete',
-                icon: 'trash',
-                handler: TrashEntry::class,
-                visibleIn: fn (ListContext $context): bool => $context->resource !== null && ! $context->isTrash(),
-                permission: $allows('delete'),
-                order: 100,
-                danger: true,
-            ))
-            ->add(new RowAction(
-                key: 'restore',
-                label: 'hata::resources.actions.restore',
-                icon: 'arrow-uturn-left',
-                handler: RestoreEntry::class,
-                visibleIn: fn (ListContext $context): bool => $context->resource !== null && $context->isTrash(),
-                permission: $allows('edit'),
-                order: 10,
-            ))
-            ->add(new RowAction(
-                key: 'force-delete',
-                label: 'hata::resources.actions.force_delete',
-                icon: 'trash',
-                handler: DeleteEntry::class,
-                visibleIn: fn (ListContext $context): bool => $context->resource !== null && $context->isTrash(),
-                permission: $allows('delete'),
-                order: 20,
-                danger: true,
-            ));
+        Hata::columns('content.@records')->add(new TableColumn(
+            'taxonomies',
+            'hata::content.list.columns.taxonomies',
+            $views.'taxonomies',
+            with: ['terms' => fn (BelongsToMany $terms) => $terms->select(['entries.id', 'entries.type', 'entries.title'])],
+            visibleIn: function (ListContext $context): bool {
+                $types = $this->app->make(ContentTypes::class);
+
+                return $context->type !== null && array_any(
+                    $types->taxonomiesOf($context->type->key()),
+                    fn (ContentType $taxonomy): bool => $types->isActive($taxonomy->key()),
+                );
+            },
+            order: 15,
+            visibleFrom: 'lg',
+            // the list's active taxonomies by name (`Categories / Tags`)
+            heading: function (ListContext $context): ?string {
+                $types = $this->app->make(ContentTypes::class);
+                $names = [];
+
+                foreach ($context->type === null ? [] : $types->taxonomiesOf($context->type->key()) as $taxonomy) {
+                    if ($types->isActive($taxonomy->key())) {
+                        $names[] = $taxonomy->pluralModelLabel();
+                    }
+                }
+
+                return $names === [] ? null : implode(' / ', $names);
+            },
+        ));
+
+        Hata::columns('content.@taxonomies')->add(new TableColumn(
+            'records',
+            'hata::content.list.columns.records',
+            $views.'records',
+            with: fn (Builder $query) => $query->withCount('termRecords'),
+            order: 20,
+            visibleFrom: 'md',
+        ));
     }
 
     /**

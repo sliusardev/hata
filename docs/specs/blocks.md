@@ -368,11 +368,11 @@ content widget.
 
 ### All blocks
 
-The records of every active block type the user may list, in one flat list (no tree), built from the same code as a
-content type's list: the trait `Hata\Livewire\Admin\Concerns\ListsEntries` (tabs, search, language, sort, row and
-bulk actions, trash) and the partials `hata::partials.admin.content.list-tabs`, `list-table` and `list-dialogs`, over
-`EntryListQuery::forTypes()`. A row looks like a block's row on the content list: no address line, no thumbnail, no
-"View".
+The records of every active block type the user may list, in one flat list (no tree), built from content's own list
+code, kept for this list only until roadmap item 7 moves it onto the resource list (a content type's list already is
+the resource list): the trait `Hata\Livewire\Admin\Concerns\ListsEntries` (tabs, search, language, sort, row and
+bulk actions, trash), the partials `hata::partials.admin.content.list-tabs`, `list-table` and `list-dialogs`, over
+`EntryListQuery::forTypes()`, all marked "Blocks list only". A row has no address line, no thumbnail, no "View".
 
 | Part | |
 |---|---|
@@ -380,7 +380,7 @@ bulk actions, trash) and the partials `hata::partials.admin.content.list-tabs`, 
 | Tabs | the content list's, with their counts in one query: All, Published, Drafts, Scheduled, Trash (the status tabs while one listed type has a status) |
 | Type filter | a native select (`type`, kept in the address as `?type=<key>`, `data-test="list-type"`): "All types" and the active block types the user may list, drawn while there are two or more. An unknown key, a type that is not a block type, is off or that the user may not list is ignored (the list shows every type). The tabs' counts follow it |
 | Position filter | a native select (`position`, `?position=`, `data-test="list-position"`): "All positions", each position of the theme in use by its label, "Not placed" (`_none`: no placement with a position) and "Not in this theme" (`_other`: a stored position the theme lacks; a theme position key never starts with `_`). A subquery on `block_placements`, no query of its own; the counts ignore it, as they ignore the search |
-| Language | the content list's select, remembered in the same session key (`content.list_locale`): an editor narrowed to a language finds the blocks in it too |
+| Language | a select of the site's languages, remembered in the session (`content.list_locale`, the Blocks list's own) |
 | Search | the content list's (`search_index`, `?q=`) |
 | Clear filters | clears the search, the position and the registered filters, keeping the type (what the list is about, as a type is on its own list) |
 | Create | the types the user may create (`<key>.create`): one type is a plain button with its "create" label (`data-test="create-block"`); several are a `flux:dropdown` "New block" with a menu item per type (its icon and label, `create-block-<key>`); while the list is narrowed to a type the user may create, that type's button comes first with the others in a menu beside it (`flux:button.group`). No button when none. The empty state ("No blocks yet") carries the same control |

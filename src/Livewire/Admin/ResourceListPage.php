@@ -6,6 +6,7 @@ use Closure;
 use Flux\Flux;
 use Hata\Actions\Resources\DeleteRecord;
 use Hata\Actions\Resources\EmptyRecordTrash;
+use Hata\Actions\Resources\ForceDeleteRecord;
 use Hata\Actions\Resources\PruneRecordTrash;
 use Hata\Contracts\HataUser;
 use Hata\Enums\EntryState;
@@ -14,11 +15,14 @@ use Hata\Models\Concerns\HasSearchIndex;
 use Hata\Panels\Concerns\InteractsWithPanel;
 use Hata\Resources\Concerns\Searchable;
 use Hata\Resources\Resource;
+use Hata\Resources\ResourceKind;
 use Hata\Resources\Resources;
 use Hata\Support\Admin\Lists\BulkAction;
 use Hata\Support\Admin\Lists\ListContext;
+use Hata\Support\Admin\Lists\RowAction;
 use Hata\Support\Content\PublicationStates;
 use Hata\Support\Resources\RecordTrash;
+use Hata\Support\Resources\RecordTree;
 use Hata\Support\Resources\ResourceTranslations;
 use Hata\Tables\Concerns\InteractsWithTable;
 use Hata\Tables\ContentGrid;
@@ -43,13 +47,20 @@ use Throwable;
  * in the page's dialog, which names the record. The page `hata::admin.resources.index` extends it and holds the
  * markup (decision 32). On a translatable resource of a multilingual site, the translation chips under each row's
  * title (`showsTranslations()`; the page reads their groups once, `ResourceTranslations::load()`) and Hata's filter
- * `locale`, whose value the session remembers (`resources.<key>.locale`) as the language a new record starts in. On a publishing resource (a
- * `Publishable` model) the tabs All, Published, Drafts and Scheduled (`tab` in the address), each with its count from
+ * `locale`: the list opens on every language until one is chosen, and the session remembers the choice
+ * (`<target>.locale`: `resources.<key>.locale`, `content.<key>.locale`), so the list opens in it again and a new record
+ * starts in it. On a publishing resource (a `Publishable` model whose editors set the publication,
+ * `publishesInForm()`) the tabs All, Published, Drafts and Scheduled (`tab` in the address), each with its count from
  * one query (`counts()`), Hata's column `status` and its row and bulk actions `publish` and `unpublish`. On a resource
  * with a trash (a `SoftDeletes` model) the tab Trash at the end (`onlyTrashed()`, the newest trashed first), where
  * Hata's column `removal`, its row and bulk `restore` and `force-delete` and "Empty the trash" (`EmptyRecordTrash`)
  * are; Delete then moves a record to the trash, and the list prunes the resource's trash at most once an hour, after
  * the response (`PruneRecordTrash::forResource()`). A resource without either has no tabs and reads nothing of them.
+ * On a tree resource (`Resource::treeRelation()`) the rows come in tree order (`RecordTree::sort()`, one query) until a
+ * column is sorted, with "Tree order" to go back, and on All, unsearched and unfiltered (the language aside), the
+ * first column is indented by depth; Delete moves the subtree to the trash and its dialogs count the records below.
+ * A content type's list is this list (`<admin>/content/<key>`, entries under `content.*`); a resource whose
+ * `getListRedirectUrl()` gives an address (a block type's) sends there instead.
  * The page's view draws the table with `{{ $this->table }}` (`InteractsWithTable`, the shared renderer of Hata pages):
  * the search, filters, rows with the chips and `recordClasses()`, the bulk bar and the empty state of the tab.
  *
@@ -60,6 +71,7 @@ use Throwable;
  * @property-read bool $hasAnyRecords
  * @property-read array<string, bool> $abilities
  * @property-read Model|null $deletingRecord
+ * @property-read int $deletingDescendants
  * @property-read TableView $table
  */
 abstract class ResourceListPage extends Component
@@ -94,6 +106,11 @@ abstract class ResourceListPage extends Component
     public string $dir = '';
 
     /**
+     * The sort key of a tree's order (no column's).
+     */
+    public const string TREE_SORT = 'tree';
+
+    /**
      * The tab the list shows: one of `tabs()`, else All.
      */
     #[Url(except: 'all')]
@@ -112,10 +129,25 @@ abstract class ResourceListPage extends Component
     public function mount(string $resource): void
     {
         $this->resourceKey = $resource;
+        $locale = $this->filters['locale'] ?? '';
+        $redirect = $this->resource->getListRedirectUrl(array_filter([
+            'tab' => $this->tab === 'all' ? '' : $this->tab,
+            'q' => $this->search,
+            'locale' => is_string($locale) ? $locale : '',
+            'sort' => $this->sort,
+            'dir' => $this->dir,
+        ], fn (string $value): bool => $value !== ''));
+
+        if ($redirect !== null) {
+            $this->redirect($redirect);
+
+            return;
+        }
 
         $this->authorizeList();
         $this->search = mb_substr($this->search, 0, self::SEARCH_MAX);
         $this->tab = $this->knownTab($this->tab);
+        $this->openInRememberedLocale();
         $this->rememberLocale();
         $this->pruneTrash();
     }
@@ -137,7 +169,7 @@ abstract class ResourceListPage extends Component
     public function tabs(): array
     {
         $resource = $this->resource;
-        $tabs = $resource->publishes() ? ['all', 'published', 'drafts', 'scheduled'] : [];
+        $tabs = $resource->publishes() && $resource->publishesInForm() ? ['all', 'published', 'drafts', 'scheduled'] : [];
 
         if ($resource->trashes()) {
             $tabs = [...($tabs === [] ? ['all'] : $tabs), 'trash'];
@@ -248,6 +280,13 @@ abstract class ResourceListPage extends Component
         $registered = $this->registeredSort($sort);
         $keyName = $query->getModel()->getKeyName();
 
+        if ($sort === self::TREE_SORT && ($tree = RecordTree::for($this->resource)) !== null) {
+            /** @var LengthAwarePaginator<int, Model> $records */
+            $records = $tree->sort($query)->paginate($this->resource->perPage());
+
+            return $this->withTranslations($records);
+        }
+
         if ($sort === '') {
             // The trash without a chosen sort: the newest trashed first.
             $query->orderBy(RecordTrash::column($query->getModel()), 'desc');
@@ -265,11 +304,42 @@ abstract class ResourceListPage extends Component
         /** @var LengthAwarePaginator<int, Model> $records */
         $records = $query->paginate($this->resource->perPage());
 
+        return $this->withTranslations($records);
+    }
+
+    /**
+     * The page's records with their groups' translations read, for the chips (one query).
+     *
+     * @param  LengthAwarePaginator<int, Model>  $records
+     * @return LengthAwarePaginator<int, Model>
+     */
+    private function withTranslations(LengthAwarePaginator $records): LengthAwarePaginator
+    {
         if ($this->showsTranslations()) {
             ResourceTranslations::load($this->resource, $records->getCollection());
         }
 
         return $records;
+    }
+
+    /**
+     * Whether the rows are indented by depth: in tree order on All, with no search and no filter but the language
+     * (the tree of one language is whole), where every record's parent is listed before it.
+     */
+    public function indentsTree(): bool
+    {
+        return $this->sortColumn() === self::TREE_SORT && $this->tab === 'all' && trim($this->search) === ''
+            && array_diff_key($this->activeListFilters(), ['locale' => true]) === [];
+    }
+
+    /**
+     * Back to the tree's order from a sorted column.
+     */
+    public function resetSort(): void
+    {
+        [$this->sort, $this->dir] = ['', ''];
+        $this->selected = [];
+        $this->resetPage();
     }
 
     /**
@@ -306,8 +376,12 @@ abstract class ResourceListPage extends Component
             return $this->sort;
         }
 
-        // The trash is in the order its records were trashed, which no column shows.
-        return $this->tab === 'trash' ? '' : $this->resource->defaultSort()[0];
+        // The trash is in the order its records were trashed, which no column shows; a tree is in its own order.
+        return match (true) {
+            $this->tab === 'trash' => '',
+            $this->resource->treeRelation() !== null => self::TREE_SORT,
+            default => $this->resource->defaultSort()[0],
+        };
     }
 
     /**
@@ -315,6 +389,10 @@ abstract class ResourceListPage extends Component
      */
     public function sortDirection(): string
     {
+        if ($this->sortColumn() === self::TREE_SORT) {
+            return 'asc';
+        }
+
         if ($this->sortColumn() !== $this->sort) {
             return $this->resource->defaultSort()[1];
         }
@@ -377,6 +455,29 @@ abstract class ResourceListPage extends Component
     }
 
     /**
+     * How many records below the one the delete dialog asks about go to the trash with it (a tree resource's; one
+     * query, only while the dialog is open).
+     */
+    #[Computed]
+    public function deletingDescendants(): int
+    {
+        $record = $this->showDeleteModal ? $this->deletingRecord : null;
+
+        return $record === null || ! $this->resource->trashes() ? 0 : count(RecordTree::for($this->resource)?->descendantKeys($record) ?? []);
+    }
+
+    /**
+     * Hata's own Delete for good says how many trashed records below the record go with it (a tree resource's).
+     */
+    protected function rowActionDescription(RowAction $action, Model $record, string $description): string
+    {
+        $tree = $action->key === 'force-delete' && $action->handler === ForceDeleteRecord::class ? RecordTree::for($this->resource) : null;
+        $below = $tree === null ? 0 : count($tree->descendantKeys($record));
+
+        return $below > 0 ? $description.' '.trans_choice('hata::resources.trash.with_descendants', $below) : $description;
+    }
+
+    /**
      * Hata's own Delete opens the page's dialog, which names the record; any other action is the registry's.
      */
     public function confirmRowAction(string $key, int|string $id): void
@@ -400,7 +501,7 @@ abstract class ResourceListPage extends Component
 
         $this->deletingId = $id;
         $this->showDeleteModal = true;
-        unset($this->deletingRecord);
+        unset($this->deletingRecord, $this->deletingDescendants);
     }
 
     /**
@@ -533,7 +634,7 @@ abstract class ResourceListPage extends Component
 
     protected function listContext(): ListContext
     {
-        return new ListContext($this->resource->target(), null, $this->tab, resource: $this->resource);
+        return new ListContext($this->resource->target(), $this->resource->contentType(), $this->tab, resource: $this->resource);
     }
 
     /**
@@ -567,7 +668,7 @@ abstract class ResourceListPage extends Component
             default => null,
         };
 
-        return $state === null || ! $this->resource->publishes() ? $query : PublicationStates::apply($query, $state, $query->getModel()->getTable());
+        return $state === null || ! $this->resource->publishes() || ! $this->resource->publishesInForm() ? $query : PublicationStates::apply($query, $state, $query->getModel()->getTable());
     }
 
     /**
@@ -580,7 +681,7 @@ abstract class ResourceListPage extends Component
 
     protected function forgetList(): void
     {
-        unset($this->records, $this->hasAnyRecords, $this->deletingRecord, $this->counts);
+        unset($this->records, $this->hasAnyRecords, $this->deletingRecord, $this->deletingDescendants, $this->counts);
 
         // The action emptied the page the list was on: show the last one that still has rows.
         if ($this->getPage() > 1 && $this->records->isEmpty()) {
@@ -650,6 +751,8 @@ abstract class ResourceListPage extends Component
             recordClasses: $resource->recordClasses(),
             grid: ContentGrid::for($resource),
             layout: app(Resources::class)->layout($resource->key()),
+            depths: $this->indentsTree() ? RecordTree::for($resource)?->depths($records->getCollection()) : null,
+            treeOrder: $resource->treeRelation() !== null && $this->tab !== 'trash' && $this->sortColumn() !== self::TREE_SORT,
         );
     }
 
@@ -685,7 +788,25 @@ abstract class ResourceListPage extends Component
     }
 
     /**
-     * Keeps the language filter's value (empty for every language) in the session, so a new record starts in it.
+     * Opens the list in the language chosen last (the session's, `localeSessionKey()`) when the address names none;
+     * every language until one is chosen.
+     */
+    private function openInRememberedLocale(): void
+    {
+        if (array_key_exists('locale', $this->filters) || ! ResourceTranslations::shown($this->resource)) {
+            return;
+        }
+
+        $remembered = session($this->resource->localeSessionKey());
+
+        if (is_string($remembered) && $remembered !== '') {
+            $this->filters['locale'] = $remembered;
+        }
+    }
+
+    /**
+     * Keeps the language filter's value (empty for every language) in the session, so the list opens in it again and
+     * a new record starts in it.
      */
     private function rememberLocale(): void
     {
@@ -705,7 +826,10 @@ abstract class ResourceListPage extends Component
     {
         $resource = $this->resource;
 
-        if (! $resource->trashes() || ! Cache::add('resources.prune_trash.'.$resource->key(), true, now()->addHour())) {
+        // the entries' trash is pruned as one, whichever content type's list opens (`PruneEntryTrash`)
+        $key = $resource->kind() === ResourceKind::Content ? 'content.prune_trash' : 'resources.prune_trash.'.$resource->key();
+
+        if (! $resource->trashes() || ! Cache::add($key, true, now()->addHour())) {
             return;
         }
 

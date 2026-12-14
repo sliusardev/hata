@@ -10,6 +10,7 @@ use Hata\Models\Media;
 use Hata\Pages\Page;
 use Hata\Resources\Resource;
 use Hata\Resources\ResourceForm;
+use Hata\Resources\ResourceKind;
 use Hata\Support\Admin\Lists\SortColumn;
 use Hata\Support\Admin\Lists\TableColumn;
 use Hata\Support\Translation\VendorTranslations;
@@ -234,7 +235,9 @@ abstract class Column
      */
     private function selectLabels(Resource $resource): array
     {
-        if ($this->countOf !== null || $this->isRelated()) {
+        // a content type's form is built when a page first asks for it, never while it registers (its taxonomies may
+        // come later, and the build reads the registry being made)
+        if ($this->countOf !== null || $this->isRelated() || $resource->kind() === ResourceKind::Content) {
             return [];
         }
 
@@ -400,7 +403,7 @@ abstract class Column
     /**
      * @return array<int|string, mixed>|Closure(Builder<Model>): void
      */
-    private function with(): array|Closure
+    protected function with(): array|Closure
     {
         if ($this->countOf !== null) {
             $relation = $this->countOf;

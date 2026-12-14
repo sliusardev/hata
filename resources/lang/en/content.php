@@ -148,6 +148,7 @@ return [
             'status' => 'Status',
             'author' => 'Author',
             'date' => 'Date',
+            'updated' => 'Updated',
             'removal' => 'Deletion',
             'actions' => 'Actions',
         ],

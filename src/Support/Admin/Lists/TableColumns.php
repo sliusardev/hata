@@ -27,9 +27,16 @@ final class TableColumns extends TargetedRegistry
     {
         $registry = $this->resolve($context->target);
 
-        return array_values(array_filter(
+        $columns = array_filter(
             $registry->entriesFor($user, $context),
             fn (TableColumn $column): bool => $column->visibleIn === null || (bool) ($column->visibleIn)($context),
+        );
+
+        return array_values(array_map(
+            fn (TableColumn $column): TableColumn => $column->heading !== null && ($heading = ($column->heading)($context)) !== null
+                ? $column->with(label: $heading)
+                : $column,
+            $columns,
         ));
     }
 

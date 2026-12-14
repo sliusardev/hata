@@ -2,6 +2,8 @@
 
 namespace Hata\Content;
 
+use Closure;
+use Hata\Content\Columns\EntryTitleColumn;
 use Hata\Contracts\HataUser;
 use Hata\Enums\EntryStatus;
 use Hata\Forms\Components\Field;
@@ -15,8 +17,8 @@ use Hata\Forms\Components\Tabs;
 use Hata\Forms\Components\Terms;
 use Hata\Forms\Components\Textarea;
 use Hata\Forms\Components\TextInput;
-use Hata\Livewire\Admin\EntryListPage;
 use Hata\Models\Entry;
+use Hata\Models\EntryGroup;
 use Hata\Resources\RecordAddress;
 use Hata\Resources\Resource;
 use Hata\Resources\ResourceKind;
@@ -24,7 +26,9 @@ use Hata\Rules\EntrySlug;
 use Hata\Support\Admin\Forms\FormContext;
 use Hata\Support\Content\ContentTypes;
 use Hata\Support\Content\EntryPaths;
+use Hata\Support\Content\HomePage;
 use Hata\Support\Localization\ContentLocales;
+use Hata\Support\Settings\SiteSettings;
 use Hata\Tables\Columns\Column;
 use Hata\Tables\Columns\Layout\Component;
 use Hata\Tables\Columns\TextColumn;
@@ -66,14 +70,6 @@ abstract class ContentType extends Resource
     {
         /** @var Builder<Model> */
         return Entry::query()->ofType($this->key());
-    }
-
-    /**
-     * The content list's remembered language (one for every type, as its list keeps it).
-     */
-    public function localeSessionKey(): string
-    {
-        return EntryListPage::LOCALE_SESSION_KEY;
     }
 
     /**
@@ -656,13 +652,49 @@ abstract class ContentType extends Resource
     }
 
     /**
-     * The list's columns. The title for now; the content columns come with the list.
+     * The list's columns: the title (the image's thumbnail, the home page's badge and the public address with it;
+     * indented by depth in a tree, the translations under it), the author (unless the type drops it) and the last
+     * change. The status, the terms of the type's taxonomies, a term's number of records and the day a trashed record
+     * goes for good are registry entries (`content.*`, `content.@records`, `content.@taxonomies`). Read once, when the
+     * type registers: no query.
      *
      * @return list<Column|Component>
      */
     public function table(): array
     {
-        return [TextColumn::make('title')->label('hata::content.form.title')];
+        return [
+            EntryTitleColumn::make('title')->forType($this)->label('hata::content.list.columns.title')->sortable(),
+            ...($this->supports('author') ? [TextColumn::make('author.name')->label('hata::content.list.columns.author')->visibleFrom('lg')] : []),
+            TextColumn::make('updated_at')->label('hata::content.list.columns.updated')->date()->sortable()->visibleFrom('lg'),
+        ];
+    }
+
+    /**
+     * A tree type opens in tree order (`RecordTree`); any other newest change first.
+     *
+     * @return array{string, 'asc'|'desc'}
+     */
+    public function defaultSort(): array
+    {
+        return ['updated_at', 'desc'];
+    }
+
+    /**
+     * Before records go for good: the home page setting goes with the chosen record, and the groups of translations
+     * the purge leaves empty go after it, with their usages and placements (two queries, one more for an emptied
+     * group).
+     */
+    public function purging(array $keys): ?Closure
+    {
+        $groups = Entry::onlyTrashed()->whereKey($keys)->distinct()->pluck('entry_group_id')->all();
+        $groups = array_values(array_map(intval(...), $groups));
+        $home = app(HomePage::class)->id();
+
+        if ($home !== null && in_array($home, array_map(intval(...), $keys), true)) {
+            app(SiteSettings::class)->put(['home_page' => null]);
+        }
+
+        return fn () => EntryGroup::deleteEmptied($groups);
     }
 
     /**

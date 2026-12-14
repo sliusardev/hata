@@ -237,6 +237,9 @@
                 <span data-test="delete-denial">{{ $deleteDenial }}</span>
             @else
                 {{ $resource->trashes() ? trans_choice('hata::resources.trash.move_confirm', (int) config('hata.content.trash_days'), ['title' => $resource->getRecordTitle($record)]) : __('hata::resources.actions.delete_confirm', ['title' => $resource->getRecordTitle($record)]) }}
+                @if ($this->showDeleteModal && $resource->trashes() && ($below = $this->recordsBelow()) > 0)
+                    <span data-test="delete-descendants">{{ trans_choice('hata::resources.trash.with_descendants', $below) }}</span>
+                @endif
             @endif
         </x-hata::confirm-modal>
     @endif
@@ -250,6 +253,9 @@
             data-test="force-delete-record-modal"
         >
             {{ __('hata::resources.trash.delete_record_confirm', ['title' => $resource->getRecordTitle($record)]) }}
+            @if ($this->showForceDeleteModal && ($below = $this->recordsBelow()) > 0)
+                <span data-test="delete-descendants">{{ trans_choice('hata::resources.trash.with_descendants', $below) }}</span>
+            @endif
         </x-hata::confirm-modal>
     @endif
 

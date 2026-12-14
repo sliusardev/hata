@@ -15,17 +15,19 @@ use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Facades\DB;
 
 /**
- * The records of one type (or of several, `forTypes()`: the Blocks list) as the admin list shows them, in one language
- * or in all the site's: a tab, a search and a sort. The query count does not depend on the number of rows or of types:
- * the image, the author and the group's records are eager loaded with only the columns a row shows; a type with
- * taxonomies loads the rows' terms (one query more), a taxonomy the number of records under each term (a subquery).
- * Several types are a flat list (no tree order) and never a list of terms.
+ * Blocks list only; removed in roadmap item 7.
+ *
+ * The records of the Blocks list's block types (`forTypes()`) as it shows them, in one language or in all the site's:
+ * a tab, a search and a sort, a flat list. The query count does not depend on the number of rows or of types: the
+ * image, the author and the group's records are eager loaded with only the columns a row shows; a type with
+ * taxonomies loads the rows' terms (one query more). A content type's list is the resource list (`ResourceListPage`,
+ * its tree through `RecordTree`).
  */
 final class EntryListQuery
 {
     public const array TABS = ['all', 'published', 'drafts', 'scheduled', 'trash'];
 
-    public const array SORTS = ['title', 'date', 'tree'];
+    public const array SORTS = ['title', 'date'];
 
     /**
      * The columns a row needs: no body, excerpt or SEO texts.
@@ -39,12 +41,7 @@ final class EntryListQuery
 
     private ?string $search = null;
 
-    /**
-     * @var list<int>
-     */
-    private array $terms = [];
-
-    private string $sort;
+    private string $sort = 'date';
 
     /**
      * The sort of a registered column, set while `$sort` is its key.
@@ -54,7 +51,7 @@ final class EntryListQuery
     /**
      * @var 'asc'|'desc'
      */
-    private string $direction;
+    private string $direction = 'desc';
 
     /**
      * The one type of the list, or null for a list of several.
@@ -68,22 +65,11 @@ final class EntryListQuery
     private function __construct(private readonly array $types, private readonly string $locale, private readonly array $locales)
     {
         $this->type = count($types) === 1 ? $types[0] : null;
-        $this->sort = $this->hierarchical() ? 'tree' : 'date';
-        $this->direction = $this->hierarchical() ? 'asc' : 'desc';
     }
 
     /**
-     * An empty language means every language in `$locales` (the site's, in their order).
-     *
-     * @param  list<string>  $locales
-     */
-    public static function for(ContentType $type, string $locale, array $locales = []): self
-    {
-        return new self([$type], $locale, $locales);
-    }
-
-    /**
-     * The records of several types in one flat list (none: an empty list).
+     * The records of several types in one flat list (none: an empty list). An empty language means every language
+     * in `$locales` (the site's, in their order).
      *
      * @param  list<ContentType>  $types
      * @param  list<string>  $locales
@@ -91,11 +77,6 @@ final class EntryListQuery
     public static function forTypes(array $types, string $locale, array $locales = []): self
     {
         return new self($types, $locale, $locales);
-    }
-
-    private function hierarchical(): bool
-    {
-        return $this->type?->hierarchical() ?? false;
     }
 
     /**
@@ -136,30 +117,16 @@ final class EntryListQuery
     }
 
     /**
-     * Only records filed under every one of these terms (one per taxonomy filter).
-     *
-     * @param  array<array-key, int>  $ids
-     */
-    public function terms(array $ids): self
-    {
-        $this->terms = array_values(array_filter($ids, fn (int $id): bool => $id > 0));
-
-        return $this;
-    }
-
-    /**
-     * `tree` is path order and only applies to a hierarchical type; an unknown sort keeps the type's default. A sort
-     * the page got from a registered column (`$registered`, used when the key is not one of `SORTS`) is flat.
+     * An unknown sort keeps the default (newest first). A sort the page got from a registered column (`$registered`,
+     * used when the key is not one of `SORTS`).
      *
      * @param  (Closure(Builder<Entry>, string): mixed)|null  $registered
      */
     public function sort(string $column, string $direction, ?Closure $registered = null): self
     {
         if (in_array($column, self::SORTS, true)) {
-            if ($column !== 'tree' || $this->hierarchical()) {
-                $this->sort = $column;
-                $this->registered = null;
-            }
+            $this->sort = $column;
+            $this->registered = null;
         } elseif ($registered !== null) {
             $this->sort = $column;
             $this->registered = $registered;
@@ -168,15 +135,6 @@ final class EntryListQuery
         $this->direction = $direction === 'desc' ? 'desc' : 'asc';
 
         return $this;
-    }
-
-    /**
-     * Whether rows come in tree order, so the list may indent them by depth: a hierarchical type sorted as a tree,
-     * outside the trash (which is a flat list by trashing time).
-     */
-    public function isTree(): bool
-    {
-        return $this->sort === 'tree' && $this->tab !== 'trash';
     }
 
     /**
@@ -194,19 +152,8 @@ final class EntryListQuery
 
         $registry = app(ContentTypes::class);
 
-        if ($this->type?->isTaxonomy()) {
-            // A term's row says how many records are filed under it.
-            $query->withCount('termRecords');
-        } elseif (array_any($this->types, fn (ContentType $type): bool => ! $type->isTaxonomy() && $registry->taxonomiesOf($type->key()) !== [])) {
+        if (array_any($this->types, fn (ContentType $type): bool => $registry->taxonomiesOf($type->key()) !== [])) {
             $query->with(['terms' => fn (BelongsToMany $terms) => $terms->select(['entries.id', 'entries.type', 'entries.title'])]);
-        }
-
-        foreach ($this->terms as $term) {
-            $query->whereExists(fn (QueryBuilder $filed) => $filed
-                ->selectRaw('1')
-                ->from('entry_terms')
-                ->whereColumn('entry_terms.entry_id', 'entries.id')
-                ->where('entry_terms.term_id', $term));
         }
 
         return $this->order($this->scoped($query));
@@ -296,33 +243,10 @@ final class EntryListQuery
             return $query->orderBy('id', $this->direction);
         }
 
-        return match ($this->sort) {
-            'title' => $query->orderBy('title', $this->direction)->orderBy('id', $this->direction),
-            'date' => $query
+        return $this->sort === 'title'
+            ? $query->orderBy('title', $this->direction)->orderBy('id', $this->direction)
+            : $query
                 ->orderByRaw($this->direction === 'asc' ? 'coalesce(published_at, created_at) asc' : 'coalesce(published_at, created_at) desc')
-                ->orderBy('id', $this->direction),
-            // A slug never holds a space, and a space sorts before `-` and every letter and digit, so this keeps
-            // `about/team` right after `about` and before `about-us` (plain path order would not).
-            default => $this->byLanguage($query)->orderByRaw("replace(path, '/', ' ') asc")->orderBy('id'),
-        };
-    }
-
-    /**
-     * With every language listed, the tree of each language in the site's order of languages.
-     *
-     * @param  Builder<Entry>  $query
-     * @return Builder<Entry>
-     */
-    private function byLanguage(Builder $query): Builder
-    {
-        if ($this->locale !== '' || count($this->locales) < 2) {
-            return $query;
-        }
-
-        foreach ($this->locales as $code) {
-            $query->orderByRaw('case when locale = ? then 0 else 1 end', [$code]);
-        }
-
-        return $query;
+                ->orderBy('id', $this->direction);
     }
 }

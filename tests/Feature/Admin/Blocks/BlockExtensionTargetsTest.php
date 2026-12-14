@@ -43,7 +43,7 @@ function extendTarget(string $target, string $key): void
 function listHtml(string $type): string
 {
     return $type === 'pages'
-        ? Livewire::test('hata::admin.content.index', ['resource' => $type])->html()
+        ? Livewire::test('hata::admin.resources.index', ['resource' => $type])->html()
         : Livewire::withQueryParams(['type' => $type])->test('hata::admin.blocks.index')->html();
 }
 

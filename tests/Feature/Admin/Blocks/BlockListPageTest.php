@@ -340,8 +340,8 @@ it('says in the empty-trash dialog what it covers: the trash of the types and th
     Entry::factory()->published()->create()->delete();
     $this->actingAs($this->admin);
 
-    Livewire::withQueryParams(['tab' => 'trash'])->test('hata::admin.content.index', ['resource' => 'pages'])
-        ->call('confirmBulk', 'empty')
+    Livewire::withQueryParams(['tab' => 'trash'])->test('hata::admin.resources.index', ['resource' => 'pages'])
+        ->call('confirmEmptyTrash')
         ->assertDontSeeHtml('data-test="empty-trash-scope"');
 });
 
@@ -377,7 +377,7 @@ it('sends the list address of a block type to the Blocks page, and leads a block
     $this->get(route('admin.content.index', 'text'))->assertRedirect(route('admin.blocks', ['type' => 'text']));
 
     // an old bookmark keeps its view; what the Blocks list does not know is dropped
-    $this->get(route('admin.content.index', ['resource' => 'text', 'tab' => 'trash', 'q' => 'note', 'locale' => 'uk', 'sort' => 'title', 'dir' => 'desc', 'term' => ['categories' => '5'], 'other' => 'x']))
+    $this->get(route('admin.content.index', ['resource' => 'text', 'tab' => 'trash', 'q' => 'note', 'filter' => ['locale' => 'uk', 'categories' => '5'], 'sort' => 'title', 'dir' => 'desc', 'other' => 'x']))
         ->assertRedirect(route('admin.blocks', ['type' => 'text', 'tab' => 'trash', 'q' => 'note', 'locale' => 'uk', 'sort' => 'title', 'dir' => 'desc']));
     $this->get(route('admin.content.index', 'pages'))->assertOk();
 

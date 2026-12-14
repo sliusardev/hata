@@ -12,7 +12,9 @@
     `emptyTrash` (a resource's Trash tab: "Empty the trash" at the end of the search row, calling
     the page's `confirmEmptyTrash`), `recordClasses` (Closure(Model): string|array|null, a row's or a card's own
     classes), `grid` (a ContentGrid: the records as cards, `partials/admin/lists/grid`, with a select of the sortable
-    columns and a direction toggle in the toolbar, both calling `sortBy`) and `layout` (the cards' Stack/Split). A Hata page and a resource's list draw it as `{{ $this->table }}` (`Hata\Tables\TableView`,
+    columns and a direction toggle in the toolbar, both calling `sortBy`), `layout` (the cards' Stack/Split), `depths`
+    (a tree's depth per record key: the first column indented) and `treeOrder` ("Tree order" in the toolbar, calling
+    the page's `resetSort`). A Hata page and a resource's list draw it as `{{ $this->table }}` (`Hata\Tables\TableView`,
     which passes these); the users' and the content lists include it with them. The registered filters stand beside the search field. The card itself (header, rows,
     pagination, empty state) is `partials/admin/lists/records`, which `<x-hata::admin.table>` draws too.
 --}}
@@ -30,7 +32,7 @@
         somePicked() { const ids = this.pageIds(); return ids.some((id) => $wire.selected.includes(id)) && ! this.allPicked() },
         pickAll(on) { $wire.selected = on ? this.pageIds() : [] },
     }" @endif class="space-y-4" data-test="list-table">
-    @if (($searchable ?? false) || $this->listFilters !== [] || ($emptyTrash ?? false) || $gridSortable !== [])
+    @if (($searchable ?? false) || $this->listFilters !== [] || ($emptyTrash ?? false) || $gridSortable !== [] || ($treeOrder ?? false))
         <div class="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
             @if ($searchable ?? false)
                 <flux:input
@@ -64,6 +66,12 @@
                         </flux:tooltip>
                     @endif
                 </div>
+            @endif
+
+            @if ($treeOrder ?? false)
+                <flux:button variant="ghost" size="sm" icon="bars-3-bottom-left" wire:click="resetSort" @class(['sm:ms-auto' => $gridSortable === []]) data-test="tree-order">
+                    {{ __('hata::resources.list.tree_order') }}
+                </flux:button>
             @endif
 
             @if ($emptyTrash ?? false)

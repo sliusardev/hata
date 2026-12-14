@@ -287,17 +287,14 @@ class Resources
             Hata::rowActions($resource->target())->modify('edit', fn (RowAction $action): RowAction => $action->with(label: 'hata::resources.actions.view', icon: 'eye'));
         }
 
-        // a content type's list is content's own until it moves onto the resource list (its columns and filters then)
-        if ($kind !== ResourceKind::Content) {
-            foreach ($columns as $index => $column) {
-                Hata::columns($resource->target())->add($column->toTableColumn($resource, ($index + 1) * 10));
-            }
+        foreach ($columns as $index => $column) {
+            Hata::columns($resource->target())->add($column->toTableColumn($resource, ($index + 1) * 10));
+        }
 
-            $order = 0;
+        $order = 0;
 
-            foreach ($resource->filters() as $filter) {
-                Hata::filters($resource->target())->add($filter->toTableFilter($resource, $order += 10));
-            }
+        foreach ($resource->filters() as $filter) {
+            Hata::filters($resource->target())->add($filter->toTableFilter($resource, $order += 10));
         }
 
         foreach ($actions as $action) {

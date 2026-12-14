@@ -2,6 +2,7 @@
 
 namespace Hata\Actions\Resources;
 
+use Hata\Actions\Content\PruneEntryTrash;
 use Hata\Resources\Resource;
 use Hata\Resources\ResourceKind;
 use Hata\Resources\Resources;
@@ -48,20 +49,25 @@ class PruneRecordTrash
             }
 
             $done[$table] = true;
-            $removed += $this->prune($model);
+            $removed += $this->prune($model, $resource);
         }
 
         return $removed;
     }
 
     /**
-     * Prunes one resource's model (a list's own prune).
+     * Prunes one resource's model (a list's own prune); a content type's list prunes the entries' trash, content's own
+     * (`PruneEntryTrash`).
      *
      * @return int How many records were deleted.
      */
     public function forResource(Resource $resource): int
     {
-        return $resource->trashes() && self::days() >= 1 ? $this->prune($resource->newModel()) : 0;
+        if ($resource->kind() === ResourceKind::Content) {
+            return app(PruneEntryTrash::class)->handle();
+        }
+
+        return $resource->trashes() && self::days() >= 1 ? $this->prune($resource->newModel(), $resource) : 0;
     }
 
     private static function days(): int
@@ -69,7 +75,7 @@ class PruneRecordTrash
         return (int) config('hata.content.trash_days');
     }
 
-    private function prune(Model $model): int
+    private function prune(Model $model, Resource $resource): int
     {
         $removed = 0;
         $cutoff = now()->subDays(self::days());
@@ -78,8 +84,8 @@ class PruneRecordTrash
         $model->newQueryWithoutScopes()
             ->where(RecordTrash::column($model), '<', $cutoff)
             ->select($model->getQualifiedKeyName())
-            ->chunkById(self::CHUNK, function ($records) use ($model, $cutoff, &$removed): void {
-                $removed += $this->forceDelete->purge($model, array_values($records->modelKeys()), $cutoff);
+            ->chunkById(self::CHUNK, function ($records) use ($model, $cutoff, $resource, &$removed): void {
+                $removed += $this->forceDelete->purge($model, array_values($records->modelKeys()), $cutoff, $resource);
             }, $model->getQualifiedKeyName(), $model->getKeyName());
 
         return $removed;

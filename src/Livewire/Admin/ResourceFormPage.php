@@ -43,6 +43,7 @@ use Hata\Support\Localization\ContentLocales;
 use Hata\Support\Localization\Language;
 use Hata\Support\PublicSite\Slugs;
 use Hata\Support\Resources\RecordTrash;
+use Hata\Support\Resources\RecordTree;
 use Hata\Support\Resources\ResourceSource;
 use Hata\Support\Resources\ResourceTranslations;
 use Hata\Support\Resources\TranslationGroup;
@@ -648,6 +649,17 @@ abstract class ResourceFormPage extends Component
         $record = $this->record;
 
         return $record !== null && ! $this->trashed() && ($this->deleteAction()?->allows($this->user(), $record, $this->listContext()) ?? false);
+    }
+
+    /**
+     * How many records below the page's record go with it, to the trash or for good (a tree resource's, in the
+     * record's state: one query, asked only while a dialog is open).
+     */
+    public function recordsBelow(): int
+    {
+        $record = $this->record;
+
+        return $record === null ? 0 : count(RecordTree::for($this->resource)?->descendantKeys($record) ?? []);
     }
 
     /**

@@ -30,6 +30,14 @@ abstract class BlockType extends ContentType
     }
 
     /**
+     * The content list's address of a block type sends to the Blocks page, narrowed to the type.
+     */
+    public function getListRedirectUrl(array $query = []): ?string
+    {
+        return $this->getUrl('index', $query);
+    }
+
+    /**
      * A block type's forms keep the width toggle's choice under `blocks`, the Blocks list's section, so the list and
      * its forms share it.
      */

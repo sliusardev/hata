@@ -8,6 +8,7 @@ use Hata\Models\MediaUsage;
 use Hata\Resources\Resource;
 use Hata\Support\Admin\Lists\ListContext;
 use Hata\Support\Resources\RecordTrash;
+use Hata\Support\Resources\RecordTree;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
@@ -19,8 +20,10 @@ use Illuminate\Database\QueryException;
  * transaction. A row other rows still point at (a foreign key refuses the delete) is kept, and the refusal says the
  * record is in use. On a resource with a trash (a `SoftDeletes` model, `Resource::trashes()`) it moves the record to
  * the trash instead: the hook runs, the media usages and the record's translations stay (`ForceDeleteRecord` and
- * `PruneRecordTrash` delete it for good later). Also the handler of Hata's own row and bulk Delete on every
- * resource's list (`resources.*`).
+ * `PruneRecordTrash` delete it for good later). On a tree resource (`Resource::treeRelation()`) the live records below
+ * it go to the trash with it, at the same instant (`RecordTree::descendantKeys()`, one update whatever their number),
+ * so `RestoreRecord` can tell what went together. Also the handler of Hata's own row and bulk Delete on every
+ * resource's list (`resources.*`) and content type's (`content.*`).
  */
 class DeleteRecord
 {
@@ -40,17 +43,33 @@ class DeleteRecord
 
         if ($records instanceof Model) {
             $title = $resource->getRecordTitle($records);
-            $this->handle($actor, $resource, $records);
+            $below = count($this->handle($actor, $resource, $records));
+
+            if ($below > 0) {
+                return trans_choice('hata::resources.messages.trashed_with_descendants', $below, ['title' => $title]);
+            }
 
             return (string) __($resource->trashes() ? 'hata::resources.messages.trashed' : 'hata::resources.messages.deleted', ['title' => $title]);
         }
 
         $deleted = 0;
         $refused = 0;
+        $tree = $resource->trashes() ? RecordTree::for($resource) : null;
+        $gone = [];
 
-        foreach ($records as $record) {
+        // a tree's parents first: a record that went to the trash with its parent is counted, not trashed again
+        foreach ($tree !== null ? $records->sortBy(fn (Model $record): int => substr_count((string) $record->getAttribute('path'), '/')) : $records as $record) {
+            if (isset($gone[$record->getKey()])) {
+                $deleted++;
+
+                continue;
+            }
+
             try {
-                $this->handle($actor, $resource, $record);
+                foreach ($this->handle($actor, $resource, $record) as $key) {
+                    $gone[$key] = true;
+                }
+
                 $deleted++;
             } catch (AuthorizationException) {
                 // Refused or in use: `ProtectedActionException` is an `AuthorizationException` too.
@@ -68,11 +87,13 @@ class DeleteRecord
     }
 
     /**
+     * @return list<int|string> the keys of the records below it that went to the trash with it (a tree resource's)
+     *
      * @throws AuthorizationException when the user may not delete the record, or the resource is read-only
      * @throws ProtectedActionException with the resource's `deletionDenial()`, or when other records still refer to it
      *                                  (a resource without a trash)
      */
-    public function handle(HataUser $actor, Resource $resource, Model $record): void
+    public function handle(HataUser $actor, Resource $resource, Model $record): array
     {
         if (! $resource->allows('delete', $actor, $record)) {
             throw new AuthorizationException;
@@ -87,15 +108,24 @@ class DeleteRecord
         if ($resource->trashes()) {
             // Already in the trash (another tab, another user): nothing to do.
             if (RecordTrash::isTrashed($record)) {
-                return;
+                return [];
             }
 
-            RecordTransaction::run($record, function () use ($resource, $record): void {
+            return RecordTransaction::run($record, function () use ($resource, $record): array {
                 $resource->deleting($record);
-                $record->delete();
-            });
+                $below = RecordTree::for($resource)?->descendants($record);
+                $keys = $below === null ? [] : $below->pluck($record->getQualifiedKeyName())->all();
 
-            return;
+                $record->delete();
+
+                if ($keys !== []) {
+                    // the instant the record was trashed at, as stored, so its subtree shares it
+                    $below->getModel()->newQueryWithoutScopes()->whereKey($keys)->whereNull(RecordTrash::column($record))->update([RecordTrash::attribute($record) => RecordTrash::storedAt($record)]);
+                }
+
+                /** @var list<int|string> $keys */
+                return $keys;
+            });
         }
 
         try {
@@ -109,6 +139,8 @@ class DeleteRecord
 
                 $record->delete();
             });
+
+            return [];
         } catch (QueryException $exception) {
             // SQLSTATE class 23 is an integrity constraint; on a delete, a foreign key that still points at the row.
             if (! str_starts_with((string) $exception->getCode(), '23')) {

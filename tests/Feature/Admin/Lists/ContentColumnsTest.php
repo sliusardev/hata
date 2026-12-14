@@ -38,7 +38,7 @@ function contentList(string $type, string $tab = 'all')
         Entry::factory()->published()->create(['type' => $type, 'title' => 'Seed '.$type, 'slug' => 'seed-'.$type, 'path' => 'seed-'.$type]);
     }
 
-    return Livewire::test('hata::admin.content.index', ['resource' => $type])->set('tab', $tab);
+    return Livewire::test('hata::admin.resources.index', ['resource' => $type])->set('tab', $tab);
 }
 
 function viewsColumn(array $overrides = []): TableColumn
@@ -59,7 +59,7 @@ test('the content list renders Hata columns from the registry', function () {
         __('hata::content.list.columns.title'),
         __('hata::content.list.columns.status'),
         __('hata::content.list.columns.author'),
-        __('hata::content.list.columns.date'),
+        __('hata::content.list.columns.updated'),
         __('hata::content.list.columns.actions'),
     ]);
 
@@ -72,7 +72,7 @@ test('the content list renders Hata columns from the registry', function () {
     expect($posts[1])->toBe('Categories / Tags');
 });
 
-test('the trash shows the removal column instead of status and date', function () {
+test('the trash shows the removal column instead of status', function () {
     $entry = Entry::factory()->published()->create(['title' => 'Gone']);
     app(TrashEntry::class)->handle(auth()->user(), $entry);
 
@@ -81,6 +81,7 @@ test('the trash shows the removal column instead of status and date', function (
     expect(contentColumnHeaders($html))->toBe([
         __('hata::content.list.columns.title'),
         __('hata::content.list.columns.author'),
+        __('hata::content.list.columns.updated'),
         __('hata::content.list.columns.removal'),
         __('hata::content.list.columns.actions'),
     ]);
@@ -96,7 +97,7 @@ test('a site column on content.* shows on every type and on content.posts only o
 });
 
 test('content.posts can remove the author column for posts only', function () {
-    Hata::columns('content.posts')->remove('author');
+    Hata::columns('content.posts')->remove('author.name');
 
     expect(contentList('posts')->html())->not->toContain(__('hata::content.list.columns.author'))
         ->and(contentList('pages')->html())->toContain(__('hata::content.list.columns.author'));
@@ -110,7 +111,7 @@ test('sorting by a registered column flattens the tree', function () {
     $component = contentList('pages');
     expect($component->html())->toContain('data-depth="1"');
 
-    $component->call('sort', 'views');
+    $component->call('sortBy', 'views');
     expect($component->get('sort'))->toBe('views')
         ->and($component->html())->not->toContain('data-depth="1"');
 
@@ -121,7 +122,7 @@ test('sorting by a registered column flattens the tree', function () {
 test('a column that is not visible cannot be sorted by', function () {
     Hata::columns('content.*')->add(viewsColumn(['permission' => 'nobody.can']));
 
-    $component = contentList('pages')->call('sort', 'views');
+    $component = contentList('pages')->call('sortBy', 'views');
 
     expect($component->get('sort'))->toBe('');
 });

@@ -172,11 +172,12 @@ abstract class Resource
     }
 
     /**
-     * The session key that remembers the language the list was last narrowed to; a new record's form opens in it.
+     * The session key that remembers the language the list was last narrowed to (`<target>.locale`: empty for every
+     * language); the list opens in it, and a new record's form too.
      */
     public function localeSessionKey(): string
     {
-        return "resources.{$this->key()}.locale";
+        return "{$this->target()}.locale";
     }
 
     /**
@@ -462,6 +463,31 @@ abstract class Resource
      * Called before the record is deleted, inside the delete's transaction.
      */
     public function deleting(Model $record): void {}
+
+    /**
+     * Called before records in the trash are deleted for good (`ForceDeleteRecord`, the list's "Empty the trash",
+     * the prune), inside that transaction, with their keys; the closure it returns, if any, runs once they are gone,
+     * still inside it. The purge runs no model event, so what a record leaves behind goes here: a content type clears
+     * the home page setting and removes the groups of translations left empty. Nothing by default.
+     *
+     * @param  list<int|string>  $keys
+     * @return (Closure(): void)|null
+     */
+    public function purging(array $keys): ?Closure
+    {
+        return null;
+    }
+
+    /**
+     * Where the resource's list sends a user who opens it, or null (the default) to show it: a block type's records
+     * are listed on the Blocks page. `$query` holds the view of the list's address (`tab`, `q`, `locale`, `sort`, `dir`).
+     *
+     * @param  array<string, string>  $query
+     */
+    public function getListRedirectUrl(array $query = []): ?string
+    {
+        return null;
+    }
 
     /**
      * Why the user may not delete the record although Delete is offered (`can('delete')`), as a text to show, or null

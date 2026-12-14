@@ -6,11 +6,11 @@ use Hata\Actions\Content\RestoreEntry;
 use Hata\Actions\Content\SetEntryStatus;
 use Hata\Actions\Content\TrashEntry;
 use Hata\Actions\Settings\SetContentTypeActive;
+use Hata\Content\TermFilter;
 use Hata\Content\Types\CategoriesType;
 use Hata\Content\Types\PostsType;
 use Hata\Content\Types\TagsType;
 use Hata\Enums\EntryStatus;
-use Hata\Livewire\Admin\EntryListPage;
 use Hata\Models\Entry;
 use Hata\Support\Content\ContentTypes;
 use Hata\Support\Settings\SiteSettings;
@@ -221,35 +221,34 @@ test('the list of posts shows their terms and narrows to one, and the list of a 
     $both->terms()->sync([$news->id, $roofs->id]);
     $filed->terms()->sync([$news->id]);
 
-    Livewire::test('hata::admin.content.index', ['resource' => 'posts'])
-        ->assertSeeHtml(['data-test="list-term-categories"', 'data-test="list-term-tags"'])
+    Livewire::test('hata::admin.resources.index', ['resource' => 'posts'])
+        ->assertSeeHtml(['data-test="list-filter-categories"', 'data-test="list-filter-tags"'])
         ->assertSeeHtml('data-test="entry-terms-'.$filed->id.'"')
         ->assertSee(['News', 'Roofs'])
-        ->set('termFilter.categories', (string) $news->id)
+        ->set('filters.categories', (string) $news->id)
         ->assertSeeHtml([$row($filed), $row($both)])
         ->assertDontSeeHtml($row($other))
         // Both filters together: only what is under the category and the tag.
-        ->set('termFilter.tags', (string) $roofs->id)
+        ->set('filters.tags', (string) $roofs->id)
         ->assertSeeHtml($row($both))
         ->assertDontSeeHtml($row($filed))
-        // A tag is no category, and a post is no term: such a choice is dropped.
-        ->set('termFilter', ['categories' => (string) $roofs->id, 'tags' => (string) $other->id])
-        ->assertSet('termFilter', [])
+        // A tag is no category, and a post is no term: such a choice narrows nothing.
+        ->set('filters', ['categories' => (string) $roofs->id, 'tags' => (string) $other->id])
         ->assertSeeHtml($row($other));
 
-    Livewire::withQueryParams(['term' => ['categories' => (string) $news->id]])
-        ->test('hata::admin.content.index', ['resource' => 'posts'])
-        ->assertSet('termFilter', ['categories' => (string) $news->id])
+    Livewire::withQueryParams(['filter' => ['categories' => (string) $news->id]])
+        ->test('hata::admin.resources.index', ['resource' => 'posts'])
+        ->assertSet('filters', ['categories' => (string) $news->id])
         ->assertDontSeeHtml($row($other));
 
-    Livewire::test('hata::admin.content.index', ['resource' => 'categories'])
-        ->assertDontSeeHtml('data-test="list-term-')
+    Livewire::test('hata::admin.resources.index', ['resource' => 'categories'])
+        ->assertDontSeeHtml('data-test="list-filter-categories"')
         ->assertDontSeeHtml('data-test="tab-drafts"')
         ->assertDontSeeHtml('data-test="entry-state-'.$news->id.'"')
         ->assertSeeHtml('data-test="tab-trash"')
         ->assertSeeHtml('data-test="term-records-'.$news->id.'"');
 
-    Livewire::test('hata::admin.content.index', ['resource' => 'pages'])->assertDontSeeHtml('data-test="list-term-');
+    Livewire::test('hata::admin.resources.index', ['resource' => 'pages'])->assertDontSeeHtml(['data-test="list-filter-categories"', 'data-test="list-filter-tags"']);
 });
 
 test('the sidebar lists the taxonomies after their type', function () {
@@ -384,13 +383,13 @@ test('a taxonomy can leave its filter out of the list', function () {
     $post = post('Open day');
     $post->terms()->sync([$series->id]);
 
-    Livewire::test('hata::admin.content.index', ['resource' => 'posts'])
-        ->assertSeeHtml(['data-test="list-term-categories"', 'data-test="list-term-tags"'])
-        ->assertDontSeeHtml('data-test="list-term-series"')
-        // The column still shows its terms; only the filter is gone, also from the address.
+    Livewire::test('hata::admin.resources.index', ['resource' => 'posts'])
+        ->assertSeeHtml(['data-test="list-filter-categories"', 'data-test="list-filter-tags"'])
+        ->assertDontSeeHtml('data-test="list-filter-series"')
+        // The column still shows its terms; only the filter is gone, and its value narrows nothing.
         ->assertSee('Winter')
-        ->set('termFilter', ['series' => (string) $series->id])
-        ->assertSet('termFilter', []);
+        ->set('filters', ['series' => '999999'])
+        ->assertSee('Open day');
 });
 
 test('a term in the trash keeps its links when the record is saved, and comes back with them', function () {
@@ -485,12 +484,12 @@ test('each taxonomy has its own limit of terms in the list filter', function () 
     $this->actingAs($this->admin);
     term('categories', 'Zebra');
 
-    foreach (range(1, EntryListPage::TERM_FILTER_OPTIONS + 5) as $number) {
+    foreach (range(1, TermFilter::OPTIONS + 5) as $number) {
         term('tags', 'Tag '.$number);
     }
 
-    Livewire::test('hata::admin.content.index', ['resource' => 'posts'])
-        ->assertSeeHtml(['data-test="list-term-categories"', 'data-test="list-term-tags"'])
+    Livewire::test('hata::admin.resources.index', ['resource' => 'posts'])
+        ->assertSeeHtml(['data-test="list-filter-categories"', 'data-test="list-filter-tags"'])
         ->assertSee('Zebra');
 });
 

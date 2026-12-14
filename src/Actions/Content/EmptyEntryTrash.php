@@ -9,6 +9,9 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 
+/**
+ * Blocks list only; removed in roadmap item 7.
+ */
 class EmptyEntryTrash
 {
     private const int CHUNK = 200;

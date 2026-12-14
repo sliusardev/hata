@@ -14,7 +14,8 @@ use Illuminate\Database\Eloquent\Model;
  * Deletes for good every record of a resource's trash that its `getEloquentQuery()` reaches, 200 per chunk, each
  * chunk in its own transaction (`ForceDeleteRecord::purge()`: media usages and rows, a public resource's children detached to the base first; one a
  * foreign key still refers to stays). Needs `delete`. The list's "Empty the trash", which hands over its filters (`$narrow`), so only what the
- * Trash tab shows is emptied, as content's `EmptyEntryTrash` empties only the list's languages.
+ * Trash tab shows is emptied (a tree resource's trashed records below them go too, and the resource's `purging()`
+ * hook runs: a content type's list empties its trash here).
  */
 class EmptyRecordTrash
 {
@@ -45,8 +46,8 @@ class EmptyRecordTrash
 
         $query->reorder()
             ->select($model->getQualifiedKeyName())
-            ->chunkById(self::CHUNK, function ($records) use ($model, &$removed): void {
-                $removed += $this->forceDelete->purge($model, array_values($records->modelKeys()));
+            ->chunkById(self::CHUNK, function ($records) use ($model, $resource, &$removed): void {
+                $removed += $this->forceDelete->purge($model, array_values($records->modelKeys()), resource: $resource);
             }, $model->getQualifiedKeyName(), $model->getKeyName());
 
         return $removed;

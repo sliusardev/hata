@@ -47,10 +47,15 @@ final class ViewOnSite
     /**
      * Whether the resource's records may be viewed on the site at all: it has its own `getPublicUrl()`, or public
      * pages answered by the `resources` public source (`Hata::publicSources()`; none when a site removed it, as the
-     * edit page decides too). Once per list, in memory: a list without either pays nothing for its rows.
+     * edit page decides too), or it is a routable content type. Once per list, in memory: a list without either pays nothing for its rows.
      */
     public static function offeredBy(Resource $resource): bool
     {
+        // a content type's records are public at content's own addresses (a routable type's)
+        if ($resource->contentType() !== null) {
+            return $resource->contentType()->routable();
+        }
+
         return self::overrides($resource)
             || (app(Resources::class)->address($resource) !== null && Hata::publicSources()->find(ResourceSource::KEY) instanceof ResourceSource);
     }

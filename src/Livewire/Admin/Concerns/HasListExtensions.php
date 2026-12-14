@@ -297,13 +297,24 @@ trait HasListExtensions
         $label = VendorTranslations::label($action->label);
         $description = $action->modalDescription;
 
+        $text = $description instanceof Closure
+            ? ($record !== null ? (string) $action->bound($description, $this)($record) : '')
+            : VendorTranslations::label($description ?? 'hata::common.actions.confirm_run', ['title' => $record !== null ? $this->listRecordTitle($record) : '']);
+
         return [
             'heading' => $action->modalHeading !== null ? VendorTranslations::label($action->modalHeading) : $label,
-            'description' => $description instanceof Closure
-                ? ($record !== null ? (string) $action->bound($description, $this)($record) : '')
-                : VendorTranslations::label($description ?? 'hata::common.actions.confirm_run', ['title' => $record !== null ? $this->listRecordTitle($record) : '']),
+            'description' => $record !== null ? $this->rowActionDescription($action, $record, $text) : $text,
             'confirm' => $action->modalSubmitActionLabel !== null ? VendorTranslations::label($action->modalSubmitActionLabel) : $label,
         ];
+    }
+
+    /**
+     * The question of a row action's dialog as the list words it: as given, unless the list adds to one of its own
+     * actions (a tree resource's Delete for good counts the records below).
+     */
+    protected function rowActionDescription(RowAction $action, Model $record, string $description): string
+    {
+        return $description;
     }
 
     /**

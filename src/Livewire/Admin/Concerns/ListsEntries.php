@@ -28,8 +28,9 @@ use Livewire\Attributes\Url;
 use Throwable;
 
 /**
- * What every admin list of records shares, whether it holds one content type (`EntryListPage`) or several
- * (`BlockListPage`): the tabs with their counts, the search, the language filter (remembered in the session), the
+ * Blocks list only; removed in roadmap item 7.
+ *
+ * What the Blocks list (`BlockListPage`, several block types) has: the tabs with their counts, the search, the language filter (remembered in the session), the
  * sort, the row actions (publish, unpublish, trash, restore, delete for good) and the bulk actions with the trash.
  *
  * The page names the types it lists in `listedTypes()` and builds its `EntryListQuery` in `listQuery()`. Every action

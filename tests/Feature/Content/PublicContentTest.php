@@ -676,7 +676,7 @@ describe('admin links', function () {
         $draft = Entry::factory()->page()->draft()->inLocale('uk')->create(['title' => 'Чернетка', 'slug' => 'draft', 'path' => 'draft']);
         browseAs($editor = pageEditor());
 
-        Livewire::withQueryParams(['locale' => 'uk'])->test('hata::admin.content.index', ['resource' => 'pages'])
+        Livewire::withQueryParams(['locale' => 'uk'])->test('hata::admin.resources.index', ['resource' => 'pages'])
             ->assertSeeHtml('href="'.$about->url().'"');
         Livewire::test('hata::admin.resources.edit', ['resource' => 'pages', 'record' => $draft->id])
             ->assertSee(__('hata::content.form.preview'))

@@ -28,7 +28,6 @@ use Hata\Console\Commands\ReindexResourceSearch;
 use Hata\Console\Commands\ResourcesPathsCommand;
 use Hata\Console\Commands\ResourcesPruneTrashCommand;
 use Hata\Console\Commands\SyncPermissions;
-use Hata\Content\ContentType;
 use Hata\Contracts\HataUser;
 use Hata\Http\Middleware\AuthorizeResourcePage;
 use Hata\Http\Middleware\EnsureRegistrationIsEnabled;
@@ -485,24 +484,23 @@ class HataServiceProvider extends ServiceProvider
     }
 
     /**
-     * Hata's own list columns: the content lists' (the users list's are `UserResource::table()`).
+     * Hata's own list columns of the content lists (the users list's are `UserResource::table()`, a content type's own
+     * are `ContentType::table()`, its terms' and records' `ContentServiceProvider`'s): the state (order 18, a type
+     * with the `publication` part, outside the trash) and the day a trashed record goes for good (order 60), read
+     * from the row; the Blocks list adds the author and the date.
      */
     private function registerListColumns(): void
     {
         $views = 'hata::partials.admin.lists.columns.content.';
-        $hasTaxonomies = function (ListContext $context): bool {
-            $types = $this->app->make(ContentTypes::class);
-
-            return $context->type !== null && array_filter(
-                $types->taxonomiesOf($context->type->key()),
-                fn (ContentType $taxonomy): bool => $types->isActive($taxonomy->key()),
-            ) !== [];
-        };
 
         $this->app->make(TableColumns::class)->on('content.*')
-            ->add(new TableColumn('taxonomies', 'hata::content.list.columns.taxonomies', $views.'taxonomies', visibleIn: $hasTaxonomies, order: 10, visibleFrom: 'lg'))
-            ->add(new TableColumn('records', 'hata::content.list.columns.records', $views.'records', visibleIn: fn (ListContext $context): bool => $context->isTaxonomy(), order: 20, visibleFrom: 'md'))
-            ->add(new TableColumn('status', 'hata::content.list.columns.status', $views.'status', visibleIn: fn (ListContext $context): bool => ! $context->isTrash() && $context->supports('publication'), order: 30, visibleFrom: 'md'))
+            ->add(new TableColumn('status', 'hata::content.list.columns.status', $views.'status', visibleIn: fn (ListContext $context): bool => ! $context->isTrash() && $context->supports('publication'), order: 18, visibleFrom: 'md'))
+            ->add(new TableColumn('removal', 'hata::content.list.columns.removal', $views.'removal', visibleIn: fn (ListContext $context): bool => $context->isTrash(), order: 60, visibleFrom: 'lg'));
+
+        // The Blocks list: a block's type (its label from the registry, no query) while the list holds several types,
+        // and its position, read with the rows (a subquery, no query of its own).
+        $this->app->make(TableColumns::class)->on('content.@blocks')
+            ->add(new TableColumn('type', 'hata::blocks.list.columns.type', $views.'type', visibleIn: fn (ListContext $context): bool => $context->type === null, order: 3, visibleFrom: 'md'))
             ->add(new TableColumn('author', 'hata::content.list.columns.author', $views.'author', visibleIn: fn (ListContext $context): bool => $context->supports('author'), order: 40, visibleFrom: 'lg'))
             ->add(new TableColumn(
                 'date',
@@ -513,12 +511,6 @@ class HataServiceProvider extends ServiceProvider
                 order: 50,
                 visibleFrom: 'lg',
             ))
-            ->add(new TableColumn('removal', 'hata::content.list.columns.removal', $views.'removal', visibleIn: fn (ListContext $context): bool => $context->isTrash(), order: 60, visibleFrom: 'lg'));
-
-        // The Blocks list: a block's type (its label from the registry, no query) while the list holds several types,
-        // and its position, read with the rows (a subquery, no query of its own).
-        $this->app->make(TableColumns::class)->on('content.@blocks')
-            ->add(new TableColumn('type', 'hata::blocks.list.columns.type', $views.'type', visibleIn: fn (ListContext $context): bool => $context->type === null, order: 3, visibleFrom: 'md'))
             ->add(new TableColumn(
                 'position',
                 'hata::blocks.placement.position',

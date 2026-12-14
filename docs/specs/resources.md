@@ -338,8 +338,20 @@ related model must have a resource.
 ## The list
 
 `/admin/resources/<key>`, `hata::admin.resources.index` (`Hata\Livewire\Admin\ResourceListPage`). It opens for a user
-with any of `view`, `edit` and `create`. The address keeps the search (`q`), the sort (`sort`, `dir`), the filters
-(`filter[...]`) and the page.
+with any of `view`, `edit` and `create`, and answers 404 for a resource that is not available (`isAvailable()`: a
+switched-off content type). The address keeps the search (`q`), the sort (`sort`, `dir`), the filters
+(`filter[...]`) and the page. A content type's list is this page at `<admin>/content/<key>` (`admin.content.index`,
+[content](content.md), "Admin"); a resource whose `getListRedirectUrl($query)` answers an address sends the user there
+instead, with the list's view (`tab`, `q`, `locale`, `sort`, `dir`; a block type's list is the Blocks page).
+
+**A tree** (`treeRelation()`: a resource whose public address is `nestedIn()` a parent, and the hierarchical content
+types) is listed in tree order by default on every tab but the Trash (`Hata\Support\Resources\RecordTree::sort()`:
+the stored `path` with `/` read as a space, so `about/team` comes right after `about` and before `about-us`, then the
+key; on a translatable resource of a site with several languages, each language's tree in turn, in the site's order of
+languages; part of the page's one query, no recursion). On the All tab with no search and no filter but the language,
+the first cell is indented by the record's depth (`RecordTree::depths()`, the slashes of its path; up to six levels,
+an arrow below the top, `data-depth`). Sorting by a column makes the list flat, and a "Tree order" button in the
+toolbar (`resetSort()`, `data-test="tree-order"`) brings the tree back. The cost is the flat list's.
 
 **Columns.** `TextColumn::make('name')` is compiled to a `TableColumn` under `resources.<key>` (orders 10, 20, … in the
 order of `table()`), so a module's columns sit beside the resource's own and any of them can be reordered, changed or
@@ -432,14 +444,15 @@ way on SQLite, MySQL and PostgreSQL, Cyrillic included (decisions 20 and 84). Se
 
 **Sorting.** Only a sortable column of the table sorts; anything else in the address falls back to `defaultSort()`.
 
-**Actions.** Hata's own, registered on `resources.*` (so a site removes or changes them by key):
+**Actions.** Hata's own, registered on `resources.*` and `content.*` (so a site removes or changes them by key; on
+`content.*` each needs the list's resource, so the Blocks list keeps its own):
 
 | Registry | Key | Order | What |
 |---|---|---|---|
 | row actions | `edit` | 10 | the edit page, for a user who may `view` and `edit` (on a read-only resource: "View", for `view`) |
 | row actions | `show` | 11 | "View" (eye icon): the same page, read-only, for a user who may `view` the record but not `edit` it (`can()` decides per record: a stronger user, the super-admin role); not on a read-only resource, whose `edit` is already "View" |
-| row actions | `view` | 18 | "View on site", in a new tab: a public record's `getPublicUrl()` (or the language-off note), for a resource with public pages or its own `getPublicUrl()` only; on a resource that narrows its public query, for a user who may `edit` ("View on site" below) |
-| row actions | `delete` | 20 | confirmed in a dialog that names the record |
+| row actions | `view` | 18 | "View on site", in a new tab: a public record's `getPublicUrl()` (or the language-off note), for a resource with public pages or its own `getPublicUrl()`, and a routable content type, only; on a resource that narrows its public query, for a user who may `edit` ("View on site" below) |
+| row actions | `delete` | 20 | confirmed in a dialog that names the record (and on a tree how many records go with it); not in the trash |
 | bulk actions | `delete` | 10 | deletes each selected record the user may delete and that is free; the toast counts the deleted and the kept ones |
 
 A record that other rows still point at is kept, and the toast says it is in use. A site adds its own actions with
@@ -997,7 +1010,7 @@ of it is read, and a new record still gets the default language.
   on a new translation its own language is a dashed "+CODE" until it is saved, as content's form draws it
   (`ResourceFormPage::headerTranslationSlots()`).
 - **The create page** reads the address: `?locale=<code>` (a switched-on language, else 404; without it the list's
-  language filter remembered in the session `resources.<key>.locale`, else the site's default); `?from=<id>` (a record
+  language filter remembered in the session `<target>.locale`, else the site's default); `?from=<id>` (a record
   of `getEloquentQuery()`, else 404; when its group already holds the language, trashed or not, the page redirects to
   that record) makes it a translation of that record, in the language fixed by the address, with a callout naming
   the source; `?copy=1` opens it as a copy. The form state is `Hata\Resources\TranslationState::for($resource,
@@ -1038,7 +1051,9 @@ of it is read, and a new record still gets the default language.
   scheduled), a missing switched-on language a dashed "+" linking to its empty form for a user who may `create`. The
   page reads the groups once for its page, never per row. Hata's filter `locale` (order 5): "All languages" (the
   default; every record is a row) or one language (switched-off ones marked "off"), in the address as
-  `filter[locale]`; its value is remembered in the session as the language a new record starts in. The filter is a
+  `filter[locale]`; its value is remembered in the session (`<target>.locale`: `resources.<key>.locale`,
+  `content.<key>.locale`) as the language a new record starts in, and the list opens in it when the address names no
+  language ("All languages" until one is chosen; choosing it again forgets the language). The filter is a
   registry entry on `resources.*` ([admin-extensions](admin-extensions.md)).
 - **Switched-off languages** (decision 69): their records stay listed, filtered and editable, their chips dimmed; a
   new record or translation is offered only in a switched-on language (the select, the create and copy links,
@@ -1101,6 +1116,17 @@ none of it. The days a record stays in the trash are `hata.content.trash_days` (
   the resource's `deleting()` hook runs, then Laravel's `delete()`; its media usages stay, and so do its translations
   (a trashed translation still holds its language). The dialog says "Move the record to the trash?" with the days it
   can be restored in; the toast "moved to the trash". A record already in the trash is left as it is.
+- **A tree's trash** (`treeRelation()`, `Hata\Support\Resources\RecordTree`): Delete takes the live records under
+  the record (same language on a translatable resource, path under its path) along, with the record's own stored
+  `deleted_at`, in one `UPDATE` (no model events for them); `handle()` returns their keys. The dialogs say how many go
+  along (`resources.trash.with_descendants`, `data-test="delete-descendants"`; one count query when the dialog opens),
+  and so does the toast (`resources.messages.trashed_with_descendants`). A bulk Delete takes the picked records
+  parents first, and a record that went with its parent counts as deleted. Restore brings the record's trashed
+  ancestors back first (the prefixes of its path; they come back alone) and then the records under it that were
+  trashed with it (the same stored `deleted_at`), so a restored record never sits under a trashed one; a record
+  trashed on its own before stays in the trash. Delete for good (and Empty trash, the prune) takes every trashed
+  record under the record's path with it; live records under it cannot exist. A trashed record keeps its path, so its
+  address stays taken. Paths are compared as stored, so a record moved by hand outside Hata's writes is not followed.
 - **The Trash tab** (last, set apart with its icon; after All, or after Published, Drafts and Scheduled on a
   publishing resource): the records of `getEloquentQuery()` in the trash (`onlyTrashed()`, spelled out as
   `Hata\Support\Resources\RecordTrash::only()`), the newest trashed first unless a sortable column is chosen; its count
@@ -1135,13 +1161,18 @@ none of it. The days a record stays in the trash are `hata.content.trash_days` (
   record within `getEloquentQuery()`, narrowed by `$narrow` (the list passes its filters), 200 per chunk, a transaction per chunk (`ForceDeleteRecord::purge()`: the rows still in the
   trash locked, their media usages and the rows, three queries, no model events; when a foreign key refuses the
   chunk, each row is tried alone and the ones in use stay).
+- **`Resource::purging(array $keys): ?Closure`**: a hook run in a purge's transaction before trashed rows are
+  deleted for good (`ForceDeleteRecord`, Empty trash, the prune), with their keys (the records under them included);
+  the closure it returns runs after the delete. Null by default; a content type clears the home page setting for its
+  record and removes the translation groups left empty.
 - **`PruneRecordTrash::handle(): int`**: the same purge of what was trashed more than `trash_days` ago in every
-  resource with a trash (whatever `getEloquentQuery()` narrows; a table shared by two resources once), the cutoff
+  resource with a trash but the content types (whose prune is content's `PruneEntryTrash` and
+  `hata:content-prune-trash`; `forResource()` of a content type runs it) (whatever `getEloquentQuery()` narrows; a table shared by two resources once), the cutoff
   checked again under the purge's lock (a record restored and trashed again since the select keeps its new days); a
   `trash_days` below 1 prunes nothing (content's `PruneEntryTrash` too), run by
   `php artisan hata:resources-prune-trash` ("Removed N trashed record(s).") scheduled `daily()` beside
   `hata:content-prune-trash`; a resource's list also prunes its own (`forResource()`) at most once an hour
-  (`Cache::add('resources.prune_trash.<key>', …)`), after the response is sent, so no cron is required.
+  (`Cache::add('resources.prune_trash.<key>', …)`; a content type's list runs content's prune under `content.prune_trash`), after the response is sent, so no cron is required.
 - `RestoreRecord` and `ForceDeleteRecord` are the list handlers of `restore` and `force-delete`
   (`__invoke(Model|Collection $records, $actor, ListContext $context): string`, like `DeleteRecord`'s: a bulk run
   counts what it did and what it kept).

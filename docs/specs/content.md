@@ -746,13 +746,21 @@ path rules only see exact matches, so such an orphan would collide with a later 
 sit under a trashed record either (trashing takes the live descendants along, and a trashed record is never a valid
 parent).
 
+The content lists and forms trash, restore and delete for good through the resources' actions (`DeleteRecord`,
+`RestoreRecord`, `ForceDeleteRecord`, `EmptyRecordTrash`; [resources](resources.md), "Trash in the admin", with a
+tree's rules: the live pages under a page go to the trash with it, sharing its stored `deleted_at`; a restored page
+brings its trashed parents back first, then the pages trashed with it; a page deleted for good takes every trashed page
+under it). `ContentType::purging()` clears the home page setting when the home page goes and removes the groups left
+with no record. The home page cannot be moved to the trash from the form, the row or a bulk Delete
+(`PagesType::deletionDenial()`, `content.form.home_locked`).
+
 | Action | Permission | Meaning |
 |---|---|---|
-| `TrashEntry::handle($actor, $entry): int` | `delete` | trashes the record and its live descendants with one shared `deleted_at` (to the second), in one `UPDATE` whatever their number; returns how many (0 when the record already was in the trash) |
-| `RestoreEntry::handle($actor, $entry): Entry` | `restore` (`edit`) | restores the record and the descendants carrying exactly its `deleted_at` (trashed with it); a child trashed earlier on its own keeps its own time and stays. Two trash actions within the same second share a timestamp, so they restore together. A record below the top level whose parent is still in the trash (or gone) becomes top level: the slug gets a suffix when that path is taken or reserved (`suggest()`), and `move(..., keepOldPaths: false)` carries its descendants' paths along without redirects; the parent restored later comes back without it. When another request takes the suggested path before the write (the unique index refuses it), the writes roll back to their savepoint and a fresh suggestion is tried once; a second refusal is a `ProtectedActionException` (`content.entry.restore_conflict`) and nothing is restored. A live record is returned unchanged |
-| `DeleteEntry::handle($actor, $entry): void` | `forceDelete` (`delete`) | only a trashed record (`ProtectedActionException`, `content.entry.not_trashed`); removes it and every trashed record under its path (same type and language), whenever each was trashed. Only trashed rows are touched |
-| `EmptyEntryTrash::handle($actor, $type, $locales): int` | the type's `delete` | deletes for good every trashed record of the type in those languages, 200 per chunk, a transaction per chunk (`purge()`); the list's "Empty the trash" |
-| `PruneEntryTrash::handle(): int` | none (decision 16) | deletes for good what was trashed more than `hata.content.trash_days` days ago, with every trashed record under it (even one trashed after the cut-off), 200 records per chunk, a transaction per chunk; a `trash_days` below 1 prunes nothing |
+| `PruneEntryTrash::handle(): int` | none (decision 16) | deletes for good what was trashed more than `hata.content.trash_days` days ago, with every trashed record under it (even one trashed after the cut-off), 200 records per chunk, a transaction per chunk; a `trash_days` below 1 prunes nothing. The resources' prune (`PruneRecordTrash`, `hata:resources-prune-trash`) leaves content types to it |
+
+The Blocks list (until roadmap item 7) keeps content's own actions, marked "Blocks list only": `TrashEntry`,
+`RestoreEntry`, `DeleteEntry`, `EmptyEntryTrash`, `BulkEntries` and `SetEntryStatus`, with the same tree rules except
+that `RestoreEntry` makes a page whose parent is still in the trash a top-level page instead of restoring the parent.
 
 `DeleteEntry::purge($records)` (trashed records loaded with `id`, `type`, `locale` and `path`) is the removal both
 share, without authorization: it loads the records with every trashed record under their paths with
@@ -776,102 +784,41 @@ Routes in `routes/admin.php` (prefix `admin`, `auth`, `verified`, `can:admin.acc
 
 | Route | Name | Page |
 |---|---|---|
-| `admin/content/{type}` | `admin.content.index` | `hata::admin.content.index`, the list; authorizes `viewAny` (`view`, `edit` or `create`). For a block type it redirects (302) to the Blocks page narrowed to the type, `admin.blocks?type=<key>` (keeping `tab`, `q`, `locale`, `sort` and `dir`), which checks the permissions ([blocks](blocks.md), "The Blocks page"); a link to a type's list is built with `ContentType::adminListUrl()`, which makes that choice |
+| `admin/content/{type}` | `admin.content.index` | `hata::admin.resources.index` (`ResourceListPage`), the list, with the parameter `resource` (the type's key); authorizes `viewAny` (`view`, `edit` or `create`); a switched-off type is 404. For a block type it redirects (302) to the Blocks page narrowed to the type, `admin.blocks?type=<key>` (keeping `tab`, `q`, `filter[locale]` as `locale`, `sort` and `dir`; `BlockType::getListRedirectUrl()`), which checks the permissions ([blocks](blocks.md), "The Blocks page"); a link to a type's list is built with `ContentType::getUrl()` |
 | `admin/content/{type}/create` | `admin.content.create` | `hata::admin.content.create`, the form for a new record; authorizes `create`, and `view` of the `from` record. Takes `locale`, `from` and `copy` (`1`: a copy of the `from` record instead of an empty form) |
 | `admin/content/{type}/{entry}/edit` | `admin.content.edit` | `hata::admin.content.edit`, the form of a saved record: a record of another type is 404, authorizes `view`; trashed records resolve (`withTrashed()`) and open read-only |
 
 **Sidebar.** The "Content" group lists every registered type the actor may view (`viewAny`: `view`, `edit` or `create`; its plural label and icon),
 then Media; the group shows when any of them or `media.view` holds.
 
-**List** (`hata::admin.content.index`, a plain full-page component, no islands; its logic is the class
-`Hata\Livewire\Admin\EntryListPage`, which the page extends, so PHPStan analyses it, decision 32; what it shares with
-the Blocks list, the tabs, search, language, sort, row and bulk actions and trash, is the trait
-`Hata\Livewire\Admin\Concerns\ListsEntries`, and the markup of the tabs, table and dialogs is in the partials
-`hata::partials.admin.content.list-tabs`, `list-table` and `list-dialogs`; `list-tabs` draws the tab bar shared with a
-publishing resource's list, `hata::partials.admin.lists.tabs`):
+**List**: the resource list ([resources](resources.md), "The list", "Translations in the admin", "Publishing in the
+admin", "Trash in the admin"), at `admin.content.index`. What content adds:
 
-- Header: the type's plural label and description; "Create page" (`create`) links to `admin.content.create` (no
-  `locale`: the new form takes the list's remembered language, else the default).
-- Tabs All, Published, Drafts, Scheduled, Trash with counts. Published is `public()`; Drafts is `draft` or a published
-  record without a date; Scheduled is published with a future date. The counts are of the type in the list's languages
-  (the chosen one, or all of the site's), whatever the search and the filter.
-- A type with taxonomies shows the rows' terms in a column headed by the taxonomies' names (one eager-load query) and
-  a select per taxonomy that narrows the list to one of its terms; chosen together they keep the records filed under
-  all of them (`term[<taxonomy>]=<id>` in the query string, `termFilter` on the page; the options are the live terms
-  of the listed languages, one query per select, at most 300 each; a value that is not a term of that taxonomy is
-  dropped, and changing the language clears them). A taxonomy whose `hasListFilter()` returns false has no select
-  (its terms still show in the column).
-- Filters: search (`search_index`: title, slug and what the type declares searchable, case-insensitive with Cyrillic; the term is cut at 200 characters,
-  `SEARCH_MAX`, in `mount()` and `updatedSearch()`, and the input has `maxlength="200"`); the list's language ("All languages", the
-  default, then every language added to the site, a switched-off one marked "off"). The language select and the row's language codes
-  are absent on a site with one language.
-- State in the query string: `tab` (default `all`), `q`, `locale`, `sort`, `dir`, `page`, so a filtered list
-  can be bookmarked and Back works. The list shows every language of the site by default (`locale` empty; the user's
-  request, decision 64); a chosen language is remembered in the session (`content.list_locale`, empty again after
-  choosing "All languages"), and a value that is not a language of the site shows them all. With every language
-  listed each record is a row of its own (a row per group of translations was tried and dropped, decision 67), marked
-  by its language code before the title (`data-test="entry-language-<id>"`). Records in a language that
-  is not on the site are never listed. An unknown tab is `all`.
-- Sort: title and date (`coalesce(published_at, created_at)`), toggled by the column headers. A hierarchical type
-  defaults to tree order and a third click on a header (or the "Tree order" button) goes back to it. Tree order sorts
-  by `path` with `/` read as a space, so `about/team` comes right after `about` and before `about-us`; with every
-  language listed, each language's tree follows the other in the site's order of languages; rows are
-  indented by `depth()` only on the All tab with no search (a status tab or a search can
-  hide a row's parent, and a child would be indented under nothing).
-- **Extending the list.** The columns after the title, the filters after the list's own, the "⋮" items and the bulk bar are registry entries
-  aimed at `content.*`, `content.@records`, `content.@taxonomies`, `content.@blocks` or `content.<type key>` (`Hata::columns()`, `filters()`,
-  `rowActions()`, `bulkActions()`; `docs/specs/admin-extensions.md`). Hata's own columns (terms, records, status, author, date, removal,
-  and a block type's position, which is on `content.@blocks`)
-  are registered on `content.*` and can be hidden or reordered per type. A registered sort is flat (the tree order returns with "Tree order"),
-  tab counts ignore registered filters as they ignore the search, and a registered row or bulk action is not shown in the Trash tab unless its
-  `visibleIn` says so. A list costs the same queries for 1 and 20 rows (`AssertsListQueries`).
-- Row: thumbnail (`thumbUrl()` of the image, else a neutral block; fixed 40 px), the title linking to the edit page,
-  the address (`url(false)`), the language codes of the group (the translation
-  chips, below; in the Trash tab the record's own code instead), the Status column (a badge for every record:
-  Published green, Scheduled blue, Draft grey; `data-test="entry-state-<id>"`; not in the Trash tab), author, date,
-  and the "⋮" menu. On a phone the status, author and date columns are hidden: the status badge sits by the title
-  instead, and the codes stay under the address. A type without addresses (a block type, `routable()` false) has no
-  address line and no "View on site"; a type without an image (`supports('image')` false) has no thumbnail: since v0.7.0 that is every
-  taxonomy and every type with `without(['image'])` too, not only block types (before, they showed the neutral block,
-  a "no image" square for a record that can never have one).
-- Menu: Edit (`edit`), Publish (a draft or scheduled record) and Unpublish (a published or scheduled one), both
-  `edit`, at once with a toast and no confirmation since each undoes the other (`setStatus()`,
-  `Hata\Actions\Content\SetEntryStatus`: publishing a record with no date or a date ahead dates it now, unpublishing
-  keeps the date; nothing else changes), View on site (public records; in a switched-off language a muted note instead,
-  `content.form.language_off`, since that address answers 404; the component `<x-hata::admin.view-on-site-item>`, shared with a resource's list), Move to trash (`delete`). Translations are added from the
-  row's language codes.
-- Trash tab: a flat list by `deleted_at`, newest first, with "Removed on <date>" (`deleted_at` + `trash_days`). Menu:
-  Restore (`edit`, `RestoreEntry`) and Delete for good (`delete`, `DeleteEntry`).
-- The bulk actions are `Hata\Actions\Content\BulkEntries` (`trash`, `restore`, `delete`, each taking the actor, the
-  type and ids and leaving out ids that are not records of the type in the needed state); the page only reports.
-- Bulk selection: a checkbox per row and one in the header for the whole page, shown to those who have a bulk action
-  (`edit` or `delete`). The picks are the `selected` property, bound from Alpine
-  (`x-model="$wire.selected"`), so picking makes no request; a bar under the table, stuck to the bottom of the window (showing it never
-  moves the rows), shows the count and the actions: "Publish" and "Unpublish" (`setStatusSelected()`, `edit`),
-  "Move to trash" (`confirmBulk('trash')`, then `runBulk`: `TrashEntry` per record, parents first, so a page under a
-  picked one counts once), in the trash "Restore" (`restoreSelected`, `edit`, no confirmation, parents first; a row
-  its parent brought back is skipped, and a record that cannot be restored is a danger toast without stopping the
-  others) and "Delete for good" (`confirmBulk('delete')`, one `DeleteEntry::purge()` of
-  the picked trashed records). The dialog's count is of the picked rows that exist in that state. Only ids that are records of the type in the right state are acted on. The picks are
-  dropped when the tab, the search, a filter, the sort or the page changes, and after an action.
-- "Empty the trash" (the Trash tab, `delete`, shown while the trash holds anything): after a confirmation naming the
-  count, `EmptyEntryTrash` for the languages the list shows.
-- Confirmations (`<x-hata::confirm-modal>`): moving to the trash names the number of subpages going with it
-  (`descendantsCount()`); deleting for good is always confirmed and names the number of trashed records under it.
-  Results are toasts; a `ProtectedActionException` (a restore conflict) is a danger toast.
-- Empty states: no records at all invites creating the first; a search or filter with no match offers "Clear filters";
-  an empty trash says how long records stay there; an empty tab says so.
-- Opening the list prunes the trash (`PruneEntryTrash`) after the response at most once an hour per type (cache key
-  `content.prune_trash`; the prune covers every type), so no cron is required. After an action that empties the page
-  the list is on, it shows the last page that still has rows.
-
-`Hata\Support\Content\EntryListQuery::for($type, $locale, $locales)` (an empty `$locale` means every language in
-`$locales`, the site's) builds the list: `tab()`, `search()`, `sort('title'|'date'|'tree', 'asc'|'desc')`, `isTree()`, `query()`, `paginate($perPage)` and
-`counts()` (one query of five scalar subqueries, each the tab's own query through `Entry::inState()`, so a state is
-defined once for the rows and for their count). It selects only the columns a row shows and eager loads `image`, `author` (`id`,
-`name`) and `groupRecords` (`id`, `entry_group_id`, `locale`, `title`, `status`, `published_at`), so the page's query
-count does not depend on the number of rows (asserted with 5 and 20 rows). Permissions are checked once per render,
-not per row.
+- Header: the type's plural label and description; "Create" (`create`) links to `admin.content.create` (the new form
+  takes the list's remembered language, else the default).
+- Tabs All, Published, Drafts, Scheduled, Trash with counts in one query (`publishesInForm()`: a taxonomy, always
+  published, has All and Trash only). Published is `public()`; Drafts is `draft` or a published record without a
+  date; Scheduled is published with a future date.
+- The list shows every language by default ("All languages"); a chosen language is remembered in the session
+  (`content.<key>.locale`) and the list opens in it; each record is a row of its own (decision 67).
+- A hierarchical type is a tree ([resources](resources.md), "The list": tree order, the indent on All without a search
+  or a filter, "Tree order" after a column sort).
+- Columns: `ContentType::table()`: the title (`Hata\Content\Columns\EntryTitleColumn`, the view
+  `partials/admin/lists/columns/content/title`: the image's thumbnail for a type with the image part, the title, the
+  home page's badge, the status badge on a phone, the address `url(false)` of a routable type; `data-test="entry-row-<id>"`),
+  the author (a type with authors) and the updated date; then the registered ones: the terms (`content.@records`,
+  headed by the type's taxonomies), the records of a term (`content.@taxonomies`), the status (`content.*`, a type
+  that publishes, not in the trash) and the removal date in the trash ([admin-extensions](admin-extensions.md)).
+- A select per taxonomy of the type narrows the list to one of its terms (`filter[<taxonomy>]=<id>`,
+  `Hata\Content\TermFilter`, registered when the taxonomy registers; at most 300 options; a taxonomy whose
+  `hasListFilter()` is false has none). Search is the search index (title, slug and what the type declares searchable).
+- Row menu and bulk bar: the resources' (Edit, View on site for a routable type, Delete, Publish, Unpublish; in the
+  trash Restore and Delete for good; "Empty the trash"), each through its resource action, plus what a site registers
+  on `content.*`, a group or the type.
+- Opening the list prunes the trash (`PruneEntryTrash`) after the response at most once an hour (cache key
+  `content.prune_trash`).
+- Cost: the same queries for 1 and 20 rows, no more than the list it replaced: 6 for pages, 8 for posts (with their
+  terms), 8 for posts narrowed to a term (`ContentListTest`).
 
 **Translation slots.** The chips and the language card are neutral partials (`partials/admin/translations/chips` and
 `rows`, shared with resources) drawn from a list of `Hata\Support\Admin\Translations\TranslationSlot`, one per language of
@@ -939,9 +886,9 @@ type's key) and `record` (the id); every link is `ContentType::getUrl()` / `Entr
   `PagesType::deletionDenial()`).
 - **Form cards**: `Hata::formCards('content.<type>')` (and `content.*`, `@blocks`, `@taxonomies`, `@records`), saved in
   `SaveRecord`'s transaction ([admin-extensions](admin-extensions.md)).
-- **Read-only**: a viewer with `view` only, or a trashed record (Restore and Delete for good, `content.*` row actions
-  over `RestoreEntry`/`DeleteEntry`); Delete moves a record and its subpages to the trash (`TrashEntry`), after a
-  dialog naming the subpages.
+- **Read-only**: a viewer with `view` only, or a trashed record (Restore and Delete for good, the resources'
+  `restore` and `force-delete` row actions); Delete moves a record and its subpages to the trash (`DeleteRecord`),
+  after a dialog naming how many subpages go with it.
 - **Header**: "View on site" or "Preview" (`<x-hata::admin.view-on-site>`), never for a block.
 - **Cost**: opening the edit form of a page is at most 12 queries (`ContentFormQueriesTest`; 10 now), whatever the
   number of translations or of pages offered as parent.

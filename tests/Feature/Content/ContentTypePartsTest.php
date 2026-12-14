@@ -87,7 +87,7 @@ test('with one part off the form, the list, the public page and the head render'
 
     Livewire::test('hata::admin.resources.create', ['resource' => 'posts'])->assertOk();
     Livewire::test('hata::admin.resources.edit', ['resource' => 'posts', 'record' => $entry->id])->assertOk();
-    Livewire::test('hata::admin.content.index', ['resource' => 'posts'])->assertOk();
+    Livewire::test('hata::admin.resources.index', ['resource' => 'posts'])->assertOk();
 
     $page = $this->get('/posts/hello')->assertOk();
     $list = $this->get('/posts')->assertOk()->assertSee('Hello');

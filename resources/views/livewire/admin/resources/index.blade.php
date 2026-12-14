@@ -64,6 +64,9 @@ new #[Layout('hata::layouts.app')] class extends ResourceListPage {
             <span data-test="delete-denial">{{ $deletingDenial }}</span>
         @else
             {{ $trashes ? trans_choice('hata::resources.trash.move_confirm', $trashDays, ['title' => $deletingTitle]) : __('hata::resources.actions.delete_confirm', ['title' => $deletingTitle]) }}
+            @if ($showDeleteModal && $this->deletingDescendants > 0)
+                <span data-test="delete-descendants">{{ trans_choice('hata::resources.trash.with_descendants', $this->deletingDescendants) }}</span>
+            @endif
         @endif
     </x-hata::confirm-modal>
 

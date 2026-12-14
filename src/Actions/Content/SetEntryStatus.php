@@ -8,6 +8,9 @@ use Hata\Exceptions\ProtectedActionException;
 use Hata\Models\Entry;
 use Illuminate\Support\Facades\Gate;
 
+/**
+ * Blocks list only; removed in roadmap item 7.
+ */
 class SetEntryStatus
 {
     /**

@@ -7,6 +7,7 @@ use Hata\Exceptions\ProtectedActionException;
 use Hata\Resources\Resource;
 use Hata\Support\Admin\Lists\ListContext;
 use Hata\Support\Resources\RecordTrash;
+use Hata\Support\Resources\RecordTree;
 use Hata\Support\Resources\TranslationGroup;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Collection;
@@ -19,7 +20,11 @@ use Illuminate\Database\Eloquent\Model;
  * own actions never get there, but a site's hand-made columns without that index may. A record with public pages
  * whose path another record took meanwhile gets a numeric suffix on its slug, and the records below it follow, with no
  * redirect (its model's `saving` event, `ResourcePaths`; its old addresses answered nothing while it was in the
- * trash). Also the handler of Hata's row and bulk `restore` in a resource's Trash tab.
+ * trash). On a tree resource (`Resource::treeRelation()`) its trashed parents come back first, from the top down (a
+ * record is never live under a trashed one), and the records below it that went to the trash with it (at the same
+ * instant, `DeleteRecord`) come back with it; one trashed on its own before stays there. Two updates whatever their
+ * number; their paths were kept while they were in the trash, so they are free. Also the handler of Hata's row and
+ * bulk `restore` in a resource's (and a content type's) Trash tab.
  */
 class RestoreRecord
 {
@@ -82,9 +87,22 @@ class RestoreRecord
                 throw ProtectedActionException::because('hata::resources.trash.restore_taken');
             }
 
+            $tree = RecordTree::for($resource);
+            $column = RecordTrash::attribute($record);
+            $together = $tree?->descendants($record)?->where(RecordTrash::column($record), RecordTrash::storedAt($record))->pluck($record->getQualifiedKeyName())->all() ?? [];
+            $ancestors = $tree?->trashedAncestorKeys($record) ?? [];
+
+            if ($ancestors !== []) {
+                $record->newQueryWithoutScopes()->whereKey($ancestors)->update([$column => null]);
+            }
+
             // `trashed()` above is the `SoftDeletes` trait's, which has `restore()`.
             if (method_exists($record, 'restore')) {
                 $record->restore();
+            }
+
+            if ($together !== []) {
+                $record->newQueryWithoutScopes()->whereKey($together)->update([$column => null]);
             }
         });
     }

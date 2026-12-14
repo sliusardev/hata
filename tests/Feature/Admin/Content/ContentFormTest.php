@@ -303,7 +303,7 @@ test('moving to the trash takes the subpages along and returns to the list', fun
         ->assertRedirect(route('admin.content.index', ['resource' => 'pages']));
 
     expect(Entry::onlyTrashed()->count())->toBe(3)
-        ->and(session(Toast::SESSION_KEY)['text'])->toBe(trans_choice('hata::content.list.trash.done_with_children', 3));
+        ->and(session(Toast::SESSION_KEY)['text'])->toBe(trans_choice('hata::resources.messages.trashed_with_descendants', 2, ['title' => 'About']));
 });
 
 test('the chosen home page cannot be trashed, and the form says why', function () {

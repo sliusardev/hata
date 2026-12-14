@@ -148,6 +148,7 @@ return [
             'status' => 'Статус',
             'author' => 'Автор',
             'date' => 'Дата',
+            'updated' => 'Змінено',
             'removal' => 'Видалення',
             'actions' => 'Дії',
         ],

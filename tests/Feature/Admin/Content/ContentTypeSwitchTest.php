@@ -69,10 +69,10 @@ test('a type that is off has no admin pages, no menu item and no public address'
 
     $this->get('/products/chair')->assertNotFound();
     $this->get(route('admin.dashboard'))->assertDontSee('Products');
-    Livewire::test('hata::admin.content.index', ['resource' => 'products'])->assertNotFound();
+    Livewire::test('hata::admin.resources.index', ['resource' => 'products'])->assertNotFound();
     Livewire::test('hata::admin.resources.create', ['resource' => 'products'])->assertNotFound();
     Livewire::test('hata::admin.resources.edit', ['resource' => 'products', 'record' => $product->id])->assertNotFound();
-    Livewire::test('hata::admin.content.index', ['resource' => 'pages'])->assertOk();
+    Livewire::test('hata::admin.resources.index', ['resource' => 'pages'])->assertOk();
 });
 
 test('a switched-off type is closed everywhere: its addresses, an open form\'s next update, and its links still build', function () {
