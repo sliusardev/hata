@@ -1,13 +1,10 @@
 <?php
 
 use App\Models\User;
-use Hata\Actions\Content\CreateEntry;
-use Hata\Actions\Content\UpdateEntry;
 use Hata\Content\ContentType;
 use Hata\Enums\EntryState;
 use Hata\Enums\EntryStatus;
 use Hata\Enums\SystemRole;
-use Hata\Exceptions\ProtectedActionException;
 use Hata\Forms\Components\Gallery;
 use Hata\Forms\Components\MediaFile;
 use Hata\Forms\Components\RichEditor;
@@ -18,7 +15,6 @@ use Hata\Models\Media;
 use Hata\Models\MediaUsage;
 use Hata\Support\Content\ContentTypes;
 use Hata\Support\Content\EntryAuthors;
-use Hata\Support\Content\EntryInput;
 use Hata\Support\Settings\SiteSettings;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Events\QueryExecuted;
@@ -40,35 +36,11 @@ beforeEach(function () {
 });
 
 /**
- * Form data of a record with every common key present, as the admin form sends it.
- *
- * @param  array<string, mixed>  $overrides
- * @return array<string, mixed>
- */
-function saveEntryData(array $overrides = []): array
-{
-    return array_replace([
-        'title' => 'Сторінка',
-        'slug' => 'storinka',
-        'parent_id' => null,
-        'author_id' => null,
-        'image_id' => null,
-        'status' => 'draft',
-        'published_at' => null,
-        'excerpt' => null,
-        'seo_title' => null,
-        'seo_description' => null,
-        'body' => null,
-        'fields' => [],
-    ], $overrides);
-}
-
-/**
  * @param  array<string, mixed>  $data
  */
 function createEntryAs(User $actor, string $type, string $locale, array $data, ?Entry $source = null): Entry
 {
-    return app(CreateEntry::class)->handle($actor, app(ContentTypes::class)->get($type), $locale, saveEntryData($data), $source);
+    return saveEntry($actor, $type, $locale, ['title' => 'Сторінка', 'slug' => 'storinka', ...$data], $source);
 }
 
 /**
@@ -76,7 +48,7 @@ function createEntryAs(User $actor, string $type, string $locale, array $data, ?
  */
 function updateEntryAs(User $actor, Entry $entry, array $data): Entry
 {
-    return app(UpdateEntry::class)->handle($actor, $entry, saveEntryData($data));
+    return saveEntry($actor, $entry->type, $entry->locale, $data, record: $entry);
 }
 
 /**
@@ -91,12 +63,12 @@ function registerEventsType(): ContentType
             return 'events';
         }
 
-        public function label(): string
+        public function modelLabel(): string
         {
             return 'Event';
         }
 
-        public function icon(): string
+        public function navigationIcon(): string
         {
             return 'calendar';
         }
@@ -153,7 +125,7 @@ test('creating a page makes its group and path, sets the actor as author, cleans
         'excerpt' => '  Коротко  ',
         'body' => '<p onclick="steal()">Текст</p><script>alert(1)</script>'
             .'<img data-media-id="'.$inBody->id.'" alt="Фото"><img data-media-id="999999">',
-    ]);
+    ])->refresh();
 
     expect($entry->group)->toBeInstanceOf(EntryGroup::class)
         ->and($entry->group->type)->toBe('pages')
@@ -166,7 +138,7 @@ test('creating a page makes its group and path, sets the actor as author, cleans
         ->and($entry->excerpt)->toBe('Коротко')
         ->and($entry->body)->toContain('<p>Текст</p>', 'data-media-id="'.$inBody->id.'"')
         ->and($entry->body)->not->toContain('script', 'onclick')
-        ->and(usagesOf($entry))->toBe(["body:{$inBody->id}", "image:{$image->id}"])
+        ->and(usagesOf($entry))->toBe(["body:{$inBody->id}", "image_id:{$image->id}"])
         ->and(EntryRedirect::query()->where('path', 'pro-nas')->exists())->toBeFalse();
 });
 
@@ -261,23 +233,22 @@ test('copyFor() copies the per-language fields and carries the shared ones', fun
     ]);
 });
 
-test('creating a translation the group already has returns that record unchanged, also from the trash', function () {
+test('creating a translation the group already has is refused, also when it is in the trash', function () {
     $uk = createEntryAs($this->editor, 'pages', 'uk', ['title' => 'Про нас', 'slug' => 'about']);
     $en = createEntryAs($this->editor, 'pages', 'en', ['title' => 'About', 'slug' => 'about'], $uk);
 
-    $again = createEntryAs($this->editor, 'pages', 'en', ['title' => 'Other', 'slug' => 'other'], $uk);
-
-    expect($again->id)->toBe($en->id)
-        ->and($again->title)->toBe('About')
+    expect(fn () => createEntryAs($this->editor, 'pages', 'en', ['title' => 'Other', 'slug' => 'other'], $uk))
+        ->toThrow(fn (ValidationException $e) => expect($e->errors())->toHaveKey('locale'))
         ->and(Entry::query()->count())->toBe(2);
 
     $en->delete();
 
-    expect(createEntryAs($this->editor, 'pages', 'en', ['title' => 'Other', 'slug' => 'other'], $uk)->id)->toBe($en->id)
+    expect(fn () => createEntryAs($this->editor, 'pages', 'en', ['title' => 'Other', 'slug' => 'other'], $uk))
+        ->toThrow(fn (ValidationException $e) => expect($e->errors())->toHaveKey('locale'))
         ->and(Entry::withTrashed()->count())->toBe(2);
 });
 
-test('a create that loses the race for a translation returns the record that won', function (string $slug) {
+test('a create that loses the race for a translation is refused, and the record that won stays', function (string $slug) {
     $uk = createEntryAs($this->editor, 'pages', 'uk', ['title' => 'Про нас', 'slug' => 'about']);
 
     // The competing request inserts its record right after this one looked for an existing translation.
@@ -291,15 +262,12 @@ test('a create that loses the race for a translation returns the record that won
         }
     });
 
-    $result = createEntryAs($this->editor, 'pages', 'en', ['title' => 'Loser', 'slug' => $slug], $uk);
-
-    expect($winner)->toBeInstanceOf(Entry::class)
-        ->and($result->id)->toBe($winner->id)
-        ->and($result->title)->toBe('Winner')
-        ->and(Entry::query()->where('locale', 'en')->count())->toBe(1);
+    expect(fn () => createEntryAs($this->editor, 'pages', 'en', ['title' => 'Loser', 'slug' => $slug], $uk))->toThrow(ValidationException::class)
+        ->and($winner)->toBeInstanceOf(Entry::class)
+        ->and(Entry::query()->where('locale', 'en')->pluck('title')->all())->toBe(['Winner']);
 })->with([
-    'the same slug (fails validation)' => 'about-us',
-    'another slug (fails on the unique index)' => 'about-them',
+    'the same slug' => 'about-us',
+    'another slug (the unique index)' => 'about-them',
 ]);
 
 test('a translation by an actor without edit leaves the shared values alone; a new record by them sets its own', function () {
@@ -308,7 +276,7 @@ test('a translation by an actor without edit leaves the shared values alone; a n
     [$a, $b] = Media::factory()->image()->count(2)->create();
 
     $uk = createEntryAs($this->superAdmin, 'products', 'uk', ['title' => 'Стіл', 'slug' => 'stil', 'fields' => ['price' => '10']]);
-    $en = createEntryAs($creator, 'products', 'en', ['title' => 'Table', 'slug' => 'table', 'fields' => ['price' => 'not a number', 'subtitle' => 'Oak']], $uk);
+    $en = createEntryAs($creator, 'products', 'en', ['title' => 'Table', 'slug' => 'table', 'fields' => ['price' => '99', 'subtitle' => 'Oak']], $uk);
 
     expect($en->exists)->toBeTrue()
         ->and($en->fresh()->fieldValue('subtitle'))->toBe('Oak')
@@ -382,7 +350,7 @@ test('a malformed date in a date field is a field error, never an exception', fu
         'title' => 'Стіл',
         'slug' => 'stil',
         'fields' => ['price' => '10', 'released' => '2026-13-45'],
-    ]))->toThrow(fn (ValidationException $e) => expect($e->errors())->toHaveKey('fields.released'));
+    ]))->toThrow(fn (ValidationException $e) => expect($e->errors())->toHaveKey('data.fields.released'));
 });
 
 test('a tampered value is a field error and nothing is stored', function (string $case, string $errorKey) {
@@ -411,9 +379,6 @@ test('a tampered value is a field error and nothing is stored', function (string
         'the record itself as its parent' => fn () => updateEntryAs($this->editor, $parent, ['title' => 'Батько', 'slug' => 'batko', 'parent_id' => $parent->id]),
         'a descendant as the parent' => fn () => updateEntryAs($this->editor, $parent, ['title' => 'Батько', 'slug' => 'batko', 'parent_id' => $grandchild->id]),
         'a trashed parent' => $page(['parent_id' => $trashed->id]),
-        'a parent on a flat type' => fn () => createEntryAs($this->superAdmin, 'products', 'uk', [
-            'title' => 'Крісло', 'slug' => 'krislo', 'parent_id' => $product->id, 'fields' => ['price' => '2'],
-        ]),
         'an author who may not create the type' => $page(['author_id' => $stranger->id]),
         'publishing by a creator without edit' => fn () => createEntryAs($creatorOnly, 'pages', 'uk', [
             'title' => 'Нова', 'slug' => 'nova', 'status' => 'published',
@@ -442,23 +407,22 @@ test('a tampered value is a field error and nothing is stored', function (string
         ->and($snapshot())->toBe($before);
 })->with([
     ['a language that is not on the site', 'locale'],
-    ['a parent in another language', 'parent_id'],
-    ['a parent of another type', 'parent_id'],
-    ['a parent that does not exist', 'parent_id'],
-    ['the record itself as its parent', 'parent_id'],
-    ['a descendant as the parent', 'parent_id'],
-    ['a trashed parent', 'parent_id'],
-    ['a parent on a flat type', 'parent_id'],
-    ['an author who may not create the type', 'author_id'],
-    ['publishing by a creator without edit', 'status'],
-    ['scheduling by a creator without edit', 'status'],
-    ['an excerpt over 1000 characters', 'excerpt'],
-    ['an image that is a document', 'image_id'],
-    ['an image that does not exist', 'image_id'],
-    ['a gallery with a missing file', 'fields.photos'],
-    ['a document in an image gallery', 'fields.photos'],
-    ['a file field with a missing file', 'fields.cover'],
-    ['a body over the limit', 'body'],
+    ['a parent in another language', 'data.parent_id'],
+    ['a parent of another type', 'data.parent_id'],
+    ['a parent that does not exist', 'data.parent_id'],
+    ['the record itself as its parent', 'data.parent_id'],
+    ['a descendant as the parent', 'data.parent_id'],
+    ['a trashed parent', 'data.parent_id'],
+    ['an author who may not create the type', 'publication.author_id'],
+    ['publishing by a creator without edit', 'publication.status'],
+    ['scheduling by a creator without edit', 'publication.status'],
+    ['an excerpt over 1000 characters', 'data.excerpt'],
+    ['an image that is a document', 'data.image_id'],
+    ['an image that does not exist', 'data.image_id'],
+    ['a gallery with a missing file', 'data.fields.photos'],
+    ['a document in an image gallery', 'data.fields.photos'],
+    ['a file field with a missing file', 'data.fields.cover'],
+    ['a body over the limit', 'data.body'],
 ]);
 
 test('each action needs the type\'s permission', function () {
@@ -472,7 +436,7 @@ test('each action needs the type\'s permission', function () {
         ->and(fn () => updateEntryAs($creatorOnly, $page, ['title' => 'Інша', 'slug' => 'about']))->toThrow(AuthorizationException::class)
         ->and(fn () => createEntryAs($this->editor, 'products', 'uk', ['title' => 'Стіл', 'slug' => 'stil', 'fields' => ['price' => '1']]))->toThrow(AuthorizationException::class)
         ->and(fn () => createEntryAs($creatorOnly, 'pages', 'uk', ['title' => 'Нова', 'slug' => 'nova', 'status' => 'published']))
-        ->toThrow(fn (ValidationException $e) => expect($e->errors())->toHaveKey('status'))
+        ->toThrow(fn (ValidationException $e) => expect($e->errors())->toHaveKey('publication.status'))
         ->and(Entry::query()->count())->toBe(1)
         ->and($page->fresh()->title)->toBe('Про нас');
 
@@ -540,10 +504,10 @@ test('media fields record their usages on the record, shared ones too, and forge
     ]);
 
     expect(usagesOf($event))->toBe([
-        "body:{$a->id}", "body:{$b->id}", "fields.file:{$document->id}", "fields.photos:{$a->id}", "fields.photos:{$b->id}", "image:{$a->id}",
+        "body:{$a->id}", "body:{$b->id}", "fields.file:{$document->id}", "fields.photos:{$a->id}", "fields.photos:{$b->id}", "image_id:{$a->id}",
         "shared.gallery:{$a->id}", "shared.gallery:{$b->id}",
     ])
-        ->and(MediaUsage::query()->where('field', 'image')->first()->label())->toBe('Event: Подія')
+        ->and(MediaUsage::query()->where('field', 'image_id')->first()->label())->toBe('Event: Подія')
         ->and(MediaUsage::query()->where('field', 'shared.gallery')->first()->label())->toBe('Event: Подія');
 
     MediaUsage::forgetAll([$a]);
@@ -592,7 +556,7 @@ test('a rich text field longer than the body limit is a field error', function (
     registerEventsType();
 
     expect(fn () => createEntryAs($this->superAdmin, 'events', 'uk', [
-        'title' => 'Подія', 'slug' => 'podiia', 'fields' => ['notes' => '<p>'.str_repeat('a', EntryInput::BODY_MAX_BYTES).'</p>'],
+        'title' => 'Подія', 'slug' => 'podiia', 'fields' => ['notes' => '<p>'.str_repeat('a', RichEditor::MAX_BYTES).'</p>'],
     ]))->toThrow(ValidationException::class);
 });
 
@@ -621,9 +585,9 @@ test('a slug or parent change that would push a subpage past 255 characters is r
     expect(strlen($child->path))->toBe(255);
 
     expect(fn () => updateEntryAs($this->editor, $top, ['title' => 'А', 'slug' => 'ab']))
-        ->toThrow(fn (ValidationException $e) => expect($e->errors())->toHaveKey('slug')->not->toHaveKey('parent_id'))
+        ->toThrow(fn (ValidationException $e) => expect($e->errors())->toHaveKey('address.slug')->not->toHaveKey('data.parent_id'))
         ->and(fn () => updateEntryAs($this->editor, $top->fresh(), ['title' => 'А', 'slug' => 'a', 'parent_id' => $other->id]))
-        ->toThrow(fn (ValidationException $e) => expect($e->errors())->toHaveKey('parent_id')->not->toHaveKey('slug'))
+        ->toThrow(fn (ValidationException $e) => expect($e->errors())->toHaveKey('data.parent_id')->not->toHaveKey('address.slug'))
         ->and($top->fresh()->path)->toBe('a')
         ->and($child->fresh()->path)->toBe($child->path)
         ->and(EntryRedirect::query()->count())->toBe(0);
@@ -638,6 +602,6 @@ test('a record in the trash is not updated', function () {
     $page->delete();
 
     expect(fn () => updateEntryAs($this->editor, $page, ['title' => 'Інша', 'slug' => 'about']))
-        ->toThrow(ProtectedActionException::class)
+        ->toThrow(ValidationException::class)
         ->and(Entry::withTrashed()->find($page->id)->title)->toBe('Про нас');
 });

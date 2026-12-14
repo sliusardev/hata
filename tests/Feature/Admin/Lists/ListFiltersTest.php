@@ -32,12 +32,12 @@ test('a registered filter narrows the content list and is in the query string', 
     Hata::filters('content.pages')->add(stockFilter());
     filterEntries();
 
-    $component = Livewire::test('hata::admin.content.index', ['type' => 'pages'])->set('filters.stock', 'out');
+    $component = Livewire::test('hata::admin.content.index', ['resource' => 'pages'])->set('filters.stock', 'out');
 
     expect($component->instance()->entries->pluck('title')->all())->toBe(['Out one'])
         ->and($component->html())->toContain('Stock')->toContain('Out of stock');
 
-    Livewire::withQueryParams(['filter' => ['stock' => 'in']])->test('hata::admin.content.index', ['type' => 'pages'])
+    Livewire::withQueryParams(['filter' => ['stock' => 'in']])->test('hata::admin.content.index', ['resource' => 'pages'])
         ->assertSet('filters', ['stock' => 'in']);
 });
 
@@ -48,7 +48,7 @@ test('a value that is not among the options is ignored and apply is never called
     }]));
     filterEntries();
 
-    $component = Livewire::test('hata::admin.content.index', ['type' => 'pages'])->set('filters.stock', 'bogus');
+    $component = Livewire::test('hata::admin.content.index', ['resource' => 'pages'])->set('filters.stock', 'bogus');
 
     expect($component->instance()->entries->total())->toBe(2)->and($called)->toBeFalse();
 });
@@ -57,7 +57,7 @@ test('clearing the filters empties a registered one', function () {
     Hata::filters('content.pages')->add(stockFilter());
     filterEntries();
 
-    $component = Livewire::test('hata::admin.content.index', ['type' => 'pages'])->set('filters.stock', 'out');
+    $component = Livewire::test('hata::admin.content.index', ['resource' => 'pages'])->set('filters.stock', 'out');
     expect($component->instance()->isFiltered())->toBeTrue();
 
     $component->call('clearFilters')->assertSet('filters', []);
@@ -68,7 +68,7 @@ test('a filter hidden by permission is ignored even when it is in the url', func
     filterEntries();
     $this->actingAs(User::factory()->withPermissions(['admin.access', 'pages.view'])->create());
 
-    $component = Livewire::withQueryParams(['filter' => ['stock' => 'out']])->test('hata::admin.content.index', ['type' => 'pages']);
+    $component = Livewire::withQueryParams(['filter' => ['stock' => 'out']])->test('hata::admin.content.index', ['resource' => 'pages']);
 
     expect($component->instance()->entries->total())->toBe(2)->and($component->html())->not->toContain('Out of stock');
 });
@@ -95,7 +95,7 @@ test('a filter hidden in a tab by visibleIn is not applied there', function () {
     Hata::filters('content.pages')->add(stockFilter(['visibleIn' => fn ($context) => ! $context->isTrash()]));
     filterEntries();
 
-    $component = Livewire::test('hata::admin.content.index', ['type' => 'pages'])->set('filters.stock', 'out')->set('tab', 'trash');
+    $component = Livewire::test('hata::admin.content.index', ['resource' => 'pages'])->set('filters.stock', 'out')->set('tab', 'trash');
 
     expect($component->html())->not->toContain('Out of stock');
 });
@@ -109,7 +109,7 @@ test('a registered filter holding one of its values turns the tree indent off', 
     $parent = Entry::factory()->published()->create(['type' => 'pages', 'title' => 'Parent', 'slug' => 'parent', 'path' => 'parent']);
     Entry::factory()->published()->create(['type' => 'pages', 'title' => 'Child', 'slug' => 'child', 'path' => 'parent/child', 'parent_id' => $parent->id]);
 
-    $component = Livewire::test('hata::admin.content.index', ['type' => 'pages']);
+    $component = Livewire::test('hata::admin.content.index', ['resource' => 'pages']);
     expect($component->html())->toContain('data-depth="1"');
 
     $component->set('filters.stock', 'bogus');
@@ -127,7 +127,7 @@ test('a value of no visible filter, or not among the options, does not count as 
     $params = ['filter' => ['nope' => 'x', 'stock' => 'bogus']];
     $component = $list === 'users'
         ? Livewire::withQueryParams($params)->test('hata::admin.resources.index', ['resource' => 'users'])
-        : Livewire::withQueryParams($params)->test('hata::admin.content.index', ['type' => 'pages']);
+        : Livewire::withQueryParams($params)->test('hata::admin.content.index', ['resource' => 'pages']);
 
     expect($component->instance()->isFiltered())->toBeFalse();
 
@@ -144,7 +144,7 @@ test('forged filter input answers 200 and never reaches apply', function (mixed 
 
     $component = $list === 'users'
         ? Livewire::withQueryParams(['filter' => $filter])->test('hata::admin.resources.index', ['resource' => 'users'])
-        : Livewire::withQueryParams(['filter' => $filter])->test('hata::admin.content.index', ['type' => 'pages']);
+        : Livewire::withQueryParams(['filter' => $filter])->test('hata::admin.content.index', ['resource' => 'pages']);
 
     $component->assertOk();
     expect($called)->toBeFalse()->and($component->instance()->isFiltered())->toBeFalse();
@@ -157,6 +157,6 @@ test('forged filter input answers 200 and never reaches apply', function (mixed 
 test('the empty option of a registered filter names the filter', function () {
     Hata::filters(['content.pages', 'resources.users'])->add(stockFilter());
 
-    Livewire::test('hata::admin.content.index', ['type' => 'pages'])->assertSeeHtml('>Stock: all<');
+    Livewire::test('hata::admin.content.index', ['resource' => 'pages'])->assertSeeHtml('>Stock: all<');
     Livewire::test('hata::admin.resources.index', ['resource' => 'users'])->assertSeeHtml('>Stock: all<');
 });

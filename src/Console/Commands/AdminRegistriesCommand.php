@@ -4,6 +4,8 @@ namespace Hata\Console\Commands;
 
 use Closure;
 use Hata\Hata;
+use Hata\Resources\Resource;
+use Hata\Resources\ResourceKind;
 use Hata\Resources\Resources;
 use Hata\Support\Admin\Forms\FormCards;
 use Hata\Support\Admin\Lists\BulkActions;
@@ -74,7 +76,8 @@ class AdminRegistriesCommand extends Command
     private function showResources(): void
     {
         $registered = app(Resources::class);
-        $resources = $registered->all();
+        // a content type's targets are shown with content's
+        $resources = array_filter($registered->all(), fn (Resource $resource): bool => $resource->kind() !== ResourceKind::Content);
 
         if ($resources === []) {
             return;

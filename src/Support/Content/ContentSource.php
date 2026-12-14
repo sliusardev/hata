@@ -342,8 +342,8 @@ class ContentSource extends PublicSource
         $url = $locales->route('content', ['path' => trim((string) $type->base($locale), '/')], $locale);
 
         app(PageMeta::class)
-            ->setTitle($type->pluralLabel().' - '.SiteName::for($locale))
-            ->setOgTitle($type->pluralLabel())
+            ->setTitle($type->pluralModelLabel().' - '.SiteName::for($locale))
+            ->setOgTitle($type->pluralModelLabel())
             ->setCanonical(EntryPage::withPage($url, $records->currentPage()));
 
         // resolved here, not held: BlockContext and ThemeViews are scoped to the request

@@ -28,7 +28,7 @@ beforeEach(function () {
  */
 function newTranslationForm(array $query, string $type = 'pages'): Testable
 {
-    return Livewire::withQueryParams($query)->test('hata::admin.content.create', ['type' => $type]);
+    return Livewire::withQueryParams($query)->test('hata::admin.resources.create', ['resource' => $type]);
 }
 
 it('opens an empty form for a new translation', function () {
@@ -42,17 +42,17 @@ it('opens an empty form for a new translation', function () {
     newTranslationForm(['from' => (string) $source->id, 'locale' => 'uk'])
         ->assertSet('copy', false)
         ->assertSet('locale', 'uk')
-        ->assertSet('form.title', '')
-        ->assertSet('form.slug', '')
-        ->assertSet('form.body', '')
-        ->assertSet('form.excerpt', '')
-        ->assertSet('form.seo_title', '')
-        ->assertSet('form.template', 'wide')
-        ->assertSet('form.parent_id', (string) $parentUk->id)
-        ->assertSet('form.author_id', (string) auth()->id())
-        ->assertSee(__('hata::content.form.translation.title_empty', ['title' => 'Our history', 'language' => 'EN']))
-        ->set('form.title', 'Наша історія')
-        ->set('form.slug', 'nasha-istoriia')
+        ->assertSet('data.title', '')
+        ->assertSet('address.slug', '')
+        ->assertSet('data.body', '')
+        ->assertSet('data.excerpt', '')
+        ->assertSet('data.seo_title', '')
+        ->assertSet('data.template', 'wide')
+        ->assertSet('data.parent_id', (string) $parentUk->id)
+        ->assertSet('publication.author_id', (string) auth()->id())
+        ->assertSee(__('hata::resources.form.translation.title_empty', ['title' => 'Our history', 'language' => 'EN']))
+        ->set('data.title', 'Наша історія')
+        ->set('address.slug', 'nasha-istoriia')
         ->call('save')
         ->assertHasNoErrors();
 
@@ -70,9 +70,9 @@ it('fills the shared fields of an empty form with the group values', function ()
     $source->update(['shared' => ['price' => 10]]);
 
     newTranslationForm(['from' => (string) $source->id, 'locale' => 'uk'], 'products')
-        ->assertSet('form.title', '')
-        ->assertSet('form.fields.price', '10')
-        ->assertSet('form.fields.subtitle', '');
+        ->assertSet('data.title', '')
+        ->assertSet('data.shared.price', '10')
+        ->assertSet('data.fields.subtitle', '');
 });
 
 it('opens a copy with copy=1', function () {
@@ -80,31 +80,32 @@ it('opens a copy with copy=1', function () {
 
     newTranslationForm(['from' => (string) $source->id, 'locale' => 'uk', 'copy' => '1'])
         ->assertSet('copy', true)
-        ->assertSet('form.title', 'Our history')
-        ->assertSet('form.body', '<p>Long ago</p>')
-        ->assertSet('form.slug', 'our-history')
-        ->assertSee(__('hata::content.form.translation.title', ['title' => 'Our history', 'language' => 'EN']));
+        ->assertSet('data.title', 'Our history')
+        ->assertSet('data.body', '<p>Long ago</p>')
+        // an empty slug is made from the title on Save
+        ->assertSet('address.slug', '')
+        ->assertSee(__('hata::resources.form.translation.title_copy', ['title' => 'Our history', 'language' => 'EN']));
 });
 
 it('offers both choices in the language card', function () {
     $page = Entry::factory()->published()->create(['title' => 'Home']);
 
-    Livewire::test('hata::admin.content.edit', ['type' => 'pages', 'entry' => $page])
+    Livewire::test('hata::admin.resources.edit', ['resource' => 'pages', 'record' => $page->id])
         ->assertSeeHtml('data-test="translation-create-uk"')
         ->assertSeeHtml('data-test="translation-create-empty-uk"')
         ->assertSeeHtml('data-test="translation-create-copy-uk"')
-        ->assertSee(e(route('admin.content.create', ['type' => 'pages', 'from' => $page->id, 'locale' => 'uk'])), false)
-        ->assertSee(e(route('admin.content.create', ['type' => 'pages', 'from' => $page->id, 'locale' => 'uk', 'copy' => 1])), false)
+        ->assertSee(e(route('admin.content.create', ['resource' => 'pages', 'from' => $page->id, 'locale' => 'uk'])), false)
+        ->assertSee(e(route('admin.content.create', ['resource' => 'pages', 'from' => $page->id, 'locale' => 'uk', 'copy' => 1])), false)
         ->assertSee(__('hata::content.translations.create_copy', ['language' => 'English']));
 });
 
 it('links a grey chip to the empty form', function () {
     $page = Entry::factory()->published()->create(['title' => 'Home']);
 
-    $chips = Str::of(Livewire::test('hata::admin.content.index', ['type' => 'pages'])->html())
+    $chips = Str::of(Livewire::test('hata::admin.content.index', ['resource' => 'pages'])->html())
         ->after('data-test="translations-'.$page->id.'"')->before('</div>')->toString();
 
     expect($chips)->toContain('data-test="chip-uk" data-state="missing"')
-        ->toContain('href="'.e(route('admin.content.create', ['type' => 'pages', 'from' => $page->id, 'locale' => 'uk'])).'"')
+        ->toContain('href="'.e(route('admin.content.create', ['resource' => 'pages', 'from' => $page->id, 'locale' => 'uk'])).'"')
         ->not->toContain('copy=1');
 });

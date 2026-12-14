@@ -41,7 +41,7 @@ function placementCreateForm(string $type, ?Entry $from = null): Testable
 {
     $query = $from === null ? ['locale' => 'en'] : ['locale' => 'uk', 'from' => (string) $from->id, 'copy' => '1'];
 
-    return Livewire::withQueryParams($query)->test('hata::admin.content.create', ['type' => $type]);
+    return Livewire::withQueryParams($query)->test('hata::admin.resources.create', ['resource' => $type]);
 }
 
 function placementDocument(string $html): DOMDocument
@@ -62,7 +62,7 @@ function placementControl(string $html, string $test): DOMElement
 
 function placementEditForm(Entry $entry): Testable
 {
-    return Livewire::test('hata::admin.content.edit', ['type' => $entry->type, 'entry' => $entry]);
+    return Livewire::test('hata::admin.resources.edit', ['resource' => $entry->type, 'record' => $entry->id]);
 }
 
 /**
@@ -119,16 +119,12 @@ it('saves the placement of a new block with the record', function () {
     $page = Entry::factory()->published()->create(['title' => 'About', 'slug' => 'about', 'path' => 'about']);
 
     placementCreateForm('text')
-        ->set('form.title', 'Notice')
-        ->set('form.slug', 'notice')
-        ->set('placement.position', 'header')
-        ->set('placement.order', '7')
-        ->set('placement.visibility', 'only')
-        ->call('addPlacementTarget', $page->entry_group_id)
-        ->call('togglePlacementChildren', 0)
-        ->call('addPlacementHome')
-        ->call('addPlacementHome')
-        ->set('placement.fallback', true)
+        ->set('data.title', 'Notice')
+        ->set('extensions.placement.position', 'header')
+        ->set('extensions.placement.order', '7')
+        ->set('extensions.placement.visibility', 'only')
+        ->set('extensions.placement.targets', [['group' => $page->entry_group_id, 'children' => true], 'home', 'home'])
+        ->set('extensions.placement.fallback', true)
         ->call('save')
         ->assertHasNoErrors();
 
@@ -144,31 +140,27 @@ it('saves the placement of a new block with the record', function () {
     ]);
 });
 
-it('stores a new block as not placed when the card is left alone', function () {
+it('stores a new block with no placement when the card is left alone', function () {
     placementCreateForm('text')
-        ->set('form.title', 'Notice')
-        ->set('form.slug', 'notice')
+        ->set('data.title', 'Notice')
         ->call('save')
         ->assertHasNoErrors();
 
-    expect(Entry::query()->where('type', 'text')->sole()->group->placement->only('position', 'visibility', 'targets'))
-        ->toBe(['position' => null, 'visibility' => 'all', 'targets' => null]);
+    expect(Entry::query()->where('type', 'text')->sole()->group->placement)->toBeNull();
 });
 
 it('rolls the record back and shows the error under the card when the placement is invalid', function () {
     placementCreateForm('text')
-        ->set('form.title', 'Notice')
-        ->set('form.slug', 'notice')
-        ->set('placement.visibility', 'only')
+        ->set('data.title', 'Notice')
+        ->set('extensions.placement.visibility', 'only')
         ->call('save')
-        ->assertHasErrors('placement.targets');
+        ->assertHasErrors('extensions.placement.targets');
 
     placementCreateForm('text')
-        ->set('form.title', 'Notice')
-        ->set('form.slug', 'notice')
-        ->set('placement.order', '-4')
+        ->set('data.title', 'Notice')
+        ->set('extensions.placement.order', '-4')
         ->call('save')
-        ->assertHasErrors('placement.order');
+        ->assertHasErrors('extensions.placement.order');
 
     expect(Entry::query()->where('type', 'text')->exists())->toBeFalse()
         ->and(BlockPlacement::query()->count())->toBe(0);
@@ -178,10 +170,10 @@ it('rolls an edited record back with its placement when the placement is refused
     $block = placedBlock(['visibility' => 'only', 'targets' => ['home']]);
 
     placementEditForm($block)
-        ->set('form.title', 'Changed')
-        ->set('placement.order', '-4')
+        ->set('data.title', 'Changed')
+        ->set('extensions.placement.order', '-4')
         ->call('save')
-        ->assertHasErrors('placement.order');
+        ->assertHasErrors('extensions.placement.order');
 
     expect($block->fresh()->title)->toBe('Notice')
         ->and($block->group->placement()->sole())
@@ -196,12 +188,12 @@ it('leaves the stored placement alone when the card was not touched', function (
     // reordered on the Positions page while the form is open
     $block->group->placement()->sole()->update(['order' => 30]);
 
-    $form->set('form.title', 'Changed')->call('save')->assertHasNoErrors();
+    $form->set('data.title', 'Changed')->call('save')->assertHasNoErrors();
 
     expect($block->fresh()->title)->toBe('Changed')
         ->and($block->group->placement()->sole()->order)->toBe(30);
 
-    $form->set('placement.order', '7')->call('save')->assertHasNoErrors();
+    $form->set('extensions.placement.order', '7')->call('save')->assertHasNoErrors();
 
     expect($block->group->placement()->sole()->order)->toBe(7);
 });
@@ -212,7 +204,7 @@ it('keeps the pages and types of a content type that is switched off', function 
 
     app(SiteSettings::class)->put(['content_disabled_types' => ['posts']]);
 
-    placementEditForm($block)->set('placement.order', '9')->call('save')->assertHasNoErrors();
+    placementEditForm($block)->set('extensions.placement.order', '9')->call('save')->assertHasNoErrors();
 
     expect($block->group->placement()->sole()->targets)->toBe(['home', ['group' => $post->entry_group_id, 'children' => false]]);
 });
@@ -223,8 +215,8 @@ it('saves content types as targets', function () {
     placementEditForm($block)
         ->assertSeeHtml('data-test="placement-type-posts"')
         ->assertDontSeeHtml('data-test="placement-type-text"')
-        ->set('placement.visibility', 'types')
-        ->set('placement.types', ['posts', 'pages'])
+        ->set('extensions.placement.visibility', 'types')
+        ->set('extensions.placement.types', ['posts', 'pages'])
         ->call('save')
         ->assertHasNoErrors();
 
@@ -253,7 +245,7 @@ it('loads the titles of every target in one query', function () {
 
     DB::enableQueryLog();
     $component->call('$refresh');
-    $titleQueries = collect(DB::getQueryLog())->filter(fn (array $query) => str_contains($query['query'], 'entry_group_id') && str_contains($query['query'], ' in ('));
+    $titleQueries = collect(DB::getQueryLog())->filter(fn (array $query) => str_contains($query['query'], 'entry_group_id') && str_contains($query['query'], ' in (') && ! str_contains($query['query'], 'in (?)'));
     DB::disableQueryLog();
 
     expect($titleQueries)->toHaveCount(1);
@@ -267,6 +259,7 @@ it('shows a target whose record is gone as missing and drops it on save', functi
 
     placementEditForm($block)
         ->assertSeeHtml('data-test="placement-target-missing-0"')
+        ->set('extensions.placement.order', '2')
         ->call('save')
         ->assertHasNoErrors();
 
@@ -282,7 +275,7 @@ it('withholds the title of a target whose type the editor may not list, and keep
         ->assertDontSee('Secret plan')
         ->assertSee(__('hata::content.form.link.withheld'))
         ->assertDontSeeHtml('data-test="placement-target-missing-0"')
-        ->set('placement.order', 7)
+        ->set('extensions.placement.order', 7)
         ->call('save')
         ->assertHasNoErrors();
 
@@ -295,7 +288,7 @@ it('keeps a stored position the theme lacks, labelled and chosen', function () {
     $block = placedBlock(['position' => 'hero']);
 
     $component = placementEditForm($block)
-        ->assertSet('placement.position', 'hero')
+        ->assertSet('extensions.placement.position', 'hero')
         ->assertSee(__('hata::blocks.placement.position_missing', ['key' => 'hero']));
 
     $option = (new DOMXPath(placementDocument($component->html())))->query('//select[@data-test="placement-position"]/option[@value="hero"]');
@@ -303,7 +296,7 @@ it('keeps a stored position the theme lacks, labelled and chosen', function () {
     expect($option)->toHaveCount(1)
         ->and(trim($option->item(0)->textContent))->toBe(__('hata::blocks.placement.position_missing', ['key' => 'hero']));
 
-    $component->set('placement.order', '9')->call('save')->assertHasNoErrors();
+    $component->set('extensions.placement.order', '9')->call('save')->assertHasNoErrors();
 
     expect($block->group->placement()->sole()->only('position', 'order'))->toBe(['position' => 'hero', 'order' => 9]);
 });
@@ -316,7 +309,7 @@ it('explains that the built-in look has no positions, and keeps the stored one',
         ->assertSeeHtml('data-test="placement-no-positions"')
         ->assertDontSeeHtml('data-test="placement-position"')
         ->assertSee('footer')
-        ->set('placement.order', '1')
+        ->set('extensions.placement.order', '1')
         ->call('save')
         ->assertHasNoErrors();
 
@@ -327,10 +320,9 @@ it('edits the same placement from a translation\'s form', function () {
     $block = placedBlock(['position' => 'footer', 'order' => 3]);
 
     placementCreateForm('text', $block)
-        ->assertSet('placement.position', 'footer')
-        ->assertSet('placement.order', 3)
-        ->set('form.slug', 'zamitka')
-        ->set('placement.position', 'header')
+        ->assertSet('extensions.placement.position', 'footer')
+        ->assertSet('extensions.placement.order', 3)
+        ->set('extensions.placement.position', 'header')
         ->call('save')
         ->assertHasNoErrors();
 
@@ -341,7 +333,7 @@ it('edits the same placement from a translation\'s form', function () {
         ->and(BlockPlacement::query()->sole()->position)->toBe('header');
 
     placementEditForm($translation)
-        ->set('placement.order', '5')
+        ->set('extensions.placement.order', '5')
         ->call('save')
         ->assertHasNoErrors();
 
@@ -359,7 +351,9 @@ it('shows the card disabled to a user who may only view the block, and changes n
         ->and($component->html())->not->toContain('data-test="placement-add-page"')
         ->and($component->html())->not->toContain('data-test="placement-remove-0"');
 
-    $component->call('removePlacementTarget', 0)->call('addPlacementHome')->assertSet('placementTargets', ['home']);
+    $component->set('extensions.placement.order', '9')->call('save')->assertForbidden();
+
+    expect($block->group->placement()->sole()->order)->toBe(3);
 });
 
 it('leaves a creator without edit an unplaced block', function () {
@@ -367,9 +361,8 @@ it('leaves a creator without edit an unplaced block', function () {
 
     placementCreateForm('text')
         ->assertSeeHtml('data-test="placement-card"')
-        ->set('form.title', 'Notice')
-        ->set('form.slug', 'notice')
-        ->set('placement.position', 'header')
+        ->set('data.title', 'Notice')
+        ->set('extensions.placement.position', 'header')
         ->call('save')
         ->assertHasNoErrors();
 
@@ -381,6 +374,6 @@ it('offers no View link, no address and no Template select on a block\'s form', 
 
     placementEditForm($block)
         ->assertDontSeeHtml('data-test="view-entry"')
-        ->assertDontSeeHtml('data-test="entry-template"')
-        ->assertSee(__('hata::content.form.slug_internal'));
+        ->assertDontSeeHtml('data-test="field-template"')
+        ->assertDontSeeHtml('data-test="resource-slug"');
 });

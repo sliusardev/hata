@@ -5,14 +5,31 @@ namespace Hata\Actions\Content;
 use Hata\Contracts\HataUser;
 use Hata\Exceptions\ProtectedActionException;
 use Hata\Models\Entry;
+use Hata\Support\Admin\Lists\ListContext;
 use Hata\Support\Content\EntryPaths;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 
 class RestoreEntry
 {
+    /**
+     * As the content form's Restore (the row action `restore` on `content.*`).
+     *
+     * @throws ProtectedActionException
+     */
+    public function __invoke(Model $record, HataUser $actor, ListContext $context): string
+    {
+        if (! $record instanceof Entry) {
+            throw new AuthorizationException;
+        }
+
+        return (string) __('hata::content.list.restored', ['title' => $this->handle($actor, $record)->title]);
+    }
+
     /** Tries at a free top-level path before giving up. */
     private const int ATTEMPTS = 2;
 

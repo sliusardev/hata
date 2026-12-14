@@ -131,7 +131,7 @@ it('is refused when a content type registers a field with it', function () {
             return 'js-notes';
         }
 
-        public function icon(): string
+        public function navigationIcon(): string
         {
             return 'document';
         }

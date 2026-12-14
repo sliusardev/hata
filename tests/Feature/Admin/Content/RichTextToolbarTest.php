@@ -13,7 +13,7 @@ beforeEach(function () {
 it('renders only the enabled buttons', function () {
     $this->actingAs(User::factory()->withPermissions(['admin.access', 'media.view'])->create());
 
-    $this->blade('<x-hata::admin.rich-text wire:model="form.body" :buttons="[\'bold\', \'alignCenter\']" />')
+    $this->blade('<x-hata::admin.rich-text wire:model="data.body" :buttons="[\'bold\', \'alignCenter\']" />')
         ->assertSeeHtml('data-test="rich-text-bold"')
         ->assertSeeHtml('data-test="rich-text-align"')
         ->assertSeeHtml('data-test="rich-text-align-center"')
@@ -29,27 +29,27 @@ it('renders only the enabled buttons', function () {
 it('turns the insert menu into a plain button with one item and leaves out a toolbar with no buttons', function () {
     $this->actingAs(User::factory()->withPermissions(['admin.access'])->create());
 
-    $this->blade('<x-hata::admin.rich-text wire:model="form.body" :buttons="[\'horizontalRule\']" />')
+    $this->blade('<x-hata::admin.rich-text wire:model="data.body" :buttons="[\'horizontalRule\']" />')
         ->assertSeeHtml('data-test="rich-text-horizontalRule"')
         ->assertDontSeeHtml('data-test="rich-text-insert"');
 
-    $this->blade('<x-hata::admin.rich-text wire:model="form.body" :buttons="[\'horizontalRule\', \'codeBlock\']" />')
+    $this->blade('<x-hata::admin.rich-text wire:model="data.body" :buttons="[\'horizontalRule\', \'codeBlock\']" />')
         ->assertSeeHtml('data-test="rich-text-insert"')
         ->assertSeeHtml('data-test="rich-text-codeBlock"');
 
-    $this->blade('<x-hata::admin.rich-text wire:model="form.body" :buttons="[]" />')
+    $this->blade('<x-hata::admin.rich-text wire:model="data.body" :buttons="[]" />')
         ->assertDontSeeHtml('role="toolbar"');
 });
 
 it('offers the table bar only with the table button', function () {
     $this->actingAs(User::factory()->withPermissions(['admin.access'])->create());
 
-    $this->blade('<x-hata::admin.rich-text wire:model="form.body" :buttons="[\'bold\', \'table\']" />')
+    $this->blade('<x-hata::admin.rich-text wire:model="data.body" :buttons="[\'bold\', \'table\']" />')
         ->assertSeeHtml('data-test="rich-text-table-bar"')
         ->assertSeeHtml('data-test="rich-text-table"')
         ->assertSeeHtml('data-test="rich-text-table-mergeCells"');
 
-    $this->blade('<x-hata::admin.rich-text wire:model="form.body" :buttons="[\'bold\', \'horizontalRule\']" />')
+    $this->blade('<x-hata::admin.rich-text wire:model="data.body" :buttons="[\'bold\', \'horizontalRule\']" />')
         ->assertDontSeeHtml('data-test="rich-text-table-bar"')
         ->assertDontSeeHtml('data-test="rich-text-table"');
 });
@@ -57,7 +57,7 @@ it('offers the table bar only with the table button', function () {
 it('puts subscript, superscript and inline code in the more formatting menu', function () {
     $this->actingAs(User::factory()->withPermissions(['admin.access'])->create());
 
-    $html = (string) $this->blade('<x-hata::admin.rich-text wire:model="form.body" :buttons="[\'bold\', \'strike\', \'superscript\', \'code\']" />');
+    $html = (string) $this->blade('<x-hata::admin.rich-text wire:model="data.body" :buttons="[\'bold\', \'strike\', \'superscript\', \'code\']" />');
     $menu = str($html)->after('data-test="rich-text-more-menu"')->before('</div>');
 
     expect($html)->toContain('data-test="rich-text-more"')
@@ -66,17 +66,17 @@ it('puts subscript, superscript and inline code in the more formatting menu', fu
         ->toContain('data-test="rich-text-code"')
         ->not->toContain('data-test="rich-text-subscript"');
 
-    $this->blade('<x-hata::admin.rich-text wire:model="form.body" :buttons="[\'bold\', \'italic\']" />')
+    $this->blade('<x-hata::admin.rich-text wire:model="data.body" :buttons="[\'bold\', \'italic\']" />')
         ->assertDontSeeHtml('data-test="rich-text-more"');
 });
 
 it('hides the word count when switched off', function () {
     $this->actingAs(User::factory()->withPermissions(['admin.access'])->create());
 
-    $this->blade('<x-hata::admin.rich-text wire:model="form.body" />')
+    $this->blade('<x-hata::admin.rich-text wire:model="data.body" />')
         ->assertSeeHtml('data-test="rich-text-count"');
 
-    $this->blade('<x-hata::admin.rich-text wire:model="form.body" :word-count="false" />')
+    $this->blade('<x-hata::admin.rich-text wire:model="data.body" :word-count="false" />')
         ->assertDontSeeHtml('data-test="rich-text-count"');
 });
 
@@ -88,7 +88,7 @@ it('passes the type\'s body buttons to the entry form', function () {
             return 'short-notes';
         }
 
-        public function icon(): string
+        public function navigationIcon(): string
         {
             return 'document';
         }
@@ -110,7 +110,7 @@ it('passes the type\'s body buttons to the entry form', function () {
     });
     $this->actingAs(User::factory()->withRole('super-admin')->create());
 
-    Livewire::withQueryParams(['locale' => 'en'])->test('hata::admin.content.create', ['type' => 'short-notes'])
+    Livewire::withQueryParams(['locale' => 'en'])->test('hata::admin.resources.create', ['resource' => 'short-notes'])
         ->assertSeeHtml('data-test="rich-text-bold"')
         ->assertSeeHtml('data-test="rich-text-block-h3"')
         ->assertDontSeeHtml('data-test="rich-text-block-h2"')
@@ -122,7 +122,7 @@ it('labels every button in both languages', function (string $locale) {
     app()->setLocale($locale);
     $this->actingAs(User::factory()->withPermissions(['admin.access', 'media.view'])->create());
 
-    $html = (string) $this->blade('<x-hata::admin.rich-text wire:model="form.body" />');
+    $html = (string) $this->blade('<x-hata::admin.rich-text wire:model="data.body" />');
 
     expect($html)->not->toContain('hata::');
 
@@ -134,7 +134,7 @@ it('labels every button in both languages', function (string $locale) {
 it('offers the image bar with Break and Wrap only with attachFiles', function () {
     $this->actingAs(User::factory()->withPermissions(['admin.access', 'media.view'])->create());
 
-    $this->blade('<x-hata::admin.rich-text wire:model="form.body" :buttons="[\'bold\', \'attachFiles\']" />')
+    $this->blade('<x-hata::admin.rich-text wire:model="data.body" :buttons="[\'bold\', \'attachFiles\']" />')
         ->assertSeeHtml('data-test="rich-text-image-bar"')
         ->assertSeeHtml('data-test="rich-text-image-break"')
         ->assertSeeHtml('data-test="rich-text-image-wrap"')
@@ -149,7 +149,7 @@ it('offers the image bar with Break and Wrap only with attachFiles', function ()
         ->assertSee(__('hata::content.editor.figure.break'))
         ->assertDontSeeHtml('data-test="rich-text-video"');
 
-    $this->blade('<x-hata::admin.rich-text wire:model="form.body" :buttons="[\'bold\', \'video\']" />')
+    $this->blade('<x-hata::admin.rich-text wire:model="data.body" :buttons="[\'bold\', \'video\']" />')
         ->assertDontSeeHtml('data-test="rich-text-image-bar"')
         ->assertDontSeeHtml('data-test="rich-text-image-wrap"')
         ->assertSeeHtml('data-test="rich-text-video"')
@@ -160,7 +160,7 @@ it('offers the image bar with Break and Wrap only with attachFiles', function ()
 it('offers no replace without media.view', function () {
     $this->actingAs(User::factory()->withPermissions(['admin.access'])->create());
 
-    $this->blade('<x-hata::admin.rich-text wire:model="form.body" :buttons="[\'attachFiles\']" />')
+    $this->blade('<x-hata::admin.rich-text wire:model="data.body" :buttons="[\'attachFiles\']" />')
         ->assertSeeHtml('data-test="rich-text-image-bar"')
         ->assertDontSeeHtml('data-test="rich-text-image-replace"');
 });

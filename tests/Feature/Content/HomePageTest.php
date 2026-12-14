@@ -3,7 +3,7 @@
 use App\Models\User;
 use Hata\Actions\Content\DeleteEntry;
 use Hata\Actions\Content\PruneEntryTrash;
-use Hata\Actions\Content\UnlinkTranslation;
+use Hata\Actions\Resources\UnlinkTranslation;
 use Hata\Models\Entry;
 use Hata\Models\Setting;
 use Hata\Support\Localization\ContentLocales;
@@ -197,7 +197,7 @@ describe('the chosen page', function () {
         chooseHome($uk);
 
         $admin = User::factory()->withRole('admin')->create();
-        app(UnlinkTranslation::class)->handle($admin, $en);
+        app(UnlinkTranslation::class)->handle($admin, $en->type(), $en);
 
         $this->get('/')->assertOk()->assertSee('Ми робимо дахи');
         $this->get('/en/')->assertOk()->assertDontSee('We build roofs')->assertSee('data-test="home-plain"', escape: false);

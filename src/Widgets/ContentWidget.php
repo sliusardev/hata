@@ -57,8 +57,8 @@ class ContentWidget extends Widget
                 };
             }
             $rows[] = [
-                'label' => $type->pluralLabel(),
-                'icon' => $type->icon(),
+                'label' => $type->pluralModelLabel(),
+                'icon' => $type->navigationIcon(),
                 'url' => $type->adminListUrl(),
                 'published' => $published,
                 'drafts' => $drafts,

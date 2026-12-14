@@ -87,7 +87,7 @@ test('it writes a flat type with its config entry and its lines in every languag
 
     expect($type)->toBeInstanceOf(ContentType::class)
         ->and($type->key())->toBe('recipes')
-        ->and($type->icon())->toBe('document-text')
+        ->and($type->navigationIcon())->toBe('document-text')
         ->and($type->hierarchical())->toBeFalse()
         ->and($type->base('en'))->toBe('recipes')
         ->and($type->base('uk'))->toBe('recipes')
@@ -128,7 +128,7 @@ test('it takes the key from a name of several words and applies the options', fu
     $type = new CaseStudiesType;
 
     expect($type->key())->toBe('case-studies')
-        ->and($type->icon())->toBe('briefcase')
+        ->and($type->navigationIcon())->toBe('briefcase')
         ->and($type->hierarchical())->toBeTrue()
         ->and($type->base('en'))->toBe('cases');
 
@@ -151,7 +151,7 @@ test('it writes a block type with --block and registers it', function () {
 
     expect($type)->toBeInstanceOf(BlockType::class)
         ->and($type->key())->toBe('notices')
-        ->and($type->icon())->toBe('megaphone')
+        ->and($type->navigationIcon())->toBe('megaphone')
         ->and($type->routable())->toBeFalse()
         ->and($type->base('en'))->toBeNull()
         ->and((new ContentTypes)->register($type)->find('notices'))->toBe($type)
@@ -380,7 +380,7 @@ test('it labels a generated type from the site\'s translations at runtime', func
     $registry = app(PermissionRegistry::class);
     $registry->register('recipes', ContentTypes::ACTIONS, $type->translationGroup('permissions'));
 
-    expect($type->label())->toBe('Recipe')
+    expect($type->modelLabel())->toBe('Recipe')
         ->and($registry->groupLabel('recipes'))->toBe('Recipes')
         ->and($registry->permissionLabel('recipes.view'))->toBe('View recipes');
 });

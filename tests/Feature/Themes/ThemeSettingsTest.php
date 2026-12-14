@@ -257,7 +257,7 @@ it('refuses a translatable field on a content type', function () {
             return 'menus';
         }
 
-        public function icon(): string
+        public function navigationIcon(): string
         {
             return 'bars-3';
         }

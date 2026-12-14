@@ -2,10 +2,10 @@
 
 namespace Hata\Support\Content;
 
-use Hata\Content\ContentType;
 use Hata\Contracts\HataUser;
 use Hata\Enums\SystemRole;
 use Hata\Hata;
+use Hata\Resources\Resource;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 
@@ -20,7 +20,7 @@ final class EntryAuthors
     /**
      * @return Builder<Authenticatable&HataUser>
      */
-    public static function query(ContentType $type): Builder
+    public static function query(Resource $type): Builder
     {
         $permission = $type->permission('create');
         $named = fn (Builder $query) => $query->where('name', $permission);
@@ -35,7 +35,7 @@ final class EntryAuthors
     /**
      * @return array<int, string> id => name, by name
      */
-    public static function options(ContentType $type): array
+    public static function options(Resource $type): array
     {
         return self::query($type)->orderBy('name')->pluck('name', 'id')->all();
     }

@@ -47,12 +47,12 @@ function infoCardsMachine(): Machine
 function infoCardForms(): array
 {
     return [
-        'content.pages create' => ['content.pages', fn () => Livewire::test('hata::admin.content.create', ['type' => 'pages'])->html(), null],
+        'content.pages create' => ['content.pages', fn () => Livewire::test('hata::admin.resources.create', ['resource' => 'pages'])->html(), null],
         'content.* edit' => ['content.*', function () {
             $entry = Entry::factory()->create(['type' => 'pages', 'locale' => 'en']);
             test()->infoRecord = (string) $entry->id;
 
-            return Livewire::test('hata::admin.content.edit', ['type' => 'pages', 'entry' => $entry])->html();
+            return Livewire::test('hata::admin.resources.edit', ['resource' => 'pages', 'record' => $entry->id])->html();
         }, 'record'],
         'resources.machines create' => ['resources.machines', fn () => Livewire::test('hata::admin.resources.create', ['resource' => 'machines'])->html(), null],
         'resources.machines edit' => ['resources.machines', function () {
@@ -103,7 +103,7 @@ test('the entry form tells an info card the record\'s language', function () {
     infoCardsAdmin();
     Hata::formCards('content.pages')->add(infoCard());
 
-    expect(Livewire::test('hata::admin.content.create', ['type' => 'pages'])->html())->toContain('language en.');
+    expect(Livewire::test('hata::admin.resources.create', ['resource' => 'pages'])->html())->toContain('language en.');
 });
 
 test('an info card\'s permission hides it', function () {
@@ -132,7 +132,7 @@ test('the top area draws before the form\'s own fields', function (string $targe
         ->toBeLessThan(strpos($html, $firstField))
         ->toBeLessThan(strpos($html, 'data-test="form-card-below"'));
 })->with([
-    'entry' => ['content.pages', fn () => Livewire::test('hata::admin.content.create', ['type' => 'pages'])->html(), 'wire:model="form.title"'],
+    'entry' => ['content.pages', fn () => Livewire::test('hata::admin.resources.create', ['resource' => 'pages'])->html(), 'wire:model="data.title"'],
     'resource' => ['resources.machines', fn () => Livewire::test('hata::admin.resources.create', ['resource' => 'machines'])->html(), 'wire:model="data.name"'],
     'user' => ['resources.users', fn () => Livewire::test('hata::admin.resources.create', ['resource' => 'users'])->html(), 'wire:model="data.name"'],
     'profile' => ['profile', fn () => Livewire::test(ProfilePage::class)->html(), 'wire:model="data.name"'],

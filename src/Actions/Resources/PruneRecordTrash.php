@@ -3,6 +3,7 @@
 namespace Hata\Actions\Resources;
 
 use Hata\Resources\Resource;
+use Hata\Resources\ResourceKind;
 use Hata\Resources\Resources;
 use Hata\Support\Resources\RecordTrash;
 use Illuminate\Database\Eloquent\Model;
@@ -41,7 +42,8 @@ class PruneRecordTrash
             // Two resources over one table prune it once.
             $table = $model->getConnectionName().'|'.$model->getTable();
 
-            if (! $resource->trashes() || isset($done[$table])) {
+            // the entries' trash is content's own prune (`PruneEntryTrash`): its subtree rule is content's
+            if (! $resource->trashes() || $resource->kind() === ResourceKind::Content || isset($done[$table])) {
                 continue;
             }
 

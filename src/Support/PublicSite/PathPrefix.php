@@ -70,7 +70,7 @@ final class PathPrefix
     /**
      * Whether moving the rows below `$oldPath` to `$newPath` would give one of them a path longer than `$max`: one query
      * per query given (the longest path below the old one, `MAX(LENGTH(path))`), none when the path does not change.
-     * Content's form (`EntryInput`) and a public resource's save (`ResourcePaths::saving()`) refuse such a move with it,
+     * Content's save (`EntryPaths::beforeSave()`) and a public resource's save (`ResourcePaths::saving()`) refuse such a move with it,
      * before `replace()` would write a path the column cannot hold.
      *
      * @param  iterable<Builder<covariant Model>>  $queries  the rows that may lie below, one query per table

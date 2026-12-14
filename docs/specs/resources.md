@@ -692,10 +692,15 @@ go through `recordQuery()` (`getEloquentQuery()`, then the panel's scope, [panel
 ## Core resources
 
 A core resource is one of Hata's own sections drawn by the resource pages: its `kind()` is `ResourceKind::Core`. A
-content type will be the third kind (`ResourceKind::Content`, 6a): `Resources::register()` accepts one without
-registering permissions (`ContentTypes` registered them under its key, which is therefore not refused as taken), it is
-left out of `Resources::pattern()` and of the panel routes (content's `admin.content.*` serve it) and of the Data
-menu group. Hata's are `UserResource` (`docs/specs/users.md`) and `RoleResource` (`docs/specs/roles.md`). Hata registers
+content type is the third kind (`ResourceKind::Content`; `Hata\Content\ContentType` extends `Resource`, see
+[content](content.md)): `ContentTypes::register()` hands each type to `Resources::registerContent()` (only when the
+`Resources` registry is already built; building it registers every content type it finds), which accepts it without
+registering permissions (`ContentTypes` registered them under its key, which is therefore not refused as taken),
+without reading its model (no `Entry` is made at registration, so registering costs no query and boots no model), and
+without the form and column checks of a site's resource. It is left out of `Resources::pattern()`, of `forModel()`, of
+`searchable()`, of the panel routes and of the Data menu group: content's routes `admin.content.create|edit` serve it
+on the same Livewire pages (`hata::admin.resources.create|edit`, route default `resource` = the type's key), and its
+menu items are content's. The trash prune, the search reindex and `hata:admin` leave it to content's own. Hata's are `UserResource` (`docs/specs/users.md`) and `RoleResource` (`docs/specs/roles.md`). Hata registers
 its core resources before the config's (`ResourcesServiceProvider`: users, then roles); a site never lists one in
 `resources`, and changes it by naming a subclass in its own config key (`hata.users.resource`, `hata.roles.resource`,
 refused at boot unless it is Hata's class or a subclass of it).
@@ -917,7 +922,18 @@ Schema::table('products', function (Blueprint $table) {
   `AuthorizationException`); without one the record starts a group of its own. A group that already has the language
   (a trashed translation too) is a `locale` error (`resources.translations.taken`), also when another save stored it
   after the check: the unique index refuses the insert inside a savepoint and the save answers with the same error.
-  A saved record keeps its language (no move in this release) and stays editable in a switched-off language.
+  A saved record stays editable in a switched-off language.
+- **Moving a saved record to another language** (decision 63): `SaveRecord::handle(..., new NewTranslation($locale))` on a
+  saved record whose language differs moves it in the same save, checked before anything else: the language must be
+  switched on (`resources.translations.inactive`), its group may hold no record in it, a trashed one counted
+  (`resources.translations.taken`), and nothing may be filed under it in its tree (`treeRelation()`), trashed
+  children counted (`resources.translations.move_has_children`); each is a `locale` error. The data is then validated
+  in the new language and the address writer moves the path, keeping the old address as a redirect.
+  On the form a saved record's language card offers its own language and the switched-on ones its group lacks
+  (`moveChoices()`, `data-test="record-locale-move"`, an option `locale-move-<code>`); choosing one changes the form in
+  place and stores nothing (the parent becomes its translation in that language, the terms theirs, the slug stays and
+  the address line shows the new prefix), and Save moves it. `loadedLocale` (locked) is the saved record's language, so
+  a form left open never moves a record back that was moved elsewhere.
 - **`unique()`** on a `Translatable` resource checks within the record's language (a new one's from `NewTranslation`),
   trashed rows counted, as a database unique index would.
 - **Shared values**: a save by a user who may `edit` writes the `shared()` fields to every other record of the group,

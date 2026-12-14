@@ -4,6 +4,7 @@ namespace Hata\Console\Commands;
 
 use Hata\Resources\Resource;
 use Hata\Resources\ResourceForm;
+use Hata\Resources\ResourceKind;
 use Hata\Resources\Resources;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
@@ -25,7 +26,8 @@ class ReindexResourceSearch extends Command
     public function handle(Resources $resources): int
     {
         $key = $this->argument('resource');
-        $all = $resources->all();
+        // a content type's records fill their own index (`hata:content-reindex-search`)
+        $all = array_filter($resources->all(), fn (Resource $resource): bool => $resource->kind() !== ResourceKind::Content);
 
         if (is_string($key)) {
             if (! isset($all[$key])) {

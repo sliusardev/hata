@@ -28,12 +28,12 @@ function subtitleCard(string $key = 'subtitle', array $overrides = []): FormCard
 
 function cardCreateForm(): Testable
 {
-    return Livewire::test('hata::admin.content.create', ['type' => 'pages']);
+    return Livewire::test('hata::admin.resources.create', ['resource' => 'pages']);
 }
 
 function cardEditForm(Entry $entry): Testable
 {
-    return Livewire::test('hata::admin.content.edit', ['type' => 'pages', 'entry' => $entry]);
+    return Livewire::test('hata::admin.resources.edit', ['resource' => 'pages', 'record' => $entry->id]);
 }
 
 test('without a registered card the form holds no card values and draws no card', function () {
@@ -50,7 +50,7 @@ test('a card renders below the fields in main and after Hata\'s cards in side', 
     $main = strpos($html, 'data-test="form-card-subtitle"');
     $side = strpos($html, 'data-test="form-card-aside"');
 
-    expect($main)->toBeInt()->toBeGreaterThan(strpos($html, 'data-test="seo-preview"'))->toBeLessThan(strpos($html, 'wire:model="form.status"'))
+    expect($main)->toBeInt()->toBeGreaterThan(strpos($html, 'data-test="seo-preview"'))->toBeLessThan(strpos($html, 'wire:model="publication.status"'))
         ->and($side)->toBeInt()->toBeGreaterThan(strpos($html, 'data-test="entry-parent"'))
         ->and($html)->toContain('wire:model="extensions.subtitle.text"')->toContain('wire:model="extensions.aside.text"');
 });
@@ -60,7 +60,7 @@ test('on create the card saves the new record inside the transaction, then the p
     $level = DB::transactionLevel();
 
     $form = cardCreateForm()
-        ->set('form.title', 'About')->set('form.slug', 'about')
+        ->set('data.title', 'About')->set('address.slug', 'about')
         ->set('extensions.subtitle.text', 'Who we are')
         ->set('extensions.subtitle.extra', 'not declared')
         ->call('save')
@@ -68,7 +68,7 @@ test('on create the card saves the new record inside the transaction, then the p
 
     $entry = Entry::query()->where('path', 'about')->firstOrFail();
 
-    $form->assertRedirect(route('admin.content.edit', ['type' => 'pages', 'entry' => $entry->id]));
+    $form->assertRedirect(route('admin.content.edit', ['resource' => 'pages', 'record' => $entry->id]));
 
     expect(SubtitleExtension::$saves)->toHaveCount(1)
         ->and(SubtitleExtension::$saves[0][0])->toBe($entry->id)
@@ -88,7 +88,7 @@ test('on edit the card is filled from the record, its values persist and the pag
         ->call('save')
         ->assertHasNoErrors()
         ->assertNoRedirect()
-        ->assertDispatched('entry-saved')
+        ->assertDispatched('record-saved')
         ->assertSet('extensions.subtitle.text', 'New');
 
     expect(DB::table('entry_subtitles')->where('entry_id', $entry->id)->value('subtitle'))->toBe('New')
@@ -99,12 +99,12 @@ test('a card invalid, the entry valid writes nothing', function () {
     Hata::formCards('content.pages')->add(subtitleCard());
 
     cardCreateForm()
-        ->set('form.title', 'About')->set('form.slug', 'about')
+        ->set('data.title', 'About')->set('address.slug', 'about')
         ->set('extensions.subtitle.text', '')
         ->call('save')
         ->assertHasErrors(['extensions.subtitle.text'])
-        ->assertHasNoErrors('form.title')
-        ->assertDispatched('entry-form-invalid')
+        ->assertHasNoErrors('data.title')
+        ->assertDispatched('record-form-invalid')
         ->assertNoRedirect();
 
     expect(Entry::query()->count())->toBe(0)
@@ -115,10 +115,10 @@ test('a card invalid and the entry invalid show both errors and write nothing', 
     Hata::formCards('content.pages')->add(subtitleCard());
 
     $form = cardCreateForm()
-        ->set('form.title', '')
+        ->set('data.title', '')
         ->set('extensions.subtitle.text', '')
         ->call('save')
-        ->assertHasErrors(['extensions.subtitle.text', 'form.title'])
+        ->assertHasErrors(['extensions.subtitle.text', 'data.title'])
         ->assertNoRedirect();
 
     expect($form->html())->toContain(__('validation.required', ['attribute' => 'text']))
@@ -131,7 +131,7 @@ test('an exception in a card\'s save rolls the record back', function () {
     SubtitleExtension::$fail = true;
 
     $form = cardCreateForm()
-        ->set('form.title', 'About')->set('form.slug', 'about')
+        ->set('data.title', 'About')->set('address.slug', 'about')
         ->set('extensions.subtitle.text', 'Who we are');
 
     expect(fn () => $form->call('save'))->toThrow(RuntimeException::class, 'The subtitle could not be saved.');
@@ -149,7 +149,7 @@ test('a card hidden by its permission neither renders nor saves, even when its v
 
     expect($form->html())->not->toContain('form-card-secret')->not->toContain('extensions.secret')->not->toContain('form-card-admins');
 
-    $form->set('form.title', 'About')->set('form.slug', 'about')
+    $form->set('data.title', 'About')->set('address.slug', 'about')
         ->set('extensions.secret.text', 'forged')
         ->set('extensions.admins.text', 'forged')
         ->call('save')
@@ -174,7 +174,7 @@ test('a unique violation in a card\'s own table on create rolls back and surface
     SubtitleExtension::$duplicate = true;
 
     $form = cardCreateForm()
-        ->set('form.title', 'About')->set('form.slug', 'about')
+        ->set('data.title', 'About')->set('address.slug', 'about')
         ->set('extensions.subtitle.text', 'Who we are');
 
     expect(fn () => $form->call('save'))->toThrow(UniqueConstraintViolationException::class);
@@ -189,7 +189,7 @@ test('a unique violation in a card\'s own table on edit rolls the record back an
     SubtitleExtension::$duplicate = true;
 
     $form = cardEditForm($entry)
-        ->set('form.title', 'Changed')
+        ->set('data.title', 'Changed')
         ->set('extensions.subtitle.text', 'Who we are');
 
     expect(fn () => $form->call('save'))->toThrow(UniqueConstraintViolationException::class);
@@ -203,7 +203,7 @@ test('an exception in a card\'s save on edit rolls the record back', function ()
     $entry = Entry::factory()->published()->create(['type' => 'pages', 'title' => 'About', 'slug' => 'about', 'path' => 'about']);
     SubtitleExtension::$fail = true;
 
-    $form = cardEditForm($entry)->set('form.title', 'Changed')->set('extensions.subtitle.text', 'Who we are');
+    $form = cardEditForm($entry)->set('data.title', 'Changed')->set('extensions.subtitle.text', 'Who we are');
 
     expect(fn () => $form->call('save'))->toThrow(RuntimeException::class, 'The subtitle could not be saved.');
 
@@ -217,13 +217,13 @@ test('a ValidationException from a card\'s save on edit is shown under the card 
     SubtitleExtension::$invalid = ['text' => 'This subtitle is used elsewhere.', 'sku' => 'The SKU is taken.'];
 
     $form = cardEditForm($entry)
-        ->set('form.title', 'Changed')
+        ->set('data.title', 'Changed')
         ->set('extensions.subtitle.text', 'Who we are')
         ->call('save')
         ->assertHasErrors(['extensions.subtitle.text', 'extensions.subtitle.sku'])
-        ->assertHasNoErrors(['form.slug', 'form.text', 'form.sku'])
-        ->assertDispatched('entry-form-invalid')
-        ->assertNotDispatched('entry-saved');
+        ->assertHasNoErrors(['address.slug', 'form.text', 'form.sku'])
+        ->assertDispatched('record-form-invalid')
+        ->assertNotDispatched('record-saved');
 
     expect($form->html())->toContain('This subtitle is used elsewhere.')
         ->and($entry->fresh()->title)->toBe('About')

@@ -1,37 +1,33 @@
 {{--
-    The card of one taxonomy on a record's form: the terms of the form's language the record is filed under.
-
-    Receives:
-    - $taxonomy   the taxonomy's ContentType;
-    - $options    list<array{id: int, title: string, depth: int}>, its live terms in the form's language, in tree
-                  order (EntryFormPage::termOptions(), no query here);
-    - $readOnly   whether the form is read-only;
-    - $canCreate  whether the actor may make a new term from here (the taxonomy's `create`; flat taxonomies only).
-
-    The card is keyed by the language and the number of options, so a language change or a tag made on Save
-    re-renders it and its script starts again with the new options.
+    A taxonomy's terms on a content record's form (Hata\Forms\Components\Terms), in its card of the side column: the
+    live terms of the form's language ($locale) the record is filed under, `data.terms_<key>` = {ids, new}.
 
     A tree taxonomy (categories) is a list of checkboxes indented by depth. A flat one (tags) is the chosen terms as
-    chips and an input that filters the existing ones as you type; Enter on a name that matches none adds it as a
-    new term, made when the record is saved. Both write `form.terms` (ids); new names go to `form.newTerms.<key>`.
+    chips and an input that filters the existing ones as you type; Enter on a name that matches none adds it as a new
+    term (for a user who may create the taxonomy's terms), made when the record is saved. Keyed by the language and
+    the number of options, so a language change or a tag made on Save draws it again with the new options. One query
+    for the options (Terms::options()).
 --}}
 @php
+    $taxonomy = $field->taxonomy();
     $key = $taxonomy->key();
-    $box = 'hata-checkbox';
+    $value = (array) data_get($this, $model);
+    $chosenIds = array_values(array_map('strval', (array) ($value['ids'] ?? [])));
+    $options = $field->options($locale, $chosenIds);
+    $canCreate = ! $taxonomy->hierarchical() && ! $readOnly && auth()->user()?->can('create', [Hata\Models\Entry::class, $key]);
+    $language = app(Hata\Support\Localization\ContentLocales::class)->language($locale);
 @endphp
 
-<div class="{{ $card }} p-5" data-test="terms-{{ $key }}" wire:key="terms-{{ $key }}-{{ $locale }}-{{ count($options) }}">
-    <flux:heading level="2" class="mb-3">{{ $taxonomy->pluralLabel() }}</flux:heading>
-
+<div data-test="terms-{{ $key }}" wire:key="terms-{{ $key }}-{{ $locale }}-{{ count($options) }}">
     @if ($taxonomy->hierarchical())
         @if ($options === [])
-            <flux:text class="text-sm">{{ __('hata::content.terms.none_yet', ['language' => $this->language->native]) }}</flux:text>
+            <flux:text class="text-sm">{{ __('hata::content.terms.none_yet', ['language' => $language?->native ?? $locale]) }}</flux:text>
         @else
             <ul class="max-h-64 space-y-1.5 overflow-y-auto pe-1">
                 @foreach ($options as $option)
                     <li wire:key="term-{{ $option['id'] }}" @if ($option['depth'] > 0) style="padding-inline-start: {{ min($option['depth'], 5) * 1.25 }}rem" @endif>
                         <label class="flex cursor-pointer items-start gap-2 text-sm text-zinc-800 dark:text-zinc-200">
-                            <input type="checkbox" class="{{ $box }} mt-0.5" value="{{ $option['id'] }}" x-model="$wire.form.terms" @disabled($readOnly) data-test="term-{{ $option['id'] }}" />
+                            <input type="checkbox" class="hata-checkbox mt-0.5" value="{{ $option['id'] }}" wire:model="{{ $model }}.ids" @disabled($readOnly) data-test="term-{{ $option['id'] }}" />
                             <span class="min-w-0 break-words">{{ $option['title'] }}</span>
                         </label>
                     </li>
@@ -44,18 +40,19 @@
                 options: @js(array_map(fn ($option) => ['id' => (string) $option['id'], 'title' => $option['title']], $options)),
                 query: '',
                 open: false,
-                chosen() { return this.options.filter((option) => $wire.form.terms.includes(option.id)) },
-                fresh() { return ($wire.form.newTerms ?? {})[@js($key)] ?? [] },
+                ids() { return $wire.get(@js($model.'.ids')) ?? [] },
+                fresh() { return $wire.get(@js($model.'.new')) ?? [] },
+                chosen() { return this.options.filter((option) => this.ids().includes(option.id)) },
                 matches() {
                     const query = this.query.trim().toLowerCase();
 
                     return this.options
-                        .filter((option) => ! $wire.form.terms.includes(option.id) && (query === '' || option.title.toLowerCase().includes(query)))
+                        .filter((option) => ! this.ids().includes(option.id) && (query === '' || option.title.toLowerCase().includes(query)))
                         .slice(0, 8);
                 },
-                pick(option) { $wire.form.terms = [...$wire.form.terms, option.id]; this.query = ''; },
-                drop(option) { $wire.form.terms = $wire.form.terms.filter((id) => id !== option.id) },
-                dropFresh(name) { $wire.set('form.newTerms.' + @js($key), this.fresh().filter((other) => other !== name), false) },
+                pick(option) { $wire.set(@js($model.'.ids'), [...this.ids(), option.id], false); this.query = ''; },
+                drop(option) { $wire.set(@js($model.'.ids'), this.ids().filter((id) => id !== option.id), false) },
+                dropFresh(name) { $wire.set(@js($model.'.new'), this.fresh().filter((other) => other !== name), false) },
                 add() {
                     const name = this.query.trim();
 
@@ -64,9 +61,9 @@
                     const same = this.options.find((option) => option.title.toLowerCase() === name.toLowerCase());
 
                     if (same) {
-                        if (! $wire.form.terms.includes(same.id)) { this.pick(same) }
+                        if (! this.ids().includes(same.id)) { this.pick(same) }
                     } else if (@js($canCreate) && ! this.fresh().some((other) => other.toLowerCase() === name.toLowerCase())) {
-                        $wire.set('form.newTerms.' + @js($key), [...this.fresh(), name], false);
+                        $wire.set(@js($model.'.new'), [...this.fresh(), name], false);
                     }
 
                     this.query = '';
@@ -106,7 +103,7 @@
                         size="sm"
                         icon="tag"
                         :placeholder="$canCreate ? __('hata::content.terms.placeholder_create') : __('hata::content.terms.placeholder')"
-                        :aria-label="$taxonomy->pluralLabel()"
+                        :aria-label="$taxonomy->pluralModelLabel()"
                         autocomplete="off"
                         data-test="term-input-{{ $key }}"
                     />
@@ -126,5 +123,5 @@
         </div>
     @endif
 
-    <flux:error name="form.terms" />
+    <flux:error name="{{ $model }}" />
 </div>

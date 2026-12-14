@@ -2,15 +2,25 @@
 
 namespace Hata\Providers;
 
+use Closure;
+use Hata\Actions\Content\DeleteEntry;
+use Hata\Actions\Content\RestoreEntry;
+use Hata\Actions\Content\TrashEntry;
 use Hata\Content\BlockType;
+use Hata\Content\Cards\BlockPlacementCard;
+use Hata\Content\Cards\HomePageCard;
 use Hata\Content\ContentType;
 use Hata\Content\Types\PagesType;
 use Hata\Contracts\HataUser;
+use Hata\Hata;
 use Hata\Models\Entry;
 use Hata\Support\Admin\AdminMenu;
 use Hata\Support\Admin\AdminMenuItem;
+use Hata\Support\Admin\Lists\ListContext;
+use Hata\Support\Admin\Lists\RowAction;
 use Hata\Support\Content\ContentTypes;
 use Hata\Support\Permissions\PermissionRegistry;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
 
@@ -30,6 +40,8 @@ class ContentServiceProvider extends ServiceProvider
     {
         $this->app->singleton(ContentTypes::class, function (): ContentTypes {
             $types = new ContentTypes($this->app->make(PermissionRegistry::class));
+            // in place before its types register, so a `Resources` built meanwhile reads this registry, not a new one
+            $this->app->instance(ContentTypes::class, $types);
 
             /** @var list<class-string<ContentType>> $classes */
             $classes = config('hata.content.types') ?? [PagesType::class];
@@ -51,6 +63,53 @@ class ContentServiceProvider extends ServiceProvider
         $this->app->make(ContentTypes::class);
 
         $this->app->make(AdminMenu::class)->lazy(fn (): array => $this->menuItems());
+
+        // a block's Placement card and the home page's card on the content forms
+        Hata::formCards('content.@blocks')->add(BlockPlacementCard::card());
+        Hata::formCards('content.pages')->add(HomePageCard::card());
+
+        $this->registerFormActions();
+    }
+
+    /**
+     * Delete, Restore and Delete for good of a content form, by content's rules (the subtree goes with its page;
+     * `TrashEntry`, `RestoreEntry`, `DeleteEntry`): row actions on `content.*` the content form runs, offered only
+     * where a list context names the type's resource (the form's), so the content list keeps its own.
+     */
+    private function registerFormActions(): void
+    {
+        $allows = fn (string $action): Closure => fn (HataUser $user, Model $record, ListContext $context): bool => $context->resource?->allows($action, $user, $record) ?? false;
+
+        Hata::rowActions('content.*')
+            ->add(new RowAction(
+                key: 'delete',
+                label: 'hata::resources.actions.delete',
+                icon: 'trash',
+                handler: TrashEntry::class,
+                visibleIn: fn (ListContext $context): bool => $context->resource !== null && ! $context->isTrash(),
+                permission: $allows('delete'),
+                order: 100,
+                danger: true,
+            ))
+            ->add(new RowAction(
+                key: 'restore',
+                label: 'hata::resources.actions.restore',
+                icon: 'arrow-uturn-left',
+                handler: RestoreEntry::class,
+                visibleIn: fn (ListContext $context): bool => $context->resource !== null && $context->isTrash(),
+                permission: $allows('edit'),
+                order: 10,
+            ))
+            ->add(new RowAction(
+                key: 'force-delete',
+                label: 'hata::resources.actions.force_delete',
+                icon: 'trash',
+                handler: DeleteEntry::class,
+                visibleIn: fn (ListContext $context): bool => $context->resource !== null && $context->isTrash(),
+                permission: $allows('delete'),
+                order: 20,
+                danger: true,
+            ));
     }
 
     /**
@@ -84,8 +143,8 @@ class ContentServiceProvider extends ServiceProvider
         foreach ($placed as [$type, $parent]) {
             $items[] = new AdminMenuItem(
                 key: 'content.'.$type->key(),
-                label: $type->pluralLabel(),
-                icon: $type->icon(),
+                label: $type->pluralModelLabel(),
+                icon: $type->navigationIcon(),
                 route: 'admin.content.index',
                 permission: fn (HataUser $user): bool => Gate::forUser($user)->allows('admin.access')
                     && Gate::forUser($user)->allows('viewAny', [Entry::class, $type->key()]),
@@ -93,7 +152,7 @@ class ContentServiceProvider extends ServiceProvider
                 order: $order++,
                 activePattern: 'admin.content.*',
                 parent: $parent === null ? null : 'content.'.$parent,
-                routeParameters: ['type' => $type->key()],
+                routeParameters: ['resource' => $type->key()],
             );
         }
 
@@ -140,7 +199,7 @@ class ContentServiceProvider extends ServiceProvider
                     }
 
                     return $request->routeIs('admin.content.create', 'admin.content.edit')
-                        && $registry->find((string) $request->route('type')) instanceof BlockType;
+                        && $registry->find((string) $request->route('resource')) instanceof BlockType;
                 },
             ),
         ];

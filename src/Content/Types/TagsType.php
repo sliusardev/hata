@@ -20,7 +20,7 @@ class TagsType extends ContentType
         return 'tags';
     }
 
-    public function icon(): string
+    public function navigationIcon(): string
     {
         return 'tag';
     }

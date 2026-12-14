@@ -3,6 +3,7 @@
 use Hata\Models\Entry;
 use Hata\Support\Content\ContentTypes;
 use Hata\Support\Settings\SiteSettings;
+use Illuminate\Database\Eloquent\Model;
 use Tests\Fixtures\ProductsType;
 
 /**
@@ -12,7 +13,7 @@ class CodeTemplateProductsType extends ProductsType
 {
     public static ?string $template = null;
 
-    public function template(Entry $entry): ?string
+    public function template(Model $record): ?string
     {
         return static::$template;
     }

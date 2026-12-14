@@ -37,9 +37,10 @@ Route::middleware($builtInMiddleware)
         Route::view('/', 'hata::dashboard')->name('dashboard');
 
         $contentTypes = app(ContentTypes::class)->pattern();
-        Route::livewire('content/{type}', 'hata::admin.content.index')->where('type', $contentTypes)->name('content.index');
-        Route::livewire('content/{type}/create', 'hata::admin.content.create')->where('type', $contentTypes)->name('content.create');
-        Route::livewire('content/{type}/{entry}/edit', 'hata::admin.content.edit')->where('type', $contentTypes)->whereNumber('entry')->withTrashed()->name('content.edit');
+        // a content type is a resource: its forms are the resource forms (its list is content's own until it moves)
+        Route::livewire('content/{resource}', 'hata::admin.content.index')->where('resource', $contentTypes)->name('content.index');
+        Route::livewire('content/{resource}/create', 'hata::admin.resources.create')->where('resource', $contentTypes)->name('content.create');
+        Route::livewire('content/{resource}/{record}/edit', 'hata::admin.resources.edit')->where('resource', $contentTypes)->whereNumber('record')->name('content.edit');
         // the Blocks page's two tabs (every block, and what is placed where); each page checks that the user may list
         // an active block type
         Route::livewire('blocks', 'hata::admin.blocks.index')->name('blocks');

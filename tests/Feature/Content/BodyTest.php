@@ -1,9 +1,9 @@
 <?php
 
+use Hata\Forms\Components\RichEditor;
 use Hata\Models\Media;
 use Hata\Support\Content\BodyRenderer;
 use Hata\Support\Content\BodySanitizer;
-use Hata\Support\Content\EntryInput;
 use Illuminate\Support\Facades\DB;
 
 dataset('hostile bodies', [
@@ -146,9 +146,9 @@ it('does not cut a long body', function () {
 
 it('keeps the tail of a body under the form\'s limit that grows past the cut once its entities are written out', function () {
     // Each `&` comes back from the parser as `&amp;`: five times the bytes, past BodySanitizer::MAX_LENGTH.
-    $html = '<p>'.str_repeat('&', EntryInput::BODY_MAX_BYTES - 20).'tail</p>';
+    $html = '<p>'.str_repeat('&', RichEditor::MAX_BYTES - 20).'tail</p>';
 
-    expect(strlen($html))->toBeLessThan(EntryInput::BODY_MAX_BYTES)
+    expect(strlen($html))->toBeLessThan(RichEditor::MAX_BYTES)
         ->and((new BodySanitizer)->clean($html))->toEndWith('&amp;tail</p>');
 });
 

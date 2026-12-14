@@ -56,7 +56,7 @@
         <dl class="entry-terms">
             @foreach ($terms as $taxonomyTerms)
                 <div class="entry-terms__row">
-                    <dt>{{ $taxonomyTerms[0]->type()->pluralLabel() }}</dt>
+                    <dt>{{ $taxonomyTerms[0]->type()->pluralModelLabel() }}</dt>
                     <dd>
                         @foreach ($taxonomyTerms as $term)
                             <a class="tag" href="{{ $term->url() }}">{{ $term->title }}</a>

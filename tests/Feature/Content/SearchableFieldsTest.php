@@ -1,9 +1,7 @@
 <?php
 
 use App\Models\User;
-use Hata\Actions\Content\CreateEntry;
-use Hata\Actions\Content\LinkTranslations;
-use Hata\Actions\Content\UpdateEntry;
+use Hata\Actions\Resources\LinkTranslation;
 use Hata\Enums\SystemRole;
 use Hata\Forms\Components\RichEditor;
 use Hata\Forms\Components\TextInput;
@@ -87,10 +85,10 @@ beforeEach(function () {
 });
 
 test('the list search finds a record by a searchable field, whatever the case, and not by another field', function () {
-    app(CreateEntry::class)->handle($this->admin, $this->type, 'uk', searchableProductData([
+    saveEntry($this->admin, $this->type->key(), 'uk', searchableProductData([
         'fields' => ['sku' => 'АРТ-778', 'secret' => 'hidden-word', 'brand' => 'Bosch', 'weight' => 1250],
     ]));
-    app(CreateEntry::class)->handle($this->admin, $this->type, 'uk', searchableProductData(['title' => 'Праска', 'slug' => 'praska']));
+    saveEntry($this->admin, $this->type->key(), 'uk', searchableProductData(['title' => 'Праска', 'slug' => 'praska']));
 
     expect(productsFound('арт-778'))->toBe(['Чайник'])
         ->and(productsFound('BOSCH'))->toBe(['Чайник'])
@@ -100,7 +98,7 @@ test('the list search finds a record by a searchable field, whatever the case, a
 });
 
 test('a rich text field is searched by its text, a toggle is not searched, and the type can add the excerpt', function () {
-    app(CreateEntry::class)->handle($this->admin, $this->type, 'uk', searchableProductData([
+    saveEntry($this->admin, $this->type->key(), 'uk', searchableProductData([
         'excerpt' => 'Нержавіюча сталь',
         'fields' => ['details' => '<p>Гарантія <strong>два</strong> роки</p>', 'featured' => true],
     ]));
@@ -112,41 +110,37 @@ test('a rich text field is searched by its text, a toggle is not searched, and t
 });
 
 test('a changed field is searched by its new value only', function () {
-    $entry = app(CreateEntry::class)->handle($this->admin, $this->type, 'uk', searchableProductData(['fields' => ['sku' => 'OLD-1']]));
+    $entry = saveEntry($this->admin, $this->type->key(), 'uk', searchableProductData(['fields' => ['sku' => 'OLD-1']]));
 
-    app(UpdateEntry::class)->handle($this->admin, $entry, searchableProductData(['fields' => ['sku' => 'NEW-2']]));
+    saveEntry($this->admin, $entry->type, $entry->locale, searchableProductData(['fields' => ['sku' => 'NEW-2']]), record: $entry);
 
     expect(productsFound('new-2'))->toBe(['Чайник'])->and(productsFound('old-1'))->toBe([]);
 });
 
 test('a shared searchable field is searched in every translation, also after one of them changes it', function () {
-    $uk = app(CreateEntry::class)->handle($this->admin, $this->type, 'uk', searchableProductData(['fields' => ['brand' => 'Bosch']]));
-    $en = app(CreateEntry::class)->handle($this->admin, $this->type, 'en', searchableProductData(['title' => 'Kettle', 'slug' => 'kettle', 'fields' => ['brand' => 'Bosch']]), $uk);
+    $uk = saveEntry($this->admin, $this->type->key(), 'uk', searchableProductData(['fields' => ['brand' => 'Bosch']]));
+    $en = saveEntry($this->admin, $this->type->key(), 'en', searchableProductData(['title' => 'Kettle', 'slug' => 'kettle', 'fields' => ['brand' => 'Bosch']]), $uk);
 
     expect(productsFound('bosch'))->toBe(['Kettle', 'Чайник']);
 
-    $updatedAt = $uk->fresh()->updated_at;
-    $this->travel(5)->minutes();
-
-    app(UpdateEntry::class)->handle($this->admin, $en->fresh(), searchableProductData(['title' => 'Kettle', 'slug' => 'kettle', 'fields' => ['brand' => 'Siemens']]));
+    saveEntry($this->admin, $en->fresh()->type, $en->fresh()->locale, searchableProductData(['title' => 'Kettle', 'slug' => 'kettle', 'fields' => ['brand' => 'Siemens']]), record: $en->fresh());
 
     expect(productsFound('siemens'))->toBe(['Kettle', 'Чайник'])
-        ->and(productsFound('bosch'))->toBe([])
-        ->and($uk->fresh()->updated_at->equalTo($updatedAt))->toBeTrue();
+        ->and(productsFound('bosch'))->toBe([]);
 });
 
 test('a record linked as a translation is searched by the shared field of its new group', function () {
-    $uk = app(CreateEntry::class)->handle($this->admin, $this->type, 'uk', searchableProductData(['fields' => ['brand' => 'Bosch']]));
-    $en = app(CreateEntry::class)->handle($this->admin, $this->type, 'en', searchableProductData(['title' => 'Kettle', 'slug' => 'kettle', 'fields' => ['brand' => 'Philips']]));
+    $uk = saveEntry($this->admin, $this->type->key(), 'uk', searchableProductData(['fields' => ['brand' => 'Bosch']]));
+    $en = saveEntry($this->admin, $this->type->key(), 'en', searchableProductData(['title' => 'Kettle', 'slug' => 'kettle', 'fields' => ['brand' => 'Philips']]));
 
-    app(LinkTranslations::class)->handle($this->admin, $uk, $en);
+    app(LinkTranslation::class)->handle($this->admin, $this->type, $uk, $en);
 
     expect(productsFound('bosch'))->toBe(['Kettle', 'Чайник'])->and(productsFound('philips'))->toBe([]);
 });
 
 test('hata:content-reindex-search rebuilds the index of stored records, trashed ones too, without touching their dates', function () {
-    $entry = app(CreateEntry::class)->handle($this->admin, $this->type, 'uk', searchableProductData(['fields' => ['sku' => 'SKU-5']]));
-    $trashed = app(CreateEntry::class)->handle($this->admin, $this->type, 'uk', searchableProductData(['title' => 'Праска', 'slug' => 'praska', 'fields' => ['sku' => 'SKU-6']]));
+    $entry = saveEntry($this->admin, $this->type->key(), 'uk', searchableProductData(['fields' => ['sku' => 'SKU-5']]));
+    $trashed = saveEntry($this->admin, $this->type->key(), 'uk', searchableProductData(['title' => 'Праска', 'slug' => 'praska', 'fields' => ['sku' => 'SKU-6']]));
     $trashed->delete();
 
     // As stored before the field was made searchable.

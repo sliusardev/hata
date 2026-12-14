@@ -23,7 +23,7 @@ class ContactsBlock extends BlockType
         return 'contacts';
     }
 
-    public function icon(): string
+    public function navigationIcon(): string
     {
         return 'phone';
     }

@@ -26,7 +26,7 @@ class SetContentTypeActive
         $type = $this->types->find($key) ?? throw ProtectedActionException::because('hata::site_settings.content.messages.unknown');
 
         if ($type->required() && ! $active) {
-            throw ProtectedActionException::because('hata::site_settings.content.messages.required', ['type' => $type->pluralLabel()]);
+            throw ProtectedActionException::because('hata::site_settings.content.messages.required', ['type' => $type->pluralModelLabel()]);
         }
 
         // Only keys of registered types are kept, so a type removed from the code leaves nothing behind.

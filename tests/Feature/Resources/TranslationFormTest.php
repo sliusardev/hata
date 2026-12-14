@@ -409,9 +409,11 @@ it('offers only active languages for a new record or translation, and keeps a re
     productCreateForm(['from' => (string) $drill->id, 'locale' => 'de'])->assertNotFound();
 
     $bohrer = formProduct('Bohrer', 'de');
+    // a saved record in a switched-off language may move to a switched-on one its group lacks
     productEditForm($bohrer)
         ->assertOk()
-        ->assertSeeHtml('data-test="record-language"')
+        ->assertSeeHtml('data-test="record-locale-move"')
+        ->assertSeeHtml('data-test="locale-move-en"')
         ->set('data.name', 'Bohrmaschine')
         ->call('save')
         ->assertHasNoErrors();
@@ -543,12 +545,12 @@ it('says when every record of the language is already linked, or there is none',
     expect($linked->fresh()->translation_group)->toBe($saw->translation_group);
 });
 
-it('refuses a language change on a translation\'s or a saved record\'s form', function () {
+it('refuses a language change on a translation\'s form, and moves a saved record only when it is saved', function () {
     actingAsProductEditor();
     $drill = formProduct('Drill');
 
     productCreateForm(['from' => (string) $drill->id, 'locale' => 'uk'])->set('locale', 'en')->assertForbidden();
-    productEditForm($drill)->set('locale', 'uk')->assertForbidden();
+    productEditForm($drill)->set('locale', 'uk')->assertOk()->assertSet('locale', 'uk');
 
     expect($drill->fresh()->locale)->toBe('en');
 });

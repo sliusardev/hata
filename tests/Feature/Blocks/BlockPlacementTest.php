@@ -3,7 +3,7 @@
 use App\Models\User;
 use Hata\Actions\Blocks\SaveBlockPlacement;
 use Hata\Actions\Content\DeleteEntry;
-use Hata\Actions\Content\UnlinkTranslation;
+use Hata\Actions\Resources\UnlinkTranslation;
 use Hata\Content\Types\PostsType;
 use Hata\Exceptions\ProtectedActionException;
 use Hata\Models\BlockPlacement;
@@ -170,7 +170,7 @@ it('keeps the placement with the original group when a translation is unlinked',
 
     app(SaveBlockPlacement::class)->handle($actor, $english->group, ['position' => 'footer', 'visibility' => 'all']);
 
-    app(UnlinkTranslation::class)->handle($actor, $ukrainian);
+    app(UnlinkTranslation::class)->handle($actor, $ukrainian->type(), $ukrainian);
 
     expect($ukrainian->entry_group_id)->not->toBe($groupId)
         ->and(EntryGroup::query()->find($groupId)->placement?->position)->toBe('footer')

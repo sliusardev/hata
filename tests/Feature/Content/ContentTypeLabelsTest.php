@@ -14,7 +14,7 @@ it('reads a site type\'s labels from the site\'s translations', function () {
             return 'products';
         }
 
-        public function icon(): string
+        public function navigationIcon(): string
         {
             return 'shopping-bag';
         }
@@ -30,18 +30,22 @@ it('reads a site type\'s labels from the site\'s translations', function () {
         }
     };
 
-    trans()->addLines(['hata_content.types.products.label' => 'Products'], 'en');
+    trans()->addLines(['hata_content.types.products.label' => 'Product', 'hata_content.types.products.plural' => 'Products'], 'en');
 
     expect($type->translationPrefix())->toBe('')
-        ->and($type->label())->toBe('Products');
+        ->and($type->modelLabel())->toBe('Product')
+        ->and($type->pluralModelLabel())->toBe('Products')
+        ->and($type->navigationIcon())->toBe('shopping-bag');
 });
 
 it('reads kit type labels from hata::', function () {
     $type = new PagesType;
 
     expect($type->translationPrefix())->toBe('hata::')
-        ->and($type->label())->toBe(__('hata::content.types.pages.label'))
-        ->and($type->label())->not->toContain('content.types');
+        ->and($type->modelLabel())->toBe(__('hata::content.types.pages.label'))
+        ->and($type->modelLabel())->not->toContain('content.types')
+        ->and($type->pluralModelLabel())->toBe(__('hata::content.types.pages.plural'))
+        ->and($type->navigationIcon())->toBe('document-text');
 });
 
 it('reads a module type\'s labels and permissions from the module\'s prefix', function () {
@@ -52,7 +56,7 @@ it('reads a module type\'s labels and permissions from the module\'s prefix', fu
             return 'orders';
         }
 
-        public function icon(): string
+        public function navigationIcon(): string
         {
             return 'shopping-cart';
         }
@@ -77,7 +81,7 @@ it('reads a module type\'s labels and permissions from the module\'s prefix', fu
 
     expect($type->translationGroup('content'))->toBe('shop::content')
         ->and($type->translationGroup('permissions'))->toBe('shop::permissions')
-        ->and($type->label())->toBe('Orders');
+        ->and($type->modelLabel())->toBe('Orders');
 });
 
 it('registers a site type\'s permission group under hata_permissions', function () {
@@ -85,4 +89,22 @@ it('registers a site type\'s permission group under hata_permissions', function 
 
     expect(app(PermissionRegistry::class)->groupLabelKey('products'))->toBe('hata_permissions.groups.products')
         ->and(app(PermissionRegistry::class)->permissionLabelKey('products.view'))->toBe('hata_permissions.items.products.view');
+});
+
+it('refuses a type class that does not declare key()', function () {
+    $type = new class extends ContentType
+    {
+        public function hierarchical(): bool
+        {
+            return false;
+        }
+
+        public function base(string $locale): ?string
+        {
+            return null;
+        }
+    };
+
+    expect(fn () => app(ContentTypes::class)->register($type))
+        ->toThrow(LogicException::class, 'must declare key()');
 });

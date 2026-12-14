@@ -11,7 +11,7 @@
 
 @section('content')
     <header class="page-header">
-        <p class="page-header__kicker">{{ $type->label() }}</p>
+        <p class="page-header__kicker">{{ $type->modelLabel() }}</p>
         <h1 class="page-header__title">{{ $entry->title }}</h1>
 
         @if ($type->supports('excerpt') && filled($entry->excerpt))

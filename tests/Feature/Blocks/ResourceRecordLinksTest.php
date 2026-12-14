@@ -1,7 +1,6 @@
 <?php
 
 use App\Models\User;
-use Hata\Actions\Content\CreateEntry;
 use Hata\Blocks\BlockContext;
 use Hata\Blocks\MenuLink;
 use Hata\Blocks\MenuResolver;
@@ -175,7 +174,7 @@ function recordFooter(string $html): string
 function recordMenuErrors(User $actor, array $items): array
 {
     try {
-        app(CreateEntry::class)->handle($actor, app(ContentTypes::class)->get('menu'), 'en', [
+        saveEntry($actor, 'menu', 'en', [
             'title' => 'Menu', 'slug' => 'menu-'.Str::lower(Str::random(8)), 'parent_id' => null, 'author_id' => null, 'image_id' => null,
             'status' => 'published', 'published_at' => null, 'excerpt' => null, 'seo_title' => null,
             'seo_description' => null, 'body' => null, 'fields' => ['items' => $items],
@@ -216,10 +215,10 @@ it('accepts a record of a public resource and refuses another resource, a missin
         recordItem(recordLink('nothing', 1)),
         recordItem(['kind' => 'record', 'resource' => 'catalog-sections', 'record' => null]),
     ])))->toEqualCanonicalizing([
-        'fields.items.0.link.resource',
-        'fields.items.1.link.record',
-        'fields.items.2.link.resource',
-        'fields.items.3.link.record',
+        'data.fields.items.0.link.resource',
+        'data.fields.items.1.link.record',
+        'data.fields.items.2.link.resource',
+        'data.fields.items.3.link.record',
     ]);
 });
 
@@ -385,7 +384,7 @@ it('lists the records of a public resource in the form\'s language and hands the
     linkedSection('Valves');
 
     $picker = Livewire::test('hata::entry-link-picker')
-        ->dispatch('choose-link-entry', target: 'form.fields.items.0.link', locale: 'en', kind: 'record', resource: 'catalog-sections')
+        ->dispatch('choose-link-entry', target: 'data.fields.items.0.link', locale: 'en', kind: 'record', resource: 'catalog-sections')
         ->assertSet('open', true)
         ->assertSet('resourceKey', 'catalog-sections')
         ->assertSee('Valves')
@@ -397,16 +396,16 @@ it('lists the records of a public resource in the form\'s language and hands the
     expect(array_keys($picker->instance()->resources))->toBe(['catalog-sections', 'catalog-items', 'dealers']);
 
     $picker->call('pickRecord', (string) $pumps->id)
-        ->assertDispatched('link-entry-chosen', target: 'form.fields.items.0.link', resource: 'catalog-sections', record: $pumps->id)
+        ->assertDispatched('link-entry-chosen', target: 'data.fields.items.0.link', resource: 'catalog-sections', record: $pumps->id)
         ->assertSet('open', false);
 
     Livewire::test('hata::entry-link-picker')
-        ->dispatch('choose-link-entry', target: 'form.fields.items.0.link', locale: 'en', kind: 'record', resource: 'catalog-sections')
+        ->dispatch('choose-link-entry', target: 'data.fields.items.0.link', locale: 'en', kind: 'record', resource: 'catalog-sections')
         ->call('pickRecord', (string) $ukrainian->id)
         ->assertNotDispatched('link-entry-chosen');
 
     Livewire::test('hata::entry-link-picker')
-        ->dispatch('choose-link-entry', target: 'form.fields.items.0.link', locale: 'en', kind: 'record', resource: 'notes')
+        ->dispatch('choose-link-entry', target: 'data.fields.items.0.link', locale: 'en', kind: 'record', resource: 'notes')
         ->assertSet('resourceKey', 'catalog-sections');
 });
 
@@ -417,7 +416,7 @@ it('names a linked record in the menu editor, loading the titles in one query pe
     $menu = recordMenu([recordItem(recordLink('catalog-sections', $pumps->id)), recordItem(recordLink('dealers', $dealer->id)), recordItem(recordLink('dealers', 999999))]);
 
     DB::enableQueryLog();
-    Livewire::test('hata::admin.content.edit', ['type' => 'menu', 'entry' => $menu])
+    Livewire::test('hata::admin.resources.edit', ['resource' => 'menu', 'record' => $menu->id])
         ->assertSeeHtmlInOrder(['data-menu-title', 'Pumps', 'data-menu-title', 'North'])
         ->assertSee(__('hata::content.form.link.missing'));
     $lookups = collect(DB::getQueryLog())->filter(fn (array $query): bool => preg_match('/from [`"]?fixture_(catalog_sections|dealers)[`"]?/i', $query['query']) === 1);
@@ -430,17 +429,17 @@ it('asks for a resource and a record, and saves the record a link editor chose',
     $this->actingAs($this->admin);
     $pumps = linkedSection('Pumps');
 
-    Livewire::withQueryParams(['locale' => 'en'])->test('hata::admin.content.create', ['type' => 'menu'])
-        ->set('form.title', 'Catalogue')
-        ->set('form.slug', 'catalogue')
+    Livewire::withQueryParams(['locale' => 'en'])->test('hata::admin.resources.create', ['resource' => 'menu'])
+        ->set('data.title', 'Catalogue')
+        ->set('address.slug', 'catalogue')
         ->call('addMenuItem', 'items')
-        ->set('form.fields.items.0.link.kind', 'record')
+        ->set('data.fields.items.0.link.kind', 'record')
         ->assertSee(__('hata::content.form.link.not_chosen'))
         ->assertSeeHtml("kind: 'record'")
         ->call('save')
-        ->assertHasErrors(['form.fields.items.0.link.resource', 'form.fields.items.0.link.record'])
-        ->set('form.fields.items.0.link.resource', 'catalog-sections')
-        ->set('form.fields.items.0.link.record', $pumps->id)
+        ->assertHasErrors(['data.fields.items.0.link.resource', 'data.fields.items.0.link.record'])
+        ->set('data.fields.items.0.link.resource', 'catalog-sections')
+        ->set('data.fields.items.0.link.record', $pumps->id)
         ->assertSee('Pumps')
         ->call('save')
         ->assertRedirect();
@@ -472,17 +471,17 @@ it('picks nothing for a key that cannot be the record\'s, and offers the kind on
     linkedSection('Pumps');
 
     Livewire::test('hata::entry-link-picker')
-        ->dispatch('choose-link-entry', target: 'form.fields.items.0.link', locale: 'en', kind: 'record', resource: 'catalog-sections')
+        ->dispatch('choose-link-entry', target: 'data.fields.items.0.link', locale: 'en', kind: 'record', resource: 'catalog-sections')
         ->call('pickRecord', 'abc')
         ->assertNotDispatched('link-entry-chosen')
         ->assertSet('open', true);
 
     $menu = recordMenu([recordItem(['kind' => 'home'])]);
 
-    expect(array_keys(Livewire::test('hata::admin.content.edit', ['type' => 'menu', 'entry' => $menu])->instance()->linkResources))
+    expect(array_keys(Livewire::test('hata::admin.resources.edit', ['resource' => 'menu', 'record' => $menu->id])->instance()->linkResources))
         ->toBe(['catalog-sections', 'catalog-items', 'dealers']);
 
     $this->actingAs(User::factory()->withPermissions(['admin.access', 'menu.view', 'menu.edit'])->create());
 
-    expect(Livewire::test('hata::admin.content.edit', ['type' => 'menu', 'entry' => $menu])->instance()->linkResources)->toBe([]);
+    expect(Livewire::test('hata::admin.resources.edit', ['resource' => 'menu', 'record' => $menu->id])->instance()->linkResources)->toBe([]);
 });

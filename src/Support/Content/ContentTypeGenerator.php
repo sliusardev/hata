@@ -326,7 +326,7 @@ class ContentTypeGenerator
                     return '{$key}';
                 }
 
-                public function icon(): string
+                public function navigationIcon(): string
                 {
                     return '{$icon}';
                 }
@@ -377,7 +377,7 @@ class ContentTypeGenerator
                     return '{$key}';
                 }
 
-                public function icon(): string
+                public function navigationIcon(): string
                 {
                     return '{$icon}';
                 }

@@ -2,6 +2,9 @@
 
 namespace Hata\Content;
 
+use Hata\Panels\Panel;
+use Hata\Panels\Panels;
+
 /**
  * A kind of block: a content type whose records are never pages of their own but are drawn inside the pages, in the
  * positions a theme declares (a footer, a notice, contacts, a menu). It shares the content-type registry (one key
@@ -12,11 +15,27 @@ namespace Hata\Content;
 abstract class BlockType extends ContentType
 {
     /**
-     * A block type has no list of its own: its records are on the Blocks page, narrowed to the type.
+     * A block type has no list of its own: its `index` is the Blocks page, narrowed to the type (its forms lead back
+     * there, and so does a delete); its forms are the content forms.
+     *
+     * @param  array<string, mixed>  $parameters
      */
-    final public function adminListUrl(array $query = []): string
+    final public function getUrl(string $name = 'index', array $parameters = [], ?Panel $panel = null): string
     {
-        return route('admin.blocks', ['type' => $this->key(), ...$query]);
+        if ($name === 'index') {
+            return app(Panels::class)->admin()->route('blocks', ['type' => $this->key(), ...$parameters]);
+        }
+
+        return parent::getUrl($name, $parameters, $panel);
+    }
+
+    /**
+     * A block type's forms keep the width toggle's choice under `blocks`, the Blocks list's section, so the list and
+     * its forms share it.
+     */
+    protected function widthSection(): string
+    {
+        return 'blocks';
     }
 
     final public function routable(): bool

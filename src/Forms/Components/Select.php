@@ -54,6 +54,14 @@ class Select extends Field
     public ?Closure $optionLabelCallback = null;
 
     /**
+     * The record and context the field was resolved for (`resolvedFor()`), so validating a value the options do not
+     * hold asks `getOptionLabelUsing()` with them.
+     */
+    private ?Model $resolvedRecord = null;
+
+    private ?FormContext $resolvedContext = null;
+
+    /**
      * @param  array<int|string, string>  $options  value => translation key or label (an integer key is compared as its digits)
      */
     public function options(array $options): static
@@ -251,7 +259,26 @@ class Select extends Field
     }
 
     /**
-     * The value is one of the options; with `getOptionLabelUsing()`, a value it gives a label for is one too.
+     * With `getOptionLabelUsing()`, the field as validated for a record: the callback is asked with it.
+     */
+    public function resolvedFor(?Model $record = null, ?FormContext $context = null): static
+    {
+        $field = parent::resolvedFor($record, $context);
+
+        if ($this->optionLabelCallback === null) {
+            return $field;
+        }
+
+        $field = $field === $this ? clone $this : $field;
+        $field->resolvedRecord = $record;
+        $field->resolvedContext = $context;
+
+        return $field;
+    }
+
+    /**
+     * The value is one of the options; with `getOptionLabelUsing()`, a value it gives a label for (asked with the record
+     * the field was resolved for) is one too.
      */
     protected function typeRules(): array
     {
@@ -260,7 +287,7 @@ class Select extends Field
         }
 
         return [function (string $attribute, mixed $value, Closure $fail): void {
-            if ($value !== null && $value !== '' && $this->getOptionLabel($value) === null) {
+            if ($value !== null && $value !== '' && $this->getOptionLabel($value, $this->resolvedRecord, $this->resolvedContext) === null) {
                 $fail('validation.in')->translate();
             }
         }];

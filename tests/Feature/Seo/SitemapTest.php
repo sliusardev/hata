@@ -2,7 +2,7 @@
 
 use App\Models\User;
 use Hata\Actions\Content\DeleteEntry;
-use Hata\Actions\Content\LinkTranslations;
+use Hata\Actions\Resources\LinkTranslation;
 use Hata\Actions\Settings\SetContentTypeActive;
 use Hata\Content\Types\CategoriesType;
 use Hata\Content\Types\PostsType;
@@ -217,13 +217,13 @@ it('moves Last-Modified when a record is filed under an existing term', function
 
     // A first save stores the record the way the form does, so the second one changes nothing but its terms.
     $this->actingAs($admin);
-    Livewire::test('hata::admin.content.edit', ['type' => 'posts', 'entry' => $post])->call('save')->assertHasNoErrors();
+    Livewire::test('hata::admin.resources.edit', ['resource' => 'posts', 'record' => $post->id])->call('save')->assertHasNoErrors();
 
     $before = sitemapLastModified();
     $this->travelTo(now()->addHour());
 
-    Livewire::test('hata::admin.content.edit', ['type' => 'posts', 'entry' => $post->fresh()])
-        ->set('form.terms', [(string) $news->id])
+    Livewire::test('hata::admin.resources.edit', ['resource' => 'posts', 'record' => $post->id])
+        ->set('data.terms_categories.ids', [(string) $news->id])
         ->call('save')
         ->assertHasNoErrors();
 
@@ -238,7 +238,7 @@ it('moves Last-Modified when a translation is linked', function () {
     $before = sitemapLastModified();
     $this->travelTo(now()->addHour());
 
-    app(LinkTranslations::class)->handle($admin, $en, $uk);
+    app(LinkTranslation::class)->handle($admin, $en->type(), $en, $uk);
 
     expect(sitemapLastModified())->toBeGreaterThan($before)
         ->and($uk->fresh()->updated_at->getTimestamp())->toBeLessThan($before + 1);

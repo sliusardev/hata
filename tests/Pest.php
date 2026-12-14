@@ -1,14 +1,20 @@
 <?php
 
+use Hata\Actions\Resources\SaveRecord;
+use Hata\Contracts\HataUser;
 use Hata\Database\Seeders\RoleSeeder;
 use Hata\Enums\SystemRole;
+use Hata\Models\Entry;
 use Hata\Models\Media;
+use Hata\Resources\NewTranslation;
+use Hata\Support\Content\ContentTypes;
 use Hata\Support\Media\DirectServing;
 use Hata\Support\Permissions\PermissionRegistry;
 use Illuminate\Container\Container;
 use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Facade;
 use Illuminate\Support\Facades\File;
@@ -356,4 +362,48 @@ function withBootConfig(TestCase $case, array $config, Closure $test): void
     } finally {
         TestCase::$bootConfig = [];
     }
+}
+
+/**
+ * Saves an entry through the resource engine (`SaveRecord`) from the flat shape content's old save actions took:
+ * `slug` goes to the Address card, `status`, `published_at` and `author_id` to the Publication card, a field the type
+ * declares `shared()` from `fields` to `shared`, `terms` (ids of any taxonomy) to each taxonomy's Terms field. With
+ * `$record` it updates that record (`$locale` other than its own moves it); else it creates one in `$locale`,
+ * a translation of `$source` when given.
+ *
+ * @param  array<string, mixed>  $data
+ */
+function saveEntry(HataUser $actor, string $type, string $locale, array $data, ?Entry $source = null, ?Entry $record = null): Entry
+{
+    $contentType = app(ContentTypes::class)->get($type);
+    $form = Arr::except($data, ['slug', 'status', 'published_at', 'author_id', 'fields', 'terms', 'locale', 'type']);
+    $form['fields'] = [];
+    $form['shared'] = [];
+
+    foreach ((array) ($data['fields'] ?? []) as $name => $value) {
+        $form[$contentType->field($name)?->isShared === true ? 'shared' : 'fields'][$name] = $value;
+    }
+
+    if (array_key_exists('terms', $data)) {
+        $ids = array_map('intval', (array) $data['terms']);
+        $types = Entry::query()->whereKey($ids)->pluck('type', 'id');
+
+        foreach (app(ContentTypes::class)->taxonomiesOf($type) as $taxonomy) {
+            $form['terms_'.$taxonomy->key()] = ['ids' => array_values(array_map('strval', array_keys(array_filter($types->all(), fn (string $of): bool => $of === $taxonomy->key())))), 'new' => []];
+        }
+    }
+
+    $publication = array_intersect_key($data, array_flip(['status', 'published_at', 'author_id']));
+    $publication = $publication !== [] ? ['status' => 'draft', ...$publication] : [];
+
+    /** @var Entry */
+    return app(SaveRecord::class)->handle(
+        $actor,
+        $contentType,
+        $record,
+        $form,
+        translation: $record === null || $record->locale !== $locale ? new NewTranslation($locale, $source) : null,
+        publication: $publication !== [] && $contentType->publishesInForm() ? $publication : null,
+        address: array_key_exists('slug', $data) ? ['slug' => $data['slug']] : null,
+    );
 }

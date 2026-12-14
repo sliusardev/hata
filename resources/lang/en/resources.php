@@ -195,6 +195,9 @@ return [
     'translations' => [
         'taken' => 'This record already has a translation in this language (perhaps in the trash).',
         'inactive' => 'New records can only be added in a switched-on language.',
+        'move' => 'Language of the record',
+        'move_hint' => 'The language changes when you save. Check the parent and the address after the change: the old address will redirect to the new one.',
+        'move_has_children' => 'The language cannot be changed while records are filed under this one (in the trash too). Move or delete them first.',
         'cannot_link' => 'These records cannot be linked: one of them is in the trash, they are already linked, or it belongs elsewhere.',
         'alone' => 'This record has no translations to unlink from.',
         'trashed' => 'A record in the trash cannot be changed. Restore it first.',

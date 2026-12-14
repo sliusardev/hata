@@ -18,7 +18,7 @@ class PostsType extends ContentType
         return 'posts';
     }
 
-    public function icon(): string
+    public function navigationIcon(): string
     {
         return 'newspaper';
     }

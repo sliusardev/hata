@@ -6,7 +6,7 @@ use Hata\Support\Permissions\PermissionRegistry;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Lang;
 
-test('it loads the permissions from the configuration, the content types, the pages and the resources', function () {
+test('it loads the permissions from the configuration, the content types, the resources and the pages', function () {
     expect(app(PermissionRegistry::class)->groups())->toBe([
         'admin' => ['admin.access'],
         'users' => ['users.view', 'users.create', 'users.edit', 'users.delete'],
@@ -16,12 +16,12 @@ test('it loads the permissions from the configuration, the content types, the pa
         'maintenance' => ['maintenance.run'],
         'themes' => ['themes.manage'],
         'pages' => ['pages.view', 'pages.create', 'pages.edit', 'pages.delete'],
-        'reports' => ['reports.view'],
-        'company' => ['company.view'],
-        'own-view-form' => ['own-view-form.view'],
         'makers' => ['makers.view', 'makers.create', 'makers.edit', 'makers.delete'],
         'machines' => ['machines.view', 'machines.create', 'machines.edit', 'machines.delete'],
         'offices' => ['offices.view'],
+        'reports' => ['reports.view'],
+        'company' => ['company.view'],
+        'own-view-form' => ['own-view-form.view'],
     ]);
 });
 

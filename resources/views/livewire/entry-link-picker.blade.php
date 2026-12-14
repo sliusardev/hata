@@ -254,7 +254,7 @@ new class extends Component {
                                 <span class="block truncate text-sm font-medium text-zinc-900 dark:text-white">{{ $candidate->title }}</span>
                                 <span class="block truncate text-xs text-zinc-500 dark:text-zinc-400">/{{ $candidate->path }}</span>
                             </span>
-                            <flux:badge size="sm" class="shrink-0">{{ $this->types[$candidate->type]->label() }}</flux:badge>
+                            <flux:badge size="sm" class="shrink-0">{{ $this->types[$candidate->type]->modelLabel() }}</flux:badge>
                         </button>
                     @endif
                 @empty

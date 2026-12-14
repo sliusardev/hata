@@ -151,7 +151,7 @@ a value left out takes its default). Its rules:
 ### Purge and unlinking
 
 - A block group ends with its last record (`EntryGroup::deleteEmptied()`, called by `DeleteEntry::purge()` and
-  `LinkTranslations`); its placement is deleted with it, explicitly, besides the foreign key's cascade.
+  `LinkTranslation`); its placement is deleted with it, explicitly, besides the foreign key's cascade.
 - Unlinking a translation (`UnlinkTranslation`) gives the unlinked record a new group without a placement (not
   placed); the placement stays with the original group and its other translations.
 
@@ -417,35 +417,34 @@ has one), and `AssertsListQueries` holds for 1 and 20 blocks.
 
 ### The form of a block
 
-The form is the content form ([content](content.md), "Admin form") without what a page has: no "View on site" or
-"Preview", no address (the slug is shown alone as the block's "Internal name", since no address is built from it) and
-no Template select. Its header names the kind of block: a badge with the type's icon and label beside the title
+The form is the content form, the resource form ([content](content.md), "Admin form"), without what a page has: no
+"View on site" or "Preview", no Address card (a block's slug is made from its title on Save and never shown) and no
+Template select. Its header names the kind of block: a badge with the type's icon and label beside the title
 (`data-test="block-type-badge"`), and the link back reads "Blocks" (the Blocks page narrowed to the type), not the
 type's name. In the right column, after "Publication", the **Placement** card
-(`resources/views/partials/admin/content/placement-card.blade.php`, state and actions in
-`Hata\Livewire\Admin\Concerns\HasBlockPlacement`, `data-test="placement-card"`); the form of any other type has
+(`Hata\Content\Cards\BlockPlacementCard`, a form card on `content.@blocks` registered by `ContentServiceProvider`,
+drawn by `resources/views/partials/admin/content/placement-card.blade.php`, `data-test="placement-card"`; its values
+are `extensions.placement.*`); the form of any other type has
 none. Its hint says the placement is the same for every language of the block: it belongs to the group, so a
 translation's form (a new one too) shows and edits the same row.
 
 | Part | |
 |---|---|
-| Position | a native select (`placement.position`): "Not placed" (null), then the positions of the theme in use by their labels (`BlockPositions`, the manifest only), and a stored position the theme lacks as an extra option "<key> — not in this theme", which stays chosen and is saved back unchanged. With no theme, or a theme without positions, the select is replaced by a line that the current look has no positions for blocks (`data-test="placement-no-positions"`), and the stored position, if any, is named and kept untouched |
-| Order | a number (`placement.order`), 0 to 1,000,000, lowest first |
-| Where it shows | a radio (`placement.visibility`): on every page, only on these pages, on every page except these, on the pages of these content types. The lists below follow the radio in the browser, with no request; each keeps its values when the other is chosen, and only the chosen one is saved |
-| Pages (only, except) | the list `placementTargets` (locked: changed by `addPlacementTarget(group)`, `addPlacementHome()`, `removePlacementTarget(index)`, `togglePlacementChildren(index)` only). "Add a page" opens the form's record picker (`entry-link-picker`, target `placement`), which searches records of the active routable types in the form's language; "Add the home page" adds `home` once. A row shows the record's title in the form's language (else another language's, marked), its type, "With the pages under it" for a record of a tree type only, and Remove; a group whose records are gone or in the trash is "Page not found". The titles of every page come with the form's links in one query (`EntryFormPage::linkTitles()`); a page of a type the user may not list shows "A record you may not view" instead of its title, and is kept and saved back unchanged |
-| Content types (types) | checkboxes of the active routable types (`placement.types`), taxonomies included |
-| Fallback | a switch (`placement.fallback`) with a one-line hint |
+| Position | a native select (`extensions.placement.position`): "Not placed" (null), then the positions of the theme in use by their labels (`BlockPositions`, the manifest only), and a stored position the theme lacks as an extra option "<key> — not in this theme", which stays chosen and is saved back unchanged. With no theme, or a theme without positions, the select is replaced by a line that the current look has no positions for blocks (`data-test="placement-no-positions"`), and the stored position, if any, is named and kept untouched |
+| Order | a number (`extensions.placement.order`), 0 to 1,000,000, lowest first |
+| Where it shows | a radio (`extensions.placement.visibility`): on every page, only on these pages, on every page except these, on the pages of these content types. The lists below follow the radio in the browser, with no request; each keeps its values when the other is chosen, and only the chosen one is saved |
+| Pages (only, except) | the list `extensions.placement.targets`, changed in the browser (Alpine, no request; the card is drawn again with the titles on the next render) and validated on Save (`SaveBlockPlacement`). "Add a page" opens the form's record picker (`entry-link-picker`, target `placement`), which searches records of the active routable types in the form's language; "Add the home page" adds `home` once. A row shows the record's title in the form's language (else another language's, marked), its type, "With the pages under it" for a record of a tree type only, and Remove; a group whose records are gone or in the trash is "Page not found". The titles of every page come with the form's links in one query (`ResourceFormPage::linkTitles()`); a page of a type the user may not list shows "A record you may not view" instead of its title, and is kept and saved back unchanged |
+| Content types (types) | checkboxes of the active routable types (`extensions.placement.types`), taxonomies included |
+| Fallback | a switch (`extensions.placement.fallback`) with a one-line hint |
 
 **Saving.** The placement is saved with the record, inside the record's transaction, after the record is written (so
-the group of a new record exists), through `SaveBlockPlacement`, before the registered form cards
-(`EntryFormPage::saveAlongside()`). Pages whose group is gone or no longer of a registered routable type are dropped first
+the group of a new record exists), through `SaveBlockPlacement`, as the card's `save()` (order 10, before a site's cards). Pages whose group is gone or no longer of a registered routable type are dropped first
 (one query); a type that is off keeps its pages and its place. A card that was not touched since it was loaded is
-not written again (`placementLoaded`, a signature of its values), so a reorder on the Positions page or a change made
+not written again (`extensions.placement.loaded`, a signature of its values), so a reorder on the Positions page or a change made
 in another translation's form is not undone by saving a block's text. A refusal of the action is shown under the card's inputs
-(`placement.position`, `placement.order`, `placement.targets` and `placement.targets.<row>`, `placement.types`) and
-rolls the record back with it (a `FormCardFailed`, as a registered card's failure is). A new block left as it is gets a
-placement "not placed", shown everywhere. Only an actor who may edit the block (`<type>.edit`, what the action checks)
-changes the placement: for a user who may only view it the card is drawn disabled and its actions change nothing; a
+(`extensions.placement.position`, `.order`, `.targets` and `.targets.<row>`, `.types`) and
+rolls the record back with it (a `FormCardFailed`, as a registered card's failure is). A new block whose card was left as it is gets no placement row (not placed). Only an actor who may edit the block (`<type>.edit`, what the action checks)
+changes the placement: for a user who may only view it the card is drawn disabled and the form has no Save; a
 creator without `edit` sees it disabled too, and their new block is stored without a placement. The form's
 leave-page warning counts the card's changes.
 

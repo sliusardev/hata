@@ -310,8 +310,8 @@ it('marks only the second type as current on its own pages and vice versa', func
     $page = Entry::factory()->create(['type' => 'pages', 'title' => 'About', 'slug' => 'about', 'path' => 'about']);
 
     foreach ([
-        'Posts' => [route('admin.content.index', 'posts'), route('admin.content.create', 'posts'), route('admin.content.edit', ['type' => 'posts', 'entry' => $entry])],
-        'Pages' => [route('admin.content.index', 'pages'), route('admin.content.create', 'pages'), route('admin.content.edit', ['type' => 'pages', 'entry' => $page])],
+        'Posts' => [route('admin.content.index', 'posts'), route('admin.content.create', 'posts'), route('admin.content.edit', ['resource' => 'posts', 'record' => $entry->id])],
+        'Pages' => [route('admin.content.index', 'pages'), route('admin.content.create', 'pages'), route('admin.content.edit', ['resource' => 'pages', 'record' => $page->id])],
     ] as $label => $urls) {
         foreach ($urls as $url) {
             $current = collect(renderedSidebar($this->get($url)))->flatten(1)->where('current', true)->pluck('label')->all();

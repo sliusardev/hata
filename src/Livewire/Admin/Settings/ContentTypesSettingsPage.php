@@ -69,7 +69,7 @@ final class ContentTypesSettingsPage extends SettingsPage
             'type' => $type,
             'active' => $types->isActive($type->key()),
             'count' => (int) ($counts[$type->key()] ?? 0),
-            'taxonomies' => array_values(array_map(fn (ContentType $taxonomy): string => $taxonomy->pluralLabel(), $types->taxonomiesOf($type->key()))),
+            'taxonomies' => array_values(array_map(fn (ContentType $taxonomy): string => $taxonomy->pluralModelLabel(), $types->taxonomiesOf($type->key()))),
         ], array_filter($types->all(), fn (ContentType $type): bool => ! $type->isTaxonomy())));
     }
 
@@ -124,7 +124,7 @@ final class ContentTypesSettingsPage extends SettingsPage
         }
 
         Toast::success(__($active ? 'hata::site_settings.content.messages.turned_on' : 'hata::site_settings.content.messages.turned_off', [
-            'type' => app(ContentTypes::class)->get($key)->pluralLabel(),
+            'type' => app(ContentTypes::class)->get($key)->pluralModelLabel(),
         ]));
 
         $this->redirectRoute('admin.pages.content-types-settings');

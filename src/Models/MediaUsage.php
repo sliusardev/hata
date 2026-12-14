@@ -43,7 +43,8 @@ class MediaUsage extends Model
     }
 
     /**
-     * Make the given media ids the only ones used by the model's field.
+     * Make the given media ids the only ones used by the model's field (those of files that exist: one query when
+     * there are new ones).
      *
      * @param  array<int, int>  $mediaIds
      */
@@ -59,8 +60,15 @@ class MediaUsage extends Model
         (clone $scope)->whereNotIn('media_id', $mediaIds)->delete();
 
         $existing = (clone $scope)->pluck('media_id')->all();
+        $new = array_values(array_diff($mediaIds, $existing));
 
-        foreach (array_diff($mediaIds, $existing) as $mediaId) {
+        // a file deleted meanwhile, or an id rich text still names (an image whose file is gone), is not a usage:
+        // one query, only when there is something new to record
+        if ($new !== []) {
+            $new = array_values(array_intersect($new, Media::query()->whereKey($new)->pluck('id')->all()));
+        }
+
+        foreach ($new as $mediaId) {
             static::query()->create([
                 'media_id' => $mediaId,
                 'usable_type' => $usable->getMorphClass(),

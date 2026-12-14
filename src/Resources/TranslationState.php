@@ -3,8 +3,10 @@
 namespace Hata\Resources;
 
 use Hata\Forms\Components\Relationships\BelongsToSelect;
+use Hata\Forms\Components\Terms;
 use Hata\Forms\Components\TextInput;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Arr;
 
 /**
  * The form state a new translation of a resource's record opens with (the create page's `?from=<id>&locale=<code>`).
@@ -27,22 +29,28 @@ final class TranslationState
         $blank = $form->stateFor(null);
         $copied = $form->stateFor($source);
         $data = [];
+        $carried = $resource->carriedToTranslation();
 
         foreach ($form->valueFields() as $field) {
             $name = $field->name;
 
-            // hidden in the new record's form: not in its state
-            if (! array_key_exists($name, $blank)) {
+            // hidden in the new record's form: not in its state (a JSON column's field sits nested: `fields.subtitle`),
+            // unless the translation carries it (shown for its source's value)
+            if (! Arr::has($blank, $name) && ! in_array($name, $carried, true)) {
                 continue;
             }
 
-            $data[$name] = match (true) {
-                $field->isShared => $copied[$name] ?? $blank[$name],
+            $empty = Arr::get($blank, $name);
+
+            Arr::set($data, $name, match (true) {
+                $field->isShared => Arr::get($copied, $name, $empty),
                 $field instanceof BelongsToSelect && $field->followsLanguage($resource) => $field->toForm($field->translationKeyFor($resource, $source, $locale)),
-                $field instanceof TextInput && $field->isUnique => $blank[$name],
-                $copy => $copied[$name] ?? $blank[$name],
-                default => $blank[$name],
-            };
+                // the translations, in the language, of the terms the source is filed under
+                $field instanceof Terms => $field->stateIn($field->idsOf($source), $locale),
+                $field instanceof TextInput && $field->isUnique => $empty,
+                $copy, in_array($name, $carried, true) => Arr::get($copied, $name, $empty),
+                default => $empty,
+            });
         }
 
         $children = [];

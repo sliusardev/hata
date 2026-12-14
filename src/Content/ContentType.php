@@ -2,27 +2,235 @@
 
 namespace Hata\Content;
 
+use Hata\Contracts\HataUser;
+use Hata\Enums\EntryStatus;
 use Hata\Forms\Components\Field;
+use Hata\Forms\Components\MediaFile;
+use Hata\Forms\Components\Placeholder;
 use Hata\Forms\Components\RichEditor;
+use Hata\Forms\Components\Section;
+use Hata\Forms\Components\Select;
+use Hata\Forms\Components\Tabs;
+use Hata\Forms\Components\Terms;
+use Hata\Forms\Components\Textarea;
+use Hata\Forms\Components\TextInput;
+use Hata\Livewire\Admin\EntryListPage;
 use Hata\Models\Entry;
+use Hata\Resources\RecordAddress;
+use Hata\Resources\Resource;
+use Hata\Resources\ResourceKind;
 use Hata\Rules\EntrySlug;
-use Hata\Support\Admin\ContentWidth;
+use Hata\Support\Admin\Forms\FormContext;
 use Hata\Support\Content\ContentTypes;
+use Hata\Support\Content\EntryPaths;
 use Hata\Support\Localization\ContentLocales;
+use Hata\Tables\Columns\Column;
+use Hata\Tables\Columns\Layout\Component;
+use Hata\Tables\Columns\TextColumn;
+use Hata\Themes\Themes;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Lang;
+use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 
 /**
- * One kind of content: its address segment, permission group, extra fields and tree shape.
+ * One kind of content: a ready-made resource over the `entries` table (`Resource`, kind `Content`), drawn and saved
+ * by the resource engine at `<admin>/content/<key>`. A type declares its key, its tree shape, its address segment and
+ * its extra fields (`fields()`); `form()` lays out the common parts it `supports()` with those fields, and any
+ * `Resource` hook (`saving()`, `deletionDenial()`, `recordActions()` …) is open to it.
+ *
+ * `key()` (the stored `entries.type`, the admin address segment and the permission group) is required: it overrides
+ * `Resource::key()`, and a type that does not declare it is refused when it registers (`ContentTypes::register()`).
  */
-abstract class ContentType
+abstract class ContentType extends Resource
 {
     /**
-     * The stored `entries.type`, the admin address segment and the permission group.
+     * @var class-string<Model>
      */
-    abstract public function key(): string;
+    public static string $model = Entry::class;
 
-    abstract public function icon(): string;
+    public function kind(): ResourceKind
+    {
+        return ResourceKind::Content;
+    }
+
+    /**
+     * The type's records: `entries` of its key.
+     *
+     * @return Builder<Model>
+     */
+    public function getEloquentQuery(): Builder
+    {
+        /** @var Builder<Model> */
+        return Entry::query()->ofType($this->key());
+    }
+
+    /**
+     * The content list's remembered language (one for every type, as its list keeps it).
+     */
+    public function localeSessionKey(): string
+    {
+        return EntryListPage::LOCALE_SESSION_KEY;
+    }
+
+    /**
+     * A new record of the type: an `Entry` that already carries the type's key.
+     */
+    public function newModel(): Model
+    {
+        return new Entry(['type' => $this->key()]);
+    }
+
+    /**
+     * `content.<key>`: the target of the type's own list columns, filters, actions and form cards.
+     */
+    public function target(): string
+    {
+        return "content.{$this->key()}";
+    }
+
+    /**
+     * Its own target, every content list (`content.*`) and its group (`content.@records`, `content.@taxonomies` or
+     * `content.@blocks`): the targets content registrations use. A type does not answer `resources.*`.
+     *
+     * @return list<string>
+     */
+    public function targets(): array
+    {
+        $group = match (true) {
+            $this instanceof BlockType => 'content.@blocks',
+            $this->isTaxonomy() => 'content.@taxonomies',
+            default => 'content.@records',
+        };
+
+        return [$this->target(), 'content.*', $group];
+    }
+
+    /**
+     * Whether the type is switched on (Site settings → Content types; a taxonomy while a type it classifies is): off,
+     * its menu item is hidden and its pages answer 404. In memory.
+     */
+    public function isAvailable(): bool
+    {
+        return app(ContentTypes::class)->isActive($this->key());
+    }
+
+    /**
+     * `parent` for a tree type, else none.
+     */
+    public function treeRelation(): ?string
+    {
+        return $this->hierarchical() ? 'parent' : null;
+    }
+
+    /**
+     * `EntryPaths` until content's addresses move onto the resource address engine (6b): a routable type's records
+     * get their public path from it, a block type's an internal one (it gives no Address card prefix).
+     */
+    public function addressWriter(): ?RecordAddress
+    {
+        return app(EntryPaths::class);
+    }
+
+    /**
+     * A user who may create or edit the type's records may also open them (content's `viewAny`); the other actions
+     * are the permission `<key>.<action>`.
+     */
+    public function can(string $action, HataUser $user, ?Model $record = null): bool
+    {
+        $gate = Gate::forUser($user);
+        $ability = ['view' => 'view', 'create' => 'create', 'edit' => 'update', 'delete' => 'delete', 'restore' => 'restore', 'forceDelete' => 'forceDelete'][$action] ?? null;
+
+        if ($ability === null) {
+            return parent::can($action, $user, $record);
+        }
+
+        // through `EntryPolicy` (and a site's gate rules on entries): a record's own ability, else the type's
+        if ($record instanceof Entry && $ability !== 'create') {
+            // a partial row (the language card's) is of this type: its query is the type's
+            if (! array_key_exists('type', $record->getAttributes())) {
+                $record->setRawAttributes([...$record->getAttributes(), 'type' => $this->key()], true);
+            }
+
+            return $gate->allows($ability, $record);
+        }
+
+        return match ($ability) {
+            'view' => $gate->allows('viewAny', [Entry::class, $this->key()]),
+            'create' => $gate->allows('create', [Entry::class, $this->key()]),
+            default => parent::can($action, $user, $record),
+        };
+    }
+
+    /**
+     * An empty new translation keeps its source's theme template.
+     */
+    public function carriedToTranslation(): array
+    {
+        return ['template'];
+    }
+
+    /**
+     * The Publication card, unless the type drops the `publication` part (a taxonomy too).
+     */
+    public function publishesInForm(): bool
+    {
+        return $this->supports('publication');
+    }
+
+    /**
+     * The author in the Publication card, unless the type drops the `author` part.
+     */
+    public function authoredInForm(): bool
+    {
+        return $this->publishesInForm() && $this->supports('author');
+    }
+
+    /**
+     * A new record of a type without the `publication` part is published as it is saved (a term, a block without the
+     * part: always public). A term with records filed under it keeps its language (decision 63).
+     *
+     * @param  array<string, mixed>  $data
+     *
+     * @throws ValidationException keyed `locale`
+     */
+    public function saving(Model $record, array $data): void
+    {
+        if (! $record->exists && ! $this->publishesInForm()) {
+            $record->setAttribute('status', EntryStatus::Published);
+            $record->setAttribute('published_at', now());
+        }
+
+        if ($record instanceof Entry && $record->exists && $record->isDirty('locale') && $this->isTaxonomy() && $record->termRecords()->withTrashed()->exists()) {
+            throw ValidationException::withMessages(['locale' => __('hata::content.entry.locale_has_records')]);
+        }
+
+        // `shared` is the group's: a new translation of a type that declares no shared field (any more), whose column
+        // the engine does not copy, still carries the group's values (one query, on that create only)
+        if ($record instanceof Entry && ! $record->exists && $record->getAttribute('entry_group_id') !== null
+            && ! array_any($this->fields(), fn (Field $field): bool => $field->isShared)) {
+            $record->setAttribute('shared', Entry::query()->withTrashed()->where('entry_group_id', $record->entry_group_id)->whereNotNull('shared')->first(['shared'])?->shared);
+        }
+    }
+
+    /**
+     * The record's public address in its language (`Entry::url()`), for "View on site" and the Address card; none
+     * for a block type.
+     */
+    public function getPublicUrl(Model $record, ?string $locale = null): ?string
+    {
+        return $record instanceof Entry && $this->routable() ? $record->url() : null;
+    }
+
+    /**
+     * The Heroicon of the type's menu item and list.
+     */
+    public function navigationIcon(): string
+    {
+        return 'document-text';
+    }
 
     /**
      * Whether records of this type form a tree (a parent and a path of slugs).
@@ -108,7 +316,7 @@ abstract class ContentType
      * it need not be offered in the theme's manifest. Null (the default) leaves the chain as it is. Gets the loaded
      * record: no query.
      */
-    public function template(Entry $entry): ?string
+    public function template(Model $record): ?string
     {
         return null;
     }
@@ -233,14 +441,20 @@ abstract class ContentType
         return $prefix === '' ? "hata_{$file}" : $prefix.$file;
     }
 
-    public function label(): string
+    /**
+     * One record's name, from `<group>.types.<key>.label`.
+     */
+    public function modelLabel(): string
     {
-        return __("{$this->translationGroup('content')}.types.{$this->key()}.label");
+        return (string) __("{$this->translationGroup('content')}.types.{$this->key()}.label");
     }
 
-    public function pluralLabel(): string
+    /**
+     * The menu item, the list's heading and title, from `<group>.types.<key>.plural`.
+     */
+    public function pluralModelLabel(): string
     {
-        return __("{$this->translationGroup('content')}.types.{$this->key()}.plural");
+        return (string) __("{$this->translationGroup('content')}.types.{$this->key()}.plural");
     }
 
     /**
@@ -270,35 +484,6 @@ abstract class ContentType
         return Lang::has($key) ? __($key) : $this->createLabel();
     }
 
-    /**
-     * The width of the type's admin pages (its list, create and edit): `'full'` or a size (`'3xl'`, `'4xl'`, `'5xl'`,
-     * `'6xl'`, `'7xl'`, `'screen-2xl'`). Null takes the panel's (`hata.panel.max_content_width`), else the page's own:
-     * its list full, its form `7xl`.
-     */
-    public function maxContentWidth(): ?string
-    {
-        return null;
-    }
-
-    /**
-     * The alignment of the type's admin pages (its list, create and edit): `'left'` or `'center'`. Null takes the
-     * panel's (`hata.panel.content_alignment`, left by default).
-     */
-    public function contentAlignment(): ?string
-    {
-        return null;
-    }
-
-    /**
-     * The resolved width and alignment of one of the type's admin pages, for `<x-hata::admin.content>`; `$natural` is
-     * that page's own width (`full` for a list). A block type's forms keep the toggle's choice under `blocks`, the
-     * Blocks list's section, so the list and its forms share it.
-     */
-    final public function contentWidth(string $natural = 'full'): ContentWidth
-    {
-        return ContentWidth::resolve($this instanceof BlockType ? 'blocks' : 'content.'.$this->key(), $this->maxContentWidth(), $this->contentAlignment(), $natural, "The content type [{$this->key()}]");
-    }
-
     public function perPage(): int
     {
         return 20;
@@ -312,12 +497,7 @@ abstract class ContentType
      */
     public function adminListUrl(array $query = []): string
     {
-        return route('admin.content.index', ['type' => $this->key(), ...$query]);
-    }
-
-    public function permission(string $action): string
-    {
-        return "{$this->key()}.{$action}";
+        return $this->getUrl('index', $query);
     }
 
     public function field(string $name): ?Field
@@ -370,5 +550,170 @@ abstract class ContentType
     public function localFormFields(): array
     {
         return array_values(array_filter($this->fields(), fn (Field $field): bool => ! $field->isShared));
+    }
+
+    /**
+     * The heading of the form of a new record ("New page").
+     */
+    public function newRecordHeading(): string
+    {
+        return $this->newLabel();
+    }
+
+    /**
+     * The form, laid out as content's: in the main column the record's card (title, body, excerpt), the type's own
+     * fields (`fields()` whose values belong to each translation, named `fields.<name>`) and SEO; in the side column a
+     * card of terms per taxonomy, the fields for all languages (`shared()`, named `shared.<name>`), the image and the
+     * attributes (parent, template). The Publication (with the author), language and Address cards are the resource
+     * form's own. Each part is there only when the type `supports()` it. A type may return its own array (reorder,
+     * sections, tabs), naming its fields `fields.<name>` and `shared.<name>` itself.
+     *
+     * @return list<Field|Section|Tabs>
+     */
+    public function form(): array
+    {
+        $main = [TextInput::make('title')->label('hata::content.form.title')->required()->rules(['max:255'])];
+
+        if ($this->supports('body')) {
+            $main[] = $this->bodyEditor(RichEditor::make('body')->label('hata::content.form.body'));
+        }
+
+        if ($this->supports('excerpt')) {
+            $main[] = Textarea::make('excerpt')->label('hata::content.form.excerpt')->helperText('hata::content.form.excerpt_hint')->rules(['max:1000']);
+        }
+
+        $own = $this->mappedFields(shared: false);
+
+        if ($own !== []) {
+            $main[] = Section::make('hata::content.form.fields_card')->schema($own);
+        }
+
+        if ($this->supports('seo')) {
+            $main[] = Section::make('hata::content.form.seo.title')->description('hata::content.form.seo.description')->schema([
+                TextInput::make('seo_title')->label('hata::content.form.seo.meta_title')->placeholder('hata::content.form.seo.meta_title_placeholder')->rules(['max:255']),
+                Textarea::make('seo_description')->label('hata::content.form.seo.meta_description')->placeholder('hata::content.form.seo.meta_description_placeholder')->rules(['max:500']),
+            ]);
+        }
+
+        $side = [];
+
+        foreach (app(ContentTypes::class)->taxonomiesOf($this->key()) as $taxonomy) {
+            $side[] = Section::make("{$taxonomy->translationGroup('content')}.types.{$taxonomy->key()}.plural")->schema([
+                Terms::make($taxonomy)->label(false)->visible(fn (): bool => app(ContentTypes::class)->isActive($taxonomy->key())),
+            ])->aside();
+        }
+
+        $shared = $this->mappedFields(shared: true);
+
+        if ($shared !== []) {
+            $side[] = Section::make('hata::content.form.shared.title')->description('hata::content.form.shared.description')->schema($shared)->aside();
+        }
+
+        if ($this->supports('image')) {
+            $side[] = Section::make('hata::content.form.image.title')->schema([
+                MediaFile::make('image_id')->accept('image')->label('hata::content.form.image.title')->helperText('hata::content.form.image.hint'),
+            ])->aside();
+        }
+
+        $attributes = [];
+
+        if ($this->hierarchical()) {
+            $attributes[] = Select::make('parent_id')
+                ->relationship('parent', 'title')
+                ->label('hata::content.form.parent')
+                ->placeholder('hata::content.form.no_parent')
+                ->modifyQueryUsing(fn (Builder $query, ?Model $record) => $this->narrowParents($query, $record));
+        }
+
+        if ($this->routable()) {
+            $attributes[] = $this->templateSelect();
+        }
+
+        if ($attributes !== []) {
+            $side[] = Section::make('hata::content.form.attributes')->schema($attributes)->aside();
+        }
+
+        return [...$main, ...$side];
+    }
+
+    /**
+     * The list's columns. The title for now; the content columns come with the list.
+     *
+     * @return list<Column|Component>
+     */
+    public function table(): array
+    {
+        return [TextColumn::make('title')->label('hata::content.form.title')];
+    }
+
+    /**
+     * The type's own fields (`fields()`) for the form, each named after the JSON column that stores it: `shared.<name>`
+     * for a `shared()` one, else `fields.<name>`, labelled as content's fields are (`hata_content.fields.<name>`, else
+     * Hata's `content.fields.<name>`). The `Placeholder`s go with the fields of each translation.
+     *
+     * @return list<Field>
+     */
+    private function mappedFields(bool $shared): array
+    {
+        $fields = [];
+
+        foreach ($this->fields() as $field) {
+            if ($field->isShared !== $shared) {
+                continue;
+            }
+
+            $copy = $field->renamed(($shared ? 'shared.' : 'fields.').$field->name);
+
+            if (! $copy instanceof Placeholder) {
+                $site = "hata_content.fields.{$field->name}";
+                $copy->labelKey ??= Lang::has($site) ? $site : "hata::content.fields.{$field->name}";
+            }
+
+            $fields[] = $copy;
+        }
+
+        return $fields;
+    }
+
+    /**
+     * A parent is a record of the type, in the record's language, and never the record or one of its descendants.
+     *
+     * @param  Builder<Model>  $query
+     */
+    private function narrowParents(Builder $query, ?Model $record): void
+    {
+        $query->where($query->qualifyColumn('type'), $this->key());
+
+        $path = $record?->getRawOriginal('path');
+
+        if ($record !== null && $record->getRawOriginal('locale') === $record->getAttribute('locale') && is_string($path) && $path !== '') {
+            $query->where($query->qualifyColumn('path'), 'not like', str_replace(['\\', '%', '_'], ['\\\\', '\%', '\_'], $path).'/%');
+        }
+    }
+
+    /**
+     * The Template select: "Default", then the templates the theme in use offers for the type (its manifest only), and a
+     * template the record holds that the theme lacks, labelled so and kept on Save. Shown while there is anything to
+     * choose or keep.
+     */
+    private function templateSelect(): Select
+    {
+        $options = [];
+
+        foreach (app(Themes::class)->current()?->templatesFor($this->key()) ?? [] as $key => $label) {
+            // a numeric key ('2024') is an int array key
+            $options[(string) $key] = $label;
+        }
+
+        return Select::make('template')
+            ->label('hata::content.form.template')
+            ->placeholder('hata::content.form.template_default')
+            ->helperText('hata::content.form.template_hint')
+            ->options($options)
+            // the kept value (the record's, or a new translation's source's) the theme lacks stays offered and accepted
+            ->getOptionLabelUsing(fn (string $value, ?Model $record, ?FormContext $context): ?string => $value === (string) ($record ?? $context?->source)?->getAttribute('template')
+                ? (string) __('hata::content.form.template_missing', ['key' => $value])
+                : null)
+            ->visible(fn (?Model $record, ?FormContext $context): bool => $options !== [] || filled(($record ?? $context?->source)?->getAttribute('template')));
     }
 }

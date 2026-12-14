@@ -10,6 +10,7 @@ use Hata\Forms\Components\Field;
 use Hata\Forms\Components\Placeholder;
 use Hata\Forms\Components\Relationships\BelongsToSelect;
 use Hata\Forms\Components\Relationships\HasManyRepeater;
+use Hata\Forms\Components\Terms;
 use Hata\Forms\Components\TextInput;
 use Hata\Forms\Form;
 use Hata\Forms\FormPlace;
@@ -122,15 +123,16 @@ class ResourceForm extends Form
     }
 
     /**
-     * The `CheckboxList` fields saved after the record (`CheckboxList::savesRelationship()`: a `belongsToMany`
-     * relation, or fixed options with `saveRelationshipsUsing()`): validated and filled like the other value fields,
-     * but never written to an attribute; `SaveRecord` saves them after the record.
+     * The fields saved after the record: the `CheckboxList`s that do (`CheckboxList::savesRelationship()`: a
+     * `belongsToMany` relation, or fixed options with `saveRelationshipsUsing()`) and a content type's `Terms`;
+     * validated and filled like the other value fields, but never written to an attribute; `SaveRecord` saves them
+     * after the record (`saveRelationship()`).
      *
-     * @return list<CheckboxList>
+     * @return list<CheckboxList|Terms>
      */
     public function relationshipLists(): array
     {
-        return array_values(array_filter($this->fields(), fn (Field $field): bool => $field instanceof CheckboxList && $field->savesRelationship()));
+        return array_values(array_filter($this->fields(), fn (Field $field): bool => $field instanceof Terms || ($field instanceof CheckboxList && $field->savesRelationship())));
     }
 
     /**
@@ -358,6 +360,11 @@ class ResourceForm extends Form
     {
         if ($field instanceof CheckboxList && $field->isRelationship()) {
             return $model->exists ? [$field->relatedKeys($model), true] : [null, false];
+        }
+
+        // a taxonomy's terms: the record's, the relation read once for every taxonomy
+        if ($field instanceof Terms) {
+            return $model->exists ? [$field->idsOf($model), true] : [null, false];
         }
 
         // fixed options saved by `saveRelationshipsUsing()`: no attribute to read, `formatStateUsing()` gives the state

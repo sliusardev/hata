@@ -41,7 +41,7 @@
             $leads = $own === '' ? __('hata::content.form.link.home_note') : $target;
         } elseif ($kind === 'list') {
             $type = $listTypes[$link['type'] ?? ''] ?? null;
-            $target = $type?->pluralLabel();
+            $target = $type?->pluralModelLabel();
             $leads = $type !== null ? __('hata::content.form.link.kinds.list').($own === '' ? '' : ' · '.$target) : __('hata::content.form.menu.no_list');
             $incomplete = $type === null;
         } elseif ($kind === 'url') {

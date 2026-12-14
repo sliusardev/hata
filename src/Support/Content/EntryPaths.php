@@ -8,6 +8,7 @@ use Hata\Models\EntryRedirect;
 use Hata\Resources\RecordAddress;
 use Hata\Resources\Resource;
 use Hata\Resources\Resources;
+use Hata\Rules\EntrySlug;
 use Hata\Support\Localization\ContentLocales;
 use Hata\Support\Localization\ReservedSlugs;
 use Hata\Support\PublicSite\PathPrefix;
@@ -15,6 +16,7 @@ use Hata\Support\PublicSite\SaveLock;
 use Hata\Support\PublicSite\Slugs;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 
@@ -248,35 +250,57 @@ class EntryPaths implements RecordAddress
     public function lockForSave(Resource $resource, Model $record, bool $withGroup = false): void
     {
         $entry = self::entry($record);
-        $parent = $entry->parent_id === null ? null : $entry->parent;
 
-        $this->lockEntries($entry->exists ? $entry : null, $parent, $entry->locale, $withGroup ? $entry->entry_group_id : null);
+        $this->lockEntries($entry->exists ? $entry : null, $this->parentOf($entry), $entry->locale, $withGroup ? $entry->entry_group_id : null);
     }
 
     /**
-     * The slug checks and the path build: an empty slug is made from the title (`suggest()`), a slug reserved at the
-     * top is refused, and the path is built under the parent. A saved record whose path changes is moved with what is
-     * below it (`move()`, which stores it); a new one frees its path of a redirect.
+     * The slug checks and the path build, for every save (a new record, a new slug, a new parent, a new language): an
+     * empty slug is made from the title (`suggest()`), then `EntrySlug` checks it (the format, reserved at the top, the
+     * path's length, a path another record of the type and language holds, trashed or not), and a move that would push
+     * a record below past the column's length is refused (keyed `parent_id` when only the parent changed); the path
+     * is built under the parent the record names now. A saved record whose path changes in its language is moved with what is below it (`move()`, which stores
+     * it); one that changes language (it has nothing below it there) leaves its old path as a redirect
+     * (`relocate()`); a new one frees its path of a redirect.
      *
-     * @throws ValidationException keyed `slug`
+     * @throws ValidationException keyed `slug` (or `parent_id`)
      */
     public function beforeSave(Resource $resource, Model $record): void
     {
         $entry = self::entry($record);
         $type = $entry->type();
-        $parent = $entry->parent_id === null ? null : $entry->parent;
+        $parent = $this->parentOf($entry);
+        $locale = (string) $entry->locale;
         $slug = (string) $entry->slug;
 
         if ($slug === '') {
-            $slug = $this->suggest($type, $entry->locale, $parent, (string) $entry->title, $entry);
+            $slug = $this->suggest($type, $locale, $parent, (string) $entry->title, $entry);
         }
 
-        if ($slug === '' || $this->isReserved($type, $entry->locale, $parent, $slug)) {
-            throw ValidationException::withMessages(['slug' => __('hata::content.slug.reserved')]);
+        // the format, the reserved words at the top, the path's length, a path another record holds (trashed too)
+        Validator::make(['slug' => $slug], ['slug' => ['required', new EntrySlug($type, $locale, $parent, $entry)]])->validate();
+
+        $path = $this->pathFor($type, $parent, $slug);
+        $moved = $entry->exists && $entry->getOriginal('locale') !== $locale;
+
+        // what is below a record that moves in its language must still fit the column: the slug's error, or the
+        // parent's when only the parent changed
+        if ($entry->exists && ! $moved && $type->hierarchical()
+            && PathPrefix::overflows([$this->scope($type, $locale)], (string) $entry->getOriginal('path'), $path, EntrySlug::MAX_PATH)) {
+            $key = $slug === $entry->getOriginal('slug') && $entry->isDirty('parent_id') ? 'parent_id' : 'slug';
+
+            throw ValidationException::withMessages([$key => __('hata::content.slug.descendants_too_long', ['max' => EntrySlug::MAX_PATH])]);
         }
 
         $entry->slug = $slug;
-        $path = $this->pathFor($type, $parent, $slug);
+
+        if ($moved) {
+            $entry->locale = (string) $entry->getOriginal('locale');
+            $entry->path = (string) $entry->getOriginal('path');
+            $this->relocate($entry, $locale, $path);
+
+            return;
+        }
 
         if ($entry->exists && $entry->getOriginal('path') !== $path) {
             $this->move($entry, $path);
@@ -285,7 +309,7 @@ class EntryPaths implements RecordAddress
         }
 
         if (! $entry->exists) {
-            EntryRedirect::query()->where('type', $entry->type)->where('locale', $entry->locale)->where('path', $path)->delete();
+            EntryRedirect::query()->where('type', $entry->type)->where('locale', $locale)->where('path', $path)->delete();
         }
 
         $entry->path = $path;
@@ -298,8 +322,8 @@ class EntryPaths implements RecordAddress
 
     /**
      * The Address card's prefix: `/`, the language's prefix, the type's base and the parent's path, each followed by
-     * `/`. Null for a type without addresses (a block type). The parent is the `parent` relation (one query when it is
-     * not loaded).
+     * `/`. Null for a type without addresses (a block type). The parent's path comes from the record's stored path
+     * while it keeps its parent and language (no query), else from the parent it names (one query when not loaded).
      */
     public function prefix(Resource $resource, Model $record, string $locale): ?string
     {
@@ -310,13 +334,71 @@ class EntryPaths implements RecordAddress
             return null;
         }
 
-        $parent = $entry->parent_id === null ? null : $entry->parent;
+        // the parent's path from the record's own stored one while it keeps its parent and language (no query)
+        $kept = $entry->exists && ! $entry->isDirty(['parent_id', 'locale']) && is_string($entry->getOriginal('path'));
+        $parentPath = $kept
+            ? (str_contains((string) $entry->getOriginal('path'), '/') ? substr((string) $entry->getOriginal('path'), 0, (int) strrpos((string) $entry->getOriginal('path'), '/')) : null)
+            : $this->parentOf($entry)?->path;
         $segments = array_filter(
-            [app(ContentLocales::class)->canonicalPrefix($locale), $type->base($locale), $parent?->path],
+            [app(ContentLocales::class)->canonicalPrefix($locale), $type->base($locale), $parentPath],
             fn (?string $segment): bool => $segment !== null && $segment !== '',
         );
 
         return '/'.implode('', array_map(fn (string $segment): string => trim($segment, '/').'/', $segments));
+    }
+
+    /**
+     * A routable type's prefix at the top: `/`, the language's prefix and the base, each followed by `/`; null for a
+     * block type.
+     */
+    public function root(Resource $resource, string $locale): ?string
+    {
+        if (! $resource instanceof ContentType || ! $resource->routable()) {
+            return null;
+        }
+
+        $segments = array_filter([app(ContentLocales::class)->canonicalPrefix($locale), $resource->base($locale)], fn (?string $segment): bool => $segment !== null && $segment !== '');
+
+        return '/'.implode('', array_map(fn (string $segment): string => trim($segment, '/').'/', $segments));
+    }
+
+    /**
+     * `parent_id` for a tree type.
+     *
+     * @return list<string>
+     */
+    public function parentKeys(Resource $resource, Model $record): array
+    {
+        return $resource->treeRelation() === null ? [] : ['parent_id'];
+    }
+
+    public function parentRelation(Resource $resource, Model $record): ?string
+    {
+        return $resource->treeRelation() !== null && $record->getAttribute('parent_id') !== null ? 'parent' : null;
+    }
+
+    /**
+     * The parent the record names now: the loaded `parent` while it is still the one `parent_id` names, else read
+     * (trashed or not) and kept on the record; null at the top.
+     */
+    private function parentOf(Entry $entry): ?Entry
+    {
+        $id = $entry->parent_id;
+
+        if ($id === null) {
+            return null;
+        }
+
+        $loaded = $entry->relationLoaded('parent') ? $entry->getRelation('parent') : null;
+
+        if ($loaded instanceof Entry && (int) $loaded->id === (int) $id) {
+            return $loaded;
+        }
+
+        $parent = Entry::withTrashed()->find($id);
+        $entry->setRelation('parent', $parent);
+
+        return $parent;
     }
 
     /**

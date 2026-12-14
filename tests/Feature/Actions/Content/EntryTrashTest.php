@@ -1,7 +1,6 @@
 <?php
 
 use App\Models\User;
-use Hata\Actions\Content\CreateEntry;
 use Hata\Actions\Content\DeleteEntry;
 use Hata\Actions\Content\PruneEntryTrash;
 use Hata\Actions\Content\RestoreEntry;
@@ -300,7 +299,7 @@ test('no live record can sit under a trashed one, so deleting for good never rea
     app(TrashEntry::class)->handle($this->editor, $root);
 
     expect(Entry::query()->where('path', 'like', 'about/%')->count())->toBe(0)
-        ->and(fn () => app(CreateEntry::class)->handle($this->editor, app(ContentTypes::class)->get('pages'), 'en', [
+        ->and(fn () => saveEntry($this->editor, 'pages', 'en', [
             'title' => 'New', 'slug' => 'new', 'status' => 'draft', 'parent_id' => $root->id,
         ]))->toThrow(ValidationException::class);
 
@@ -319,8 +318,8 @@ test('after deleting a page for good its address and everything under it are fre
     app(DeleteEntry::class)->handle($this->editor, trashedEntry($root->id));
 
     $pages = app(ContentTypes::class)->get('pages');
-    $about = app(CreateEntry::class)->handle($this->editor, $pages, 'en', ['title' => 'About', 'slug' => 'about', 'status' => 'draft']);
-    $team = app(CreateEntry::class)->handle($this->editor, $pages, 'en', ['title' => 'Team', 'slug' => 'team', 'status' => 'draft', 'parent_id' => $about->id]);
+    $about = saveEntry($this->editor, $pages->key(), 'en', ['title' => 'About', 'slug' => 'about', 'status' => 'draft']);
+    $team = saveEntry($this->editor, $pages->key(), 'en', ['title' => 'Team', 'slug' => 'team', 'status' => 'draft', 'parent_id' => $about->id]);
 
     expect($about->path)->toBe('about')
         ->and($team->path)->toBe('about/team')
@@ -416,7 +415,7 @@ test('a file deleted while its page is in the trash is gone from the page once i
     $image = Media::factory()->image()->create();
     $kept = Media::factory()->image()->create();
 
-    $page = app(CreateEntry::class)->handle($this->editor, app(ContentTypes::class)->get('pages'), 'en', [
+    $page = saveEntry($this->editor, 'pages', 'en', [
         'title' => 'About',
         'slug' => 'about',
         'status' => 'draft',

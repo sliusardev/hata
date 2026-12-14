@@ -34,6 +34,7 @@ final class EntryTranslationSlots
         bool $canCreate,
         bool $canLink = false,
     ): array {
+        $typeObject = app(ContentTypes::class)->get($type);
         $byLocale = collect($records)->keyBy('locale');
         $trashedByLocale = collect($trashed)->keyBy('locale');
         $slots = [];
@@ -55,7 +56,7 @@ final class EntryTranslationSlots
                     strtolower($record->state()->name),
                     $active,
                     $record->title,
-                    route('admin.content.edit', ['type' => $type, 'entry' => $record->id]),
+                    $typeObject->getUrl('edit', ['record' => $record->id]),
                     canUnlink: $canLink,
                     key: $record->id,
                 );
@@ -71,7 +72,7 @@ final class EntryTranslationSlots
                     'trashed',
                     $active,
                     $binned->title,
-                    route('admin.content.edit', ['type' => $type, 'entry' => $binned->id]),
+                    $typeObject->getUrl('edit', ['record' => $binned->id]),
                     key: $binned->id,
                 );
 
@@ -84,8 +85,8 @@ final class EntryTranslationSlots
                 $language,
                 'missing',
                 $active,
-                createUrl: $create ? route('admin.content.create', ['type' => $type, 'from' => $fromId, 'locale' => $code]) : null,
-                copyUrl: $create ? route('admin.content.create', ['type' => $type, 'from' => $fromId, 'locale' => $code, 'copy' => 1]) : null,
+                createUrl: $create ? $typeObject->getUrl('create', ['from' => $fromId, 'locale' => $code]) : null,
+                copyUrl: $create ? $typeObject->getUrl('create', ['from' => $fromId, 'locale' => $code, 'copy' => 1]) : null,
                 canChoose: $canLink,
             );
         }

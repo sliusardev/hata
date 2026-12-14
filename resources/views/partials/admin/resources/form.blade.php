@@ -47,7 +47,8 @@
     $images = $this->editorImages;
     $locale = $this->formLocale();
     $richText = $this->richTextNames();
-    $publishes = $resource->publishes();
+    $publishes = $resource->publishesInForm();
+    $isBlock = $resource instanceof Hata\Content\BlockType;
     $trashed = $this->trashed();
     $recordState = $record !== null && $publishes && ! $trashed ? $record->state() : null;
     $canRestore = $trashed && $this->canInTrash('restore');
@@ -90,13 +91,17 @@
 >
     <form wire:submit="save" x-ref="form" class="space-y-6" novalidate>
         <x-hata::admin.page-header
-            :heading="$record !== null ? $resource->getRecordTitle($record) : __('hata::resources.form.new', ['label' => $resource->modelLabel()])"
+            :heading="$record !== null ? $resource->getRecordTitle($record) : $resource->newRecordHeading()"
             :back-url="$resource->getUrl()"
-            :back-label="$resource->pluralModelLabel()"
+            :back-label="$isBlock ? __('hata::navigation.blocks') : $resource->pluralModelLabel()"
         >
-            @if ($trashed || ($translates && $this->translationSlots !== []) || ($recordState !== null && $recordState !== Hata\Enums\EntryState::Published))
+            @if ($isBlock || $trashed || ($translates && $this->translationSlots !== []) || ($recordState !== null && $recordState !== Hata\Enums\EntryState::Published))
                 <x-slot:below>
                     <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
+                        @if ($isBlock)
+                            {{-- a block's form names its type: every block type shares the Blocks list --}}
+                            <flux:badge size="sm" color="indigo" :icon="$resource->navigationIcon()" data-test="block-type-badge">{{ $resource->modelLabel() }}</flux:badge>
+                        @endif
                         @if ($trashed)
                             <flux:badge size="sm" color="red" icon="trash" data-test="record-state-trashed">{{ __('hata::resources.trash.badge') }}</flux:badge>
                         @elseif ($recordState === Hata\Enums\EntryState::Draft)
@@ -257,6 +262,11 @@
         >
             {{ __('hata::resources.translations.unlink_confirm', ['title' => $unlinkTarget !== null ? $resource->getRecordTitle($unlinkTarget) : '']) }}
         </x-hata::confirm-modal>
+    @endif
+
+    @if ($this->holdsLinks && ! $readOnly)
+        {{-- the one record picker of the link fields and a block's Placement card --}}
+        <livewire:hata::entry-link-picker key="entry-link-picker" />
     @endif
 
     @unless ($readOnly)

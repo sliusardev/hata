@@ -491,7 +491,7 @@ In `partials/record-card.blade.php` one record is `$record`:
 | the excerpt | `{{ $record->excerpt }}` |
 | the picture | `{{ $record->image->thumbUrl() ?? $record->image->url() }}` inside `@if ($record->image?->isImage())` |
 
-The heading of a list is `{{ $type->pluralLabel() }}`; of a term, `{{ $entry->title }}`.
+The heading of a list is `{{ $type->pluralModelLabel() }}`; of a term, `{{ $entry->title }}`.
 
 ## Step 8. The home page: `home.blade.php`
 
@@ -525,7 +525,7 @@ Each section of the template's home page is one of three things:
 
 ```blade
 @if (records('posts', limit: 3)->isNotEmpty())
-    <h2>{{ content_type('posts')->pluralLabel() }}</h2>
+    <h2>{{ content_type('posts')->pluralModelLabel() }}</h2>
 
     @foreach (records('posts', limit: 3) as $record)
         @include('theme::partials.record-card')
@@ -835,5 +835,5 @@ On a record (`$entry`, `$record`): `title`, `excerpt`, `url()`, `publishedOn()`,
 `breadcrumbs()`, `subpages()` (the pages under it), `parentPage()` (the page above it, or null).
 
 Anywhere: `records('type', limit: 3)`, `resource_records('key', limit: 6)`, `list_url('type')`,
-`content_type('type')?->pluralLabel()`, `home_url()`. On a file (`$entry->image`, a gallery's image): `url()`,
+`content_type('type')?->pluralModelLabel()`, `home_url()`. On a file (`$entry->image`, a gallery's image): `url()`,
 `thumbUrl()`, `altFor(app()->getLocale())`, `width`, `height`.

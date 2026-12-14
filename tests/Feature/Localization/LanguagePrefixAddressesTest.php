@@ -304,7 +304,7 @@ it('shows in the record form the address with the prefix the record\'s language 
     $this->actingAs(User::factory()->withPermissions(['admin.access', 'pages.view', 'pages.edit'])->create());
     $entry = Entry::query()->where('locale', $locale)->firstOrFail();
 
-    expect(Livewire::test('hata::admin.content.edit', ['type' => $entry->type, 'entry' => $entry])->instance()->addressPrefix)
+    expect(Livewire::test('hata::admin.resources.edit', ['resource' => $entry->type, 'record' => $entry->id])->instance()->addressCard()['prefix'])
         ->toBe($expected);
 })->with([
     'the default language, the switch off' => [false, 'uk', '/'],
@@ -319,7 +319,7 @@ it('shows in the record form another language\'s prefix, not its code', function
     $this->actingAs(User::factory()->withPermissions(['admin.access', 'pages.view', 'pages.edit'])->create());
     $entry = Entry::query()->where('locale', 'uk')->firstOrFail();
 
-    expect(Livewire::test('hata::admin.content.edit', ['type' => $entry->type, 'entry' => $entry])->instance()->addressPrefix)
+    expect(Livewire::test('hata::admin.resources.edit', ['resource' => $entry->type, 'record' => $entry->id])->instance()->addressCard()['prefix'])
         ->toBe('/ua/');
 });
 

@@ -81,12 +81,12 @@ function tabsContentType(array $fields): ContentType
             return 'tab-notes';
         }
 
-        public function label(): string
+        public function modelLabel(): string
         {
             return 'Note';
         }
 
-        public function icon(): string
+        public function navigationIcon(): string
         {
             return 'document';
         }

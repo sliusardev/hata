@@ -28,12 +28,12 @@
                         @php $type = $row['type']; @endphp
                         <li class="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3.5" wire:key="content-type-{{ $type->key() }}" data-test="content-type-{{ $type->key() }}" data-active="{{ $row['active'] ? 'true' : 'false' }}">
                             <span @class(['flex size-10 shrink-0 items-center justify-center rounded-lg', 'bg-zinc-100 text-zinc-700 dark:bg-white/10 dark:text-zinc-200' => $row['active'], 'bg-zinc-50 text-zinc-300 dark:bg-white/5 dark:text-zinc-600' => ! $row['active']])>
-                                <flux:icon :name="$type->icon()" variant="outline" class="size-5" />
+                                <flux:icon :name="$type->navigationIcon()" variant="outline" class="size-5" />
                             </span>
 
                             <div class="min-w-0 flex-1 basis-48">
                                 <div class="flex flex-wrap items-center gap-2">
-                                    <span @class(['truncate font-medium', 'text-zinc-800 dark:text-white' => $row['active'], 'text-zinc-500 dark:text-zinc-400' => ! $row['active']])>{{ $type->pluralLabel() }}</span>
+                                    <span @class(['truncate font-medium', 'text-zinc-800 dark:text-white' => $row['active'], 'text-zinc-500 dark:text-zinc-400' => ! $row['active']])>{{ $type->pluralModelLabel() }}</span>
                                     @if ($type->required())
                                         <flux:badge size="sm" color="amber">{{ __('hata::site_settings.content.badges.required') }}</flux:badge>
                                     @elseif (! $row['active'])
@@ -55,7 +55,7 @@
                                     type="button"
                                     role="switch"
                                     aria-checked="{{ $row['active'] ? 'true' : 'false' }}"
-                                    aria-label="{{ __('hata::site_settings.content.switch', ['type' => $type->pluralLabel()]) }}"
+                                    aria-label="{{ __('hata::site_settings.content.switch', ['type' => $type->pluralModelLabel()]) }}"
                                     @if ($type->required())
                                         disabled
                                         title="{{ __('hata::site_settings.content.badges.required') }}"
@@ -89,7 +89,7 @@
     @php $typeOff = $contentTypeOff === '' ? null : app(\Hata\Support\Content\ContentTypes::class)->find($contentTypeOff); @endphp
     <x-hata::confirm-modal
         wire:model.self="showContentTypeModal"
-        :heading="__('hata::site_settings.content.off.title', ['type' => $typeOff?->pluralLabel() ?? ''])"
+        :heading="__('hata::site_settings.content.off.title', ['type' => $typeOff?->pluralModelLabel() ?? ''])"
         :confirm-label="__('hata::site_settings.content.off.submit')"
         confirm-action="turnOffContentType"
         data-test="content-type-off-modal"

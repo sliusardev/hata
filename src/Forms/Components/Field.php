@@ -12,6 +12,7 @@ use Hata\Support\Translation\VendorTranslations;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Lang;
 use InvalidArgumentException;
+use ReflectionClass;
 use ReflectionFunction;
 use ReflectionParameter;
 use WeakMap;
@@ -120,6 +121,27 @@ abstract class Field
     public static function make(string $name): static
     {
         return new static($name);
+    }
+
+    /**
+     * A copy of the field under another name, with everything set on it (a content type's own field put in the JSON
+     * column that stores it: `gallery` as `fields.gallery`).
+     */
+    public function renamed(string $name): static
+    {
+        $copy = new static($name);
+
+        for ($class = new ReflectionClass($this); $class !== false; $class = $class->getParentClass()) {
+            foreach ($class->getProperties() as $property) {
+                if ($property->isStatic() || $property->getDeclaringClass()->getName() !== $class->getName() || $property->isReadOnly() || ! $property->isInitialized($this)) {
+                    continue;
+                }
+
+                $property->setValue($copy, $property->getValue($this));
+            }
+        }
+
+        return $copy;
     }
 
     /**

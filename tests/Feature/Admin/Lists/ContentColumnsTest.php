@@ -38,7 +38,7 @@ function contentList(string $type, string $tab = 'all')
         Entry::factory()->published()->create(['type' => $type, 'title' => 'Seed '.$type, 'slug' => 'seed-'.$type, 'path' => 'seed-'.$type]);
     }
 
-    return Livewire::test('hata::admin.content.index', ['type' => $type])->set('tab', $tab);
+    return Livewire::test('hata::admin.content.index', ['resource' => $type])->set('tab', $tab);
 }
 
 function viewsColumn(array $overrides = []): TableColumn

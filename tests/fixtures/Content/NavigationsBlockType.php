@@ -15,17 +15,17 @@ class NavigationsBlockType extends BlockType
         return 'navigations';
     }
 
-    public function label(): string
+    public function modelLabel(): string
     {
         return 'Navigation';
     }
 
-    public function pluralLabel(): string
+    public function pluralModelLabel(): string
     {
         return 'Navigations';
     }
 
-    public function icon(): string
+    public function navigationIcon(): string
     {
         return 'bars-3';
     }

@@ -107,7 +107,7 @@ it('lists the theme\'s positions in the manifest\'s order with their blocks in t
     }
 
     expect($states)->toBe(['en' => 'published', 'uk' => 'draft'])
-        ->and($html)->toContain('href="'.route('admin.content.edit', ['type' => 'text', 'entry' => $first->id]).'"')
+        ->and($html)->toContain('href="'.route('admin.content.edit', ['resource' => 'text', 'record' => $first->id]).'"')
         ->and($html)->toContain('data-test="position-empty-sidebar"');
 
     expect($uk->exists)->toBeTrue();
@@ -118,7 +118,7 @@ it('links a block to its record in the first site language it exists in', functi
 
     $html = positionsHtml($this->admin);
 
-    expect($html)->toContain('href="'.route('admin.content.edit', ['type' => 'text', 'entry' => $block->id]).'"')
+    expect($html)->toContain('href="'.route('admin.content.edit', ['resource' => 'text', 'record' => $block->id]).'"')
         ->toContain('Тільки українською');
 });
 
@@ -137,7 +137,7 @@ it('says where each block shows and marks the fallback', function () {
     expect($where($everywhere))->toBe(__('hata::blocks.positions.where.all'))
         ->and($where($only))->toBe(trans_choice('hata::blocks.positions.where.only', 2))
         ->and($where($except))->toBe(trans_choice('hata::blocks.positions.where.except', 1))
-        ->and($where($types))->toBe(__('hata::blocks.positions.where.types', ['types' => app(ContentTypes::class)->get('pages')->pluralLabel()]))
+        ->and($where($types))->toBe(__('hata::blocks.positions.where.types', ['types' => app(ContentTypes::class)->get('pages')->pluralModelLabel()]))
         ->and($html)->toContain('data-test="block-fallback-'.$only->entry_group_id.'"')
         ->not->toContain('data-test="block-fallback-'.$everywhere->entry_group_id.'"');
 });

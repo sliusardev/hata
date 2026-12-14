@@ -7,15 +7,34 @@ use Hata\Exceptions\ProtectedActionException;
 use Hata\Models\Entry;
 use Hata\Models\EntryGroup;
 use Hata\Models\MediaUsage;
+use Hata\Support\Admin\Lists\ListContext;
 use Hata\Support\Content\HomePage;
 use Hata\Support\Settings\SiteSettings;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 
 class DeleteEntry
 {
+    /**
+     * As the content form's Delete for good (the row action `force-delete` on `content.*`): '' (the form says it).
+     *
+     * @throws ProtectedActionException
+     */
+    public function __invoke(Model $record, HataUser $actor, ListContext $context): string
+    {
+        if (! $record instanceof Entry) {
+            throw new AuthorizationException;
+        }
+
+        $this->handle($actor, $record);
+
+        return '';
+    }
+
     /**
      * Deletes a record in the trash for good, with every trashed record under its path (same type and language),
      * whenever each was trashed: none may be left with a path under a prefix that is free again. Nothing live can be

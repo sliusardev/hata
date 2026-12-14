@@ -18,17 +18,17 @@ class CarouselsBlockType extends BlockType
         return 'carousels';
     }
 
-    public function label(): string
+    public function modelLabel(): string
     {
         return 'Carousel';
     }
 
-    public function pluralLabel(): string
+    public function pluralModelLabel(): string
     {
         return 'Carousels';
     }
 
-    public function icon(): string
+    public function navigationIcon(): string
     {
         return 'photo';
     }

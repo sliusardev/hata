@@ -43,7 +43,7 @@ function blockForm(string $type, ?Entry $from = null): Testable
 {
     $query = $from === null ? ['locale' => 'en'] : ['locale' => 'uk', 'from' => (string) $from->id, 'copy' => '1'];
 
-    return Livewire::withQueryParams($query)->test('hata::admin.content.create', ['type' => $type]);
+    return Livewire::withQueryParams($query)->test('hata::admin.resources.create', ['resource' => $type]);
 }
 
 /**
@@ -111,9 +111,9 @@ it('keeps the body for the text block only, and drops the parts a block does not
 
 it('saves a text block\'s body through its form, and a translation starts from a copy of it', function () {
     blockForm('text')
-        ->set('form.title', 'Footer note')
-        ->set('form.slug', 'footer-note')
-        ->set('form.body', '<p>Made with care</p>')
+        ->set('data.title', 'Footer note')
+        ->set('address.slug', 'footer-note')
+        ->set('data.body', '<p>Made with care</p>')
         ->call('save')
         ->assertHasNoErrors();
 
@@ -122,8 +122,8 @@ it('saves a text block\'s body through its form, and a translation starts from a
     expect($text->body)->toBe('<p>Made with care</p>');
 
     blockForm('text', $text)
-        ->assertSet('form.body', '<p>Made with care</p>')
-        ->set('form.body', '<p>Зроблено з турботою</p>')
+        ->assertSet('data.body', '<p>Made with care</p>')
+        ->set('data.body', '<p>Зроблено з турботою</p>')
         ->call('save')
         ->assertHasNoErrors();
 
@@ -135,13 +135,13 @@ it('saves the contacts through the form, sharing the phones, the e-mail and the 
     blockForm('contacts')
         ->assertSeeHtml('type="email"')
         ->assertSee(__('hata::blocks.fields.phones_help'))
-        ->set('form.title', 'Office')
-        ->set('form.slug', 'office')
-        ->set('form.fields.phones', "+380 44 000 00 00\n+380 67 000 00 00")
-        ->set('form.fields.email', 'hello@example.com')
-        ->set('form.fields.address', 'Kyiv, 1 Main Street')
-        ->set('form.fields.hours', 'Mon–Fri 9–18')
-        ->set('form.fields.map_url', 'https://maps.example.com/?q=kyiv')
+        ->set('data.title', 'Office')
+        ->set('address.slug', 'office')
+        ->set('data.shared.phones', "+380 44 000 00 00\n+380 67 000 00 00")
+        ->set('data.shared.email', 'hello@example.com')
+        ->set('data.fields.address', 'Kyiv, 1 Main Street')
+        ->set('data.fields.hours', 'Mon–Fri 9–18')
+        ->set('data.shared.map_url', 'https://maps.example.com/?q=kyiv')
         ->call('save')
         ->assertHasNoErrors();
 
@@ -154,9 +154,9 @@ it('saves the contacts through the form, sharing the phones, the e-mail and the 
         ->and($office->fields)->not->toHaveKeys(['phones', 'email', 'map_url']);
 
     blockForm('contacts', $office)
-        ->assertSet('form.fields.address', 'Kyiv, 1 Main Street')
-        ->set('form.fields.address', 'Київ, вул. Головна, 1')
-        ->set('form.fields.hours', 'Пн–Пт 9–18')
+        ->assertSet('data.fields.address', 'Kyiv, 1 Main Street')
+        ->set('data.fields.address', 'Київ, вул. Головна, 1')
+        ->set('data.fields.hours', 'Пн–Пт 9–18')
         ->call('save')
         ->assertHasNoErrors();
 
@@ -171,12 +171,12 @@ it('saves the contacts through the form, sharing the phones, the e-mail and the 
 
 it('refuses an e-mail that is not one and a map address that is not http or https', function (string $mapUrl) {
     blockForm('contacts')
-        ->set('form.title', 'Office')
-        ->set('form.slug', 'office')
-        ->set('form.fields.email', 'not an e-mail')
-        ->set('form.fields.map_url', $mapUrl)
+        ->set('data.title', 'Office')
+        ->set('address.slug', 'office')
+        ->set('data.shared.email', 'not an e-mail')
+        ->set('data.shared.map_url', $mapUrl)
         ->call('save')
-        ->assertHasErrors(['form.fields.email', 'form.fields.map_url']);
+        ->assertHasErrors(['data.shared.email', 'data.shared.map_url']);
 
     expect(Entry::query()->where('type', 'contacts')->exists())->toBeFalse();
 })->with(['javascript:alert(1)', ' JavaScript:alert(1)', 'mailto:a@example.com', '/contacts', '//evil.example.com', 'data:text/html,x']);
@@ -186,22 +186,22 @@ it('saves a slider\'s slides through the form, and a translation gets its own co
     $document = Media::factory()->document()->create();
 
     blockForm('slider')
-        ->set('form.title', 'Home slider')
-        ->set('form.slug', 'home-slider')
-        ->call('addRepeaterRow', 'slides')
-        ->set('form.fields.slides.0.image', $document->id)
+        ->set('data.title', 'Home slider')
+        ->set('address.slug', 'home-slider')
+        ->call('addRepeaterRow', 'fields.slides')
+        ->set('data.fields.slides.0.image', $document->id)
         ->call('save')
-        ->assertHasErrors('form.fields.slides.0.image');
+        ->assertHasErrors('data.fields.slides.0.image');
 
     blockForm('slider')
-        ->set('form.title', 'Home slider')
-        ->set('form.slug', 'home-slider')
-        ->call('addRepeaterRow', 'slides')
-        ->set('form.fields.slides.0.image', $image->id)
-        ->set('form.fields.slides.0.title', 'Roofs')
-        ->set('form.fields.slides.0.text', 'Built to last')
-        ->set('form.fields.slides.0.link.kind', 'url')
-        ->set('form.fields.slides.0.link.url', 'https://example.com/roofs')
+        ->set('data.title', 'Home slider')
+        ->set('address.slug', 'home-slider')
+        ->call('addRepeaterRow', 'fields.slides')
+        ->set('data.fields.slides.0.image', $image->id)
+        ->set('data.fields.slides.0.title', 'Roofs')
+        ->set('data.fields.slides.0.text', 'Built to last')
+        ->set('data.fields.slides.0.link.kind', 'url')
+        ->set('data.fields.slides.0.link.url', 'https://example.com/roofs')
         ->call('save')
         ->assertHasNoErrors();
 
@@ -212,8 +212,8 @@ it('saves a slider\'s slides through the form, and a translation gets its own co
     ]));
 
     blockForm('slider', $slider)
-        ->assertSet('form.fields.slides.0.title', 'Roofs')
-        ->set('form.fields.slides.0.title', 'Дахи')
+        ->assertSet('data.fields.slides.0.title', 'Roofs')
+        ->set('data.fields.slides.0.title', 'Дахи')
         ->call('save')
         ->assertHasNoErrors();
 
@@ -233,7 +233,7 @@ it('opens a slider\'s form in as many queries with five slide images as with one
 
         DB::flushQueryLog();
         DB::enableQueryLog();
-        $html = Livewire::test('hata::admin.content.edit', ['type' => 'slider', 'entry' => $slider])->html();
+        $html = Livewire::test('hata::admin.resources.edit', ['resource' => 'slider', 'record' => $slider->id])->html();
         $queries = DB::getQueryLog();
         DB::disableQueryLog();
 
@@ -252,22 +252,22 @@ it('opens a slider\'s form in as many queries with five slide images as with one
 });
 
 it('limits a slider to twenty slides', function () {
-    $form = blockForm('slider')->set('form.title', 'Home slider')->set('form.slug', 'home-slider');
+    $form = blockForm('slider')->set('data.title', 'Home slider')->set('address.slug', 'home-slider');
 
     foreach (range(1, 21) as $ignored) {
-        $form->call('addRepeaterRow', 'slides');
+        $form->call('addRepeaterRow', 'fields.slides');
     }
 
-    expect($form->get('form.fields.slides'))->toHaveCount(20);
+    expect($form->get('data.fields.slides'))->toHaveCount(20);
 });
 
 it('saves a menu\'s items through the form, and a translation gets its own copy of them', function () {
     blockForm('menu')
-        ->set('form.title', 'Main menu')
-        ->set('form.slug', 'main')
+        ->set('data.title', 'Main menu')
+        ->set('address.slug', 'main')
         ->call('addMenuItem', 'items')
-        ->set('form.fields.items.0.label', 'Home')
-        ->set('form.fields.items.0.link.kind', 'home')
+        ->set('data.fields.items.0.label', 'Home')
+        ->set('data.fields.items.0.link.kind', 'home')
         ->call('save')
         ->assertHasNoErrors();
 
@@ -278,8 +278,8 @@ it('saves a menu\'s items through the form, and a translation gets its own copy 
         ->and($menu->fields['items'][0]['link'])->toBe(['kind' => 'home']);
 
     blockForm('menu', $menu)
-        ->assertSet('form.fields.items.0.label', 'Home')
-        ->set('form.fields.items.0.label', 'Головна')
+        ->assertSet('data.fields.items.0.label', 'Home')
+        ->set('data.fields.items.0.label', 'Головна')
         ->call('save')
         ->assertHasNoErrors();
 
@@ -296,7 +296,7 @@ it('draws a site\'s own field that uses the text view, which has no format of it
         }
     };
 
-    $html = view('hata::partials.admin.content.fields.text', ['field' => $field, 'model' => 'form.fields.code', 'readOnly' => false])->render();
+    $html = view('hata::partials.admin.content.fields.text', ['field' => $field, 'model' => 'data.fields.code', 'readOnly' => false])->render();
 
-    expect($html)->toContain('type="text"')->toContain('wire:model="form.fields.code"');
+    expect($html)->toContain('type="text"')->toContain('wire:model="data.fields.code"');
 });

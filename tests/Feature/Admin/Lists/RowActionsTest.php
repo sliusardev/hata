@@ -58,7 +58,7 @@ test('a link action renders in each row with its url', function () {
     $one = pageEntry('One');
     $two = pageEntry('Two');
 
-    $html = Livewire::test('hata::admin.content.index', ['type' => 'pages'])->html();
+    $html = Livewire::test('hata::admin.content.index', ['resource' => 'pages'])->html();
 
     expect($html)->toContain('Peek at it')->toContain('https://example.test/peek/'.$one->id)->toContain('https://example.test/peek/'.$two->id);
 });
@@ -67,7 +67,7 @@ test('a handler action runs, toasts its message escaped and reaches the handler 
     Hata::rowActions('content.pages')->add(archiveAction());
     $entry = pageEntry();
 
-    Livewire::test('hata::admin.content.index', ['type' => 'pages'])
+    Livewire::test('hata::admin.content.index', ['resource' => 'pages'])
         ->call('runRowAction', 'archive', $entry->id)
         ->assertDispatched('toast-show', fn (string $name, array $params): bool => ($params['slots']['text'] ?? null) === 'Archived <b>it</b>' && ($params['dataset']['variant'] ?? null) === 'success');
 
@@ -79,7 +79,7 @@ test('a handler returning null shows no toast', function () {
     Hata::rowActions('content.pages')->add(archiveAction());
     $entry = pageEntry();
 
-    Livewire::test('hata::admin.content.index', ['type' => 'pages'])
+    Livewire::test('hata::admin.content.index', ['resource' => 'pages'])
         ->call('runRowAction', 'archive', $entry->id)
         ->assertNotDispatched('toast-show');
 
@@ -90,7 +90,7 @@ test('an action with a confirmation opens the dialog first and runs on confirm',
     Hata::rowActions('content.pages')->add(archiveAction(['confirm' => 'Really archive this?', 'danger' => true]));
     $entry = pageEntry();
 
-    $component = Livewire::test('hata::admin.content.index', ['type' => 'pages'])
+    $component = Livewire::test('hata::admin.content.index', ['resource' => 'pages'])
         ->call('confirmRowAction', 'archive', $entry->id)
         ->assertSet('showRowActionModal', true);
 
@@ -105,7 +105,7 @@ test('requiresConfirmation() without a text asks the general question', function
     Hata::rowActions('content.pages')->add(archiveAction()->requiresConfirmation());
     $entry = pageEntry();
 
-    $component = Livewire::test('hata::admin.content.index', ['type' => 'pages'])
+    $component = Livewire::test('hata::admin.content.index', ['resource' => 'pages'])
         ->call('confirmRowAction', 'archive', $entry->id)
         ->assertSet('showRowActionModal', true);
 
@@ -116,7 +116,7 @@ test('an action without a confirmation runs at once', function () {
     Hata::rowActions('content.pages')->add(archiveAction());
     $entry = pageEntry();
 
-    Livewire::test('hata::admin.content.index', ['type' => 'pages'])->call('confirmRowAction', 'archive', $entry->id)->assertSet('showRowActionModal', false);
+    Livewire::test('hata::admin.content.index', ['resource' => 'pages'])->call('confirmRowAction', 'archive', $entry->id)->assertSet('showRowActionModal', false);
 
     expect(ArchiveHandler::$calls)->toHaveCount(1);
 });
@@ -129,7 +129,7 @@ test('a record outside the view runs nothing and answers that it is gone', funct
         'other language' => pageEntry('Deutsch', ['locale' => 'de']),
     };
 
-    $component = Livewire::test('hata::admin.content.index', ['type' => 'pages']);
+    $component = Livewire::test('hata::admin.content.index', ['resource' => 'pages']);
 
     if ($case === 'other language') {
         $component->set('locale', 'en');
@@ -137,7 +137,7 @@ test('a record outside the view runs nothing and answers that it is gone', funct
 
     $component->call('runRowAction', 'archive', $target->id)->assertOk()->assertDispatched('toast-show', recordGoneToast());
 
-    $second = Livewire::test('hata::admin.content.index', ['type' => 'pages']);
+    $second = Livewire::test('hata::admin.content.index', ['resource' => 'pages']);
     $other = $case === 'other language' ? $second->set('locale', 'en') : $second;
     $other->call('confirmRowAction', 'archive', $target->id)->assertOk()->assertSet('showRowActionModal', false)->assertDispatched('toast-show', recordGoneToast());
 
@@ -148,7 +148,7 @@ test('runRowAction answers a record outside the view with a danger toast', funct
     Hata::rowActions('content.pages')->add(archiveAction());
     $trashed = tap(pageEntry('Gone'))->delete();
 
-    Livewire::test('hata::admin.content.index', ['type' => 'pages'])
+    Livewire::test('hata::admin.content.index', ['resource' => 'pages'])
         ->call('runRowAction', 'archive', $trashed->id)
         ->assertOk()
         ->assertDispatched('toast-show', recordGoneToast());
@@ -161,7 +161,7 @@ test('an action the user may not take on a record shows no item and is a 403', f
     $open = pageEntry('Open');
     $locked = pageEntry('Locked');
 
-    $component = Livewire::test('hata::admin.content.index', ['type' => 'pages']);
+    $component = Livewire::test('hata::admin.content.index', ['resource' => 'pages']);
 
     expect($component->html())->toContain("confirmRowAction('archive', {$open->id})")->not->toContain("confirmRowAction('archive', {$locked->id})");
 
@@ -176,7 +176,7 @@ test('a string permission is checked through the gate with the record', function
     $open = pageEntry('Open');
     $locked = pageEntry('Locked');
 
-    $component = Livewire::test('hata::admin.content.index', ['type' => 'pages']);
+    $component = Livewire::test('hata::admin.content.index', ['resource' => 'pages']);
 
     expect($component->html())->toContain("confirmRowAction('archive', {$open->id})")->not->toContain("confirmRowAction('archive', {$locked->id})");
     $component->call('runRowAction', 'archive', $locked->id)->assertForbidden();
@@ -187,7 +187,7 @@ test('a site action alone still gets the menu', function () {
     $entry = pageEntry();
     $this->actingAs(User::factory()->withPermissions(['admin.access', 'pages.view'])->create());
 
-    $html = Livewire::test('hata::admin.content.index', ['type' => 'pages'])->html();
+    $html = Livewire::test('hata::admin.content.index', ['resource' => 'pages'])->html();
 
     expect($html)->toContain("confirmRowAction('archive', {$entry->id})")->toContain('entry-actions-'.$entry->id);
 });
@@ -197,11 +197,11 @@ test('row actions are not shown in the trash by default, and load with onlyTrash
     Hata::rowActions('content.pages')->add(archiveAction(['key' => 'archive-trash', 'visibleIn' => fn () => true]));
     $trashed = tap(pageEntry('Gone'))->delete();
 
-    $component = Livewire::test('hata::admin.content.index', ['type' => 'pages'])->set('tab', 'trash');
+    $component = Livewire::test('hata::admin.content.index', ['resource' => 'pages'])->set('tab', 'trash');
 
     expect($component->html())->toContain("confirmRowAction('archive-trash', {$trashed->id})")->not->toContain("confirmRowAction('archive', {$trashed->id})");
 
-    Livewire::test('hata::admin.content.index', ['type' => 'pages'])->set('tab', 'trash')->call('runRowAction', 'archive', $trashed->id)->assertNotFound();
+    Livewire::test('hata::admin.content.index', ['resource' => 'pages'])->set('tab', 'trash')->call('runRowAction', 'archive', $trashed->id)->assertNotFound();
     expect(ArchiveHandler::$calls)->toBe([]);
 
     $component->call('runRowAction', 'archive-trash', $trashed->id);
@@ -213,8 +213,8 @@ test('an unknown action key is a 404 and one the user may not take is a 403', fu
     $entry = pageEntry();
     $this->actingAs(User::factory()->withPermissions(['admin.access', 'pages.view'])->create());
 
-    Livewire::test('hata::admin.content.index', ['type' => 'pages'])->call('runRowAction', 'missing', $entry->id)->assertNotFound();
-    Livewire::test('hata::admin.content.index', ['type' => 'pages'])->call('runRowAction', 'archive', $entry->id)->assertForbidden();
+    Livewire::test('hata::admin.content.index', ['resource' => 'pages'])->call('runRowAction', 'missing', $entry->id)->assertNotFound();
+    Livewire::test('hata::admin.content.index', ['resource' => 'pages'])->call('runRowAction', 'archive', $entry->id)->assertForbidden();
 
     expect(ArchiveHandler::$calls)->toBe([]);
 });
@@ -223,13 +223,13 @@ test('a link action cannot be run as a handler', function () {
     Hata::rowActions('content.pages')->add(RowAction::link('peek', 'Peek', 'eye', fn (Entry $entry): string => '/x'));
     $entry = pageEntry();
 
-    Livewire::test('hata::admin.content.index', ['type' => 'pages'])->call('runRowAction', 'peek', $entry->id)->assertNotFound();
+    Livewire::test('hata::admin.content.index', ['resource' => 'pages'])->call('runRowAction', 'peek', $entry->id)->assertNotFound();
 });
 
 test('a list without registered row actions has no action dialog', function () {
     pageEntry();
 
-    expect(Livewire::test('hata::admin.content.index', ['type' => 'pages'])->html())->not->toContain('row-action-modal')->not->toContain('confirmRowAction');
+    expect(Livewire::test('hata::admin.content.index', ['resource' => 'pages'])->html())->not->toContain('row-action-modal')->not->toContain('confirmRowAction');
 });
 
 test('row actions cost no query per row on the content list', function () {
@@ -237,7 +237,7 @@ test('row actions cost no query per row on the content list', function () {
 
     $this->assertListQueriesStable(
         fn (int $count) => Entry::factory()->count($count)->published()->create(['type' => 'pages']),
-        fn () => Livewire::test('hata::admin.content.index', ['type' => 'pages'])->html(),
+        fn () => Livewire::test('hata::admin.content.index', ['resource' => 'pages'])->html(),
     );
 });
 
@@ -293,7 +293,7 @@ test('a cancelled dialog does not break a later tab switch', function () {
     Hata::rowActions('content.pages')->add(archiveAction(['key' => 'archive-trash', 'visibleIn' => fn () => true]));
     $entry = pageEntry();
 
-    $component = Livewire::test('hata::admin.content.index', ['type' => 'pages'])
+    $component = Livewire::test('hata::admin.content.index', ['resource' => 'pages'])
         ->call('confirmRowAction', 'archive', $entry->id)
         ->assertSet('showRowActionModal', true)
         ->set('showRowActionModal', false)
@@ -309,7 +309,7 @@ test('a pending key that left the context renders nothing instead of a 404', fun
     Hata::rowActions('content.pages')->add(archiveAction(['key' => 'archive-trash', 'visibleIn' => fn () => true]));
     $entry = pageEntry();
 
-    Livewire::test('hata::admin.content.index', ['type' => 'pages'])
+    Livewire::test('hata::admin.content.index', ['resource' => 'pages'])
         ->call('confirmRowAction', 'archive', $entry->id)
         ->set('tab', 'trash')
         ->assertOk();
@@ -319,7 +319,7 @@ test('confirmRowAction on a refused record is a 403 and the dialog stays closed'
     Hata::rowActions('content.pages')->add(archiveAction(['confirm' => 'Sure?', 'permission' => fn ($user, Entry $entry): bool => false]));
     $entry = pageEntry();
 
-    Livewire::test('hata::admin.content.index', ['type' => 'pages'])->call('confirmRowAction', 'archive', $entry->id)->assertForbidden();
+    Livewire::test('hata::admin.content.index', ['resource' => 'pages'])->call('confirmRowAction', 'archive', $entry->id)->assertForbidden();
 });
 
 test('a handler class that does not exist is a registration mistake', function () {
@@ -335,7 +335,7 @@ test('a handler refuses with a ProtectedActionException or a ValidationException
     Hata::rowActions('content.pages')->add(archiveAction(['confirm' => 'Sure?']));
     $entry = pageEntry();
 
-    Livewire::test('hata::admin.content.index', ['type' => 'pages'])
+    Livewire::test('hata::admin.content.index', ['resource' => 'pages'])
         ->call('confirmRowAction', 'archive', $entry->id)
         ->call('runPendingRowAction')
         ->assertOk()
@@ -352,7 +352,7 @@ test('a user who lost the list\'s permission cannot run a row action', function 
 
     $component = $list === 'users'
         ? Livewire::test('hata::admin.resources.index', ['resource' => 'users'])
-        : Livewire::test('hata::admin.content.index', ['type' => 'pages']);
+        : Livewire::test('hata::admin.content.index', ['resource' => 'pages']);
 
     $user->revokePermissionTo($list === 'users' ? 'users.view' : 'pages.view');
 
@@ -382,7 +382,7 @@ test('permission closures of list entries get the list context', function () {
     Hata::bulkActions('content.pages')->add(new BulkAction(key: 'feature', label: 'Feature', icon: 'star', handler: ArchiveBulkHandler::class, permission: $remember('bulk')));
     pageEntry();
 
-    Livewire::test('hata::admin.content.index', ['type' => 'pages'])->set('tab', 'published')->assertOk();
+    Livewire::test('hata::admin.content.index', ['resource' => 'pages'])->set('tab', 'published')->assertOk();
 
     expect(array_keys($seen))->toEqualCanonicalizing(['column', 'filter', 'row', 'bulk']);
 
@@ -397,7 +397,7 @@ test('a description given without requiresConfirmation() still asks first', func
     Hata::rowActions('content.pages')->add(archiveAction()->modalDescription('Archive it for good?'));
     $entry = pageEntry();
 
-    $component = Livewire::test('hata::admin.content.index', ['type' => 'pages'])
+    $component = Livewire::test('hata::admin.content.index', ['resource' => 'pages'])
         ->call('confirmRowAction', 'archive', $entry->id)
         ->assertSet('showRowActionModal', true);
 

@@ -27,6 +27,7 @@ use Hata\Support\Admin\Lists\ListContext;
 use Hata\Support\Admin\Lists\RowAction;
 use Hata\Support\Admin\Lists\TableColumn;
 use Hata\Support\Admin\Lists\TableFilter;
+use Hata\Support\Content\ContentTypes;
 use Hata\Support\Localization\ContentLocales;
 use Hata\Support\Permissions\PermissionRegistry;
 use Hata\Support\PublicSite\PublicSources;
@@ -70,6 +71,11 @@ class ResourcesServiceProvider extends ServiceProvider
 
             foreach ($classes as $class) {
                 $resources->register($this->app->make($class));
+            }
+
+            // the content types are resources too: those registered so far (a type registered later puts itself in)
+            foreach ($this->app->make(ContentTypes::class)->all() as $type) {
+                $resources->registerContent($type);
             }
 
             return $resources;

@@ -52,9 +52,9 @@ abstract class EntryListPage extends Component
     #[Url(as: 'term', except: [])]
     public array $termFilter = [];
 
-    public function mount(string $type): void
+    public function mount(string $resource): void
     {
-        $this->type = $type;
+        $this->type = $resource;
 
         // A block type has no list of its own: the Blocks page lists it (and checks the permissions), in the same view
         // (the address parameters both lists have; the Blocks page settles their values as for any address).

@@ -12,7 +12,8 @@ use Hata\Resources\Concerns\HasAuthor;
 use Hata\Resources\Concerns\Publishable;
 use Hata\Resources\Concerns\Searchable;
 use Hata\Resources\Concerns\Translatable;
-use Hata\Support\Content\BodySanitizer;
+use Hata\Resources\Concerns\UsesMediaAsResource;
+use Hata\Resources\Resource;
 use Hata\Support\Content\ContentTypes;
 use Hata\Support\Content\DisplayFields;
 use Hata\Support\Content\PublicRecords;
@@ -84,6 +85,9 @@ class Entry extends Model implements PublicRecord, UsesMedia
     use Publishable;
     use SoftDeletes;
     use Translatable;
+
+    // its `forgetMedia()`; the label and the link are the entry's own
+    use UsesMediaAsResource;
 
     /**
      * How much of one field's text goes into the search index.
@@ -315,6 +319,14 @@ class Entry extends Model implements PublicRecord, UsesMedia
     }
 
     /**
+     * The record's edit page in the admin (`ContentType::getUrl('edit')`).
+     */
+    public function editUrl(): string
+    {
+        return $this->type()->getUrl('edit', ['record' => $this->id]);
+    }
+
+    /**
      * How deep the record sits: 0 at the top of the tree.
      */
     public function depth(): int
@@ -413,7 +425,7 @@ class Entry extends Model implements PublicRecord, UsesMedia
         $list = $this->type()->listUrl($this->locale);
 
         return [
-            ...($list === null ? [] : [['label' => $this->type()->pluralLabel(), 'url' => $list]]),
+            ...($list === null ? [] : [['label' => $this->type()->pluralModelLabel(), 'url' => $list]]),
             ['label' => $this->title, 'url' => null],
         ];
     }
@@ -543,34 +555,18 @@ class Entry extends Model implements PublicRecord, UsesMedia
             return null;
         }
 
-        return route('admin.content.edit', ['type' => $this->type, 'entry' => $this->id]);
+        return $this->editUrl();
     }
 
     /**
-     * Stops using a file that is being deleted: the image is cleared, the body loses the file's images, a file
-     * field (in `fields` or `shared`) is emptied and a gallery loses the item. Each record of a group holds its own
-     * usage of a shared file, so each takes it out of its own `shared`. Runs inside the delete's transaction.
+     * The resource whose form names the record's media usages (`UsesMediaAsResource::forgetMedia()`): its type. A
+     * deleted file is taken out of the field that uses it: the image (`image_id`), the body, a field in `fields` or
+     * `shared` (each record of a group holds its own usage of a shared file). A field its type no longer declares is
+     * left as it is.
      */
-    public function forgetMedia(string $field, int $mediaId): void
+    private function mediaResource(): ?Resource
     {
-        if ($field === 'image' && $this->image_id === $mediaId) {
-            $this->image_id = null;
-        } elseif ($field === 'body') {
-            $this->body = app(BodySanitizer::class)->withoutMedia($this->body, $mediaId);
-        } elseif (str_starts_with($field, 'fields.') || str_starts_with($field, 'shared.')) {
-            [$column, $name] = explode('.', $field, 2);
-            $definition = app(ContentTypes::class)->find($this->type)?->field($name);
-            $values = $this->getAttribute($column) ?? [];
-
-            if ($definition !== null && is_array($values) && array_key_exists($name, $values)) {
-                $values[$name] = $definition->withoutMedia($values[$name], $mediaId);
-                $this->setAttribute($column, $values);
-            }
-        }
-
-        if ($this->isDirty()) {
-            $this->save();
-        }
+        return app(ContentTypes::class)->find($this->type);
     }
 
     /**
@@ -578,6 +574,6 @@ class Entry extends Model implements PublicRecord, UsesMedia
      */
     public function typeLabel(): string
     {
-        return app(ContentTypes::class)->find($this->type)?->label() ?? $this->type;
+        return app(ContentTypes::class)->find($this->type)?->modelLabel() ?? $this->type;
     }
 }

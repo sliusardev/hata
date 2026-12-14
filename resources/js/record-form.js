@@ -3,7 +3,7 @@ import { optionPath } from './address-prefix.js';
 /**
  * What every admin record form does in the browser, whatever its fields: the "unsaved" mark and the leave-page
  * warning (a dialog for a navigation inside the admin, the browser's own for a reload or a closed tab), Ctrl/Cmd+S
- * and scrolling to the first error after a refused save. Used by the entry form (`entryForm`, entry-form.js) and the
+ * and scrolling to the first error after a refused save. Used by the
  * resource and page forms (`adminForm` below).
  *
  * `values($wire)` gives what the form holds, to compare with what it opened with. Rich text editors are left out of

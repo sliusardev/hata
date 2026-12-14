@@ -48,7 +48,7 @@ it('shows each block\'s position by the theme\'s label', function () {
 it('has no Position or Type column on a routable type\'s list', function () {
     Entry::factory()->published()->create();
 
-    Livewire::test('hata::admin.content.index', ['type' => 'pages'])
+    Livewire::test('hata::admin.content.index', ['resource' => 'pages'])
         ->assertDontSeeHtml('data-test="block-position-')
         ->assertDontSeeHtml('data-test="block-type-');
 });

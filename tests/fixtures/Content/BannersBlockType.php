@@ -15,17 +15,17 @@ class BannersBlockType extends BlockType
         return 'banners';
     }
 
-    public function label(): string
+    public function modelLabel(): string
     {
         return 'Banner';
     }
 
-    public function pluralLabel(): string
+    public function pluralModelLabel(): string
     {
         return 'Banners';
     }
 
-    public function icon(): string
+    public function navigationIcon(): string
     {
         return 'megaphone';
     }

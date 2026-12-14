@@ -17,7 +17,7 @@ introduction is the guide page "Forms and fields" on the documentation site.
 | Place | Declared in | Accepts | Stored in |
 |---|---|---|---|
 | A resource's form | `Resource::form()`: fields, `Section`s and `Tabs` | every field but `Link`, `MenuItems` and a `Repeater` with a `Link` in its rows; plus `Select::relationship()`, `Repeater::relationship()` and `CheckboxList::relationship()`, which only a resource accepts | the model's own attributes: the field's name is the attribute (written with `forceFill` by `SaveRecord`); a relationship `Repeater`'s rows are rows of the related table; a relationship `CheckboxList`'s keys are rows of the pivot table; a `shared()` field (on a `Translatable` model) is a column of every row of the record's group |
-| A content type's form (and a block type's) | `ContentType::fields()`: fields only, no `Section` or `Tabs` | every field but the relationship ones; no `translatable()` field | the record's JSON column `entries.fields`, or `entries.shared` (the same on every record of the group) for a `shared()` field; no migration needed |
+| A content type's form (and a block type's) | `ContentType::fields()`: fields only, no `Section` or `Tabs` (the type's whole form is `ContentType::form()`, a resource form) | every field but the relationship ones; no `translatable()` field | the record's JSON column `entries.fields` (the field named `fields.<name>` in the form), or `entries.shared` (`shared.<name>`, the same on every record of the group) for a `shared()` field; no migration needed |
 | A theme's settings | the manifest's `settings` (a list, or tabs of lists) | `TextInput`, `Textarea`, `RichEditor`, `DatePicker`, `Toggle`, `Select`, `Radio`, `Slider`, `MediaFile`, `Gallery`, `ColorPicker` and a site's own field kind; not `Repeater`, `MenuItems`, `Link`, `Placeholder` or a relationship field | one row of the `settings` table per theme (`theme.<key>`), a JSON object of the fields' stored values; a `translatable()` field holds `locale => value` |
 | A Hata page's form | `Page::form()`: fields, `Section`s and `Tabs` | the fields a resource accepts, without the relationship ones, `unique()` and `searchable()` (refused, see "Where each method applies"); plus `translatable()` | wherever the page's `save()` puts the values `$this->form->getState()` returns (a model with `forceFill`, a settings row, …); a `translatable()` field's value is the map `locale => value` |
 
@@ -560,7 +560,7 @@ and `fullscreen`.
 - **Stores** HTML cleaned by `BodySanitizer` with a sanitizer built for the field's own buttons, so the markup of a
   button the field lacks (a table pasted or typed in HTML mode) is stripped on save; null for an empty document.
   Being cleaned on save, it may be printed unescaped; Hata prints it through `BodyRenderer`.
-- **Validates** `string` and at most `EntryInput::BODY_MAX_BYTES` as sent (`content.entry.body_too_long`).
+- **Validates** `string` and at most `RichEditor::MAX_BYTES` (1 000 000 bytes) as sent (`content.entry.body_too_long`).
 - **Media**: its images are recorded as usages of the media library; deleting a file removes its images.
 - **Searched** by its text without the markup.
 - **Places**: resource, content type, theme setting. Not in a repeater's row (`canBeNested()` false: the editor
@@ -720,6 +720,19 @@ parent in one transaction. It returns the internal `Relationships\HasManyRepeate
 - Removing a row deletes it with a query: the child model's events do not run.
 
 Details: [resources](resources.md), "A relationship `Repeater`: rows" and "… a list".
+
+### Terms
+
+`Hata\Forms\Components\Terms::make($taxonomy)`, named `terms_<taxonomy>`: the terms of one taxonomy a content record is
+filed under. Only a content type's form takes it (`ContentType::form()` adds one per taxonomy of the type; it is
+hidden while the taxonomy is off). A tree taxonomy is a list of checkboxes indented by depth (at most
+`Terms::OPTIONS_LIMIT`, 300, plus any chosen term beyond that); a flat one shows the chosen terms as chips with an input
+that filters the existing ones as you type, and Enter on a name that matches none adds it as a new term (at most
+`Terms::MAX_NEW`, 20), made on Save for a user with the taxonomy's `create`. State: `['ids' => list<string>, 'new' =>
+list<string>]`; the ids must be live terms of the taxonomy in the record's language (`content.entry.terms_invalid`).
+It is no attribute: `SaveRecord` syncs it through the `terms` relation after the record, inside the save's transaction,
+as a relationship `CheckboxList`. A new translation and a language move map the terms to their translations in the
+new language. One query for the options per taxonomy, in the form's language.
 
 ### Placeholder
 
@@ -882,9 +895,10 @@ form").
 
 ### Content types
 
-A content type's form is Hata's own layout ([content](content.md), "Admin"): its fields keep their declared order and
-are split into two cards. The fields that are not shared go into "Details" in the main column; the `shared()` ones go
-into "For all languages" in the side column. `aside()`, `Section` and `Tabs` are not used there; a type adds cards of its own
+A content type's form is a resource form built by `ContentType::form()` ([content](content.md), "Admin"): its fields
+keep their declared order and are split into two sections. The fields that are not shared go into "Details" in the
+main column (named `fields.<name>`, stored in the `fields` JSON column); the `shared()` ones go into "For all
+languages" in the side column (`shared.<name>`). A section per taxonomy holds its `Terms` field. `aside()`, `Section` and `Tabs` are not used there; a type adds cards of its own
 through `Hata::formCards()` ([admin-extensions](admin-extensions.md)).
 
 ### Theme settings
@@ -931,7 +945,7 @@ of that a resource adds `unique()`'s rule, a relationship `Select`'s `exists` ch
 |---|---|---|
 | Resource | `data.<name>`, rows `children.<relation>.*.<field>` | under each field, named by its label (`ResourceForm::attributeLabels()`); validated again by `SaveRecord` on the server (`ResourceForm` refuses `validateState()`, which would leave its rows out) |
 | Page | `data.<name>`, rows `data.<name>.*.<field>`, a `translatable()` field's `data.<name>.<locale>` | under each field, named by its label ("Slogan (English)" for one language of a `translatable()` field); the first error is scrolled into view (`record-form-invalid`); validated by `getState()` in the page's `save()` |
-| Content type | `fields.<name>`, rows `fields.<name>.<n>.<field>` (in the form `form.fields.…`) | under each field; the first error is scrolled into view (`entry-form-invalid`); validated by `EntryInput` |
+| Content type | the resource form's: `data.<column>`, `data.fields.<name>`, `data.shared.<name>`, rows `data.fields.<name>.<n>.<field>`, terms `data.terms_<taxonomy>` | under each field; the first error is scrolled into view (`record-form-invalid`); validated by `SaveRecord` |
 | Theme settings | `data.<name>`, `data.<name>.<locale>` | under each field, the tabs holding one marked; a required translatable field is required in the default language only; validated by `getState()` in the page's `save()` |
 
 Nothing is stored when any rule fails. A rule object or closure in `rules()` is checked like any Laravel rule:

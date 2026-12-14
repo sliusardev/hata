@@ -2,8 +2,9 @@
     The Publication card of a publishing resource's form (a `Publishable` model; Hata\Livewire\Admin\ResourceFormPage),
     first in the side column, as content's: the status and the date (`publication`), the date in the site's display
     timezone. Only a user who may edit changes them; one who may only create saves a draft, and is told so. The hints
-    under the date (scheduled, dated on save) follow the form in the browser (`adminForm`). Receives $card and
-    $readOnly; reads nothing.
+    under the date (scheduled, dated on save) follow the form in the browser (`adminForm`). With an author
+    (`Resource::authoredInForm()`), the author select (`publication.author_id`, `authorOptions`: one query), which only
+    a user who may edit changes. Receives $card and $readOnly.
 --}}
 @php
     $publicationUser = auth()->user();
@@ -32,4 +33,18 @@
             <flux:text class="mt-1 text-xs" x-show="publishesNow()" x-cloak>{{ __('hata::resources.form.publication.now_hint') }}</flux:text>
         @endunless
     </div>
+
+    @if ($this->resource->authoredInForm())
+        <div>
+            <x-hata::admin.searchable-select>
+                <flux:select wire:model="publication.author_id" :label="__('hata::content.form.author')" :disabled="$readOnly || ! $mayPublish" data-test="publication-author">
+                    <flux:select.option value="">{{ __('hata::content.form.no_author') }}</flux:select.option>
+                    @foreach ($this->authorOptions as $authorId => $authorName)
+                        <flux:select.option :value="(string) $authorId" wire:key="author-{{ $authorId }}">{{ $authorName }}</flux:select.option>
+                    @endforeach
+                </flux:select>
+            </x-hata::admin.searchable-select>
+            <flux:error name="publication.author_id" />
+        </div>
+    @endif
 </div>

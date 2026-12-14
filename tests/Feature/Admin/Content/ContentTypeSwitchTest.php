@@ -69,29 +69,47 @@ test('a type that is off has no admin pages, no menu item and no public address'
 
     $this->get('/products/chair')->assertNotFound();
     $this->get(route('admin.dashboard'))->assertDontSee('Products');
-    Livewire::test('hata::admin.content.index', ['type' => 'products'])->assertNotFound();
-    Livewire::test('hata::admin.content.create', ['type' => 'products'])->assertNotFound();
-    Livewire::test('hata::admin.content.edit', ['type' => 'products', 'entry' => $product])->assertNotFound();
-    Livewire::test('hata::admin.content.index', ['type' => 'pages'])->assertOk();
+    Livewire::test('hata::admin.content.index', ['resource' => 'products'])->assertNotFound();
+    Livewire::test('hata::admin.resources.create', ['resource' => 'products'])->assertNotFound();
+    Livewire::test('hata::admin.resources.edit', ['resource' => 'products', 'record' => $product->id])->assertNotFound();
+    Livewire::test('hata::admin.content.index', ['resource' => 'pages'])->assertOk();
+});
+
+test('a switched-off type is closed everywhere: its addresses, an open form\'s next update, and its links still build', function () {
+    $this->actingAs($admin = typesAdmin());
+    $product = Entry::factory()->published()->create(['type' => 'products', 'title' => 'Chair', 'slug' => 'chair', 'path' => 'chair']);
+    $type = app(ContentTypes::class)->get('products');
+    $open = Livewire::test('hata::admin.resources.edit', ['resource' => 'products', 'record' => $product->id])->assertOk();
+
+    app(SetContentTypeActive::class)->handle($admin, 'products', false);
+
+    $this->get(route('admin.dashboard'))->assertDontSee($type->getUrl(), false);
+    $this->get($type->getUrl())->assertNotFound();
+    $this->get($type->getUrl('create'))->assertNotFound();
+    $this->get($type->getUrl('edit', ['record' => $product->id]))->assertNotFound();
+    $open->set('data.title', 'Stool')->assertNotFound();
+
+    expect($type->getUrl('edit', ['record' => $product->id]))->toBe(route('admin.content.edit', ['resource' => 'products', 'record' => $product->id]))
+        ->and($product->fresh()->title)->toBe('Chair');
 });
 
 test('the base of a type that is off stays reserved, and the media library still names its records without a link', function () {
     $this->actingAs($admin = typesAdmin());
     $file = Media::factory()->create();
     $product = Entry::factory()->create(['type' => 'products', 'title' => 'Chair', 'image_id' => $file->id]);
-    MediaUsage::sync($product, 'image', [$file->id]);
+    MediaUsage::sync($product, 'image_id', [$file->id]);
 
     app(SetContentTypeActive::class)->handle($admin, 'products', false);
 
     Livewire::withQueryParams(['locale' => 'en'])
-        ->test('hata::admin.content.create', ['type' => 'pages'])
-        ->set('form.title', 'Products')
-        ->set('form.slug', 'products')
+        ->test('hata::admin.resources.create', ['resource' => 'pages'])
+        ->set('data.title', 'Products')
+        ->set('address.slug', 'products')
         ->call('save')
-        ->assertHasErrors('form.slug');
+        ->assertHasErrors('address.slug');
 
-    expect($product->mediaUsageLabel('image'))->toContain('Chair')
-        ->and($product->mediaUsageUrl('image', $admin))->toBeNull();
+    expect($product->mediaUsageLabel('image_id'))->toContain('Chair')
+        ->and($product->mediaUsageUrl('image_id', $admin))->toBeNull();
 });
 
 test('the settings tab lists the types and switches them, asking before switching one off', function () {

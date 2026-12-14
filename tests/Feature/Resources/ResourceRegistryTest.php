@@ -60,7 +60,8 @@ test('the resources listed in the config are registered by their keys', function
     $resources = app(Resources::class);
 
     // Hata's own users and roles resources first (core: their own routes, outside the generic pattern)
-    expect(array_keys($resources->all()))->toBe(['users', 'roles', 'makers', 'machines', 'offices'])
+    // the content types are resources too (kind `Content`), at their own addresses
+    expect(array_keys($resources->all()))->toBe(['users', 'roles', 'makers', 'machines', 'offices', 'pages'])
         ->and($resources->get('machines'))->toBeInstanceOf(MachineResource::class)
         ->and($resources->find('nothing'))->toBeNull()
         ->and($resources->pattern())->toBe('makers|machines|offices')

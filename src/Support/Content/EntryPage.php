@@ -87,7 +87,7 @@ class EntryPage
             'languageOff' => $languageOff,
             'previewNote' => PreviewNote::for($preview, $languageOff, $entry->state(), $entry->published_at),
             'editUrl' => $viewer?->can('update', $entry)
-                ? route('admin.content.edit', ['type' => $entry->type, 'entry' => $entry->id])
+                ? $entry->editUrl()
                 : null,
         ]);
         $response = $views->response($view, $builtIn, $data);

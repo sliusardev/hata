@@ -129,12 +129,12 @@ it('draws the helper text of a link, a menu and a repeater in a content type\'s 
             return 'hint-notes';
         }
 
-        public function label(): string
+        public function modelLabel(): string
         {
             return 'Note';
         }
 
-        public function icon(): string
+        public function navigationIcon(): string
         {
             return 'document';
         }
@@ -159,9 +159,9 @@ it('draws the helper text of a link, a menu and a repeater in a content type\'s 
     app(SiteSettings::class)->put(['content_locales' => [['code' => 'en', 'active' => true]], 'content_default_locale' => 'en']);
     $this->actingAs(User::factory()->withRole(SystemRole::SuperAdmin->value)->create());
 
-    $html = Livewire::withQueryParams(['locale' => 'en'])->test('hata::admin.content.create', ['type' => 'hint-notes'])->html();
+    $html = Livewire::withQueryParams(['locale' => 'en'])->test('hata::admin.resources.create', ['resource' => 'hint-notes'])->html();
 
-    $field = helperFieldHtml($html, $declared->name);
+    $field = helperFieldHtml($html, 'fields.'.$declared->name);
     preg_match('~>\s*'.preg_quote(HELPER_HINT, '~').'~', $field, $match, PREG_OFFSET_CAPTURE);
 
     expect(helperShown($html))->toBe(1)
@@ -170,8 +170,8 @@ it('draws the helper text of a link, a menu and a repeater in a content type\'s 
         ->and($match[0][1])->toBeGreaterThan(strpos($field, $input));
 })->with([
     'link' => [fn () => Link::make('cta'), 'data-test="link-kind"'],
-    'menu' => [fn () => MenuItems::make('menu'), 'data-test="menu-items-menu"'],
-    'repeater' => [fn () => Repeater::make('slides')->schema([TextInput::make('title')]), 'data-test="repeater-slides"'],
+    'menu' => [fn () => MenuItems::make('menu'), 'data-test="menu-items-fields.menu"'],
+    'repeater' => [fn () => Repeater::make('slides')->schema([TextInput::make('title')]), 'data-test="repeater-fields.slides"'],
 ]);
 
 it('draws the relationship select\'s helper text below its search button when it searches', function () {

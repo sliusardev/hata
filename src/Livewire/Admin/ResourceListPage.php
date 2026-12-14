@@ -694,7 +694,7 @@ abstract class ResourceListPage extends Component
         }
 
         $locale = $this->activeListFilters()['locale'] ?? '';
-        session()->put("resources.{$this->resourceKey}.locale", $locale);
+        session()->put($this->resource->localeSessionKey(), $locale);
     }
 
     /**

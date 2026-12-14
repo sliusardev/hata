@@ -62,7 +62,7 @@ it('draws the submenu open for the section you are in and folded elsewhere', fun
     $this->actingAs(User::factory()->withRole('super-admin')->create());
     $tag = Entry::factory()->create(['type' => 'tags', 'title' => 'Steel', 'slug' => 'steel', 'path' => 'steel']);
 
-    foreach ([route('admin.content.index', 'posts'), route('admin.content.index', 'tags'), route('admin.content.edit', ['type' => 'tags', 'entry' => $tag])] as $url) {
+    foreach ([route('admin.content.index', 'posts'), route('admin.content.index', 'tags'), route('admin.content.edit', ['resource' => 'tags', 'record' => $tag->id])] as $url) {
         $html = $this->get($url)->assertOk()->getContent();
 
         expect($html)->toMatch('/data-menu-parent="content.posts"\s+data-menu-current/')

@@ -3,6 +3,7 @@
 namespace Hata\Support\Resources;
 
 use Closure;
+use Hata\Content\ContentType;
 use Hata\Contracts\HataUser;
 use Hata\Hata;
 use Hata\Resources\Resource;
@@ -110,7 +111,8 @@ final class ViewOnSite
 
     private static function overrides(Resource $resource): bool
     {
-        return self::$overrides[$resource::class] ??= (new ReflectionMethod($resource, 'getPublicUrl'))->class !== Resource::class;
+        // a content type's own address (`ContentType::getPublicUrl()`) follows content's rule, as Hata's does
+        return self::$overrides[$resource::class] ??= ! in_array((new ReflectionMethod($resource, 'getPublicUrl'))->class, [Resource::class, ContentType::class], true);
     }
 
     /**

@@ -1,8 +1,7 @@
 <?php
 
 use App\Models\User;
-use Hata\Actions\Content\CreateEntry;
-use Hata\Actions\Content\UpdateEntry;
+use Hata\Actions\Resources\SaveRecord;
 use Hata\Content\ContentType;
 use Hata\Enums\SystemRole;
 use Hata\Forms\Components\Placeholder;
@@ -14,7 +13,6 @@ use Hata\Resources\Resource;
 use Hata\Resources\ResourceForm;
 use Hata\Resources\Resources;
 use Hata\Support\Content\ContentTypes;
-use Hata\Support\Content\EntryInput;
 use Hata\Support\Settings\SiteSettings;
 use Illuminate\Support\HtmlString;
 use Livewire\Livewire;
@@ -46,12 +44,12 @@ function infoFieldNotesType(): ContentType
             return 'notes';
         }
 
-        public function label(): string
+        public function modelLabel(): string
         {
             return 'Note';
         }
 
-        public function icon(): string
+        public function navigationIcon(): string
         {
             return 'document';
         }
@@ -83,7 +81,7 @@ function infoFieldNotesType(): ContentType
  */
 function infoFieldNote(User $actor): Entry
 {
-    return app(CreateEntry::class)->handle($actor, app(ContentTypes::class)->get('notes'), 'en', [
+    return saveEntry($actor, 'notes', 'en', [
         'title' => 'First', 'slug' => 'first', 'parent_id' => null, 'author_id' => null, 'image_id' => null,
         'status' => 'published', 'published_at' => null, 'excerpt' => null, 'seo_title' => null,
         'seo_description' => null, 'body' => null,
@@ -130,19 +128,21 @@ function infoFieldMachines(): Resource
 it('draws a text and a view in a content type\'s form, with the record and the context, and holds no value for them', function () {
     $this->actingAs($this->admin);
 
-    $create = Livewire::withQueryParams(['locale' => 'en'])->test('hata::admin.content.create', ['type' => 'notes']);
+    $create = Livewire::withQueryParams(['locale' => 'en'])->test('hata::admin.resources.create', ['resource' => 'notes']);
 
-    expect($create->get('form.fields'))->toBe(['subtitle' => '', 'code' => ''])
-        ->and($create->html())->toContain('data-test="info-notice"')
+    expect($create->get('data.fields'))->toBe(['subtitle' => ''])
+        ->and($create->get('data.shared'))->toBe(['code' => ''])
+        ->and($create->html())->toContain('data-test="info-fields.notice"')
         ->toContain('About prices')
         ->toContain('Prices are set by the shop module.')
         ->toContain('Field view for content.notes; record none.')
-        ->not->toContain('form.fields.notice');
+        ->not->toContain('data.fields.notice');
 
     $entry = infoFieldNote($this->admin);
-    $edit = Livewire::test('hata::admin.content.edit', ['type' => 'notes', 'entry' => $entry]);
+    $edit = Livewire::test('hata::admin.resources.edit', ['resource' => 'notes', 'record' => $entry->id]);
 
-    expect($edit->get('form.fields'))->toBe(['subtitle' => 'Alpha', 'code' => 'N-1'])
+    expect($edit->get('data.fields'))->toBe(['subtitle' => 'Alpha'])
+        ->and($edit->get('data.shared'))->toBe(['code' => 'N-1'])
         ->and($edit->html())->toContain("Field view for content.notes; record {$entry->id}.");
 });
 
@@ -154,18 +154,18 @@ it('leaves a Placeholder out of the entry save, its validation and the stored fi
     // the shared code is kept with the group, the subtitle with the record, the Placeholder nowhere
     expect($entry->fields)->toBe(['subtitle' => 'Alpha'])
         ->and($entry->fieldValue('code'))->toBe('N-1')
-        ->and($entry->fieldValue('notice'))->toBeNull()
-        ->and(EntryInput::validate($type, 'en', null, [
-            'title' => 'Second', 'slug' => 'second', 'status' => 'draft',
-            'fields' => ['subtitle' => 'Gamma', 'code' => 'N-2', 'notice' => ['not', 'text'], 'figures' => 'forged'],
-        ])['fields'])->toBe(['subtitle' => 'Gamma', 'code' => 'N-2']);
+        ->and($entry->fieldValue('notice'))->toBeNull();
 
-    app(UpdateEntry::class)->handle($this->admin, $entry, [...$entry->copyFor('en'), 'title' => 'First', 'slug' => 'first', 'fields' => ['subtitle' => 'Beta', 'code' => 'N-1', 'notice' => 'again']]);
+    app(SaveRecord::class)->handle($this->admin, $type, $entry, [
+        'title' => 'First',
+        'fields' => ['subtitle' => 'Beta', 'notice' => 'again', 'figures' => 'forged'],
+        'shared' => ['code' => 'N-1'],
+    ]);
 
     expect($entry->fresh()?->fields)->toBe(['subtitle' => 'Beta']);
 
-    Livewire::test('hata::admin.content.edit', ['type' => 'notes', 'entry' => $entry])
-        ->set('form.fields.notice', 'forged')
+    Livewire::test('hata::admin.resources.edit', ['resource' => 'notes', 'record' => $entry->id])
+        ->set('data.fields.notice', 'forged')
         ->call('save')
         ->assertHasNoErrors();
 
@@ -235,12 +235,12 @@ it('refuses a Placeholder with neither a text nor a view when its content type o
             return 'empty-notes';
         }
 
-        public function label(): string
+        public function modelLabel(): string
         {
             return 'Empty note';
         }
 
-        public function icon(): string
+        public function navigationIcon(): string
         {
             return 'document';
         }

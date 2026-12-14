@@ -145,12 +145,12 @@ it('fills a new content record\'s field from its default', function () {
             return 'offers';
         }
 
-        public function label(): string
+        public function modelLabel(): string
         {
             return 'Offer';
         }
 
-        public function icon(): string
+        public function navigationIcon(): string
         {
             return 'tag';
         }
@@ -173,9 +173,9 @@ it('fills a new content record\'s field from its default', function () {
     app(SiteSettings::class)->put(['content_locales' => [['code' => 'en', 'active' => true]], 'content_default_locale' => 'en']);
     $this->actingAs(User::factory()->withRole(SystemRole::SuperAdmin->value)->create());
 
-    Livewire::withQueryParams(['locale' => 'en'])->test('hata::admin.content.create', ['type' => 'offers'])
-        ->assertSet('form.fields.kind', 'rent')
-        ->assertSet('form.fields.code', '');
+    Livewire::withQueryParams(['locale' => 'en'])->test('hata::admin.resources.create', ['resource' => 'offers'])
+        ->assertSet('data.fields.kind', 'rent')
+        ->assertSet('data.fields.code', '');
 });
 
 it('gives a repeater\'s new row its sub-fields\' defaults', function () {

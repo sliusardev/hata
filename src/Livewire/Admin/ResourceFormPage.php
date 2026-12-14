@@ -6,23 +6,31 @@ use Closure;
 use Flux\Flux;
 use Hata\Actions\Resources\SaveRecord;
 use Hata\Actions\Resources\UnlinkTranslation;
+use Hata\Blocks\MenuLink;
+use Hata\Content\Cards\BlockPlacementCard;
+use Hata\Content\ContentType;
 use Hata\Contracts\HataUser;
 use Hata\Enums\EntryState;
 use Hata\Enums\EntryStatus;
 use Hata\Exceptions\FormCardFailed;
 use Hata\Exceptions\ProtectedActionException;
 use Hata\Forms\Components\Field;
+use Hata\Forms\Components\Link;
+use Hata\Forms\Components\MenuItems;
 use Hata\Forms\Components\Relationships\BelongsToSelect;
 use Hata\Forms\Components\Relationships\HasManyRepeater;
+use Hata\Forms\Components\Terms;
 use Hata\Forms\Concerns\InteractsWithForm;
 use Hata\Forms\Form;
 use Hata\Hata;
 use Hata\Livewire\Admin\Concerns\HasFormExtensions;
+use Hata\Livewire\Admin\Concerns\HasMenuItemsTree;
 use Hata\Panels\Concerns\InteractsWithPanel;
 use Hata\Panels\CurrentPanel;
 use Hata\Resources\NewTranslation;
 use Hata\Resources\Resource;
 use Hata\Resources\ResourceForm;
+use Hata\Resources\ResourceKind;
 use Hata\Resources\Resources;
 use Hata\Resources\TranslationState;
 use Hata\Support\Admin\Forms\FormContext;
@@ -31,10 +39,11 @@ use Hata\Support\Admin\Lists\RowAction;
 use Hata\Support\Admin\Lists\RowActions;
 use Hata\Support\Admin\Lists\TableColumn;
 use Hata\Support\Admin\Translations\TranslationSlot;
+use Hata\Support\Content\EntryAuthors;
+use Hata\Support\Content\LinkTitles;
 use Hata\Support\Localization\ContentLocales;
 use Hata\Support\Localization\Language;
 use Hata\Support\Resources\RecordTrash;
-use Hata\Support\Resources\ResourcePaths;
 use Hata\Support\Resources\ResourceSource;
 use Hata\Support\Resources\ResourceTranslations;
 use Hata\Support\Resources\TranslationGroup;
@@ -99,10 +108,15 @@ use Livewire\WithPagination;
  * @property-read list<TranslationSlot> $translationSlots
  * @property-read ViewOnSite|null $viewOnSite
  * @property-read array{prefix: string, root: string, parents: list<string>, known: array<string, array<string, string>>, host: string, hasBase: bool, url: string|null, open: bool, public: bool}|null $addressCard
+ * @property-read array<int|string, string> $authorOptions
+ * @property-read bool $holdsLinks
+ * @property-read array<string, resource> $linkResources
+ * @property-read array<int|string, array{title: string, locale: string, type: string, hierarchical: bool, withheld: bool}> $linkTitles
  */
 abstract class ResourceFormPage extends Component
 {
     use HasFormExtensions;
+    use HasMenuItemsTree;
     use InteractsWithForm {
         fieldReadOnly as formFieldReadOnly;
     }
@@ -136,6 +150,13 @@ abstract class ResourceFormPage extends Component
     public string $locale = '';
 
     /**
+     * The saved record's language when the page loaded it (or last saved it): a `locale` other than this one is a
+     * move on Save. Not the stored row's, so a form left open while another moved the record does not move it back.
+     */
+    #[Locked]
+    public string $loadedLocale = '';
+
+    /**
      * The record a new translation is made of (`?from=`), or null.
      */
     #[Locked]
@@ -151,9 +172,10 @@ abstract class ResourceFormPage extends Component
 
     /**
      * The status and date of a publishing resource's record: `status` (`draft` or `published`) and `published_at`
-     * (`Y-m-d\TH:i` in the site's display timezone, or empty). Empty without publishing.
+     * (`Y-m-d\TH:i` in the site's display timezone, or empty); with an author (`Resource::authoredInForm()`),
+     * `author_id` (a user's key, or empty). Empty without the Publication card (`Resource::publishesInForm()`).
      *
-     * @var array{status?: string, published_at?: string}
+     * @var array{status?: string, published_at?: string, author_id?: string}
      */
     public array $publication = [];
 
@@ -221,6 +243,7 @@ abstract class ResourceFormPage extends Component
 
         if ($this->resource->isTranslatable()) {
             $this->locale = $saved !== null ? (string) $saved->getAttribute('locale') : app(ContentLocales::class)->defaultCode();
+            $this->loadedLocale = $saved !== null ? $this->locale : '';
 
             if ($saved === null && $this->translates() && ! $this->mountTranslation()) {
                 return;
@@ -252,8 +275,10 @@ abstract class ResourceFormPage extends Component
         $resources = app(Resources::class);
         $resource = $resources->find($this->resourceKey);
 
-        // a resource the component's panel does not list is not there
+        // a resource the component's panel does not list is not there, nor a switched-off content type: checked on the
+        // page and on every update of an open form (the first read of the request)
         abort_unless($resource !== null && in_array($this->panelId, $resources->panelsOf($resource), true), 404);
+        abort_if($resource->kind() === ResourceKind::Content && ! $resource->isAvailable(), 404);
 
         return $resource;
     }
@@ -322,6 +347,36 @@ abstract class ResourceFormPage extends Component
     }
 
     /**
+     * The languages a saved record may move to in the language card's select (decision 63): its own, then the
+     * switched-on ones its group has no record in (a trashed one counted). None on a read-only form, or when there is
+     * nowhere to go. Read from the translation slots: no query of its own.
+     *
+     * @return list<Language>
+     */
+    public function moveChoices(): array
+    {
+        $record = $this->record;
+
+        if ($record === null || $this->readOnly() || ! $this->translates()) {
+            return [];
+        }
+
+        $locales = app(ContentLocales::class);
+        $own = (string) $record->getAttribute('locale');
+        $held = [];
+
+        foreach ($this->translationSlots as $slot) {
+            if ($slot->state !== 'missing') {
+                $held[] = $slot->language->code;
+            }
+        }
+
+        $free = array_values(array_filter($locales->active(), fn (Language $language): bool => $language->code !== $own && ! in_array($language->code, $held, true)));
+
+        return $free === [] ? [] : [$locales->language($own), ...$free];
+    }
+
+    /**
      * The language of the page's record (or of the new one), as a `Language`.
      */
     public function language(): Language
@@ -354,7 +409,7 @@ abstract class ResourceFormPage extends Component
             $resource,
             $record,
             $this->user(),
-            $this->locale,
+            $this->record !== null ? (string) $record->getAttribute('locale') : $this->locale,
             $trashed ? null : $record,
             $this->record !== null && ! $trashed && ! $this->readOnly(),
         );
@@ -406,7 +461,13 @@ abstract class ResourceFormPage extends Component
      */
     public function updatedLocale(): void
     {
-        abort_if($this->recordId !== null || $this->fromId !== null || ! $this->resource->isTranslatable(), 403);
+        abort_if($this->fromId !== null || ! $this->resource->isTranslatable(), 403);
+
+        if ($this->recordId !== null) {
+            $this->moveTo($this->locale);
+
+            return;
+        }
 
         if (! app(ContentLocales::class)->isActive($this->locale)) {
             $this->locale = app(ContentLocales::class)->defaultCode();
@@ -422,6 +483,47 @@ abstract class ResourceFormPage extends Component
 
         $this->relatedOptions = [];
         $this->decideRelatedModes();
+    }
+
+    /**
+     * A saved record's language changed in the card's select (the move happens on Save): a language it may not take
+     * brings its own back. The relationships that follow the language take the translation, in the new language, of
+     * the record they hold (else nothing), and the taxonomies' terms theirs; the Address card follows.
+     */
+    private function moveTo(string $locale): void
+    {
+        $record = $this->record ?? abort(404);
+        $own = $this->loadedLocale;
+        $allowed = array_map(fn (Language $language): string => $language->code, $this->moveChoices());
+
+        if (! in_array($locale, $allowed, true)) {
+            $this->locale = $own;
+        }
+
+        $this->resetErrorBag('locale');
+        $probe = clone $record;
+
+        foreach ($this->form->valueFields() as $field) {
+            if ($this->fieldReadOnly($field)) {
+                continue;
+            }
+
+            if ($field instanceof BelongsToSelect && $field->followsLanguage($this->resource)) {
+                $probe->setAttribute($field->name, $field->toStorage($this->data[$field->name] ?? null));
+                $this->data[$field->name] = $this->locale === $own
+                    ? $field->toForm($record->getOriginal($field->name))
+                    : $field->toForm($field->translationKeyFor($this->resource, $probe, $this->locale));
+            }
+
+            if ($field instanceof Terms) {
+                $ids = array_values(array_map(intval(...), (array) data_get($this->data, $field->name.'.ids', [])));
+                data_set($this->data, $field->name, $this->locale === $own ? $field->toForm($field->idsOf($record)) : $field->stateIn($ids, $this->locale));
+            }
+        }
+
+        $this->relatedOptions = [];
+        $this->decideRelatedModes();
+        unset($this->addressCard);
     }
 
     /**
@@ -626,9 +728,14 @@ abstract class ResourceFormPage extends Component
 
         $this->form->fill($saved);
         $this->children = $this->form->fillChildren($saved);
+        $this->loadedLocale = $this->resource->isTranslatable() ? (string) $saved->getAttribute('locale') : '';
+        $this->locale = $this->loadedLocale !== '' ? $this->loadedLocale : $this->locale;
         $this->fillPublication($saved);
         $this->fillAddress($saved);
-        unset($this->editorImages, $this->readOnlyMedia, $this->addressCard, $this->viewOnSite);
+        // the cards as now stored (a block's placement signature, after the save wrote it)
+        unset($this->formCards, $this->formCardContext);
+        $this->mountExtensions($saved);
+        unset($this->editorImages, $this->readOnlyMedia, $this->addressCard, $this->viewOnSite, $this->linkTitles);
         $this->recordPublic = null;
         $this->storedChoices = [];
 
@@ -839,7 +946,7 @@ abstract class ResourceFormPage extends Component
      */
     public function addressParentKeys(): array
     {
-        return app(Resources::class)->address($this->resource) === null ? [] : app(ResourcePaths::class)->parentKeys($this->resource, $this->resource->newModel());
+        return $this->resource->addressWriter()?->parentKeys($this->resource, $this->resource->newModel()) ?? [];
     }
 
     /**
@@ -950,7 +1057,10 @@ abstract class ResourceFormPage extends Component
     private function choosingRecord(): ?Model
     {
         if ($this->recordId !== null) {
-            return $this->record;
+            $record = $this->record;
+
+            // a record moving to another language chooses among that language's records
+            return $record !== null && $this->moving() ? (clone $record)->setAttribute('locale', $this->locale) : $record;
         }
 
         return $this->resource->isTranslatable() && $this->locale !== '' ? $this->resource->newModel()->setAttribute('locale', $this->locale) : null;
@@ -970,7 +1080,7 @@ abstract class ResourceFormPage extends Component
             abort_unless($locales->isActive($requested), 404);
             $this->locale = $requested;
         } else {
-            $remembered = session("resources.{$this->resourceKey}.locale");
+            $remembered = session($this->resource->localeSessionKey());
             $this->locale = is_string($remembered) && $locales->isActive($remembered) ? $remembered : $locales->defaultCode();
         }
 
@@ -983,6 +1093,8 @@ abstract class ResourceFormPage extends Component
         $this->fromId = (int) $from;
         $this->copy = request()->query('copy') === '1';
         $source = $this->source ?? abort(404);
+        // a source the actor may not see (a policy rule) is not copied into a new translation
+        abort_unless($this->resource->allows('view', $this->user(), $source), 403);
         $existing = $this->resource->recordQuery()
             ->withoutGlobalScope(SoftDeletingScope::class)
             ->where($source->qualifyColumn(TranslationGroup::column($source)), $source->getAttribute(TranslationGroup::column($source)))
@@ -1087,7 +1199,9 @@ abstract class ResourceFormPage extends Component
 
     protected function formContext(): FormContext
     {
-        return new FormContext($this->resource->target(), null, $this->user(), $this->recordId === null, $this->resource);
+        $resource = $this->resource;
+
+        return new FormContext($resource->target(), $resource instanceof ContentType ? $resource : null, $this->user(), $this->recordId === null, $resource, $resource->isTranslatable() && $this->locale !== '' ? $this->locale : null, $this->record, $this->source);
     }
 
     /**
@@ -1115,8 +1229,10 @@ abstract class ResourceFormPage extends Component
         }
 
         try {
-            return app(SaveRecord::class)->handle($user, $this->resource, $record, $this->data, fn (Model $saved) => $this->saveExtensions($saved), $this->children, $this->newTranslation($record), $this->resource->publishes() ? $this->publication : null, $this->addressCard !== null ? $this->address : null);
+            return app(SaveRecord::class)->handle($user, $this->resource, $record, $this->data, fn (Model $saved) => $this->saveExtensions($saved), $this->children, $this->newTranslation($record), $this->resource->publishesInForm() ? $this->publication : null, $this->addressCard !== null ? $this->address : null);
         } catch (ValidationException $exception) {
+            // a refused save may have left values (a new language) on the loaded record: load the stored one again
+            unset($this->record);
             $this->showErrors($exception->errors());
         } catch (FormCardFailed $failure) {
             // The rolled-back save left its values on the loaded record: load the stored one again.
@@ -1143,13 +1259,18 @@ abstract class ResourceFormPage extends Component
      */
     private function fillPublication(?Model $saved): void
     {
-        if (! $this->resource->publishes()) {
+        if (! $this->resource->publishesInForm()) {
             return;
         }
 
+        // a new record is the actor's (an editor may choose another author), a copy keeps its source's author
+        $author = $this->resource->authoredInForm()
+            ? ['author_id' => (string) ($saved?->getAttribute('author_id') ?? ($this->copy ? $this->source?->getAttribute('author_id') : null) ?? ($saved === null ? $this->user()->getAuthIdentifier() : ''))]
+            : [];
+
         if ($saved === null) {
             $publishes = $this->fromId === null && $this->resource->allows('edit', $this->user());
-            $this->publication = ['status' => ($publishes ? EntryStatus::Published : EntryStatus::Draft)->value, 'published_at' => ''];
+            $this->publication = ['status' => ($publishes ? EntryStatus::Published : EntryStatus::Draft)->value, 'published_at' => '', ...$author];
 
             return;
         }
@@ -1160,7 +1281,31 @@ abstract class ResourceFormPage extends Component
         $this->publication = [
             'status' => ($status instanceof EntryStatus ? $status : EntryStatus::Draft)->value,
             'published_at' => $date instanceof \DateTimeInterface ? Date::instance($date)->tz((string) config('hata.panel.timezone'))->format('Y-m-d\TH:i') : '',
+            ...$author,
         ];
+    }
+
+    /**
+     * The users the Publication card's author select offers (`EntryAuthors`: those who may create the resource's
+     * records), with the record's own author kept: one query, none without an author.
+     *
+     * @return array<int|string, string>
+     */
+    #[Computed]
+    public function authorOptions(): array
+    {
+        if (! $this->resource->authoredInForm()) {
+            return [];
+        }
+
+        $options = EntryAuthors::options($this->resource);
+        $current = $this->record?->getAttribute('author_id');
+
+        if ($current !== null && ! array_key_exists($current, $options)) {
+            $options[$current] = (string) Hata::userModel()::query()->whereKey($current)->value('name');
+        }
+
+        return $options;
     }
 
     /**
@@ -1168,7 +1313,7 @@ abstract class ResourceFormPage extends Component
      */
     private function fillAddress(?Model $saved): void
     {
-        if (app(Resources::class)->address($this->resource) === null) {
+        if ($this->resource->addressWriter() === null) {
             return;
         }
 
@@ -1204,39 +1349,51 @@ abstract class ResourceFormPage extends Component
         }
 
         $locales = app(ContentLocales::class);
-        $paths = app(ResourcePaths::class);
         $record = $this->record;
         $locale = $resource->isTranslatable() ? $this->locale : $locales->defaultCode();
         $locale = $locale !== '' ? $locale : $locales->defaultCode();
-        $base = $resources->baseFor($resource, $locale);
 
         $probe = $record !== null ? clone $record : $resource->newModel()->setAttribute('locale', $locale);
-        $fields = collect($this->form->valueFields())->keyBy('name');
+        // a record moving to another language: its address there
+        $moving = $record !== null && $resource->isTranslatable() && $this->moving();
 
-        foreach ($paths->parentKeys($resource, $probe) as $foreignKey) {
+        if ($moving) {
+            $probe->setAttribute('locale', $locale);
+        }
+        $fields = collect($this->form->valueFields())->keyBy('name');
+        $parentKeys = $writer->parentKeys($resource, $probe);
+
+        foreach ($parentKeys as $foreignKey) {
             if ($fields->has($foreignKey) && array_key_exists($foreignKey, $this->data)) {
                 $probe->setAttribute($foreignKey, $fields->get($foreignKey)->toStorage($this->data[$foreignKey]));
             }
         }
 
-        $prefix = (string) $writer->prefix($resource, $probe, $locale);
-        $root = '/'.implode('/', array_filter([$locales->canonicalPrefix($locale), $base], fn (?string $segment): bool => $segment !== null && $segment !== ''));
-        $root = $root === '/' ? '/' : $root.'/';
+        $prefix = $writer->prefix($resource, $probe, $locale);
+
+        // a record without an address (a block type's) has no card
+        if ($prefix === null) {
+            return null;
+        }
+
+        $root = $writer->root($resource, $locale);
+        $hasBase = $root !== null;
+        $root ??= '/'.implode('', array_map(fn (string $segment): string => trim($segment, '/').'/', array_filter([$locales->canonicalPrefix($locale)], fn (?string $segment): bool => $segment !== null && $segment !== '')));
         // the parent's path is what the prefix holds after the root
         $parentPath = strlen($prefix) > strlen($root) ? substr($prefix, strlen($root), -1) : null;
-        $relation = $paths->parentRelation($resource, $probe);
+        $relation = $writer->parentRelation($resource, $probe);
         $activeKey = $relation !== null ? $probe->{$relation}()->getForeignKeyName() : null;
-        $url = $record !== null && ! $this->trashed() ? $resources->urlOf($resource, $record, $locale) : null;
+        $url = $record !== null && ! $this->trashed() && ! $moving ? ($resource instanceof ContentType ? $resource->getPublicUrl($record) : $resources->urlOf($resource, $record, $locale)) : null;
         // The lookup's own rule (a narrowed public query is one query, by the key): a record it hides opens as a preview.
         $public = $url !== null && $locales->isActive($locale) && $this->recordIsPublic($record);
 
         return [
             'prefix' => $prefix,
             'root' => $root,
-            'parents' => $paths->parentKeys($resource, $probe),
+            'parents' => $parentKeys,
             'known' => $activeKey !== null && $parentPath !== null ? [$activeKey => [(string) $probe->getAttribute($activeKey) => $parentPath]] : [],
             'host' => $locales->host(),
-            'hasBase' => $base !== null,
+            'hasBase' => $hasBase,
             'url' => $url,
             'open' => $url !== null && ($public || $resource->allows('edit', $this->user(), $record)),
             'public' => $public,
@@ -1272,6 +1429,11 @@ abstract class ResourceFormPage extends Component
             return $this->recordPublic;
         }
 
+        // a content record: published, dated, live, of a switched-on type (content's own lookup)
+        if ($this->resource instanceof ContentType) {
+            return $this->recordPublic = $this->resource->isAvailable() && method_exists($record, 'isPublic') && $record->isPublic();
+        }
+
         $source = Hata::publicSources()->find(ResourceSource::KEY);
 
         return $this->recordPublic = $source instanceof ResourceSource && $source->isPublic($this->resource, $record);
@@ -1291,10 +1453,23 @@ abstract class ResourceFormPage extends Component
     /**
      * What a new record of a translatable resource is saved as: its language and, for a translation, its source.
      */
+    /**
+     * Whether the saved record is moving to the language the card chose (on Save).
+     */
+    private function moving(): bool
+    {
+        return $this->recordId !== null && $this->loadedLocale !== '' && $this->locale !== $this->loadedLocale;
+    }
+
     private function newTranslation(?Model $record): ?NewTranslation
     {
-        if ($record !== null || ! $this->resource->isTranslatable() || $this->locale === '') {
+        if (! $this->resource->isTranslatable() || $this->locale === '') {
             return null;
+        }
+
+        // a saved record moves to the language the card chose (`SaveRecord`'s language move)
+        if ($record !== null) {
+            return $this->moving() ? new NewTranslation($this->locale) : null;
         }
 
         return new NewTranslation($this->locale, $this->source);
@@ -1392,6 +1567,79 @@ abstract class ResourceFormPage extends Component
     private function listContext(string $tab = 'all'): ListContext
     {
         return new ListContext($this->resource->target(), null, $tab, resource: $this->resource);
+    }
+
+    /**
+     * The language the field views draw in: the record's (or the one it moves to) on a translatable resource, else the
+     * site's default content language.
+     */
+    public function formLocale(): string
+    {
+        return $this->resource->isTranslatable() && $this->locale !== '' ? $this->locale : app(ContentLocales::class)->defaultCode();
+    }
+
+    /**
+     * A menu items field of the form (a content type's `fields.<name>`), while the form may be changed.
+     */
+    protected function editableMenuItems(string $name): ?MenuItems
+    {
+        $field = $this->form->field($name);
+
+        return $field instanceof MenuItems && ! $this->readOnly() ? $field : null;
+    }
+
+    protected function menuItemsModel(string $name): string
+    {
+        return Form::STATE_PATH.'.'.$name;
+    }
+
+    /**
+     * Whether a field of the form holds links (a content type's `Link`, `MenuItems`), or the form has a block's
+     * Placement card: the page then mounts the record picker.
+     */
+    #[Computed]
+    public function holdsLinks(): bool
+    {
+        return array_any($this->form->valueFields(), fn (Field $field): bool => $field->holdsLinks())
+            || collect($this->formCards)->contains(fn ($card): bool => $card->key === BlockPlacementCard::KEY);
+    }
+
+    /**
+     * The resources whose records the user may link to (`Link::viewableResources()`), for the link editors' kind
+     * select. In memory, once per render.
+     *
+     * @return array<string, resource>
+     */
+    #[Computed]
+    public function linkResources(): array
+    {
+        return Link::viewableResources(Auth::user());
+    }
+
+    /**
+     * The titles of the records the form's links lead to (`LinkTitles`): one query for the content links, one per
+     * resource linked; none without any link.
+     *
+     * @return array<int|string, array{title: string, locale: string, type: string, hierarchical: bool, withheld: bool}>
+     */
+    #[Computed]
+    public function linkTitles(): array
+    {
+        $links = [];
+
+        foreach ($this->form->valueFields() as $field) {
+            if ($field->holdsLinks()) {
+                $links = [...$links, ...$field->links(data_get($this->data, $field->name))];
+            }
+        }
+
+        if ($links === []) {
+            return [];
+        }
+
+        $user = Auth::user();
+
+        return LinkTitles::for(MenuLink::groups($links), MenuLink::records($links), $this->formLocale(), $user instanceof HataUser ? $user : null);
     }
 
     private function user(): HataUser

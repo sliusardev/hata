@@ -26,7 +26,7 @@ class SliderBlock extends BlockType
         return 'slider';
     }
 
-    public function icon(): string
+    public function navigationIcon(): string
     {
         return 'photo';
     }

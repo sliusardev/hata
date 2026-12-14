@@ -71,12 +71,12 @@ test('a subclass of the posts type keeps its key and permissions, adds a field a
 
     $entry = leanPost();
 
-    Livewire::test('hata::admin.content.edit', ['type' => 'posts', 'entry' => $entry])
+    Livewire::test('hata::admin.resources.edit', ['resource' => 'posts', 'record' => $entry->id])
         ->assertOk()
-        ->assertSee('data-test="field-subtitle"', escape: false)
-        ->assertDontSee('form.excerpt', escape: false)
-        ->assertDontSee(__('hata::content.form.author'))
-        ->assertSee('data-test="seo-preview"', escape: false);
+        ->assertSee('data-test="field-fields.subtitle"', escape: false)
+        ->assertDontSee('data.excerpt', escape: false)
+        ->assertDontSee('publication.author_id', escape: false)
+        ->assertSee('data.seo_title', escape: false);
 });
 
 test('with one part off the form, the list, the public page and the head render', function (string $part) {
@@ -84,9 +84,9 @@ test('with one part off the form, the list, the public page and the head render'
     $image = Media::factory()->create();
     $entry = leanPost(['image_id' => $image->id]);
 
-    Livewire::test('hata::admin.content.create', ['type' => 'posts'])->assertOk();
-    Livewire::test('hata::admin.content.edit', ['type' => 'posts', 'entry' => $entry])->assertOk();
-    Livewire::test('hata::admin.content.index', ['type' => 'posts'])->assertOk();
+    Livewire::test('hata::admin.resources.create', ['resource' => 'posts'])->assertOk();
+    Livewire::test('hata::admin.resources.edit', ['resource' => 'posts', 'record' => $entry->id])->assertOk();
+    Livewire::test('hata::admin.content.index', ['resource' => 'posts'])->assertOk();
 
     $page = $this->get('/posts/hello')->assertOk();
     $list = $this->get('/posts')->assertOk()->assertSee('Hello');
@@ -115,12 +115,12 @@ test('a new record of a type without authors, and a new term, carry their creato
     app(ContentTypes::class)->register(new CategoriesType);
     $admin = useLeanPosts(['author']);
 
-    Livewire::withQueryParams(['locale' => 'en'])->test('hata::admin.content.create', ['type' => 'posts'])
-        ->set('form.title', 'Fresh')->set('form.slug', 'fresh')
+    Livewire::withQueryParams(['locale' => 'en'])->test('hata::admin.resources.create', ['resource' => 'posts'])
+        ->set('data.title', 'Fresh')->set('address.slug', 'fresh')
         ->call('save')->assertHasNoErrors();
 
-    Livewire::withQueryParams(['locale' => 'en'])->test('hata::admin.content.create', ['type' => 'categories'])
-        ->set('form.title', 'News')->set('form.slug', 'news')
+    Livewire::withQueryParams(['locale' => 'en'])->test('hata::admin.resources.create', ['resource' => 'categories'])
+        ->set('data.title', 'News')->set('address.slug', 'news')
         ->call('save')->assertHasNoErrors();
 
     expect(Entry::query()->where('type', 'posts')->where('path', 'fresh')->firstOrFail()->author_id)->toBe($admin->id)
@@ -138,10 +138,10 @@ test('with one part off a save keeps the stored value of that part', function (s
 
     // a tampered request that sends empty values for the switched-off part
     $emptied = ['body' => '', 'excerpt' => '', 'seo_title' => '', 'seo_description' => '', 'author_id' => ''];
-    $form = Livewire::test('hata::admin.content.edit', ['type' => 'posts', 'entry' => $entry])->set('form.title', 'Renamed');
+    $form = Livewire::test('hata::admin.resources.edit', ['resource' => 'posts', 'record' => $entry->id])->set('data.title', 'Renamed');
 
     foreach ($emptied as $name => $value) {
-        $form->set("form.{$name}", $value);
+        $form->set($name === 'author_id' ? 'publication.author_id' : "data.{$name}", $value);
     }
 
     $form->call('save')->assertHasNoErrors();
@@ -149,7 +149,8 @@ test('with one part off a save keeps the stored value of that part', function (s
 
     $kept = match ($part) {
         'body' => ['body'], 'excerpt' => ['excerpt'], 'seo' => ['seo_title', 'seo_description'],
-        'author' => ['author_id'], default => [],
+        // the author is chosen in the Publication card: without it the stored author stays
+        'author', 'publication' => ['author_id'], default => [],
     };
 
     expect($entry->title)->toBe('Renamed');
@@ -166,8 +167,8 @@ test('with one part off a save keeps the stored value of that part', function (s
 test('a type without publication always saves published', function () {
     useLeanPosts(['publication']);
 
-    Livewire::withQueryParams(['locale' => 'en'])->test('hata::admin.content.create', ['type' => 'posts'])
-        ->set('form.title', 'Fresh')->set('form.slug', 'fresh')->set('form.status', 'draft')
+    Livewire::withQueryParams(['locale' => 'en'])->test('hata::admin.resources.create', ['resource' => 'posts'])
+        ->set('data.title', 'Fresh')->set('address.slug', 'fresh')->set('publication.status', 'draft')
         ->call('save')->assertHasNoErrors();
 
     expect(Entry::query()->where('path', 'fresh')->firstOrFail()->status)->toBe(EntryStatus::Published);

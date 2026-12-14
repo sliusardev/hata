@@ -153,7 +153,8 @@ class Resources
     {
         $key = $resource->key();
 
-        if (preg_match('/\A[a-z0-9-]+\z/', $key) !== 1) {
+        // a content type's key may also hold `_` (`ContentTypes::register()` checked it)
+        if (preg_match($resource->kind() === ResourceKind::Content ? '/\A[a-z0-9_-]+\z/' : '/\A[a-z0-9-]+\z/', $key) !== 1) {
             throw ResourceRegistrationException::invalidKey($key);
         }
 
@@ -183,6 +184,11 @@ class Resources
             if ($coreModel !== null && (! ($probe = new $coreModel)->getIncrementing() || ! in_array($probe->getKeyType(), ['int', 'integer'], true))) {
                 throw ResourceRegistrationException::coreKeyNotInteger($resource, $coreModel);
             }
+        } elseif ($kind === ResourceKind::Content) {
+            // a content type's model is `Entry`, never built here: a type may register before the database's event
+            // dispatcher is set, and a model booted then would keep no event listener
+            $model = $resource::getModel();
+            $instance = null;
         } else {
             $model = isset($resource::$model) ? $resource::getModel() : '';
 
@@ -222,9 +228,13 @@ class Resources
             }
         }
 
-        $this->ensureColumnsShareWhole($resource, ResourceForm::for($resource)->declared());
+        // A content type's own fields were checked by `ContentTypes::register()`; its form is built when a page first
+        // asks for it (its taxonomies may register after it, and its Template select reads the request's theme).
+        $declared = $kind === ResourceKind::Content ? [] : ResourceForm::for($resource)->declared();
 
-        foreach (ResourceForm::for($resource)->declared() as $field) {
+        $this->ensureColumnsShareWhole($resource, $declared);
+
+        foreach ($declared as $field) {
             if ($field instanceof Placeholder) {
                 $field->ensureShowsSomething();
             }
@@ -303,14 +313,17 @@ class Resources
             Hata::rowActions($resource->target())->modify('edit', fn (RowAction $action): RowAction => $action->with(label: 'hata::resources.actions.view', icon: 'eye'));
         }
 
-        foreach ($columns as $index => $column) {
-            Hata::columns($resource->target())->add($column->toTableColumn($resource, ($index + 1) * 10));
-        }
+        // a content type's list is content's own until it moves onto the resource list (its columns and filters then)
+        if ($kind !== ResourceKind::Content) {
+            foreach ($columns as $index => $column) {
+                Hata::columns($resource->target())->add($column->toTableColumn($resource, ($index + 1) * 10));
+            }
 
-        $order = 0;
+            $order = 0;
 
-        foreach ($resource->filters() as $filter) {
-            Hata::filters($resource->target())->add($filter->toTableFilter($resource, $order += 10));
+            foreach ($resource->filters() as $filter) {
+                Hata::filters($resource->target())->add($filter->toTableFilter($resource, $order += 10));
+            }
         }
 
         foreach ($actions as $action) {
@@ -697,6 +710,23 @@ class Resources
     }
 
     /**
+     * Puts a content type in (`ContentTypes::register()`), in the admin: a content type of the same key that an earlier
+     * content registry put in (one built again) gives way to it; anything else holding the key refuses it.
+     *
+     * @throws ResourceRegistrationException
+     */
+    public function registerContent(Resource $type): void
+    {
+        $key = $type->key();
+
+        if (($this->resources[$key] ?? null)?->kind() === ResourceKind::Content) {
+            unset($this->resources[$key], $this->panels[$key], $this->layouts[$key]);
+        }
+
+        $this->register($type);
+    }
+
+    /**
      * Every registered resource, whatever panels it appears in.
      *
      * @return array<string, \Hata\Resources\Resource>
@@ -747,7 +777,8 @@ class Resources
      */
     public function searchable(): array
     {
-        return array_filter($this->resources, fn (Resource $resource): bool => in_array(Searchable::class, class_uses_recursive($resource::getModel()), true));
+        // a content type's records fill their own index (`Entry::searchIndexSource()`)
+        return array_filter($this->resources, fn (Resource $resource): bool => $resource->kind() !== ResourceKind::Content && in_array(Searchable::class, class_uses_recursive($resource::getModel()), true));
     }
 
     /**
@@ -848,7 +879,8 @@ class Resources
         $class = $model instanceof Model ? $model::class : $model;
 
         foreach ($this->resources as $resource) {
-            if ($resource::getModel() === $class) {
+            // many content types share `Entry`: none of them is the resource of the model
+            if ($resource->kind() !== ResourceKind::Content && $resource::getModel() === $class) {
                 return $resource;
             }
         }

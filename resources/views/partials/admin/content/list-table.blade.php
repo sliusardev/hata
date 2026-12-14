@@ -13,7 +13,7 @@
                 <flux:table.column sortable :sorted="$this->sortColumn() === 'title'" :direction="$this->sortDirection()" wire:click="sort('title')">{{ __('hata::content.list.columns.title') }}</flux:table.column>
             @endif
             @foreach ($this->listColumns as $column)
-                @include('hata::partials.admin.lists.column-header', ['column' => $column, 'sortBy' => $this->sortColumn(), 'direction' => $this->sortDirection(), 'label' => $column->key === 'taxonomies' ? implode(' / ', array_map(fn ($taxonomy) => $taxonomy->pluralLabel(), $taxonomies)) : null])
+                @include('hata::partials.admin.lists.column-header', ['column' => $column, 'sortBy' => $this->sortColumn(), 'direction' => $this->sortDirection(), 'label' => $column->key === 'taxonomies' ? implode(' / ', array_map(fn ($taxonomy) => $taxonomy->pluralModelLabel(), $taxonomies)) : null])
             @endforeach
             <flux:table.column align="end"><span class="sr-only">{{ __('hata::content.list.columns.actions') }}</span></flux:table.column>
         </flux:table.columns>
@@ -25,7 +25,7 @@
                     $depth = $indent ? $entry->depth() : 0;
                     $rowAbilities = $typeAbilities[$entry->type] ?? $abilities;
                     $rowPublishes = $publishes && $entry->type()->supports('publication');
-                    $editUrl = route('admin.content.edit', ['type' => $entry->type, 'entry' => $entry->id]);
+                    $editUrl = $entry->editUrl();
                     $thumb = $entry->image?->thumbUrl();
                     $stateColor = match ($state) {
                         Hata\Enums\EntryState::Published => 'green',

@@ -6,7 +6,7 @@
 
 @section('content')
     <header class="page-header">
-        <h1 class="page-header__title">{{ $type->pluralLabel() }}</h1>
+        <h1 class="page-header__title">{{ $type->pluralModelLabel() }}</h1>
     </header>
 
     @if ($records->isEmpty())

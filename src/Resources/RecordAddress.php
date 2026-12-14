@@ -39,4 +39,22 @@ interface RecordAddress
      * the base, the parent's path, each followed by `/`), or null when the record has no address in that language.
      */
     public function prefix(Resource $resource, Model $record, string $locale): ?string;
+
+    /**
+     * The prefix of a record at the top in the language (`/`, the language's prefix, the base, each followed by `/`),
+     * or null when the resource has no pages in that language. In memory.
+     */
+    public function root(Resource $resource, string $locale): ?string;
+
+    /**
+     * The foreign keys that file the record under a parent, in the order they win. In memory.
+     *
+     * @return list<string>
+     */
+    public function parentKeys(Resource $resource, Model $record): array;
+
+    /**
+     * The relation that files the record under a parent now, or null at the top. In memory.
+     */
+    public function parentRelation(Resource $resource, Model $record): ?string;
 }

@@ -6,7 +6,7 @@ use Livewire\Attributes\Layout;
 new #[Layout('hata::layouts.app')] class extends EntryListPage {
     public function render(): mixed
     {
-        return $this->view()->title($this->contentType->pluralLabel());
+        return $this->view()->title($this->contentType->pluralModelLabel());
     }
 }; ?>
 
@@ -46,21 +46,21 @@ new #[Layout('hata::layouts.app')] class extends EntryListPage {
 >
     <div class="flex flex-wrap items-start justify-between gap-4">
         <div>
-            <flux:heading size="xl" level="1">{{ $contentType->pluralLabel() }}</flux:heading>
+            <flux:heading size="xl" level="1">{{ $contentType->pluralModelLabel() }}</flux:heading>
             <flux:subheading>{{ $contentType->description() }}</flux:subheading>
         </div>
 
         <div class="flex flex-wrap items-center gap-2">
             <x-hata::admin.content-width-toggle />
             @if ($abilities['create'])
-                <flux:button variant="primary" icon="plus" :href="route('admin.content.create', ['type' => $type])" wire:navigate data-test="create-entry">
+                <flux:button variant="primary" icon="plus" :href="$this->contentType->getUrl('create')" wire:navigate data-test="create-entry">
                     {{ $contentType->createLabel() }}
                 </flux:button>
             @endif
         </div>
     </div>
 
-    @include('hata::partials.admin.content.list-tabs', ['label' => $contentType->pluralLabel()])
+    @include('hata::partials.admin.content.list-tabs', ['label' => $contentType->pluralModelLabel()])
 
     <div class="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
         <flux:input
@@ -89,8 +89,8 @@ new #[Layout('hata::layouts.app')] class extends EntryListPage {
         {{-- A filter per taxonomy of the type; chosen together they narrow the list to records under all of them. --}}
         @foreach ($this->termFilterOptions as $taxonomyKey => $options)
             <x-hata::admin.searchable-select class="w-full sm:max-w-52" wire:key="term-filter-{{ $taxonomyKey }}">
-                <flux:select wire:model.live="termFilter.{{ $taxonomyKey }}" :aria-label="$taxonomies[$taxonomyKey]->pluralLabel()" data-test="list-term-{{ $taxonomyKey }}">
-                    <flux:select.option value="">{{ __('hata::content.list.term_all', ['taxonomy' => $taxonomies[$taxonomyKey]->pluralLabel()]) }}</flux:select.option>
+                <flux:select wire:model.live="termFilter.{{ $taxonomyKey }}" :aria-label="$taxonomies[$taxonomyKey]->pluralModelLabel()" data-test="list-term-{{ $taxonomyKey }}">
+                    <flux:select.option value="">{{ __('hata::content.list.term_all', ['taxonomy' => $taxonomies[$taxonomyKey]->pluralModelLabel()]) }}</flux:select.option>
                     @foreach ($options as $option)
                         <flux:select.option :value="(string) $option['id']" wire:key="term-option-{{ $option['id'] }}">{{ $option['label'] }}</flux:select.option>
                     @endforeach
@@ -121,9 +121,9 @@ new #[Layout('hata::layouts.app')] class extends EntryListPage {
         @elseif ($inTrash)
             <x-hata::admin.empty-state icon="trash" :heading="__('hata::content.list.empty_trash.title')" :description="trans_choice('hata::content.list.empty_trash.description', $trashDays)" />
         @elseif ($tab === 'all' && $counts['all'] === 0)
-            <x-hata::admin.empty-state :icon="$contentType->icon()" :heading="__('hata::content.list.empty.title')" :description="__('hata::content.list.empty.description')">
+            <x-hata::admin.empty-state :icon="$contentType->navigationIcon()" :heading="__('hata::content.list.empty.title')" :description="__('hata::content.list.empty.description')">
                 @if ($abilities['create'])
-                    <flux:button variant="primary" size="sm" icon="plus" class="mt-4" :href="route('admin.content.create', ['type' => $type])" wire:navigate>
+                    <flux:button variant="primary" size="sm" icon="plus" class="mt-4" :href="$this->contentType->getUrl('create')" wire:navigate>
                         {{ $contentType->createLabel() }}
                     </flux:button>
                 @endif

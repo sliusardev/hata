@@ -69,7 +69,7 @@ it('puts no theme in use for the update of a component that is not the theme\'s'
 it('puts no theme in use for an update whose text only mentions a theme view', function () {
     themeWithLivewireComponent();
 
-    $snapshot = json_encode(['data' => ['body' => 'theme::blocks.text'], 'memo' => ['name' => 'hata::admin.content.edit']]);
+    $snapshot = json_encode(['data' => ['body' => 'theme::blocks.text'], 'memo' => ['name' => 'hata::admin.resources.edit']]);
 
     $this->postJson(route('default-livewire.update'), ['components' => [['snapshot' => $snapshot, 'updates' => [], 'calls' => []]]], ['X-Livewire' => '1']);
 

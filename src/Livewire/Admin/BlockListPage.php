@@ -161,7 +161,7 @@ abstract class BlockListPage extends Component
      */
     public function emptyTrashScope(): string
     {
-        $types = implode(', ', array_map(fn (ContentType $type): string => $type->pluralLabel(), $this->typesAllowed('delete')));
+        $types = implode(', ', array_map(fn (ContentType $type): string => $type->pluralModelLabel(), $this->typesAllowed('delete')));
         $language = $this->locale !== '' ? app(ContentLocales::class)->language($this->locale)->native : null;
 
         return $language === null

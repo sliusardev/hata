@@ -74,7 +74,7 @@ it('recent changes lists the 8 latest edited records with links', function () {
         ->assertDontSee('Page-2<', false)
         ->assertDontSee('Page-1<', false);
     $latest = Entry::where('title', 'Page-10')->first();
-    $component->assertSee(route('admin.content.edit', ['type' => 'pages', 'entry' => $latest]), false);
+    $component->assertSee(route('admin.content.edit', ['resource' => 'pages', 'record' => $latest->id]), false);
     expect($queries)->toBe(1);
 });
 

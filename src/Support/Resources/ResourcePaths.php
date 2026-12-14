@@ -340,6 +340,23 @@ class ResourcePaths implements RecordAddress
     }
 
     /**
+     * `/`, the language's prefix and the base, each followed by `/`; null when the resource has no base in the
+     * language. In memory.
+     */
+    public function root(Resource $resource, string $locale): ?string
+    {
+        $base = $this->resources->baseFor($resource, $locale);
+
+        if ($base === null) {
+            return null;
+        }
+
+        $root = '/'.implode('/', array_filter([app(ContentLocales::class)->canonicalPrefix($locale), $base], fn (?string $segment): bool => $segment !== null && $segment !== ''));
+
+        return $root === '/' ? '/' : $root.'/';
+    }
+
+    /**
      * A row's key as a lock reads it: an integer or a string, else null.
      */
     private static function rowKey(mixed $key): int|string|null

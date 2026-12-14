@@ -222,7 +222,7 @@ describe('preview', function () {
             ->assertSee('class="hata-strip hata-strip--draft ', escape: false)
             ->assertSeeText(__('hata::content.public.draft', locale: 'uk'))
             ->assertSee('<meta name="robots" content="noindex">', escape: false)
-            ->assertSee('href="'.route('admin.content.edit', ['type' => 'pages', 'entry' => $draft->id]).'"', escape: false);
+            ->assertSee('href="'.route('admin.content.edit', ['resource' => 'pages', 'record' => $draft->id]).'"', escape: false);
 
         expect($response->headers->get('Cache-Control'))->toContain('no-store');
     });
@@ -247,7 +247,7 @@ describe('preview', function () {
 
     it('shows an editor a small Edit link on a published page, and a guest neither the link nor a strip', function () {
         [$about] = aboutPages();
-        $edit = route('admin.content.edit', ['type' => 'pages', 'entry' => $about->id]);
+        $edit = route('admin.content.edit', ['resource' => 'pages', 'record' => $about->id]);
 
         $this->get('/about')->assertOk()
             ->assertDontSee('data-test="preview-strip"', escape: false)
@@ -676,9 +676,9 @@ describe('admin links', function () {
         $draft = Entry::factory()->page()->draft()->inLocale('uk')->create(['title' => 'Чернетка', 'slug' => 'draft', 'path' => 'draft']);
         browseAs($editor = pageEditor());
 
-        Livewire::withQueryParams(['locale' => 'uk'])->test('hata::admin.content.index', ['type' => 'pages'])
+        Livewire::withQueryParams(['locale' => 'uk'])->test('hata::admin.content.index', ['resource' => 'pages'])
             ->assertSeeHtml('href="'.$about->url().'"');
-        Livewire::test('hata::admin.content.edit', ['type' => 'pages', 'entry' => $draft])
+        Livewire::test('hata::admin.resources.edit', ['resource' => 'pages', 'record' => $draft->id])
             ->assertSee(__('hata::content.form.preview'))
             ->assertSeeHtml('href="'.$draft->url().'"');
 

@@ -4,7 +4,8 @@
     null), $source (a new translation's source or null) and $readOnly.
 
     A new record of its own chooses its language among the switched-on ones (`locale`, which its relationships follow);
-    a new translation and a saved record show theirs, fixed (a saved record keeps its language in this release). Then
+    a new translation shows its own, fixed; a saved record may move to a switched-on language its group lacks (the
+    select of `moveChoices()`, the move happens on Save; decision 63), else shows its own, fixed. Then
     a row per other language (partials/admin/translations/rows): the translation with its state, "Unlink", or
     "Choose" and "Create" (an empty form, or a copy) for a missing one; "Unlink this record" when its group has
     another. The `locale` error of a save (the language just taken or switched off) is shown here.
@@ -13,6 +14,7 @@
     $language = $this->language();
     $slots = $this->translationSlots;
     $choosing = $record === null && $source === null && ! $readOnly;
+    $moving = $record !== null ? $this->moveChoices() : [];
     $languageOff = ! app(Hata\Support\Localization\ContentLocales::class)->isActive($language->code);
     $present = collect($slots)->filter(fn ($slot) => $slot->state !== 'missing')->count();
 @endphp
@@ -34,6 +36,20 @@
                     @endforeach
                 </flux:select>
             </x-hata::admin.searchable-select>
+            <flux:error name="locale" />
+        </div>
+    @elseif ($moving !== [])
+        <div class="mb-4">
+            <x-hata::admin.searchable-select>
+                <flux:select wire:model.live="locale" :label="__('hata::resources.translations.move')" data-test="record-locale-move">
+                    @foreach ($moving as $choice)
+                        <flux:select.option :value="$choice->code" wire:key="locale-move-{{ $choice->code }}" data-test="locale-move-{{ $choice->code }}">{{ $choice->native }} ({{ strtoupper($choice->code) }})</flux:select.option>
+                    @endforeach
+                </flux:select>
+            </x-hata::admin.searchable-select>
+            @if ($this->locale !== (string) $record->getAttribute('locale'))
+                <flux:text class="mt-2 text-xs" data-test="locale-move-hint">{{ __('hata::resources.translations.move_hint') }}</flux:text>
+            @endif
             <flux:error name="locale" />
         </div>
     @else

@@ -39,7 +39,7 @@ function contentViewer(array $permissions = []): User
  */
 function entryList(array $query = []): Testable
 {
-    return Livewire::withQueryParams($query)->test('hata::admin.content.index', ['type' => 'pages']);
+    return Livewire::withQueryParams($query)->test('hata::admin.content.index', ['resource' => 'pages']);
 }
 
 test('guests are redirected to the login page', function () {
@@ -83,19 +83,19 @@ test('edit or create without view opens the list, the sidebar item and a record'
 
     $this->get(route('admin.dashboard'))->assertSee('href="'.route('admin.content.index', 'pages', absolute: false).'"', false);
     $this->get(route('admin.content.index', 'pages'))->assertOk()->assertSee('About the company');
-    $this->get(route('admin.content.edit', ['type' => 'pages', 'entry' => $page->id]))->assertOk();
+    $this->get(route('admin.content.edit', ['resource' => 'pages', 'record' => $page->id]))->assertOk();
 })->with(['pages.edit', 'pages.create']);
 
 test('a translation form opens only from a source the actor may view', function () {
     $this->actingAs(User::factory()->withPermissions(['admin.access', 'pages.create'])->create());
     $page = Entry::factory()->create();
 
-    $this->get(route('admin.content.create', ['type' => 'pages', 'from' => $page->id, 'locale' => 'uk']))->assertOk();
+    $this->get(route('admin.content.create', ['resource' => 'pages', 'from' => $page->id, 'locale' => 'uk']))->assertOk();
 
     // A record the actor may not view (a rule a later part may add): the translation form refuses it.
     Gate::before(fn (User $user, string $ability, array $arguments): ?bool => $ability === 'view' && ($arguments[0] ?? null) instanceof Entry ? false : null);
 
-    $this->get(route('admin.content.create', ['type' => 'pages', 'from' => $page->id, 'locale' => 'uk']))->assertForbidden();
+    $this->get(route('admin.content.create', ['resource' => 'pages', 'from' => $page->id, 'locale' => 'uk']))->assertForbidden();
 });
 
 test('the content group shows with media.view alone, without the pages item', function () {
@@ -258,15 +258,15 @@ test('a row lists every language of the site as a link to the translation or to 
         ->assertSeeHtml('data-test="chip-en" data-state="this"')
         ->assertSeeHtml('data-test="chip-uk" data-state="draft"')
         ->assertSeeHtml('data-test="chip-pl" data-state="missing"')
-        ->assertSee(route('admin.content.edit', ['type' => 'pages', 'entry' => $uk->id]), false)
-        ->assertSee(route('admin.content.create', ['type' => 'pages', 'from' => $page->id, 'locale' => 'pl']));
+        ->assertSee(route('admin.content.edit', ['resource' => 'pages', 'record' => $uk->id]), false)
+        ->assertSee(route('admin.content.create', ['resource' => 'pages', 'from' => $page->id, 'locale' => 'pl']));
 });
 
 test('a missing translation is not a create link without pages.create', function () {
     $this->actingAs(contentViewer());
     $page = Entry::factory()->create();
 
-    entryList()->assertDontSee(route('admin.content.create', ['type' => 'pages', 'from' => $page->id, 'locale' => 'uk']));
+    entryList()->assertDontSee(route('admin.content.create', ['resource' => 'pages', 'from' => $page->id, 'locale' => 'uk']));
 });
 
 test('one language site hides the language controls and the translations column', function () {
@@ -288,7 +288,7 @@ test('two language site shows the language controls', function () {
 });
 
 test('the create button needs pages.create, and the new form opens in the language of the list', function () {
-    $create = 'href="'.route('admin.content.create', ['type' => 'pages']).'"';
+    $create = 'href="'.route('admin.content.create', ['resource' => 'pages']).'"';
 
     $this->actingAs(contentViewer());
     entryList()->assertDontSeeHtml($create);
@@ -296,7 +296,7 @@ test('the create button needs pages.create, and the new form opens in the langua
     $this->actingAs(contentViewer(['pages.create']));
     entryList()->set('locale', 'uk')->assertSeeHtml($create);
 
-    Livewire::test('hata::admin.content.create', ['type' => 'pages'])->assertSet('locale', 'uk');
+    Livewire::test('hata::admin.resources.create', ['resource' => 'pages'])->assertSet('locale', 'uk');
 });
 
 test('trashing from the row needs pages.delete and takes the subpages along', function () {
@@ -379,7 +379,7 @@ test('the title links to the edit page', function () {
     $this->actingAs(contentViewer());
     $page = Entry::factory()->create(['title' => 'Linked page']);
 
-    entryList()->assertSee(route('admin.content.edit', ['type' => 'pages', 'entry' => $page->id]), false);
+    entryList()->assertSee(route('admin.content.edit', ['resource' => 'pages', 'record' => $page->id]), false);
 });
 
 test('empty states: first record, nothing matches, empty trash', function () {
@@ -483,10 +483,10 @@ test('the create and edit pages exist and authorize', function () {
 
     $this->actingAs(contentViewer());
     $this->get(route('admin.content.create', 'pages'))->assertForbidden();
-    $this->get(route('admin.content.edit', ['type' => 'pages', 'entry' => $page->id]))->assertOk();
+    $this->get(route('admin.content.edit', ['resource' => 'pages', 'record' => $page->id]))->assertOk();
 
     $this->actingAs(User::factory()->withPermissions(['admin.access'])->create());
-    $this->get(route('admin.content.edit', ['type' => 'pages', 'entry' => $page->id]))->assertForbidden();
+    $this->get(route('admin.content.edit', ['resource' => 'pages', 'record' => $page->id]))->assertForbidden();
 
     $this->actingAs(contentViewer(['pages.create']));
     $this->get(route('admin.content.create', 'pages'))->assertOk();

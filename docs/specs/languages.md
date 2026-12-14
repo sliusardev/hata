@@ -91,7 +91,7 @@ Three site settings, applied over config like the others (`docs/specs/site-setti
   prefix (`canonicalPrefix()`). The public addresses Hata prints go through it (`Entry::url()` for records, lists and
   terms, the home page, menus, the switcher, canonical, `hreflang`, `/sitemap.xml`, `home_url()`, the Themes page's
   "Open site", the admin's "View site" (sidebar and top bar, a `TopbarItem` with `localized: true`), the logo of the
-  sign-in pages, the record form's address line (`EntryFormPage::addressPrefix()`, through `canonicalPrefix()`) and
+  sign-in pages, the record form's address line (`ResourceFormPage::addressCard()`, through `canonicalPrefix()`) and
   the theme preview's redirect).
 - `alternates()`: the current public page in every active language (code → address); empty elsewhere.
 - `useAlternates($alternates)`: a page whose address differs per language (a content record) hands over its own

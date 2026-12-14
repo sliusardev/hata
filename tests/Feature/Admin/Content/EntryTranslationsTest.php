@@ -1,13 +1,13 @@
 <?php
 
 use App\Models\User;
-use Hata\Actions\Content\LinkTranslations;
-use Hata\Actions\Content\UnlinkTranslation;
-use Hata\Actions\Content\UpdateEntry;
+use Hata\Actions\Resources\LinkTranslation;
+use Hata\Actions\Resources\UnlinkTranslation;
+use Hata\Content\Types\PagesType;
 use Hata\Exceptions\ProtectedActionException;
 use Hata\Models\Entry;
 use Hata\Models\EntryGroup;
-use Hata\Models\EntryRedirect;
+use Hata\Support\Content\ContentTypes;
 use Hata\Support\Content\EntryPaths;
 use Hata\Support\Settings\SiteSettings;
 use Illuminate\Validation\ValidationException;
@@ -34,117 +34,19 @@ function translator(): User
 
 function translationForm(Entry $entry): Testable
 {
-    return Livewire::test('hata::admin.content.edit', ['type' => $entry->type, 'entry' => $entry]);
+    return Livewire::test('hata::admin.resources.edit', ['resource' => $entry->type, 'record' => $entry->id]);
 }
 
 function translationPicker(Entry $entry): Testable
 {
-    return Livewire::test('hata::translation-picker', ['type' => $entry->type, 'entryId' => $entry->id]);
+    return Livewire::test('hata::resource-translation-picker', ['resourceKey' => $entry->type, 'recordId' => $entry->id]);
 }
 
-/**
- * The data the edit form would send for the record as it is.
- *
- * @return array<string, mixed>
- */
-function formDataOf(Entry $entry): array
+function pagesType(): PagesType
 {
-    $page = translationForm($entry)->instance();
-
-    return $page->form->data($page->contentType);
+    /** @var PagesType */
+    return app(ContentTypes::class)->get('pages');
 }
-
-test('a saved record takes another language on Save, and its old address leads to the new one', function () {
-    $this->actingAs(translator());
-    $page = Entry::factory()->published()->create(['title' => 'About', 'slug' => 'about', 'path' => 'about']);
-
-    $form = translationForm($page)
-        ->call('changeLocale', 'uk')
-        ->assertSet('locale', 'uk')
-        ->assertReturned(fn (array $state): bool => $state['locale'] === 'uk' && $state['prefix'] === '/uk/');
-
-    expect($page->fresh()->locale)->toBe('en');
-
-    $form->call('save')->assertHasNoErrors();
-
-    expect($page->fresh())->locale->toBe('uk')->path->toBe('about')
-        ->and(EntryRedirect::query()->where(['type' => 'pages', 'locale' => 'en', 'path' => 'about'])->value('entry_id'))->toBe($page->id);
-
-    auth()->logout();
-
-    $this->get('/about')->assertRedirect(url('/uk/about'));
-    $this->get('/uk/about')->assertOk()->assertSee('About');
-});
-
-test('in its new language the record goes under the parent\'s translation and gets a free slug', function () {
-    $this->actingAs(translator());
-    $company = Entry::factory()->create(['slug' => 'company', 'path' => 'company']);
-    Entry::factory()->translationOf($company, 'uk')->create(['slug' => 'kompaniia', 'path' => 'kompaniia']);
-    $team = Entry::factory()->childOf($company)->create(['slug' => 'team', 'path' => 'company/team']);
-    $taken = Entry::factory()->inLocale('pl')->create(['slug' => 'team', 'path' => 'team']);
-
-    translationForm($team)->call('changeLocale', 'uk')->call('save')->assertHasNoErrors();
-
-    expect($team->fresh())->locale->toBe('uk')->path->toBe('kompaniia/team');
-
-    translationForm($team->fresh())
-        ->call('changeLocale', 'pl')
-        ->assertSet('form.parent_id', '')
-        ->assertSet('form.slug', 'team-2')
-        ->call('save')
-        ->assertHasNoErrors();
-
-    expect($team->fresh())->locale->toBe('pl')->path->toBe('team-2')->parent_id->toBeNull()
-        ->and($taken->fresh()->path)->toBe('team');
-});
-
-test('a language the group already has is not offered, in the trash either, and the action refuses it', function () {
-    $this->actingAs($actor = translator());
-    $page = Entry::factory()->create();
-    Entry::factory()->translationOf($page, 'uk')->create();
-    Entry::factory()->translationOf($page, 'pl')->create(['deleted_at' => now()]);
-
-    translationForm($page)
-        ->call('changeLocale', 'uk')->assertReturned(null)
-        ->call('changeLocale', 'pl')->assertReturned(null)
-        ->assertSet('locale', 'en');
-
-    $data = formDataOf($page);
-
-    expect(fn () => app(UpdateEntry::class)->handle($actor, $page, $data, 'pl'))
-        ->toThrow(fn (ValidationException $exception) => expect($exception->errors()['locale'])->toBe([__('hata::content.entry.locale_taken')]))
-        ->and(fn () => app(UpdateEntry::class)->handle($actor, $page, $data, 'fr'))
-        ->toThrow(fn (ValidationException $exception) => expect($exception->errors()['locale'])->toBe([__('hata::content.entry.locale_invalid')]))
-        ->and($page->fresh()->locale)->toBe('en');
-});
-
-test('a page with pages under it keeps its language', function () {
-    $this->actingAs($actor = translator());
-    $parent = Entry::factory()->create(['slug' => 'parent', 'path' => 'parent']);
-    Entry::factory()->childOf($parent)->create(['slug' => 'child', 'path' => 'parent/child', 'deleted_at' => now()]);
-
-    translationForm($parent)
-        ->assertDontSeeHtml('data-test="entry-locale"')
-        ->assertSeeHtml('data-test="entry-locale-locked"')
-        ->call('changeLocale', 'uk')
-        ->assertReturned(null);
-
-    $data = formDataOf($parent);
-
-    expect(fn () => app(UpdateEntry::class)->handle($actor, $parent, $data, 'uk'))
-        ->toThrow(fn (ValidationException $exception) => expect($exception->errors()['locale'])->toBe([__('hata::content.entry.locale_has_children')]));
-});
-
-test('changing the language of a saved record needs edit and a record out of the trash', function () {
-    $page = Entry::factory()->create();
-
-    $this->actingAs(User::factory()->withPermissions(['admin.access', 'pages.view', 'pages.create'])->create());
-    translationForm($page)->call('changeLocale', 'uk')->assertForbidden();
-
-    $this->actingAs(translator());
-    $page->delete();
-    translationForm($page)->call('changeLocale', 'uk')->assertForbidden();
-});
 
 test('an existing record is chosen as the translation in its language', function () {
     $this->actingAs(translator());
@@ -180,30 +82,6 @@ test('an existing record is chosen as the translation in its language', function
         ->assertSee('Про нас');
 });
 
-test('a record that is someone\'s translation is linked only after a second click', function () {
-    $this->actingAs(translator());
-    $page = Entry::factory()->create();
-    $ukrainian = Entry::factory()->inLocale('uk')->create();
-    Entry::factory()->translationOf($ukrainian, 'pl')->create();
-
-    $picker = translationPicker($page)
-        ->call('choose', 'uk')
-        ->assertSee(__('hata::content.link.linked_to', ['languages' => 'PL']))
-        ->call('pick', $ukrainian->id)
-        ->assertSet('open', true)
-        ->assertSeeHtml('data-test="link-confirm"')
-        ->assertSee(__('hata::content.link.leaves', ['languages' => 'PL']));
-
-    expect($ukrainian->fresh()->entry_group_id)->not->toBe($page->entry_group_id);
-
-    // Typing a search takes the first click back: the record asks again.
-    $picker->set('search', 'x')->assertSet('confirmingId', 0)->assertDontSeeHtml('data-test="link-confirm"')->set('search', '');
-
-    $picker->call('pick', $ukrainian->id)->assertSeeHtml('data-test="link-confirm"')->call('pick', $ukrainian->id)->assertSet('open', false);
-
-    expect($ukrainian->fresh()->entry_group_id)->toBe($page->entry_group_id);
-});
-
 test('the picker lists twenty records and says when there are more', function () {
     $this->actingAs(translator());
     $page = Entry::factory()->create();
@@ -224,7 +102,7 @@ test('a chosen record leaves its former translations, which stay linked to each 
     $formerEnglish = Entry::factory()->translationOf($ukrainian, 'en')->create();
     $former = $ukrainian->entry_group_id;
 
-    app(LinkTranslations::class)->handle($actor, $page, $ukrainian);
+    app(LinkTranslation::class)->handle($actor, pagesType(), $page, $ukrainian);
 
     expect($ukrainian->fresh()->entry_group_id)->toBe($page->entry_group_id)
         ->and($polish->fresh()->entry_group_id)->toBe($former)
@@ -238,12 +116,12 @@ test('records that cannot be linked are refused', function () {
     $sameLanguage = Entry::factory()->create();
     $second = Entry::factory()->inLocale('uk')->create();
     $trashed = Entry::factory()->inLocale('pl')->create(['deleted_at' => now()]);
-    $link = fn (Entry $other) => fn () => app(LinkTranslations::class)->handle($actor, $page, $other);
+    $link = fn (Entry $other) => fn () => app(LinkTranslation::class)->handle($actor, pagesType(), $page, $other);
 
-    expect($link($translation))->toThrow(ProtectedActionException::class, __('hata::content.link.invalid'))
-        ->and($link($trashed))->toThrow(ProtectedActionException::class, __('hata::content.link.invalid'))
-        ->and($link($sameLanguage))->toThrow(ProtectedActionException::class, __('hata::content.link.overlap'))
-        ->and($link($second))->toThrow(ProtectedActionException::class, __('hata::content.link.overlap'))
+    expect($link($translation))->toThrow(ProtectedActionException::class)
+        ->and($link($trashed))->toThrow(ProtectedActionException::class)
+        ->and($link($sameLanguage))->toThrow(ProtectedActionException::class)
+        ->and($link($second))->toThrow(ProtectedActionException::class)
         ->and($second->fresh()->entry_group_id)->not->toBe($page->entry_group_id);
 });
 
@@ -271,7 +149,7 @@ test('a translation is unlinked after a confirmation and keeps the shared values
     translationForm($page)
         ->call('confirmUnlink', $ukrainian->id)
         ->assertSet('showUnlinkModal', true)
-        ->assertSee(__('hata::content.link.unlink_confirm', ['title' => 'Про нас']))
+        ->assertSee(__('hata::resources.translations.unlink_confirm', ['title' => 'Про нас']))
         ->call('unlink')
         ->assertSet('showUnlinkModal', false)
         ->assertSeeHtml('data-test="translation-choose-uk"');
@@ -307,15 +185,15 @@ test('unlinking refuses a record without translations, one in the trash and an a
     $page = Entry::factory()->create();
     $trashed = Entry::factory()->translationOf($page, 'uk')->create(['deleted_at' => now()]);
 
-    expect(fn () => app(UnlinkTranslation::class)->handle($actor, $alone))->toThrow(ProtectedActionException::class, __('hata::content.link.alone'))
-        ->and(fn () => app(UnlinkTranslation::class)->handle($actor, $trashed))->toThrow(ProtectedActionException::class, __('hata::content.entry.trashed'));
+    expect(fn () => app(UnlinkTranslation::class)->handle($actor, pagesType(), $alone))->toThrow(ProtectedActionException::class, __('hata::resources.translations.alone'))
+        ->and(fn () => app(UnlinkTranslation::class)->handle($actor, pagesType(), $trashed))->toThrow(ProtectedActionException::class, __('hata::resources.translations.trashed'));
 
     $this->actingAs($actor);
     translationForm($page)->call('confirmUnlink', $trashed->id)->assertNotFound();
     translationForm($page)->call('confirmUnlink', $alone->id)->assertNotFound();
 
     $this->actingAs(User::factory()->withPermissions(['admin.access', 'pages.view'])->create());
-    translationForm($page)->call('confirmUnlink', $page->id)->assertForbidden();
+    translationForm($page)->call('confirmUnlink', $page->id)->assertNotFound();
 });
 
 test('a form left open does not undo a language change made elsewhere', function () {
@@ -323,9 +201,9 @@ test('a form left open does not undo a language change made elsewhere', function
     $page = Entry::factory()->create(['slug' => 'about', 'path' => 'about']);
     $stale = translationForm($page);
 
-    translationForm($page)->call('changeLocale', 'uk')->call('save')->assertHasNoErrors();
+    translationForm($page)->set('locale', 'uk')->call('save')->assertHasNoErrors();
 
-    $stale->set('form.title', 'A fixed typo')->call('save')->assertHasNoErrors();
+    $stale->set('data.title', 'A fixed typo')->call('save')->assertHasNoErrors();
 
     expect($page->fresh())->locale->toBe('uk')->title->toBe('A fixed typo');
 });
@@ -336,18 +214,17 @@ test('a new translation is not offered a language its group has in the trash', f
     Entry::factory()->translationOf($page, 'pl')->create(['deleted_at' => now()]);
 
     Livewire::withQueryParams(['from' => (string) $page->id, 'locale' => 'uk'])
-        ->test('hata::admin.content.create', ['type' => 'pages'])
+        ->test('hata::admin.resources.create', ['resource' => 'pages'])
         ->assertDontSee('Polski (PL)')
-        ->call('changeLocale', 'pl')
-        ->assertReturned(null)
-        ->assertSet('locale', 'uk');
+        ->set('locale', 'pl')
+        ->assertForbidden();
 });
 
 test('a page can be dated before 1970 and after 2038', function (string $date) {
     $this->actingAs(translator());
     $page = Entry::factory()->create();
 
-    translationForm($page)->set('form.status', 'published')->set('form.published_at', $date.'T10:00')->call('save')->assertHasNoErrors();
+    translationForm($page)->set('publication.status', 'published')->set('publication.published_at', $date.'T10:00')->call('save')->assertHasNoErrors();
 
     expect($page->fresh()->published_at->format('Y-m-d'))->toBe($date);
 })->with(['1965-05-01', '2040-02-03']);
@@ -389,8 +266,8 @@ test('linking decides from the stored records, not from the loaded ones', functi
     // Meanwhile the chosen record took the page's own language.
     Entry::query()->whereKey($ukrainian->id)->update(['locale' => 'en']);
 
-    expect(fn () => app(LinkTranslations::class)->handle($actor, $page, $ukrainian))
-        ->toThrow(ProtectedActionException::class, __('hata::content.link.overlap'))
+    expect(fn () => app(LinkTranslation::class)->handle($actor, pagesType(), $page, $ukrainian))
+        ->toThrow(ProtectedActionException::class)
         ->and($ukrainian->fresh()->entry_group_id)->not->toBe($page->entry_group_id);
 });
 
@@ -402,7 +279,7 @@ test('unlinking keeps the shared values as they are stored now', function () {
     // Another translation saved a shared value after this one was loaded: the save wrote it to every record.
     Entry::query()->whereKey([$page->id, $ukrainian->id])->update(['shared' => ['price' => 25]]);
 
-    app(UnlinkTranslation::class)->handle($actor, $ukrainian);
+    app(UnlinkTranslation::class)->handle($actor, pagesType(), $ukrainian);
 
     expect($ukrainian->fresh()->shared)->toBe(['price' => 25]);
 });

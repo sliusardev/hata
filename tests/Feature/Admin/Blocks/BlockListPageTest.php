@@ -90,10 +90,10 @@ it('lists the blocks of every type with their Type and Position columns', functi
 
     expect(blockRows($html))->toEqualCanonicalizing([$note->id, $phones->id, $nav->id])
         ->and($html)->toContain(__('hata::blocks.list.columns.type'))
-        ->toContain('data-test="block-type-'.$phones->id.'">'.e(app(ContentTypes::class)->get('contacts')->label()).'<')
+        ->toContain('data-test="block-type-'.$phones->id.'">'.e(app(ContentTypes::class)->get('contacts')->modelLabel()).'<')
         ->toContain('data-test="block-position-'.$note->id.'">Footer<')
         ->toContain('data-test="block-position-'.$phones->id.'">'.e(__('hata::blocks.placement.not_placed')).'<')
-        ->toContain('href="'.route('admin.content.edit', ['type' => 'menu', 'entry' => $nav->id]).'"')
+        ->toContain('href="'.route('admin.content.edit', ['resource' => 'menu', 'record' => $nav->id]).'"')
         ->toContain('data-test="blocks-tab-all"')
         ->toContain('data-test="blocks-tab-positions"')
         ->not->toContain('About us')
@@ -329,7 +329,7 @@ it('says in the empty-trash dialog what it covers: the trash of the types and th
         // both trashed text blocks, whatever the position and the search; contacts may not be deleted
         ->assertSet('bulkCount', 2)
         ->assertSeeHtml('data-test="empty-trash-scope"')
-        ->assertSee(__('hata::blocks.list.empty_scope', ['types' => app(ContentTypes::class)->get('text')->pluralLabel(), 'language' => 'English']));
+        ->assertSee(__('hata::blocks.list.empty_scope', ['types' => app(ContentTypes::class)->get('text')->pluralModelLabel(), 'language' => 'English']));
 
     $page->call('runBulk');
 
@@ -340,7 +340,7 @@ it('says in the empty-trash dialog what it covers: the trash of the types and th
     Entry::factory()->published()->create()->delete();
     $this->actingAs($this->admin);
 
-    Livewire::withQueryParams(['tab' => 'trash'])->test('hata::admin.content.index', ['type' => 'pages'])
+    Livewire::withQueryParams(['tab' => 'trash'])->test('hata::admin.content.index', ['resource' => 'pages'])
         ->call('confirmBulk', 'empty')
         ->assertDontSeeHtml('data-test="empty-trash-scope"');
 });
@@ -377,17 +377,17 @@ it('sends the list address of a block type to the Blocks page, and leads a block
     $this->get(route('admin.content.index', 'text'))->assertRedirect(route('admin.blocks', ['type' => 'text']));
 
     // an old bookmark keeps its view; what the Blocks list does not know is dropped
-    $this->get(route('admin.content.index', ['type' => 'text', 'tab' => 'trash', 'q' => 'note', 'locale' => 'uk', 'sort' => 'title', 'dir' => 'desc', 'term' => ['categories' => '5'], 'other' => 'x']))
+    $this->get(route('admin.content.index', ['resource' => 'text', 'tab' => 'trash', 'q' => 'note', 'locale' => 'uk', 'sort' => 'title', 'dir' => 'desc', 'term' => ['categories' => '5'], 'other' => 'x']))
         ->assertRedirect(route('admin.blocks', ['type' => 'text', 'tab' => 'trash', 'q' => 'note', 'locale' => 'uk', 'sort' => 'title', 'dir' => 'desc']));
     $this->get(route('admin.content.index', 'pages'))->assertOk();
 
     $block = blockOf('text', 'Note');
 
-    expect(Livewire::test('hata::admin.content.edit', ['type' => 'text', 'entry' => $block])->html())
+    expect(Livewire::test('hata::admin.resources.edit', ['resource' => 'text', 'record' => $block->id])->html())
         ->toContain('href="'.route('admin.blocks', ['type' => 'text']).'"');
 
-    Livewire::test('hata::admin.content.edit', ['type' => 'text', 'entry' => $block])
-        ->call('trash')
+    Livewire::test('hata::admin.resources.edit', ['resource' => 'text', 'record' => $block->id])
+        ->call('delete')
         ->assertRedirect(route('admin.blocks', ['type' => 'text']));
 });
 

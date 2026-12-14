@@ -125,7 +125,7 @@ it('reaches a usable in the trash and keeps reaching usables without soft delete
         'body' => '<p>Text</p><img data-media-id="'.$media->id.'" alt="">',
     ]);
     $entry->delete();
-    usageOf($media, $entry, 'image');
+    usageOf($media, $entry, 'image_id');
     usageOf($media, $entry, 'body');
 
     app(SiteSettings::class)->put(['logo_light' => $media->id]);

@@ -14,17 +14,17 @@ class BrandsType extends ContentType
         return 'brands';
     }
 
-    public function label(): string
+    public function modelLabel(): string
     {
         return 'Brand';
     }
 
-    public function pluralLabel(): string
+    public function pluralModelLabel(): string
     {
         return 'Brands';
     }
 
-    public function icon(): string
+    public function navigationIcon(): string
     {
         return 'tag';
     }

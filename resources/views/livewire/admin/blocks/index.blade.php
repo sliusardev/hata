@@ -78,7 +78,7 @@ new #[Layout('hata::layouts.app')] class extends BlockListPage {
                 <flux:select wire:model.live="type" :aria-label="__('hata::blocks.list.columns.type')" data-test="list-type">
                     <flux:select.option value="">{{ __('hata::blocks.list.type_all') }}</flux:select.option>
                     @foreach ($blockTypes as $typeKey => $blockType)
-                        <flux:select.option :value="$typeKey" wire:key="type-{{ $typeKey }}">{{ $blockType->pluralLabel() }}</flux:select.option>
+                        <flux:select.option :value="$typeKey" wire:key="type-{{ $typeKey }}">{{ $blockType->pluralModelLabel() }}</flux:select.option>
                     @endforeach
                 </flux:select>
             </x-hata::admin.searchable-select>
@@ -123,7 +123,7 @@ new #[Layout('hata::layouts.app')] class extends BlockListPage {
         @elseif ($inTrash)
             <x-hata::admin.empty-state icon="trash" :heading="__('hata::content.list.empty_trash.title')" :description="trans_choice('hata::content.list.empty_trash.description', $trashDays)" />
         @elseif ($tab === 'all' && $counts['all'] === 0)
-            <x-hata::admin.empty-state :icon="$narrowedType?->icon() ?? 'rectangle-group'" :heading="__('hata::blocks.list.empty.title')" :description="__('hata::blocks.list.empty.description')">
+            <x-hata::admin.empty-state :icon="$narrowedType?->navigationIcon() ?? 'rectangle-group'" :heading="__('hata::blocks.list.empty.title')" :description="__('hata::blocks.list.empty.description')">
                 @if ($creatable !== [])
                     <div class="mt-4">
                         @include('hata::partials.admin.blocks.create', ['types' => $creatable, 'narrowed' => $type, 'size' => 'sm'])

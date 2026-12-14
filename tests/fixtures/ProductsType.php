@@ -22,17 +22,17 @@ class ProductsType extends ContentType
         return 'products';
     }
 
-    public function label(): string
+    public function modelLabel(): string
     {
         return 'Product';
     }
 
-    public function pluralLabel(): string
+    public function pluralModelLabel(): string
     {
         return 'Products';
     }
 
-    public function icon(): string
+    public function navigationIcon(): string
     {
         return 'shopping-bag';
     }

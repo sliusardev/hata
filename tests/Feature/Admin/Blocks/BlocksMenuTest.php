@@ -69,11 +69,11 @@ it('marks Blocks as the current item on both tabs and on the forms of block type
 
     $this->actingAs($admin);
 
-    foreach ([route('admin.blocks.positions'), route('admin.content.create', 'contacts'), route('admin.content.edit', ['type' => 'text', 'entry' => $block->id])] as $url) {
+    foreach ([route('admin.blocks.positions'), route('admin.content.create', 'contacts'), route('admin.content.edit', ['resource' => 'text', 'record' => $block->id])] as $url) {
         expect(blocksLinkIsCurrent($this->get($url)->assertOk()->getContent(), $blocks))->toBeTrue();
     }
 
-    foreach ([route('admin.content.index', 'pages'), route('admin.content.edit', ['type' => 'pages', 'entry' => $page->id])] as $url) {
+    foreach ([route('admin.content.index', 'pages'), route('admin.content.edit', ['resource' => 'pages', 'record' => $page->id])] as $url) {
         expect(blocksLinkIsCurrent($this->get($url)->assertOk()->getContent(), $blocks))->toBeFalse();
     }
 });

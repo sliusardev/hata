@@ -43,13 +43,13 @@ function extendTarget(string $target, string $key): void
 function listHtml(string $type): string
 {
     return $type === 'pages'
-        ? Livewire::test('hata::admin.content.index', ['type' => $type])->html()
+        ? Livewire::test('hata::admin.content.index', ['resource' => $type])->html()
         : Livewire::withQueryParams(['type' => $type])->test('hata::admin.blocks.index')->html();
 }
 
 function formHtml(Entry $entry): string
 {
-    return Livewire::test('hata::admin.content.edit', ['type' => $entry->type, 'entry' => $entry])->html();
+    return Livewire::test('hata::admin.resources.edit', ['resource' => $entry->type, 'record' => $entry->id])->html();
 }
 
 it('resolves a block type through content.@blocks, never content.@records', function () {

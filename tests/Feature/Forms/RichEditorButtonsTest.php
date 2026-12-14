@@ -1,7 +1,6 @@
 <?php
 
 use App\Models\User;
-use Hata\Actions\Content\CreateEntry;
 use Hata\Content\ContentType;
 use Hata\Enums\SystemRole;
 use Hata\Forms\Components\RichEditor;
@@ -82,7 +81,7 @@ it('cleans a record\'s body with the buttons its type gives the body editor', fu
             return 'plain-notes';
         }
 
-        public function icon(): string
+        public function navigationIcon(): string
         {
             return 'document';
         }
@@ -104,7 +103,7 @@ it('cleans a record\'s body with the buttons its type gives the body editor', fu
     });
 
     $type = app(ContentTypes::class)->get('plain-notes');
-    $entry = app(CreateEntry::class)->handle(User::factory()->withRole(SystemRole::SuperAdmin->value)->create(), $type, 'en', [
+    $entry = saveEntry(User::factory()->withRole(SystemRole::SuperAdmin->value)->create(), $type->key(), 'en', [
         'title' => 'First', 'slug' => 'first', 'parent_id' => null, 'author_id' => null, 'image_id' => null,
         'status' => 'published', 'published_at' => null, 'excerpt' => null, 'seo_title' => null,
         'seo_description' => null, 'body' => '<h2>T</h2><table><tbody><tr><td>cell</td></tr></tbody></table><h3>U</h3>', 'fields' => [],

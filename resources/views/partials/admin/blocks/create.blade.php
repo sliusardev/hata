@@ -13,19 +13,19 @@
 
 @if ($first !== null && (count($types) === 1 || $first->key() === $narrowed))
     @if (count($types) === 1)
-        <flux:button variant="primary" icon="plus" :size="$size" :href="route('admin.content.create', ['type' => $first->key()])" wire:navigate data-test="create-block">
+        <flux:button variant="primary" icon="plus" :size="$size" :href="$first->getUrl('create')" wire:navigate data-test="create-block">
             {{ $first->createLabel() }}
         </flux:button>
     @else
         <flux:button.group>
-            <flux:button variant="primary" icon="plus" :size="$size" :href="route('admin.content.create', ['type' => $first->key()])" wire:navigate data-test="create-block">
+            <flux:button variant="primary" icon="plus" :size="$size" :href="$first->getUrl('create')" wire:navigate data-test="create-block">
                 {{ $first->createLabel() }}
             </flux:button>
             <flux:dropdown position="bottom" align="end">
                 <flux:button variant="primary" icon="chevron-down" :size="$size" :aria-label="__('hata::blocks.list.create_other')" data-test="create-block-menu" />
                 <flux:menu>
                     @foreach (array_slice($types, 1) as $type)
-                        <flux:menu.item :icon="$type->icon()" :href="route('admin.content.create', ['type' => $type->key()])" wire:navigate wire:key="create-{{ $type->key() }}" data-test="create-block-{{ $type->key() }}">{{ $type->label() }}</flux:menu.item>
+                        <flux:menu.item :icon="$type->navigationIcon()" :href="$type->getUrl('create')" wire:navigate wire:key="create-{{ $type->key() }}" data-test="create-block-{{ $type->key() }}">{{ $type->modelLabel() }}</flux:menu.item>
                     @endforeach
                 </flux:menu>
             </flux:dropdown>
@@ -38,7 +38,7 @@
         </flux:button>
         <flux:menu>
             @foreach ($types as $type)
-                <flux:menu.item :icon="$type->icon()" :href="route('admin.content.create', ['type' => $type->key()])" wire:navigate wire:key="create-{{ $type->key() }}" data-test="create-block-{{ $type->key() }}">{{ $type->label() }}</flux:menu.item>
+                <flux:menu.item :icon="$type->navigationIcon()" :href="$type->getUrl('create')" wire:navigate wire:key="create-{{ $type->key() }}" data-test="create-block-{{ $type->key() }}">{{ $type->modelLabel() }}</flux:menu.item>
             @endforeach
         </flux:menu>
     </flux:dropdown>

@@ -9,14 +9,18 @@ type, fields, a taxonomy) is in `docs/installing.md`, section "Content types". D
 
 ## Content types
 
-`Hata\Content\ContentType` is the base of one kind of content. A type is a small class:
+`Hata\Content\ContentType` is the base of one kind of content. It extends `Hata\Resources\Resource` (kind
+`ResourceKind::Content`, release 6a): its admin form is the resource form (`ResourceFormPage`, below), its model is
+`Entry` (`getModel()`; `newModel()` is an `Entry` of the type, `getEloquentQuery()` the type's records), its address
+writer `EntryPaths`, its tree relation `parent`, and `can()` goes through `EntryPolicy`, so a site's gate rules apply.
+The site-facing names are Filament's (decision 94). A type is a small class:
 
 | Method | Meaning |
 |---|---|
-| `key()` | the stored type name, the admin address segment and the permission group (`pages`) |
+| `key()` (required: a class without it is refused by `ContentTypes::register()` with a `LogicException`) | the stored type name, the admin address segment and the permission group (`pages`) |
 | `translationPrefix()` | where the type's lines live: `''` for a site's type (`hata_content.types.<key>.*` in the site's own `lang/<locale>/hata_content.php`), `'hata::'` for the kit's types (the four content types and the four block types), a module's namespace (`'shop::'`) for a module's; every label below and the type's permission labels are read through `translationGroup($file)`: `hata_content`/`hata_permissions` for the empty prefix, `<prefix>content`/`<prefix>permissions` otherwise |
-| `label()`, `pluralLabel()` | translated names, from `{translationGroup('content')}.types.<key>.label` / `.plural` by default (`hata_content.types.<key>.label` for a site's type) |
-| `icon()` | icon name for navigation |
+| `modelLabel()`, `pluralModelLabel()` | translated names, from `{translationGroup('content')}.types.<key>.label` / `.plural` by default (`hata_content.types.<key>.label` for a site's type) |
+| `navigationIcon()` | icon name for navigation |
 | `hierarchical()` | records form a tree with a parent and a path |
 | `base($locale)` | first address segment of the type in a language, or null for the root; must be one slug in the slug format (`assertValidBase()`) |
 | `routable()` | whether the type's records have public addresses: true by default, false (final) for a block type (`BlockType`, [blocks](blocks.md)), which the router, the sitemap, the public lists, the content dashboard widget and the Content group of the admin menu leave out |
@@ -29,11 +33,12 @@ type, fields, a taxonomy) is in `docs/installing.md`, section "Content types". D
 | `hasListFilter()` | for a taxonomy: whether the list of its types has a filter by its terms (true by default) |
 | `without()` (protected, default `[]`) | the parts of the common form the type does not use: `body`, `image`, `publication`, `author`, `excerpt`, `seo` (a site's type returns e.g. `['author', 'excerpt']`; `hata:content-type` writes an empty one with the list) |
 | `supports($feature)` | whether a record has a part: not in `without()`; for a taxonomy only `excerpt` and `seo` (a term is a name, an address and a description) and only when not in `without()`. A subclass that overrode `supports()` should return its list from `without()` instead |
-| `bodyEditor(RichEditor $editor)` / `bodyButtons()` | the body's editor: a type returns the `RichEditor::make('body')` it is given with the buttons it wants (`return $editor->disableToolbarButtons(['table', 'video']);`), unchanged by default (every button); `bodyButtons()` is its `allowedButtons()`, the set `EntryWriter` cleans the body with (a block type's body too) |
-| `template(Entry $entry)` | the key of the theme template a record (a term, the chosen home record) is drawn with, chosen in code: null by default; a key whose `templates/<key>.blade.php` the theme in use has heads the record's chain, before the editor's choice (the code wins), with no manifest entry needed; a missing file falls back to the editor's choice, then the type's chain. Gets the loaded record, no query (`docs/specs/themes.md`, "Choosing the template") |
+| `bodyEditor(RichEditor $editor)` / `bodyButtons()` | the body's editor: a type returns the `RichEditor::make('body')` it is given with the buttons it wants (`return $editor->disableToolbarButtons(['table', 'video']);`), unchanged by default (every button); `bodyButtons()` is its `allowedButtons()`, the set the save cleans the body with (a block type's body too) |
+| `template(Model $record)` | the key of the theme template a record (a term, the chosen home record) is drawn with, chosen in code: null by default; a key whose `templates/<key>.blade.php` the theme in use has heads the record's chain, before the editor's choice (the code wins), with no manifest entry needed; a missing file falls back to the editor's choice, then the type's chain. Gets the loaded record, no query (`docs/specs/themes.md`, "Choosing the template") |
 | `perPage()` | admin list page size, 20 by default |
 | `maxContentWidth()`, `contentAlignment()` | the width (`'full'`, `'3xl'` … `'7xl'`, `'screen-2xl'`) and the alignment (`'left'`, `'center'`) of the type's admin list and form; null (the default) takes the panel's `hata.panel.max_content_width`/`content_alignment`, else the list full and the form `7xl`, aligned left; `contentWidth()` (final) resolves them, under the browser key `content.<type>`, or `blocks` for a block type's forms, the Blocks list's ([admin-extensions](admin-extensions.md), "Content width and alignment") |
 | `permission($action)` | `"{key}.{action}"` |
+| `form()` | the resource form of the type, built from the parts above (title, body, excerpt, a "Details" section of `localFields()` named `fields.<name>`, the SEO section; in the side column a section per taxonomy with its `Terms` field, "For all languages" with `sharedFields()` named `shared.<name>`, the image, "Attributes" with the parent and the template). A type may override it like any resource's form; the Address, Publication, Language and author parts are the page's own cards |
 | `assertValidBase($locale)` | throws `InvalidArgumentException` when `base($locale)` is neither null nor one segment matching `EntrySlug::FORMAT` (`blog/news`, `/blog`, `Blog` and `''` are refused): `Entry::url()` would build an address the content route never matches |
 
 `Hata\Support\Content\ContentTypes` (singleton) holds the registered types: `register()`, `all()`, `find()`,
@@ -80,8 +85,8 @@ path, redirects and the trash like any record, so it has the same list and form 
 - `isTaxonomy()` is true and `supports('body'|'image'|'publication'|'author')` is false (`excerpt` and `seo` stay on): the form has the title, the
   address, the description (`excerpt`), the parent (a tree taxonomy), the language card and the SEO card; the list has
   no status tabs and columns and shows how many records are filed under each term (`withCount('termRecords')`).
-- A term is always published: `CreateEntry` and `UpdateEntry` force the status of any type without
-  `supports('publication')`, `SetEntryStatus` leaves such a record alone, and creating one needs only `create`.
+- A term is always published: `SaveRecord` saves a record of any type without `supports('publication')` as
+  published (`ContentType::saving()`), `SetEntryStatus` leaves such a record alone, and creating one needs only `create`.
 - It has no switch of its own: `ContentTypes::isActive()` is true while a type it belongs to is on. The sidebar lists it
   after that type, and Site settings → Content types names it under the type's row.
 - A record of such a type is filed under terms **of its own language** (as in Polylang; the user's choice):
@@ -94,12 +99,13 @@ path, redirects and the trash like any record, so it has the same list and form 
 - `ContentTypes::taxonomiesOf($key)` gives a type's taxonomies. The kit has `CategoriesType` (tree, base
   `categories`) and `TagsType` (flat, base `tags`), both of `posts`.
 
-**Saving terms.** The form data carries `terms` (ids) and `new_terms` (taxonomy key => names). `EntryInput` accepts
-only live records of the type's taxonomies in the record's language (else a `terms` error,
-`content.entry.terms_invalid`) and names for flat taxonomies only. `EntryWriter` syncs the links and, for each name,
+**Saving terms.** The form's `Hata\Forms\Components\Terms` field of each taxonomy carries `data.terms_<key>` =
+`{ids, new}`. It accepts only live records of that taxonomy in the record's language (else a
+`data.terms_<key>` error, `content.entry.terms_invalid`) and new names for a flat taxonomy only. The save syncs the
+links through the relationship and, for each name,
 takes the live term with that name in the language (whatever the case) or makes one: published, in a group of its
 own, with a free slug. Names are dropped for an actor without that taxonomy's `create`. No query for a type without
-taxonomies. A new translation (`blankFor()` or `copyFor()`) and a record moved to another language (`changeLocale()`) take the
+taxonomies. A new translation and a record moved to another language take the
 translations of the record's terms in that language (`Entry::translationIds()`, two queries); terms without one are
 left behind. The form remembers what was chosen in each language it has been in (`termsByLocale`), so switching the
 language and back loses nothing; after a save on the edit page the form's terms are the stored ones and the typed
@@ -201,15 +207,15 @@ query (for a module's data in its own table). The maintenance page runs the rein
 The methods every field answers (`validationRules()`, `rulesAt()`, `toStorage()`, `toForm()`, `view()`,
 `holdsValue()`, `canBeShared()`, `canBeNested()`, `usableInThemeSettings()`, `holdsLinks()`/`links()`,
 `mediaIds()`/`holdsMedia()`/`withoutMedia()`) are listed in [forms](forms.md), "Making a field of your own". On a
-content type's form: `rules()` is validated with the field's own rules (`EntryInput` adds `rulesAt("fields.<name>")`
+content type's form: `rules()` is validated with the field's own rules (the resource form's `rulesAt("data.fields.<name>")`
 for every field that holds a value); `aside()`, `unique()` and `disabled()` are refused (above); a field's view gets `$field`, `$model`
-(`form.fields.<name>`), `$readOnly`, `$images`, `$locale`, `$record` (null on a create form) and `$context`.
+(`data.fields.<name>`, `data.shared.<name>`), `$readOnly`, `$images`, `$locale`, `$record` (null on a create form) and `$context`.
 
 A rich text field follows the body's rules: the same allowlist on save, narrowed to its buttons (so it may be printed
-unescaped), at most `EntryInput::BODY_MAX_BYTES` as sent (`content.entry.body_too_long`), and its images recorded as
+unescaped), at most `RichEditor::MAX_BYTES` as sent (`content.entry.body_too_long`), and its images recorded as
 usages (only files that exist, as for the body); see [forms](forms.md), "RichEditor".
 
-**Placeholder** ([forms](forms.md), "Placeholder") holds no value: it has no place in `form.fields` and is never
+**Placeholder** ([forms](forms.md), "Placeholder") holds no value: it has no place in `data.fields` and is never
 stored, searched, shared or copied to a translation, whatever is posted; it is drawn in the "Details" card among the
 fields that are not shared. A content type holding a `Placeholder` with neither `content()` nor `blade()` is refused
 when it registers. Information in a card of its own, beside the form's fields, is an information card
@@ -243,13 +249,13 @@ row" while there is room; each sub-field is drawn with its own partial at `<mode
 `fieldLabel` reset and `fieldKey` set to that path plus the row key (the media-file and gallery partials key their
 picker with `fieldKey ?? model`, so a moved row's pickers are made anew instead of keeping another row's place). The
 actions are `addRepeaterRow($name)`, `moveRepeaterRow($name, $index, -1|1)` and `removeRepeaterRow($name, $index)` of
-`Hata\Livewire\Admin\Concerns\HasRepeaterRows` (used by `EntryFormPage`, which answers `editableRepeater()`: the type's
-repeater of that name, null in a read-only form, and `repeaterModel()`: `form.fields.<name>`). The browser sends a
+`Hata\Livewire\Admin\Concerns\HasRepeaterRows` (used by `ResourceFormPage`, which answers `editableRepeater()`: the
+form's repeater of that name, `fields.<name>`, null in a read-only form, and `repeaterModel()`: `data.fields.<name>`). The browser sends a
 field name and an index, never a path; another name, an index outside the rows, a full list or a read-only form
 changes nothing. Nothing is stored before Save.
 
 Every media sub-field of every row mounts a media picker of its own; their files are read together:
-`EntryFormPage::rendering()` registers the record's image and every media field's ids (repeater rows included) with the
+`ResourceFormPage` registers the record's image and every media field's ids (repeater rows included) with the
 request's `Hata\Support\Media\MediaLookup` (scoped, no query), and the pickers' `chosen()` reads through it, so the
 first picker that renders reads all of them in **one query** and the others none (asserted: a slider's form opens in
 the same 4 queries with one slide image or five). A row move re-mounts the two moved rows' pickers (their key holds the
@@ -316,13 +322,13 @@ a hint about dragging, an empty state and "Add an item". A row is a bar over an 
 
 The actions are `addMenuItem($name, $parent = '')`, `moveMenuItem($name, $item, -1|1)`, `indentMenuItem($name, $item)`,
 `outdentMenuItem($name, $item)`, `placeMenuItem($name, $item, $parent, $position)` and `removeMenuItem($name, $item)`
-of `Hata\Livewire\Admin\Concerns\HasMenuItemsTree` (`EntryFormPage` answers `editableMenuItems()` and
+of `Hata\Livewire\Admin\Concerns\HasMenuItemsTree` (`ResourceFormPage` answers `editableMenuItems()` and
 `menuItemsModel()`); the browser sends the field name and the item's indexes (`0.2.1`, at most three) or, for
 `placeMenuItem`, ids, never a property path, and a wrong name, a missing item or parent, a parent inside the moved
 item, a read-only form, a fourth level or a full tree changes nothing.
 
 **The link editor** (`fields/link-editor.blade.php`) draws one link for both fields (`fields/link.blade.php` wraps it
-with the field's label, also at a repeater row's path such as `form.fields.slides.2.link`): a kind select ("No link"
+with the field's label, also at a repeater row's path such as `data.fields.slides.2.link`): a kind select ("No link"
 for an optional `Link`; "A list of records" only when a type has a list), then the target: for `entry` the chosen
 record's title with its type and, when it has no translation in the form's language, another translation's title
 marked with that language; "The linked record is gone or in the trash" when its group has no live record; and
@@ -338,7 +344,7 @@ in that language for a translatable one, searched by `ResourceSearch` (the searc
 the title column), by title; 20 at most (one query while open), and answers with the browser event
 `link-entry-chosen` (`target`, and `group`, or `resource` and `record`), which the editor of that target applies with
 `$wire.set(<target>.group, …)` (or `.resource` and `.record`); the choice is validated again on save. The titles of
-every linked record of the form (and of the Placement card's pages) come from `EntryFormPage::linkTitles()`, keyed by
+every linked record of the form (and of the Placement card's pages) come from `ResourceFormPage::linkTitles()` (`Hata\Support\Content\LinkTitles`), keyed by
 `MenuLink::targetKey()` (a group, or `<resource>:<key>`): **one query** for all content links and pages, one per
 resource the `record` links name, none without any. A record of a resource the user may not `view` is withheld the same
 way. A record of a type the user may not list (`viewAny`) is shown with
@@ -368,10 +374,10 @@ for good removes its redirects. `template` (nullable, 64; migration `add_templat
 of a theme's per-record template, belonging to no particular theme: a key the theme in use lacks is kept and skipped at render
 (`docs/specs/themes.md`, "A template for one record").
 
-`Hata\Models\EntryGroup`: the anchor row, made by `Entry::newTranslationGroup()` (or `CreateEntry`), its `updated_at`
+`Hata\Models\EntryGroup`: the anchor row, made by `Entry::newTranslationGroup()`, its `updated_at`
 moved and an emptied one deleted by `Entry::touchTranslationGroup()` (`deleteEmptied()`); `entries()`; `takenLocales($groupId)` (the languages the group
 holds a record in, trashed ones included) and `recordIn($groupId, $locale)` (that record, trashed or not) are the one
-answer to "is this language taken" for `CreateEntry`, `UpdateEntry` and the create page. `Hata\Models\EntryRedirect`: `entry()`.
+answer to "is this language taken" for the content list's translation chips. `Hata\Models\EntryRedirect`: `entry()`.
 
 `Hata\Models\Entry` (soft deletes are the trash; `HasSearchIndex` from title and slug). It is on the resource storage
 contract ([resources](resources.md), "Translations, publishing and trash"): `Translatable` with its group column
@@ -672,29 +678,41 @@ for the field; markup of a missing button that is pasted or loaded keeps only it
 
 ## Saving records
 
-`Hata\Support\Content\EntryInput` (static) holds the form's rules and turns the data into what is written.
-`rules($type, $locale, $entry)` and `validate($type, $locale, $entry, $data)`:
+A record is saved by the resource engine: `Hata\Actions\Resources\SaveRecord::handle($actor, $type, $record, $data,
+alsoSave:, translation:, publication:, address:)` with the type as the resource ([resources](resources.md), "The form",
+"Saving translations", "Publishing in the admin"); there is no content action of its own. What is content's:
 
-| Key | Rule |
+| Part | Rule |
 |---|---|
 | `title` | required, at most 255 |
-| `slug` | required, `EntrySlug` under the parent the data names (not checked while that parent is invalid); for a saved record whose slug changes, no descendant (trashed ones included) may get a path over 255 characters (`content.slug.descendants_too_long`; one query for the longest descendant path) |
-| `parent_id` | hierarchical type: nullable, a record of the same type and language, not trashed, neither the record itself nor one of its descendants (by path), `content.entry.parent_invalid`; when only the parent changes, the descendants' paths must stay within 255 characters (`content.entry.descendants_too_long`); flat type: prohibited |
-| `author_id` | nullable, one of `EntryAuthors`, or the record's current author (who may have lost the permission since) |
-| `image_id` | nullable, `MediaSelection('image')` |
-| `status` | required, `draft` or `published` (the stored status; a future date with `published` schedules) |
-| `published_at` | nullable date, read in the site's display timezone (`hata.panel.timezone`) and returned in UTC (decision 38) |
-| `excerpt` / `seo_title` / `seo_description` | at most 1000 / 255 / 500; trimmed, empty becomes null |
+| `address.slug` | `EntryPaths::beforeSave()` (the type's address writer): required, `EntrySlug` under the parent in the record's language (format, free, not reserved, the path within 255 characters); for a saved record of a tree type whose slug or parent changes, no descendant (trashed ones included) may get a path over 255 characters (`content.slug.descendants_too_long`, keyed `parent_id` when only the parent changed, else `address.slug`; one query for the longest descendant path). A path held by a redirect row takes it over (the row goes) |
+| `parent_id` | tree type: nullable, a record of the same type and language outside the trash, neither the record itself nor one of its descendants (the select's narrowed query); a flat type has no parent field, and a sent one is ignored |
+| `author_id` | the author select of the Publication card for a user with the type's `edit` (`EntryAuthors`, plus the record's current author); a new record without one gets the actor (`authoredInForm()`) |
+| `image_id` | `MediaFile('image_id')->accept('image')` |
+| `publication.status`, `publication.published_at` | the engine's publication rules (`publishesInForm()` is false for a taxonomy: a term is always published) |
+| `excerpt` / `seo_title` / `seo_description` | at most 1000 / 255 / 500 |
+| `body` | `RichEditor::MAX_BYTES` (1 000 000 bytes as sent, under the sanitizer's cut), cleaned with the type's `bodyButtons()` |
+| `fields.<name>`, `shared.<name>` | each field's own `rules()`, stored in the `fields` and `shared` JSON columns |
+| `terms_<taxonomy>` | the `Terms` field: `{ids, new}`, the ids terms of that taxonomy in the record's language (`content.entry.terms_invalid`), the new names made as published terms on save for a user with the taxonomy's `create` |
+| `template` | the theme's templates for the type (`content.entry.template_invalid`), the kept value always accepted |
 
-A part a type switches off (`without()`) is absent from the form, has no validation rule and is never written: `EntryWriter` leaves the stored value of `author_id`, `image_id`, `excerpt`, the SEO texts or the body as it is. The one exception is a new record: it always gets its creator as `author_id`, whatever the type shows (a term, a type without `author`), as before the parts could be switched off. A type without `publication` always saves as published. **A part that is off is off everywhere**, the public site included, while its stored value is kept: the head's description is the SEO description when the type has `seo`, else the excerpt when it has `excerpt`, else the body when it has `body` (else none); the SEO title (`Entry::documentTitle()`, the share title) counts only with `seo`; cards and the term page print an excerpt only for a type that has `excerpt`; a type without `image` shows no image on its page, on its cards (a list or a term's page) or as its share image (`Entry::loadPublicImage()` does not load it, so it costs no query, and the head falls back to the site's share image); a type without `body` prints no body. The kit types have every part, so their pages are unchanged. The sitemap lists no images. A site hides a kit part by subclassing the kit type, overriding `without()` and listing the subclass in `config/hata.php` in its place (same key, so records, permissions and addresses stay). A switched-off part keeps its stored value, so switching it on again brings it back.
-| `body` | nullable string of at most `EntryInput::BODY_MAX_BYTES` (1 000 000 bytes, under the sanitizer's cut), so a long body is a field error, never cut |
-| `fields.<name>` | each field's own `rules()` |
-| `template` | nullable string of at most 64; when it differs from the kept value it must be a key the current theme offers for the type (`Themes::current()?->templatesFor($type->key())`, the manifest only, the theme's code never runs, keys compared as strings), else `content.entry.template_invalid`; the kept value (the saved record's stored `template`, or for a new translation its source's, `validate(..., keptTemplate:)`) may always be sent back unchanged whatever the theme. See `docs/specs/themes.md`, "A template for one record" |
+Errors are keyed `data.<name>`, `publication.<name>`, `address.slug` and `locale`. A part a type switches off
+(`without()`) is absent from the form, has no validation rule and is never written: its stored value stays. A type
+without `publication` always saves as published. **A part that is off is off everywhere**, the public site included,
+while its stored value is kept: the head's description is the SEO description when the type has `seo`, else the
+excerpt when it has `excerpt`, else the body when it has `body` (else none); the SEO title (`Entry::documentTitle()`,
+the share title) counts only with `seo`; cards and the term page print an excerpt only for a type that has `excerpt`; a
+type without `image` shows no image on its page, on its cards or as its share image; a type without `body` prints no
+body. A site hides a kit part by subclassing the kit type, overriding `without()` and listing the subclass in
+`config/hata.php` in its place (same key, so records, permissions and addresses stay).
 
-`validate()` throws `ValidationException`, or returns the values: ids as integers, `parent` as the record (the
-lookup is shared by the parent rule, the slug rule and the caller), the status enum, the UTC date, and every field of
-the type by name as its form value. `template` is returned only when the data carries the key (`''` becomes null),
-and `EntryWriter` writes it only then, so a caller that sends no template leaves the stored one alone.
+A new translation of a type that declares no shared field still takes its group's `shared` value (one query, on that
+create only, `ContentType::saving()`). Shared values, linking, unlinking and moving to another language are the
+engine's ([resources](resources.md), "Saving translations"): `LinkTranslation`, `UnlinkTranslation` and
+`SaveRecord` with a `NewTranslation` of another language on a saved record (decision 63; refused while pages are filed
+under it, `resources.translations.move_has_children`), and `EntryPaths` keeps the old address as a redirect.
+Delete, restore and delete for good on the form run content's own actions (`TrashEntry`, `RestoreEntry`,
+`DeleteEntry`), registered as `content.*` row actions.
 
 `Hata\Support\Content\EntryAuthors::query($type)`: the users who hold `<type>.create` directly or through a role, and
 super admins; `options($type)` gives `id => name` by name.
@@ -702,64 +720,8 @@ super admins; `options($type)` gives `id => name` by name.
 `Hata\Policies\EntryPolicy` checks the type's own permission: `viewAny($user, $type)` and `view` → any of `view`,
 `edit` and `create` (as decision 31 does for roles, so `edit` or `create` without `view` is not a dead end),
 `create($user, $type)` → `create`, `update`, `restore` and `preview` → `edit`, `delete` and `forceDelete` →
-`delete`. Use `can('create', [Entry::class, 'pages'])` for the two that take a type key.
-
-`Hata\Actions\Content\CreateEntry::handle($actor, $type, $locale, $data, $source = null)`: authorizes `create`;
-refuses a language that is not on the site (`ContentLocales::has()`, a `locale` field error); with `$source` joins
-its group, else makes a group. When the group already has a record in that language (trashed ones count, as in the
-unique index), that record is returned unchanged; also when another request created it meanwhile: a slug that then
-looks taken, or the unique index refusing the insert, ends in a look-up that returns the winner. Publishing or
-scheduling (`status` = `published`) needs the type's `edit`: without it, it is a `status` field error. The author
-defaults to the actor; only an actor with the type's `edit` chooses another one, and for anyone else the author input
-is ignored and the actor is the author (so a creator can save a translation made with `copyFor()`, which copies the
-source's author). A translation (`$source` given) by an actor without the type's `edit` leaves the group's shared values
-alone: the shared fields of the data are neither validated nor written (`EntryInput::validate(..., withSharedFields:
-false)`); the new record takes the group's `shared` on its own row (with its own `shared.<name>` usages) and the other
-records are not touched, because those values belong to the records in the other languages, published ones included.
-A new record (no source) has a group of its own, and a creator sets its shared values. A path held by a redirect row takes it over (the row goes).
-
-`Hata\Actions\Content\UpdateEntry::handle($actor, $entry, $data, $locale = null)`: authorizes `update`; refuses a record
-in the trash with `ProtectedActionException` (`content.entry.trashed`: it is restored first); the record's type never
-changes, whatever the data says. A changed slug or parent goes through `EntryPaths::move()`. A path taken by another
-request between the check and the write is a `slug` field error.
-
-**Changing the language.** `$locale` other than the record's own moves the record to that language in the same save
-(decision 63). It is a `locale` field error when the language is not on the site (`content.entry.locale_invalid`), the
-record's group already has a record in it, trashed ones included (`locale_taken`), or the record has anything under
-it, trashed ones included (`locale_has_children`: those pages would stay in the old language). The data is validated
-in the new language (the parent must be a record of that language, the slug free there), the language checks run
-again inside the transaction under the row lock (a page created under the record or a translation added meanwhile; a
-unique index refusal on the language is a `locale` error too), and
-`EntryPaths::relocate()` keeps the old address as a redirect: `ContentRouter` redirects to `Entry::url()`, so the old
-address leads to the new language's one.
-
-`Hata\Actions\Content\LinkTranslations::handle($actor, $entry, $other)`: makes the existing record `$other` the
-translation of `$entry` in its language. Authorizes `update` on both; refuses (`ProtectedActionException`) records of
-different types, of one group already or in the trash (`content.link.invalid`), and a language the entry's group
-already has, trashed ones included (`content.link.overlap`). Both groups' rows are locked in id order and the
-decision is made from what the lock shows, not from the loaded records; a unique index refusal is the same overlap
-error, and the emptied group is deleted only when it really has no record left. Only
-`$other` moves: it leaves its own group, whose other records stay linked to each other, and takes the shared values
-of the group it joins (`entries.shared` of the record it joins, with its own `shared.<name>` usages); both groups'
-`updated_at` move, and a group left empty is deleted. Written past the model, so `updated_at` stays:
-linking is not an edit.
-
-`Hata\Actions\Content\UnlinkTranslation::handle($actor, $entry)`: takes the record out of its group into a new one; it
-keeps its shared values and their usages (they are its own `shared` and its own usage rows), the group it left moves
-its `updated_at`, and the others stay together.
-Authorizes `update`; refuses a record in the trash (`content.entry.trashed`) and one with no other record in its
-group, trashed ones counted (`content.link.alone`).
-
-Both validate the data themselves (`EntryInput`), so a tampered value is a field error with nothing stored, and write
-in one transaction through `Hata\Actions\Content\EntryWriter`: the body through `BodySanitizer::clean()` with the type's body buttons (`ContentType::bodyButtons()`, blocks too);
-`published_at` set to now when publishing without one; per-language field values (`toStorage()`) into
-`entries.fields`, shared ones into `entries.shared` (merged into what the record holds, a new translation starting
-from its group's; only the shared fields the validated input carries, none for a creator's translation); when they
-changed, the record's `shared` is written to every other record of the group, trashed ones too, in one `UPDATE` (their
-`updated_at` stays; their `shared.<name>` usages and, for a searched shared field, their search index follow) and the
-group's anchor row is touched (the sitemap's Last-Modified); then the media usages: `image`, `body` (only ids of
-existing files), `fields.<name>` and `shared.<name>` on the record (a rich text field's images only when the file
-exists). A new record with no files makes no usage query.
+`delete`. Use `can('create', [Entry::class, 'pages'])` for the two that take a type key. `ContentType::can()` maps
+the resource actions onto it (`edit` → `update`).
 
 `Entry::blankFor($locale)` is the form data of a new translation as an empty form (the default): the shared fields with
 the group's values, every other field at its default, `parent_id` = the parent's translation in that language or null,
@@ -770,9 +732,10 @@ group's values) copied, the slug still empty. Neither stores anything.
 
 `Entry` implements `UsesMedia` (a group records no usage: each record of it holds its own usage of a shared file).
 `Entry::mediaUsageLabel()` is "Page: <title>" (the type's label); `mediaUsageUrl()` is the edit page for a viewer who
-may view the type (also for a trashed record, whose form opens read-only); `forgetMedia()` clears `image`, removes the
-file's images from `body` (`withoutMedia()`) and empties a `fields.<name>` or `shared.<name>` value or takes the id out
-of a gallery. Trashed records are reached too: `MediaUsage::usable()` loads with `withTrashed()`, so a file deleted while its
+may view the type (also for a trashed record, whose form opens read-only); `forgetMedia()` is the resources' one
+(`UsesMediaAsResource`, through the type's form): it clears `image_id`, removes the file's images from `body` and
+empties a `fields.<name>` or `shared.<name>` value or takes the id out of a gallery. The image's usage field is
+`image_id` (migration `2026_12_14_000001_rename_entry_image_usages` renamed the stored `image`). Trashed records are reached too: `MediaUsage::usable()` loads with `withTrashed()`, so a file deleted while its
 record is in the trash is gone from the record (image cleared, body without its images) when it is restored.
 
 ## Trash
@@ -927,7 +890,7 @@ with "+" linking to the create page's empty form (`from` and `locale`; a plain d
 language is dimmed. Each carries `data-test="chip-<code>"` and `data-state` (`this`, `published`, `draft`, `trashed`,
 `missing`) and a title naming the language, the state and the record. It makes no query, is always visible (no hover,
 so it works on a phone) and replaced the hover grid and the "Add translation" submenu. In the list a trashed
-translation counts as missing, as for `CreateEntry`: its create link opens the trashed record.
+translation counts as missing: its create link opens the trashed record.
 
 **Translations list** (`partials/admin/translations/rows.blade.php`, the form's language card; receives `$slots` and
 `$copyFrom`, the language a copy is made from; the user asked for the language box of WordPress and Joomla): a row per
@@ -941,148 +904,41 @@ a small menu (`flux:dropdown`, `data-test="translation-create-<code>"`) of "Empt
 `data-test="translation-create-copy-<code>"`); with only one of the two it is a plain button. A switched-off language
 is marked. It makes no query.
 
-**Form** (`hata::admin.content.create` and `hata::admin.content.edit`, both on `Hata\Livewire\Admin\EntryFormPage`
-(decision 32; the edit page's own logic is `Hata\Livewire\Admin\EntryEditPage`, which extends it), the markup in `partials/admin/content/entry-form.blade.php`, the values in
-`Hata\Livewire\Forms\EntryForm`; plain full-page components, no islands, `wire:model` without `.live` everywhere):
+**Form**: the resource form ([resources](resources.md), "The form", "Translations in the admin", "Publishing in
+the admin", "Trash in the admin"). The routes `admin.content.create` (`<admin>/content/<type>/create`) and
+`admin.content.edit` (`<admin>/content/<type>/<id>/edit`) keep their addresses and names and draw
+`hata::admin.resources.create|edit` (`Hata\Livewire\Admin\ResourceFormPage`) with the parameters `resource` (the
+type's key) and `record` (the id); every link is `ContentType::getUrl()` / `Entry::editUrl()`. What content adds:
 
-- **New record.** `locale` from the query must be a language of the site (`ContentLocales::has()`), else 404; without it
-  the list's remembered language, else the default (the list's Create buttons send no `locale`; the "Add
-  translation" links send `from` and `locale`). On a multilingual site the language card holds a select "Language of
-  the record" instead of the fixed language row: every language of the site (a switched-off one marked), or for a
-  translation those its group lacks (trashed records counted). Choosing one calls `changeLocale()` and changes the record in place, with no
-  reload and no redirect: the typed values stay, the parent becomes the one that language has (none, or for a
-  translation the source's parent in that language, as `blankFor()` and `copyFor()` map it), the slug is made free in the language
-  (`EntryPaths::suggest()` on the slug, else the title), and the action returns the new address prefix, which the form's
-  script keeps (the parents' paths are `data-path` on the parent select's options, re-rendered with them, so the form
-  carries each path once); the editors take the language from the `entry-locale:changed` event, and the
-  address bar drops its `locale` (a translation keeps it next to `from`, updated). It authorizes `create` and ignores
-  a language that is not offered (returns null; the select goes back). The status of a new record is Published for an actor with the type's `edit`
-  (the user's request, decision 64: it goes live on Save, with the saving time as its date) and Draft, the only one
-  they can save, for a creator without it; a translation too. With `from` (a live record of the type, else 404): when the group
-  already has that language, trashed or not, the page redirects to that record's edit page (a trashed one opens
-  read-only with Restore); otherwise the form is filled from `blankFor()` (an empty form, the default: the callout says
-  "A new translation of …" and the slug follows the title as it is typed) or, with `copy=1`, from `copyFor()` (the
-  callout says "This is a copy of …"; the slug suggested from the copied title under the mapped parent). The copied author is kept only while they can still be one (`EntryAuthors`); otherwise the
-author is the actor, so the select shows a valid choice. Nothing is stored before Save. Without `from` the author is
-the actor. If the source went to the trash or was deleted after the form opened, Save refuses with a `form.source`
-error instead of creating a record outside the group. Save calls
-  `CreateEntry` and goes to the edit page (`navigate: true`, no full load) with a toast ("The record is created.", or "already exists" when the
-  action returned an existing translation).
-- **Saved record.** `entryId` is locked; the record is loaded with its group (shared field values). Save calls
-  `UpdateEntry` and stays on the page, with no redirect and no reload (the scroll position and the caret stay): the
-  record is loaded again, the date a publish gave it is put into the form, a toast says "Changes saved", and the
-  `entry-saved` browser event (language, state, document title) tells the form's script that its values are now the
-  saved ones; the form's language is passed only when it differs from the record's
-  language when the form opened (`openedLocale`), so a form left open never undoes a language change made elsewhere. The language select is the new record's one,
-  offering the record's language and those its group lacks (trashed ones counted): `changeLocale()` (here it
-  authorizes `update` and refuses a trashed record) changes the form in place and stores nothing; the language is
-  applied on Save, a hint under the select says so, and the form counts as changed. A language the group already
-  has stays in the select, disabled, marked "already translated"; a change the server refuses (the language was
-  taken meanwhile) puts the select back with a danger toast. A record with anything under it
-  gets the fixed language row with the reason instead (one `exists` query, only on a hierarchical type of a
-  multilingual site). Choosing and unlinking translations are immediate actions of their own, apart from Save and
-  without a reload: the translation picker (`<livewire:translation-picker>`,
-  `resources/views/livewire/translation-picker.blade.php`, a component of its own, so typing in its search
-  renders only the dialog and costs two queries, not the form's) opens on `choose-translation` (`choose($locale)`,
-  404 for a language the group has or the site lacks) with a search over the live records of the type in that
-  language outside the group (one query while it is open; 20 listed, with a line when there are more), `pick($id)`
-  runs `LinkTranslations` and dispatches `translations-changed`, on which the page shows the group again; a record
-  that is someone's translation says for which languages and is linked only after a second click on "Link" under a
-  warning that it will leave them; `confirmUnlink($id)` (the record itself or a live record of its group, else 404) asks, and
-  `unlink()` runs `UnlinkTranslation`. All of them need `update` on a record outside the trash; a refusal is a danger
-  toast. A record in the trash is read-only and refuses Save (403); trashing
-  a record that is already in the trash does nothing (no toast, no redirect). The record the route bound serves the
-  first render, so it is loaded once.
-- **Header**: a back link to the list (with no `locale`, so the list keeps its own choice), the record's title (or `newLabel()`) with a
-  Draft/Scheduled/"In the trash" badge, "View on site" (a public record) or "Preview" (a draft or scheduled one, only
-  for a viewer with the type's `edit`, who may preview it; a view-only user gets no link), both opening `Entry::url()`
-  in a new tab and only for a saved record outside the trash, never for a type without addresses (a block); a record in a switched-off language shows the muted note
-  "This language is switched off, so the page is not on the site yet" (`content.form.language_off`) and, for a
-  viewer with the type's `edit`, "Preview" (its address answers 404 for visitors and opens as a preview for editors); the button and the note are the component `<x-hata::admin.view-on-site>`, shared with a resource's edit page. Under the title, on a multilingual
-  site, the translation chips of the record's group (`data-test="header-translations"`; a new record has them only
-  as a translation). Then Save, labelled by what it will do (the form's script, from the status, the date and the
-  saved state): "Publish" or "Schedule" for a record that is not that yet, "Save draft" for a draft (new or
-  saved), else "Save"; the bar at the bottom carries the same button. A new translation shows a callout naming its source (a
-  new translation of it, or a copy of it with `copy=1`) and, for those who may publish, that saving it as Published puts it on the site at once
-  (`data-test="translation-callout"`). Page title:
-  `content.form.page_title` (":type: :title") through `->title()`.
-- **Left column**: a card with the title, the address (the prefix as text, the path from the root without the scheme
-  or the host (`addressPrefix()`: `/`, `/ua/`, `/ua/blog/parent/`; its title adds the host): a slash, the
-  language's address prefix as `ContentLocales::canonicalPrefix()` gives it (`ua` for `uk` when that is its prefix;
-  none for the default language while its prefix is off, see [languages](languages.md)), the type's base, the
-  parent's path; the slug is the input; a type without
-  addresses, a block, shows the slug alone as its "Internal name", `content.form.slug_internal`, with a line that no
-  address is built from it), the body
-  (`<x-hata::admin.rich-text>`, its images given as `editorImages`, id => URL with one query for the body and the rich text
-  fields) and the excerpt; a "Details" card with `localFields()` when the type has any; the "Search engines" card with a
-  live preview (address: the host, `addressHost()`, sent to the form's script beside the path prefix, then the path and the
-  slug, as a search result shows it, `hata.test › ua › slug`; title: the SEO title alone, else the title, " - " and the site name, the rule of
-  `Entry::documentTitle()`; description falling back to the excerpt) and the SEO title and description.
-- **Form cards.** A site or module adds cards to the form with `Hata::formCards('content.posts')->add(new FormCard(...))` (`area: 'main'` below
-  the SEO card, `'side'` at the end of this column; `docs/specs/admin-extensions.md`). Their values are the page's `$extensions`, validated with
-  the form and saved by `CreateEntry`/`UpdateEntry` inside their transaction after the record; an exception in a card's `save()` rolls the record
-  back, and when `CreateEntry` finds the group already has a record in that language, the cards are not saved. The type's `without()` removes
-  Hata's own parts (body, image, publication, author, excerpt, SEO) from the form.
-- **Right column**: on a block's form, the "Placement" card right after "Publication" ([blocks](blocks.md), "Admin").
-  "Publication" (status Draft/Published, date and time as `datetime-local` in `hata.panel.timezone` with
-  the timezone named under it; a hint when Published with a future date, and when Published without a date); a user
-  without the type's `edit` sees the status fixed to Draft with a line that an editor publishes it. "Language and
-  translations" (hidden on a site with one language): the record's language (the select, or the fixed row), `n of
-  total` and the translations list (with trashed translations; for a saved record with two or more other records also
-  "Unlink this record from its translations"); a new record without a source says translations come after saving. A `locale` error
-  (the language removed before Save) and a `source` error show in a callout at the top of the form, visible on a
-  one-language site too. "For all languages" with `sharedFields()` and the line that a change
-  applies to every translation (absent when the type has none); in a translation made by a user without the type's
-  `edit` (`sharedFieldsLocked()`) these controls are disabled with a line that changing them needs the right to edit
-  (`content.form.shared.locked`), as `CreateEntry` ignores them. "Image" (the media picker in field mode,
-  `accept="image"`). "Attributes": the parent (hierarchical types; a native select in tree order, indented by depth,
-  without the record and its descendants, plus "No parent"; one query; a trashed record shows only its actual parent,
-  trashed or not, so its read-only prefix is its stored path) and the author (a select of
-  `EntryAuthors::options()` plus the current author; only the name for a user without `edit`), and the "Template"
-  select (`form.template`, `data-test="entry-template"`, terms too) when `templateOptions()` is not empty (it is always
-  empty for a type without addresses, a block, which no template draws): "Default"
-  (`''`), the templates the theme in use offers for the type, and the record's stored template (a new translation's
-  source's) when that theme lacks it, labelled `content.form.template_missing` (":key: not in this theme"). The card is
-  drawn when the type is hierarchical, has an author or has template options. Linking, unlinking and a language
-  change leave `template` alone. "Move to trash"
-  (`delete`): `<x-hata::confirm-modal>` naming the subpages going with it, then `TrashEntry`, a toast and the list.
-- **Leaving with unsaved changes** (a link, Back, closing the tab): a dialog offers to stay, to leave without saving
-  and, for a saved record, "Save and go": the form is saved and the page the editor was leaving for opens once the
-  save has succeeded; a refused save keeps the editor on the form at the first error.
-- **Terms** (a type with taxonomies): a card per taxonomy that is on, after the language card
-  (`partials/admin/content/terms-card.blade.php`, the options from `termOptions`, one query per taxonomy in the
-  form's language, at most 500 each plus any chosen term beyond that). A tree taxonomy is a list of checkboxes indented by depth; a flat one shows the
-  chosen terms as chips with an input that filters the existing ones as you type, where Enter on a name that matches
-  none adds it as a new term made on Save (only with the taxonomy's `create`). Both write `form.terms`; new names go to
-  `form.newTerms.<key>`. The card is keyed by the language, so a language change re-renders it with that language's
-  terms.
-- **Field partials**: `partials/admin/content/fields/<Field::view()>.blade.php` (`text`, `textarea`, `rich-text`,
-  `number`, `date`, `toggle`, `select`, `media-file`, `gallery`) get `$field`, `$model` (`form.fields.<name>`),
-  `$readOnly`, `$images` and `$locale`; the label is `labelText()`, errors sit under each field. `media-file` and
-  `gallery` use the picker in field mode (a read-only form lists the files instead, from one query).
-- **Read-only** (`view` only, or a trashed record): every control disabled, no Save, no trash, no picker. A trashed
-  record shows "This record is in the trash" with the date it will be removed and Restore (`edit`; `RestoreEntry`,
-  then the edit page with a toast; a restore refused by a conflict is a danger toast, and the record is loaded again,
-  because the action had already cleared `deleted_at` on the loaded one, so the form still shows it in the trash);
-  other read-only forms say they can be viewed only. A user with `create` but neither `view` nor `edit` opens saved
-  records read-only too.
-- **Validation**: the actions validate (`EntryInput`); their errors are put on `form.<key>` and the browser event
-  `entry-form-invalid` scrolls the first one into view. The editor keeps its content.
-- **Browser side** (Alpine `entryForm`, `resources/js/entry-form.js`): while a new record's slug has not been typed by
-  hand it follows the title: 400 ms after the title (or the parent) changes, `suggestSlug()` (`#[Renderless]`,
-  `EntryPaths::suggest()` for the form's title, parent and language, the record itself ignored; it only returns the
-  slug and sets no property, so a response never overwrites a slug typed meanwhile) fills it through a guarded
-  `$wire.set`; typing in the
-  slug stops that, emptying it resumes it; a saved record's slug never follows. The prefix follows the parent select at
-  once (the parents' paths are in the page); the server renders the full prefix, parent path included. The SEO preview, the hints and the "Unsaved changes" mark update without a
-  request. Ctrl/Cmd+S saves (not while a dialog, such as a media picker, is open); a sticky bar at the bottom repeats Save. Leave-page warning (the settings page's
-  pattern): the form's values are compared with those it opened with, rich text excluded, plus the editors' change
-  signal (`rich-text:changed`); it stays quiet once `finished` is set by a successful save or trash.
-- **Cost**: opening the edit form is a fixed number of queries whatever the number of translations or of pages
-  offered as parent (asserted): the record with its group, one for the group's other records (trashed ones included),
-  one for the parents, one for the authors, one for the editor's images when the texts have any; typing in the title,
-  excerpt or SEO fields makes no request except the debounced slug suggestion. One detached media picker is mounted
-  for the editors.
+- **Closed types.** A switched-off type (Site settings → Content types) answers 404 on mount and on every later update
+  of a form that was open when it was switched off; its links still build. A record of another type under the type's
+  address is 404.
+- **Address card** (`EntryPaths` as the writer): the prefix (`/`, the language's address prefix, the type's base, the
+  parent's path) and the slug; a block type has no address card.
+- **Publication card**: status and date (none for a taxonomy: a term is always published), and the author select for a
+  user with the type's `edit` (`EntryAuthors::options()`, plus the current author). A creator without `edit` saves
+  drafts only.
+- **Language card**: the resource's ("Translations in the admin"): the language, the translations list with Choose
+  (`hata::resource-translation-picker`), Create (empty form or a copy) and Unlink; on a saved record a select of its
+  own language and those its group lacks, which moves the record on Save (`moveChoices()`, `data-test="record-locale-move"`).
+- **Terms**: a section per taxonomy that is on, in the side column, holding the `Terms` field
+  (`partials/admin/content/fields/terms.blade.php`, `data.terms_<taxonomy>` = `{ids, new}`; the options from one query
+  in the form's language, at most `Terms::OPTIONS_LIMIT` (300) plus any chosen term beyond that). A tree taxonomy is a list of checkboxes
+  indented by depth; a flat one shows the chosen terms as chips with an input that filters the existing ones as you
+  type, where Enter on a name that matches none adds it as a new term made on Save (only with the taxonomy's
+  `create`). A translation and a language move take the terms that have a translation in the new language.
+- **Placement card** (`Hata\Support\Content\BlockPlacementCard`, a block type's form, [blocks](blocks.md)) and the
+  **Home page card** (`Hata\Support\Content\HomePageCard`, the pages type) are form cards registered by
+  `ContentServiceProvider`. The home page cannot be moved to the trash (`content.form.home_locked`,
+  `PagesType::deletionDenial()`).
+- **Form cards**: `Hata::formCards('content.<type>')` (and `content.*`, `@blocks`, `@taxonomies`, `@records`), saved in
+  `SaveRecord`'s transaction ([admin-extensions](admin-extensions.md)).
+- **Read-only**: a viewer with `view` only, or a trashed record (Restore and Delete for good, `content.*` row actions
+  over `RestoreEntry`/`DeleteEntry`); Delete moves a record and its subpages to the trash (`TrashEntry`), after a
+  dialog naming the subpages.
+- **Header**: "View on site" or "Preview" (`<x-hata::admin.view-on-site>`), never for a block.
+- **Cost**: opening the edit form of a page is at most 12 queries (`ContentFormQueriesTest`; 10 now), whatever the
+  number of translations or of pages offered as parent.
 
 ## Public side
 
@@ -1415,7 +1271,7 @@ homes and content's lines:
   other sources' `lastModified()` (content's is covered by that query: none; the resources' is one query per public
   resource table, [resources](resources.md), "Public pages: the sitemap and `resource_records()`"). A matching
   `If-Modified-Since` gets 304 and no body is built. Moving a page bumps its descendants' `updated_at` (`EntryPaths`),
-  so `lastmod` follows a move; filing a record under other terms touches it (`EntryWriter::syncTerms()`).
+  so `lastmod` follows a move; filing a record under other terms touches it (the `Terms` field's save).
 - Known limit: one file; there is no split into several files past 50,000 URLs.
 
 `GET /robots.txt` (route `robots`, `hata.seo.robots`, env `HATA_ROBOTS`, default true), also without the `web` group,
@@ -1460,21 +1316,17 @@ site, the Create button, trash/restore/delete for good with their permissions an
 states, the query string, the search term cut at 200 characters, the same query count for 5 and 20 rows, the hourly
 prune, the indent only on the full tree, that the create and edit pages authorize, `edit` or `create` without `view`
 opening the list, the sidebar item and a record, and the translation form refusing a source the actor may not view.
-`tests/Feature/Admin/Content/EntryFormTest.php`: creating through the form (stored, redirect, toast), the language from the
-query (404 for one not on the site), the page title, `suggestSlug()` (free, suffixed, under a parent), editing title,
-parent and slug, errors on their fields with the body kept, the parent options (no own subtree, no other language),
-a tampered parent and a language removed before saving, a translation from `copyFor()` saved into the group, the
-redirect to an existing or trashed translation, view-only (read-only, `save` and `confirmTrash` refused), a creator
-without `edit` (status locked, author as text, publishing refused), trash with its confirmation, a trashed record
-(read-only, removal date, Restore with and without `edit`, a restore refused by a conflict still shown in the trash),
-another type's record 404, View on site / Preview (no Preview for a view-only user, the note for a switched-off
-language in the form and the list), the shared values locked in a creator's translation and kept on save, a type
-with fields (`ProductsType`: one control per field, local and shared values stored in place, a field error), no field
-cards for `pages`, saving in place (no redirect, the `entry-saved` event, the date a publish gave), the header's
-language codes and the translation callout, the language card's rows and actions (trashed included; none of the actions with `view` only) and
-its absence on a one-language site, the Published default of a new record, the
-editor's images and the detached picker, the same query count for few and many translations and pages, and the media
-library's usage link to the edit page (also for a trashed record).
+`tests/Feature/Admin/Content/ContentFormTest.php`: the content form on the resource pages: creating a post with its
+fields, terms, author and template, a page's addresses equal to `getUrl()`, a language not on the site 404, editing
+and its errors, the parent options, a translation filled from its source (parent mapped) and the redirect to an
+existing translation, the language card's Choose, Create and Copy, view-only, a creator's drafts, a trashed record
+read-only with Restore, trash with children, the home page refused from the trash, another type's record 404, the form
+cards of `content.*` (not `resources.*`), a type's local and shared fields, the Placement card, Review Focus 3 (a
+gallery's images in one query). `ContentFormQueriesTest`: the edit form of a page costs at most 12 queries (the
+baseline before 6a; 10 now). `LanguageMoveTest`: moving a saved record to another language (the parent mapped, the
+slug free, the old address a redirect, refused with pages under it, a stale form never moving it back).
+`ContentTypeSwitchTest`: a switched-off type closed on its addresses and on an open form's next update, its links
+still built.
 `tests/Feature/Admin/Content/EntryTranslationsTest.php`: a saved record's language changed on Save (nothing stored
 before, the old address redirecting to the new one), the parent's translation and a free slug in the new language, the
 refusals (a language the group has, in the trash too, one not on the site, a page with pages under it, no `edit`, a

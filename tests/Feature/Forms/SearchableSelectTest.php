@@ -52,12 +52,12 @@ function searchableNotesType(array $fields): ContentType
             return 'search-notes';
         }
 
-        public function label(): string
+        public function modelLabel(): string
         {
             return 'Note';
         }
 
-        public function icon(): string
+        public function navigationIcon(): string
         {
             return 'document';
         }
@@ -188,10 +188,10 @@ it('wraps the long selects of the admin', function () {
     seedRolesAndPermissions();
     $this->actingAs(User::factory()->withRole(SystemRole::SuperAdmin->value)->create());
 
-    $entry = Livewire::test('hata::admin.content.create', ['type' => 'pages'])->html();
+    $entry = Livewire::test('hata::admin.resources.create', ['resource' => 'pages'])->html();
     $list = Livewire::test('hata::admin.resources.index', ['resource' => 'machines'])->html();
 
-    expect(searchableModeAround($entry, 'entry-parent'))->toBe('auto')
+    expect(searchableModeAround($entry, 'belongs-to-select'))->toBe('auto')
         ->and(searchableModeAround($list, 'list-filter-maker'))->toBe('auto')
         ->and(searchableModeAround($list, 'list-filter-featured'))->toBe('auto');
 });

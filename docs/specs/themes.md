@@ -394,9 +394,9 @@ choice it need not be offered in the manifest (the code is the developer's own).
 `template()` adds (`ThemeViews::chosenInCode()`: a key, the file's existence left to the chain). No query.
 
 ```php
-public function template(Entry $entry): ?string
+public function template(Model $record): ?string
 {
-    return $entry->slug === 'contacts' ? 'contacts' : null;
+    return $record->getAttribute('slug') === 'contacts' ? 'contacts' : null;
 }
 ```
 
@@ -558,11 +558,12 @@ particular theme (theme independence):
   includes a preview, so an admin previewing a theme sees that theme's templates in the form, as intended. A
   theme broken at boot (its manifest fine, its code throwing) may still offer its templates in the form; the public
   chain, which uses `inUse()`, skips them.
-- **Validation** (`EntryInput`): a changed value must be a template the current theme offers for the type
-  (`content.entry.template_invalid` on `form.template`); the stored value (for a new translation, its source's,
-  always of the same type: `CreateEntry` refuses a source of another type) may be sent back unchanged whatever the
-  theme. Without a theme only the stored value or "Default" passes.
-- **Translations.** `Entry::blankFor()` and `copyFor()` carry the value; linking, unlinking and a language change leave it alone.
+- **Validation** (the form's `template` `Select`): a changed value must be a template the current theme offers for the
+  type (`data.template`); the stored value (for a new translation, its source's, always of the same type: the save
+  refuses a source of another resource) may be sent back unchanged whatever the theme (`getOptionLabelUsing()` asked
+  with the record and its context). Without a theme only the stored value or "Default" passes.
+- **Translations.** A new translation carries the value, an empty one too (`ContentType::carriedToTranslation()`);
+  linking, unlinking and a language change leave it alone.
 
 ## Assets
 

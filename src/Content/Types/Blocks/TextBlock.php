@@ -19,7 +19,7 @@ class TextBlock extends BlockType
         return 'text';
     }
 
-    public function icon(): string
+    public function navigationIcon(): string
     {
         return 'bars-3-bottom-left';
     }

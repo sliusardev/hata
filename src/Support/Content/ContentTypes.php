@@ -7,11 +7,15 @@ use Hata\Content\ContentType;
 use Hata\Forms\Components\Field;
 use Hata\Forms\Components\Placeholder;
 use Hata\Forms\FormPlace;
+use Hata\Resources\Resource;
+use Hata\Resources\Resources;
 use Hata\Support\Localization\LanguageCatalog;
 use Hata\Support\Permissions\PermissionRegistry;
 use Hata\Support\PublicSite\PublicSource;
 use Hata\Support\PublicSite\PublicSources;
 use InvalidArgumentException;
+use LogicException;
+use ReflectionMethod;
 
 /**
  * The content types the site knows (pages, later posts), registered by service providers.
@@ -42,11 +46,18 @@ class ContentTypes
      * catalogue (ContentType::assertValidBase()): Entry::url() could not build the address. Checking every catalogue language costs one base() call each (about 130), once per request.
      * Also refuses a base that another public source (a module's, not content) claims in some language
      * (assertBasesFree()), and anything in `fields()` that is not a field (a content type's form has no sections or tabs).
+     * A type is also a resource of kind `Content` (`Resources::register()`, in the admin), found by its key wherever a
+     * resource is. Costs no query.
      *
      * @throws InvalidArgumentException
+     * @throws LogicException when the type does not declare `key()`
      */
     public function register(ContentType $type): static
     {
+        if ((new ReflectionMethod($type, 'key'))->getDeclaringClass()->getName() === Resource::class) {
+            throw new LogicException('The content type ['.$type::class.'] must declare key().');
+        }
+
         if (preg_match('/\A[a-z0-9_-]+\z/', $type->key()) !== 1) {
             throw new InvalidArgumentException("Invalid content type key [{$type->key()}].");
         }
@@ -86,6 +97,12 @@ class ContentTypes
 
         $this->types[$type->key()] = $type;
         $this->permissions->register($type->key(), self::ACTIONS, $type->translationGroup('permissions'));
+
+        // into the resource registry once it is built (it takes the types registered so far when it is): building it
+        // here would boot the resources' models before Eloquent's event dispatcher is set, losing their model events
+        if (app()->resolved(Resources::class)) {
+            app(Resources::class)->registerContent($type);
+        }
 
         return $this;
     }

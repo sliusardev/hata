@@ -5,11 +5,10 @@ namespace Hata\Forms\Components;
 use Closure;
 use Hata\Support\Content\BodySanitizer;
 use Hata\Support\Content\EditorButtons;
-use Hata\Support\Content\EntryInput;
 
 /**
  * Formatted text edited in the same editor as the body, and kept to the same rules: cleaned on save by
- * BodySanitizer (the security boundary, so it may be printed unescaped), at most EntryInput::BODY_MAX_BYTES as sent,
+ * BodySanitizer (the security boundary, so it may be printed unescaped), at most MAX_BYTES as sent,
  * and its images recorded as media usages.
  *
  * Its toolbar buttons (EditorButtons, every one by default) also decide the markup it may store: the sanitizer is
@@ -17,6 +16,12 @@ use Hata\Support\Content\EntryInput;
  */
 class RichEditor extends Field
 {
+    /**
+     * The most a value may weigh as sent, well under what the sanitizer cuts at (BodySanitizer::MAX_LENGTH), so a
+     * value that is too long is a field error and never silently cut.
+     */
+    public const int MAX_BYTES = 1_000_000;
+
     /**
      * @var list<string>
      */
@@ -81,7 +86,7 @@ class RichEditor extends Field
     protected function typeRules(): array
     {
         return ['string', function (string $attribute, mixed $value, Closure $fail): void {
-            if (is_string($value) && strlen($value) > EntryInput::BODY_MAX_BYTES) {
+            if (is_string($value) && strlen($value) > self::MAX_BYTES) {
                 $fail('hata::content.entry.body_too_long')->translate();
             }
         }];

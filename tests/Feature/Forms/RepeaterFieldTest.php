@@ -1,7 +1,6 @@
 <?php
 
 use App\Models\User;
-use Hata\Actions\Content\CreateEntry;
 use Hata\Content\ContentType;
 use Hata\Enums\SystemRole;
 use Hata\Forms\Components\Field;
@@ -37,7 +36,7 @@ beforeEach(function () {
  */
 function storeCarousel(User $actor, array $slides, string $locale = 'en'): Entry
 {
-    return app(CreateEntry::class)->handle($actor, app(ContentTypes::class)->get('carousels'), $locale, [
+    return saveEntry($actor, 'carousels', $locale, [
         'title' => 'Home slider', 'slug' => 'home-slider', 'parent_id' => null, 'author_id' => null, 'image_id' => null,
         'status' => 'published', 'published_at' => null, 'excerpt' => null, 'seo_title' => null,
         'seo_description' => null, 'body' => null, 'fields' => ['slides' => $slides],
@@ -90,12 +89,12 @@ it('validates every row with its sub-fields\' rules, and the number of rows', fu
         ['title' => '', 'image' => $document->id, 'text' => ''],
     ]);
 
-    expect(array_keys($errors))->toEqualCanonicalizing(['fields.slides.1.title', 'fields.slides.1.image']);
+    expect(array_keys($errors))->toEqualCanonicalizing(['data.fields.slides.1.title', 'data.fields.slides.1.image']);
 
     $tooMany = array_fill(0, 4, ['title' => 'Slide', 'image' => null, 'text' => '']);
-    expect(array_keys(carouselErrors($this->admin, $tooMany)))->toBe(['fields.slides'])
-        ->and(array_keys(carouselErrors($this->admin, [1 => ['title' => 'Gap']])))->toBe(['fields.slides'])
-        ->and(array_keys(carouselErrors($this->admin, ['not a row'])))->toContain('fields.slides.0');
+    expect(array_keys(carouselErrors($this->admin, $tooMany)))->toBe(['data.fields.slides'])
+        ->and(array_keys(carouselErrors($this->admin, [1 => ['title' => 'Gap']])))->toBe(['data.fields.slides'])
+        ->and(array_keys(carouselErrors($this->admin, ['not a row'])))->toContain('data.fields.slides.0');
 });
 
 it('records the images of the rows as usages, and a deleted file is emptied in every row', function () {
@@ -146,12 +145,12 @@ function typeWithFields(array $fields): ContentType
             return 'sliders';
         }
 
-        public function label(): string
+        public function modelLabel(): string
         {
             return 'Slider';
         }
 
-        public function icon(): string
+        public function navigationIcon(): string
         {
             return 'photo';
         }
@@ -188,29 +187,29 @@ it('adds, moves and removes rows in the form, and saves them in their order', fu
     $this->actingAs($this->admin);
     $image = Media::factory()->image()->create();
 
-    $form = Livewire::withQueryParams(['locale' => 'en'])->test('hata::admin.content.create', ['type' => 'carousels'])
-        ->assertSeeHtml('data-test="repeater-slides"')
-        ->set('form.title', 'Home slider')
-        ->set('form.slug', 'home-slider')
-        ->call('addRepeaterRow', 'slides')
-        ->call('addRepeaterRow', 'slides')
-        ->call('addRepeaterRow', 'slides')
-        ->call('addRepeaterRow', 'slides');
+    $form = Livewire::withQueryParams(['locale' => 'en'])->test('hata::admin.resources.create', ['resource' => 'carousels'])
+        ->assertSeeHtml('data-test="repeater-fields.slides"')
+        ->set('data.title', 'Home slider')
+        ->set('address.slug', 'home-slider')
+        ->call('addRepeaterRow', 'fields.slides')
+        ->call('addRepeaterRow', 'fields.slides')
+        ->call('addRepeaterRow', 'fields.slides')
+        ->call('addRepeaterRow', 'fields.slides');
 
-    expect($form->get('form.fields.slides'))->toHaveCount(3);
+    expect($form->get('data.fields.slides'))->toHaveCount(3);
 
-    $form->set('form.fields.slides.0.title', 'First')
-        ->set('form.fields.slides.1.title', 'Second')
-        ->set('form.fields.slides.1.image', $image->id)
-        ->set('form.fields.slides.2.title', 'Third')
-        ->assertSeeHtml('data-test="repeater-slides-row-2"')
-        ->call('moveRepeaterRow', 'slides', 1, -1)
-        ->call('moveRepeaterRow', 'slides', 0, -1)
-        ->call('moveRepeaterRow', 'slides', 2, 1)
-        ->call('removeRepeaterRow', 'slides', 2)
-        ->call('removeRepeaterRow', 'slides', 7)
-        ->call('addRepeaterRow', 'title')
-        ->assertDontSeeHtml('data-test="repeater-slides-row-2"')
+    $form->set('data.fields.slides.0.title', 'First')
+        ->set('data.fields.slides.1.title', 'Second')
+        ->set('data.fields.slides.1.image', $image->id)
+        ->set('data.fields.slides.2.title', 'Third')
+        ->assertSeeHtml('data-test="repeater-fields.slides-row-2"')
+        ->call('moveRepeaterRow', 'fields.slides', 1, -1)
+        ->call('moveRepeaterRow', 'fields.slides', 0, -1)
+        ->call('moveRepeaterRow', 'fields.slides', 2, 1)
+        ->call('removeRepeaterRow', 'fields.slides', 2)
+        ->call('removeRepeaterRow', 'fields.slides', 7)
+        ->call('addRepeaterRow', 'fields.title')
+        ->assertDontSeeHtml('data-test="repeater-fields.slides-row-2"')
         ->call('save')
         ->assertHasNoErrors();
 
@@ -223,20 +222,20 @@ it('adds, moves and removes rows in the form, and saves them in their order', fu
 it('shows a row\'s errors under its sub-fields and leaves the rows alone in a read-only form', function () {
     $this->actingAs($this->admin);
 
-    Livewire::withQueryParams(['locale' => 'en'])->test('hata::admin.content.create', ['type' => 'carousels'])
-        ->set('form.title', 'Home slider')
-        ->set('form.slug', 'home-slider')
-        ->call('addRepeaterRow', 'slides')
+    Livewire::withQueryParams(['locale' => 'en'])->test('hata::admin.resources.create', ['resource' => 'carousels'])
+        ->set('data.title', 'Home slider')
+        ->set('address.slug', 'home-slider')
+        ->call('addRepeaterRow', 'fields.slides')
         ->call('save')
-        ->assertHasErrors('form.fields.slides.0.title');
+        ->assertHasErrors('data.fields.slides.0.title');
 
     $entry = storeCarousel($this->admin, [['title' => 'One', 'image' => null, 'text' => '']]);
     $this->actingAs(User::factory()->withPermissions(['admin.access', 'carousels.view'])->create());
 
-    $view = Livewire::test('hata::admin.content.edit', ['type' => 'carousels', 'entry' => $entry])
-        ->assertDontSeeHtml('data-test="repeater-slides-add"')
-        ->call('addRepeaterRow', 'slides')
-        ->call('removeRepeaterRow', 'slides', 0);
+    $view = Livewire::test('hata::admin.resources.edit', ['resource' => 'carousels', 'record' => $entry->id])
+        ->assertDontSeeHtml('data-test="repeater-fields.slides-add"')
+        ->call('addRepeaterRow', 'fields.slides')
+        ->call('removeRepeaterRow', 'fields.slides', 0);
 
-    expect($view->get('form.fields.slides'))->toHaveCount(1);
+    expect($view->get('data.fields.slides'))->toHaveCount(1);
 });

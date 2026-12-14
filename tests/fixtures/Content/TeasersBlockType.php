@@ -17,17 +17,17 @@ class TeasersBlockType extends BlockType
         return 'teasers';
     }
 
-    public function label(): string
+    public function modelLabel(): string
     {
         return 'Teaser';
     }
 
-    public function pluralLabel(): string
+    public function pluralModelLabel(): string
     {
         return 'Teasers';
     }
 
-    public function icon(): string
+    public function navigationIcon(): string
     {
         return 'link';
     }

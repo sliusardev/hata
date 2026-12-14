@@ -171,11 +171,11 @@ abstract class BlockPositionsPage extends Component
         return [
             'group' => (int) $placement->entry_group_id,
             'type' => $type->key(),
-            'typeLabel' => $type->label(),
+            'typeLabel' => $type->modelLabel(),
             'typeActive' => $active,
             'title' => $first->title,
             // a type that is off has no admin pages
-            'editUrl' => $active ? route('admin.content.edit', ['type' => $type->key(), 'entry' => $first->id]) : null,
+            'editUrl' => $active ? $type->getUrl('edit', ['record' => $first->id]) : null,
             'records' => $records,
             'published' => $records->contains(fn (Entry $record): bool => $record->isPublic()),
             'where' => $this->where($placement),
@@ -194,7 +194,7 @@ abstract class BlockPositionsPage extends Component
             'only' => trans_choice('hata::blocks.positions.where.only', count($targets)),
             'except' => trans_choice('hata::blocks.positions.where.except', count($targets)),
             'types' => __('hata::blocks.positions.where.types', ['types' => implode(', ', array_map(
-                fn (string $key): string => app(ContentTypes::class)->find($key)?->pluralLabel() ?? $key,
+                fn (string $key): string => app(ContentTypes::class)->find($key)?->pluralModelLabel() ?? $key,
                 array_filter($targets, is_string(...)),
             ))]),
             default => __('hata::blocks.positions.where.all'),

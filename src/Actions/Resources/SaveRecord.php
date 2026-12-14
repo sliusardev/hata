@@ -4,6 +4,7 @@ namespace Hata\Actions\Resources;
 
 use Carbon\CarbonImmutable;
 use Closure;
+use Hata\Content\ContentType;
 use Hata\Contracts\HataUser;
 use Hata\Enums\EntryStatus;
 use Hata\Exceptions\FormCardFailed;
@@ -11,6 +12,7 @@ use Hata\Forms\Components\Field;
 use Hata\Forms\Components\Relationships\HasManyRepeater;
 use Hata\Forms\Form;
 use Hata\Models\MediaUsage;
+use Hata\Resources\Concerns\HasAuthor;
 use Hata\Resources\Concerns\Searchable;
 use Hata\Resources\NewTranslation;
 use Hata\Resources\RecordAddress;
@@ -18,15 +20,16 @@ use Hata\Resources\Resource;
 use Hata\Resources\ResourceForm;
 use Hata\Rules\PublicSlug;
 use Hata\Support\Admin\Forms\FormContext;
-use Hata\Support\Content\EntryInput;
+use Hata\Support\Content\EntryAuthors;
 use Hata\Support\Localization\ContentLocales;
-use Hata\Support\Resources\ResourcePaths;
 use Hata\Support\Resources\TranslationGroup;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\QueryException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -121,8 +124,14 @@ class SaveRecord
             }
         }
 
+        // A saved record given a language of its own: the language move (decision 63), checked before anything else.
+        if (! $isNew && $translatable && $translation !== null && $translation->locale !== $record->getAttribute('locale')) {
+            $this->assertMayMove($resource, $record, $translation->locale);
+            $record->setAttribute('locale', $translation->locale);
+        }
+
         $form = ResourceForm::for($resource);
-        $context = new FormContext($resource->target(), null, $actor, $isNew, $resource);
+        $context = new FormContext($resource->target(), $resource instanceof ContentType ? $resource : null, $actor, $isNew, $resource, $translatable ? ($record?->getAttribute('locale') ?? $locale) : null, $record, $source);
         // A new translatable record is validated in its language (`unique()`, the relationships' choices).
         $validatedFor = $record ?? ($translatable ? $resource->newModel()->setAttribute('locale', $locale) : null);
         $publishes = $resource->publishes() && $publication !== null;
@@ -131,13 +140,19 @@ class SaveRecord
         $addressed = $public && $address !== null;
         $validated = Validator::make(
             ['data' => $data, 'children' => $children, ...($publishes ? ['publication' => $publication] : []), ...($addressed ? ['address' => $address] : [])],
-            [...$form->rules($validatedFor, $context), ...($publishes ? self::publicationRules() : []), ...($addressed ? self::addressRules() : [])],
+            [...$form->rules($validatedFor, $context), ...($publishes ? self::publicationRules($resource) : []), ...($addressed ? self::addressRules() : [])],
             ['address.slug.regex' => __('hata::resources.form.slug.format')],
             [...$form->attributeLabels(), 'publication.status' => __('hata::resources.form.publication.status'), 'publication.published_at' => __('hata::resources.form.publication.date'), 'address.slug' => __('hata::resources.form.address.slug')],
         )->validate();
         $values = is_array($validated['data'] ?? null) ? $validated['data'] : [];
         $rows = is_array($validated['children'] ?? null) ? $validated['children'] : [];
         $published = $publishes ? $this->publication($resource, $actor, $record, $validated['publication'] ?? []) : null;
+
+        // a new record of a model with an author names one: the actor, unless an editor chose one (also where the form
+        // shows no author: a term, a content type without the `author` part)
+        if ($isNew && in_array(HasAuthor::class, class_uses_recursive($resource::getModel()), true) && ($published['author_id'] ?? null) === null) {
+            $published = [...($published ?? []), 'author_id' => $actor->getAuthIdentifier()];
+        }
 
         $record ??= $resource->newModel();
 
@@ -252,13 +267,42 @@ class SaveRecord
     /**
      * @return array<string, list<mixed>>
      */
-    private static function publicationRules(): array
+    private static function publicationRules(Resource $resource): array
     {
         return [
             'publication' => ['array'],
             'publication.status' => ['required', Rule::enum(EntryStatus::class)],
             'publication.published_at' => ['nullable', 'string', 'date'],
+            ...($resource->authoredInForm() ? ['publication.author_id' => ['nullable', 'integer']] : []),
         ];
+    }
+
+    /**
+     * Whether the saved record may move to the language: a switched-on one its group has no record in (a trashed one
+     * counted), and nothing filed under it (its tree's children, trashed ones too). The rest (the parent's
+     * translation, a free slug, the old address as a redirect) is the form's and the address writer's.
+     *
+     * @throws ValidationException keyed `locale`
+     */
+    private function assertMayMove(Resource $resource, Model $record, string $locale): void
+    {
+        if (! app(ContentLocales::class)->isActive($locale)) {
+            throw ValidationException::withMessages(['locale' => __('hata::resources.translations.inactive')]);
+        }
+
+        if ($this->groupHolds($resource, $record->getAttribute(TranslationGroup::column($record)), $locale)) {
+            throw ValidationException::withMessages(['locale' => __('hata::resources.translations.taken')]);
+        }
+
+        $tree = $resource->treeRelation();
+
+        if ($tree !== null) {
+            $relation = $record->{$tree}();
+
+            if ($relation instanceof BelongsTo && $record->newQueryWithoutScopes()->where($relation->getForeignKeyName(), $record->getKey())->exists()) {
+                throw ValidationException::withMessages(['locale' => __('hata::resources.translations.move_has_children')]);
+            }
+        }
     }
 
     /**
@@ -277,8 +321,8 @@ class SaveRecord
     /**
      * Locks and checks the record's parent (`RecordAddress::lockForSave()`, with the group's rows when the save writes
      * shared values to them), then puts the typed slug on the record and checks it under the parent
-     * (`RecordAddress::beforeSave()`); an empty one is left to be made from the title. Null `$slug`: no Address card,
-     * the record's slug stays.
+     * (`RecordAddress::beforeSave()`, on every save: a new parent or language moves the path too); an empty one is
+     * left to be made from the title. Null `$slug`: no Address card, the record's slug stays.
      *
      * @throws ValidationException
      */
@@ -286,11 +330,10 @@ class SaveRecord
     {
         $writer->lockForSave($resource, $record, $lockGroup);
 
-        if ($slug === null) {
-            return;
+        if ($slug !== null) {
+            $record->setAttribute('slug', $slug);
         }
 
-        $record->setAttribute('slug', $slug);
         $writer->beforeSave($resource, $record);
     }
 
@@ -312,8 +355,7 @@ class SaveRecord
             return $step();
         } catch (ValidationException $exception) {
             $fields = array_map(fn (Field $field): string => $field->name, $form->valueFields());
-            $writer = $resource->addressWriter();
-            $parentKeys = $writer instanceof ResourcePaths ? $writer->parentKeys($resource, $record) : [];
+            $parentKeys = $resource->addressWriter()?->parentKeys($resource, $record) ?? [];
             $errors = [];
 
             foreach ($exception->errors() as $key => $messages) {
@@ -334,7 +376,7 @@ class SaveRecord
      * edit; published without a date, dated now; the date read in the site's display timezone.
      *
      * @param  array<array-key, mixed>  $publication
-     * @return array{status: EntryStatus, published_at: CarbonImmutable|Carbon|null}
+     * @return array{status: EntryStatus, published_at: CarbonImmutable|Carbon|null, author_id?: mixed}
      *
      * @throws ValidationException
      */
@@ -346,9 +388,26 @@ class SaveRecord
             throw ValidationException::withMessages(['publication.status' => __('hata::resources.form.publication.forbidden')]);
         }
 
-        $date = EntryInput::publishedAt($publication['published_at'] ?? null);
+        $date = self::publishedAt($publication['published_at'] ?? null);
+        $stored = ['status' => $status, 'published_at' => $date ?? ($status === EntryStatus::Published ? now() : null)];
 
-        return ['status' => $status, 'published_at' => $date ?? ($status === EntryStatus::Published ? now() : null)];
+        if (! $resource->authoredInForm()) {
+            return $stored;
+        }
+
+        // An editor chooses the author among those who may create the records (the stored one may stay); anyone else
+        // writes a new record as its author and leaves a saved one's as it is.
+        if (! $resource->allows('edit', $actor, $record)) {
+            return $record === null ? [...$stored, 'author_id' => $actor->getAuthIdentifier()] : $stored;
+        }
+
+        $author = is_numeric($publication['author_id'] ?? null) ? (int) $publication['author_id'] : null;
+
+        if ($author !== null && $author !== (int) $record?->getAttribute('author_id') && ! EntryAuthors::query($resource)->whereKey($author)->exists()) {
+            throw ValidationException::withMessages(['publication.author_id' => __('hata::content.entry.author_invalid')]);
+        }
+
+        return [...$stored, 'author_id' => $author];
     }
 
     /**
@@ -582,5 +641,17 @@ class SaveRecord
         }
 
         $record->fillSearchIndex($form->searchTexts($record, $stored));
+    }
+
+    /**
+     * The date of the Publication card, read in the site's display timezone, as UTC.
+     */
+    private static function publishedAt(mixed $value): ?CarbonImmutable
+    {
+        if (! is_string($value) || trim($value) === '') {
+            return null;
+        }
+
+        return Date::parse($value, (string) config('hata.panel.timezone'))->utc()->toImmutable();
     }
 }

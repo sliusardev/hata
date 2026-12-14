@@ -20,7 +20,7 @@ class CategoriesType extends ContentType
         return 'categories';
     }
 
-    public function icon(): string
+    public function navigationIcon(): string
     {
         return 'folder';
     }

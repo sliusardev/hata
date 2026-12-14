@@ -2,6 +2,7 @@
 
 namespace Hata\Support\Resources;
 
+use Hata\Content\ContentType;
 use Hata\Contracts\HataUser;
 use Hata\Panels\CurrentPanel;
 use Hata\Resources\Resource;
@@ -173,7 +174,8 @@ final class ResourceTranslations
             return true;
         }
 
-        if (new ReflectionMethod($resource, 'getEloquentQuery')->getDeclaringClass()->getName() !== Resource::class) {
+        // a content type's query only names its type, which every record of its groups has
+        if (! in_array(new ReflectionMethod($resource, 'getEloquentQuery')->getDeclaringClass()->getName(), [Resource::class, ContentType::class], true)) {
             return true;
         }
 

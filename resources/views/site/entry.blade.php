@@ -41,7 +41,7 @@
             <dl class="mt-8 space-y-2 border-t border-zinc-200 pt-6 text-sm dark:border-zinc-700" data-test="entry-terms">
                 @foreach ($terms as $taxonomyKey => $taxonomyTerms)
                     <div class="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-                        <dt class="text-zinc-500 dark:text-zinc-400">{{ $taxonomyTerms[0]->type()->pluralLabel() }}:</dt>
+                        <dt class="text-zinc-500 dark:text-zinc-400">{{ $taxonomyTerms[0]->type()->pluralModelLabel() }}:</dt>
                         <dd class="flex flex-wrap gap-1.5">
                             @foreach ($taxonomyTerms as $term)
                                 <a href="{{ $term->url() }}" class="rounded-md bg-zinc-100 px-2 py-0.5 text-zinc-700 hover:bg-zinc-200 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700">{{ $term->title }}</a>

@@ -66,7 +66,7 @@ it('saves the source text when saved in HTML mode', function () {
             return 'html-notes';
         }
 
-        public function icon(): string
+        public function navigationIcon(): string
         {
             return 'document';
         }
@@ -88,10 +88,10 @@ it('saves the source text when saved in HTML mode', function () {
     });
     $this->actingAs(User::factory()->withRole('super-admin')->create());
 
-    Livewire::withQueryParams(['locale' => 'en'])->test('hata::admin.content.create', ['type' => 'html-notes'])
-        ->set('form.title', 'Prices')
-        ->set('form.slug', 'prices')
-        ->set('form.body', htmlModeText())
+    Livewire::withQueryParams(['locale' => 'en'])->test('hata::admin.resources.create', ['resource' => 'html-notes'])
+        ->set('data.title', 'Prices')
+        ->set('address.slug', 'prices')
+        ->set('data.body', htmlModeText())
         ->call('save')
         ->assertHasNoErrors();
 
@@ -104,10 +104,10 @@ it('saves the source text when saved in HTML mode', function () {
 it('keeps the table of a type with every button when saved in HTML mode', function () {
     $this->actingAs(User::factory()->withRole('super-admin')->create());
 
-    Livewire::withQueryParams(['locale' => 'en'])->test('hata::admin.content.create', ['type' => 'pages'])
-        ->set('form.title', 'Prices')
-        ->set('form.slug', 'prices')
-        ->set('form.body', htmlModeText())
+    Livewire::withQueryParams(['locale' => 'en'])->test('hata::admin.resources.create', ['resource' => 'pages'])
+        ->set('data.title', 'Prices')
+        ->set('address.slug', 'prices')
+        ->set('data.body', htmlModeText())
         ->call('save')
         ->assertHasNoErrors();
 
@@ -117,26 +117,26 @@ it('keeps the table of a type with every button when saved in HTML mode', functi
 it('offers the source button only when enabled', function () {
     $this->actingAs(User::factory()->withPermissions(['admin.access'])->create());
 
-    $this->blade('<x-hata::admin.rich-text wire:model="form.body" />')
+    $this->blade('<x-hata::admin.rich-text wire:model="data.body" />')
         ->assertSeeHtml('data-test="rich-text-source"')
         ->assertSeeHtml('data-test="rich-text-source-area"')
         ->assertSeeHtml('data-test="rich-text-source-dropped"')
         ->assertSee(__('hata::content.editor.source.back'))
         ->assertSee(__('hata::content.editor.source.continue'));
 
-    $this->blade('<x-hata::admin.rich-text wire:model="form.body" :buttons="[\'bold\', \'fullscreen\']" />')
+    $this->blade('<x-hata::admin.rich-text wire:model="data.body" :buttons="[\'bold\', \'fullscreen\']" />')
         ->assertSeeHtml('data-test="rich-text-fullscreen"')
         ->assertDontSeeHtml('data-test="rich-text-source"')
         ->assertDontSeeHtml('data-test="rich-text-source-area"');
 
-    $this->blade('<x-hata::admin.rich-text wire:model="form.body" :readonly="true" />')
+    $this->blade('<x-hata::admin.rich-text wire:model="data.body" :readonly="true" />')
         ->assertDontSeeHtml('data-test="rich-text-source"');
 });
 
 it('hands the HTML mode the tags the server keeps for the field', function () {
     $this->actingAs(User::factory()->withPermissions(['admin.access'])->create());
 
-    $html = (string) $this->blade('<x-hata::admin.rich-text wire:model="form.body" :buttons="[\'bold\', \'details\', \'source\']" />');
+    $html = (string) $this->blade('<x-hata::admin.rich-text wire:model="data.body" :buttons="[\'bold\', \'details\', \'source\']" />');
 
     $config = htmlModeConfig($html);
 
@@ -144,17 +144,17 @@ it('hands the HTML mode the tags the server keeps for the field', function () {
         ->and($config['allowedTags'])->toContain('details', 'summary', 'div', 'strong')
         ->not->toContain('table');
 
-    expect(htmlModeConfig((string) $this->blade('<x-hata::admin.rich-text wire:model="form.body" :buttons="[\'bold\']" />'))['allowedTags'])->toBe([]);
+    expect(htmlModeConfig((string) $this->blade('<x-hata::admin.rich-text wire:model="data.body" :buttons="[\'bold\']" />'))['allowedTags'])->toBe([]);
 });
 
 it('offers a collapsible section in the insert menu only with details', function () {
     $this->actingAs(User::factory()->withPermissions(['admin.access'])->create());
 
-    $menu = str((string) $this->blade('<x-hata::admin.rich-text wire:model="form.body" />'))->after('data-test="rich-text-insert-menu"')->before('</div>');
+    $menu = str((string) $this->blade('<x-hata::admin.rich-text wire:model="data.body" />'))->after('data-test="rich-text-insert-menu"')->before('</div>');
 
     expect((string) $menu)->toContain('data-test="rich-text-details"')
         ->toContain(e(__('hata::content.editor.details.insert')));
 
-    $this->blade('<x-hata::admin.rich-text wire:model="form.body" :buttons="[\'bold\', \'table\', \'codeBlock\']" />')
+    $this->blade('<x-hata::admin.rich-text wire:model="data.body" :buttons="[\'bold\', \'table\', \'codeBlock\']" />')
         ->assertDontSeeHtml('data-test="rich-text-details"');
 });

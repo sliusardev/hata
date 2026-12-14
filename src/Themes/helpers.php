@@ -135,7 +135,7 @@ if (! function_exists('resource_records')) {
 
 if (! function_exists('content_type')) {
     /**
-     * A content type that is switched on, for its labels (`content_type('posts')?->pluralLabel()`); null otherwise.
+     * A content type that is switched on, for its labels (`content_type('posts')?->pluralModelLabel()`); null otherwise.
      */
     function content_type(string $key): ?ContentType
     {

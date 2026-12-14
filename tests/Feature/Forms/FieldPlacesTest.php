@@ -75,12 +75,12 @@ function placesType(array $fields): ContentType
             return 'place-notes';
         }
 
-        public function label(): string
+        public function modelLabel(): string
         {
             return 'Note';
         }
 
-        public function icon(): string
+        public function navigationIcon(): string
         {
             return 'document';
         }

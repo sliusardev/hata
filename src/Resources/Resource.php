@@ -11,6 +11,7 @@ use Hata\Forms\Components\TextInput;
 use Hata\Panels\CurrentPanel;
 use Hata\Panels\Panel;
 use Hata\Panels\Panels;
+use Hata\Resources\Concerns\HasAuthor;
 use Hata\Resources\Concerns\Publishable;
 use Hata\Resources\Concerns\Translatable;
 use Hata\Support\Admin\ContentWidth;
@@ -165,6 +166,33 @@ abstract class Resource
     public function pluralModelLabel(): string
     {
         return (string) __("hata_resources.{$this->key()}.plural");
+    }
+
+    /**
+     * The session key that remembers the language the list was last narrowed to; a new record's form opens in it.
+     */
+    public function localeSessionKey(): string
+    {
+        return "resources.{$this->key()}.locale";
+    }
+
+    /**
+     * The fields an empty new translation takes from its source anyway (besides the shared ones), by name: none by
+     * default; a content type carries its theme `template`.
+     *
+     * @return list<string>
+     */
+    public function carriedToTranslation(): array
+    {
+        return [];
+    }
+
+    /**
+     * The heading of the form of a new record: "New <label>".
+     */
+    public function newRecordHeading(): string
+    {
+        return (string) __('hata::resources.form.new', ['label' => $this->modelLabel()]);
     }
 
     /**
@@ -365,14 +393,20 @@ abstract class Resource
      */
     final public function contentWidth(string $natural = 'full'): ContentWidth
     {
-        // a core resource is one of Hata's own sections (`users`), a content type `content.<key>`, a site's `resources.<key>`
-        $section = match ($this->kind()) {
+        return ContentWidth::resolve($this->widthSection(), $this->maxContentWidth(), $this->contentAlignment(), $natural, "The resource [{$this->key()}]");
+    }
+
+    /**
+     * The section the width toggle keeps its choice under: a core resource is one of Hata's own sections (`users`), a
+     * content type `content.<key>`, a site's resource `resources.<key>`.
+     */
+    protected function widthSection(): string
+    {
+        return match ($this->kind()) {
             ResourceKind::Core => $this->key(),
             ResourceKind::Content => 'content.'.$this->key(),
             ResourceKind::Site => 'resources.'.$this->key(),
         };
-
-        return ContentWidth::resolve($section, $this->maxContentWidth(), $this->contentAlignment(), $natural, "The resource [{$this->key()}]");
     }
 
     public function perPage(): int
@@ -692,6 +726,25 @@ abstract class Resource
     final public function publishes(): bool
     {
         return $this->modelUses(Publishable::class);
+    }
+
+    /**
+     * Whether the form shows the Publication card (the status and date, `SaveRecord`'s `$publication`): by default
+     * whenever the model publishes. A content type without the `publication` part says no (its records are saved
+     * published).
+     */
+    public function publishesInForm(): bool
+    {
+        return $this->publishes();
+    }
+
+    /**
+     * Whether the model has an author (the `HasAuthor` trait) that the Publication card chooses: by default whenever
+     * it has one and the form publishes. A content type without the `author` part says no.
+     */
+    public function authoredInForm(): bool
+    {
+        return $this->publishesInForm() && $this->modelUses(HasAuthor::class);
     }
 
     /**

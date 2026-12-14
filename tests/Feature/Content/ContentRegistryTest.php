@@ -28,8 +28,8 @@ test('pages is registered as a hierarchical type with no base and no fields', fu
         ->and($pages->fields())->toBe([])
         ->and($pages->perPage())->toBe(20)
         ->and($pages->permission('edit'))->toBe('pages.edit')
-        ->and($pages->label())->toBe('Page')
-        ->and($pages->pluralLabel())->toBe('Pages');
+        ->and($pages->modelLabel())->toBe('Page')
+        ->and($pages->pluralModelLabel())->toBe('Pages');
 });
 
 test('the types listed in the config are registered in that order', function () {

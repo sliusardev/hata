@@ -16,7 +16,7 @@ use Illuminate\Database\UniqueConstraintViolationException;
 
 /**
  * The language card's "Choose" for a translatable resource: makes `$other` the translation of `$record` in its own
- * language, as content's `LinkTranslations` does.
+ * language, as content's did.
  */
 class LinkTranslation
 {

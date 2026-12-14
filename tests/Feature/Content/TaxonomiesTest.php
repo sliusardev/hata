@@ -5,7 +5,6 @@ use Hata\Actions\Content\DeleteEntry;
 use Hata\Actions\Content\RestoreEntry;
 use Hata\Actions\Content\SetEntryStatus;
 use Hata\Actions\Content\TrashEntry;
-use Hata\Actions\Content\UpdateEntry;
 use Hata\Actions\Settings\SetContentTypeActive;
 use Hata\Content\Types\CategoriesType;
 use Hata\Content\Types\PostsType;
@@ -56,8 +55,8 @@ function post(string $title, array $attributes = []): Entry
 function postForm(?Entry $post = null, string $locale = 'en'): Testable
 {
     return $post === null
-        ? Livewire::withQueryParams(['locale' => $locale])->test('hata::admin.content.create', ['type' => 'posts'])
-        : Livewire::test('hata::admin.content.edit', ['type' => 'posts', 'entry' => $post]);
+        ? Livewire::withQueryParams(['locale' => $locale])->test('hata::admin.resources.create', ['resource' => 'posts'])
+        : Livewire::test('hata::admin.resources.edit', ['resource' => 'posts', 'record' => $post->id]);
 }
 
 test('categories and tags are taxonomies of the posts and go on and off with them', function () {
@@ -86,14 +85,14 @@ test('a category is made on the common form without a body, an image or a status
     $news = term('categories', 'News');
 
     Livewire::withQueryParams(['locale' => 'en'])
-        ->test('hata::admin.content.create', ['type' => 'categories'])
+        ->test('hata::admin.resources.create', ['resource' => 'categories'])
         ->assertDontSee(__('hata::content.form.publication.title'))
         ->assertDontSee(__('hata::content.form.image.title'))
         ->assertDontSeeHtml('data-test="translation-callout"')
-        ->set('form.title', 'Local news')
-        ->set('form.slug', 'local')
-        ->set('form.parent_id', (string) $news->id)
-        ->set('form.status', 'draft')
+        ->set('data.title', 'Local news')
+        ->set('address.slug', 'local')
+        ->set('data.parent_id', (string) $news->id)
+        ->set('publication.status', 'draft')
         ->call('save')
         ->assertHasNoErrors();
 
@@ -113,10 +112,10 @@ test('a post is filed under categories and tags of its language, and a typed tag
         ->assertSeeHtml('data-test="terms-tags"')
         ->assertSeeHtml('data-test="term-'.$news->id.'"')
         ->assertDontSeeHtml('data-test="term-'.$ukrainian->id.'"')
-        ->set('form.title', 'Open day')
-        ->set('form.slug', 'open-day')
-        ->set('form.terms', [(string) $news->id])
-        ->set('form.newTerms', ['tags' => ['roofs', 'Windows', ' ']])
+        ->set('data.title', 'Open day')
+        ->set('address.slug', 'open-day')
+        ->set('data.terms_categories.ids', [(string) $news->id])
+        ->set('data.terms_tags.new', ['roofs', 'Windows', ' '])
         ->call('save')
         ->assertHasNoErrors();
 
@@ -128,8 +127,9 @@ test('a post is filed under categories and tags of its language, and a typed tag
         ->and(Entry::query()->where('type', 'tags')->count())->toBe(2);
 
     // Saved again without the tag: only the category stays.
-    postForm($post)->assertSet('form.terms', fn (array $terms): bool => count($terms) === 3)
-        ->set('form.terms', [(string) $news->id])
+    postForm($post)->assertSet('data.terms_categories.ids', [(string) $news->id])
+        ->assertSet('data.terms_tags.ids', fn (array $terms): bool => count($terms) === 2)
+        ->set('data.terms_tags.ids', [])
         ->call('save')
         ->assertHasNoErrors();
 
@@ -143,11 +143,11 @@ test('a term of another language or of no taxonomy of the type is a field error'
 
     foreach ([$ukrainian, $page] as $wrong) {
         postForm()
-            ->set('form.title', 'Open day')
-            ->set('form.slug', 'open-day')
-            ->set('form.terms', [(string) $wrong->id])
+            ->set('data.title', 'Open day')
+            ->set('address.slug', 'open-day')
+            ->set('data.terms_categories.ids', [(string) $wrong->id])
             ->call('save')
-            ->assertHasErrors('form.terms');
+            ->assertHasErrors('data.terms_categories');
     }
 
     expect(Entry::query()->where('type', 'posts')->exists())->toBeFalse();
@@ -158,10 +158,10 @@ test('without the right to create tags a post is filed under existing terms but 
     $news = term('categories', 'News');
 
     postForm()
-        ->set('form.title', 'Open day')
-        ->set('form.slug', 'open-day')
-        ->set('form.terms', [(string) $news->id])
-        ->set('form.newTerms', ['tags' => ['Windows']])
+        ->set('data.title', 'Open day')
+        ->set('address.slug', 'open-day')
+        ->set('data.terms_categories.ids', [(string) $news->id])
+        ->set('data.terms_tags.new', ['Windows'])
         ->call('save')
         ->assertHasNoErrors();
 
@@ -180,12 +180,12 @@ test('a translation and a record moved to another language take the terms that h
     expect($post->copyFor('uk')['terms'])->toBe([$novyny->id]);
 
     Livewire::withQueryParams(['from' => (string) $post->id, 'locale' => 'uk'])
-        ->test('hata::admin.content.create', ['type' => 'posts'])
-        ->assertSet('form.terms', [(string) $novyny->id]);
+        ->test('hata::admin.resources.create', ['resource' => 'posts'])
+        ->assertSet('data.terms_categories.ids', [(string) $novyny->id]);
 
     postForm($post)
-        ->call('changeLocale', 'uk')
-        ->assertSet('form.terms', [(string) $novyny->id])
+        ->set('locale', 'uk')
+        ->assertSet('data.terms_categories.ids', [(string) $novyny->id])
         ->assertSeeHtml('data-test="term-'.$novyny->id.'"')
         ->call('save')
         ->assertHasNoErrors();
@@ -200,10 +200,10 @@ test('a term that records are filed under keeps its language', function () {
     post('Open day')->terms()->sync([$news->id]);
     $data = fn (Entry $term): array => ['title' => $term->title, 'slug' => $term->slug, 'status' => 'published'];
 
-    expect(fn () => app(UpdateEntry::class)->handle($this->admin, $news, $data($news), 'uk'))
+    expect(fn () => saveEntry($this->admin, 'categories', 'uk', $data($news), record: $news))
         ->toThrow(fn (ValidationException $exception) => expect($exception->errors()['locale'])->toBe([__('hata::content.entry.locale_has_records')]));
 
-    app(UpdateEntry::class)->handle($this->admin, $free, $data($free), 'uk');
+    saveEntry($this->admin, 'categories', 'uk', $data($free), record: $free);
 
     expect($free->fresh()->locale)->toBe('uk');
 });
@@ -221,7 +221,7 @@ test('the list of posts shows their terms and narrows to one, and the list of a 
     $both->terms()->sync([$news->id, $roofs->id]);
     $filed->terms()->sync([$news->id]);
 
-    Livewire::test('hata::admin.content.index', ['type' => 'posts'])
+    Livewire::test('hata::admin.content.index', ['resource' => 'posts'])
         ->assertSeeHtml(['data-test="list-term-categories"', 'data-test="list-term-tags"'])
         ->assertSeeHtml('data-test="entry-terms-'.$filed->id.'"')
         ->assertSee(['News', 'Roofs'])
@@ -238,18 +238,18 @@ test('the list of posts shows their terms and narrows to one, and the list of a 
         ->assertSeeHtml($row($other));
 
     Livewire::withQueryParams(['term' => ['categories' => (string) $news->id]])
-        ->test('hata::admin.content.index', ['type' => 'posts'])
+        ->test('hata::admin.content.index', ['resource' => 'posts'])
         ->assertSet('termFilter', ['categories' => (string) $news->id])
         ->assertDontSeeHtml($row($other));
 
-    Livewire::test('hata::admin.content.index', ['type' => 'categories'])
+    Livewire::test('hata::admin.content.index', ['resource' => 'categories'])
         ->assertDontSeeHtml('data-test="list-term-')
         ->assertDontSeeHtml('data-test="tab-drafts"')
         ->assertDontSeeHtml('data-test="entry-state-'.$news->id.'"')
         ->assertSeeHtml('data-test="tab-trash"')
         ->assertSeeHtml('data-test="term-records-'.$news->id.'"');
 
-    Livewire::test('hata::admin.content.index', ['type' => 'pages'])->assertDontSeeHtml('data-test="list-term-');
+    Livewire::test('hata::admin.content.index', ['resource' => 'pages'])->assertDontSeeHtml('data-test="list-term-');
 });
 
 test('the sidebar lists the taxonomies after their type', function () {
@@ -384,7 +384,7 @@ test('a taxonomy can leave its filter out of the list', function () {
     $post = post('Open day');
     $post->terms()->sync([$series->id]);
 
-    Livewire::test('hata::admin.content.index', ['type' => 'posts'])
+    Livewire::test('hata::admin.content.index', ['resource' => 'posts'])
         ->assertSeeHtml(['data-test="list-term-categories"', 'data-test="list-term-tags"'])
         ->assertDontSeeHtml('data-test="list-term-series"')
         // The column still shows its terms; only the filter is gone, also from the address.
@@ -403,8 +403,8 @@ test('a term in the trash keeps its links when the record is saved, and comes ba
     app(TrashEntry::class)->handle($this->admin, $news);
 
     postForm($filed)
-        ->assertSet('form.terms', [(string) $other->id])
-        ->set('form.title', 'Open day, fixed')
+        ->assertSet('data.terms_categories.ids', [(string) $other->id])
+        ->set('data.title', 'Open day, fixed')
         ->call('save')
         ->assertHasNoErrors();
 
@@ -422,10 +422,10 @@ test('switching the form to another language and back keeps the terms', function
     $filed->terms()->sync([$news->id]);
 
     postForm($filed)
-        ->call('changeLocale', 'uk')
-        ->assertSet('form.terms', [])
-        ->call('changeLocale', 'en')
-        ->assertSet('form.terms', [(string) $news->id]);
+        ->set('locale', 'uk')
+        ->assertSet('data.terms_categories.ids', [])
+        ->set('locale', 'en')
+        ->assertSet('data.terms_categories.ids', [(string) $news->id]);
 });
 
 test('after a save the typed tag is an ordinary chosen term of the form', function () {
@@ -433,14 +433,14 @@ test('after a save the typed tag is an ordinary chosen term of the form', functi
     $filed = post('Open day');
 
     $form = postForm($filed)
-        ->set('form.newTerms', ['tags' => ['Roofs']])
+        ->set('data.terms_tags.new', ['Roofs'])
         ->call('save')
         ->assertHasNoErrors()
-        ->assertSet('form.newTerms', []);
+        ->assertSet('data.terms_tags.new', []);
 
     $roofs = Entry::query()->where('type', 'tags')->sole();
 
-    $form->assertSet('form.terms', [(string) $roofs->id])->call('save')->assertHasNoErrors();
+    $form->assertSet('data.terms_tags.ids', [(string) $roofs->id])->call('save')->assertHasNoErrors();
 
     expect(Entry::query()->where('type', 'tags')->count())->toBe(1);
 });
@@ -458,9 +458,9 @@ test('a term cannot be made a draft, and a typed tag needs the right to create t
     postForm()
         ->assertSee(__('hata::content.terms.placeholder'))
         ->assertDontSee(__('hata::content.terms.create_hint'))
-        ->set('form.title', 'Open day')
-        ->set('form.slug', 'open-day')
-        ->set('form.newTerms', ['tags' => ['Windows']])
+        ->set('data.title', 'Open day')
+        ->set('address.slug', 'open-day')
+        ->set('data.terms_tags.new', ['Windows'])
         ->call('save')
         ->assertHasNoErrors();
 
@@ -489,7 +489,7 @@ test('each taxonomy has its own limit of terms in the list filter', function () 
         term('tags', 'Tag '.$number);
     }
 
-    Livewire::test('hata::admin.content.index', ['type' => 'posts'])
+    Livewire::test('hata::admin.content.index', ['resource' => 'posts'])
         ->assertSeeHtml(['data-test="list-term-categories"', 'data-test="list-term-tags"'])
         ->assertSee('Zebra');
 });
