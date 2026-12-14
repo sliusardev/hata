@@ -256,7 +256,8 @@ never calls another field's hook (Filament's default). Hata's form is flat, so a
 - `afterStateHydrated(?Closure)`: after the form is filled (the first fill, the refill after a save, a page form's
   `fill()`), once the whole state is built, field by field in form order; a hidden field is skipped. Where Filament calls
   `$component->state(…)`, a Hata field sets its own value with `$set('<its name>', …)`. Unlike `formatStateUsing()` (one
-  stored value to its form value) it sees and may change the whole state.
+  stored value to its form value) it sees and may change the whole state. On a new translation the values copied from the source are put
+  over the filled state after it, so they win over a value the hook set.
 - `beforeStateDehydrated(?Closure)`: after validation, before any field's value becomes its stored value (a page's
   `getState()`, a resource's `SaveRecord`), for each enabled field the state holds. What it sets is then stored through
   that field (`dehydrated()`, `dehydrateStateUsing()`, `toStorage()`) and is not validated again: it is the developer's
@@ -271,8 +272,10 @@ never calls another field's hook (Filament's default). Hata's form is flat, so a
 - `afterStateUpdated(?Closure)`: runs on the server whenever Livewire updates the field's state, live or not (a
   deferred field's hook runs with the next request that carries its value), with `$state` (a `translatable()` field's
   whole map) and `$old`. Not for a hidden or disabled field, a read-only form, or a path no field declares; Livewire
-  refuses its `updating*`/`updated*` hooks called from the browser. A change of the whole `data` (`$this->data = …`)
-  runs no field's hook.
+  refuses its `updating*`/`updated*` hooks called from the browser. An update that Livewire sends for a parent path (the whole `data`,
+  when every value changed) runs the hook of each field under it whose value changed; a field's hook runs once per
+  request, with `$old` as it was before the request's first update of it (two languages or two rows changed at once).
+  The server's own assignment (`$this->data = …`, `fill()`) runs none.
 
 ```php
 TextInput::make('title')->live(onBlur: true)->afterStateUpdated(function (?string $state, Set $set): void {
