@@ -94,7 +94,8 @@ the pages; a visitor, an editor and a theme see the same site as today.
   `Resources::publicResourceOf($model)`, which gains a table seam: for a shared model it asks
   `Resource::ownsRecord($model)` (a content type: `$model->type === key()`), from an in-memory map, no query. A
   block type's entry has no public resource and the hooks do nothing.
-- `ContentType::publicAddress()` (final for content types; a type keeps declaring `base()` and `hierarchical()`):
+- `ContentType::publicAddress()` (not final, owner 2026-12-15: a type may return its own `PublicAddress` like any
+  resource; by default it is built from `base()` and `hierarchical()`):
   `PublicAddress::base(<base per language, '' at the root>)`, `->nestedIn('parent')` when hierarchical. A type with
   no base in any language is `root()`. Fields, description and image come from the type's `without()`/`supports()`.
 - What `EntryPaths` had and `ResourcePaths` lacks becomes generic:
