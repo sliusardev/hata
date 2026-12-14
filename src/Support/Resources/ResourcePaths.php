@@ -446,8 +446,9 @@ class ResourcePaths implements RecordAddress
      */
     public function slugOf(Resource $resource, Model $record): string
     {
-        $slug = Slugs::from((string) $record->getAttribute('slug'));
-        $slug = $slug !== '' ? $slug : Slugs::from($resource->slugFor($record));
+        $locale = $this->localeOf($resource, $record);
+        $slug = Slugs::from((string) $record->getAttribute('slug'), $locale);
+        $slug = $slug !== '' ? $slug : Slugs::from($resource->slugFor($record), $locale);
 
         return $slug !== '' ? $slug : $resource->key();
     }

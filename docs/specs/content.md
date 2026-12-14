@@ -418,13 +418,24 @@ group and type).
 
 | Method | Meaning |
 |---|---|
-| `slugFrom($title)` | `Str::slug`; may be empty |
+| `slugFrom($title, $locale = null)` | `Slugs::from()` in that language (below); may be empty |
 | `suggest($type, $locale, $parent, $title, $ignore = null)` | the generated slug with `-2`, `-3`... added while its path is taken. Taken means a record of the same type and language holds the path, trashed or not, or the slug is reserved at the top of the address (`isReserved()`). One query. A path held only by a redirect row is free |
 | `pathFor($type, $parent, $slug)` | the parent's path and the slug |
 | `move($entry, $newPath, $keepOldPaths = true)` | for the caller's transaction: sets the record's path, rewrites the path of every descendant (same type and language, trashed included, matched by the old path followed by `/`) with one `UPDATE`, deletes the redirect rows whose path a record now holds, and stores every old path in `entry_redirects` with one upsert (an existing row for that path is pointed at the record). Five queries whatever the number of descendants. With `$keepOldPaths = false` no redirect is stored (a record restored from the trash). The SQL concat is the one driver-specific part (`||` on SQLite, `CONCAT` on MySQL) |
 | `relocate($entry, $locale, $path)` | for the caller's transaction, when a record without descendants takes another language: stores the old (type, language, path) in `entry_redirects` pointing at the record (upsert), deletes a redirect row holding the new language and path, and sets the record's `locale` and `path` without saving. `move()` is not used for it: it matches descendants by the path prefix, which in the new language would be unrelated records |
 | `lockEntries($entry, $parent, $locale, $group = null)` | for the caller's transaction, before it writes: locks the record's row and the parent's (with `$group`, every row of that group too, trashed ones counted) in id order (two saves never wait on each other) and checks what validation saw still holds: the record is live with the language and path the caller loaded (else a `slug` error, `content.entry.changed_meanwhile`), the parent is a live record of the language at the same path and not the record or anything under it (else `parent_id`, `content.entry.parent_invalid`). `SaveRecord` calls it through `EntryPaths::lockForSave()` (with the group when the type has shared fields and the save may write them, an editor's translation or an update, so two saves of one group's shared values serialize on its rows), so a page cannot land under a parent that has just left the language, and two pages cannot be moved under each other |
 | `isReserved($type, $locale, $parent, $slug)` | the one answer to "reserved at the top of the address": no parent, a type with no base, and the slug is in `ReservedSlugs` or is the base of any registered type or of a resource with public pages (`Resources::publicBases()`) in that language. Used by both `suggest()` and `EntrySlug` |
+
+A slug is made by `Hata\Support\PublicSite\Slugs::from($text, $locale = null)` (content's and resources' one rule;
+the site's default content language when null): the language's transliterator from `hata.content.transliterators`
+(its code, else the part before `-`/`_`, else `*`; a class implementing `Hata\Contracts\Transliterator`, resolved from
+the container) turns the text into Latin letters, then `Str::slug($text, language: <base code>)` makes the rest ASCII.
+Hata ships `'uk' => Kmu2010Transliterator::class` (`Hata\Support\PublicSite\Transliterators`): Ukraine's passport
+standard, KMU resolution No. 55 of 2010 (`Віталій Слюсар` → `vitalii-sliusar`, `Згорани` → `zghorany`; Є Ї Й Ю Я take
+`ye yi y yu ya` at a word's start and `ie i i iu ia` elsewhere; the soft sign and an apostrophe between letters are
+dropped; Ы Э Ё Ў Ъ, outside the Ukrainian alphabet, follow the same pattern). Other languages have none by default
+(Laravel's rules); a site replaces, adds or drops one (null) in its config, the map merging key by key. A class that
+does not implement the contract is an `InvalidArgumentException`. Saved slugs are never rewritten; no query (decision 110).
 
 `Hata\Rules\EntrySlug($type, $locale, $parent, $ignore)` checks, in this order: the format `^[a-z0-9]+(-[a-z0-9]+)*$`;
 not reserved (only for a record at the top of the address, that is without a parent and in a type with no base:

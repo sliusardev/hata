@@ -830,11 +830,14 @@ abstract class Resource
     public function publicMeta(Model $record, PageMeta $meta): void {}
 
     /**
-     * The slug of a record saved without one: the slug of its title (`Slugs::from()`, content's rule).
+     * The slug of a record saved without one: the slug of its title in the record's language (`Slugs::from()`,
+     * content's rule; the site's default language on a resource without translations).
      */
     public function slugFor(Model $record): string
     {
-        return Slugs::from($this->getRecordTitle($record));
+        $locale = $this->isTranslatable() ? $record->getAttribute('locale') : null;
+
+        return Slugs::from($this->getRecordTitle($record), is_string($locale) && $locale !== '' ? $locale : null);
     }
 
     /**

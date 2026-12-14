@@ -3,8 +3,11 @@
 namespace Hata\Support\PublicSite;
 
 use Closure;
+use Hata\Contracts\Transliterator;
+use Hata\Support\Localization\ContentLocales;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Str;
+use InvalidArgumentException;
 
 /**
  * The slug rules content records (`EntryPaths`) and the records of resources with public pages (`ResourcePaths`)
@@ -13,11 +16,45 @@ use Illuminate\Support\Str;
 final class Slugs
 {
     /**
-     * The slug a title gives (transliterated); empty when the title has nothing to make one from.
+     * The slug a title gives in a content language (the site's default when null); empty when the title has nothing
+     * to make one from. The language's transliterator (`hata.content.transliterators`: its code, else the part
+     * before `-`/`_`, else `*`; Ukrainian by KMU 2010 out of the box, other languages none) turns it into Latin letters first, then
+     * `Str::slug()` with the language's ASCII rules handles the rest. No query.
      */
-    public static function from(string $text): string
+    public static function from(string $text, ?string $locale = null): string
     {
-        return Str::slug($text);
+        $locale = strtolower($locale ?? app(ContentLocales::class)->defaultCode());
+        $base = strtok($locale, '-_') ?: $locale;
+        $transliterator = self::transliterator(self::configured($locale) ?? self::configured($base) ?? '*');
+
+        return Str::slug($transliterator !== null ? $transliterator->transliterate($text) : $text, language: $base);
+    }
+
+    /**
+     * The code itself when `hata.content.transliterators` lists it (with a class or null), else null.
+     */
+    private static function configured(string $code): ?string
+    {
+        $map = config('hata.content.transliterators');
+
+        return is_array($map) && array_key_exists($code, $map) ? $code : null;
+    }
+
+    private static function transliterator(string $code): ?Transliterator
+    {
+        $class = config('hata.content.transliterators')[$code] ?? null;
+
+        if (! is_string($class) || $class === '') {
+            return null;
+        }
+
+        $transliterator = app($class);
+
+        if (! $transliterator instanceof Transliterator) {
+            throw new InvalidArgumentException("The transliterator of [{$code}] in hata.content.transliterators must implement ".Transliterator::class.'.');
+        }
+
+        return $transliterator;
     }
 
     /**

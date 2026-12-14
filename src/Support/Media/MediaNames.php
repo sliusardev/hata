@@ -3,7 +3,7 @@
 namespace Hata\Support\Media;
 
 use Hata\Models\Media;
-use Illuminate\Support\Str;
+use Hata\Support\PublicSite\Slugs;
 
 final class MediaNames
 {
@@ -12,7 +12,7 @@ final class MediaNames
      */
     public static function unique(string $originalName, string $extension, ?int $ignoreId = null): string
     {
-        $base = Str::slug(pathinfo($originalName, PATHINFO_FILENAME), language: 'uk');
+        $base = Slugs::from(pathinfo($originalName, PATHINFO_FILENAME));
         $base = $base === '' ? 'file' : $base;
 
         $taken = fn (string $name): bool => Media::query()

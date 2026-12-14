@@ -144,6 +144,7 @@ name to this index, in the same commit.
 107. Panels: the admin is the first panel, definitions are global and panels list where they appear, one shared sign-in
 108. Content types are resources over `entries`
 109. Filament 5 state and lifecycle hooks
+110. Slugs are transliterated in their record's language; Ukrainian by KMU 2010
 
 ## Conventions
 

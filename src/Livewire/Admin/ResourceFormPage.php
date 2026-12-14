@@ -1351,19 +1351,19 @@ abstract class ResourceFormPage extends Component
         }
 
         $title = data_get($this->data, $this->resource->recordTitleAttribute());
-        $slug = is_string($title) ? Slugs::from($title) : '';
+        $slug = is_string($title) ? Slugs::from($title, $this->formLocale()) : '';
 
         $this->address = ['slug' => $slug, 'follows' => true, 'auto' => $slug];
     }
 
     /**
-     * The slug a title gives, for the browser while a new record's slug follows its title (`followSlug()`): no query,
-     * nothing rendered. The free one (`-2`… when taken) is made on Save.
+     * The slug a title gives in the form's language, for the browser while a new record's slug follows its title
+     * (`followSlug()`): no query, nothing rendered. The free one (`-2`… when taken) is made on Save.
      */
     #[Renderless]
     public function slugFromTitle(string $title): string
     {
-        return Slugs::from(mb_substr($title, 0, 255));
+        return Slugs::from(mb_substr($title, 0, 255), $this->formLocale());
     }
 
     /**

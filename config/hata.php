@@ -12,6 +12,7 @@ use Hata\Livewire\Account\ProfilePage;
 use Hata\Panels\AdminPanelProvider;
 use Hata\Resources\RoleResource;
 use Hata\Resources\UserResource;
+use Hata\Support\PublicSite\Transliterators\Kmu2010Transliterator;
 
 /*
 | Hata's settings. Publish with `php artisan vendor:publish --tag=hata-config`;
@@ -307,6 +308,24 @@ return [
         'reserved_slugs' => [
             'storage', 'build', 'vendor', 'themes', 'index.php', 'favicon.ico', 'favicon.svg', 'apple-touch-icon.png',
             'robots.txt', 'sitemap.xml', '.well-known',
+        ],
+
+        /*
+        |--------------------------------------------------------------------------
+        | Transliterators
+        |--------------------------------------------------------------------------
+        |
+        | How a title becomes the Latin letters of a new slug (and a media file
+        | name): one Hata\Contracts\Transliterator class per content language
+        | code ("*" for every language without its own). Ukrainian follows the
+        | passport standard (KMU resolution No. 55 of 2010): Віталій Слюсар →
+        | vitalii-sliusar. A language without a class, or set to null, gets
+        | Laravel's Str::slug() rules for it; so does what a class leaves.
+        |
+        */
+
+        'transliterators' => [
+            'uk' => Kmu2010Transliterator::class,
         ],
 
     ],

@@ -226,7 +226,7 @@ it('starts a copy of a translation with the slug its title gives, following the 
         ->call('save')
         ->assertHasNoErrors();
 
-    expect(CatalogSection::query()->where('locale', 'uk')->sole()->slug)->toBe('nasosi');
+    expect(CatalogSection::query()->where('locale', 'uk')->sole()->slug)->toBe('nasosy');
 });
 
 it('moves the record when its slug is renamed in the form, the old address answering 301', function () {

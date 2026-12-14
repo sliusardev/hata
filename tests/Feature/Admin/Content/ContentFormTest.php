@@ -458,6 +458,19 @@ test('a new page\'s slug follows its title in the browser, and one still followi
     editForm(Entry::query()->where('slug', 'about')->first())->assertSet('address.follows', false)->assertDontSeeHtml('data-test="resource-slug-follows"');
 });
 
+test('a new page\'s slug is transliterated in its own language: KMU 2010 for Ukrainian, Laravel\'s rules for others', function () {
+    $this->actingAs(formEditor());
+
+    $uk = createForm(['locale' => 'uk'])->set('data.title', 'Жовта хата');
+    expect($uk->instance()->slugFromTitle('Жовта хата'))->toBe('zhovta-khata')
+        ->and(createForm()->instance()->slugFromTitle('Жовта хата'))->toBe(Str::slug('Жовта хата'));
+
+    // a slug still following the title is made on Save in the record's language
+    $uk->set('address.auto', 'zhovta-khata')->set('address.slug', 'zhovta-khata')->call('save')->assertHasNoErrors();
+
+    expect(Entry::query()->where('title', 'Жовта хата')->sole()->slug)->toBe('zhovta-khata');
+});
+
 test('the SEO section draws the search preview, read in the browser', function () {
     $this->actingAs(formEditor());
 

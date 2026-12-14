@@ -35,11 +35,12 @@ class EntryPaths implements RecordAddress
     ) {}
 
     /**
-     * The slug a title gives; empty when the title has nothing to make one from.
+     * The slug a title gives in a language (the site's default when null); empty when the title has nothing to make
+     * one from.
      */
-    public function slugFrom(string $title): string
+    public function slugFrom(string $title, ?string $locale = null): string
     {
-        return Slugs::from($title);
+        return Slugs::from($title, $locale);
     }
 
     /**
@@ -49,7 +50,7 @@ class EntryPaths implements RecordAddress
      */
     public function suggest(ContentType $type, string $locale, ?Entry $parent, string $title, ?Entry $ignore = null): string
     {
-        $base = $this->slugFrom($title);
+        $base = $this->slugFrom($title, $locale);
 
         if ($base === '') {
             return '';

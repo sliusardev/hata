@@ -68,7 +68,7 @@ it('builds the slugs and paths of raw rows, roots first, and is idempotent', fun
         $root => ['slug' => 'pumps', 'path' => 'pumps'],
         $deeper => ['slug' => 'kept-slug', 'path' => 'pumps/deep-wells/kept-slug'],
         $twin => ['slug' => 'pumps-2', 'path' => 'pumps-2'],
-        $nasosy => ['slug' => 'nasosi', 'path' => 'nasosi'],
+        $nasosy => ['slug' => 'nasosy', 'path' => 'nasosy'],
     ])->and(rawPaths('fixture_catalog_items'))->toBe([
         $item => ['slug' => 'blue-pump', 'path' => 'pumps/deep-wells/kept-slug/blue-pump'],
         $loose => ['slug' => 'loose', 'path' => 'loose'],

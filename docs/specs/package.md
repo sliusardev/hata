@@ -95,6 +95,17 @@ listed by `php artisan hata:content-check`. `content.prefix_default` (default fa
 (`content_prefix_default`): whether the default language's addresses carry its prefix. Which variant a language uses
 is chosen in Site settings → Languages and stored in `content.locales`. See `docs/specs/languages.md`.
 
+### What changed for v0.22.0 (Ukrainian slugs by KMU 2010)
+
+No migration; saved slugs stay as they are. A **new** slug is made in its record's language: Ukrainian by Ukraine's
+passport standard (KMU 2010: `Жовта хата` → `zhovta-khata`, was `zovta-xata`), other languages by Laravel's
+`Str::slug()` rules for that language (German `Müller` → `mueller`). Media file names follow the site's default content
+language (they were always Ukrainian). New: `config/hata.php` → `content.transliterators` (a code, or `*`, to a
+`Hata\Contracts\Transliterator` class; null for Laravel's rules), `Slugs::from($text, $locale = null)`,
+`EntryPaths::slugFrom($title, $locale = null)` ([content](content.md), "Slugs, paths and redirects"; decision 110). A
+`slugFor()` override that calls `Str::slug()` itself keeps its own rule; call `Slugs::from()` with the record's language
+to follow the site's.
+
 ### What changed for v0.21.0 (Filament 5 state and lifecycle hooks)
 
 No migration. **Breaking:** a resource's `saving()`, `saved()` and `deleting()` are gone, with no alias: rename them to
@@ -826,7 +837,8 @@ A bad value throws an `InvalidArgumentException` naming the reason. Route names 
 One published file, `config/hata.php` (tag `hata-config`), sections `panel` (the admin panel: its path, interface
 languages, registration, default role, timezone, colors, logo, first super admin, the content width
 `max_content_width` and alignment `content_alignment`, and `card_width`, the width of a fixed-width card grid's card,
-default `'22rem'`, a page's or a resource's `cardWidth()` overriding it; named `admin` before 0.9), `content`, `media`, `seo`, `users`
+default `'22rem'`, a page's or a resource's `cardWidth()` overriding it; named `admin` before 0.9), `content` (with
+`content.transliterators`, the slug transliterator class per content language, [content](content.md)), `media`, `seo`, `users`
 (`users.resource`, the users resource class: `Hata\Resources\UserResource` or a site's subclass, [users](users.md)), `account`
 (`account.profile_page`, the Profile page class: `Hata\Livewire\Account\ProfilePage` or a site's subclass, [account](account.md)), `resources`
 (the site's resource classes, [resources](resources.md)), `pages` (the site's Hata page classes,

@@ -122,7 +122,7 @@ on the model (below).
 | `template($record)`, `listTemplate()` | a view chained before Hata's for a record's page and for the list; null by default |
 | `publicViewData($record)`, `publicListViewData()` | extra variables for those views (`[]`) |
 | `publicMeta($record, PageMeta $meta)` | changes the record page's head after Hata filled it (nothing by default) |
-| `slugFor($record)` | the slug of a record saved without one: `Str::slug(getRecordTitle())` |
+| `slugFor($record)` | the slug of a record saved without one: `Slugs::from(getRecordTitle(), <the record's language>)` (the site's default on a resource without translations) |
 | `inSitemap()` | true: the base's list and the public records are in `sitemap.xml` ("Public pages: the sitemap") |
 | `getPublicPages()` | invokable controllers or full-page Livewire components that replace the `show` or `list` public page (none) |
 | `getPublicUrl($record, ?string $locale = null)` | the address "View on site" opens in the admin (the edit page's header, the list's "⋮" menu) and a menu's `record` link leads to (with the visitor's `$locale`; [blocks](blocks.md), "Menus and links"), or null for none: by default the record's public address (`Resources::urlOf()`, in its language, else `$locale`, else the default one) when the resource has public pages, else null; a site whose pages come from its own route returns it (`route('equipment.show', $record)`), shown as "View on site" whenever it returns one ("View on site" below). Called once per list row: no query |
@@ -1303,7 +1303,8 @@ one), or the slug alone at the base (a root, a flat resource, a record `under()`
 an import, a seeder, a site's own code) keeps them, not only `SaveRecord`:
 
 - **Saving** (`saving`): an empty slug is made by `Resource::slugFor()` (the slug of `getRecordTitle()`,
-  transliterated), every slug goes through `Hata\Support\PublicSite\Slugs::from()` (content's rule, which
+  transliterated in the record's language), every slug goes through `Hata\Support\PublicSite\Slugs::from()` in the
+  record's language (content's rule, [content](content.md) → "Slugs, paths and redirects"; KMU 2010 for Ukrainian, which
   `EntryPaths::slugFrom()` reads too), and one with nothing left takes the resource's key. When the path is new or
   changes (the slug, the parent's foreign key or the language changed), or the record leaves the trash, the slug gets
   `-2`, `-3`… while the path is taken in its language by a record of any resource that shares the base
