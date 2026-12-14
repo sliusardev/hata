@@ -109,7 +109,32 @@ class ResourceForm extends Form
             app(Resources::class)->checkForm($resource, $form->declared());
         }
 
+        $form->followSlugFromTitle();
+
         return self::$forms[$resource] = $form;
+    }
+
+    /**
+     * On a resource with public pages (`publicAddress()`, read here rather than through the registry, which may be
+     * building this form), a new record's slug follows its title field (the form's first
+     * `TextInput` that is not `numeric()`, the record title's column) as content's always did: the field gets
+     * `afterStateUpdatedJs('followSlug($state)')` unless it declares its own. Browser-side; no query.
+     */
+    private function followSlugFromTitle(): void
+    {
+        if ($this->resource->publicAddress() === null) {
+            return;
+        }
+
+        foreach ($this->fields() as $field) {
+            if ($field instanceof TextInput && ! $field->isNumeric) {
+                if ($field->afterStateUpdatedJs === null) {
+                    $field->afterStateUpdatedJs('followSlug($state)');
+                }
+
+                return;
+            }
+        }
     }
 
     /**

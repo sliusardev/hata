@@ -4,6 +4,7 @@ use App\Models\User;
 use Hata\Actions\Resources\SaveRecord;
 use Hata\Enums\EntryStatus;
 use Hata\Models\ResourceRedirect;
+use Hata\Resources\ResourceForm;
 use Hata\Resources\Resources;
 use Hata\Support\Resources\ResourcePaths;
 use Hata\Support\Settings\SiteSettings;
@@ -19,6 +20,7 @@ use Tests\Fixtures\Resources\CatalogSection;
 use Tests\Fixtures\Resources\CatalogSectionResource;
 use Tests\Fixtures\Resources\Dealer;
 use Tests\Fixtures\Resources\DealerResource;
+use Tests\Fixtures\Resources\MakerResource;
 
 afterEach(function () {
     CatalogSectionResource::$savingUsing = null;
@@ -140,6 +142,15 @@ it('shows the full address as a link for a saved record, with the header\'s View
 
     // In Ukrainian: the language's prefix and the base in that language.
     addressCreateForm('catalog-sections', ['locale' => 'uk'])->assertSeeHtml('>/ua/kataloh/</bdi>');
+});
+
+it('lets a new record\'s slug follow its title field on every resource with an address, and on no other', function () {
+    addressEditor();
+
+    expect(addressCreateForm('catalog-sections')->html())->toContain('followSlug($state)');
+
+    $name = collect(ResourceForm::for(new MakerResource)->fields())->firstWhere('name', 'name');
+    expect($name->afterStateUpdatedJs)->toBeNull();
 });
 
 it('saves an empty slug as the slug of the title', function () {

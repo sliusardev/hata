@@ -623,7 +623,7 @@ are `hata::forms.*`.
   preview too: one `exists` query, on the edit page only, only for a resource that overrides the hook, and shared
   with the header's "View on site"; a content type's is content's lookup). A language missing from the base says the
   record has no page in it. **A new record's slug follows its title** (`address.follows`): a title field with
-  `afterStateUpdatedJs('followSlug($state)')` (a content type's title has it) asks `slugFromTitle()` 400 ms after the
+  `afterStateUpdatedJs('followSlug($state)')` (a content type's title has it; on a resource with `publicAddress()` the record title's field, the first non-numeric `TextInput`, gets it unless it declares its own) asks `slugFromTitle()` 400 ms after the
   title stops changing (`#[Renderless]`, no query, nothing rendered: one small request per pause, the same as the old
   entry form's) and puts the answer in the slug and in `address.auto`; the hint "Made from the title until you change
   it" shows meanwhile (`data-test="resource-slug-follows"`). Typing a slug takes it over (`follows` false); emptying it
