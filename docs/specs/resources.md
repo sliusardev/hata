@@ -1344,9 +1344,9 @@ an import, a seeder, a site's own code) keeps them, not only `SaveRecord`:
   (`PublicSources::rootHolder($locale, $path, except: 'resources')`, its `holds()`: content's pages, trashed ones and
   their old paths included, two queries; a module's). Both count as reserved (`resources.form.slug.reserved` in the
   form, a suffix on a plain save). The other direction is content's: `EntryPaths::isReserved()` asks
-  `rootHolder($locale, $slug, except: 'content')`, so a page's slug a root record holds (trashed too) is refused or
-  suffixed (`ResourceSource::holds()` → `ResourcePaths::holdsAtRoot()`, one query per root table, none without a
-  root resource). The redirects a new path frees are those of every root owner of the language. A rename or move that would give a record
+  `rootHolder($locale, $slug, except: 'content')`, so a page's slug a root record holds (trashed too, or as an old
+  path in `resource_redirects`, which a page would hide) is refused or suffixed (`ResourceSource::holds()` →
+  `ResourcePaths::holdsAtRoot()`, one query per root table and one for the redirects, none without a root resource). The redirects a new path frees are those of every root owner of the language. A rename or move that would give a record
   below (this table and each `under()` one, same language) a path over 255 characters is a `slug` validation error
   (`resources.form.slug.descendants_too_long`): `PathPrefix::overflows()`, the check content's form runs too, one
   `MAX(LENGTH(path))` query per table, only when the path changes and grows. A record filed under itself or a record

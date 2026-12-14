@@ -4,6 +4,7 @@ namespace Hata\Themes;
 
 use Hata\Content\ContentType;
 use Hata\Models\Entry;
+use Hata\Resources\PublicAddress;
 use Hata\Resources\Resource;
 use Hata\Resources\Resources;
 use Hata\Support\Seo\PageMeta;
@@ -300,13 +301,32 @@ final class ThemeViews
         return $this->chosen[$chain] = $view;
     }
 
+    /**
+     * Whether the address sits at the root in every language it has (`root()`, or an array whose every language is
+     * `''`). In memory.
+     */
+    private static function rootEverywhere(?PublicAddress $address): bool
+    {
+        if ($address === null) {
+            return false;
+        }
+
+        $bases = $address->bases();
+
+        if (! is_array($bases)) {
+            return $bases === '';
+        }
+
+        return $bases !== [] && array_all(array_keys($bases), fn (string $locale): bool => $address->isRootIn($locale));
+    }
+
     private function coversResources(FileViewFinder $finder): bool
     {
         $resources = app(Resources::class);
 
         foreach ($resources->publicResources() as $resource) {
             // a resource at the root in every language, or without a list, has no list to draw
-            $listed = $resources->baseOwner($resource) === $resource && $resource->hasPublicList() && $resources->address($resource)?->bases() !== '';
+            $listed = $resources->baseOwner($resource) === $resource && $resource->hasPublicList() && ! self::rootEverywhere($resources->address($resource));
             $views = $listed ? ['show', 'list'] : ['show'];
 
             foreach ($views as $view) {

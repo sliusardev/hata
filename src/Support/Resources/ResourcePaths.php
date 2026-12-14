@@ -77,13 +77,17 @@ class ResourcePaths implements RecordAddress
     }
 
     /**
-     * Whether a record of a resource at the root in the language holds the path there, trashed or not: the root
+     * Whether a record of a resource at the root in the language holds the path there, trashed or not, or an old path
+     * of one leads from it (`resource_redirects`: a page taking it would answer first and hide the redirect): the root
      * owners' answer to `PublicSource::holds()` (ResourceSource), which content's pages and a module's source at the
-     * root ask before they take a path. One query per model at the root, none when no resource is there.
+     * root ask before they take a path. One query per model at the root and one for the redirects (asked on writes
+     * only), none when no resource is there.
      */
     public function holdsAtRoot(string $locale, string $path): bool
     {
-        foreach (self::byModel($this->resources->atRoot($locale)) as $group) {
+        $owners = $this->resources->atRoot($locale);
+
+        foreach (self::byModel($owners) as $group) {
             $model = $group[0]->newModel();
 
             if ($this->scope($group, $locale)->where($model->qualifyColumn('path'), $path)->exists()) {
@@ -91,7 +95,11 @@ class ResourcePaths implements RecordAddress
             }
         }
 
-        return false;
+        return $owners !== [] && ResourceRedirect::query()
+            ->whereIn('resource', array_map(fn (Resource $owner): string => $owner->key(), $owners))
+            ->where('locale', $locale)
+            ->where('path', $path)
+            ->exists();
     }
 
     /**
@@ -621,27 +629,30 @@ class ResourcePaths implements RecordAddress
     /**
      * After a record moved to another language (it has nothing filed under it: `saving()` refused that): its old
      * address stays as a redirect in the old language (none for a record just restored, whose old address answered
-     * nothing in the trash), and a redirect at its new path in the new language goes. Two deletes and an insert.
+     * nothing in the trash), and a redirect at its new path in the new language goes. Two deletes and an insert, in a
+     * transaction (a savepoint inside the caller's).
      */
     private function relocated(Resource $resource, Model $record, string $oldLocale, string $oldPath, string $newPath): void
     {
-        $this->forgetRedirectsAt($resource, $this->localeOf($resource, $record), [$newPath]);
-        $this->forgetRedirectsAt($resource, $oldLocale, [$oldPath]);
+        RecordTransaction::run($record, function () use ($resource, $record, $oldLocale, $oldPath, $newPath): void {
+            $this->forgetRedirectsAt($resource, $this->localeOf($resource, $record), [$newPath]);
+            $this->forgetRedirectsAt($resource, $oldLocale, [$oldPath]);
 
-        if ($this->isRestoring($record, dirty: false)) {
-            return;
-        }
+            if ($this->isRestoring($record, dirty: false)) {
+                return;
+            }
 
-        $now = now();
+            $now = now();
 
-        ResourceRedirect::query()->insert([
-            'resource' => $resource->key(),
-            'locale' => $oldLocale,
-            'path' => $oldPath,
-            'record_key' => $record->getKey(),
-            'created_at' => $now,
-            'updated_at' => $now,
-        ]);
+            ResourceRedirect::query()->insert([
+                'resource' => $resource->key(),
+                'locale' => $oldLocale,
+                'path' => $oldPath,
+                'record_key' => $record->getKey(),
+                'created_at' => $now,
+                'updated_at' => $now,
+            ]);
+        });
     }
 
     /**

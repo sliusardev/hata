@@ -334,6 +334,18 @@ describe('one address space', function () {
             ->and(Validator::make(['slug' => 'promo'], ['slug' => [new EntrySlug($pages, 'en')]])->fails())->toBeTrue();
     });
 
+    it('refuses a page slug a root record left as an old path', function () {
+        $offer = rootLanding('offer');
+        $offer->update(['slug' => 'deal']);
+        $pages = app(ContentTypes::class)->get('pages');
+
+        expect(app(ResourcePaths::class)->holdsAtRoot('en', 'offer'))->toBeTrue()
+            ->and(app(EntryPaths::class)->suggest($pages, 'en', null, 'Offer'))->toBe('offer-2')
+            ->and(Validator::make(['slug' => 'offer'], ['slug' => [new EntrySlug($pages, 'en')]])->fails())->toBeTrue();
+
+        $this->get('/offer')->assertStatus(301)->assertRedirect(url('deal'));
+    });
+
     it('holds a path once across root tables', function () {
         app(Resources::class)->register(new NoticeResource);
         Notice::create(['name' => 'Hours', 'slug' => 'hours', 'locale' => 'en']);

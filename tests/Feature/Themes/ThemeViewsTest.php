@@ -6,6 +6,7 @@ use Hata\Content\Types\PostsType;
 use Hata\Content\Types\TagsType;
 use Hata\Models\BlockPlacement;
 use Hata\Models\Entry;
+use Hata\Resources\PublicAddress;
 use Hata\Resources\Resources;
 use Hata\Support\Content\ContentTypes;
 use Hata\Support\Content\EntryPage;
@@ -19,6 +20,7 @@ use Tests\Fixtures\BrandsType;
 use Tests\Fixtures\ProductsType;
 use Tests\Fixtures\Resources\CatalogItemResource;
 use Tests\Fixtures\Resources\CatalogSectionResource;
+use Tests\Fixtures\Resources\LandingResource;
 
 beforeEach(function () {
     app(ContentTypes::class)
@@ -187,6 +189,34 @@ it('counts the resource pages covered when the theme has the views of every publ
     // `full` has the items' show, but not the sections' show and list
     expect($views->coverage($repository->find('full'))['resource'])->toBeFalse();
 });
+
+it('needs no list view of a resource at the root in every language it has', function (array $bases, bool $covered) {
+    app(Resources::class)->register(new class($bases) extends LandingResource
+    {
+        /**
+         * @param  array<string, string>  $bases
+         */
+        public function __construct(private readonly array $bases) {}
+
+        public function key(): string
+        {
+            return 'landings';
+        }
+
+        public function publicAddress(): ?PublicAddress
+        {
+            return PublicAddress::base($this->bases)->nestedIn('parent');
+        }
+    });
+    useThemesFolder(['root-only' => "<?php\n\nreturn ['name' => 'Root only'];\n"]);
+    File::ensureDirectoryExists(config('hata.themes.path').'/root-only/resources/landings');
+    File::put(config('hata.themes.path').'/root-only/resources/landings/show.blade.php', 'Landing');
+
+    expect(app(ThemeViews::class)->coverage(app(ThemeRepository::class)->find('root-only'))['resource'])->toBe($covered);
+})->with([
+    'root in every language' => [['uk' => '', 'en' => ''], true],
+    'a base in one language' => [['uk' => '', 'en' => 'landings'], false],
+]);
 
 /**
  * A theme in a temporary themes folder with the given views (name => Blade source).
