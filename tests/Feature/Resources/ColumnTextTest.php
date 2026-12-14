@@ -283,3 +283,31 @@ test('the lengths are refused below one', function (Closure $call) {
     'words' => [fn () => TextColumn::make('name')->words(0)],
     'lineClamp' => [fn () => TextColumn::make('name')->lineClamp(0)],
 ]);
+
+test('description draws a muted line under the value, or above it, from a string or the record, escaped', function (Closure $draw) {
+    $maker = columnTextSetUp();
+    columnTextMachine('Press', ['maker_id' => $maker->id, 'model' => '<b>X-1</b>']);
+
+    $below = $draw(TextColumn::make('name')->description(fn (Machine $machine): string => 'Model '.$machine->model));
+    $value = strpos($below, '>Press<') ?: strpos($below, 'Press');
+
+    expect($below)->toContain('data-test="cell-description">Model &lt;b&gt;X-1&lt;/b&gt;</span>')
+        ->and(strpos($below, 'data-test="cell-description"'))->toBeGreaterThan($value);
+
+    $above = $draw(TextColumn::make('name')->description('A lathe', 'above'));
+
+    expect($above)->toContain('data-test="cell-description">A lathe</span>')
+        ->and(strpos($above, 'data-test="cell-description"'))->toBeLessThan(strrpos($above, 'Press'));
+})->with('column text tables');
+
+test('a description that gives nothing draws no line', function () {
+    $maker = columnTextSetUp();
+    columnTextMachine('Press', ['maker_id' => $maker->id]);
+
+    expect(columnTextList(TextColumn::make('name')->description(fn (): ?string => null)))->not->toContain('data-test="cell-description"')
+        ->and(columnTextList(TextColumn::make('name')->description('')))->not->toContain('data-test="cell-description"');
+});
+
+test('a description is below or above, nothing else', function () {
+    expect(fn () => TextColumn::make('name')->description('x', 'beside'))->toThrow(InvalidArgumentException::class, 'description() is below, above, [beside] given');
+});

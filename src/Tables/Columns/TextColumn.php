@@ -20,6 +20,9 @@ use InvalidArgumentException;
  * name; then it is shortened. Search and sort read the stored value.
  *
  * `weight()`, `size()` and `color()` style the drawn text (a card's title, a muted line), in a table and in a card.
+ *
+ * `description()` draws a small muted line under the value (or above it), as Filament's: on a resource with public
+ * pages the list's first text column has the record's public address there by default.
  */
 class TextColumn extends Column
 {
@@ -144,6 +147,23 @@ class TextColumn extends Column
     public function labels(array $labels): static
     {
         $this->labels = $labels;
+
+        return $this;
+    }
+
+    /**
+     * A small muted line under the value (`'below'`, the default) or above it (`'above'`), truncated to the cell: a
+     * translation key or a plain string, or a `Closure(Model): ?string` reading the row's record (no query of its
+     * own: read what the page already loaded). Null draws none: on a resource with public pages it turns off the
+     * public address its list's first column shows by default; any other description replaces it.
+     *
+     * @param  string|(Closure(Model): mixed)|null  $description
+     */
+    public function description(string|Closure|null $description, string $position = 'below'): static
+    {
+        $this->description = $description;
+        $this->describes = true;
+        $this->descriptionPosition = $this->oneOf('description', $position, ['below', 'above']);
 
         return $this;
     }

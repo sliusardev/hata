@@ -616,3 +616,16 @@ it('opens and sorts the list of a type whose table leaves out the Date column', 
         ->call('sortBy', 'title')
         ->assertSeeInOrder(['Old note', 'New note']);
 });
+
+it('shows each record\'s address under its title, in the trash too', function () {
+    $post = Entry::factory()->published()->create(['type' => 'posts', 'title' => 'Anniversary', 'slug' => 'anniversary', 'path' => 'anniversary']);
+    Entry::factory()->translationOf($post, 'uk')->create(['slug' => 'richnytsia', 'path' => 'richnytsia']);
+    $binned = Entry::factory()->published()->create(['type' => 'posts', 'title' => 'Binned', 'slug' => 'binned', 'path' => 'binned']);
+    $binned->delete();
+
+    entryList(type: 'posts')
+        ->assertSeeHtml('>/posts/anniversary</span>')
+        ->assertSeeHtml('>/uk/posts/richnytsia</span>')
+        ->set('tab', 'trash')
+        ->assertSeeHtml('>/posts/binned</span>');
+});

@@ -119,7 +119,12 @@ and rename the media usage field of a record's image (`image` → `image_id`). B
   opens on "All languages" until a language is chosen.
 - **New for every resource**: fields in a JSON column (`shared.price`), `afterStateUpdatedJs()` (Filament 5),
   the `SeoPreview` field, `getTableSelect()` (the columns a list reads), `applyDefaultSort()`, `isAvailable()`,
-  `targets()`, moving a record to another language.
+  `targets()`, moving a record to another language, `TextColumn::description()` (Filament's: a muted line under or
+  above the value).
+- **The public address in the admin**: a resource with public pages shows each record's address under its list's
+  first text column (turn it off with `->description(null)` on that column), and its form draws the address as a
+  field right under the title instead of the side Address card; `Resource::addressPlacement()` returning `'aside'`
+  keeps the card in the side column.
 - The `hata::content.form.*` lines of the old form are gone; a site that overrode them can delete its lines.
 - **The terms column of a content list is one column per taxonomy**: `terms_<taxonomy>` (`terms_categories`,
   `terms_tags`) on `content.@records`, each headed by its taxonomy's name, in place of the one `taxonomies` column

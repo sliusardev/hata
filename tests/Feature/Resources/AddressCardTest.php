@@ -22,6 +22,7 @@ use Tests\Fixtures\Resources\DealerResource;
 
 afterEach(function () {
     CatalogSectionResource::$savingUsing = null;
+    DealerResource::$placement = 'title';
 });
 
 beforeEach(function () {
@@ -82,6 +83,41 @@ it('shows the Address card for a resource with public pages, and not for one wit
 
     addressCreateForm('catalog-sections')->assertSeeHtml('data-test="resource-address"');
     addressCreateForm('makers')->assertDontSeeHtml('data-test="resource-address"');
+});
+
+it('draws the address as a field right under the title in the main column, not in the side column', function () {
+    addressEditor();
+    $pumps = addressSection('pumps');
+
+    foreach ([addressCreateForm('catalog-sections')->html(), addressEditForm('catalog-sections', $pumps->id)->html()] as $html) {
+        $title = strpos($html, 'data-test="field-name"');
+        $address = strpos($html, 'data-test="resource-address"');
+        $next = strpos($html, 'data-test="field-', $title + 1);
+
+        expect($title)->toBeInt()
+            ->and($address)->toBeGreaterThan($title)
+            ->and($address)->toBeLessThan($next)
+            ->and($address)->toBeLessThan(strpos($html, 'data-test="form-side"'))
+            ->and(substr_count($html, 'data-test="resource-slug"'))->toBe(1);
+    }
+});
+
+it('draws the Address card in the side column for a resource that puts it aside', function () {
+    addressEditor();
+    DealerResource::$placement = 'aside';
+
+    $html = addressCreateForm('dealers')->html();
+
+    expect(strpos($html, 'data-test="resource-address"'))->toBeGreaterThan(strpos($html, 'data-test="form-side"'))
+        ->and($html)->toContain(__('hata::resources.form.address.slug'))
+        ->and(substr_count($html, 'data-test="resource-slug"'))->toBe(1);
+
+    DealerResource::$placement = 'title';
+    $html = addressCreateForm('dealers')->html();
+
+    // with nothing else in the side column the form has none
+    expect($html)->not->toContain('data-test="form-side"')
+        ->and(strpos($html, 'data-test="resource-address"'))->toBeGreaterThan(strpos($html, 'data-test="field-name"'));
 });
 
 it('shows the full address and "Open on site" for a saved record', function () {

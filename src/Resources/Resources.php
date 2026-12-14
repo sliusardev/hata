@@ -2,6 +2,7 @@
 
 namespace Hata\Resources;
 
+use Closure;
 use Hata\Exceptions\ResourceRegistrationException;
 use Hata\Forms\Components\Field;
 use Hata\Forms\Components\Placeholder;
@@ -18,6 +19,7 @@ use Hata\Support\Localization\ContentLocales;
 use Hata\Support\Permissions\PermissionRegistry;
 use Hata\Tables\Columns\Layout\Component as LayoutComponent;
 use Hata\Tables\Columns\Layout\Stack;
+use Hata\Tables\Columns\TextColumn;
 use Hata\Tables\ContentGrid;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -291,7 +293,9 @@ class Resources
             $compiled = [];
 
             foreach ($columns as $index => $column) {
-                $compiled[] = $column->toTableColumn($resource, ($index + 1) * 10);
+                $compiled[] = $index === 0 && $column instanceof TextColumn && ! $column->hasDescription()
+                    ? $column->toTableColumn($resource, 10)->with(description: self::addressLine($resource))
+                    : $column->toTableColumn($resource, ($index + 1) * 10);
             }
 
             return $compiled;
@@ -545,6 +549,29 @@ class Resources
         }
 
         return null;
+    }
+
+    /**
+     * The default line under a list's first text column: the record's public address relative to the site
+     * (`/ua/catalog/pumps/p-1`), the path of `getPublicUrl()`: a record without an address (a resource without
+     * public pages, a record without a path yet) shows none. Read from the row's own columns (`path`, `locale`): no query.
+     *
+     * @return Closure(Model): ?string
+     */
+    private static function addressLine(Resource $resource): Closure
+    {
+        return function (Model $record) use ($resource): ?string {
+            $url = $resource->getPublicUrl($record);
+
+            if ($url === null) {
+                return null;
+            }
+
+            $path = (string) parse_url($url, PHP_URL_PATH);
+            $query = parse_url($url, PHP_URL_QUERY);
+
+            return ($path === '' ? '/' : $path).(is_string($query) && $query !== '' ? '?'.$query : '');
+        };
     }
 
     /**

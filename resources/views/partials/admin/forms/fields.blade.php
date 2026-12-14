@@ -17,6 +17,8 @@
     A `Tabs` in the layout is drawn by forms/tabs, whose panels draw their components here again with $groups, $path
     (the ids of the tabs they sit in), $keyPrefix (their wire:keys) and $bare (in a contained tab: the fields between
     sections without a card of their own, the tab's frame being theirs).
+    `$afterField` (optional: `['name' => …, 'view' => …, 'data' => [...]]`) draws a view right after the field of that
+    name, full width, in the field's card (a resource's address under its title).
 --}}
 @php
     $groups ??= $form->groups($column);
@@ -28,6 +30,7 @@
     $keyPrefix ??= 'form-'.$column;
     $path ??= [];
     $bare ??= false;
+    $afterField ??= null;
     // Inside a contained tab a section is framed by a plain border, not a second raised card.
     $optionLabel = $form->optionLabels();
     $sectionCard = $bare ? 'rounded-lg border border-zinc-200 dark:border-zinc-700' : $card;
@@ -110,6 +113,9 @@
                             </div>
                         @endforeach
                     </div>
+                    @if ($afterField !== null && $field->name === $afterField['name'])
+                        <div class="col-span-full" wire:key="after-field-{{ $field->name }}">@include($afterField['view'], $afterField['data'])</div>
+                    @endif
                     @continue
                 @endif
                 <div @if ($field->columnSpanClasses() !== '') class="{{ $field->columnSpanClasses() }}" @endif wire:key="field-{{ $field->name }}" data-test="field-{{ $field->name }}" @if ($field->xShow() !== null) x-show="{{ $field->xShow() }}" x-cloak @endif @if ($field->afterStateUpdatedJs !== null) x-init="{{ $field->xAfterStateUpdated('data.'.$field->name) }}" @endif>
@@ -125,6 +131,9 @@
                         'context' => $context,
                     ])
                 </div>
+                @if ($afterField !== null && $field->name === $afterField['name'])
+                    <div class="col-span-full" wire:key="after-field-{{ $field->name }}">@include($afterField['view'], $afterField['data'])</div>
+                @endif
             @endforeach
         </div>
     </div>

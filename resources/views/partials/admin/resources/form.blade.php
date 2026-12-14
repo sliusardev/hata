@@ -21,8 +21,12 @@
     `getPublicUrl()` gives the saved record an address, by content's rule: "View on site" for a public record in a
     switched-on language, else "Preview" for a user who may edit, with the language-off note.
 
-    On a resource with public pages (`Resource::publicAddress()`): the Address card in the side column after the
-    Publication and language cards (partials/admin/resources/address-card), its slug in `address.slug`.
+    On a resource whose records have an address (a content type with pages, a resource with `publicAddress()`): the
+    address (partials/admin/resources/address-field, its slug in `address.slug`) where `Resource::addressPlacement()`
+    puts it: by default a full-width field in the main column right under the title field (`recordTitleAttribute()`,
+    drawn by forms/fields after it), or, when the form shows no title in the main column, in a card of its own at the
+    top of the main column; with `aside` the Address card in the side column after the Publication and language
+    cards (partials/admin/resources/address-card).
 
     On a translatable resource of a multilingual site: the translation chips under the title, the callout of a new
     translation, the language card first in the side column (partials/admin/resources/language-card), and on the edit
@@ -54,8 +58,13 @@
     $canRestore = $trashed && $this->canInTrash('restore');
     $canForceDelete = $trashed && $this->canInTrash('force-delete');
     $addressCard = $this->addressCard;
+    $addressAside = $addressCard !== null && $resource->addressPlacement() === 'aside';
+    $addressTitle = $addressCard !== null && ! $addressAside ? $resource->recordTitleAttribute() : null;
+    // under the title when the main column draws it, else in a card of its own at the top of the main column
+    $addressTitle = $addressTitle !== null && collect($mainGroups)->contains(fn (array $group): bool => collect($group['fields'])->contains(fn ($groupField): bool => $groupField->name === $addressTitle && ! $resourceForm->isFieldHidden($groupField, $record, $this->formCardContext))) ? $addressTitle : null;
+    $addressOwnCard = $addressCard !== null && ! $addressAside && $addressTitle === null;
     $viewOnSite = $this->viewOnSite;
-    $hasSide = $sideGroups !== [] || $canDelete || $translates || $publishes || $addressCard !== null || collect($formCards)->contains(fn ($formCard) => in_array($formCard->area, ['side-top', 'side'], true));
+    $hasSide = $sideGroups !== [] || $canDelete || $translates || $publishes || $addressAside || collect($formCards)->contains(fn ($formCard) => in_array($formCard->area, ['side-top', 'side'], true));
     $card = 'rounded-xl border border-zinc-200 bg-white shadow-xs dark:border-zinc-700 dark:bg-zinc-900/40';
     $config = [
         'readonly' => $readOnly,
@@ -184,7 +193,7 @@
                         @include('hata::partials.admin.resources.language-card', ['card' => $card, 'record' => $record, 'source' => $source, 'readOnly' => $readOnly])
                     @endif
 
-                    @if ($column === 'side' && $addressCard !== null)
+                    @if ($column === 'side' && $addressAside)
                         @include('hata::partials.admin.resources.address-card', ['card' => $card, 'readOnly' => $readOnly, 'address' => $addressCard])
                     @endif
 
@@ -192,7 +201,13 @@
                         @include('hata::partials.admin.forms.cards', ['cards' => $formCards, 'area' => 'top', 'frame' => $card, 'values' => $this->extensions, 'livewire' => true, 'readOnly' => $readOnly, 'record' => $record, 'context' => $formContext])
                     @endif
 
-                    @include('hata::partials.admin.forms.fields', ['form' => $resourceForm, 'column' => $column, 'groups' => $groups, 'images' => $images, 'locale' => $locale, 'record' => $record, 'context' => $formContext, 'card' => $card])
+                    @if ($column === 'main' && $addressOwnCard)
+                        <div class="{{ $card }} p-5">
+                            @include('hata::partials.admin.resources.address-field', ['readOnly' => $readOnly, 'address' => $addressCard])
+                        </div>
+                    @endif
+
+                    @include('hata::partials.admin.forms.fields', ['form' => $resourceForm, 'column' => $column, 'groups' => $groups, 'images' => $images, 'locale' => $locale, 'record' => $record, 'context' => $formContext, 'card' => $card, 'afterField' => $column === 'main' && $addressTitle !== null ? ['name' => $addressTitle, 'view' => 'hata::partials.admin.resources.address-field', 'data' => ['readOnly' => $readOnly, 'address' => $addressCard]] : null])
 
                     @if ($column === 'main')
                         @foreach ($relatedLists as $relatedField)

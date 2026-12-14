@@ -14,6 +14,20 @@ class DealerResource extends Resource
 {
     public static string $model = Dealer::class;
 
+    /**
+     * What `addressPlacement()` answers, for the tests of the form's address.
+     *
+     * @var 'title'|'aside'
+     */
+    public static string $placement = 'title';
+
+    /**
+     * What `getTableSelect()` answers, for the tests of the list's address line.
+     *
+     * @var list<string>|null
+     */
+    public static ?array $tableSelect = null;
+
     public function form(): array
     {
         return [
@@ -27,6 +41,16 @@ class DealerResource extends Resource
         return [
             TextColumn::make('name')->sortable(),
         ];
+    }
+
+    public function addressPlacement(): string
+    {
+        return static::$placement;
+    }
+
+    public function getTableSelect(): ?array
+    {
+        return static::$tableSelect;
     }
 
     public function publicAddress(): ?PublicAddress

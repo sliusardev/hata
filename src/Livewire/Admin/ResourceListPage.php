@@ -273,9 +273,15 @@ abstract class ResourceListPage extends Component
         $query = $this->recordQuery();
         $select = $this->resource->getTableSelect();
 
-        // a resource that names its list's columns: only those, before the columns' own loads add theirs
+        // a resource that names its list's columns: only those, before the columns' own loads add theirs; one with
+        // public pages also reads what its address line needs (`path`, and `locale` when it translates)
         if ($select !== null) {
             $model = $query->getModel();
+
+            if (app(Resources::class)->address($this->resource) !== null) {
+                $select = [...$select, 'path', ...($this->resource->isTranslatable() ? ['locale'] : [])];
+            }
+
             $query->select(array_values(array_unique(array_map($model->qualifyColumn(...), [$model->getKeyName(), ...$select]))));
         }
 

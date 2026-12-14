@@ -100,6 +100,18 @@ abstract class Column
     protected ?string $textColor = null;
 
     /**
+     * A text column's line under (or above) its value (`TextColumn::description()`); `$describes` tells a column
+     * given `description(null)` (no line, not even a resource's default one) from one never given any.
+     *
+     * @var string|Closure(Model): mixed|null
+     */
+    protected string|Closure|null $description = null;
+
+    protected bool $describes = false;
+
+    protected string $descriptionPosition = 'below';
+
+    /**
      * An image column's size and shape (`ImageColumn::imageWidth()`, `imageHeight()`, `square()`, `circular()`).
      */
     protected ?string $imageWidth = null;
@@ -187,6 +199,15 @@ abstract class Column
     public function grows(): bool
     {
         return $this->grow;
+    }
+
+    /**
+     * Whether the column was given a description of its own (`TextColumn::description()`, null included): a
+     * resource's default line under its list's first column (the public address) then stays off.
+     */
+    public function hasDescription(): bool
+    {
+        return $this->describes;
     }
 
     public function isSortable(): bool
@@ -295,6 +316,8 @@ abstract class Column
             lineClamp: $this->lineClamp,
             class: $this->textClasses(),
             cover: $this->format === 'image' && $this->imageWidth === '100%',
+            description: $this->descriptionReader(),
+            descriptionPosition: $this->descriptionPosition,
         );
     }
 
@@ -377,6 +400,23 @@ abstract class Column
 
             return $whole !== null && $this->shorten($whole) !== $whole ? $whole : null;
         };
+    }
+
+    /**
+     * The line under (or above) a row's value: the given text (a translation key or a plain string), or the
+     * closure's for the record; null without one.
+     *
+     * @return Closure(Model): ?string|null
+     */
+    private function descriptionReader(): ?Closure
+    {
+        $description = $this->description;
+
+        if ($description instanceof Closure) {
+            return fn (Model $record): ?string => $this->text($description($record));
+        }
+
+        return $description !== null ? fn (): string => VendorTranslations::label($description) : null;
     }
 
     /**

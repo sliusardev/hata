@@ -869,8 +869,10 @@ type's key) and `record` (the id); every link is `ContentType::getUrl()` / `Entr
 - **Closed types.** A switched-off type (Site settings → Content types) answers 404 on mount and on every later update
   of a form that was open when it was switched off; its links still build. A record of another type under the type's
   address is 404.
-- **Address card** (`EntryPaths` as the writer): the prefix (`/`, the language's address prefix, the type's base, the
-  parent's path) and the slug; a block type has no address card. A new record's slug follows its title in the browser
+- **Address** (`EntryPaths` as the writer), a full-width field right under the title in the main column (the
+  resource default `addressPlacement()` `'title'`, [resources](resources.md), "The address"): the prefix (`/`, the
+  language's address prefix, the type's base, the parent's path), the slug, and a saved record's full address with
+  "Open on site"; a block type has none. A new record's slug follows its title in the browser
   until the editor types one (the title's `afterStateUpdatedJs('followSlug($state)')`, [forms](forms.md); the rule in
   [resources](resources.md), "The Address card"); an empty slug is made from the title on Save.
 - **SEO preview**: the SEO section starts with `SeoPreview::make()` ([forms](forms.md), "SeoPreview"): the address,

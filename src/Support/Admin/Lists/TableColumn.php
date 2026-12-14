@@ -21,7 +21,10 @@ use Hata\Support\Admin\Registry\HasChanges;
  * shows at most that many lines of a `Closure` value and hides the rest (it needs `$wrap`). `$class` holds the classes of
  * the value (a text column's `weight()`, `size()`, `color()`), and `$cover` marks an image drawn 100% wide, which spans
  * a card's top when it is the card's first component. `$heading` is a `Closure(ListContext): ?string` that names the
- * column on one list in place of `$label` (null keeps the label), asked once per list render.
+ * column on one list in place of `$label` (null keeps the label), asked once per list render. `$description` is a
+ * `Closure(Model, ListContext): ?string`, a small muted line drawn under the value (`$descriptionPosition` `below`)
+ * or above it (`above`), truncated to the cell, with no query of its own (a text column's `description()`; a
+ * resource with public pages puts the record's address under its first column).
  *
  * The options after `value` are best given as named arguments.
  */
@@ -54,5 +57,7 @@ final readonly class TableColumn implements Entry
         public ?string $class = null,
         public bool $cover = false,
         public ?Closure $heading = null,
+        public ?Closure $description = null,
+        public string $descriptionPosition = 'below',
     ) {}
 }

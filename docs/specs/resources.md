@@ -112,6 +112,7 @@ on the model (below).
 | `targets()` | every target the resource's list, form and registries answer to, its own first: `[target(), 'resources.*']` by default |
 | `isAvailable()` | whether the resource's pages are open: false hides its menu item and answers 404 on its pages and actions (a content type switched off in Site settings); true by default, read in memory |
 | `treeRelation()` | the relation that files the records in a tree, or null for a flat resource: by default the `nestedIn()` relation of the registered public address |
+| `addressPlacement()` | where the form draws the record's address: `'title'` (default), a full-width field right under the title in the main column; `'aside'`, the Address card in the side column ("The form", "The address") |
 | `addressWriter()` | what writes a saved record's public address and gives the Address card its prefix (`Hata\Resources\RecordAddress`): `ResourcePaths` for a resource registered with public pages, else null ("Public pages: slugs, paths and redirects") |
 | `publicAddress()` | how the records are addressed on the public site (`Hata\Resources\PublicAddress`), or null: no public pages (the default) |
 | `hasPublicPages()` (final) | whether the resource registered with an address (`Resources::address()`) |
@@ -393,6 +394,17 @@ removed by key.
 | `->lineClamp(2)` | at most 2 lines of the whole text, the rest hidden by CSS; the cell wraps |
 | `->wrap()` | the text wraps inside the cell |
 | `->tooltip('hata_resources.equipment.hints.model')` or `->tooltip(fn (Equipment $item) => $item->model)` | the text shown on hover: a translation key or a plain string, or a `Closure` that receives the record |
+| `->description(fn (Equipment $item) => $item->model)`, `->description('…', 'above')` | Filament's name: a small muted line under the value (`below`, the default) or above it, cut to the cell, outside the row's link: a translation key or a plain string, or a `Closure` that receives the record (no query: read the row); null or `''` draws none. In a table (a list, a page's table, a related list), not in a card |
+
+**The address line.** On a resource whose records have a public address, its list's first column, when it is a
+`TextColumn` without a `description()` of its own, has the record's address under it by default, relative to the site
+(`/ua/kataloh/pumps/p-1`): the path of `getPublicUrl()` (so a site's own `getPublicUrl()` shows its address, and a
+record without one, or a resource without public pages, shows none), in the record's language, in every tab (the
+trash too). It is built from the row's own `path` (and `locale`) with no query: a resource whose `getTableSelect()`
+names its columns has `path` (and `locale` when it translates) added to the select. `->description(null)` turns it
+off, any other `description()` replaces it, and a module may change it on the compiled entry
+(`Hata::columns($resource->target())->modify('name', fn (TableColumn $c) => $c->with(description: null))`). A content
+type's title column (`EntryTitleColumn`, a view) draws the address itself, as the content list always did.
 
 **Long text.** A table's cells stay on one line by default: a long value widens its column and the table scrolls
 sideways. `limit()` and `words()` cut the drawn text on the server (both may be set: words first, then characters);
@@ -585,14 +597,22 @@ are `hata::forms.*`.
   entry form. The main column: the form cards of the area `top`, the fields in order (in their sections), the related
   lists (edit page only), then the form cards of the area `main`. The side column, drawn only when it has something:
   the Publication card, the form cards of the area `side-top` (a block's Placement), the language card, the Address
-  card (each below), the fields and sections sent there with `aside()`, the form cards of the area `side`, and Delete.
+  card when `addressPlacement()` is `aside` (each below), the fields and sections sent there with `aside()`, the form
+  cards of the area `side`, and Delete.
   The header's back link reads `formBackLabel()` (the list's `pluralModelLabel()`; a block type's "Blocks") and
   `showsFormBadge()` adds a badge with the resource's icon and `modelLabel()` (a block type's); a card that picks
   records (`FormCard(..., holdsLinks: true)`, as the Placement) makes the page mount the record picker. A resource
   that is not `isAvailable()` (a switched-off content type, or a site's resource that returns false) answers 404 on
   its list and form, on mount and on every update, and has no menu item.
-- **The Address card** (a resource with `publicAddress()`; `partials/admin/resources/address-card`,
-  `ResourceFormPage::addressCard()`, `data-test="resource-address"`), in the look of content's address: the part in
+- **The address** (a resource whose records have one: `publicAddress()`, a content type with pages;
+  `ResourceFormPage::addressCard()`, `partials/admin/resources/address-field`, `data-test="resource-address"`) sits
+  where `Resource::addressPlacement()` puts it. `'title'`, the default for every such resource, content types and
+  site resources alike: a full-width field in the main column right after the title field (`recordTitleAttribute()`,
+  in the title's card; drawn by `forms/fields` through its `afterField` hook), labelled "Address", as content's form
+  always had it; when the main column does not draw the title field (none, hidden, or sent aside), the field takes a
+  card of its own at the top of the main column. `'aside'`: the Address card in the side column after the Publication
+  and language cards (`partials/admin/resources/address-card`, headed "Address", the input labelled "Address part").
+  Filament has no such place (its slug is a plain `TextInput`), hence Hata's name. Either way the same content: the part in
   front of the slug shown read-only (the language's prefix, the base in the record's language, the parent's path;
   the shared `<x-hata::admin.address-input>`, which content's form draws too), the slug's input (`address.slug`,
   labelled "Address part"; empty, it is made from the title on Save; on a new record it follows the title, below), and for a saved record with an address that is

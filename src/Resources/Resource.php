@@ -592,6 +592,20 @@ abstract class Resource
     }
 
     /**
+     * Where the form draws the record's address (the path in front of the slug, the slug, the saved record's full
+     * address), on a resource whose records have one: `'title'` (the default), a full-width field in the main column
+     * right under the title field (`recordTitleAttribute()`; in a card of its own at the top of the main column when
+     * the form has no title there), or `'aside'`, the Address card in the side column after the Publication and
+     * language cards.
+     *
+     * @return 'title'|'aside'
+     */
+    public function addressPlacement(): string
+    {
+        return 'title';
+    }
+
+    /**
      * Whether the resource has public pages: it registered with an address (`Resources::address()`).
      */
     final public function hasPublicPages(): bool

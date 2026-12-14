@@ -463,3 +463,20 @@ test('the SEO section draws the search preview, read in the browser', function (
 
     createForm()->assertSeeHtml('data-test="seo-preview"')->assertSeeHtml('seoAddress()')->assertSeeHtml('seoValue(&#039;seo_title&#039;)');
 });
+
+test('a page\'s address sits right under its title in the main column, with its full address once saved', function () {
+    $this->actingAs(formEditor());
+    $about = Entry::factory()->published()->create(['title' => 'About', 'slug' => 'about', 'path' => 'about']);
+
+    foreach ([createForm()->html(), editForm($about)->html()] as $html) {
+        $title = strpos($html, 'data-test="field-title"');
+        $address = strpos($html, 'data-test="resource-address"');
+
+        expect($title)->toBeInt()
+            ->and($address)->toBeGreaterThan($title)
+            ->and($address)->toBeLessThan(strpos($html, 'data-test="field-', $title + 1))
+            ->and($address)->toBeLessThan(strpos($html, 'data-test="form-side"'));
+    }
+
+    editForm($about)->assertSeeHtml('data-test="resource-address-url"')->assertSee($about->url());
+});
