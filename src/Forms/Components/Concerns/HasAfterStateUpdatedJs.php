@@ -32,7 +32,9 @@ trait HasAfterStateUpdatedJs
 
     /**
      * The Alpine `x-init` that watches the field's value at the state path (`data.title`) and runs the code, or null
-     * when it has none. One watcher, set up when the field is drawn; no request.
+     * when it has none. One watcher, set up when the field is drawn; no request. The call is `void`: `$watch()`
+     * returns its unwatch function, and Alpine calls a function an `x-init` expression gives, which would remove the
+     * watcher at once.
      */
     public function xAfterStateUpdated(string $statePath): ?string
     {
@@ -42,7 +44,7 @@ trait HasAfterStateUpdatedJs
 
         $path = Js::from($statePath)->toHtml();
 
-        return '$wire.$watch('.$path.', ($state, $old) => { '
+        return 'void $wire.$watch('.$path.', ($state, $old) => { '
             .'const $get = (path) => String(path).split(\'.\').reduce((value, key) => value?.[key], $wire.data); '
             .'const $set = (path, value) => $wire.$set(\'data.\' + path, value, false); '
             .$this->afterStateUpdatedJs.' })';

@@ -10,7 +10,7 @@ it('watches the field\'s value in the browser with $state, $old, $get and $set, 
         JS);
 
     expect($field->xAfterStateUpdated('data.name'))
-        ->toStartWith('$wire.$watch(\'data.name\', ($state, $old) => {')
+        ->toStartWith('void $wire.$watch(\'data.name\', ($state, $old) => {')
         ->toContain('const $get = (path) =>')
         ->toContain("const \$set = (path, value) => \$wire.\$set('data.' + path, value, false);")
         ->toContain("\$set('code', (\$state ?? '').toUpperCase())")
