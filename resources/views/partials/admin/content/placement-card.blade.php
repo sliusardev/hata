@@ -65,8 +65,8 @@
                     <x-hata::admin.searchable-select>
                         <flux:select wire:model="extensions.{{ $key }}.position" :label="__('hata::blocks.placement.position')" :disabled="! $editable" data-test="placement-position">
                             <flux:select.option value="">{{ __('hata::blocks.placement.not_placed') }}</flux:select.option>
-                            @foreach ($offered as $key => $label)
-                                <flux:select.option :value="$key" wire:key="placement-position-{{ $key }}">{{ $label }}</flux:select.option>
+                            @foreach ($offered as $positionKey => $label)
+                                <flux:select.option :value="$positionKey" wire:key="placement-position-{{ $positionKey }}">{{ $label }}</flux:select.option>
                             @endforeach
                             @if ($stored !== '' && ! array_key_exists($stored, $offered))
                                 <flux:select.option :value="$stored" wire:key="placement-position-kept">{{ $positions->missing($stored) }}</flux:select.option>

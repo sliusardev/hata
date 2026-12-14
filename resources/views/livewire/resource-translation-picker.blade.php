@@ -310,13 +310,19 @@ new class extends Component {
                             @if ($resource->publishes())
                                 <span @class(['size-2 shrink-0 rounded-full', 'bg-green-500' => $published, 'bg-amber-400' => ! $published]) title="{{ __('hata::content.list.state.'.strtolower($candidate->state()->name)) }}"></span>
                             @endif
-                            <span class="min-w-0 flex-1 truncate text-sm font-medium text-zinc-900 dark:text-white">{{ $resource->getRecordTitle($candidate) }}</span>
-                            @if ($created instanceof DateTimeInterface)
-                                <time datetime="{{ $created->format(DATE_ATOM) }}" class="shrink-0 text-xs text-zinc-500 tabular-nums dark:text-zinc-400" data-test="link-candidate-date">{{ Illuminate\Support\Facades\Date::instance($created)->tz($timezone)->locale(app()->getLocale())->isoFormat('ll') }}</time>
-                            @endif
-                            @if ($linkedTo !== '')
-                                <span class="shrink-0 text-xs text-zinc-500 dark:text-zinc-400" data-test="link-candidate-linked">{{ __('hata::resources.translations.linked_to', ['languages' => $linkedTo]) }}</span>
-                            @endif
+                            <span class="min-w-0 flex-1">
+                                <span class="block truncate text-sm font-medium text-zinc-900 dark:text-white" title="{{ $resource->getRecordTitle($candidate) }}">{{ $resource->getRecordTitle($candidate) }}</span>
+                                @if ($created instanceof DateTimeInterface || $linkedTo !== '')
+                                    <span class="flex flex-wrap gap-x-2 text-xs text-zinc-500 dark:text-zinc-400">
+                                        @if ($created instanceof DateTimeInterface)
+                                            <time datetime="{{ $created->format(DATE_ATOM) }}" class="tabular-nums" data-test="link-candidate-date">{{ Illuminate\Support\Facades\Date::instance($created)->tz($timezone)->locale(app()->getLocale())->isoFormat('ll') }}</time>
+                                        @endif
+                                        @if ($linkedTo !== '')
+                                            <span data-test="link-candidate-linked">{{ __('hata::resources.translations.linked_to', ['languages' => $linkedTo]) }}</span>
+                                        @endif
+                                    </span>
+                                @endif
+                            </span>
                             <flux:icon.link variant="micro" class="shrink-0 text-zinc-400" />
                         </button>
 

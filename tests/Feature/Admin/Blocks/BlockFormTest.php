@@ -115,6 +115,17 @@ it('offers the theme\'s positions by their labels, after "Not placed"', function
         ->and($options[2])->toBe([__('hata::blocks.placement.not_placed'), 'Header', 'Sidebar', 'Footer']);
 });
 
+it('binds every input of the Placement card to the card\'s own state, after the list of positions', function () {
+    $html = placementCreateForm('text')->html();
+
+    foreach (['position', 'order', 'visibility'] as $input) {
+        expect($html)->toContain('wire:model="extensions.placement.'.$input.'"');
+    }
+
+    expect($html)->toContain('$wire.extensions.placement.visibility')
+        ->not->toMatch('/extensions\.(?!placement\.)\w+\.(order|visibility|targets|types)/');
+});
+
 it('saves the placement of a new block with the record', function () {
     $page = Entry::factory()->published()->create(['title' => 'About', 'slug' => 'about', 'path' => 'about']);
 
