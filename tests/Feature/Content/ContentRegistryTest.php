@@ -1,12 +1,14 @@
 <?php
 
 use Hata\Content\Types\PagesType;
+use Hata\Exceptions\ResourceRegistrationException;
 use Hata\Forms\Components\Field;
 use Hata\Forms\Components\Gallery;
 use Hata\Forms\Components\Repeater;
 use Hata\Forms\Components\Select;
 use Hata\Forms\Components\TextInput;
 use Hata\Hata;
+use Hata\Resources\ResourceForm;
 use Hata\Support\Content\ContentTypes;
 use Hata\Support\Permissions\PermissionRegistry;
 use Spatie\Permission\Models\Permission;
@@ -248,3 +250,28 @@ test('every content type of the site has a valid base in every language', functi
 
     expect($types->all())->not->toBeEmpty();
 });
+
+test('a type whose own form mixes local and shared fields in one column is refused when its form is built', function (Closure $extra) {
+    $type = new class extends ProductsType
+    {
+        public static ?Closure $extra = null;
+
+        public function key(): string
+        {
+            return 'mixed-products';
+        }
+
+        public function form(): array
+        {
+            return [...parent::form(), (self::$extra)()];
+        }
+    };
+    $type::$extra = $extra;
+    $this->types->register($type);
+
+    expect(fn () => ResourceForm::for($type))->toThrow(ResourceRegistrationException::class);
+})->with([
+    'a local field in the shared column' => [fn () => TextInput::make('shared.note')],
+    'a shared field in the local column' => [fn () => TextInput::make('fields.note')->shared()],
+    'a field a resource form does not take' => [fn () => TextInput::make('code_note')->translatable()],
+]);

@@ -167,13 +167,14 @@ it('refuses a reserved slug at the base', function () {
         ->assertHasNoErrors();
 });
 
-it('starts a copy of a translation with an empty slug', function () {
+it('starts a copy of a translation with the slug its title gives, following the title', function () {
     addressEditor();
     $pumps = addressSection('pumps');
 
     addressCreateForm('catalog-sections', ['from' => (string) $pumps->id, 'locale' => 'uk', 'copy' => '1'])
         ->assertSet('data.name', 'Pumps')
-        ->assertSet('address.slug', '')
+        ->assertSet('address.slug', 'pumps')
+        ->assertSet('address.follows', true)
         ->set('data.name', 'Насоси')
         ->call('save')
         ->assertHasNoErrors();

@@ -728,7 +728,7 @@ the group's values, every other field at its default, `parent_id` = the parent's
 `terms` = the terms' translations in that language, the theme `template`, and an empty title, slug, body, excerpt, SEO
 and image, `draft` and no date; the author is left to the create page (the actor). `Entry::copyFor($locale)` is the
 same as a copy of the source (`copy=1`): title, body, excerpt, SEO, image, author and every field (shared ones carry the
-group's values) copied, the slug still empty. Neither stores anything.
+group's values) copied; the form starts its slug from the copied title, following it. Neither stores anything.
 
 `Entry` implements `UsesMedia` (a group records no usage: each record of it holds its own usage of a shared file).
 `Entry::mediaUsageLabel()` is "Page: <title>" (the type's label); `mediaUsageUrl()` is the edit page for a viewer who
@@ -914,9 +914,15 @@ type's key) and `record` (the id); every link is `ContentType::getUrl()` / `Entr
   of a form that was open when it was switched off; its links still build. A record of another type under the type's
   address is 404.
 - **Address card** (`EntryPaths` as the writer): the prefix (`/`, the language's address prefix, the type's base, the
-  parent's path) and the slug; a block type has no address card.
+  parent's path) and the slug; a block type has no address card. A new record's slug follows its title in the browser
+  until the editor types one (the title's `afterStateUpdatedJs('followSlug($state)')`, [forms](forms.md); the rule in
+  [resources](resources.md), "The Address card"); an empty slug is made from the title on Save.
+- **SEO preview**: the SEO section starts with `SeoPreview::make()` ([forms](forms.md), "SeoPreview"): the address,
+  the SEO title (else the title and the site name) and the SEO description (else the excerpt, when the type has one),
+  as a search result, read in the browser as the editor types; no request.
 - **Publication card**: status and date (none for a taxonomy: a term is always published), and the author select for a
-  user with the type's `edit` (`EntryAuthors::options()`, plus the current author). A creator without `edit` saves
+  user with the type's `edit` (`EntryAuthors::options()`, plus the current author). The author is in this card only:
+  a type without `publication` shows and writes no author (`authoredInForm()`), whatever its `author` part. A creator without `edit` saves
   drafts only.
 - **Language card**: the resource's ("Translations in the admin"): the language, the translations list with Choose
   (`hata::resource-translation-picker`), Create (empty form or a copy) and Unlink; on a saved record a select of its
@@ -1374,7 +1380,7 @@ sync and for the editor, every field kind's round trip and rules, shared and loc
 tree, the null-on-delete keys, `url()`, `fieldValue()` and the search index. The
 test-only `Tests\Fixtures\ProductsType` (`tests/fixtures/ProductsType.php`) has one field of every kind with
 `price` shared; tests register it themselves.
-`tests/Feature/Admin/Content/RichTextComponentTest.php`: the editor component's binding config (no `wire:model` on the page), the image button only with `media.view`, read-only without a toolbar. The editor itself runs only in a browser and has no automated test; `isContentEdit()` and `normalizeHref()` were checked once with a Node script against the installed Tiptap (the extension manager's plugins on a headless editor), not kept in the suite. The form's browser side (slug following, SEO preview, leave-page warning, Ctrl/Cmd+S, scrolling to an error) has no automated test either.
+`tests/Feature/Admin/Content/RichTextComponentTest.php`: the editor component's binding config (no `wire:model` on the page), the image button only with `media.view`, read-only without a toolbar. The editor itself runs only in a browser and has no automated test; `isContentEdit()` and `normalizeHref()` were checked once with a Node script against the installed Tiptap (the extension manager's plugins on a headless editor), not kept in the suite. The form's browser side (the slug following as typed, the SEO preview's text, leave-page warning, Ctrl/Cmd+S, scrolling to an error) has no automated test either; `ContentFormTest` checks what the server draws and answers for them (the watcher, `slugFromTitle()` with no query, the free slug on Save, the preview's markup).
 `tests/Feature/Content/BodyTest.php`: hostile inputs as a dataset with the exact output, allowed markup kept, Cyrillic round trip, long body, a body of `&` under the form's limit kept whole, `mediaIds()`, `withoutMedia()`, rendering (one query, versioned URL, dropped images, alt fallback, no query without images).
 `tests/Feature/Content/EntryPathsTest.php`: suggested slugs, the slug rule (a trailing newline, the message for a holder in the trash), `move()` (descendants, redirects, the same
 query count for 2 and 50 descendants, redirect rows that already exist).

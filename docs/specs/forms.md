@@ -29,6 +29,11 @@ of a one-line sentence naming the method and the fix, and each place refuses on 
   `unique()`, `disabled()`, `disableOptionWhen()`, `getSearchResultsUsing()`, `columnSpan()`, `hidden()`/`visible()`, `password()`, `confirmed()`, a `required()` closure, `dehydrated()`/`dehydrateStateUsing()`, `formatStateUsing()`), a `shared()` field whose values belong to each translation (`Repeater`, `MenuItems`), or a
   `Placeholder` that shows nothing: `ContentTypes::register()` throws an `InvalidArgumentException`:
   `The field [code] of the content type [notes] uses unique(): only a resource's field may (it checks the resource's table). Remove unique().`
+  A type whose own `form()` puts fields in the JSON columns is checked like a resource's form when that form is first
+  built (`Resources::checkForm()`, from `ResourceForm::for()`, once per process; registering builds no form and costs no
+  query): a JSON column mixing local and shared fields (`shared.x` not `shared()`, `fields.x` `shared()`), a field a
+  content type's place refuses (`problemIn(FormPlace::ContentType)` for the `fields.`/`shared.` fields, the resource
+  place for the others) or an empty `Placeholder` throws a `ResourceRegistrationException`.
 - **A resource** with a field `problemIn()` refuses (`Link`, `MenuItems`, a `Repeater` with a `Link` sub-field,
   `translatable()`), a `shared()` field on a model without the `Translatable` trait, holding rows (a `Repeater`) or
   choosing a `Translatable` record (a relationship `Select`), a `searchable()` field on a model without the
@@ -70,6 +75,7 @@ of a one-line sentence naming the method and the fix, and each place refuses on 
 | `disabled()` | yes | refused | refused | yes |
 | `hidden()`, `visible()` | yes | refused | refused | yes |
 | `visibleJs()`, `hiddenJs()` (a field's and a `Section`'s) | yes | refused | refused | yes |
+| `afterStateUpdatedJs()` (a field's) | yes | refused | refused | yes |
 | `CheckboxList::disableOptionWhen()`, `Select::disableOptionWhen()` | yes | refused | refused | yes (a `Select`'s not with `translatable()`) |
 | `Select::getSearchResultsUsing()`, `getOptionLabelUsing()` | yes (not on a relationship `Select`) | refused | refused | yes (not with `translatable()`) |
 | `columnSpan()` (and `Section::columns()`) | yes | refused | refused | yes |
@@ -216,6 +222,37 @@ Section::make('SMTP')->visibleJs(<<<'JS'
     TextInput::make('mail_host')->rules(['required_if:data.mail_mailer,smtp']),
 ]),
 ```
+
+**`afterStateUpdatedJs(?string $js)`** (Filament 5's name and semantics; `Hata\Forms\Components\Concerns\HasAfterStateUpdatedJs`,
+on every field): JavaScript the browser runs each time the field's value changes, with no request to the server. It
+gets `$state` (the new value), `$old` (the previous one), `$get('name')` (the form's state, a dotted path reads deeper)
+and `$set('name', value)` (sets another field's value in the browser only, deferred: it goes to the server with the
+next request, as a typed value does). It is drawn as an `x-init` on the field's wrapper that watches the field's state
+path (`$wire.$watch('data.<name>', …)`); it runs inside the form's Alpine component (`adminForm`), so it may call that
+component's methods. Not on the first fill, only on a change. Like `visibleJs()`, the code is the developer's, printed
+into the page as it is (never built from what a user typed), and only a resource's and a page's form take it (a content
+type's own field, a theme setting and a repeater's row refuse it: `problemIn()`, `problemInRow()`); `null` or blank
+removes it. There is no server-side `afterStateUpdated()` and no `live()` yet. Cost: none on the server.
+
+```php
+TextInput::make('name')->afterStateUpdatedJs(<<<'JS'
+    $set('code', ($state ?? '').toUpperCase())
+    JS),
+```
+
+A content type's title uses it to keep a new record's slug following the title (`followSlug($state)`,
+[content](content.md), "The form").
+
+### SeoPreview
+
+`Hata\Forms\Components\SeoPreview::make()` (a `Placeholder`, key `seo_preview`) draws the search result preview
+(`data-test="seo-preview"`): the address as a search engine shows it (host › path, from the Address card's prefix and
+slug), the title and the description, read from the form's state in the browser as the editor types, with no request.
+The title is the `title()` field's value (default `seo_title`), else the fallback field's (`title`) and " - " and the
+site name in the record's language; the description is the `description()` field's (default `seo_description`), else
+the fallback field's (`excerpt`), else a hint. Any resource's or page's form may use it; a content type's SEO section
+does. `->title('meta_title', 'name')`, `->description('meta_description', 'summary')` name other fields (null: no
+fallback). Cost: the site name, in memory.
 
 ### Labels
 
@@ -769,7 +806,8 @@ Information in a card of its own beside the fields is an information card (`Form
 A resource's form has two columns. The main column draws the form cards of the area `top`, then the fields and
 sections in the order `form()` lists them, then the related lists (`asList()`, edit page only), then the cards of the
 area `main`. The side column, drawn only when it holds something, has the fields and sections sent there with
-`aside()`, the cards of the area `side`, and Delete ([resources](resources.md), "The form").
+`aside()`, the cards of the area `side-top` (drawn first, right after the Publication card, as a block's Placement),
+the cards of the area `side`, and Delete ([resources](resources.md), "The form").
 
 **`Section::make(string $labelKey)`** groups fields in a card with a heading (a translation key or a plain string).
 

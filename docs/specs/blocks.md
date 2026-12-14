@@ -74,7 +74,8 @@ any kit content type. Their names and permission labels are Hata's (`translation
 `hata::content.types.<key>.*`, `hata::permissions.groups.<key>` and `items.<key>.*`); their field labels and hints are
 `hata::blocks.fields.*`. Each has a status (`publication` stays) and none has an image, an excerpt, an author or SEO
 (`without()` adds `excerpt` and `author` to the base list; Contacts, Slider and Menu add `body` too), so the form of
-each shows the title, the internal slug, the language card, the status card and what the table says. A block type with a body chooses its editor's
+each shows the title, the status card, the Placement card, the language card and what the table says (the slug is
+internal: made from the title on Save and never shown; the editable "Internal name" field is gone since 6a). A block type with a body chooses its editor's
 buttons like a content type, with `bodyEditor()` (`return $editor->toolbarButtons([...])` or
 `->disableToolbarButtons([...])`; [content](content.md), "Content types"); the body's save keeps only those buttons'
 markup. Text keeps every button:
@@ -421,7 +422,8 @@ The form is the content form, the resource form ([content](content.md), "Admin f
 "View on site" or "Preview", no Address card (a block's slug is made from its title on Save and never shown) and no
 Template select. Its header names the kind of block: a badge with the type's icon and label beside the title
 (`data-test="block-type-badge"`), and the link back reads "Blocks" (the Blocks page narrowed to the type), not the
-type's name. In the right column, after "Publication", the **Placement** card
+type's name (`formBackLabel()`, `showsFormBadge()`). In the right column, right after "Publication" and before the
+language card (the side order is Publication → Placement → Language), the **Placement** card (area `side-top`)
 (`Hata\Content\Cards\BlockPlacementCard`, a form card on `content.@blocks` registered by `ContentServiceProvider`,
 drawn by `resources/views/partials/admin/content/placement-card.blade.php`, `data-test="placement-card"`; its values
 are `extensions.placement.*`); the form of any other type has
@@ -443,7 +445,7 @@ the group of a new record exists), through `SaveBlockPlacement`, as the card's `
 not written again (`extensions.placement.loaded`, a signature of its values), so a reorder on the Positions page or a change made
 in another translation's form is not undone by saving a block's text. A refusal of the action is shown under the card's inputs
 (`extensions.placement.position`, `.order`, `.targets` and `.targets.<row>`, `.types`) and
-rolls the record back with it (a `FormCardFailed`, as a registered card's failure is). A new block whose card was left as it is gets no placement row (not placed). Only an actor who may edit the block (`<type>.edit`, what the action checks)
+rolls the record back with it (a `FormCardFailed`, as a registered card's failure is). A new block whose card was left as it is gets no placement row (not placed; changed in 6a: it got an empty row). Only an actor who may edit the block (`<type>.edit`, what the action checks)
 changes the placement: for a user who may only view it the card is drawn disabled and the form has no Save; a
 creator without `edit` sees it disabled too, and their new block is stored without a placement. The form's
 leave-page warning counts the card's changes.

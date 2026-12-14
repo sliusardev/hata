@@ -48,18 +48,18 @@
     $locale = $this->formLocale();
     $richText = $this->richTextNames();
     $publishes = $resource->publishesInForm();
-    $isBlock = $resource instanceof Hata\Content\BlockType;
+    $showsBadge = $resource->showsFormBadge();
     $trashed = $this->trashed();
     $recordState = $record !== null && $publishes && ! $trashed ? $record->state() : null;
     $canRestore = $trashed && $this->canInTrash('restore');
     $canForceDelete = $trashed && $this->canInTrash('force-delete');
     $addressCard = $this->addressCard;
     $viewOnSite = $this->viewOnSite;
-    $hasSide = $sideGroups !== [] || $canDelete || $translates || $publishes || $addressCard !== null || collect($formCards)->contains(fn ($formCard) => $formCard->area === 'side');
+    $hasSide = $sideGroups !== [] || $canDelete || $translates || $publishes || $addressCard !== null || collect($formCards)->contains(fn ($formCard) => in_array($formCard->area, ['side-top', 'side'], true));
     $card = 'rounded-xl border border-zinc-200 bg-white shadow-xs dark:border-zinc-700 dark:bg-zinc-900/40';
     $config = [
         'readonly' => $readOnly,
-        'address' => $addressCard !== null ? Illuminate\Support\Arr::only($addressCard, ['root', 'parents', 'known', 'host']) : null,
+        'address' => $addressCard !== null ? [...Illuminate\Support\Arr::only($addressCard, ['root', 'parents', 'known', 'host']), 'isNew' => $record === null] : null,
         'leaveModal' => 'leave-record-form',
         'editorModels' => $richText,
         'publishing' => $publishes ? [
@@ -93,13 +93,13 @@
         <x-hata::admin.page-header
             :heading="$record !== null ? $resource->getRecordTitle($record) : $resource->newRecordHeading()"
             :back-url="$resource->getUrl()"
-            :back-label="$isBlock ? __('hata::navigation.blocks') : $resource->pluralModelLabel()"
+            :back-label="$resource->formBackLabel()"
         >
-            @if ($isBlock || $trashed || ($translates && $this->translationSlots !== []) || ($recordState !== null && $recordState !== Hata\Enums\EntryState::Published))
+            @if ($showsBadge || $trashed || ($translates && $this->translationSlots !== []) || ($recordState !== null && $recordState !== Hata\Enums\EntryState::Published))
                 <x-slot:below>
                     <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
-                        @if ($isBlock)
-                            {{-- a block's form names its type: every block type shares the Blocks list --}}
+                        @if ($showsBadge)
+                            {{-- the resource's name (a block's type: every block type shares the Blocks list) --}}
                             <flux:badge size="sm" color="indigo" :icon="$resource->navigationIcon()" data-test="block-type-badge">{{ $resource->modelLabel() }}</flux:badge>
                         @endif
                         @if ($trashed)
@@ -173,6 +173,11 @@
                 <div class="min-w-0 space-y-6" data-test="form-{{ $column }}">
                     @if ($column === 'side' && $publishes)
                         @include('hata::partials.admin.resources.publication-card', ['card' => $card, 'readOnly' => $readOnly])
+                    @endif
+
+                    @if ($column === 'side' && $formCards !== [])
+                        {{-- the `side-top` cards: right after the Publication card (a block's Placement) --}}
+                        @include('hata::partials.admin.forms.cards', ['cards' => $formCards, 'area' => 'side-top', 'frame' => $card, 'values' => $this->extensions, 'livewire' => true, 'readOnly' => $readOnly, 'record' => $record, 'context' => $formContext])
                     @endif
 
                     @if ($column === 'side' && $translates)

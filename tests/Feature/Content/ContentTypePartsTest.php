@@ -76,7 +76,8 @@ test('a subclass of the posts type keeps its key and permissions, adds a field a
         ->assertSee('data-test="field-fields.subtitle"', escape: false)
         ->assertDontSee('data.excerpt', escape: false)
         ->assertDontSee('publication.author_id', escape: false)
-        ->assertSee('data.seo_title', escape: false);
+        ->assertSee('data.seo_title', escape: false)
+        ->assertSee('data-test="seo-preview"', escape: false);
 });
 
 test('with one part off the form, the list, the public page and the head render', function (string $part) {

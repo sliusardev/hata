@@ -23,10 +23,6 @@ parameters:
         -
             # A trait for the site's models (resources), which are not analysed.
             identifier: trait.unused
-            path: src/Resources/Concerns/UsesMediaAsResource.php
-        -
-            # A trait for the site's models (resources), which are not analysed.
-            identifier: trait.unused
             path: src/Resources/Concerns/HasPublicAddress.php
         -
             # A trait for the site's models (resources), which are not analysed; content types use it from 6a's next task.

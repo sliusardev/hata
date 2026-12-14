@@ -192,8 +192,8 @@ abstract class ResourceListPage extends Component
         $resources = app(Resources::class);
         $resource = $resources->find($this->resourceKey);
 
-        // a resource the component's panel does not list is not there
-        abort_unless($resource !== null && in_array($this->panelId, $resources->panelsOf($resource), true), 404);
+        // a resource the component's panel does not list is not there, nor an unavailable one (`isAvailable()`)
+        abort_unless($resource !== null && in_array($this->panelId, $resources->panelsOf($resource), true) && $resource->isAvailable(), 404);
 
         return $resource;
     }

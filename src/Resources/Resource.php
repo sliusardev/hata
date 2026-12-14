@@ -3,11 +3,13 @@
 namespace Hata\Resources;
 
 use Closure;
+use Hata\Content\ContentType;
 use Hata\Contracts\HataUser;
 use Hata\Forms\Components\Field;
 use Hata\Forms\Components\Section;
 use Hata\Forms\Components\Tabs;
 use Hata\Forms\Components\TextInput;
+use Hata\Hata;
 use Hata\Panels\CurrentPanel;
 use Hata\Panels\Panel;
 use Hata\Panels\Panels;
@@ -18,6 +20,7 @@ use Hata\Support\Admin\ContentWidth;
 use Hata\Support\Localization\ContentLocales;
 use Hata\Support\PublicSite\Slugs;
 use Hata\Support\Resources\ResourcePaths;
+use Hata\Support\Resources\ResourceSource;
 use Hata\Support\Resources\SharedDifferences;
 use Hata\Support\Seo\PageMeta;
 use Hata\Tables\Actions\Action;
@@ -822,6 +825,46 @@ abstract class Resource
     public function isAvailable(): bool
     {
         return true;
+    }
+
+    /**
+     * The content type the resource is, or null (a site's or a core resource): what the form's `FormContext::$type`
+     * carries, so a card can tell an entry form from another without an `instanceof` of the engine.
+     */
+    public function contentType(): ?ContentType
+    {
+        return null;
+    }
+
+    /**
+     * The back link's label of the record form's header: the list's (`pluralModelLabel()`) by default. A block type
+     * names the Blocks list, which every block type shares.
+     */
+    public function formBackLabel(): string
+    {
+        return $this->pluralModelLabel();
+    }
+
+    /**
+     * Whether the record form's header names the resource with a badge (its icon and `modelLabel()`): off by default;
+     * a block type shows it, its list holding every block type.
+     */
+    public function showsFormBadge(): bool
+    {
+        return false;
+    }
+
+    /**
+     * Whether everyone may see the saved record on the site, for "View on site" and the Address card: the public
+     * lookup's rule, the `resources` public source's (`Hata::publicSources()`, ResourceSource::isPublic(); one query,
+     * by the key, only for a resource that narrows its public query), not public when a site removed the source. A
+     * content type uses its own lookup's (published, dated, live, of a switched-on type).
+     */
+    public function isRecordPublic(Model $record): bool
+    {
+        $source = Hata::publicSources()->find(ResourceSource::KEY);
+
+        return $source instanceof ResourceSource && $source->isPublic($this, $record);
     }
 
     /**

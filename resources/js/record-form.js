@@ -124,6 +124,10 @@ export default function recordForm({ readonly, leaveModal, values }) {
  * else Save. The header's button and the sticky bar's show the same label.
  */
 export function adminForm({ readonly, leaveModal, editorModels, publishing = null, address = null }) {
+    // The slug suggestion waits for the title to rest 400 ms; a later one, or a slug typed meanwhile, wins.
+    let slugTimer = null;
+    let slugTicket = 0;
+
     // The site's clock runs on from the time the page was rendered, as in the entry form.
     const clockOffset = publishing ? new Date(publishing.nowLocal).getTime() - Date.now() : 0;
     const pad = (number) => String(number).padStart(2, '0');
@@ -176,6 +180,59 @@ export function adminForm({ readonly, leaveModal, editorModels, publishing = nul
             }
 
             return address.root;
+        },
+
+        /**
+         * While a new record's slug follows its title (`$wire.address.follows`), the slug the title gives, 400 ms
+         * after it stops changing (`slugFromTitle()`: no query, nothing rendered). Called by a title field's
+         * `afterStateUpdatedJs('followSlug($state)')`; a form without an Address card or a read-only one ignores it.
+         */
+        followSlug(title) {
+            if (readonly || !address?.isNew || !this.$wire.address?.follows) {
+                return;
+            }
+
+            clearTimeout(slugTimer);
+            slugTimer = setTimeout(async () => {
+                const mine = ++slugTicket;
+                const slug = await this.$wire.slugFromTitle(String(title ?? ''));
+
+                if (mine === slugTicket && this.$wire.address?.follows && typeof slug === 'string') {
+                    // `auto` tells the server the slug is the title's, to be made free on Save
+                    this.$wire.$set('address.auto', slug, false);
+                    this.$wire.$set('address.slug', slug, false);
+                }
+            }, 400);
+        },
+
+        /**
+         * Typing a slug takes it over from the title; emptying it lets it follow the title again (a new record only:
+         * a saved record's slug never follows).
+         */
+        onSlugInput(event) {
+            if (readonly || !address?.isNew) {
+                return;
+            }
+
+            const follows = String(event.target.value ?? '').trim() === '';
+
+            slugTicket++;
+            this.$wire.$set('address.follows', follows, false);
+        },
+
+        /**
+         * The search result preview of the SEO section (`<x-hata::admin.seo-preview>`): the address as a search engine
+         * shows it (host › path), the title (`titleField`, else `fallbackTitle` and the site name) and the description
+         * (`descriptionField`, else `fallbackDescription`). Read from the form's state in the browser, no request.
+         */
+        seoAddress() {
+            const path = (this.addressPrefix() || '/') + String(this.$wire.address?.slug ?? '');
+
+            return (this.host + path).replace(/\/+$/, '').split('/').filter((part) => part !== '').join(' › ');
+        },
+
+        seoValue(name) {
+            return String(String(name).split('.').reduce((value, key) => value?.[key], this.$wire.data) ?? '').trim();
         },
 
         onAddressParent({ name, id, path } = {}) {

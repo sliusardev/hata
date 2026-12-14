@@ -24,13 +24,14 @@ final readonly class FormCard implements Entry
 {
     use HasChanges;
 
-    public const array AREAS = ['top', 'main', 'side'];
+    public const array AREAS = ['top', 'main', 'side-top', 'side'];
 
     /**
      * @param  class-string<FormExtension>|null  $extension  null for an information card, which has a `$view`
+     * @param  bool  $holdsLinks  whether the card picks records (as a block's Placement does): the form then mounts the record picker
      * @param  string|Closure(?HataUser, FormContext): bool|null  $permission
      *
-     * @throws InvalidArgumentException for an area other than top, main or side, or a card with both or neither of an extension and a view
+     * @throws InvalidArgumentException for an area other than top, main, side-top or side, or a card with both or neither of an extension and a view
      */
     public function __construct(
         public string $key,
@@ -39,9 +40,10 @@ final readonly class FormCard implements Entry
         public int $order = 100,
         public string $area = 'main',
         public ?string $view = null,
+        public bool $holdsLinks = false,
     ) {
         if (! in_array($area, self::AREAS, true)) {
-            throw new InvalidArgumentException("The form card [{$key}] has the area [{$area}]: a form card is in top, main or side.");
+            throw new InvalidArgumentException("The form card [{$key}] has the area [{$area}]: a form card is in top, main, side-top or side.");
         }
 
         if (($extension === null) === ($view === null)) {

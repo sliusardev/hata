@@ -30,7 +30,7 @@ final class BlockPlacementCard extends FormExtension
 
     public static function card(): FormCard
     {
-        return new FormCard(self::KEY, self::class, order: 10, area: 'side');
+        return new FormCard(self::KEY, self::class, order: 10, area: 'side-top', holdsLinks: true);
     }
 
     /**

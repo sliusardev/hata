@@ -44,7 +44,7 @@ final class FormCardRegistry extends Registry
         }
 
         if (! in_array($entry->area, FormCard::AREAS, true)) {
-            return "its area [{$entry->area}] is not top, main or side";
+            return "its area [{$entry->area}] is not top, main, side-top or side";
         }
 
         return null;

@@ -7,8 +7,6 @@ use Flux\Flux;
 use Hata\Actions\Resources\SaveRecord;
 use Hata\Actions\Resources\UnlinkTranslation;
 use Hata\Blocks\MenuLink;
-use Hata\Content\Cards\BlockPlacementCard;
-use Hata\Content\ContentType;
 use Hata\Contracts\HataUser;
 use Hata\Enums\EntryState;
 use Hata\Enums\EntryStatus;
@@ -30,9 +28,9 @@ use Hata\Panels\CurrentPanel;
 use Hata\Resources\NewTranslation;
 use Hata\Resources\Resource;
 use Hata\Resources\ResourceForm;
-use Hata\Resources\ResourceKind;
 use Hata\Resources\Resources;
 use Hata\Resources\TranslationState;
+use Hata\Support\Admin\Forms\FormCard;
 use Hata\Support\Admin\Forms\FormContext;
 use Hata\Support\Admin\Lists\ListContext;
 use Hata\Support\Admin\Lists\RowAction;
@@ -43,6 +41,7 @@ use Hata\Support\Content\EntryAuthors;
 use Hata\Support\Content\LinkTitles;
 use Hata\Support\Localization\ContentLocales;
 use Hata\Support\Localization\Language;
+use Hata\Support\PublicSite\Slugs;
 use Hata\Support\Resources\RecordTrash;
 use Hata\Support\Resources\ResourceSource;
 use Hata\Support\Resources\ResourceTranslations;
@@ -180,10 +179,13 @@ abstract class ResourceFormPage extends Component
     public array $publication = [];
 
     /**
-     * The Address card of a resource with public pages: `slug` (the record's, empty for a new record, a new
-     * translation and a copy, which make it from the title on Save). Empty without public pages.
+     * The Address card of a resource with public pages: `slug` (the record's; for a new record a copy's is the one its
+     * copied title gives), `follows`, whether a new record's slug still follows its title (the browser fills it 400 ms
+     * after the title stops changing, `followSlug()` and `slugFromTitle()`, until the editor types one), and `auto`,
+     * the slug the title gave: a slug still equal to it is made from the title on Save (free, with `-2`… when taken),
+     * while a typed one is kept as typed. Empty without public pages.
      *
-     * @var array{slug?: string}
+     * @var array{slug?: string, follows?: bool, auto?: string}
      */
     public array $address = [];
 
@@ -275,10 +277,9 @@ abstract class ResourceFormPage extends Component
         $resources = app(Resources::class);
         $resource = $resources->find($this->resourceKey);
 
-        // a resource the component's panel does not list is not there, nor a switched-off content type: checked on the
-        // page and on every update of an open form (the first read of the request)
-        abort_unless($resource !== null && in_array($this->panelId, $resources->panelsOf($resource), true), 404);
-        abort_if($resource->kind() === ResourceKind::Content && ! $resource->isAvailable(), 404);
+        // a resource the component's panel does not list is not there, nor an unavailable one (a switched-off content
+        // type): checked on the page and on every update of an open form (the first read of the request)
+        abort_unless($resource !== null && in_array($this->panelId, $resources->panelsOf($resource), true) && $resource->isAvailable(), 404);
 
         return $resource;
     }
@@ -1201,7 +1202,7 @@ abstract class ResourceFormPage extends Component
     {
         $resource = $this->resource;
 
-        return new FormContext($resource->target(), $resource instanceof ContentType ? $resource : null, $this->user(), $this->recordId === null, $resource, $resource->isTranslatable() && $this->locale !== '' ? $this->locale : null, $this->record, $this->source);
+        return new FormContext($resource->target(), $resource->contentType(), $this->user(), $this->recordId === null, $resource, $resource->isTranslatable() && $this->locale !== '' ? $this->locale : null, $this->record, $this->source);
     }
 
     /**
@@ -1229,7 +1230,7 @@ abstract class ResourceFormPage extends Component
         }
 
         try {
-            return app(SaveRecord::class)->handle($user, $this->resource, $record, $this->data, fn (Model $saved) => $this->saveExtensions($saved), $this->children, $this->newTranslation($record), $this->resource->publishesInForm() ? $this->publication : null, $this->addressCard !== null ? $this->address : null);
+            return app(SaveRecord::class)->handle($user, $this->resource, $record, $this->data, fn (Model $saved) => $this->saveExtensions($saved), $this->children, $this->newTranslation($record), $this->resource->publishesInForm() ? $this->publication : null, $this->addressForSave($record));
         } catch (ValidationException $exception) {
             // a refused save may have left values (a new language) on the loaded record: load the stored one again
             unset($this->record);
@@ -1309,7 +1310,8 @@ abstract class ResourceFormPage extends Component
     }
 
     /**
-     * The Address card's slug: the saved record's, else empty (see `$address`). Nothing without public pages.
+     * The Address card's slug: the saved record's, else the one the title gives (a copy's), following the title (see
+     * `$address`). Nothing without public pages.
      */
     private function fillAddress(?Model $saved): void
     {
@@ -1317,7 +1319,45 @@ abstract class ResourceFormPage extends Component
             return;
         }
 
-        $this->address = ['slug' => (string) $saved?->getAttribute('slug')];
+        if ($saved !== null) {
+            $this->address = ['slug' => (string) $saved->getAttribute('slug'), 'follows' => false, 'auto' => ''];
+
+            return;
+        }
+
+        $title = data_get($this->data, $this->resource->recordTitleAttribute());
+        $slug = is_string($title) ? Slugs::from($title) : '';
+
+        $this->address = ['slug' => $slug, 'follows' => true, 'auto' => $slug];
+    }
+
+    /**
+     * The slug a title gives, for the browser while a new record's slug follows its title (`followSlug()`): no query,
+     * nothing rendered. The free one (`-2`… when taken) is made on Save.
+     */
+    #[Renderless]
+    public function slugFromTitle(string $title): string
+    {
+        return Slugs::from(mb_substr($title, 0, 255));
+    }
+
+    /**
+     * The Address card's values as `SaveRecord` takes them: a new record's slug that is still the one its title gave
+     * (`auto`) is left empty, so the save makes the free one from the title.
+     *
+     * @return array{slug: string}|null
+     */
+    private function addressForSave(?Model $record): ?array
+    {
+        if ($this->addressCard === null) {
+            return null;
+        }
+
+        $slug = is_string($this->address['slug'] ?? null) ? $this->address['slug'] : '';
+        // still the slug the title gave (not one typed over it): the save makes the free one from the title
+        $follows = $record === null && $slug !== '' && $slug === ($this->address['auto'] ?? null);
+
+        return ['slug' => $follows ? '' : $slug];
     }
 
     /**
@@ -1383,7 +1423,7 @@ abstract class ResourceFormPage extends Component
         $parentPath = strlen($prefix) > strlen($root) ? substr($prefix, strlen($root), -1) : null;
         $relation = $writer->parentRelation($resource, $probe);
         $activeKey = $relation !== null ? $probe->{$relation}()->getForeignKeyName() : null;
-        $url = $record !== null && ! $this->trashed() && ! $moving ? ($resource instanceof ContentType ? $resource->getPublicUrl($record) : $resources->urlOf($resource, $record, $locale)) : null;
+        $url = $record !== null && ! $this->trashed() && ! $moving ? $resource->getPublicUrl($record, $locale) : null;
         // The lookup's own rule (a narrowed public query is one query, by the key): a record it hides opens as a preview.
         $public = $url !== null && $locales->isActive($locale) && $this->recordIsPublic($record);
 
@@ -1429,14 +1469,7 @@ abstract class ResourceFormPage extends Component
             return $this->recordPublic;
         }
 
-        // a content record: published, dated, live, of a switched-on type (content's own lookup)
-        if ($this->resource instanceof ContentType) {
-            return $this->recordPublic = $this->resource->isAvailable() && method_exists($record, 'isPublic') && $record->isPublic();
-        }
-
-        $source = Hata::publicSources()->find(ResourceSource::KEY);
-
-        return $this->recordPublic = $source instanceof ResourceSource && $source->isPublic($this->resource, $record);
+        return $this->recordPublic = $this->resource->isRecordPublic($record);
     }
 
     /**
@@ -1451,9 +1484,6 @@ abstract class ResourceFormPage extends Component
     }
 
     /**
-     * What a new record of a translatable resource is saved as: its language and, for a translation, its source.
-     */
-    /**
      * Whether the saved record is moving to the language the card chose (on Save).
      */
     private function moving(): bool
@@ -1461,6 +1491,9 @@ abstract class ResourceFormPage extends Component
         return $this->recordId !== null && $this->loadedLocale !== '' && $this->locale !== $this->loadedLocale;
     }
 
+    /**
+     * What a new record of a translatable resource is saved as: its language and, for a translation, its source.
+     */
     private function newTranslation(?Model $record): ?NewTranslation
     {
         if (! $this->resource->isTranslatable() || $this->locale === '') {
@@ -1601,7 +1634,7 @@ abstract class ResourceFormPage extends Component
     public function holdsLinks(): bool
     {
         return array_any($this->form->valueFields(), fn (Field $field): bool => $field->holdsLinks())
-            || collect($this->formCards)->contains(fn ($card): bool => $card->key === BlockPlacementCard::KEY);
+            || collect($this->formCards)->contains(fn (FormCard $card): bool => $card->holdsLinks);
     }
 
     /**

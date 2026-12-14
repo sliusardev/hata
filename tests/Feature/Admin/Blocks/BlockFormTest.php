@@ -377,3 +377,13 @@ it('offers no View link, no address and no Template select on a block\'s form', 
         ->assertDontSeeHtml('data-test="field-template"')
         ->assertDontSeeHtml('data-test="resource-slug"');
 });
+
+it('draws the Placement card between Publication and the language card', function () {
+    app(SiteSettings::class)->put(['content_locales' => [['code' => 'en', 'active' => true], ['code' => 'uk', 'active' => true]], 'content_default_locale' => 'en']);
+
+    placementEditForm(placedBlock())->assertSeeHtmlInOrder([
+        'data-test="publication-card"',
+        'data-test="placement-card"',
+        'data-test="translations-card"',
+    ]);
+});

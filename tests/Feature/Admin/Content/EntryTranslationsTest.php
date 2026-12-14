@@ -48,6 +48,27 @@ function pagesType(): PagesType
     return app(ContentTypes::class)->get('pages');
 }
 
+test('a page that already has translations is offered and, after a confirm, leaves them for this group', function () {
+    $this->actingAs(translator());
+    $page = Entry::factory()->create(['title' => 'About']);
+    $contacts = Entry::factory()->create(['title' => 'Contacts']);
+    $kontakty = Entry::factory()->translationOf($contacts, 'uk')->create(['title' => 'Контакти']);
+    $kontaktPl = Entry::factory()->translationOf($contacts, 'pl')->create(['title' => 'Kontakt']);
+
+    translationPicker($page)
+        ->call('choose', 'uk')
+        ->assertSeeHtml('data-test="link-candidate-'.$kontakty->id.'"')
+        ->assertSee(__('hata::resources.translations.linked_to', ['languages' => 'EN, PL']))
+        ->call('pick', $kontakty->id)
+        ->assertSeeHtml('data-test="link-leaves"')
+        ->assertNotDispatched('translations-changed')
+        ->call('pick', $kontakty->id)
+        ->assertDispatched('translations-changed');
+
+    expect($kontakty->fresh()->entry_group_id)->toBe($page->entry_group_id)
+        ->and($kontaktPl->fresh()->entry_group_id)->toBe($contacts->entry_group_id);
+});
+
 test('an existing record is chosen as the translation in its language', function () {
     $this->actingAs(translator());
     $page = Entry::factory()->create(['title' => 'About']);

@@ -244,7 +244,7 @@ it('links an existing record after showing the shared differences', function () 
         ->assertSet('open', true)
         ->assertSeeHtml('data-test="link-candidate-'.$alone->id.'"')
         ->assertSeeHtml('data-test="link-candidate-'.$same->id.'"')
-        ->assertDontSee('Пилка')
+        ->assertSee('Пилка')
         ->set('search', 'дри')
         ->assertSeeHtml('data-test="link-candidate-'.$alone->id.'"')
         ->assertDontSeeHtml('data-test="link-candidate-'.$same->id.'"')
@@ -453,9 +453,8 @@ it('links only a candidate of the open dialog', function () {
     // Not opened through choose(): nothing to link.
     $picker()->call('pick', $alone->id)->assertNotFound();
 
-    // A record in a switched-off language, and one with translations of its own, are not candidates.
+    // A record in another or a switched-off language is not a candidate.
     $picker()->call('choose', 'uk')->call('pick', $bohrer->id)->assertNotFound();
-    $picker()->call('choose', 'uk')->call('pick', $pilka->id)->assertNotFound();
     $picker()->call('choose', 'de')->assertNotFound();
 
     expect($bohrer->fresh()->translation_group)->not->toBe($drill->translation_group)
@@ -463,7 +462,7 @@ it('links only a candidate of the open dialog', function () {
         ->and($alone->fresh()->translation_group)->not->toBe($drill->translation_group);
 });
 
-it('lists the language\'s newest records not yet linked first, in one query', function () {
+it('lists the language\'s newest records first, linked ones too, in two queries', function () {
     actingAsProductEditor();
     $drill = formProduct('Drill');
     $undated = formProduct('Нова без дати', 'uk');
@@ -477,14 +476,15 @@ it('lists the language\'s newest records not yet linked first, in one query', fu
 
     $picker = Livewire::test('hata::resource-translation-picker', ['resourceKey' => 'products', 'recordId' => $drill->id])
         ->call('choose', 'uk')
-        ->assertSeeHtmlInOrder($order)
-        ->assertDontSeeHtml('data-test="link-candidate-'.$linked->id.'"')
+        ->assertSeeHtmlInOrder(['data-test="link-candidate-'.$linked->id.'"', ...$order])
+        ->assertSeeHtml('data-test="link-candidate-linked"')
         ->assertSeeHtml('data-test="link-candidate-date"');
 
     // A search keeps the order (a record without a date last, on every database).
     $picker->set('search', 'нова')->assertSeeHtmlInOrder($order);
 
-    // While open, a render reads the resource's table once, for the list, whatever the number of rows.
+    // While open, a render reads the resource's table twice, the list and its records' other languages, whatever the
+    // number of rows; once when nothing is found.
     $productQueries = function (Testable $picker): int {
         DB::flushQueryLog();
         DB::enableQueryLog();
@@ -495,13 +495,13 @@ it('lists the language\'s newest records not yet linked first, in one query', fu
         return $count;
     };
     $picker->set('search', 'x');
-    expect($productQueries($picker))->toBe(1);
+    expect($productQueries($picker))->toBe(2);
     foreach (range(1, 6) as $i) {
         formProduct("Ще {$i}", 'uk');
     }
     $picker->set('search', 'x');
 
-    expect($productQueries($picker))->toBe(1)
+    expect($productQueries($picker))->toBe(2)
         ->and($newest->fresh()->translation_group)->not->toBe($drill->translation_group);
 });
 
@@ -522,8 +522,9 @@ it('runs no query against the resource\'s table while the picker is closed', fun
     expect($queries)->toBeEmpty();
 });
 
-it('says when every record of the language is already linked, or there is none', function () {
+it('says when the language has no record, and offers a record linked elsewhere, which leaves its group after a confirm', function () {
     actingAsProductEditor();
+    translationFormLanguages(['en' => true, 'uk' => true, 'pl' => true]);
     $drill = formProduct('Drill');
     $picker = fn () => Livewire::test('hata::resource-translation-picker', ['resourceKey' => 'products', 'recordId' => $drill->id]);
 
@@ -533,16 +534,22 @@ it('says when every record of the language is already linked, or there is none',
 
     $saw = formProduct('Saw');
     $linked = formProduct('Пилка', 'uk', $saw->translation_group);
+    $polish = formProduct('Piła', 'pl', $saw->translation_group);
 
     $picker()->call('choose', 'uk')
-        ->assertDontSeeHtml('data-test="link-candidate-'.$linked->id.'"')
-        ->assertSee('Every Українська record already has translations.')
+        ->assertSeeHtml('data-test="link-candidate-'.$linked->id.'"')
+        ->assertSee(__('hata::resources.translations.linked_to', ['languages' => 'EN, PL']))
         ->call('pick', $linked->id)
-        ->assertNotFound();
+        ->assertSeeHtml('data-test="link-leaves"')
+        ->assertSet('confirmingId', $linked->id)
+        ->call('pick', $linked->id)
+        ->assertDispatched('translations-changed');
 
-    $picker()->call('choose', 'uk')->set('search', 'пил')->assertSee('Nothing found.');
+    expect($linked->fresh()->translation_group)->toBe($drill->translation_group)
+        ->and($polish->fresh()->translation_group)->toBe($saw->translation_group)
+        ->and($saw->fresh()->translation_group)->toBe($saw->translation_group);
 
-    expect($linked->fresh()->translation_group)->toBe($saw->translation_group);
+    $picker()->call('choose', 'pl')->set('search', 'zzz')->assertSee('Nothing found.');
 });
 
 it('refuses a language change on a translation\'s form, and moves a saved record only when it is saved', function () {

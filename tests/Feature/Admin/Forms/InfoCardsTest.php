@@ -179,7 +179,7 @@ test('a save with an info card behaves and costs as one without it', function ()
 
 test('a form card refuses an unknown area, and needs an extension or a view', function () {
     expect(fn () => new FormCard('stock', SubtitleExtension::class, area: 'footer'))
-        ->toThrow(InvalidArgumentException::class, 'The form card [stock] has the area [footer]: a form card is in top, main or side.')
+        ->toThrow(InvalidArgumentException::class, 'The form card [stock] has the area [footer]: a form card is in top, main, side-top or side.')
         ->and(fn () => FormCard::info('stock', 'form-fixtures::info', area: 'bottom'))->toThrow(InvalidArgumentException::class, 'area [bottom]')
         ->and(fn () => new FormCard('stock'))->toThrow(InvalidArgumentException::class, 'needs an extension or, made with FormCard::info(), a view')
         ->and(fn () => new FormCard('stock', SubtitleExtension::class, view: 'form-fixtures::info'))->toThrow(InvalidArgumentException::class);

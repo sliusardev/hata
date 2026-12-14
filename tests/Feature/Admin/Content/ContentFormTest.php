@@ -18,6 +18,7 @@ use Hata\Support\Admin\Forms\FormCard;
 use Hata\Support\Content\ContentTypes;
 use Hata\Support\Settings\SiteSettings;
 use Hata\Support\Toast;
+use Illuminate\Support\Facades\DB;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 use Tests\Fixtures\Forms\SubtitleExtension;
@@ -426,4 +427,39 @@ test('the pages type is a resource of the content kind at content\'s addresses',
     expect($pages)->toBeInstanceOf(PagesType::class)
         ->and($pages->getUrl())->toBe(route('admin.content.index', ['resource' => 'pages']))
         ->and($pages->getUrl('edit', ['record' => 5]))->toBe(url('/admin/content/pages/5/edit'));
+});
+
+test('a new page\'s slug follows its title in the browser, and one still following is made free on Save', function () {
+    $this->actingAs(formEditor());
+    Entry::factory()->published()->create(['title' => 'About', 'slug' => 'about', 'path' => 'about']);
+
+    $form = createForm()
+        ->assertSet('address.follows', true)
+        ->assertSeeHtml('data-test="resource-slug-follows"')
+        ->assertSeeHtml('followSlug($state)')
+        ->assertSeeHtml('$wire.$watch(&#039;data.title&#039;');
+
+    // what the browser asks while the title is typed: the slug the title gives, nothing read, nothing rendered
+    DB::enableQueryLog();
+    expect($form->instance()->slugFromTitle('About'))->toBe('about');
+    $queries = count(DB::getQueryLog());
+    DB::disableQueryLog();
+    expect($queries)->toBe(0);
+
+    // the browser sets the slug and `auto` together: still the title's, it is made free on Save
+    $form->set('data.title', 'About')->set('address.auto', 'about')->set('address.slug', 'about')->call('save')->assertHasNoErrors();
+
+    expect(Entry::query()->where('title', 'About')->latest('id')->first()->slug)->toBe('about-2');
+
+    // a slug typed over it is kept as typed (and refused when taken)
+    createForm()->set('data.title', 'About')->set('address.follows', false)->set('address.slug', 'about')->call('save')->assertHasErrors('address.slug');
+
+    // a saved page's slug never follows
+    editForm(Entry::query()->where('slug', 'about')->first())->assertSet('address.follows', false)->assertDontSeeHtml('data-test="resource-slug-follows"');
+});
+
+test('the SEO section draws the search preview, read in the browser', function () {
+    $this->actingAs(formEditor());
+
+    createForm()->assertSeeHtml('data-test="seo-preview"')->assertSeeHtml('seoAddress()')->assertSeeHtml('seoValue(&#039;seo_title&#039;)');
 });

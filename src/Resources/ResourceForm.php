@@ -5,6 +5,7 @@ namespace Hata\Resources;
 use BackedEnum;
 use Closure;
 use DateTimeInterface;
+use Hata\Content\ContentType;
 use Hata\Forms\Components\CheckboxList;
 use Hata\Forms\Components\Field;
 use Hata\Forms\Components\Placeholder;
@@ -97,7 +98,18 @@ class ResourceForm extends Form
     {
         self::$forms ??= new WeakMap;
 
-        return self::$forms[$resource] ??= new self($resource);
+        if (isset(self::$forms[$resource])) {
+            return self::$forms[$resource];
+        }
+
+        $form = self::$forms[$resource] = new self($resource);
+
+        // a content type's form is checked as a resource's is at registration, the first time it is built
+        if ($resource instanceof ContentType) {
+            app(Resources::class)->checkForm($resource, $form->declared());
+        }
+
+        return $form;
     }
 
     /**

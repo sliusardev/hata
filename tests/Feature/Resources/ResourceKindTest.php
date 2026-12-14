@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\User;
 use Hata\Models\Entry;
 use Hata\Resources\RecordAddress;
 use Hata\Resources\Resource;
@@ -10,6 +11,7 @@ use Hata\Resources\UserResource;
 use Hata\Support\Permissions\PermissionRegistry;
 use Hata\Support\Resources\ResourcePaths;
 use Tests\Fixtures\Resources\CatalogSectionResource;
+use Tests\Fixtures\Resources\MachineResource;
 use Tests\Fixtures\Resources\MakerResource;
 use Tests\Fixtures\Resources\ProductResource;
 
@@ -93,4 +95,26 @@ it('reads the tree of a resource with public pages from its address, and writes 
     expect($sections->treeRelation())->toBe('parent')
         ->and($sections->addressWriter())->toBeInstanceOf(ResourcePaths::class)
         ->and($sections->addressWriter())->toBeInstanceOf(RecordAddress::class);
+});
+
+it('answers 404 on the pages of a resource that is not available, whatever its kind', function () {
+    seedRolesAndPermissions();
+    $this->actingAs(User::factory()->withRole('super-admin')->create());
+
+    app(Resources::class)->register(new class extends MachineResource
+    {
+        public function key(): string
+        {
+            return 'retired-machines';
+        }
+
+        public function isAvailable(): bool
+        {
+            return false;
+        }
+    });
+
+    $this->get(route('admin.resources.index', ['resource' => 'retired-machines']))->assertNotFound();
+    $this->get(route('admin.resources.create', ['resource' => 'retired-machines']))->assertNotFound();
+    $this->get(route('admin.resources.index', ['resource' => 'machines']))->assertOk()->assertDontSee('retired-machines');
 });

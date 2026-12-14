@@ -82,8 +82,8 @@ it('opens a copy with copy=1', function () {
         ->assertSet('copy', true)
         ->assertSet('data.title', 'Our history')
         ->assertSet('data.body', '<p>Long ago</p>')
-        // an empty slug is made from the title on Save
-        ->assertSet('address.slug', '')
+        ->assertSet('address.slug', 'our-history')
+        ->assertSet('address.follows', true)
         ->assertSee(__('hata::resources.form.translation.title_copy', ['title' => 'Our history', 'language' => 'EN']));
 });
 

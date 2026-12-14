@@ -4,6 +4,7 @@ namespace Hata\Forms\Components;
 
 use Closure;
 use Hata\Blocks\MenuLink;
+use Hata\Forms\Components\Concerns\HasAfterStateUpdatedJs;
 use Hata\Forms\Components\Concerns\HasJsVisibility;
 use Hata\Forms\Components\Concerns\ResponsiveColumns;
 use Hata\Forms\FormPlace;
@@ -15,6 +16,7 @@ use InvalidArgumentException;
 use ReflectionClass;
 use ReflectionFunction;
 use ReflectionParameter;
+use ReflectionProperty;
 use WeakMap;
 
 /**
@@ -22,6 +24,7 @@ use WeakMap;
  */
 abstract class Field
 {
+    use HasAfterStateUpdatedJs;
     use HasJsVisibility;
 
     public bool $isShared = false;
@@ -124,24 +127,47 @@ abstract class Field
     }
 
     /**
+     * The copied properties of each field class (`renamed()`): read once per class and process.
+     *
+     * @var array<class-string, list<ReflectionProperty>>
+     */
+    private static array $copiedProperties = [];
+
+    /**
      * A copy of the field under another name, with everything set on it (a content type's own field put in the JSON
-     * column that stores it: `gallery` as `fields.gallery`).
+     * column that stores it: `gallery` as `fields.gallery`). The name is readonly, so the copy is a new field given the
+     * others' values; the class's properties are listed once per process.
      */
     public function renamed(string $name): static
     {
         $copy = new static($name);
 
-        for ($class = new ReflectionClass($this); $class !== false; $class = $class->getParentClass()) {
-            foreach ($class->getProperties() as $property) {
-                if ($property->isStatic() || $property->getDeclaringClass()->getName() !== $class->getName() || $property->isReadOnly() || ! $property->isInitialized($this)) {
-                    continue;
-                }
-
+        foreach (self::$copiedProperties[static::class] ??= self::copiedProperties(static::class) as $property) {
+            if ($property->isInitialized($this)) {
                 $property->setValue($copy, $property->getValue($this));
             }
         }
 
         return $copy;
+    }
+
+    /**
+     * @param  class-string  $class
+     * @return list<ReflectionProperty>
+     */
+    private static function copiedProperties(string $class): array
+    {
+        $properties = [];
+
+        for ($reflection = new ReflectionClass($class); $reflection !== false; $reflection = $reflection->getParentClass()) {
+            foreach ($reflection->getProperties() as $property) {
+                if (! $property->isStatic() && $property->getDeclaringClass()->getName() === $reflection->getName() && ! $property->isReadOnly()) {
+                    $properties[] = $property;
+                }
+            }
+        }
+
+        return $properties;
     }
 
     /**
@@ -669,6 +695,7 @@ abstract class Field
             $this->formatStateCallback !== null && ($content || $theme) => "uses formatStateUsing(): only a resource's or a page's field may (a {$noun} fills its form with the values as stored). Remove formatStateUsing().",
             $this->declaresVisibility() && ($content || $theme) => "uses hidden() or visible(): only a resource's or a page's field may (a {$noun} draws every field). Remove them.",
             $this->declaresJsVisibility() && ($content || $theme) => "uses visibleJs() or hiddenJs(): only a resource's or a page's field may (a {$noun} draws every field). Remove them.",
+            $this->afterStateUpdatedJs !== null && ($content || $theme) => "uses afterStateUpdatedJs(): only a resource's or a page's field may (a {$noun}'s form runs no field code). Remove afterStateUpdatedJs().",
             $this->columnSpan !== [] && ($content || $theme) => "uses columnSpan(): only a resource's or a page's field may (a {$noun}'s fields are drawn one under another). Remove columnSpan().",
             default => null,
         };
@@ -691,6 +718,7 @@ abstract class Field
             $this->formatStateCallback !== null => 'uses formatStateUsing() (a row fills its fields as they are stored). Remove formatStateUsing()',
             $this->declaresVisibility() => 'uses hidden() or visible() (a row draws every field). Remove them',
             $this->declaresJsVisibility() => 'uses visibleJs() or hiddenJs() (a row draws every field). Remove them',
+            $this->afterStateUpdatedJs !== null => 'uses afterStateUpdatedJs() (a row\'s fields run no field code). Remove afterStateUpdatedJs()',
             $this->columnSpan !== [] => 'uses columnSpan() (a row lays out its fields itself). Remove columnSpan()',
             default => null,
         };

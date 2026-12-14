@@ -228,36 +228,10 @@ class Resources
             }
         }
 
-        // A content type's own fields were checked by `ContentTypes::register()`; its form is built when a page first
-        // asks for it (its taxonomies may register after it, and its Template select reads the request's theme).
-        $declared = $kind === ResourceKind::Content ? [] : ResourceForm::for($resource)->declared();
-
-        $this->ensureColumnsShareWhole($resource, $declared);
-
-        foreach ($declared as $field) {
-            if ($field instanceof Placeholder) {
-                $field->ensureShowsSomething();
-            }
-
-            $problem = $field->problemIn(FormPlace::Resource);
-
-            if ($problem !== null) {
-                throw ResourceRegistrationException::methodNotApplicable($resource, $field->name, $problem);
-            }
-
-            if ($field->isShared) {
-                $this->ensureMayShare($resource, $instance ?? $resource->newModel(), $field);
-            }
-
-            if ($field->isSearchable && ! $searchable) {
-                throw ResourceRegistrationException::notSearchable($resource, $searchHint);
-            }
-
-            $problem = $field instanceof HasManyRepeater ? $field->problemWithSubFields() : null;
-
-            if ($problem !== null) {
-                throw ResourceRegistrationException::rowsNotSupported($resource, $field->name, $problem);
-            }
+        // A content type's form is built when a page first asks for it (its taxonomies may register after it, and its
+        // Template select reads the request's theme): `ResourceForm::for()` runs the same checks then, once per type.
+        if ($kind !== ResourceKind::Content) {
+            $this->checkForm($resource, ResourceForm::for($resource)->declared(), $instance, $searchable, $searchHint);
         }
 
         /** @var array<mixed> $pages what a site's `getPages()` may hold, whatever its declared type */
@@ -648,6 +622,50 @@ class Resources
         }
 
         return $bases;
+    }
+
+    /**
+     * The checks of a resource's declared form fields: a JSON column wholly shared or wholly local, each field allowed
+     * in a resource's form (`problemIn()`), a `Placeholder` that shows something, a shared field on a translatable model,
+     * a searchable one on a `Searchable` model, and the sub-fields a relationship `Repeater` holds. Run when a resource
+     * registers, and for a content type when its form is first built (`ResourceForm::for()`), so a type that overrides
+     * `form()` is held to the same rules. No query.
+     *
+     * @param  list<Field>  $declared
+     */
+    public function checkForm(Resource $resource, array $declared, ?Model $instance = null, ?bool $searchable = null, string $searchHint = 'Add $table->searchable() to its migration and the Searchable trait to the model'): void
+    {
+        $searchable ??= in_array(Searchable::class, class_uses_recursive($resource::getModel()), true);
+
+        $this->ensureColumnsShareWhole($resource, $declared);
+
+        foreach ($declared as $field) {
+            if ($field instanceof Placeholder) {
+                $field->ensureShowsSomething();
+            }
+
+            // a content type's own fields (in its `fields`/`shared` JSON columns) follow a content type's rules
+            $place = $resource->kind() === ResourceKind::Content && ResourceForm::storageKey($field) !== null ? FormPlace::ContentType : FormPlace::Resource;
+            $problem = $field->problemIn($place);
+
+            if ($problem !== null) {
+                throw ResourceRegistrationException::methodNotApplicable($resource, $field->name, $problem);
+            }
+
+            if ($field->isShared) {
+                $this->ensureMayShare($resource, $instance ?? $resource->newModel(), $field);
+            }
+
+            if ($field->isSearchable && ! $searchable) {
+                throw ResourceRegistrationException::notSearchable($resource, $searchHint);
+            }
+
+            $problem = $field instanceof HasManyRepeater ? $field->problemWithSubFields() : null;
+
+            if ($problem !== null) {
+                throw ResourceRegistrationException::rowsNotSupported($resource, $field->name, $problem);
+            }
+        }
     }
 
     /**

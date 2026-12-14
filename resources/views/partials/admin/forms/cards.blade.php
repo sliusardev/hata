@@ -3,7 +3,7 @@
 
     Receives:
     - $cards     the cards the form shows (FormCards::for()), in order;
-    - $area      the area drawn here: top, main or side;
+    - $area      the area drawn here: top, main, side-top or side;
     - $frame     the card frame's classes, the form's own;
     - $values    every card's values, by card key (on registration the old input, so a select can mark its option);
     - $livewire  whether the inputs bind with wire:model (else they are posted by name, with the old input);

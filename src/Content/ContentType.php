@@ -10,6 +10,7 @@ use Hata\Forms\Components\Placeholder;
 use Hata\Forms\Components\RichEditor;
 use Hata\Forms\Components\Section;
 use Hata\Forms\Components\Select;
+use Hata\Forms\Components\SeoPreview;
 use Hata\Forms\Components\Tabs;
 use Hata\Forms\Components\Terms;
 use Hata\Forms\Components\Textarea;
@@ -149,9 +150,10 @@ abstract class ContentType extends Resource
 
         // through `EntryPolicy` (and a site's gate rules on entries): a record's own ability, else the type's
         if ($record instanceof Entry && $ability !== 'create') {
-            // a partial row (the language card's) is of this type: its query is the type's
+            // a partial row (the language card's) is of this type: its query is the type's (a copy carries it, the
+            // caller's row is left as it was)
             if (! array_key_exists('type', $record->getAttributes())) {
-                $record->setRawAttributes([...$record->getAttributes(), 'type' => $this->key()], true);
+                $record = (clone $record)->setRawAttributes([...$record->getAttributes(), 'type' => $this->key()], true);
             }
 
             return $gate->allows($ability, $record);
@@ -181,7 +183,8 @@ abstract class ContentType extends Resource
     }
 
     /**
-     * The author in the Publication card, unless the type drops the `author` part.
+     * The author in the Publication card, unless the type drops the `author` part, or the `publication` part that holds
+     * it (`without()`).
      */
     public function authoredInForm(): bool
     {
@@ -213,6 +216,19 @@ abstract class ContentType extends Resource
             && ! array_any($this->fields(), fn (Field $field): bool => $field->isShared)) {
             $record->setAttribute('shared', Entry::query()->withTrashed()->where('entry_group_id', $record->entry_group_id)->whereNotNull('shared')->first(['shared'])?->shared);
         }
+    }
+
+    public function contentType(): ContentType
+    {
+        return $this;
+    }
+
+    /**
+     * Content's own lookup: published, dated, live, of a switched-on type.
+     */
+    public function isRecordPublic(Model $record): bool
+    {
+        return $this->isAvailable() && $record instanceof Entry && $record->isPublic();
     }
 
     /**
@@ -371,7 +387,8 @@ abstract class ContentType extends Resource
     /**
      * The parts of the common form this type does not use: `body`, `image`, `publication` (status and date),
      * `author`, `excerpt` and `seo`. A part that is off leaves the form, and a save never writes it, so a stored
-     * value stays as it is. A site's type returns the ones it wants gone (`['author', 'excerpt']`).
+     * value stays as it is. A site's type returns the ones it wants gone (`['author', 'excerpt']`). The author is
+     * chosen in the Publication card, so `author` needs `publication`: without it the author is not shown nor written.
      *
      * @return list<string>
      */
@@ -572,7 +589,8 @@ abstract class ContentType extends Resource
      */
     public function form(): array
     {
-        $main = [TextInput::make('title')->label('hata::content.form.title')->required()->rules(['max:255'])];
+        // a new record's slug follows its title in the browser (`followSlug()`), until the editor types one
+        $main = [TextInput::make('title')->label('hata::content.form.title')->required()->rules(['max:255'])->afterStateUpdatedJs('followSlug($state)')];
 
         if ($this->supports('body')) {
             $main[] = $this->bodyEditor(RichEditor::make('body')->label('hata::content.form.body'));
@@ -590,6 +608,7 @@ abstract class ContentType extends Resource
 
         if ($this->supports('seo')) {
             $main[] = Section::make('hata::content.form.seo.title')->description('hata::content.form.seo.description')->schema([
+                SeoPreview::make()->description('seo_description', $this->supports('excerpt') ? 'excerpt' : null),
                 TextInput::make('seo_title')->label('hata::content.form.seo.meta_title')->placeholder('hata::content.form.seo.meta_title_placeholder')->rules(['max:255']),
                 Textarea::make('seo_description')->label('hata::content.form.seo.meta_description')->placeholder('hata::content.form.seo.meta_description_placeholder')->rules(['max:500']),
             ]);

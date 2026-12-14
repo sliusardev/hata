@@ -561,21 +561,33 @@ are `hata::forms.*`.
 - **Layout.** The shared page header (the record's title, a link back to the list, "View on site" (below), Save), then two columns, like the
   entry form. The main column: the form cards of the area `top`, the fields in order (in their sections), the related
   lists (edit page only), then the form cards of the area `main`. The side column, drawn only when it has something:
-  the Publication card, the language card, the Address card (each below), the fields and sections sent there with
-  `aside()`, the form cards of the area `side`, and Delete.
+  the Publication card, the form cards of the area `side-top` (a block's Placement), the language card, the Address
+  card (each below), the fields and sections sent there with `aside()`, the form cards of the area `side`, and Delete.
+  The header's back link reads `formBackLabel()` (the list's `pluralModelLabel()`; a block type's "Blocks") and
+  `showsFormBadge()` adds a badge with the resource's icon and `modelLabel()` (a block type's); a card that picks
+  records (`FormCard(..., holdsLinks: true)`, as the Placement) makes the page mount the record picker. A resource
+  that is not `isAvailable()` (a switched-off content type, or a site's resource that returns false) answers 404 on
+  its list and form, on mount and on every update, and has no menu item.
 - **The Address card** (a resource with `publicAddress()`; `partials/admin/resources/address-card`,
   `ResourceFormPage::addressCard()`, `data-test="resource-address"`), in the look of content's address: the part in
   front of the slug shown read-only (the language's prefix, the base in the record's language, the parent's path;
   the shared `<x-hata::admin.address-input>`, which content's form draws too), the slug's input (`address.slug`,
-  labelled "Address part"; empty, it is made from the title on Save), and for a saved record with an address that is
+  labelled "Address part"; empty, it is made from the title on Save; on a new record it follows the title, below), and for a saved record with an address that is
   not in the trash the full address and "Open on site" (`target="_blank" rel="noopener"`; "Preview on site" for an
-  editor while the record is not public or its language is switched off; public is the lookup's rule, the
-  `resources` public source's `ResourceSource::isPublic()` (found through `Hata::publicSources()->find('resources')`;
+  editor while the record is not public or its language is switched off; public is `Resource::isRecordPublic()`, by
+  default the lookup's rule, the `resources` public source's `ResourceSource::isPublic()` (found through `Hata::publicSources()->find('resources')`;
   not public when a site removed the source), so a record a narrowed `getPublicEloquentQuery()` leaves out is a
   preview too: one `exists` query, on the edit page only, only for a resource that overrides the hook, and shared
-  with the header's "View on site"). A language missing from the base says the
-  record has no page in it. A new record, a new translation and a copy start with an empty slug (`slug` and `path`
-  are never form fields, so `TranslationState` never copies them). Cost: none for a resource without public pages
+  with the header's "View on site"; a content type's is content's lookup). A language missing from the base says the
+  record has no page in it. **A new record's slug follows its title** (`address.follows`): a title field with
+  `afterStateUpdatedJs('followSlug($state)')` (a content type's title has it) asks `slugFromTitle()` 400 ms after the
+  title stops changing (`#[Renderless]`, no query, nothing rendered: one small request per pause, the same as the old
+  entry form's) and puts the answer in the slug and in `address.auto`; the hint "Made from the title until you change
+  it" shows meanwhile (`data-test="resource-slug-follows"`). Typing a slug takes it over (`follows` false); emptying it
+  lets it follow again. On Save a slug still equal to `address.auto` is sent empty, so the writer makes the free one
+  from the title (`-2`… when taken); a typed one is kept as typed (and refused when taken). A saved record's slug
+  never follows. A new translation starts empty, a copy with the slug its copied title gives (following) (`slug` and
+  `path` are never form fields, so `TranslationState` never copies them). Cost: none for a resource without public pages
   (the registry is read in memory) and none for a saved record whose parent the form keeps (the prefix comes from
   its stored path); one query for the parent's path on a new record with a parent or after the parent changed. The
   prefix follows the parent fields in the browser without a request, as content's does: the parent select's options
@@ -995,15 +1007,18 @@ of it is read, and a new record still gets the default language.
   relationship rows included (the rows without their ids); a `unique()` field starts empty in both. Saving passes
   `new NewTranslation($locale, $source)`. Nothing is stored until Save.
 - **"Choose"** opens `hata::resource-translation-picker` (a component of its own, opened by the browser event
-  `choose-translation` with the `locale`): the resource's records in that switched-on language that are alone in
-  their group (a trashed translation counted; a record already linked as anyone's translation is never listed),
+  `choose-translation` with the `locale`): the resource's records in that switched-on language that are not already
+  in this record's group (decision 63, as Polylang offers: a record linked elsewhere is listed too, marked "already
+  linked to <languages>", `data-test="link-candidate-linked"`, read for the shown candidates in one query),
   within `getEloquentQuery()`, newest first (by the creation date where the model keeps timestamps, undated rows last on
   every database, then by the key descending), each with its creation date in the site's display timezone; it lists them as soon as it opens, and a
   search narrows the same list in the same order, through the search index when the model is `Searchable`, else by a
-  `LIKE` on `recordTitleAttribute()`; 20 shown, one more read to say there are more; one query for the list. With
-  nothing left and no search the dialog says why: "Every <language> record already has translations", or "There are
-  no <language> records yet" (one `exists` query, asked only then; closed, the dialog runs no query); with a search, "Nothing found". `pick()` takes
-  only a record of that list (`candidateQuery()`), so the key of a linked record is a 404.
+  `LIKE` on `recordTitleAttribute()`; 20 shown, one more read to say there are more; two queries for the list (the
+  list, the linked languages of the shown ones). With nothing and no search the dialog says "There are no <language>
+  records yet"; with a search, "Nothing found"; closed, it runs no query. `pick()` takes only a record of that list
+  (`candidateQuery()`, by the group stored when the dialog opened), so a record of this group is a 404. A record
+  linked elsewhere is confirmed first: the dialog says it leaves its translations (they stay linked to each other,
+  `data-test="link-leaves"`) and a second click links (`LinkTranslation` moves it into this group).
   When linking would change the chosen record's shared values (`sharedDifferences()`), the first click names them
   (from → to) as a person reads them (`Hata\Support\Resources\SharedDifferences::forDialog()`: a file by its name
   and thumbnail, an option by its label, a related record by its title, a toggle as Yes/No, a date in the interface's
@@ -1032,7 +1047,9 @@ of it is read, and a new record still gets the default language.
   they change); a read-only form offers neither. The card's "Unlink" button on a translation's row is decided by
   `allows('edit', $user, $row)` on the partly loaded sibling (its key, group, language, title column, `status`,
   `published_at` and `deleted_at` where the model has them), so a `can()` that reads other attributes sees them
-  empty there; `UnlinkTranslation` checks again on the full record, loaded through `getEloquentQuery()`.
+  empty there; `UnlinkTranslation` checks again on the full record, loaded through `getEloquentQuery()`. A user who
+  may only view the record has no Unlink, and a `confirmUnlink()` sent anyway answers 404 (the target is not offered),
+  not 403 (changed in 6a: content's form answered 403).
 
 ### Publishing in the admin
 

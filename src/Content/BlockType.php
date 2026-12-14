@@ -38,6 +38,19 @@ abstract class BlockType extends ContentType
         return 'blocks';
     }
 
+    /**
+     * Every block type shares the Blocks list: the form's back link names it, and a badge names the type.
+     */
+    public function formBackLabel(): string
+    {
+        return __('hata::navigation.blocks');
+    }
+
+    public function showsFormBadge(): bool
+    {
+        return true;
+    }
+
     final public function routable(): bool
     {
         return false;

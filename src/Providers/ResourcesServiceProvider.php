@@ -409,7 +409,7 @@ class ResourcesServiceProvider extends ServiceProvider
 
                 foreach ($this->app->make(Resources::class)->in($id) as $key => $resource) {
                     // a core resource's item is Hata's own (`HataServiceProvider::registerAdminMenu()`), a content type's content's
-                    if ($resource->kind() !== ResourceKind::Site) {
+                    if ($resource->kind() !== ResourceKind::Site || ! $resource->isAvailable()) {
                         continue;
                     }
 
