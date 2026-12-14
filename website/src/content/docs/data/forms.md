@@ -179,6 +179,32 @@ matching options stay. It runs in the browser, with no request. `searchable()` t
 `searchable(false)` keeps a long one plain. To let the list's search find a record by a select's value, use
 `searchableInList()` (on a `Select`, `searchable()` is the dropdown's search).
 
+## 8. Reacting to a field
+
+Filament's state hooks work in a resource's form and a Hata page's form. A closure gets what it asks for by the names
+of its parameters (`$state`, `$old`, `$record`, `$operation`), and `Get`/`Set` by their type:
+
+```php
+use Hata\Forms\Set;
+
+TextInput::make('sku')
+    ->live(onBlur: true)
+    ->afterStateUpdated(fn (?string $state, Set $set) => $set('sku', mb_strtoupper(trim($state ?? '')))),
+TextInput::make('price')
+    ->beforeStateDehydrated(fn (Set $set, $state) => $set('price', round((float) $state, 2))),
+```
+
+- `live()` sends a change to the server at once (150 ms after the last keystroke; `onBlur: true` when the focus
+  leaves the field, `debounce: 500` for a longer pause). Each change is one request, so use it only where the server
+  has to react while the editor types.
+- `afterStateUpdated()` runs on the server when the field's value changes, with the new `$state` and the `$old` one.
+  Without `live()` it runs with the next request that carries the value (the save, at the latest).
+- `afterStateHydrated()` runs once the form is filled; `beforeStateDehydrated()` runs after validation, before the
+  values are stored. `$set('path', $value)` writes another field's value, `$get('path')` reads it.
+
+A content type's own fields, a theme's settings and a repeater's rows refuse these hooks. Every rule is in the
+[reference](/hata/reference/forms/).
+
 ## A form on a Hata page
 
 Not every screen is a model's list and form. A company profile is one row of settings: a Hata page with a form fits it

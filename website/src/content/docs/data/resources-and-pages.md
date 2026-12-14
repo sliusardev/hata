@@ -143,6 +143,31 @@ and filters from `Hata\Tables\Filters`. The form's fields, sections and validati
 
 Labels live in `lang/<locale>/hata_resources.php` → `equipment.fields.<name>`, one file per interface language.
 
+### Before and after a save
+
+A resource has Filament's lifecycle hooks as methods you override. They are the resource's, so they take the record
+and the data:
+
+```php
+public function mutateFormDataBeforeCreate(array $data): array
+{
+    $data['position'] ??= (int) Equipment::query()->max('position') + 1;
+
+    return $data;
+}
+
+public function afterCommit(Model $record, string $operation): void
+{
+    // Runs only after the save or delete is committed: send mail, clear a cache, call an API.
+}
+```
+
+The others: `beforeFill`/`afterFill`, `mutateFormDataBeforeFill`/`mutateFormDataBeforeSave`,
+`beforeValidate`/`afterValidate`, `beforeCreate`/`afterCreate`, `beforeSave`/`afterSave` and
+`beforeDelete`/`afterDelete`. All but `afterCommit` run inside the save's transaction, so an exception rolls the
+whole save back. The order and arguments are in the
+[reference](/hata/reference/resources/).
+
 ## 4. A report page
 
 A report is a Hata page: declared like a resource, with a route, a menu item and a permission of its own.
