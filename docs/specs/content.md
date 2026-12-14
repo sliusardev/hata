@@ -809,8 +809,8 @@ admin", "Trash in the admin"), at `admin.content.index`. What content adds:
   `partials/admin/lists/columns/content/title`: the image's thumbnail for a type with the image part, the title, the
   home page's badge, the status badge on a phone, the address `url(false)` of a routable type; `data-test="entry-row-<id>"`),
   the author (a type with authors), the Date (`EntryDateColumn`: published on, else made on, sorted by
-  `coalesce(published_at, created_at)`, the order a flat type opens in, newest first, as before) and Updated (`updated_at`, sortable); then the registered ones: a column per active taxonomy of the type
-  (`terms_<taxonomy>`, `content.@records`, headed by the taxonomy's name, its own terms only; the page's terms of every
+  `coalesce(published_at, created_at)`, the order a flat type opens in, newest first, as before) and Updated (`updated_at`, sortable, from the `2xl` width); then the registered ones: a column per active taxonomy of the type
+  (`terms_<taxonomy>`, `content.@records`, from the `xl` width, headed by the taxonomy's name, its own terms only; the page's terms of every
   taxonomy in one query), the records of a term (`content.@taxonomies`), the status (`content.*`, a type
   that publishes, not in the trash) and the removal date in the trash ([admin-extensions](admin-extensions.md)).
 - A select per taxonomy of the type narrows the list to one of its terms (`filter[<taxonomy>]=<id>`,

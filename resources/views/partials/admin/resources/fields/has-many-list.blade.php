@@ -9,7 +9,7 @@
 @php
     $relation = $field->relation;
     $records = $list['records'];
-    $visibleFrom = fn ($column) => match ($column->visibleFrom) { 'md' => 'max-md:hidden', 'lg' => 'max-lg:hidden', default => '' };
+    $visibleFrom = fn ($column) => match ($column->visibleFrom) { 'md' => 'max-md:hidden', 'lg' => 'max-lg:hidden', 'xl' => 'max-xl:hidden', '2xl' => 'max-2xl:hidden', default => '' };
 @endphp
 
 <div class="{{ $card }}" wire:key="related-{{ $relation }}" data-test="related-{{ $relation }}">

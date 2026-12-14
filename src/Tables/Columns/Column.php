@@ -173,12 +173,12 @@ abstract class Column
     }
 
     /**
-     * Shows the column from the `md` or `lg` breakpoint up, hiding it on narrower screens.
+     * Shows the column from the `md`, `lg`, `xl` or `2xl` breakpoint up (Filament 5's names), hiding it on narrower screens.
      */
     public function visibleFrom(string $breakpoint): static
     {
         if (! in_array($breakpoint, TableColumn::VISIBLE_FROM, true)) {
-            throw new InvalidArgumentException("A column's visibleFrom is md or lg, [{$breakpoint}] given.");
+            throw new InvalidArgumentException("A column's visibleFrom is md, lg, xl or 2xl, [{$breakpoint}] given.");
         }
 
         $this->visibleFrom = $breakpoint;

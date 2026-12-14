@@ -49,7 +49,7 @@
                             </flux:table.cell>
                         @endif
                         @foreach ($columns as $column)
-                            @include('hata::partials.admin.lists.column-cell', ['column' => $column, 'record' => $record, 'context' => $context, 'cellUrl' => $loop->first && $rowUrl !== null ? $rowUrl($record) : null, 'cellPlaceholder' => '—', 'cellBelow' => $loop->first ? ($rowBelow ?? null) : null, 'cellDepth' => $loop->first ? (($depths ?? null)[$record->getKey()] ?? null) : null])
+                            @include('hata::partials.admin.lists.column-cell', ['column' => $column, 'record' => $record, 'context' => $context, 'cellFirst' => $loop->first, 'cellUrl' => $loop->first && $rowUrl !== null ? $rowUrl($record) : null, 'cellPlaceholder' => '—', 'cellBelow' => $loop->first ? ($rowBelow ?? null) : null, 'cellDepth' => $loop->first ? (($depths ?? null)[$record->getKey()] ?? null) : null])
                         @endforeach
                         @if ($hasRowActions)
                             <flux:table.cell align="end">

@@ -101,7 +101,7 @@ class ContentServiceProvider extends ServiceProvider
                         && in_array($context->type->key(), $taxonomy->taxonomyOf(), true)
                         && $types->isActive($key),
                     order: 15,
-                    visibleFrom: 'lg',
+                    visibleFrom: 'xl',
                     // the taxonomy's name in the interface's language of the request
                     heading: fn (): string => $taxonomy->pluralModelLabel(),
                 );

@@ -11,7 +11,7 @@
         && ($homeGroup = app(Hata\Support\Content\HomePage::class)->groupId()) !== null && (int) $record->entry_group_id === $homeGroup;
     $titleState = ! $context->isTrash() && ($titleType?->supports('publication') ?? false) ? $record->state() : null;
 @endphp
-<span class="inline-flex min-w-0 items-center gap-3 align-middle" data-test="entry-row-{{ $record->id }}">
+<span class="flex min-w-0 items-center gap-3" data-test="entry-row-{{ $record->id }}">
     @if ($titleThumb)
         <img src="{{ $titleThumb }}" alt="" loading="lazy" decoding="async" class="size-10 shrink-0 rounded-md bg-zinc-100 object-cover dark:bg-zinc-700" />
     @elseif ($titleHasImage)
@@ -19,7 +19,7 @@
             <flux:icon.photo variant="micro" class="text-zinc-300 dark:text-zinc-500" />
         </span>
     @endif
-    <span class="min-w-0 max-w-[14rem] sm:max-w-sm xl:max-w-md">
+    <span class="min-w-0">
         <span class="flex min-w-0 items-center gap-2">
             <span class="truncate">{{ $record->title }}</span>
             @if ($titleHome)

@@ -38,7 +38,7 @@ final class TableColumnRegistry extends Registry
     protected function validate(Entry $entry): ?string
     {
         if ($entry->visibleFrom !== null && ! in_array($entry->visibleFrom, TableColumn::VISIBLE_FROM, true)) {
-            return "its visibleFrom [{$entry->visibleFrom}] is not md or lg";
+            return "its visibleFrom [{$entry->visibleFrom}] is not md, lg, xl or 2xl";
         }
 
         if (! in_array($entry->align, TableColumn::ALIGNS, true)) {

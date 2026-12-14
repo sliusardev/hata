@@ -306,7 +306,7 @@ Every content list, the Blocks list and every resource's list, the users list in
 | `sort` | a `Closure(Builder, 'asc'\|'desc')`; makes the column sortable by its key |
 | `visibleIn` | a `Closure(ListContext): bool`; null is every tab |
 | `permission`, `order` | a string ability or a `Closure(HataUser, ListContext): bool`, and the order; a column the user may not see is neither drawn nor loaded nor sortable |
-| `visibleFrom`, `align` | `md` or `lg`; `start`, `center` or `end` |
+| `visibleFrom`, `align` | `md`, `lg`, `xl` or `2xl`; `start`, `center` or `end` |
 | `heading` | a `Closure(ListContext): ?string` naming the column on one list in place of `label` (null keeps the label), asked once per render: a taxonomy's terms column is headed by the taxonomy's `pluralModelLabel()` in the request's language |
 | `tooltip`, `wrap`, `lineClamp` | a `Closure(Model, ListContext): ?string`, the native `title` of a `Closure` value (escaped; an empty one is none); the cell's text wraps (cells stay on one line otherwise); at most that many lines of a `Closure` value, the rest hidden (give `wrap: true` with it). A resource's `TextColumn` fills them from `limit()`, `words()`, `lineClamp()`, `wrap()` and `tooltip()` ([resources](resources.md)) |
 

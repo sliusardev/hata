@@ -26,6 +26,8 @@
         'shrink-0' => $grow === false,
         'max-md:hidden' => $column->visibleFrom === 'md',
         'max-lg:hidden' => $column->visibleFrom === 'lg',
+        'max-xl:hidden' => $column->visibleFrom === 'xl',
+        'max-2xl:hidden' => $column->visibleFrom === '2xl',
         'text-base font-medium text-zinc-900 dark:text-white' => $isTitle,
     ]) data-column="{{ $column->key }}">
         @if ($isTitle && $titleUrl !== null)<a href="{{ $titleUrl }}" wire:navigate class="hover:underline">@endif

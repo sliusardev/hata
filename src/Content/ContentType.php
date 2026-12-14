@@ -666,9 +666,9 @@ abstract class ContentType extends Resource
     {
         return [
             EntryTitleColumn::make('title')->forType($this)->label('hata::content.list.columns.title')->sortable(),
-            ...($this->supports('author') ? [TextColumn::make('author.name')->label('hata::content.list.columns.author')->visibleFrom('lg')] : []),
+            ...($this->supports('author') ? [TextColumn::make('author.name')->label('hata::content.list.columns.author')->visibleFrom('2xl')] : []),
             EntryDateColumn::forList(),
-            TextColumn::make('updated_at')->label('hata::content.list.columns.updated')->date()->sortable()->visibleFrom('lg'),
+            TextColumn::make('updated_at')->label('hata::content.list.columns.updated')->date()->sortable()->visibleFrom('2xl'),
         ];
     }
 
