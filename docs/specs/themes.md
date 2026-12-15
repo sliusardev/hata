@@ -590,7 +590,8 @@ joined, each trimmed, with no wrapper of Hata's own (the view around the directi
 `Media` or null, a `Gallery` a list of image `Media`, a `Link` `{url, label, current}` or null, a `RichEditor` an
 `HtmlString` (print it with `{{ }}`), a `Repeater` the list of its rows (each an array of its sub-fields resolved the
 same way: `$item['answer']`), any other field its stored value; plus `block` (`object{type, index, first, last}`,
-counted over the field's blocks of a declared kind) and `record` (the record). A sub-field named `block` or `record`
+counted over the blocks drawn: a skipped block and a kind without a view are left out, so `last` is the last block
+that prints and a theme may close a wrapper on it) and `record` (the record). A sub-field named `block` or `record`
 is shadowed by these two.
 
 **What is skipped**: a block of a kind no longer declared in code, and an item that is no block (not an array, no
@@ -599,7 +600,8 @@ is shadowed by these two.
 `Themes::renderFailed()` (as any theme view's failure), and the page and the other blocks are drawn as before (the
 page's view state is put back, `Hata\Blocks\BlockView`). **A name that is no `Builder`** of the record's form (a
 field of another kind, no such field, a model without a resource) draws nothing; with `app.debug` on, an
-`InvalidArgumentException` names it.
+`InvalidArgumentException` names it, so a template shared by several types (or resources) whose forms do not all
+declare the field guards the call by the record's type (`@if ($entry->type === 'landings')`).
 
 ```blade
 {{-- templates/landing.blade.php --}}

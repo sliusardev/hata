@@ -832,7 +832,9 @@ a FAQ). It stands on the row core `Hata\Forms\Components\RowsField`, which it sh
 - **Folding**: a folded row draws only its header, so its editors and pickers are not mounted; which rows are folded is
   kept in the page's state by row key (`foldedRows`), never stored. `collapsed()` folds every row when the form opens;
   a new or duplicated row opens; a save that fails opens the rows holding its errors, and a row holding an error is
-  marked in its header. A read-only form draws every row open.
+  marked in its header. A save that stays on the page keeps every row's key and fold, so open editors stay mounted;
+  a new translation's copy starts folded as the source's form does. A read-only form (and a disabled list) folds and
+  unfolds as an editable one, with the same rows folded at first; its other row actions are refused.
 - **Media** in rows (pickers and the images of a row's rich text) is recorded and cleaned like the sub-field's own.
   The form mounts the editors' image picker for a repeater with rich text (`Form::richTextNames()`); the leave-page
   warning compares a row's editor with the rest of the state and leaves out only the form's own editors

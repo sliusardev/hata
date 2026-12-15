@@ -14,7 +14,7 @@ use Livewire\Attributes\Locked;
  * repeater): add an item, remove, move up or down, duplicate, fold or unfold one. The browser names a list by its path
  * from the form's state (`RowsPath`: `offices`, `fields.slides`, `content.2.items`) and an item by its index, never a
  * property path; anything that is not an editable list of the form at its current state, an index outside the list,
- * or a count over the list's limits changes nothing. The actions change only the form's state and the folded items;
+ * or a count over the list's limits changes nothing (folding only needs a list that is drawn: a read-only form folds). The actions change only the form's state and the folded items;
  * nothing is stored before the form is saved.
  *
  * The folded items are kept by their key (`RowsField::ROW_KEY`) in `foldedRows`, out of the stored value: a folded
@@ -63,6 +63,11 @@ trait HasRows
      * Whether the form's field holding the list refuses changes (a read-only form, a disabled or hidden field).
      */
     abstract protected function rowsReadOnly(Field $root): bool;
+
+    /**
+     * Whether the form's field holding the list is hidden: its items are not drawn, so not even folded.
+     */
+    abstract protected function rowsHidden(Field $root): bool;
 
     /**
      * Adds an item at the end, open: a row, or for a builder a block of the kind `$type`.
@@ -150,11 +155,13 @@ trait HasRows
     }
 
     /**
-     * Folds the item to its header, or opens it; only for a `collapsible()` list.
+     * Folds the item to its header, or opens it; only for a `collapsible()` list. Folding is what the editor sees, not
+     * an edit, so a read-only form or a disabled list folds too; a hidden list does not.
      */
     public function toggleRow(string $path, int $index): void
     {
-        $list = $this->editableRows($path);
+        $list = $this->resolveRows($path);
+        $list = $list === null || $this->rowsHidden($list->root) ? null : $list;
         $items = $list === null ? [] : $this->rowItems($list);
         $key = array_key_exists($index, $items) ? $this->rowKey($items[$index]) : '';
 
@@ -217,10 +224,19 @@ trait HasRows
      */
     private function editableRows(string $path): ?RowsPath
     {
-        $state = data_get($this, Form::STATE_PATH);
-        $list = RowsPath::resolve($this->rowsForm(), is_array($state) ? $state : [], $path);
+        $list = $this->resolveRows($path);
 
         return $list === null || $this->rowsReadOnly($list->root) ? null : $list;
+    }
+
+    /**
+     * The list the path names at the form's current state, else null.
+     */
+    private function resolveRows(string $path): ?RowsPath
+    {
+        $state = data_get($this, Form::STATE_PATH);
+
+        return RowsPath::resolve($this->rowsForm(), is_array($state) ? $state : [], $path);
     }
 
     /**

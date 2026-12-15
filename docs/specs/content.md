@@ -371,10 +371,15 @@ state.
 
 **Folding.** A row folds to its header (`collapsible()`, on by default): its body is not drawn, so it mounts no editor
 and no picker. The folded rows are the page's `foldedRows` (row key => true), never stored; `Form::fill()` folds every
-row of a `collapsed()` repeater; a new or duplicated row opens; a save that fails opens the rows holding its errors
+row of a `collapsed()` repeater (`Form::foldedRowsOf()`; a new translation's copy is folded the same way, after its
+copied state is in); a new or duplicated row opens; a save that fails opens the rows holding its errors
 (`HasRows::renderingHasRows()`, only after a validation in the same request set the error bag, so a row folded again
 after a failed save opens again when the next save fails with the same errors), and a row holding an
-error shows a mark in its header, folded or not. A read-only form draws every row open, without actions.
+error shows a mark in its header, folded or not. A save that stays on the page fills the form again from the record
+with the row keys it was saved with, by position, nested rows included (`Form::withRowKeysOf()`), and keeps the
+folded rows (those whose key is gone are dropped): an open block stays open and its editors stay mounted. A read-only
+form (or a disabled list) folds and unfolds like an editable one, with the same rows folded at first; every other
+action is refused there.
 
 The actions are `addRow($path, ?string $type = null)` (`$type`: a builder's block kind), `moveRow($path, $index, -1|1)`, `removeRow($path, $index)`, `cloneRow($path,
 $index)` and `toggleRow($path, $index)` of `Hata\Livewire\Admin\Concerns\HasRows` (used through `InteractsWithForm`,
@@ -383,7 +388,8 @@ so by `ResourceFormPage`, Hata pages and the account pages). `$path` names a lis
 item (a `Builder`'s block); the browser never sends a property path. A path that is no list of the form at its state,
 an index outside the rows, a full list (`maxItems()`, a block kind's `Block::maxItems()`), a kind the builder does
 not declare (or none), a duplicate of a list that is not `cloneable()` or of a block of an unknown kind, a fold of one
-that is not `collapsible()`, or a read-only form, a disabled or hidden field, changes nothing. Nothing is stored
+that is not `collapsible()` or is hidden, or any other action in a read-only form, a disabled or hidden field, changes
+nothing. Nothing is stored
 before Save.
 
 Every media sub-field of every row mounts a media picker of its own; their files are read together:
@@ -1531,7 +1537,8 @@ validation at the blocks' paths, a block's link, the kinds' limits, search text,
 `BuilderRowActionsTest.php` (add by kind, the limits, a block's rows by path, duplicate, an unknown kind),
 `BuilderMediaTest.php` (fixture `LandingType`: usages of a hero's image, an editor image and a row's gallery, a
 deleted file emptied in a block's row, a link in a block) and `tests/Feature/Content/BuilderInContentTypeTest.php`
-(save and reload, the picker and folded blocks, a failed save, a translation's copy, the search index, labels),
+(save and reload, the picker and folded blocks, a failed save, keys and folds kept across a save, a translation's
+copy and its folded blocks, a read-only form's folds, the search index, labels),
 `tests/Feature/Content/BuilderSearchTest.php` (the admin list finds a hero's title, a text block and a nested answer,
 not an unknown kind; not without `searchable()`; the reindex command; a searchable repeater; a resource's builder).
 `tests/Feature/Blocks/MenuItemsFieldTest.php` (fixtures `NavigationsBlockType`, a menu of at most eight items, and

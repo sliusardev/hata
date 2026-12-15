@@ -165,24 +165,26 @@ it('starts a collapsed() list folded, and leaves a list that is not collapsible(
         ->not->toContain('data-test="repeater-rows-toggle-0"');
 });
 
-it('refuses every row action in a read-only form, and draws every row open', function () {
+it('refuses every row action but the fold in a read-only form', function () {
     RowActionsByPathPage::$state = ['rows' => [['title' => 'a'], ['title' => 'b']]];
     $page = rowsPage(cloneable: true, page: RowActionsByPathReadOnlyPage::class);
     $before = $page->get('data');
 
-    $page->call('addRow', 'rows')
+    $page->assertSeeHtml('data-test="field-rows-0-title"')
+        ->call('addRow', 'rows')
         ->call('removeRow', 'rows', 0)
         ->call('moveRow', 'rows', 0, 1)
         ->call('cloneRow', 'rows', 0)
         ->call('toggleRow', 'rows', 0)
-        ->assertSeeHtml('data-test="field-rows-0-title"')
+        ->assertDontSeeHtml('data-test="field-rows-0-title"')
+        ->assertSeeHtml('data-test="field-rows-1-title"')
         ->assertDontSeeHtml('data-test="repeater-rows-add"');
 
     expect($page->get('data'))->toBe($before)
-        ->and($page->get('foldedRows'))->toBe([]);
+        ->and($page->get('foldedRows'))->toBe([$before['rows'][0]['_key'] => true]);
 });
 
-it('refuses every row action on a list the form hides or disables', function (Closure $configure) {
+it('refuses every row action on a list the form hides or disables, a disabled one still folding', function (Closure $configure, bool $folds) {
     TabbedFormPage::$components = [$configure(Repeater::make('rows')->schema([TextInput::make('title')])->cloneable())];
     RowActionsByPathPage::$state = ['rows' => [['title' => 'a'], ['title' => 'b']]];
     Hata::pages()->add(RowActionsByPathPage::class);
@@ -196,9 +198,10 @@ it('refuses every row action on a list the form hides or disables', function (Cl
         ->call('toggleRow', 'rows', 0)
         ->assertOk();
 
+    // a disabled list is drawn read-only, so it folds; a hidden one is not drawn
     expect($page->get('data'))->toBe($before)
-        ->and($page->get('foldedRows'))->toBe([]);
+        ->and($page->get('foldedRows'))->toBe($folds ? [$before['rows'][0]['_key'] => true] : []);
 })->with([
-    'hidden' => [fn (Repeater $rows): Repeater => $rows->hidden()],
-    'disabled' => [fn (Repeater $rows): Repeater => $rows->disabled()],
+    'hidden' => [fn (Repeater $rows): Repeater => $rows->hidden(), false],
+    'disabled' => [fn (Repeater $rows): Repeater => $rows->disabled(), true],
 ]);

@@ -984,7 +984,7 @@ class Form implements Htmlable
 
     /**
      * Sets the bound component's `data` to the form state of the stored values (`stateFor()`, with `$mutate` on a
-     * saved model's), and its folded items (`HasRows`) to those that start folded.
+     * saved model's), and its folded items (`HasRows`) to those that start folded (`foldedRowsOf()`).
      *
      * @param  array<string, mixed>|Model|null  $state
      * @param  (Closure(array<string, mixed>): array<string, mixed>)|null  $mutate
@@ -1014,25 +1014,8 @@ class Form implements Htmlable
             $component->formStored = $kept;
         }
 
-        // The folded items (`HasRows`): every item of a `collapsed()` list, and every row of a list inside an item.
         if (property_exists($component, 'foldedRows')) {
-            $folded = [];
-
-            foreach ($this->valueFields() as $field) {
-                if ($field instanceof RowsField) {
-                    $value = array_key_exists($field->name, $filled) ? $filled[$field->name] : data_get($filled, $field->name);
-                    $keys = [
-                        ...($field->startsCollapsed ? array_column($field->items($value), RowsField::ROW_KEY) : []),
-                        ...$field->nestedKeys($value),
-                    ];
-
-                    foreach ($keys as $key) {
-                        $folded[$key] = true;
-                    }
-                }
-            }
-
-            $component->foldedRows = $folded;
+            $component->foldedRows = $this->foldedRowsOf($filled);
         }
 
         if (property_exists($component, 'keptRows')) {
@@ -1040,6 +1023,89 @@ class Form implements Htmlable
         }
 
         return $this;
+    }
+
+    /**
+     * The items a form filled with this state starts with folded (`HasRows`): every item of a `collapsed()` list, and
+     * every row of a list inside an item.
+     *
+     * @param  array<string, mixed>  $state
+     * @return array<string, true>
+     */
+    public function foldedRowsOf(array $state): array
+    {
+        $folded = [];
+
+        foreach ($this->valueFields() as $field) {
+            if ($field instanceof RowsField) {
+                $value = self::listValue($state, $field->name);
+                $keys = [
+                    ...($field->startsCollapsed ? array_column($field->items($value), RowsField::ROW_KEY) : []),
+                    ...$field->nestedKeys($value),
+                ];
+
+                foreach ($keys as $key) {
+                    $folded[$key] = true;
+                }
+            }
+        }
+
+        return $folded;
+    }
+
+    /**
+     * Every item key of the state's lists, their nested rows' included.
+     *
+     * @param  array<string, mixed>  $state
+     * @return list<string>
+     */
+    public function rowKeysOf(array $state): array
+    {
+        $keys = [];
+
+        foreach ($this->valueFields() as $field) {
+            if ($field instanceof RowsField) {
+                $value = self::listValue($state, $field->name);
+                $keys = [...$keys, ...array_values(array_filter(array_column($field->items($value), RowsField::ROW_KEY), is_string(...))), ...$field->nestedKeys($value)];
+            }
+        }
+
+        return $keys;
+    }
+
+    /**
+     * The state of a form filled again with what it just saved, its lists' items keeping the keys they had in
+     * `$before` (the state that was saved), by position, nested rows included (`RowsField::withKeysOf()`): a save
+     * stores every item it is given, in order, so the editor's folded items stay folded and its open editors stay
+     * mounted. Only for a refill after a save; any other fill gives new keys.
+     *
+     * @param  array<string, mixed>  $state
+     * @param  array<string, mixed>  $before
+     * @return array<string, mixed>
+     */
+    public function withRowKeysOf(array $state, array $before): array
+    {
+        foreach ($this->valueFields() as $field) {
+            if (! $field instanceof RowsField) {
+                continue;
+            }
+
+            $value = self::listValue($state, $field->name);
+
+            if (! is_array($value)) {
+                continue;
+            }
+
+            $items = $field->withKeysOf($value, self::listValue($before, $field->name));
+
+            if (array_key_exists($field->name, $state)) {
+                $state[$field->name] = $items;
+            } else {
+                data_set($state, $field->name, $items);
+            }
+        }
+
+        return $state;
     }
 
     /**

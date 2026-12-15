@@ -728,7 +728,7 @@ abstract class ResourceFormPage extends Component
             return;
         }
 
-        $this->fillForm($saved);
+        $this->fillForm($saved, afterSave: true);
         $this->loadedLocale = $this->resource->isTranslatable() ? (string) $saved->getAttribute('locale') : '';
         $this->locale = $this->loadedLocale !== '' ? $this->loadedLocale : $this->locale;
         $this->fillPublication($saved);
@@ -1114,11 +1114,16 @@ abstract class ResourceFormPage extends Component
     /**
      * Fills the form and its rows, on mount and after a save: the resource's `beforeFill()`, then the form state of
      * the saved record (through `mutateFormDataBeforeFill()`), else a new record's defaults with the translation's
-     * copied values and the parents the address names, then `afterFill()`, whose state the form takes.
+     * copied values and the parents the address names, then `afterFill()`, whose state the form takes. The folded
+     * items are those the final state starts with (a translation's copied blocks folded as the source's open); after
+     * a save the items keep the keys they were saved with and the editor's folds (`Form::withRowKeysOf()`), so an
+     * open block stays open with its editors mounted.
      */
-    private function fillForm(?Model $saved): void
+    private function fillForm(?Model $saved, bool $afterSave = false): void
     {
         $resource = $this->resource;
+        $before = $afterSave ? $this->data : null;
+        $folded = $this->foldedRows;
         $resource->beforeFill($saved);
 
         $this->form->fill($saved, $saved !== null ? fn (array $data): array => $resource->mutateFormDataBeforeFill($data, $saved) : null);
@@ -1135,6 +1140,14 @@ abstract class ResourceFormPage extends Component
         }
 
         $this->data = $resource->afterFill($this->data, $saved);
+
+        if ($before !== null) {
+            $this->data = $this->form->withRowKeysOf($this->data, $before);
+            $this->foldedRows = array_intersect_key($folded, array_flip($this->form->rowKeysOf($this->data)));
+        } else {
+            $this->foldedRows = $this->form->foldedRowsOf($this->data);
+        }
+
         // a new translation's copied blocks of an unknown kind are stored ones too
         $this->keptRows = $this->form->keptRowsOf($this->data);
     }

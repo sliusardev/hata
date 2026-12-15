@@ -117,15 +117,28 @@ it('prints nothing for a kind without a view, and a comment naming the file whil
     ]);
 
     expect(builderHtml($this->get('/landings/home')->assertOk()->getContent()))
-        ->toBe('<section data-block="hero-1-last"><h2>Welcome</h2></section>');
+        ->toBe('<section data-block="hero-0-first-last"><h2>Welcome</h2></section>');
 
     config(['app.debug' => true]);
 
     expect(builderHtml('<main data-test="builder">'.Hata::builder($landing, 'content').'</main>'))
-        ->toBe('<!-- hata: no view builder/quote --><section data-block="hero-1-last"><h2>Welcome</h2></section>');
+        ->toBe('<!-- hata: no view builder/quote --><section data-block="hero-0-first-last"><h2>Welcome</h2></section>');
 });
 
-it('skips a block of an unknown kind and an item that is not a block, and counts only the blocks drawn', function () {
+it('numbers only the blocks drawn, so the last one drawn is last when the final block has no view', function () {
+    publicLanding([
+        ['type' => 'hero', 'data' => ['title' => 'One']],
+        ['type' => 'quote', 'data' => ['text' => 'Quoted']],
+        ['type' => 'hero', 'data' => ['title' => 'Two']],
+        ['type' => 'quote', 'data' => ['text' => 'Last']],
+    ]);
+
+    expect(builderHtml($this->get('/landings/home')->assertOk()->getContent()))->toBe(
+        '<section data-block="hero-0-first"><h2>One</h2></section><section data-block="hero-1-last"><h2>Two</h2></section>'
+    );
+});
+
+it('skips a block of an unknown kind and an item that is not a block, leaving them out of the numbering', function () {
     publicLanding([
         'a string',
         ['data' => ['title' => 'No type']],

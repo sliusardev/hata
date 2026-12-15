@@ -13,7 +13,8 @@
     text editor reads its property once when it mounts), while an item that keeps its place keeps them; `fieldKey`
     does the same for the pickers. An item holding an error is marked in its header. A block whose kind the builder no
     longer declares is a muted card with only up, down and Remove. A builder adds a block through a picker of its
-    kinds, a kind at its `maxItems()` disabled. A read-only form draws every item open, without actions.
+    kinds, a kind at its `maxItems()` disabled. A read-only form folds and unfolds its items as an editable one does
+    (the same items start folded), without the other actions.
 --}}
 @php
     $rowsPath ??= $field->name;
@@ -24,7 +25,7 @@
     $items = $field->items(data_get($this, $model));
     $label = $fieldLabel ?? $field->labelText();
     $last = count($items) - 1;
-    $folds = $field->isCollapsible && ! $readOnly;
+    $folds = $field->isCollapsible;
     $canAdd = ! $readOnly && count($items) < $field->maxRows;
     $kind = Illuminate\Support\Str::lower(class_basename($field));
     $test = $kind.'-'.$field->name;

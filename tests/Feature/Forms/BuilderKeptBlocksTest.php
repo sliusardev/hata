@@ -131,16 +131,20 @@ it('never stores a block of an unknown kind the browser made, nor its edit of a 
 
     expect($stored())->toHaveCount(2)
         ->and($stored()[0]['data'])->toHaveKey(in_array($place, ['content type', 'resource']) ? 'title' : 'heading')
-        ->and($stored()[1])->toBe(keptPricing());
+        ->and(keysSorted($stored()[1]))->toBe(keysSorted(keptPricing()));
 })->with(['content type', 'resource', 'page form']);
 
 it('keeps a stored block of an unknown kind where the editor moves it, and drops it when removed', function (string $place) {
     [$form, $path, $stored] = keptBlocksPlace($place);
 
+    $key = $form->get("data.{$path}.1._key");
     $form->call('moveRow', $path, 1, -1)->call('save')->assertHasNoErrors();
 
-    expect($stored()[0])->toBe(keptPricing())
-        ->and($stored())->toHaveCount(2);
+    expect(keysSorted($stored()[0]))->toBe(keysSorted(keptPricing()))
+        ->and($stored())->toHaveCount(2)
+        // the form filled again after the save keeps the block's key, and the block is still a stored one
+        ->and($form->get("data.{$path}.0._key"))->toBe($key)
+        ->and(array_keys($form->get('keptRows')))->toBe([$key]);
 
     $form->call('removeRow', $path, 0)->call('save')->assertHasNoErrors();
 

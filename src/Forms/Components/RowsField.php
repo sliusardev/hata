@@ -420,6 +420,47 @@ abstract class RowsField extends Field
         return $form;
     }
 
+    /**
+     * The form items with the keys of the items at the same place in `$before`, at every level: an item whose kind
+     * is known in both keeps its nested rows' keys too. An item past the end of `$before` keeps its own key.
+     *
+     * @return list<array<array-key, mixed>>
+     */
+    final public function withKeysOf(mixed $formValue, mixed $before): array
+    {
+        $old = $this->items($before);
+        $items = [];
+
+        foreach ($this->items($formValue) as $index => $item) {
+            $was = $old[$index] ?? null;
+
+            if ($was !== null) {
+                if (is_string($was[self::ROW_KEY] ?? null)) {
+                    $item[self::ROW_KEY] = $was[self::ROW_KEY];
+                }
+
+                $fields = $this->fieldsOf($item);
+
+                if ($fields !== null && $this->fieldsOf($was) !== null) {
+                    $data = $this->dataOf($item);
+                    $wasData = $this->dataOf($was);
+
+                    foreach ($fields as $field) {
+                        if ($field instanceof self && array_key_exists($field->name, $data)) {
+                            $data[$field->name] = $field->withKeysOf($data[$field->name], $wasData[$field->name] ?? null);
+                        }
+                    }
+
+                    $item = $this->withData($item, $data);
+                }
+            }
+
+            $items[] = $item;
+        }
+
+        return $items;
+    }
+
     final public function holdsMedia(): bool
     {
         return array_any($this->schemaFields(), fn (Field $field): bool => $field->holdsMedia());

@@ -173,7 +173,7 @@ it('draws a block with the theme\'s view of its type in that position before its
         ->and($html)->not->toContain('THEME text: In the sidebar');
 });
 
-it('hands a block type\'s builder over as its blocks of a declared kind, each with its fields ready to print, files in one query', function () {
+it('hands a block type\'s builder over as its blocks of a declared kind, each with its fields ready to print', function () {
     app(ContentTypes::class)->register(new class extends BlockType
     {
         public function key(): string

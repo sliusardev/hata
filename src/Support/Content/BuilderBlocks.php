@@ -23,8 +23,8 @@ use Throwable;
  * A `Builder` field's blocks drawn on a public page (`@hataBuilder($record, 'content')`, `Hata::builder()`), each
  * through the first view that exists of `theme::builder.<field>.<type>` and `theme::builder.<type>`
  * (`ThemeViews::builder()`), with its fields by name ready to print (`FieldValues`), `block` (`object{type: string,
- * index: int, first: bool, last: bool}`, over the field's blocks of a declared kind) and `record`; the HTML of the
- * views joined, each trimmed, with no wrapper of its own.
+ * index: int, first: bool, last: bool}`, counted over the blocks drawn: of a declared kind, with a view) and
+ * `record`; the HTML of the views joined, each trimmed, with no wrapper of its own.
  *
  * The field is the record's form's: an `Entry`'s type's, any other model's resource's (`Resources::forModel()`). A
  * name that is no `Builder` there draws nothing (an `InvalidArgumentException` while `app.debug` is on). A block of a
@@ -70,15 +70,24 @@ final class BuilderBlocks
         }
 
         $blocks = $this->values($builder, $stored)->value($builder, $stored);
-        $last = count($blocks) - 1;
+        $views = array_map(fn (array $block): ?string => $this->views->builder($field, $block['type']), $blocks);
+        $last = count(array_filter($views, fn (?string $view): bool => $view !== null)) - 1;
+        $index = 0;
         $html = '';
 
-        foreach ($blocks as $index => $block) {
-            $html .= $this->draw($field, $block['type'], [
+        foreach ($blocks as $at => $block) {
+            if ($views[$at] === null) {
+                $html .= config('app.debug') ? "<!-- hata: no view builder/{$block['type']} -->" : '';
+
+                continue;
+            }
+
+            $html .= $this->draw($views[$at], [
                 ...$block['data'],
                 'block' => (object) ['type' => $block['type'], 'index' => $index, 'first' => $index === 0, 'last' => $index === $last],
                 'record' => $record,
             ]);
+            $index++;
         }
 
         return new HtmlString($html);
@@ -123,18 +132,12 @@ final class BuilderBlocks
     }
 
     /**
-     * One block through its view, trimmed; empty when it has none or its view throws.
+     * One block through its view, trimmed; empty when the view throws.
      *
      * @param  array<string, mixed>  $data
      */
-    private function draw(string $field, string $type, array $data): string
+    private function draw(string $view, array $data): string
     {
-        $view = $this->views->builder($field, $type);
-
-        if ($view === null) {
-            return config('app.debug') ? "<!-- hata: no view builder/{$type} -->" : '';
-        }
-
         try {
             return trim($this->view->render($view, $data));
         } catch (Throwable $e) {

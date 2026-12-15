@@ -460,7 +460,15 @@ trait InteractsWithForm
      */
     protected function rowsReadOnly(Field $root): bool
     {
-        return $this->fieldReadOnly($root) || $this->form->isFieldHidden($root, $this->formRecord(), $this->formContext());
+        return $this->fieldReadOnly($root) || $this->rowsHidden($root);
+    }
+
+    /**
+     * A hidden list draws no items, so it neither changes nor folds (`HasRows::toggleRow()`).
+     */
+    protected function rowsHidden(Field $root): bool
+    {
+        return $this->form->isFieldHidden($root, $this->formRecord(), $this->formContext());
     }
 
     /**

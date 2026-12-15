@@ -659,7 +659,9 @@ the record, usually a template of its own:
 
 In a resource's view the record is `$record`: `@hataBuilder($record, 'content')`. Each block is drawn by a view named
 after its kind: `builder/<type>.blade.php`, or `builder/<field>/<type>.blade.php` when two builder fields have a kind
-of the same name that should look different. A kind without a view draws nothing.
+of the same name that should look different. A kind without a view draws nothing. While `APP_DEBUG` is on,
+`@hataBuilder` stops with an error for a record whose type has no builder of that name, so a template shared by
+several types calls it only for the type that has one: `@if ($entry->type === 'landings') … @endif`.
 
 ```blade
 {{-- builder/hero.blade.php --}}
@@ -684,8 +686,9 @@ of the same name that should look different. A kind without a view draws nothing
 
 A view gets each field of its kind by name, ready to print, as a block type's view does: a file field is the `Media`
 or null, a gallery a list of them, a link `url`, `label` and `current` or null, rich text is cleaned HTML printed with
-`{{ }}`, a list inside the block is an array of rows. It also gets `$block` (`type`, `index`, `first`, `last`) and
-`$record`. Hata adds no wrapper around the blocks and runs one query for all their files, whatever their number.
+`{{ }}`, a list inside the block is an array of rows. It also gets `$block` (`type`, `index`, `first`, `last`,
+counted over the blocks that are drawn, so `last` is the last one on the page) and `$record`. Hata adds no wrapper
+around the blocks and runs one query for all their files, whatever their number.
 
 ## Step 13. Check
 
