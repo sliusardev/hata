@@ -92,9 +92,9 @@ class HomeTypeGenerator
         }
 
         $original = File::get($this->configFile);
-        $replaced = preg_replace("/^ {8}'home' => [^\\n]*,\\n/m", $line, $original, 1, $count);
+        $replaced = $this->replacedInContent($original, $line);
 
-        if ($count === 1 && is_string($replaced)) {
+        if ($replaced !== null) {
             File::put($this->configFile, $replaced);
         }
 
@@ -115,6 +115,29 @@ class HomeTypeGenerator
         }
 
         return $done;
+    }
+
+    /**
+     * The config's text with the `content` section's own `'home' => …,` line (one line, at the section's key indent)
+     * replaced, or null when the section or the line is not there in that shape. A `'home'` key of another section is
+     * left alone.
+     */
+    private function replacedInContent(string $source, string $line): ?string
+    {
+        if (preg_match("/^    'content' => \\[\\n/m", $source, $open, PREG_OFFSET_CAPTURE) !== 1) {
+            return null;
+        }
+
+        $start = $open[0][1] + strlen($open[0][0]);
+
+        if (preg_match('/^    \\],\\n/m', $source, $close, PREG_OFFSET_CAPTURE, $start) !== 1) {
+            return null;
+        }
+
+        $section = substr($source, $start, $close[0][1] - $start);
+        $replaced = preg_replace("/^ {8}'home' => [^\\n]*,\\n/m", $line, $section, 1, $count);
+
+        return $count === 1 && is_string($replaced) ? substr_replace($source, $replaced, $start, strlen($section)) : null;
     }
 
     private function classSource(): string

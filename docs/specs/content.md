@@ -98,16 +98,25 @@ site's own type keyed `home` (`ContentTypes::register()`). `ContentTypes::home()
   `permission('create')` names `home.edit`, so the authors offered are those who may edit it); `can('delete')`,
   `restore` and `forceDelete` are false, for a super-admin too.
 - **No delete, no trash**: no Delete on the form, the row or a bulk action (`can('delete')` false), and
-  `deletionDenial()` always answers `content.form.home_undeletable`. A language's home is hidden by making it a draft.
-- **One record per language**: `beforeCreate()` locks the type's rows (one query, held to the save's end), refuses a
-  language that has one (`ValidationException` on `locale`, `content.form.home_exists`), and joins a new record that
-  has no group to the type's group (then touched after the create, as a new translation's is).
+  `deletionDenial()` always answers `content.form.home_undeletable`. `removesRecords()` is false, so the Gate refuses
+  `delete`, `forceDelete` and `restore` on a home entry for everyone, a super-admin too (a `Gate::before` registered
+  ahead of the super-admin one, in memory). A language's home is hidden by making it a draft.
+- **One record per language**: `beforeCreate()` takes the cache lock `HomeType::CREATE_LOCK` (there may be no row to
+  lock for a first home; waits `$lockWaitSeconds`, 5, else `content.form.home_busy` on `locale`) and locks the type's
+  rows (one query, the trash counted), both held to the save's end; refuses a language that has one
+  (`ValidationException` on `locale`, `content.form.home_exists`), and joins a new record that has no group to the
+  type's group (then touched after the create, as a new translation's is).
+- **One group**: `allowsTranslationRegrouping()` is false ([resources](resources.md)): the language card offers no
+  Unlink, Choose or language move, and `UnlinkTranslation`, `LinkTranslation` and a move in `SaveRecord` are refused
+  (`resources.translations.fixed`).
 - **Admin**: the menu item "Home page" (`hata::content.types.home.plural`, icon `home`, first in the content group,
   order `navigationSort()` 50, with `home.view`, or `edit`). The type's list address (`admin.content.index`,
   `?locale=<code>`, else the list's language filter, else the default content language) answers with the form, never a
   list (`getListRedirectUrl()`, one query): the language's record → its edit page; none → the create page of that
   language, with `?from=` a record of the group when there is one (the "add a translation" page), so nothing is
-  written on GET and the record exists after the first Save. The form has no back link (`formBackLabel()` null) and is
+  written on GET and the record exists after the first Save. A user who may not create (`home.view` only) goes to
+  another language's record instead (read-only), or, with no home yet, to the dashboard with the toast
+  `content.form.home_missing`. The form has no back link (`formBackLabel()` null) and is
   headed "Home page" (`getRecordTitle()`); saving stays on the page. It is not in Site settings → Content types (no
   switch: it is on while configured; `required()` is true).
 - Registries: `content.home` like any `content.<key>` (form cards; columns and list actions are moot).
@@ -1412,10 +1421,12 @@ template kept), the first content menu item for those who may view it, `home.vie
 role matrix), `create` as `edit` and no delete for a super-admin either, the list address opening the create page of
 the default language with nothing written, then the language's edit page or a translation of the group, saving on the
 page without a back link, a new language's record joining the group (with and without `from`), a second home in a
-language refused, no Delete on the form and `DeleteRecord` refused, no row in Site settings → Content types, the key
+language refused, the create lock taken and released, a viewer sent to an existing home or the dashboard, the Gate
+refusing delete/forceDelete/restore of a home to a super-admin, no unlink, link or move (card and actions), no Delete on
+the form and `DeleteRecord` refused, no row in Site settings → Content types, the key
 `home` refused for a site's type, a config naming another type refused, and nothing of it with the config null.
 `tests/Feature/Content/MakeHomeTypeTest.php`: `hata:home` writes the class (sectioned fields, registers) and the config
-line, adds the line to a config without one, refuses an existing class, and hands the line over for a config of another
+line, replaces only the `content` section's `home` line, adds the line to a config without one, refuses an existing class, and hands the line over for a config of another
 shape.
 `tests/Feature/Admin/Content/ContentFormTest.php`: the content form on the resource pages: creating a post with its
 fields, terms, author and template, a page's addresses equal to `getUrl()`, a language not on the site 404, editing

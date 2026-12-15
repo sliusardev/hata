@@ -53,6 +53,18 @@ it('adds the line to a config that has none, and refuses to overwrite the class'
     $this->artisan('hata:home')->assertFailed()->expectsOutputToContain('already exists');
 });
 
+it('replaces only the content section\'s home line, not another section\'s home key', function () {
+    $file = $this->root.'/config/hata.php';
+    File::put($file, str_replace("    'panels' => [\n", "    'panels' => [\n        'home' => 'keep-me',\n", File::get($file)));
+
+    $this->artisan('hata:home')->assertSuccessful();
+
+    $config = require $file;
+
+    expect($config['panels']['home'])->toBe('keep-me')
+        ->and($config['content']['home'])->toBe('App\Hata\HomeType');
+});
+
 it('gives the line to add by hand when the config has another shape', function () {
     File::put($this->root.'/config/hata.php', "<?php\n\nreturn array();\n");
 

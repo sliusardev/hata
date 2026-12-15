@@ -1063,6 +1063,17 @@ abstract class Resource
     }
 
     /**
+     * Whether a record of a translatable resource may leave its group of translations or join another: the language
+     * card's Unlink, Choose (linking an existing record) and moving a saved record to another language. True by
+     * default; false hides them and `UnlinkTranslation`, `LinkTranslation` and `SaveRecord`'s language move refuse
+     * them (the home page's type: its records are one group, one per language). In memory.
+     */
+    public function allowsTranslationRegrouping(): bool
+    {
+        return true;
+    }
+
+    /**
      * The back link's label of the record form's header: the list's (`pluralModelLabel()`) by default. A block type
      * names the Blocks list, which every block type shares; null leaves the link out (the home page, which has no list).
      */

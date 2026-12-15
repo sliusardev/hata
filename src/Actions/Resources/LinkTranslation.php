@@ -29,7 +29,7 @@ class LinkTranslation
      * date and deletes the one left empty).
      *
      * @throws AuthorizationException when the user may not edit either record
-     * @throws ProtectedActionException when the resource has no translations, `$other` is not a record of it, either
+     * @throws ProtectedActionException when the resource keeps its groups (`fixed`, `allowsTranslationRegrouping()`), has no translations, `$other` is not a record of it, either
      *                                  is in the trash, they are already linked (`cannot_link`), or the group already
      *                                  has a record in `$other`'s language, a trashed one too (`taken`)
      */
@@ -37,6 +37,10 @@ class LinkTranslation
     {
         if (! $resource->allows('edit', $actor, $record) || ! $resource->allows('edit', $actor, $other)) {
             throw new AuthorizationException;
+        }
+
+        if (! $resource->allowsTranslationRegrouping()) {
+            throw ProtectedActionException::because('hata::resources.translations.fixed');
         }
 
         if (! $resource->isTranslatable() || ! $record instanceof ($resource::getModel()) || ! $other instanceof ($resource::getModel())

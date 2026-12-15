@@ -292,7 +292,8 @@ class SaveRecord
     }
 
     /**
-     * Whether the saved record may move to the language: a switched-on one its group has no record in (a trashed one
+     * Whether the saved record may move to the language: never for a resource that keeps its groups
+     * (`allowsTranslationRegrouping()`), else a switched-on one its group has no record in (a trashed one
      * counted), and nothing filed under it (its tree's children, trashed ones too). The rest (the parent's
      * translation, a free slug, the old address as a redirect) is the form's and `ResourcePaths`'.
      *
@@ -300,6 +301,10 @@ class SaveRecord
      */
     private function assertMayMove(Resource $resource, Model $record, string $locale): void
     {
+        if (! $resource->allowsTranslationRegrouping()) {
+            throw ValidationException::withMessages(['locale' => __('hata::resources.translations.fixed')]);
+        }
+
         if (! app(ContentLocales::class)->isActive($locale)) {
             throw ValidationException::withMessages(['locale' => __('hata::resources.translations.inactive')]);
         }

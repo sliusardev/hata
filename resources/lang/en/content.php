@@ -226,6 +226,8 @@ return [
         'excerpt_hint' => 'Shown in lists and when the page is shared.',
         'fields_card' => 'Details',
         'home_exists' => 'This language already has a home page. Open it from the Home page menu item.',
+        'home_busy' => 'Another home page is being saved right now. Try again in a moment.',
+        'home_missing' => 'The home page has not been filled in yet, and you may not create it.',
         'home_undeletable' => 'The home page cannot be deleted. To hide it in a language, make it a draft.',
         'select_none' => '—',
         'no_file' => 'No file chosen',

@@ -100,6 +100,7 @@ final class ResourceTranslations
     {
         $group = $record->getRelation(self::RELATION);
         $group = $group instanceof TranslationGroup ? $group : new TranslationGroup([], []);
+        $canLink = $canLink && $resource->allowsTranslationRegrouping();
         $locales = app(ContentLocales::class);
         $key = $resource->key();
         $editable = $resource->hasPage('edit');

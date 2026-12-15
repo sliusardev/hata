@@ -1065,6 +1065,12 @@ Everything here needs a `Translatable` model **and** a site with more than one c
 (`ResourceTranslations::shown()`); with one language there is no card, chip, filter or `locale` in an address, nothing
 of it is read, and a new record still gets the default language.
 
+`Resource::allowsTranslationRegrouping()` (true by default) says whether a record may leave its group or join another.
+False (the home page's type, [content](content.md)) hides the card's Unlink (its own and a translation's), Choose and
+the language-move select (`canUnlinkSelf()`, `moveChoices()`, `unlinkTarget()` and the slots' `canChoose`/`canUnlink`),
+and `UnlinkTranslation`, `LinkTranslation` (`ProtectedActionException`) and `SaveRecord`'s language move
+(`ValidationException` on `locale`) refuse them with `resources.translations.fixed`. In memory.
+
 - **The language card** (`partials/admin/resources/language-card`), first in the form's side column (the form then
   has one): a new record of its own chooses its language in a select of the switched-on languages (`locale`, bound
   live: changing it empties the relationship `Select`s that follow the language, whose choices are now another

@@ -6,7 +6,11 @@ use Hata\Content\ContentType;
 use Hata\Contracts\HataUser;
 use Hata\Models\Entry;
 use Hata\Support\Localization\ContentLocales;
+use Hata\Support\Resources\RootPathLock;
+use Hata\Support\Toast;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Validation\ValidationException;
 use WeakMap;
 
@@ -21,6 +25,16 @@ use WeakMap;
 class HomeType extends ContentType
 {
     public const string KEY = 'home';
+
+    /**
+     * The cache lock every home create takes (its first record included, when there is no row to lock yet).
+     */
+    public const string CREATE_LOCK = 'hata:home-create';
+
+    /**
+     * How long a create waits for another create's lock before it is refused, in seconds.
+     */
+    public int $lockWaitSeconds = 5;
 
     /**
      * The records whose group `beforeCreate()` chose (the type's group, the record having none), so `afterCreate()`
@@ -116,6 +130,22 @@ class HomeType extends ContentType
         return parent::permission($action === 'create' ? 'edit' : $action);
     }
 
+    /**
+     * The homes stay one group: no unlink, no link to another record, no move to another language.
+     */
+    public function allowsTranslationRegrouping(): bool
+    {
+        return false;
+    }
+
+    /**
+     * A home record is never deleted, trashed or restored, whatever the user (`Gate` refuses it too).
+     */
+    public function removesRecords(): bool
+    {
+        return false;
+    }
+
     public function deletionDenial(Model $record, HataUser $user): ?string
     {
         return (string) __('hata::content.form.home_undeletable');
@@ -139,9 +169,11 @@ class HomeType extends ContentType
 
     /**
      * The list's address answers with the form, in the language of `?locale=` (a switched-on content language; the
-     * list's language filter; else the default one): that language's record's edit page, else the create page of that
-     * language, a translation of the type's group when it has a record (`?from=`), so nothing is written before the
-     * first Save. One query (the type's records' keys and languages).
+     * list's language filter; else the default one): that language's record's edit page, else, for a user who may
+     * create it, the create page of that language, a translation of the type's group when it has a record (`?from=`),
+     * so nothing is written before the first Save. A user who may only view goes to another language's record (its
+     * form read-only), else to the dashboard with a toast. One query (the type's records' keys and languages, the
+     * trash counted as `beforeCreate()` counts it).
      *
      * @param  array<string, string>  $query
      */
@@ -152,7 +184,7 @@ class HomeType extends ContentType
         $requested = is_string($requested) && $requested !== '' ? $requested : ($query['locale'] ?? '');
         $locale = $locales->isActive($requested) ? $requested : $locales->defaultCode();
 
-        $records = Entry::query()->ofType($this->key())->orderBy('id')->get(['id', 'locale']);
+        $records = Entry::withTrashed()->ofType($this->key())->orderBy('id')->get(['id', 'locale']);
         $own = $records->firstWhere('locale', $locale);
 
         if ($own !== null) {
@@ -160,12 +192,24 @@ class HomeType extends ContentType
         }
 
         $source = $records->firstWhere('locale', $locales->defaultCode()) ?? $records->first();
+        $user = auth()->user();
+
+        if ($user instanceof HataUser && ! $this->allows('create', $user)) {
+            if ($source !== null) {
+                return $this->getUrl('edit', ['record' => $source->id]);
+            }
+
+            Toast::danger(__('hata::content.form.home_missing'));
+
+            return $this->panel()->route('dashboard');
+        }
 
         return $this->getUrl('create', array_filter(['locale' => $locale, 'from' => $source?->id]));
     }
 
     /**
-     * One home per language, the homes one group: under a lock on the type's rows (held to the save's end), a language
+     * One home per language, the homes one group: under the create lock (`CREATE_LOCK`, a cache lock: there may be no
+     * row to lock yet) and a lock on the type's rows, both held to the save's end, a language
      * that has one is refused (`locale`), and a new record without a group joins the type's. Its slug and path are the
      * type's key (no address: the columns are required, and the `(type, locale, path)` index then holds one home per
      * language in the database too). One query.
@@ -177,6 +221,8 @@ class HomeType extends ContentType
     public function beforeCreate(Model $record, array $data): void
     {
         if ($record instanceof Entry) {
+            $this->holdCreateLock($record);
+
             $homes = Entry::withTrashed()->ofType($this->key())->orderBy('id')->lockForUpdate()->get(['id', 'entry_group_id', 'locale']);
 
             if ($homes->contains('locale', $record->locale)) {
@@ -209,5 +255,33 @@ class HomeType extends ContentType
         }
 
         parent::afterCreate($record, $data);
+    }
+
+    /**
+     * Takes `CREATE_LOCK` until the transaction of the record's connection ends, so two first homes in two languages
+     * never start two groups.
+     *
+     * @throws ValidationException keyed `locale` when another create holds it longer than `$lockWaitSeconds`
+     */
+    private function holdCreateLock(Entry $record): void
+    {
+        $lock = Cache::lock(self::CREATE_LOCK, RootPathLock::SECONDS);
+
+        try {
+            $lock->block($this->lockWaitSeconds);
+        } catch (LockTimeoutException) {
+            throw ValidationException::withMessages(['locale' => __('hata::content.form.home_busy')]);
+        }
+
+        $connection = $record->getConnection();
+
+        if ($connection->transactionLevel() === 0) {
+            $lock->release();
+
+            return;
+        }
+
+        $connection->afterCommit(fn () => $lock->release());
+        $connection->afterRollBack(fn () => $lock->release());
     }
 }

@@ -401,6 +401,16 @@ abstract class ContentType extends Resource
     }
 
     /**
+     * Whether the type's records may be deleted, trashed or restored at all. False (the home page's type) makes the
+     * Gate refuse `delete`, `forceDelete` and `restore` on its entries for everyone, a super-admin too
+     * (`HataServiceProvider`'s first `Gate::before`). In memory.
+     */
+    public function removesRecords(): bool
+    {
+        return true;
+    }
+
+    /**
      * The permission actions the type registers under its key (`<key>.<action>`), which the role matrix and
      * `hata:permissions-sync` read: `view`, `create`, `edit` and `delete` (`ContentTypes::ACTIONS`). A type that has
      * no use for one returns fewer, and answers `can()` for the missing ones itself (`HomeType`: `view` and `edit`).

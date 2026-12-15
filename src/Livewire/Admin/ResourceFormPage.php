@@ -348,7 +348,7 @@ abstract class ResourceFormPage extends Component
     {
         $record = $this->record;
 
-        if ($record === null || $this->readOnly() || ! $this->translates()) {
+        if ($record === null || $this->readOnly() || ! $this->translates() || ! $this->resource->allowsTranslationRegrouping()) {
             return [];
         }
 
@@ -436,7 +436,7 @@ abstract class ResourceFormPage extends Component
     {
         $record = $this->record;
 
-        if ($record === null || $this->readOnly() || $this->translationSlots === []) {
+        if ($record === null || $this->readOnly() || $this->translationSlots === [] || ! $this->resource->allowsTranslationRegrouping()) {
             return false;
         }
 
@@ -570,7 +570,7 @@ abstract class ResourceFormPage extends Component
     {
         $record = $this->record;
 
-        if ($record === null || $this->readOnly() || ! $this->translates()) {
+        if ($record === null || $this->readOnly() || ! $this->translates() || ! $this->resource->allowsTranslationRegrouping()) {
             return null;
         }
 

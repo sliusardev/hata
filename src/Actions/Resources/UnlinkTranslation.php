@@ -22,13 +22,17 @@ class UnlinkTranslation
      * stays. The model is told of both groups (`touchTranslationGroup()`).
      *
      * @throws AuthorizationException when the user may not edit the record
-     * @throws ProtectedActionException when the record is in the trash (`trashed`) or alone in its group, a trashed
+     * @throws ProtectedActionException when the resource keeps its groups (`fixed`, `allowsTranslationRegrouping()`), the record is in the trash (`trashed`) or alone in its group, a trashed
      *                                  translation counted (`alone`)
      */
     public function handle(HataUser $actor, Resource $resource, Model $record): void
     {
         if (! $resource->allows('edit', $actor, $record)) {
             throw new AuthorizationException;
+        }
+
+        if (! $resource->allowsTranslationRegrouping()) {
+            throw ProtectedActionException::because('hata::resources.translations.fixed');
         }
 
         if (! $resource->isTranslatable() || ! $record instanceof ($resource::getModel()) || ! $record->exists) {

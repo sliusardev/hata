@@ -206,6 +206,7 @@ return [
         'move_has_children' => 'The language cannot be changed while records are filed under this one (in the trash too). Move or delete them first.',
         'cannot_link' => 'These records cannot be linked: one of them is in the trash, they are already linked, or it belongs elsewhere.',
         'alone' => 'This record has no translations to unlink from.',
+        'fixed' => 'The translations of this record stay together: it cannot be unlinked, linked to another record or moved to another language.',
         'trashed' => 'A record in the trash cannot be changed. Restore it first.',
         'unlink' => 'Unlink',
         'unlink_self' => 'Unlink this record from its translations',

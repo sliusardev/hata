@@ -2,8 +2,11 @@
 
 use App\Models\User;
 use Hata\Actions\Resources\DeleteRecord;
+use Hata\Actions\Resources\LinkTranslation;
+use Hata\Actions\Resources\UnlinkTranslation;
 use Hata\Content\Types\HomeType;
 use Hata\Content\Types\PagesType;
+use Hata\Exceptions\ProtectedActionException;
 use Hata\Livewire\Admin\Settings\ContentTypesSettingsPage;
 use Hata\Models\Entry;
 use Hata\Models\EntryGroup;
@@ -12,8 +15,11 @@ use Hata\Support\Admin\AdminMenu;
 use Hata\Support\Content\ContentTypes;
 use Hata\Support\Permissions\PermissionRegistry;
 use Hata\Support\Settings\SiteSettings;
+use Hata\Support\Toast;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
@@ -246,4 +252,85 @@ it('has no type, permissions, menu item or admin address with the config null', 
 
         $this->actingAs($admin)->get('/admin/content/home')->assertNotFound();
     });
+});
+
+it('keeps the homes one group: no unlink, link or language move, in the card or on the server', function () {
+    app(SiteSettings::class)->put([
+        'content_locales' => [['code' => 'en', 'active' => true], ['code' => 'uk', 'active' => true], ['code' => 'pl', 'active' => true]],
+    ]);
+    $editor = homeEditor();
+    $this->actingAs($editor);
+    $en = savedHome('en', 'Welcome');
+    $uk = savedHome('uk', 'Вітаємо', ['from' => (string) $en->id]);
+    $home = app(Resources::class)->find('home');
+
+    Livewire::test('hata::admin.resources.edit', ['resource' => 'home', 'record' => $en->id])
+        ->assertDontSeeHtml('data-test="unlink-translation"')
+        ->assertDontSeeHtml('data-test="translation-unlink-uk"')
+        ->assertDontSeeHtml('data-test="record-locale-move"')
+        ->call('confirmUnlink', $uk->id)
+        ->assertNotFound();
+
+    Livewire::test('hata::admin.resources.edit', ['resource' => 'home', 'record' => $en->id])
+        ->set('locale', 'pl')
+        ->assertSet('locale', 'en');
+
+    expect(fn () => app(UnlinkTranslation::class)->handle($editor, $home, $uk))->toThrow(ProtectedActionException::class, __('hata::resources.translations.fixed'))
+        ->and(fn () => app(LinkTranslation::class)->handle($editor, $home, $en, $uk))->toThrow(ProtectedActionException::class, __('hata::resources.translations.fixed'))
+        ->and(fn () => saveEntry($editor, 'home', 'pl', ['title' => 'Welcome'], record: $en->fresh()))->toThrow(ValidationException::class, __('hata::resources.translations.fixed'))
+        ->and($en->fresh()->locale)->toBe('en')
+        ->and($uk->fresh()->entry_group_id)->toBe($en->entry_group_id);
+});
+
+it('takes the create lock, so two first homes never start two groups', function () {
+    $this->actingAs(homeEditor());
+    app(ContentTypes::class)->home()->lockWaitSeconds = 0;
+    $held = Cache::lock(HomeType::CREATE_LOCK, 30);
+    $held->get();
+
+    homeCreateForm(['locale' => 'en'])->set('data.title', 'Welcome')->call('save')->assertHasErrors(['locale' => __('hata::content.form.home_busy')]);
+
+    expect(Entry::query()->count())->toBe(0);
+
+    $held->release();
+    savedHome('en', 'Welcome');
+
+    // released when the save's transaction ended
+    $again = Cache::lock(HomeType::CREATE_LOCK, 30);
+
+    expect($again->get())->toBeTrue();
+
+    $again->release();
+});
+
+it('sends a user who may only view to a home that exists, else to the dashboard with a toast', function () {
+    $viewer = User::factory()->withPermissions(['admin.access', 'home.view'])->create();
+    $this->actingAs($viewer);
+
+    $this->get(route('admin.content.index', ['resource' => 'home']))->assertRedirect(route('admin.dashboard'));
+
+    expect(session(Toast::SESSION_KEY)['text'])->toBe(__('hata::content.form.home_missing'));
+
+    $this->actingAs(homeEditor());
+    $en = savedHome('en', 'Welcome');
+    $this->actingAs($viewer);
+
+    $this->get(route('admin.content.index', ['resource' => 'home', 'locale' => 'uk']))
+        ->assertRedirect(route('admin.content.edit', ['resource' => 'home', 'record' => $en->id]));
+});
+
+it('refuses delete, forceDelete and restore of a home entry at the Gate, for a super-admin too', function () {
+    $superAdmin = User::factory()->withRole('super-admin')->create();
+    $this->actingAs($superAdmin);
+    $en = savedHome('en', 'Welcome');
+    $page = Entry::factory()->create();
+
+    foreach ([$superAdmin, homeEditor()] as $user) {
+        foreach (['delete', 'forceDelete', 'restore'] as $ability) {
+            expect(Gate::forUser($user)->allows($ability, $en))->toBeFalse();
+        }
+    }
+
+    expect(Gate::forUser($superAdmin)->allows('update', $en))->toBeTrue()
+        ->and(Gate::forUser($superAdmin)->allows('delete', $page))->toBeTrue();
 });

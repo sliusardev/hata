@@ -719,6 +719,14 @@ class HataServiceProvider extends ServiceProvider
 
         Gate::policy(HataUser::class, UserPolicy::class);
 
+        // first: the entries of a type that never removes records (the home page's) are refused to everyone, before the
+        // super admin passes everything (in memory: the type from the registry)
+        Gate::before(
+            fn (mixed $user, string $ability, array $arguments): ?bool => in_array($ability, ['delete', 'forceDelete', 'restore'], true)
+                && ($arguments[0] ?? null) instanceof Entry
+                && app(ContentTypes::class)->find((string) $arguments[0]->type)?->removesRecords() === false ? false : null,
+        );
+
         Gate::before(
             fn (mixed $user): ?bool => $user instanceof HataUser && $user->isSuperAdmin() ? true : null,
         );
