@@ -242,7 +242,8 @@ it('refuses password(), confirmed(), a required() closure and dehydration where 
         ->and(TextInput::make('a')->required(fn (): bool => true)->problemIn(FormPlace::ContentType))->toContain('uses required() with a closure')
         ->and(TextInput::make('a')->required(fn (): bool => true)->problemIn(FormPlace::Resource))->toBeNull()
         ->and(TextInput::make('a')->dehydrated(false)->problemIn(FormPlace::ThemeSettings))->toContain('uses dehydrated()')
-        ->and(TextInput::make('a')->dehydrateStateUsing(fn ($state) => $state)->problemIn(FormPlace::ContentType))->toContain('dehydrateStateUsing()')
+        ->and(TextInput::make('a')->dehydrateStateUsing(fn ($state) => $state)->problemIn(FormPlace::ThemeSettings))->toContain('dehydrateStateUsing()')
+        ->and(TextInput::make('a')->dehydrateStateUsing(fn ($state) => $state)->dehydrated(false)->problemIn(FormPlace::ContentType))->toBeNull()
         ->and(fn () => Repeater::make('rows')->schema([TextInput::make('a')->password()]))->toThrow(InvalidArgumentException::class, 'uses password()')
         ->and(fn () => Repeater::make('rows')->schema([TextInput::make('a')->required(fn (): bool => true)]))->toThrow(InvalidArgumentException::class, 'required() with a closure')
         ->and(fn () => Repeater::make('rows')->schema([TextInput::make('a')->dehydrated(false)]))->toThrow(InvalidArgumentException::class, 'dehydrated()');
@@ -371,7 +372,7 @@ it('keeps a visible() field only where its condition holds, and a page form leav
 });
 
 it('refuses hidden() and visible() where every field is drawn', function () {
-    expect(TextInput::make('model')->hidden()->problemIn(FormPlace::ContentType))->toContain('hidden()')
+    expect(TextInput::make('model')->hidden()->problemIn(FormPlace::ContentType))->toBeNull()
         ->and(TextInput::make('model')->visible(false)->problemIn(FormPlace::ThemeSettings))->toContain('hidden()')
         ->and(TextInput::make('model')->hidden()->problemIn(FormPlace::Resource))->toBeNull();
 });

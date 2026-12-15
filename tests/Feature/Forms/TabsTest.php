@@ -14,6 +14,7 @@ use Hata\Resources\ResourceForm;
 use Hata\Resources\Resources;
 use Hata\Support\Admin\Forms\FormContext;
 use Hata\Support\Content\ContentTypes;
+use Hata\Support\Permissions\PermissionRegistry;
 use Livewire\Component;
 use Livewire\Livewire;
 use Tests\Fixtures\Resources\Machine;
@@ -236,11 +237,15 @@ it('refuses a Tab at the top of a form', function () {
     Form::make([Tab::make('X')]);
 })->throws(InvalidArgumentException::class, 'A page form holds fields, sections and tabs only, not ['.Tab::class.'].');
 
-it('refuses tabs in a content type', function () {
-    expect(fn () => app(ContentTypes::class)->register(tabsContentType([
+it('takes tabs in a content type, and refuses a Tab at its top', function () {
+    $type = tabsContentType([
         TextInput::make('a'),
         Tabs::make()->tabs([Tab::make('X')->schema([TextInput::make('b')])]),
-    ])))->toThrow(InvalidArgumentException::class, 'The content type [tab-notes] holds fields only, not ['.Tabs::class.']: its form is laid out by Hata (Details and For all languages), without sections or tabs.');
+    ]);
+
+    expect(app(ContentTypes::class)->register($type)->get('tab-notes')->valueFields())->toHaveCount(2)
+        ->and(fn () => (new ContentTypes(new PermissionRegistry))->register(tabsContentType([Tab::make('X')])))
+        ->toThrow(InvalidArgumentException::class, 'The content type [tab-notes] holds fields, sections and tabs only, not ['.Tab::class.'].');
 });
 
 it('refuses a field of a tab that does not apply to the place', function () {

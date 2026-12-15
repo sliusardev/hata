@@ -18,12 +18,12 @@ it('watches the field\'s value in the browser with $state, $old, $get and $set, 
         ->and(TextInput::make('name')->afterStateUpdatedJs('  ')->afterStateUpdatedJs)->toBeNull();
 });
 
-it('is a resource\'s and a page\'s field method only', function () {
+it('is a resource\'s, a content type\'s and a page\'s field method only', function () {
     $field = TextInput::make('name')->afterStateUpdatedJs('console.log($state)');
 
     expect($field->problemIn(FormPlace::Resource))->toBeNull()
         ->and($field->problemIn(FormPlace::Page))->toBeNull()
-        ->and($field->problemIn(FormPlace::ContentType))->toContain('afterStateUpdatedJs()')
+        ->and($field->problemIn(FormPlace::ContentType))->toBeNull()
         ->and($field->problemIn(FormPlace::ThemeSettings))->toContain('afterStateUpdatedJs()')
         ->and(fn () => Repeater::make('rows')->schema([$field]))->toThrow(InvalidArgumentException::class, 'afterStateUpdatedJs()');
 });

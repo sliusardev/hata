@@ -113,17 +113,17 @@ it('keeps the condition of a section narrowed to fewer fields', function () {
         ->and(array_map(fn ($field) => $field->name, $kept->fields))->toBe(['a']);
 });
 
-it('applies to a resource\'s and a page\'s form only', function () {
+it('applies to a resource\'s, a content type\'s and a page\'s form only', function () {
     $field = TextInput::make('a')->visibleJs("\$get('b')");
 
     expect($field->problemIn(FormPlace::Resource))->toBeNull()
         ->and($field->problemIn(FormPlace::Page))->toBeNull()
-        ->and($field->problemIn(FormPlace::ContentType))->toBe("uses visibleJs() or hiddenJs(): only a resource's or a page's field may (a content type draws every field). Remove them.")
-        ->and(TextInput::make('a')->hiddenJs("\$get('b')")->problemIn(FormPlace::ThemeSettings))->toBe("uses visibleJs() or hiddenJs(): only a resource's or a page's field may (a theme setting draws every field). Remove them.")
+        ->and($field->problemIn(FormPlace::ContentType))->toBeNull()
+        ->and(TextInput::make('a')->hiddenJs("\$get('b')")->problemIn(FormPlace::ThemeSettings))->toBe("uses visibleJs() or hiddenJs(): only a resource's, a content type's or a page's field may (a theme setting draws every field). Remove them.")
         ->and(fn () => Repeater::make('rows')->schema([TextInput::make('a')->visibleJs("\$get('b')")]))->toThrow(InvalidArgumentException::class, 'visibleJs() or hiddenJs()');
 });
 
-it('is refused when a content type registers a field with it', function () {
+it('is taken when a content type registers a field with it', function () {
     $type = new class extends ContentType
     {
         public function key(): string
@@ -152,7 +152,7 @@ it('is refused when a content type registers a field with it', function () {
         }
     };
 
-    expect(fn () => app(ContentTypes::class)->register($type))->toThrow(InvalidArgumentException::class, 'visibleJs() or hiddenJs()');
+    expect(app(ContentTypes::class)->register($type)->get('js-notes')->field('a')?->visibleJs)->toBe("\$get('b')");
 });
 
 it('draws on a resource\'s form, in a tab too', function () {

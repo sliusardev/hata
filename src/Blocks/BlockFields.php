@@ -53,7 +53,7 @@ final class BlockFields
         $type = $block->type();
         $ids = $type->supports('body') ? app(BodySanitizer::class)->mediaIds($block->body) : [];
 
-        foreach ($type->fields() as $field) {
+        foreach ($type->valueFields() as $field) {
             if ($field->holdsMedia()) {
                 $ids = [...$ids, ...$field->mediaIds($block->fieldValue($field->name))];
             }
@@ -71,7 +71,7 @@ final class BlockFields
     {
         $links = [];
 
-        foreach ($block->type()->fields() as $field) {
+        foreach ($block->type()->valueFields() as $field) {
             if ($field->holdsLinks()) {
                 $links = [...$links, ...$field->links($block->fieldValue($field->name))];
             }

@@ -364,7 +364,7 @@ class ResourcePage
     {
         $ids = [];
 
-        foreach ($type->fields() as $field) {
+        foreach ($type->valueFields() as $field) {
             if ($field instanceof Gallery) {
                 $ids[$field->name] = $field->mediaIds($entry->fieldValue($field->name));
             }

@@ -8,6 +8,7 @@ use Hata\Content\TermFilter;
 use Hata\Forms\Components\Field;
 use Hata\Forms\Components\Placeholder;
 use Hata\Forms\FormPlace;
+use Hata\Forms\Schema;
 use Hata\Hata;
 use Hata\Resources\Resource;
 use Hata\Resources\Resources;
@@ -45,7 +46,8 @@ class ContentTypes
      * is seen by `hata:permissions-sync` and the role matrix. Refuses a key already registered or already a permission
      * group (a page's, a resource's, Hata's own `users`). A base that is not one slug in some language of the catalogue
      * is assertValidBases()' (the suite, `hata:content-type`, `hata:content-check`), not a request's. Also refuses a base that another public source (a module's, not content) claims in some language
-     * (assertBasesFree()), and anything in `fields()` that is not a field (a content type's form has no sections or tabs).
+     * (assertBasesFree()), anything in `fields()` that is neither a field nor a container (a `Section`, `Tabs`, …), and a
+     * field anywhere in them that does not apply to a content type (`Field::problemIn()`).
      * A type is also a resource of kind `Content` (`Resources::register()`, in the admin), found by its key wherever a
      * resource is; a taxonomy adds its filter to its types' lists (`TermFilter`). Costs no query.
      *
@@ -70,14 +72,10 @@ class ContentTypes
             throw new InvalidArgumentException("The content type [{$type->key()}] cannot be registered: its key is already the permission group [{$type->key()}] of another part of the admin, whose permissions it would share. Give the type another key.");
         }
 
-        /** @var array<mixed> $fields what a site's `fields()` may hold, whatever its declared type */
-        $fields = $type->fields();
+        /** @var array<mixed> $components what a site's `fields()` may hold, whatever its declared type */
+        $components = $type->fields();
 
-        foreach ($fields as $field) {
-            if (! $field instanceof Field) {
-                throw new InvalidArgumentException("The content type [{$type->key()}] holds fields only, not [".get_debug_type($field).']: its form is laid out by Hata (Details and For all languages), without sections or tabs.');
-            }
-
+        foreach (Schema::fields(Schema::components($components, "The content type [{$type->key()}]")) as $field) {
             if ($field instanceof Placeholder) {
                 $field->ensureShowsSomething();
             }

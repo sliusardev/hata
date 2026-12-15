@@ -184,13 +184,15 @@ trait HasStateHooks
      */
     private function callStateHook(Closure $callback, array &$state, array $extra, ?Model $record, ?FormContext $context): void
     {
-        $get = new Get($state);
+        // a field's `HasJsVisibility::$stateAliases`
+        $aliases = $this->stateAliases;
+        $get = new Get($state, $aliases);
 
         self::evaluate($callback, [
             'state' => $get($this->name),
             ...$extra,
             'get' => $get,
-            'set' => new Set($state),
+            'set' => new Set($state, $aliases),
             'record' => $record,
             'operation' => self::operation($record, $context),
             'context' => $context,

@@ -19,14 +19,18 @@ final class Set
 
     /**
      * @param  array<array-key, mixed>  $state
+     * @param  array<string, string>  $aliases  first segments read under another key (`StatePath`): a content type's
+     *                                          own fields by the names it declares them (`$get('phone')`)
      */
-    public function __construct(array &$state)
+    public function __construct(array &$state, private readonly array $aliases = [])
     {
         $this->state = &$state;
     }
 
     public function __invoke(string $path, mixed $value): mixed
     {
+        $path = StatePath::resolve($path, $this->aliases);
+
         if (array_key_exists($path, $this->state)) {
             $this->state[$path] = $value;
         } else {

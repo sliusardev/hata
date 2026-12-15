@@ -11,7 +11,7 @@ use InvalidArgumentException;
  * Tabs in a form (`Tabs::make()->tabs([Tab::make('Prices')->schema([...]), ...])`), Filament's names: each `Tab` holds
  * fields, sections and further tabs. Like a `Section`, tabs only arrange the form: their fields are the form's fields
  * as if they were listed one by one (one state, one set of rules, one Save). They sit in the main column or inside a
- * tab, never in a section and never `aside()`; a content type's form holds none.
+ * tab, never in a section and never `aside()`.
  */
 class Tabs implements Container
 {

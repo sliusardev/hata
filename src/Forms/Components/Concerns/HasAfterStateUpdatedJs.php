@@ -2,6 +2,7 @@
 
 namespace Hata\Forms\Components\Concerns;
 
+use Hata\Forms\StatePath;
 use Illuminate\Support\Js;
 
 /**
@@ -43,10 +44,13 @@ trait HasAfterStateUpdatedJs
         }
 
         $path = Js::from($statePath)->toHtml();
+        // a field's `HasJsVisibility::$stateAliases`
+        $aliases = $this->stateAliases;
+        $setPath = $aliases === [] ? 'path' : '('.StatePath::jsKeys($aliases).')(path).join(\'.\')';
 
         return 'void $wire.$watch('.$path.', ($state, $old) => { '
-            .'const $get = (path) => String(path).split(\'.\').reduce((value, key) => value?.[key], $wire.data); '
-            .'const $set = (path, value) => $wire.$set(\'data.\' + path, value, false); '
+            .'const $get = '.StatePath::jsGet($aliases).'; '
+            .'const $set = (path, value) => $wire.$set(\'data.\' + '.$setPath.', value, false); '
             .$this->afterStateUpdatedJs.' })';
     }
 }

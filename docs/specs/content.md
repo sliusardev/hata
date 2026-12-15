@@ -25,7 +25,7 @@ The site-facing names are Filament's (decision 94). A type is a small class:
 | `hierarchical()` | records form a tree with a parent and a path |
 | `base($locale)` | first address segment of the type in a language, or null for the root; must be one slug in the slug format (`assertValidBase()`) |
 | `routable()` | whether the type's records have public addresses: true by default, false (final) for a block type (`BlockType`, [blocks](blocks.md)), which the router, the sitemap, the public lists, the content dashboard widget and the Content group of the admin menu leave out |
-| `fields()` | the extra fields (none by default); `field($name)`; `valueFields()` (the fields that hold a value, every `Placeholder` left out), and on it `sharedFields()`, `localFields()` and `searchableFields()`; `localFormFields()` (what the form draws per translation, `Info` included) |
+| `fields()` | the extra fields (none by default), plain or laid out in `Section`s and `Tabs` ("Layout of a type's fields" below); `field($name)` (in containers too); `valueFields()` (the fields that hold a value, every `Placeholder` left out), and on it `sharedFields()`, `localFields()` and `searchableFields()`; `localFormFields()` (what the form draws per translation, `Info` included) |
 | `description()` | the line under the admin list's heading, from `{translationGroup('content')}.types.<key>.description` |
 | `createLabel()` | the list's "Create" button ("Create page"), from `{translationGroup('content')}.types.<key>.create` |
 | `newLabel()` | the heading of a new record's form ("New page"), from `{translationGroup('content')}.types.<key>.new`, else `createLabel()` |
@@ -180,11 +180,56 @@ hooks a field kind overrides and a site's own field kind are in [forms](forms.md
 content types' own. The values are stored in the record's JSON column `fields` (a `shared()` field, the same in every
 language of a record group, in the record's JSON column `shared`, written to every record of the group on save). `translatable()` (a value per content language) is for theme
 settings only: registering a content type with a translatable field throws an `InvalidArgumentException` naming the
-field (see `docs/specs/themes.md`). So do `aside()` (a content type's form has no side column for its fields),
-`unique()` (only a resource checks its table) and `disabled()` (a record's fields are copied between translations, so
-keeping a disabled field's stored value needs a rule of its own, not built): `ContentTypes::register()` refuses them
-through `Field::problemIn(FormPlace::ContentType)` (decision 97), e.g. `The field [code] of the content type [notes]
-uses aside(): only a resource's or a page's form has a side column. Remove aside().`
+field (see `docs/specs/themes.md`). So do `unique()` (only a resource checks its table), `disabled()` (a record's
+fields are copied between translations, so keeping a disabled field's stored value needs a rule of its own, not
+built), a `required()` closure (the form has no create or edit operation for it), `password()`/`confirmed()`,
+`disableOptionWhen()` and `getSearchResultsUsing()`: `ContentTypes::register()` refuses them, inside sections and tabs
+too, through `Field::problemIn(FormPlace::ContentType)` (decision 97), e.g. `The field [code] of the content type
+[notes] uses unique(): only a resource's field may (it checks the resource's table). Remove unique().` What a
+resource's field takes for its layout and its behaviour in the form a content type's field takes too: `aside()`,
+`columnSpan()`, `hidden()`/`visible()`, `visibleJs()`/`hiddenJs()`, `afterStateUpdatedJs()`, the state hooks
+(`afterStateHydrated()`, `live()` with `afterStateUpdated()`, `beforeStateDehydrated()`), `formatStateUsing()`,
+`dehydrated()` and `dehydrateStateUsing()`: the type's form is a resource form saved by `SaveRecord`, so they run as on
+a resource (a `hidden()` field is neither drawn nor written, so its stored value is kept; one `dehydrated(false)` is
+not written either).
+
+**Layout of a type's fields.** `fields()` may hold `Section`s (with `columns()`, `description()`, `aside()`,
+`visibleJs()`), `Tabs` and any other container ([forms](forms.md), "Containers"), and plain fields among them:
+
+```php
+public function fields(): array
+{
+    return [
+        Section::make('hata_content.types.shops.sections.contact')->columns(2)->schema([
+            TextInput::make('phone'),
+            TextInput::make('email')->visibleJs(<<<'JS'
+                $get('phone') !== ''
+                JS),
+        ]),
+        Tabs::make()->tabs([
+            Tab::make('hata_content.types.shops.tabs.hours')->schema([Repeater::make('hours')->schema([...])]),
+        ]),
+        Section::make('hata_content.types.shops.sections.prices')->aside()->schema([
+            TextInput::make('price')->numeric()->shared(),
+        ]),
+    ];
+}
+```
+
+The placement in the default `form()` (`ContentType::ownsLayout()`): with **no container and no `aside()` field**
+among the top-level items, exactly as before (the fields of each translation in the "Fields" card of the main column,
+the `shared()` ones in the side "For all languages" card). With **any container or `aside()` field**, the type owns
+the placement: its top-level items go, in order, into the main column after the body and the excerpt and before SEO,
+those sent `aside()` into the side column after the taxonomies' cards and before the image; Hata adds no "Fields" or
+"For all languages" card (a top-level plain field is drawn as the form draws a field between cards). The fields keep
+their storage: each is renamed into its JSON column (`fields.<name>`, or `shared.<name>` for a `shared()` one) inside
+its container too, so the Livewire state (`data.fields.phone`), the validation keys and errors (`data.fields.phone`)
+and the search index are as for a plain field. **`$get` reads a type's own fields by the names it declares them**:
+`$get('phone')`, in `visibleJs()`, `afterStateUpdatedJs()` (and its `$set`) and the server-side hooks' `Get`/`Set`,
+is `data.fields.phone` (`price`, a shared one, is `data.shared.price`); any other name reads the form's root as
+elsewhere (`$get('title')`, `$get('fields.phone')`). A type's own field named like a common one (`title`) is read as
+the type's. The aliases (`Hata\Forms\StatePath`) are code: no query, no request. Block types are content types and
+take the same.
 
 **Defaults.** A field's `default()` fills a new record's form (`Form::fill()`) and a repeater's new row; a new
 translation copies its source instead, and an existing record shows what it stores.
@@ -209,7 +254,7 @@ The methods every field answers (`validationRules()`, `rulesAt()`, `toStorage()`
 `holdsValue()`, `canBeShared()`, `canBeNested()`, `usableInThemeSettings()`, `holdsLinks()`/`links()`,
 `mediaIds()`/`holdsMedia()`/`withoutMedia()`) are listed in [forms](forms.md), "Making a field of your own". On a
 content type's form: `rules()` is validated with the field's own rules (the resource form's `rulesAt("data.fields.<name>")`
-for every field that holds a value); `aside()`, `unique()` and `disabled()` are refused (above); a field's view gets `$field`, `$model`
+for every field that holds a value); `unique()` and `disabled()` are refused (above); a field's view gets `$field`, `$model`
 (`data.fields.<name>`, `data.shared.<name>`), `$readOnly`, `$images`, `$locale`, `$record` (null on a create form) and `$context`.
 
 A rich text field follows the body's rules: the same allowlist on save, narrowed to its buttons (so it may be printed

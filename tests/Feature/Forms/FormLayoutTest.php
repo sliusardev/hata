@@ -84,12 +84,12 @@ it('refuses unknown breakpoints and counts outside 1 to 12', function () {
         ->and(fn () => TextInput::make('a')->columnSpan('half'))->toThrow(InvalidArgumentException::class, '[half]');
 });
 
-it('takes columnSpan() in a resource\'s and a page\'s form only', function () {
+it('takes columnSpan() in a resource\'s, a content type\'s and a page\'s form only', function () {
     $field = TextInput::make('a')->columnSpan(2);
 
     expect($field->problemIn(FormPlace::Page))->toBeNull()
         ->and($field->problemIn(FormPlace::Resource))->toBeNull()
-        ->and($field->problemIn(FormPlace::ContentType))->toContain('uses columnSpan()')
+        ->and($field->problemIn(FormPlace::ContentType))->toBeNull()
         ->and($field->problemIn(FormPlace::ThemeSettings))->toContain('uses columnSpan()')
         ->and($field->problemInRow())->toContain('uses columnSpan()');
 });

@@ -227,15 +227,17 @@ it('gives Get and Set by their type whatever the parameters\' names, and reads a
         ->and($flat)->toBe(['seo.title' => 'x', 'nested' => ['b' => 'c', 'd' => 'e']]);
 });
 
-it('refuses the state hooks in a content type, a theme setting and a repeater\'s row', function () {
+it('refuses the state hooks in a theme setting and a repeater\'s row, and a content type takes them', function () {
     $hydrated = TextInput::make('a')->afterStateHydrated(fn () => null);
     $both = TextInput::make('a')->live()->afterStateUpdated(fn () => null);
 
     expect($hydrated->problemIn(FormPlace::Resource))->toBeNull()
         ->and($hydrated->problemIn(FormPlace::Page))->toBeNull()
-        ->and($hydrated->problemIn(FormPlace::ContentType))->toBe("uses afterStateHydrated(): only a resource's or a page's field may (a content type's form runs no field code). Remove afterStateHydrated().")
+        ->and($hydrated->problemIn(FormPlace::ContentType))->toBeNull()
+        ->and($hydrated->problemIn(FormPlace::ThemeSettings))->toBe("uses afterStateHydrated(): only a resource's, a content type's or a page's field may (a theme setting's form runs no field code). Remove afterStateHydrated().")
         ->and(TextInput::make('a')->beforeStateDehydrated(fn () => null)->problemIn(FormPlace::ThemeSettings))->toContain('uses beforeStateDehydrated()')
-        ->and($both->problemIn(FormPlace::ThemeSettings))->toBe("uses live() and afterStateUpdated(): only a resource's or a page's field may (a theme setting's form runs no field code). Remove them.")
+        ->and($both->problemIn(FormPlace::ContentType))->toBeNull()
+        ->and($both->problemIn(FormPlace::ThemeSettings))->toBe("uses live() and afterStateUpdated(): only a resource's, a content type's or a page's field may (a theme setting's form runs no field code). Remove them.")
         ->and($both->problemInRow())->toBe("uses live() and afterStateUpdated() (a row's fields run no field code). Remove them")
         ->and(fn () => Repeater::make('rows')->schema([TextInput::make('a')->live()]))->toThrow(InvalidArgumentException::class, 'uses live()')
         ->and(fn () => Repeater::make('rows')->schema([TextInput::make('a')->beforeStateDehydrated(fn () => null)]))->toThrow(InvalidArgumentException::class, 'uses beforeStateDehydrated()');

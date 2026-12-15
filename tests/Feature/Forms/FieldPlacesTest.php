@@ -136,9 +136,8 @@ it('refuses translatable on a resource field', function () {
         ->toThrow(ResourceRegistrationException::class, 'The field [name] of the resource [place-machines] uses translatable(): only a theme setting or a page form may (a value per content language). Remove translatable().');
 });
 
-it('refuses aside on a content type field', function () {
-    expect(fn () => app(ContentTypes::class)->register(placesType([TextInput::make('code')->aside()])))
-        ->toThrow(InvalidArgumentException::class, "The field [code] of the content type [place-notes] uses aside(): only a resource's or a page's form has a side column. Remove aside().");
+it('accepts aside on a content type field', function () {
+    expect(app(ContentTypes::class)->register(placesType([TextInput::make('code')->aside()]))->get('place-notes')->ownsLayout())->toBeTrue();
 });
 
 it('refuses unique on a content type field', function () {
@@ -185,7 +184,7 @@ it('marks a theme broken for aside, unique, shared, searchable or disabled', fun
         ->and($theme->broken)->toBe("settings: the field \"phone\" {$reason}")
         ->and($theme->settings)->toBe([]);
 })->with([
-    'aside' => ['Hata\Forms\Components\TextInput::make("phone")->aside()', "uses aside(): only a resource's or a page's form has a side column. Remove aside()."],
+    'aside' => ['Hata\Forms\Components\TextInput::make("phone")->aside()', "uses aside(): only a resource's, a content type's or a page's form has a side column. Remove aside()."],
     'unique' => ['Hata\Forms\Components\TextInput::make("phone")->unique()', "uses unique(): only a resource's field may (it checks the resource's table). Remove unique()."],
     'shared' => ['Hata\Forms\Components\TextInput::make("phone")->shared()', "uses shared(): only a content type's or a translatable resource's field may (one value for every language). Remove shared()."],
     'searchable' => ['Hata\Forms\Components\TextInput::make("phone")->searchable()', "uses searchable(): only a resource's or a content type's field is searched (a theme setting has no search index). Remove searchable()."],
