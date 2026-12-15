@@ -115,7 +115,8 @@ final class MenuResolver
                 $this->homeGroup = $row->entry_group_id;
             }
 
-            if (isset($this->loaded[$row->entry_group_id]) && $row->locale === $this->locale && in_array($row->type, $routable, true) && $row->isPublic()) {
+            if (isset($this->loaded[$row->entry_group_id]) && $row->locale === $this->locale && in_array($row->type, $routable, true) && $row->isPublic()
+                && $row->type()->publicBase($row->locale) !== null) {
                 $this->targets[$row->entry_group_id] = $row;
             }
         }

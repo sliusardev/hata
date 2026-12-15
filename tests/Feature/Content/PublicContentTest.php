@@ -1,6 +1,9 @@
 <?php
 
 use App\Models\User;
+use Hata\Blocks\BlockContext;
+use Hata\Blocks\MenuLink;
+use Hata\Blocks\MenuResolver;
 use Hata\Http\Middleware\LookUpContent;
 use Hata\Http\Middleware\SetContentLocale;
 use Hata\Models\Entry;
@@ -200,6 +203,17 @@ describe('pages', function () {
         expect($this->get('/sitemap.xml')->assertOk()->streamedContent())
             ->toContain('<loc>'.url('/tovary/mug').'</loc>')
             ->not->toContain('/cup');
+
+        // a menu link to the group leads nowhere in that language, rather than failing the page
+        $menu = fn (string $locale): MenuResolver => tap(
+            new MenuResolver($locale, new BlockContext, app(ContentTypes::class), app(ContentLocales::class)),
+            fn (MenuResolver $resolver) => $resolver->load([MenuLink::entry($mug->entry_group_id)]),
+        );
+
+        $stored = ['kind' => MenuLink::KIND_ENTRY, 'group' => $mug->entry_group_id];
+
+        expect($menu('en')->link($stored))->toBeNull()
+            ->and($menu('uk')->link($stored)['url'] ?? null)->toBe(url('/tovary/mug'));
     });
 
     it('prints the image with its size and alt, and the title from the SEO title or the title', function () {

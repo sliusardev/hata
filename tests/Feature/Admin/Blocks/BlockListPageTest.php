@@ -97,7 +97,7 @@ it('lists the blocks of every type with their Type and Position columns', functi
         ->toContain('data-test="blocks-tab-all"')
         ->toContain('data-test="blocks-tab-positions"')
         ->not->toContain('About us')
-        ->not->toContain($note->url(false))
+        ->not->toContain('href="/'.$note->path.'"')
         ->not->toContain('data-test="view-entry-'.$note->id.'"');
 
     expect($page->exists)->toBeTrue();

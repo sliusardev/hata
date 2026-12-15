@@ -338,7 +338,8 @@ class ResourcePage
      */
     private function termsOf(Entry $entry): array
     {
-        $taxonomies = array_filter($this->types->taxonomiesOf($entry->type), fn (ContentType $taxonomy): bool => $this->types->isActive($taxonomy->key()));
+        $taxonomies = array_filter($this->types->taxonomiesOf($entry->type), fn (ContentType $taxonomy): bool => $this->types->isActive($taxonomy->key())
+            && $taxonomy->publicBase($entry->locale) !== null);
 
         if ($taxonomies === []) {
             return [];

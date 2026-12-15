@@ -59,7 +59,10 @@ it('offers no View action and no address on a block\'s row', function () {
     Livewire::test('hata::admin.blocks.index')
         ->assertSeeHtml('data-test="edit-entry-link-'.$block->id.'"')
         ->assertDontSeeHtml('data-test="view-entry-'.$block->id.'"')
-        ->assertDontSee($block->url(false));
+        ->assertDontSeeHtml('href="/'.$block->path.'"');
+
+    // a block has no public address at all
+    expect(fn () => $block->url(false))->toThrow(LogicException::class);
 });
 
 it('costs the same queries whatever the number of blocks', function () {
