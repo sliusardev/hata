@@ -273,8 +273,11 @@ test('the statement of a move names the table with the connection\'s prefix and 
         DB::connection()->setTablePrefix('');
     }
 
+    // one spelling for every grammar: MySQL's backticks, PostgreSQL's `::text` cast before `like`
+    $query = str_replace(['`', '::text'], ['"', ''], $statements[0]['query']);
+
     expect($statements)->toHaveCount(1)
-        ->and($statements[0]['query'])->toStartWith('UPDATE "kit_entries" SET')
+        ->and($query)->toStartWith('UPDATE "kit_entries" SET')
         ->toContain('"kit_entries"."type" = \'pages\'', '"kit_entries"."locale" = \'en\'', '"kit_entries"."path" like \'old/%\'');
 });
 
