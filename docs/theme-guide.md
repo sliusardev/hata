@@ -684,6 +684,63 @@ several types calls it only for the type that has one: `@if ($entry->type === 'l
 </section>
 ```
 
+#### How a block's fields reach its view
+
+Hata does not decide how a block looks. The view does; Hata only brings the block's values to it. Two names tie the
+code to the theme, and nothing is registered anywhere else:
+
+| In the type's code | In the theme |
+|---|---|
+| `Block::make('hero')` | the file `builder/hero.blade.php` |
+| `MediaFile::make('image')` | the variable `$image` |
+| `TextInput::make('title')` | the variable `$title` |
+
+Follow one block from the code to the page:
+
+1. **The fields are declared** in the content type (or the resource):
+
+   ```php
+   Block::make('hero')->schema([
+       MediaFile::make('image')->accept('image'),
+       TextInput::make('title')->required(),
+       Textarea::make('text'),
+       Link::make('button'),
+   ]),
+   ```
+
+2. **The editor fills the block**, and the record stores only data, never HTML:
+
+   ```json
+   {"type": "hero", "data": {"image": 12, "title": "Welcome", "text": "…", "button": {"kind": "entry", "group": 5}}}
+   ```
+
+3. **`@hataBuilder($entry, 'content')` draws it.** For each stored block Hata finds the view by the block's `type`
+   (`hero` → `builder/hero.blade.php`), turns each stored value into something a view can print, by the kind of its
+   field (the file number 12 becomes the `Media` with its address, the link becomes a `url` and a `label`, rich text
+   becomes cleaned HTML, plain text stays as it is), and hands them to the view under the fields' names.
+
+4. **The view places them.** That the image lies behind the title and the button sits below the text is written here
+   and nowhere else:
+
+   ```blade
+   <section>
+       @if ($image)
+           <img src="{{ $image->url() }}" alt="">
+       @endif
+       <h2>{{ $title }}</h2>
+       @if (filled($text))
+           <p>{{ $text }}</p>
+       @endif
+       @if ($button)
+           <a href="{{ $button['url'] }}">{{ $button['label'] }}</a>
+       @endif
+   </section>
+   ```
+
+So a new field added to a block shows in the form at once and on the site once its view prints it; a field renamed
+in code is renamed in the view too; a different layout (the image on the left, the text on the right) is a change of
+this file only.
+
 A view gets each field of its kind by name, ready to print, as a block type's view does: a file field is the `Media`
 or null, a gallery a list of them, a link `url`, `label` and `current` or null, rich text is cleaned HTML printed with
 `{{ }}`, a list inside the block is an array of rows. It also gets `$block` (`type`, `index`, `first`, `last`,

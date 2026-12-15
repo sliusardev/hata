@@ -355,8 +355,20 @@ Builder::make('content')->blocks([
 A plain `Repeater` gained the same row tools: `collapsible()`, `collapsed()`, `cloneable()`, `itemLabel()`, and a
 `RichEditor` among its row fields.
 
-The theme draws the blocks with one line, `@hataBuilder($entry, 'content')`, and one view per kind:
-[the theme guide](/hata/themes/guide/#blocks-of-a-builder-field).
+### From the fields to the page
+
+Nothing ties a block to its look except two names: the block's name is its view's file name, and a field's name is a
+variable in that view. `Block::make('hero')` is drawn by the theme's `builder/hero.blade.php`, and
+`TextInput::make('title')` arrives there as `$title`. The record stores only data (`{"type": "hero", "data":
+{"image": 12, "title": "Welcome"}}`); when the page is drawn Hata turns each value into something printable by the
+kind of its field (a file number into the file with its address, a link into a `url` and a `label`, rich text into
+cleaned HTML) and the view decides where the image, the title and the button go. Adding a kind is therefore three
+small steps: the `Block` in the type's code, a view of the same name in the theme, and its labels in the site's
+translation file. No migration: the blocks are one JSON value of the record.
+
+The theme draws the blocks with one line, `@hataBuilder($entry, 'content')`, and one view per kind. The walk-through,
+with a block followed from the code to the page, is in
+[the theme guide](/hata/themes/guide/#how-a-blocks-fields-reach-its-view).
 
 ## The same fields elsewhere
 
