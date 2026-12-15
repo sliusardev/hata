@@ -502,12 +502,14 @@ class CompanyProfilePage extends Page
   `Toast::success()` (decision 8). A `Placeholder` counts as a field here: a form made only of
   `Placeholder`s still needs a `save()` (an empty one will do) and is drawn with Save, the sticky bar, Ctrl/Cmd+S and
   the leave dialog, though it holds no values; for information alone, a view of its own (or an info card) fits better.
-- **Labels**: a field's label is the site's `hata_pages.<key>.fields.<name>` unless it sets one with `label()`; a
+- **Labels**: a field's label is the site's `hata_pages.<key>.fields.<name>` unless it sets one with `label()` (a
+  list's items under it: `….fields.<name>.fields.<sub>` for a row, `….fields.<name>.blocks.<block>.label` and
+  `….blocks.<block>.fields.<sub>` for a builder's block, the list's own label then the group's `label`); a
   `Section`'s heading is its key, translated; a `Placeholder` has a heading only when that line exists.
 - **What a page form accepts**: the fields a resource takes, without the relationship ones (`Select::relationship()`,
   `Repeater::relationship()`), `unique()` and `searchable()` (a `Select`'s `searchableInList()`; its `searchable()`,
   the dropdown's search, applies, decision 98), which need a resource's model; not `Link`, `MenuItems`,
-  a `Repeater` with a `Link` or `shared()`. Each of these is refused when the form is built
+  a `Repeater` with a `Link`, a `Builder` with a `Link` in a block, or `shared()`. Each of these is refused when the form is built
   (`Form::make()` through `Field::problemIn(FormPlace::Page)`, decision 97), with an `InvalidArgumentException`
   naming the field and the page: `The field [vat] of the page [company-profile] uses unique(): only a resource's field
   may (it checks the resource's table). Remove unique().` `default()`, `placeholder()`, `helperText()`, `aside()` and
@@ -547,8 +549,9 @@ class CompanyProfilePage extends Page
   gives `formCardRecord(): ?Model` (null by default), the record an information card is shown with. The form's
   `FormContext` target is then `formCardTarget()` instead of `pages.<key>`. The account's Profile page does this for
   `profile`.
-- **Rows and media**: a plain `Repeater`'s row actions (`addRow`, `moveRow`, `removeRow`, `cloneRow`, `toggleRow`, by
-  the list's path: [content](content.md), "Fields" → "Repeater"), rich text in its rows, the media pickers (upload
+- **Rows, blocks and media**: a plain `Repeater`'s and a `Builder`'s row actions (`addRow`, `moveRow`, `removeRow`,
+  `cloneRow`, `toggleRow`, by the list's path: [content](content.md), "Fields" → "Repeater" and "Builder"), rich text
+  in rows and blocks, the media pickers (upload
   included) and the rich text editor are the resource form's.
 - **Authorization**: every Livewire call of the page (`save`, `saveAndGo`, the row actions) passes `GuardsPage` first,
   as every request of the page does; `saveAndGo()` never leaves the site.

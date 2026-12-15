@@ -15,6 +15,7 @@ use Hata\Support\Admin\Forms\FormContext;
 use Hata\Support\Translation\VendorTranslations;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Lang;
+use Illuminate\Validation\NestedRules;
 use InvalidArgumentException;
 use ReflectionClass;
 use ReflectionFunction;
@@ -195,13 +196,19 @@ abstract class Field
 
     public function labelText(): string
     {
-        if ($this->labelKey !== null) {
-            return VendorTranslations::label($this->labelKey);
-        }
+        return VendorTranslations::fieldLabel($this->ownLabelKey());
+    }
 
+    /**
+     * The translation key of the field's label where no form names it otherwise: its `label()`, else the site's
+     * `hata_content.fields.<name>`, else Hata's `content.fields.<name>`. A list's items' labels are read under it
+     * (`RowsField::subFieldLabel()`).
+     */
+    public function ownLabelKey(): string
+    {
         $siteKey = "hata_content.fields.{$this->name}";
 
-        return Lang::has($siteKey) ? __($siteKey) : __("hata::content.fields.{$this->name}");
+        return $this->labelKey ?? (Lang::has($siteKey) ? $siteKey : "hata::content.fields.{$this->name}");
     }
 
     /**
@@ -651,9 +658,10 @@ abstract class Field
 
     /**
      * Validation rules of the value at an attribute (e.g. `fields.slides`), keyed by attribute: the field's own
-     * rules, and the rules of the values inside it for a field that holds rows.
+     * rules, and the rules of the values inside it for a field that holds rows (a `Builder`'s blocks: one
+     * `Rule::forEach()` for every item, which Laravel compiles only as an attribute's one rule).
      *
-     * @return array<string, list<mixed>>
+     * @return array<string, list<mixed>|NestedRules>
      */
     public function rulesAt(string $attribute): array
     {

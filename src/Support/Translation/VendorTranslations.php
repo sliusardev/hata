@@ -2,6 +2,8 @@
 
 namespace Hata\Support\Translation;
 
+use Illuminate\Support\Facades\Lang;
+
 /**
  * Maps literal English strings that vendor packages (Fortify, passkeys, Flux) pass to __() onto keys in the `hata::` translations (resources/lang/{locale}/*.php).
  *
@@ -73,5 +75,33 @@ class VendorTranslations
         $translated = __($label, $replace);
 
         return is_string($translated) ? $translated : $label;
+    }
+
+    /**
+     * A field's label at a translation key, as `label()` reads it, except that the line may be a group holding the
+     * labels of the field's items (a list's `fields`, a builder's `blocks`): its own label is then the group's
+     * `label` line. The key itself when there is no text.
+     */
+    public static function fieldLabel(string $key): string
+    {
+        return self::labelAt($key) ?? $key;
+    }
+
+    /**
+     * The text at a translation key: the line, or the `label` line of a group; null when the site and Hata have none.
+     */
+    public static function labelAt(string $key): ?string
+    {
+        if (! Lang::has($key)) {
+            return null;
+        }
+
+        $translated = __($key);
+
+        if (is_string($translated)) {
+            return $translated;
+        }
+
+        return is_string($translated['label'] ?? null) ? $translated['label'] : null;
     }
 }

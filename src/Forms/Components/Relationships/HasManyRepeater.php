@@ -17,6 +17,7 @@ use Hata\Support\Admin\Lists\TableColumn;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany as HasManyRelation;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Validation\NestedRules;
 use InvalidArgumentException;
 
 /**
@@ -301,7 +302,7 @@ class HasManyRepeater extends Field
      * an integer used once, and each sub-field's rules in every row (`children.specs.*.value`). Whether an id names
      * a child of the record is checked by the form (`ResourceForm::rules()`).
      *
-     * @return array<string, list<mixed>>
+     * @return array<string, list<mixed>|NestedRules>
      */
     public function rulesAt(string $attribute): array
     {

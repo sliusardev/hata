@@ -245,6 +245,15 @@ return [
             'collapse' => 'Collapse',
             'has_errors' => 'Has errors',
         ],
+        'builder' => [
+            'add' => 'Add a block',
+            'remove' => 'Remove the block',
+            'empty' => 'No blocks yet.',
+            'unknown' => 'Unknown block (:type)',
+            'unknown_help' => 'Its kind is no longer declared in code: its values are kept as they are.',
+            'rows' => ':count row|:count rows',
+            'too_many_of' => 'The :attribute may hold at most :max blocks of the kind ":kind".',
+        ],
         'menu' => [
             'label' => 'Name in the menu',
             'label_help' => 'Leave empty to show the title of the page the item leads to.',

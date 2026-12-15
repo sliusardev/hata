@@ -1,0 +1,159 @@
+<?php
+
+use App\Models\User;
+use Hata\Forms\Components\Builder;
+use Hata\Forms\Components\Builder\Block;
+use Hata\Forms\Components\Repeater;
+use Hata\Forms\Components\RichEditor;
+use Hata\Forms\Components\TextInput;
+use Hata\Hata;
+use Livewire\Features\SupportTesting\Testable;
+use Livewire\Livewire;
+use Tests\Fixtures\Pages\TabbedFormPage;
+
+/**
+ * The tabbed form page, filled with `$state` when a test gives one.
+ */
+class BuilderRowActionsPage extends TabbedFormPage
+{
+    /**
+     * @var array<string, mixed>|null
+     */
+    public static ?array $state = null;
+
+    public function mount(): void
+    {
+        if (self::$state !== null) {
+            $this->form->fill(self::$state);
+        }
+    }
+}
+
+/**
+ * The page with a cloneable builder `content` of at most five blocks: a hero (two at most, its title "Hello" by
+ * default), a text and a FAQ (a heading and rows of a question and an answer), filled with a hero, a text and a FAQ
+ * of two rows, and a block of a kind it does not declare when `$unknown`.
+ */
+function builderPage(bool $unknown = false): Testable
+{
+    TabbedFormPage::$components = [
+        Builder::make('content')->blocks([
+            Block::make('hero')->maxItems(2)->schema([TextInput::make('title')->default('Hello'), TextInput::make('text')]),
+            Block::make('text')->schema([RichEditor::make('text')]),
+            Block::make('faq')->schema([
+                TextInput::make('heading'),
+                Repeater::make('items')->schema([TextInput::make('question'), RichEditor::make('answer')]),
+            ]),
+        ])->maxItems(5)->cloneable(),
+    ];
+    BuilderRowActionsPage::$state = ['content' => [
+        ['type' => 'hero', 'data' => ['title' => 'Welcome']],
+        ['type' => 'text', 'data' => ['text' => '<p>Body</p>']],
+        ['type' => 'faq', 'data' => ['heading' => 'FAQ', 'items' => [['question' => 'One?', 'answer' => '<p>1</p>'], ['question' => 'Two?', 'answer' => '<p>2</p>']]]],
+        ...($unknown ? [['type' => 'pricing', 'data' => ['plans' => 3]]] : []),
+    ]];
+
+    Hata::pages()->add(BuilderRowActionsPage::class);
+
+    return Livewire::test(BuilderRowActionsPage::class);
+}
+
+/**
+ * A form value without its keys, at every level.
+ */
+function withoutKeys(mixed $value): mixed
+{
+    if (! is_array($value)) {
+        return $value;
+    }
+
+    unset($value['_key']);
+
+    return array_map(withoutKeys(...), $value);
+}
+
+beforeEach(function () {
+    seedRolesAndPermissions();
+    TabbedFormPage::$configure = null;
+    test()->actingAs(User::factory()->withPermissions(['admin.access', 'tabbed-form.view'])->create());
+});
+
+afterEach(function () {
+    TabbedFormPage::$components = null;
+    BuilderRowActionsPage::$state = null;
+});
+
+it('adds an open block of the kind asked for, with its fields\' defaults', function () {
+    $page = builderPage()->call('addRow', 'content', 'hero');
+    $hero = $page->get('data.content.3');
+
+    expect($hero['type'])->toBe('hero')
+        ->and($hero['_key'])->toBeString()->toHaveLength(10)
+        ->and($hero['data'])->toBe(['title' => 'Hello', 'text' => ''])
+        ->and($page->get('foldedRows'))->not->toHaveKey($hero['_key']);
+
+    $page->assertSeeHtml('data-test="field-content-3-title"');
+});
+
+it('adds no block without a declared kind, and none past the kind\'s maxItems()', function (array $arguments) {
+    $page = builderPage();
+    $before = $page->get('data');
+
+    $page->call('addRow', ...$arguments)->assertOk();
+
+    expect($page->get('data'))->toBe($before);
+})->with([
+    'no kind' => [['content']],
+    'a kind the builder does not declare' => [['content', 'nope']],
+]);
+
+it('stops at a kind\'s maxItems() and at the builder\'s', function () {
+    $page = builderPage()->call('addRow', 'content', 'hero')->call('addRow', 'content', 'hero');
+
+    expect(array_column($page->get('data.content'), 'type'))->toBe(['hero', 'text', 'faq', 'hero']);
+
+    $page->call('addRow', 'content', 'text')->call('addRow', 'content', 'text');
+
+    expect($page->get('data.content'))->toHaveCount(5);
+});
+
+it('adds a row to a block\'s list by its path, and nothing to a block without one or past the end', function () {
+    $page = builderPage()->call('addRow', 'content.2.items');
+
+    expect($page->get('data.content.2.data.items'))->toHaveCount(3)
+        ->and($page->get('data.content.2.data.items.2'))->toMatchArray(['question' => '', 'answer' => '']);
+
+    $before = $page->get('data');
+    $page->call('addRow', 'content.0.items')->call('addRow', 'content.9.items')->call('addRow', 'content.2.data.items');
+
+    expect($page->get('data'))->toBe($before);
+});
+
+it('duplicates a block with new keys at both levels, its rows folded', function () {
+    $page = builderPage()->call('cloneRow', 'content', 2);
+    [$faq, $copy] = [$page->get('data.content.2'), $page->get('data.content.3')];
+    $rowKeys = array_column($copy['data']['items'], '_key');
+
+    expect(withoutKeys($copy))->toBe(withoutKeys($faq))
+        ->and($copy['_key'])->not->toBe($faq['_key'])
+        ->and(array_intersect($rowKeys, array_column($faq['data']['items'], '_key')))->toBe([])
+        ->and($page->get('foldedRows'))->toHaveKeys($rowKeys)->not->toHaveKey($copy['_key']);
+});
+
+it('moves and removes a block of an unknown kind, and never duplicates it', function () {
+    $page = builderPage(unknown: true)
+        ->assertSeeText(__('hata::content.form.builder.unknown', ['type' => 'pricing']))
+        ->assertDontSeeHtml('data-test="builder-content-clone-3"')
+        ->call('cloneRow', 'content', 3);
+
+    expect($page->get('data.content'))->toHaveCount(4);
+
+    $page->call('moveRow', 'content', 3, -1);
+
+    expect(array_column($page->get('data.content'), 'type'))->toBe(['hero', 'text', 'pricing', 'faq'])
+        ->and($page->get('data.content.2.data'))->toBe(['plans' => 3]);
+
+    $page->call('removeRow', 'content', 2);
+
+    expect(array_column($page->get('data.content'), 'type'))->toBe(['hero', 'text', 'faq']);
+});

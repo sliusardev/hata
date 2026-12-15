@@ -6,7 +6,8 @@
     $afterField); `$shown` true when the caller has already left out a `hidden()` field, else it is checked here. A
     field with a `required()` closure is drawn as resolved for the form (`Field::resolvedFor()`). A translatable()
     field draws one view per content language, with `data.<name>.<locale>`, that language's code as $locale and
-    "<label> · <language>" as $fieldLabel, switched by a row of language tabs. `$afterField`
+    "<label> · <language>" as $fieldLabel, switched by a row of language tabs. A list's view gets the field's label key
+    (`Form::labelKeyFor()`) as $labelKey, under which its items' fields are named. `$afterField`
     (`['name' => …, 'view' => …, 'data' => [...]]`) draws a view right after the field of that name, full width (a
     resource's address under its title).
 --}}
@@ -76,6 +77,7 @@
                 'images' => $images,
                 'locale' => $locale,
                 'fieldLabel' => $field instanceof Hata\Forms\Components\Placeholder ? $form->headingFor($field) : $form->labelFor($field),
+                'labelKey' => $form->labelKeyFor($field),
                 'optionLabel' => $optionLabel,
                 'record' => $record,
                 'context' => $context,

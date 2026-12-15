@@ -622,16 +622,18 @@ abstract class Page extends Component
     /**
      * How the form names its fields and its `Placeholder`s' headings (`Form::labelsUsing()`): the field's own
      * `label()`, else the site's `hata_pages.<key>.fields.<name>` (a relationship field's relation as its name,
-     * `ResourceForm::labelName()`, for a page whose form is a resource's form).
+     * `ResourceForm::labelName()`, for a page whose form is a resource's form), a group's `label` line for a list
+     * whose items are named under it; and that key (`Form::labelKeyFor()`).
      *
-     * @return array{0: Closure(Field): string, 1: Closure(Placeholder): ?string}
+     * @return array{0: Closure(Field): string, 1: Closure(Placeholder): ?string, 2: Closure(Field): string}
      */
     protected function formLabels(): array
     {
         $key = $this->key();
+        $labelKey = fn (Field $field): string => $field->labelKey ?? "hata_pages.{$key}.fields.".ResourceForm::labelName($field);
 
         return [
-            fn (Field $field): string => VendorTranslations::label($field->labelKey ?? "hata_pages.{$key}.fields.".ResourceForm::labelName($field)),
+            fn (Field $field): string => VendorTranslations::fieldLabel($labelKey($field)),
             function (Placeholder $field) use ($key): ?string {
                 if ($field->labelKey !== null) {
                     return $field->heading();
@@ -641,6 +643,7 @@ abstract class Page extends Component
 
                 return Lang::has($line) ? VendorTranslations::label($line) : null;
             },
+            $labelKey,
         ];
     }
 

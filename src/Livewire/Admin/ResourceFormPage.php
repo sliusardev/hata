@@ -1536,7 +1536,7 @@ abstract class ResourceFormPage extends Component
     private function formErrors(?Model $record): array
     {
         /** @var array<string, list<string>> */
-        return Validator::make(['data' => $this->data, 'children' => $this->children], $this->form->rules($record ?? $this->choosingRecord()), [], $this->form->attributeLabels())->errors()->toArray();
+        return Validator::make(['data' => $this->data, 'children' => $this->children], $this->form->rules($record ?? $this->choosingRecord()), [], $this->form->attributeLabels($this->data))->errors()->toArray();
     }
 
     /**

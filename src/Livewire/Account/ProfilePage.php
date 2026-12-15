@@ -213,7 +213,7 @@ class ProfilePage extends AccountPage
         $form = $this->form;
 
         /** @var array<string, list<string>> */
-        return Validator::make([Form::STATE_PATH => $this->data], $form->rules($user, $this->formContext()), [], $form->attributeLabels())->errors()->toArray();
+        return Validator::make([Form::STATE_PATH => $this->data], $form->rules($user, $this->formContext()), [], $form->attributeLabels($this->data))->errors()->toArray();
     }
 
     /**

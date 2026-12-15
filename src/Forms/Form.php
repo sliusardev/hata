@@ -28,6 +28,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\MessageBag;
 use Illuminate\Support\Str;
+use Illuminate\Validation\NestedRules;
 use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 use Livewire\Component;
@@ -78,6 +79,11 @@ class Form implements Htmlable
      * @var (Closure(Placeholder): ?string)|null
      */
     private ?Closure $heading = null;
+
+    /**
+     * @var (Closure(Field): string)|null
+     */
+    private ?Closure $labelKey = null;
 
     /**
      * @var (Closure(string): string)|null
@@ -176,15 +182,18 @@ class Form implements Htmlable
 
     /**
      * How the fields' labels and the `Placeholder`s' headings are read; by default each field's own `labelText()`
-     * and `heading()`.
+     * and `heading()`. `$labelKey` gives the translation key a field's label is read from, under which a list's items
+     * are named (`labelKeyFor()`); by default the field's own (`Field::ownLabelKey()`).
      *
      * @param  Closure(Field): string  $label
      * @param  (Closure(Placeholder): ?string)|null  $heading
+     * @param  (Closure(Field): string)|null  $labelKey
      */
-    public function labelsUsing(Closure $label, ?Closure $heading = null): static
+    public function labelsUsing(Closure $label, ?Closure $heading = null, ?Closure $labelKey = null): static
     {
         $this->label = $label;
         $this->heading = $heading;
+        $this->labelKey = $labelKey;
 
         return $this;
     }
@@ -385,6 +394,17 @@ class Form implements Htmlable
     }
 
     /**
+     * The translation key the field's label is read from in this form (`hata_resources.<key>.fields.<name>` in a
+     * resource's), under which a list's items' labels are (`<key>.fields.<name>` for a repeater's rows,
+     * `<key>.blocks.<block>.label` and `<key>.blocks.<block>.fields.<name>` for a builder's blocks); the line itself
+     * may then be a group whose `label` is the field's own.
+     */
+    public function labelKeyFor(Field $field): string
+    {
+        return $this->labelKey !== null ? ($this->labelKey)($field) : $field->ownLabelKey();
+    }
+
+    /**
      * The content languages a `translatable()` field holds a value for, the default one first (the site's content
      * languages, read once per request by `ContentLocales`), or those `languagesUsing()` gives.
      *
@@ -463,9 +483,9 @@ class Form implements Htmlable
      * (`data.<name>`, and deeper for a field holding rows): a disabled or hidden field is never validated. A `translatable()` field's are per content
      * language (`data.<name>.<locale>`), `required` in the default language only: the others fall back to it. A
      * `required()` closure is asked here, with the form's operation; a `CheckboxList`'s items must be its options as
-     * this form offers them (`CheckboxList::optionRule()`).
+     * this form offers them (`CheckboxList::optionRule()`). A `Builder`'s blocks have one `Rule::forEach()`.
      *
-     * @return array<string, list<mixed>>
+     * @return array<string, list<mixed>|NestedRules>
      */
     public function rules(?Model $record = null, ?FormContext $context = null): array
     {
@@ -484,7 +504,7 @@ class Form implements Htmlable
                 }
 
                 if ($field instanceof Select && $field->disableOptionWhenCallback !== null) {
-                    $rules[$path][] = $field->disabledOptionRule($this->keptSelectValue($field, $record, $context), $record, $context);
+                    $rules[$path] = [...self::listAt($rules, $path), $field->disabledOptionRule($this->keptSelectValue($field, $record, $context), $record, $context)];
                 }
 
                 continue;
@@ -499,7 +519,7 @@ class Form implements Htmlable
 
                 if ($index > 0) {
                     // only the default language is required; the rule sits after any `exclude_*` rule
-                    $at["{$path}.{$language->code}"] = array_map(fn (mixed $rule): mixed => $rule === 'required' ? 'nullable' : $rule, $at["{$path}.{$language->code}"] ?? []);
+                    $at["{$path}.{$language->code}"] = array_map(fn (mixed $rule): mixed => $rule === 'required' ? 'nullable' : $rule, self::listAt($at, "{$path}.{$language->code}"));
                 }
 
                 $rules = [...$rules, ...$at];
@@ -513,13 +533,13 @@ class Form implements Htmlable
      * The rules with a `CheckboxList`'s option rules of this form in place of the ones `rulesAt()` gave without a
      * record: the list's last rule (its size) and each value's.
      *
-     * @param  array<string, list<mixed>>  $rules
+     * @param  array<string, list<mixed>|NestedRules>  $rules
      * @param  array{Closure, Closure}  $optionRules
-     * @return array<string, list<mixed>>
+     * @return array<string, list<mixed>|NestedRules>
      */
     private static function withOptionRules(array $rules, string $path, array $optionRules): array
     {
-        $list = $rules[$path] ?? [];
+        $list = self::listAt($rules, $path);
         array_pop($list);
         $rules[$path] = [...$list, $optionRules[0]];
         $rules["{$path}.*"] = [$optionRules[1]];
@@ -528,17 +548,37 @@ class Form implements Htmlable
     }
 
     /**
-     * The labels of the values for the validation messages, keyed like the rules.
+     * The list of rules at a path of the rules (none for a path without rules, or one whose rule is a builder's
+     * `Rule::forEach()`).
      *
+     * @param  array<string, list<mixed>|NestedRules>  $rules
+     * @return list<mixed>
+     */
+    protected static function listAt(array $rules, string $path): array
+    {
+        $list = $rules[$path] ?? [];
+
+        return is_array($list) ? $list : [];
+    }
+
+    /**
+     * The labels of the values for the validation messages, keyed like the rules; with the form's state, the labels
+     * of the values of its lists' items too (`data.content.2.data.title`), as their inputs name them.
+     *
+     * @param  array<string, mixed>  $state
      * @return array<string, string>
      */
-    public function attributeLabels(): array
+    public function attributeLabels(array $state = []): array
     {
         $labels = [];
 
         foreach ($this->valueFields() as $field) {
             if (! $field->isTranslatable) {
                 $labels[self::STATE_PATH.".{$field->name}"] = $this->labelFor($field);
+
+                if ($field instanceof RowsField && $state !== []) {
+                    $labels = [...$labels, ...$field->attributeLabelsAt(self::STATE_PATH.".{$field->name}", array_key_exists($field->name, $state) ? $state[$field->name] : data_get($state, $field->name), $this->labelKeyFor($field))];
+                }
 
                 continue;
             }
@@ -823,7 +863,7 @@ class Form implements Htmlable
      */
     public function validateState(array $state, ?Model $record = null): array
     {
-        $validated = Validator::make([self::STATE_PATH => $state], $this->rules($record), [], $this->attributeLabels())->validate();
+        $validated = Validator::make([self::STATE_PATH => $state], $this->rules($record), [], $this->attributeLabels($state))->validate();
         $values = $validated[self::STATE_PATH] ?? null;
 
         return $this->dehydrate(is_array($values) ? $values : [], $record);

@@ -490,8 +490,9 @@ come with no aliases (decisions 96–98).
   `forms.php`.
 - **Every Hata page now reserves the form's members**, form or not (`Hata\Pages\Page` uses
   `Hata\Forms\Concerns\InteractsWithForm`): the properties `public array $data` and `public bool $finished`,
-  `$this->form` (answered by `__get`), the methods `form()`, `hasForm()`, `saveAndGo()`, `addRepeaterRow()`,
-  `removeRepeaterRow()`, `moveRepeaterRow()`, `fieldReadOnly()`, `formGroups()`, `richTextNames()`, `formLocale()`,
+  `$this->form` (answered by `__get`), the methods `form()`, `hasForm()`, `saveAndGo()`, `addRow()`,
+  `removeRow()`, `moveRow()`, `cloneRow()`, `toggleRow()` (v0.25.0; until then `addRepeaterRow()`, `removeRepeaterRow()`,
+  `moveRepeaterRow()`), the property `foldedRows`, `fieldReadOnly()`, `formGroups()`, `richTextNames()`, `formLocale()`,
   the hooks `mountInteractsWithForm()` and `renderingInteractsWithForm()`, and the computed `editorImages` and
   `readOnlyMedia`. What a site does:
   - a 0.10 page that declared its own `$data` (untyped, or of another type) stops loading, since PHP refuses the

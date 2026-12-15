@@ -226,7 +226,7 @@ cached. The command only writes files; it runs no migration and writes nothing t
 ## Fields
 
 A content type's extra fields are `Hata\Forms\Components\*` (`TextInput`, `Textarea`, `RichEditor`, `DatePicker`,
-`Toggle`, `Select`, `MediaFile`, `Gallery`, `ColorPicker`, `Repeater`, `Link`, `MenuItems`, `Placeholder`; Filament's
+`Toggle`, `Select`, `MediaFile`, `Gallery`, `ColorPicker`, `Repeater`, `Builder`, `Link`, `MenuItems`, `Placeholder`; Filament's
 names, decision 94), returned by `ContentType::fields()`. Each kind's methods, stored value, rules and where it may be
 used, the common API (`make()`, `label()`, `helperText()`, `default()`, `placeholder()`, `required()`, `rules()`,
 `searchable()`, `shared()`), the
@@ -344,7 +344,8 @@ kept. A repeater is never shared: its rows belong to each translation; a new tra
 default (`blankFor()`) or, as a copy, with a copy of them (`copyFor()`) that it then edits on its own; `ContentTypes::register()` throws for a shared one (generally: for any field
 whose `canBeShared()` is false). `schema()` throws for a sub-field that is shared, translatable, named `_key`, declared
 twice or that cannot sit in a row (`canSitIn(RowPlace::Row)`: another repeater, one level only; a tree, a placeholder,
-a relationship field); a `RichEditor` may sit in a row (below). `searchable()` adds nothing to the index yet. A repeater is not a theme setting (`usableInThemeSettings()`: their page has no row
+a relationship field); a `RichEditor` may sit in a row (below). `searchable()` puts the rows' text into the record's
+search index (`RowsField::searchText()`). A repeater is not a theme setting (`usableInThemeSettings()`: their page has no row
 actions).
 
 In the form each row carries `_key` (`RowsField::ROW_KEY`, a random key given by `toForm()` and `emptyItem()`, never
@@ -353,7 +354,7 @@ row keeps its inputs when rows move. The partial `fields/repeater.blade.php` inc
 of every list of a form: the rows as cards, each with a header (the fold chevron, "Row n · <first text value>" or the
 field's `itemLabel()`, up, down and a "⋮" menu with Duplicate when `cloneable()` and Remove), then the sub-fields; an
 empty state, the count against the maximum and "Add a row" while there is room. Each sub-field is drawn with its own
-partial at `<model>.<index>.<sub-field>`, with `fieldLabel` reset and `fieldKey` set to that path plus the row key
+partial at `<model>.<index>.<sub-field>`, labelled under the list's label key (`RowsField::subFieldLabel()`, [forms](forms.md), "Labels") and with `fieldKey` set to that path plus the row key
 (the media-file and gallery partials key their picker with `fieldKey ?? model`), inside a wrapper keyed by the row key
 **and its index**: a row that changes place (a move, a removal or a duplicate above it) has its inputs made anew bound
 to its new index, a row that keeps its place keeps them.
@@ -364,20 +365,24 @@ carries the text), and because its wrapper's key holds the row's index, Livewire
 a new one bound to the new path, which reads the current value. The images of a row's editor are shown, recorded as
 usages and cleaned like a rich text field's own (`Form::editorImageIds()`, `RowsField::editorImageIds()`), and are
 left out of the pickers' files (`RowsField::pickerMediaIds()`); a repeater holding rich text mounts the editors' image
-picker and reports its editors' edits to the leave-page warning (`Form::richTextNames()`).
+picker (`Form::richTextNames()`); the leave-page warning leaves out of its comparison only the form's own editors
+(`Form::editorNames()`), whose HTML it does not compare, and compares a row's editor's value with the rest of the
+state.
 
 **Folding.** A row folds to its header (`collapsible()`, on by default): its body is not drawn, so it mounts no editor
 and no picker. The folded rows are the page's `foldedRows` (row key => true), never stored; `Form::fill()` folds every
 row of a `collapsed()` repeater; a new or duplicated row opens; a save that fails opens the rows holding its errors
-(`HasRows::renderingHasRows()`, only when the request's own validation changed the errors), and a row holding an
+(`HasRows::renderingHasRows()`, only after a validation in the same request set the error bag, so a row folded again
+after a failed save opens again when the next save fails with the same errors), and a row holding an
 error shows a mark in its header, folded or not. A read-only form draws every row open, without actions.
 
-The actions are `addRow($path)`, `moveRow($path, $index, -1|1)`, `removeRow($path, $index)`, `cloneRow($path,
+The actions are `addRow($path, ?string $type = null)` (`$type`: a builder's block kind), `moveRow($path, $index, -1|1)`, `removeRow($path, $index)`, `cloneRow($path,
 $index)` and `toggleRow($path, $index)` of `Hata\Livewire\Admin\Concerns\HasRows` (used through `InteractsWithForm`,
 so by `ResourceFormPage`, Hata pages and the account pages). `$path` names a list of the form from its state
 (`Hata\Forms\RowsPath`): a list field's name (`fields.slides`), or `<name>.<index>.<sub-field>` for a list inside an
 item (a `Builder`'s block); the browser never sends a property path. A path that is no list of the form at its state,
-an index outside the rows, a full list (`maxItems()`), a duplicate of a list that is not `cloneable()`, a fold of one
+an index outside the rows, a full list (`maxItems()`, a block kind's `Block::maxItems()`), a kind the builder does
+not declare (or none), a duplicate of a list that is not `cloneable()` or of a block of an unknown kind, a fold of one
 that is not `collapsible()`, or a read-only form, a disabled or hidden field, changes nothing. Nothing is stored
 before Save.
 
@@ -387,6 +392,22 @@ request's `Hata\Support\Media\MediaLookup` (scoped, no query), and the pickers' 
 first picker that renders reads all of them in **one query** and the others none (asserted: a slider's form opens in
 the same 4 queries with one slide image or five). A row move re-mounts the two moved rows' pickers (their key holds the
 row path), which share one query too.
+
+**Builder.** `Builder::make('content')->blocks([Block::make('hero')->schema([...]), …])` holds a list of blocks, each
+of a kind declared in code (the field: [forms](forms.md), "Builder"). Stored as `list<array{type, data}>` in the
+record's `fields`, never queried; never shared (a new translation gets a copy of the blocks as its own, through the
+same `copyFor()`/`TranslationState` path as rows) and not a theme setting. A block type may hold one. A `Link` in a
+block is allowed here (a content type's form has the record picker). In the form (`fields/builder.blade.php`, which
+includes `fields/rows.blade.php`): each block a card with its kind's icon, its label and its first text value ("Hero ·
+Welcome", or "Cards · 3 rows" for a block whose only content is its list), up, down and the "⋮" menu; the Add button
+is a dropdown of the kinds (icon and label; a kind at its `maxItems()`, or every kind once the builder is full,
+disabled), `addRow('<field>', '<kind>')`. A block's repeater is drawn by the same view inside the block, one level
+lighter, at the path `<field>.<index>.<repeater>` (`addRow('fields.content.2.items')`); its rows start folded whenever
+the form fills (`Form::fill()`, `nestedKeys()`) and a duplicated block's rows start folded, so a block of twenty
+answers mounts no editor until a row is opened. A block of an unknown kind is a muted card ("Unknown block (pricing)",
+with a line saying its values are kept) with only up, down and Remove. Errors are keyed
+`data.fields.<name>.<n>.data.<field>` (a block's row's `….data.<repeater>.<row>.<field>`) and open the blocks and rows
+that hold them; their messages name the field by its label under the builder's key.
 
 **Link.** `Link::make('link')` holds one link, `Hata\Blocks\MenuLink`: a record, the home page, a type's list, a
 URL or a record of a resource with public pages. Stored as `array{kind: 'entry'|'home'|'list'|'url'|'record', group?:
@@ -1498,8 +1519,15 @@ rows stored and read back without the row keys, validation per row and of the ro
 usages and a deleted file emptied in every row, the rows copied into a translation, the registration mistakes (shared,
 and the refused sub-fields), and the form's add, move and remove actions saved in their order, a row's error, and a
 read-only form left alone. `tests/Feature/Forms/RowsFieldWalksTest.php` (the row core's walks), `RowActionsByPathTest.php`
-(every row action and its refusals, by path, on a page) and `RichTextInRowsTest.php` (fixture `FaqsBlockType`: rich text
-in rows, the editors' keys and bound paths after a move and a removal, folding, a failed save opening a folded row).
+(every row action and its refusals, by path, on a page, a hidden or disabled list's too) and `RichTextInRowsTest.php`
+(fixture `FaqsBlockType`: rich text in rows, the editors' keys and bound paths after a move and a removal, folding, a
+failed save opening a folded row, again after it was folded, a record whose stored rows hold a string and a null).
+Builder: `tests/Feature/Forms/BuilderFieldTest.php` (declaring, storage and form shapes, an unknown kind, junk items,
+validation at the blocks' paths, a block's link, the kinds' limits, search text, headers),
+`BuilderRowActionsTest.php` (add by kind, the limits, a block's rows by path, duplicate, an unknown kind),
+`BuilderMediaTest.php` (fixture `LandingType`: usages of a hero's image, an editor image and a row's gallery, a
+deleted file emptied in a block's row, a link in a block) and `tests/Feature/Content/BuilderInContentTypeTest.php`
+(save and reload, the picker and folded blocks, a failed save, a translation's copy, the search index, labels).
 `tests/Feature/Blocks/MenuItemsFieldTest.php` (fixtures `NavigationsBlockType`, a menu of at most eight items, and
 `TeasersBlockType`, a repeater of cards with a required `Link` and an optional `Link`): a three-level tree stored with
 each link holding only its target, a fourth level and too many items refused, refused and accepted URLs, only groups of

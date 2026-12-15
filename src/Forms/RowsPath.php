@@ -46,10 +46,9 @@ final readonly class RowsPath
             }
 
             $index = (int) $match[1];
-            $list = data_get($state, $field->name);
-            $item = is_array($list) && array_is_list($list) ? ($list[$index] ?? null) : null;
+            $item = $field->items(data_get($state, $field->name))[$index] ?? null;
 
-            if (! is_array($item)) {
+            if ($item === null) {
                 return null;
             }
 

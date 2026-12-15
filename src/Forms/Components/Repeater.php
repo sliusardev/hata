@@ -5,6 +5,7 @@ namespace Hata\Forms\Components;
 use Closure;
 use Hata\Forms\Components\Relationships\HasManyRepeater;
 use InvalidArgumentException;
+use Stringable;
 
 /**
  * A list of rows, each holding the values of the same sub-fields (the slides of a slider: an image, a title, a text).
@@ -119,15 +120,17 @@ class Repeater extends RowsField
     }
 
     /**
-     * `itemLabel()` when given, else "Row n" and the row's first non-empty text value ("Row 2 · Roofs").
+     * `itemLabel()` when given (a closure's text; one that gives no text is passed over), else "Row n" and the row's
+     * first non-empty text value ("Row 2 · Roofs").
      */
-    public function itemHeader(array $item, int $index): string
+    public function itemHeader(array $item, int $index, ?string $labelKey = null): string
     {
         $data = $this->dataOf($item);
         unset($data[self::ROW_KEY]);
+        $label = $this->itemLabel instanceof Closure ? ($this->itemLabel)($data) : $this->itemLabel;
 
-        if ($this->itemLabel !== null) {
-            return $this->itemLabel instanceof Closure ? (string) ($this->itemLabel)($data) : $this->itemLabel;
+        if (is_scalar($label) || $label instanceof Stringable) {
+            return (string) $label;
         }
 
         $row = __('hata::content.form.rows.row', ['number' => $index + 1]);
@@ -139,6 +142,11 @@ class Repeater extends RowsField
     public function schemaFields(): array
     {
         return $this->subFields;
+    }
+
+    protected function labelPathOf(array $item): string
+    {
+        return 'fields';
     }
 
     /**

@@ -181,3 +181,24 @@ it('refuses every row action in a read-only form, and draws every row open', fun
     expect($page->get('data'))->toBe($before)
         ->and($page->get('foldedRows'))->toBe([]);
 });
+
+it('refuses every row action on a list the form hides or disables', function (Closure $configure) {
+    TabbedFormPage::$components = [$configure(Repeater::make('rows')->schema([TextInput::make('title')])->cloneable())];
+    RowActionsByPathPage::$state = ['rows' => [['title' => 'a'], ['title' => 'b']]];
+    Hata::pages()->add(RowActionsByPathPage::class);
+    $page = Livewire::test(RowActionsByPathPage::class);
+    $before = $page->get('data');
+
+    $page->call('addRow', 'rows')
+        ->call('removeRow', 'rows', 0)
+        ->call('moveRow', 'rows', 0, 1)
+        ->call('cloneRow', 'rows', 0)
+        ->call('toggleRow', 'rows', 0)
+        ->assertOk();
+
+    expect($page->get('data'))->toBe($before)
+        ->and($page->get('foldedRows'))->toBe([]);
+})->with([
+    'hidden' => [fn (Repeater $rows): Repeater => $rows->hidden()],
+    'disabled' => [fn (Repeater $rows): Repeater => $rows->disabled()],
+]);

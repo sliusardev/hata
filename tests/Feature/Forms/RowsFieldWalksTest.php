@@ -113,3 +113,10 @@ it('lets a plain repeater sit in a block only', function () {
         ->and(TextInput::make('t')->aside()->problemInRow(RowPlace::Block))->toBe('uses aside() (a block has no side column). Remove aside()')
         ->and(TextInput::make('t')->aside()->problemInRow())->toBe('uses aside() (a row has no side column). Remove aside()');
 });
+
+it('gives the default header when an itemLabel() closure gives no text', function () {
+    $row = ['_key' => 'k', 'title' => 'Roofs', 'text' => null, 'image' => null];
+
+    expect(walkedRepeater()->itemLabel(fn (?array $state): array => ['x'])->itemHeader($row, 0))->toBe(__('hata::content.form.rows.row', ['number' => 1]).' · Roofs')
+        ->and(walkedRepeater()->itemLabel(fn (?array $state): ?string => null)->itemHeader($row, 0))->toBe(__('hata::content.form.rows.row', ['number' => 1]).' · Roofs');
+});

@@ -132,10 +132,15 @@ it('opens a folded row whose fields fail validation, and marks its header', func
 
     expect($form->get('foldedRows'))->toBe([$form->get('data.fields.rows.2._key') => true]);
 
-    // folded again, it stays folded until a save fails anew, and its header keeps the mark
+    // folded again, it stays folded (its header keeps the mark) until the next save fails, with the same errors
     $form->call('toggleRow', 'fields.rows', 1)
         ->assertDontSeeHtml('data-test="field-fields.rows-1-text"')
-        ->assertSeeHtml('data-test="repeater-fields.rows-row-1-errors"');
+        ->assertSeeHtml('data-test="repeater-fields.rows-row-1-errors"')
+        ->call('toggleRow', 'fields.rows', 2)
+        ->assertSeeHtml('data-test="field-fields.rows-2-text"')
+        ->call('save')
+        ->assertHasErrors('data.fields.rows.1.question')
+        ->assertSeeHtml('data-test="field-fields.rows-1-text"');
 });
 
 it('duplicates a row with its rich text', function () {
@@ -145,4 +150,20 @@ it('duplicates a row with its rich text', function () {
         '<p>First <strong>answer</strong></p>', '<p>First <strong>answer</strong></p>', '<p>Second answer</p>', '<p>Third answer</p>',
     ])
         ->and(editorOfRow($form->html(), 1)['model'])->toBe('data.fields.rows.1.text');
+});
+
+it('opens a record whose stored rows hold what is no row, and keeps the valid rows on save', function () {
+    $entry = Entry::factory()->published()->create(['type' => 'faqs', 'locale' => 'en', 'title' => 'Questions', 'slug' => 'questions', 'path' => 'questions', 'fields' => [
+        'rows' => ['junk', null, ['question' => 'Kept?', 'text' => '<p>Yes</p>']],
+    ]]);
+
+    $form = Livewire::test('hata::admin.resources.edit', ['resource' => 'faqs', 'record' => $entry->id])
+        ->assertOk()
+        ->assertSeeText('Row 1 · Kept?');
+
+    expect($form->get('data.fields.rows'))->toHaveCount(1);
+
+    $form->call('save')->assertHasNoErrors();
+
+    expect($entry->fresh()->fields['rows'])->toBe([['question' => 'Kept?', 'text' => '<p>Yes</p>']]);
 });

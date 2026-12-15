@@ -1,8 +1,11 @@
 <?php
 
 use App\Models\User;
+use Hata\Content\BlockType;
 use Hata\Content\ContentType;
 use Hata\Exceptions\ResourceRegistrationException;
+use Hata\Forms\Components\Builder;
+use Hata\Forms\Components\Builder\Block;
 use Hata\Forms\Components\CheckboxList;
 use Hata\Forms\Components\Field;
 use Hata\Forms\Components\Link;
@@ -241,3 +244,69 @@ it('refuses disableOptionWhen() on a content type field and a theme setting, whe
         ->and($list()->problemIn(FormPlace::Resource))->toBeNull()
         ->and($list()->problemIn(FormPlace::Page))->toBeNull();
 });
+
+/**
+ * A builder `content` of one kind, `hero` (a title and what `$hero` adds), whose list `rows` holds what `$rows` gives.
+ *
+ * @param  list<Field>  $hero
+ * @param  list<Field>  $rows
+ */
+function placesBuilder(array $hero = [], array $rows = []): Builder
+{
+    return Builder::make('content')->blocks([
+        Block::make('hero')->schema([TextInput::make('title'), ...$hero, ...($rows === [] ? [] : [Repeater::make('rows')->schema($rows)])]),
+    ]);
+}
+
+it('accepts a builder in a content type, a block type, a resource and a page form', function () {
+    $blockType = new class extends BlockType
+    {
+        public function key(): string
+        {
+            return 'place-bands';
+        }
+
+        public function navigationIcon(): string
+        {
+            return 'photo';
+        }
+
+        public function fields(): array
+        {
+            return [placesBuilder([Link::make('cta')])];
+        }
+    };
+
+    app(ContentTypes::class)->register(placesType([placesBuilder([Link::make('cta')], [Link::make('more')])]));
+    app(ContentTypes::class)->register($blockType);
+    app(Resources::class)->register(placesResource([placesBuilder()]));
+
+    expect(app(ContentTypes::class)->find('place-notes'))->not->toBeNull()
+        ->and(app(ContentTypes::class)->find('place-bands'))->not->toBeNull()
+        ->and(app(Resources::class)->find('place-machines'))->not->toBeNull()
+        ->and(Form::make([placesBuilder()], FormPlace::Page, 'the page [company]')->fields())->toHaveCount(1);
+});
+
+it('refuses a builder in theme settings, shared or translatable', function () {
+    useThemesFolder(['places' => '<?php return ["settings" => [Hata\Forms\Components\Builder::make("content")]];']);
+
+    expect(app(ThemeRepository::class)->find('places')->broken)->toBe('settings: the field "content" cannot be a theme setting (Builder holds rows, links or no value, which the settings page cannot edit).')
+        ->and(fn () => app(ContentTypes::class)->register(placesType([placesBuilder()->shared()])))
+        ->toThrow(InvalidArgumentException::class, 'The field [content] of the content type [place-notes] is shared, but its values belong to each translation: it cannot be shared.')
+        ->and(fn () => app(ContentTypes::class)->register(placesType([placesBuilder()->translatable()])))
+        ->toThrow(InvalidArgumentException::class, 'The field [content] of the content type [place-notes] uses translatable()')
+        ->and(fn () => Form::make([placesBuilder()->translatable()], FormPlace::Page, 'the page [company]'))
+        ->toThrow(InvalidArgumentException::class, 'The field [content] of the page [company] uses translatable() on a field holding rows (Builder)');
+});
+
+it('refuses a block holding a link in a resource and a page form, naming the block', function (array $hero, array $rows) {
+    $problem = "links to content records (Link, MenuItems) in its block [hero], which only a content type's form supports. Remove the link from the block.";
+
+    expect(fn () => app(Resources::class)->register(placesResource([placesBuilder($hero, $rows)])))
+        ->toThrow(ResourceRegistrationException::class, "The field [content] of the resource [place-machines] {$problem}")
+        ->and(fn () => Form::make([placesBuilder($hero, $rows)], FormPlace::Page, 'the page [company]'))
+        ->toThrow(InvalidArgumentException::class, "The field [content] of the page [company] {$problem}");
+})->with([
+    'a link in the block' => [[Link::make('cta')], []],
+    'a link in the block\'s rows' => [[], [Link::make('cta')]],
+]);

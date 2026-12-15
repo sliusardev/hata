@@ -16,9 +16,9 @@ introduction is the guide page "Forms and fields" on the documentation site.
 
 | Place | Declared in | Accepts | Stored in |
 |---|---|---|---|
-| A resource's form | `Resource::form()`: fields, `Section`s and `Tabs` | every field but `Link`, `MenuItems` and a `Repeater` with a `Link` in its rows; plus `Select::relationship()`, `Repeater::relationship()` and `CheckboxList::relationship()`, which only a resource accepts | the model's own attributes: the field's name is the attribute (written with `forceFill` by `SaveRecord`); a relationship `Repeater`'s rows are rows of the related table; a relationship `CheckboxList`'s keys are rows of the pivot table; a `shared()` field (on a `Translatable` model) is a column of every row of the record's group |
+| A resource's form | `Resource::form()`: fields, `Section`s and `Tabs` | every field but `Link`, `MenuItems`, a `Repeater` with a `Link` in its rows and a `Builder` with a `Link` in a block (or its rows); plus `Select::relationship()`, `Repeater::relationship()` and `CheckboxList::relationship()`, which only a resource accepts | the model's own attributes: the field's name is the attribute (written with `forceFill` by `SaveRecord`); a relationship `Repeater`'s rows are rows of the related table; a relationship `CheckboxList`'s keys are rows of the pivot table; a `shared()` field (on a `Translatable` model) is a column of every row of the record's group |
 | A content type's form (and a block type's) | `ContentType::fields()`: fields, `Section`s and `Tabs` (the type's whole form is `ContentType::form()`, a resource form; with any container or `aside()` field the type places its own part, [content](content.md), "Layout of a type's fields") | every field but the relationship ones; no `translatable()` field | the record's JSON column `entries.fields` (the field named `fields.<name>` in the form), or `entries.shared` (`shared.<name>`, the same on every record of the group) for a `shared()` field; no migration needed |
-| A theme's settings | the manifest's `settings` (a list, or tabs of lists) | `TextInput`, `Textarea`, `RichEditor`, `DatePicker`, `Toggle`, `Select`, `Radio`, `Slider`, `MediaFile`, `Gallery`, `ColorPicker` and a site's own field kind; not `Repeater`, `MenuItems`, `Link`, `Placeholder` or a relationship field | one row of the `settings` table per theme (`theme.<key>`), a JSON object of the fields' stored values; a `translatable()` field holds `locale => value` |
+| A theme's settings | the manifest's `settings` (a list, or tabs of lists) | `TextInput`, `Textarea`, `RichEditor`, `DatePicker`, `Toggle`, `Select`, `Radio`, `Slider`, `MediaFile`, `Gallery`, `ColorPicker` and a site's own field kind; not `Repeater`, `Builder`, `MenuItems`, `Link`, `Placeholder` or a relationship field | one row of the `settings` table per theme (`theme.<key>`), a JSON object of the fields' stored values; a `translatable()` field holds `locale => value` |
 | A Hata page's form | `Page::form()`: fields, `Section`s and `Tabs` | the fields a resource accepts, without the relationship ones, `unique()` and `searchable()` (refused, see "Where each method applies"); plus `translatable()` | wherever the page's `save()` puts the values `$this->form->getState()` returns (a model with `forceFill`, a settings row, …); a `translatable()` field's value is the map `locale => value` |
 
 A wrong field is refused where it is declared, never on a later request. Which methods apply in which place is one
@@ -26,7 +26,7 @@ rule, `Field::problemIn(FormPlace $place)` (the table "Where each method applies
 of a one-line sentence naming the method and the fix, and each place refuses on it.
 
 - **A content type** with a field `problemIn()` refuses (a relationship field, `translatable()`, `aside()`,
-  `unique()`, `disabled()`, `disableOptionWhen()`, `getSearchResultsUsing()`, `columnSpan()`, `hidden()`/`visible()`, `password()`, `confirmed()`, a `required()` closure, `dehydrated()`/`dehydrateStateUsing()`, `formatStateUsing()`), a `shared()` field whose values belong to each translation (`Repeater`, `MenuItems`), or a
+  `unique()`, `disabled()`, `disableOptionWhen()`, `getSearchResultsUsing()`, `columnSpan()`, `hidden()`/`visible()`, `password()`, `confirmed()`, a `required()` closure, `dehydrated()`/`dehydrateStateUsing()`, `formatStateUsing()`), a `shared()` field whose values belong to each translation (`Repeater`, `Builder`, `MenuItems`), or a
   `Placeholder` that shows nothing: `ContentTypes::register()` throws an `InvalidArgumentException`:
   `The field [code] of the content type [notes] uses unique(): only a resource's field may (it checks the resource's table). Remove unique().`
   A type whose own `form()` puts fields in the JSON columns is checked like a resource's form when that form is first
@@ -34,8 +34,8 @@ of a one-line sentence naming the method and the fix, and each place refuses on 
   query): a JSON column mixing local and shared fields (`shared.x` not `shared()`, `fields.x` `shared()`), a field a
   content type's place refuses (`problemIn(FormPlace::ContentType)` for the `fields.`/`shared.` fields, the resource
   place for the others) or an empty `Placeholder` throws a `ResourceRegistrationException`.
-- **A resource** with a field `problemIn()` refuses (`Link`, `MenuItems`, a `Repeater` with a `Link` sub-field,
-  `translatable()`), a `shared()` field on a model without the `Translatable` trait, holding rows (a `Repeater`) or
+- **A resource** with a field `problemIn()` refuses (`Link`, `MenuItems`, a `Repeater` with a `Link` sub-field, a
+  `Builder` with a `Link` in a block or a block's rows, naming the block, `translatable()`), a `shared()` field on a model without the `Translatable` trait, holding rows (a `Repeater`) or
   choosing a `Translatable` record (a relationship `Select`), a `searchable()` field on a model without the
   `Searchable` trait, a relationship
   `Repeater` with a row field it cannot hold, or an empty `Placeholder`: `Resources` throws a
@@ -50,7 +50,9 @@ of a one-line sentence naming the method and the fix, and each place refuses on 
   reason (`settings: the field "phone" uses aside(): only a resource's or a page's form has a side column. Remove aside().`);
   nothing is thrown, a public page never fails on it ([themes](themes.md), "Broken themes").
 - **A Hata page** with a field `problemIn()` refuses (a relationship field, `Link`, `MenuItems`, a `Repeater` with a
-  `Link`, `shared()`, `unique()`, `searchable()`), a `Placeholder` that shows nothing, or a form with
+  `Link`, a `Builder` with a `Link` in a block (`The field [content] of the page [company] links to content records
+  (Link, MenuItems) in its block [hero], which only a content type's form supports. Remove the link from the block.`),
+  `shared()`, `unique()`, `searchable()`), a `Placeholder` that shows nothing, or a form with
   a field and no public `save()`: refused when the page's form is built (`Form::make()`), on the page's own requests
   (`InvalidArgumentException`, `LogicException`), naming the page
   (`The field [name] of the page [company] uses unique(): …`); a page's `form()` is never read when the page registers
@@ -61,13 +63,18 @@ of a one-line sentence naming the method and the fix, and each place refuses on 
   (`searchable()`, a `Select`'s `searchableInList()`), or a relationship field (`CheckboxList::relationship()`):
   `schema()` throws at once (`The sub-field [title] of the repeater [slides] uses aside() (a row has no side column). Remove aside().`),
   a relationship `Repeater` when its resource registers.
+- **A block's field** (`Block::schema()`) on the same rules at `RowPlace::Block` (a plain `Repeater` may sit there;
+  never a `Builder`, `MenuItems`, `Placeholder` or a relationship field), and a block's `Repeater`'s own sub-fields
+  checked again at `RowPlace::BlockRow`: `schema()` throws (`The field [inner] of the block [hero] cannot be in a
+  block.`). A block's name must be a view file's (`[a-z0-9][a-z0-9_-]*`), and a builder's block names are unique
+  (`Builder::blocks()` throws).
 
 ### Where each method applies
 
 | Method | Resource | Content type | Theme setting | Page form |
 |---|---|---|---|---|
 | `default()`, `placeholder()`, `helperText()`, `required()`, `rules()`, `label()` | yes | yes | yes | yes |
-| `shared()` | yes, on a `Translatable` model (not on rows or a relationship `Select` to a `Translatable` model) | yes | refused | refused |
+| `shared()` | yes, on a `Translatable` model (not on rows, blocks or a relationship `Select` to a `Translatable` model) | yes (not on a `Repeater` or `Builder`) | refused | refused |
 | `translatable()` | refused (translations are rows, decision 99) | refused (a record is one per language) | yes | yes |
 | `aside()` | yes | yes | refused | yes |
 | `unique()` | yes | refused | refused | refused |
@@ -86,7 +93,8 @@ of a one-line sentence naming the method and the fix, and each place refuses on 
 | `Section`, `Tabs` (any container) | yes | yes (`ContentType::fields()`; the type then places its own part) | the settings' own tabs only (`Section::visibleJs()`/`columns()` refused) | yes |
 | `TextInput::password()`, `confirmed()` | yes | refused | refused | yes (`confirmed()` not with `translatable()`) |
 | relationship `Select`/`Repeater`/`CheckboxList` | yes (a `CheckboxList` neither `shared()` nor `searchable()`) | refused | refused | refused |
-| `Link`, `MenuItems`, a `Repeater` with a `Link` | refused | yes | refused (the settings page cannot edit them) | refused |
+| `Link`, `MenuItems`, a `Repeater` with a `Link`, a `Builder` with a `Link` in a block | refused | yes | refused (the settings page cannot edit them) | refused |
+| `Builder` | yes (a JSON column, `array` cast) | yes (also a block type's) | refused | yes |
 
 `disabled()` is refused in content types and theme settings for now: a content record's fields are copied between
 translations and a theme setting has no record, so each needs its own rule for keeping a disabled field's stored
@@ -314,6 +322,35 @@ fallback). Cost: the site name, in memory.
 | Theme setting | a `theme::group.key` label is read from the theme's own lang files; without a label, the site's `hata_content.fields.<name>` or Hata's `hata::content.fields.<name>` when one exists, else the name in words (`footer_text` → "Footer text") |
 
 Labels go through `VendorTranslations::label()`, which falls back to the text itself, so `label('Price')` also works.
+
+**A list's items** are named under the list's own label key in its place (`Form::labelKeyFor()`: the key above, e.g.
+`hata_resources.<key>.fields.<name>`, or the field's `label()`):
+
+| What | Key under the list's key `K` |
+|---|---|
+| a `Builder`'s block kind (picker and header) | `K.blocks.<block>.label` (a `Block::label()` first) |
+| a block's field | `K.blocks.<block>.fields.<name>` |
+| a row's field (a `Repeater`, and a block's repeater, whose `K` is its own key above) | `K.fields.<name>` |
+
+With items under it, `K` is a group and the list's own label is its `label` line (`VendorTranslations::fieldLabel()`
+reads either shape):
+
+```php
+// lang/en/hata_content.php
+'fields' => [
+    'content' => [
+        'label' => 'Page sections',
+        'blocks' => [
+            'hero' => ['label' => 'Hero', 'fields' => ['title' => 'Heading']],
+            'faq' => ['label' => 'Questions', 'fields' => ['items' => ['label' => 'Questions', 'fields' => ['question' => 'Question']]]],
+        ],
+    ],
+],
+```
+
+A field without its line under `K` takes its own label where the site or Hata has one (`hata_content.fields.<name>`),
+else the headline of its name (`hero_banner` → "Hero Banner"); a block kind without one, the headline of its name.
+Validation messages name an item's field the same way (`Form::attributeLabels($state)`).
 
 `label(false)` draws no visible label: the field's own label (the one it would have without `label()`) goes to screen readers only (`aria-label`). For a field alone in a section that already names it (the users' roles, the roles' permissions). Validation messages keep naming the field by that label.
 
@@ -758,7 +795,7 @@ public side: [blocks](blocks.md), "Menus and links".
 ### Repeater
 
 A list of rows, each holding the values of the same sub-fields (the slides of a slider, the questions and answers of
-a FAQ). It stands on the row core `Hata\Forms\Components\RowsField`, which a `Builder` will share.
+a FAQ). It stands on the row core `Hata\Forms\Components\RowsField`, which it shares with `Builder`.
 
 | Method | Meaning |
 |---|---|
@@ -768,7 +805,7 @@ a FAQ). It stands on the row core `Hata\Forms\Components\RowsField`, which a `Bu
 | `collapsible(bool $on = true)` | a row folds to its header; **on by default** (Filament: off), since a folded row mounts none of its inputs |
 | `collapsed(bool $on = true)` | the rows start folded when the form opens (a new row opens) |
 | `cloneable(bool $on = true)` | a row's menu offers Duplicate: a copy right after it |
-| `itemLabel(string\|Closure $label)` | the row's header: a text, or a closure given the row's state (`fn (?array $state): string`); without it "Row n" and the row's first non-empty `TextInput`/`Textarea` value ("Row 2 · Roofs") |
+| `itemLabel(string\|Closure $label)` | the row's header: a text, or a closure given the row's state (`fn (?array $state): string`; a closure that gives no text is passed over); without it "Row n" and the row's first non-empty `TextInput`/`Textarea` value ("Row 2 · Roofs") |
 | `relationship(?string $name = null)` | resource only: the rows of a `hasMany` relation (below) |
 
 - **Stores** `list<array<string, mixed>>`, each row's values through its sub-fields' `toStorage()` (a `RichEditor`'s
@@ -791,9 +828,10 @@ a FAQ). It stands on the row core `Hata\Forms\Components\RowsField`, which a `Bu
   a new or duplicated row opens; a save that fails opens the rows holding its errors, and a row holding an error is
   marked in its header. A read-only form draws every row open.
 - **Media** in rows (pickers and the images of a row's rich text) is recorded and cleaned like the sub-field's own.
-  The leave-page warning and the image picker treat a repeater with rich text like a `RichEditor`
-  (`Form::richTextNames()`). Not searched yet (`RowsField::searchText()` gives the rows' text for a later
-  `searchable()`).
+  The form mounts the editors' image picker for a repeater with rich text (`Form::richTextNames()`); the leave-page
+  warning compares a row's editor with the rest of the state and leaves out only the form's own editors
+  (`Form::editorNames()`). `searchable()` puts the rows' text (`RowsField::searchText()`) into the record's search
+  index.
 
 ```php
 Repeater::make('faq')->schema([
@@ -804,13 +842,85 @@ Repeater::make('faq')->schema([
 
 The rows' editor (add, move, fold, duplicate, remove) and its actions: [content](content.md), "Fields" → "Repeater".
 
+### Builder
+
+A list of blocks, each of a kind declared in code with its own fields (Filament's `Builder`): the parts of a landing
+page in the order the editor chooses. On the row core with `Repeater`.
+
+```php
+use Hata\Forms\Components\Builder;
+use Hata\Forms\Components\Builder\Block;
+
+Builder::make('content')->blocks([
+    Block::make('hero')->icon('photo')->maxItems(1)->schema([
+        MediaFile::make('image')->accept('image'),
+        TextInput::make('title')->required(),
+        Textarea::make('text'),
+        Link::make('button'),
+    ]),
+    Block::make('text')->schema([RichEditor::make('text')]),
+    Block::make('faq')->schema([
+        TextInput::make('heading'),
+        Repeater::make('items')->schema([TextInput::make('question'), RichEditor::make('answer')])->maxItems(20),
+    ]),
+])->minItems(1)->maxItems(30)->collapsed()->cloneable()->searchable();
+```
+
+| `Builder` method | Meaning |
+|---|---|
+| `blocks(array $blocks)` | the kinds (`Builder\Block`); names unique |
+| `minItems(int)`, `maxItems(int)` | the number of blocks (none at least, 50 at most unless set; `required()` asks for one) |
+| `collapsible(bool = true)` | blocks fold; **on by default** (Filament: off), a folded block mounts no input |
+| `collapsed(bool = true)` | the blocks start folded when the form opens (a new block opens) |
+| `cloneable(bool = true)` | a block's menu offers Duplicate |
+| `addActionLabel(string $label)` | the Add button's text (a key or a text; "Add a block" by default) |
+| `searchable()` | the blocks' text (`TextInput`, `Textarea`, `RichEditor` values, their rows' too) goes into the record's search index |
+
+| `Block` method | Meaning |
+|---|---|
+| `make(string $name)` | the kind's name, stored as `type` and naming its theme view: `[a-z0-9][a-z0-9_-]*` |
+| `schema(array $fields)` | its fields (below) |
+| `label(string\|Closure $label)` | the kind's name in the picker and the header; a closure gets `?array $state` (a closure that gives no text is passed over) |
+| `icon(string $icon)` | a Heroicon name for the picker and the header |
+| `maxItems(int $max)` | the most blocks of the kind in one field |
+
+- **Stores** `list<array{type: string, data: array}>` (Filament's shape), each block's values through its kind's
+  fields' `toStorage()` (rich text cleaned for that field's buttons). The form gives every block and every row of a
+  block's repeater a `_key`, never stored.
+- **A block's fields**: what a row holds (rich text included), plus plain `Repeater`s, whose rows hold what a row holds
+  and no list of their own. Never a `Builder` (no builder in a builder), `MenuItems`, `Placeholder`, a relationship
+  field, `shared()` or `translatable()`, nor what `Field::problemInRow()` names. A field may be named `type` (the
+  values sit under `data`); `_key` is reserved.
+- **A block of an unknown kind** (its kind removed or renamed in code) is kept: the form carries it as stored, Save
+  writes it back untouched, it counts toward `maxItems()`, may be moved and removed (not duplicated), is drawn as a
+  muted "Unknown block (<type>)" card, and is not validated, searched or walked for media or links. An item that is
+  not an array or has no `type` is no block and is dropped when the form opens; a block whose `data` is not an array
+  opens with empty values.
+- **Validates** `array|list|min|max`, a rule that fails when a kind exceeds its `Block::maxItems()`
+  (`hata::content.form.builder.too_many_of`), and per block, by its kind, its `type` and each field's rules at
+  `<attribute>.<index>.data.<name>` (a block's repeater's rows at `….data.<repeater>.<row>.<name>`): one
+  `Rule::forEach()` on `<attribute>.*`, whose rules are built at the block's own path so a rule naming another value
+  (a `Link`'s `exclude_unless`) names it in that block. Laravel compiles keyed nested rules only as an attribute's one
+  rule, so `Field::rulesAt()` may give a `NestedRules` (`Form::rules()` keeps it as it is).
+- **Places**: content types, block types, resources (a JSON column with an `array` cast) and Hata page forms; never
+  shared, translatable or a theme setting. A `Link` in a block (or its rows) only in a content type's form. A new
+  translation gets a copy of the blocks, its own.
+- **Media and links** in blocks and their rows are recorded, cleaned (a deleted file empties that value only) and
+  loaded as a row's are.
+- **The header** of a block: its icon, its kind's label and its first non-empty `TextInput`/`Textarea` value cut to a
+  line ("Hero · Welcome"), or for a block without one the rows of its list ("FAQ · 3 rows").
+
+The blocks' editor (picker, fold, move, duplicate, remove, the nested rows): [content](content.md), "Fields" →
+"Builder". Hata's own screens do not use it.
+
 #### The row core
 
 `RowsField` (abstract, a `Field`) holds what every list of a form shares. A subclass says which fields an item holds
 (`fieldsOf(array $item): ?array`, null for an item of an unknown kind), where its values are (`dataOf()`,
 `withData()`; a row is its own values, a block's are under `data`, `dataPathOf()`), what a new item is
 (`emptyItem(?string $type)`), what may be added (`canAddItem()`), every field an item may hold (`schemaFields()`) and
-the header (`itemHeader()`). On those it walks the values, one level into a list a sub-field holds: `toStorage()`,
+the header (`itemHeader()`, given the list's label key) and where its items' labels are (`labelPathOf()`;
+`subFieldLabel()`, `subFieldLabelKey()`, `attributeLabelsAt()`). On those it walks the values, one level into a list a sub-field holds: `toStorage()`,
 `toForm()` (each item a new `_key`), `rulesAt()` (the list's rules and, for one set of fields, each sub-field's in
 every item; a field with a set per kind overrides it), `holdsMedia()`/`mediaIds()`/`withoutMedia()`,
 `pickerMediaIds()` (without rich text images) and `editorImageIds()` (only those), `holdsLinks()`/`links()`,
@@ -1085,8 +1195,8 @@ of that a resource adds `unique()`'s rule, a relationship `Select`'s `exists` ch
 | Place | Keys | Where errors show |
 |---|---|---|
 | Resource | `data.<name>`, rows `children.<relation>.*.<field>` | under each field, named by its label (`ResourceForm::attributeLabels()`); validated again by `SaveRecord` on the server (`ResourceForm` refuses `validateState()`, which would leave its rows out) |
-| Page | `data.<name>`, rows `data.<name>.*.<field>`, a `translatable()` field's `data.<name>.<locale>` | under each field, named by its label ("Slogan (English)" for one language of a `translatable()` field); the first error is scrolled into view (`record-form-invalid`); validated by `getState()` in the page's `save()` |
-| Content type | the resource form's: `data.<column>`, `data.fields.<name>`, `data.shared.<name>`, rows `data.fields.<name>.<n>.<field>`, terms `data.terms_<taxonomy>` | under each field; the first error is scrolled into view (`record-form-invalid`); validated by `SaveRecord` |
+| Page | `data.<name>`, rows `data.<name>.*.<field>`, blocks `data.<name>.<n>.data.<field>`, a `translatable()` field's `data.<name>.<locale>` | under each field, named by its label ("Slogan (English)" for one language of a `translatable()` field); the first error is scrolled into view (`record-form-invalid`); validated by `getState()` in the page's `save()` |
+| Content type | the resource form's: `data.<column>`, `data.fields.<name>`, `data.shared.<name>`, rows `data.fields.<name>.<n>.<field>`, blocks `data.fields.<name>.<n>.data.<field>`, terms `data.terms_<taxonomy>` | under each field; the first error is scrolled into view (`record-form-invalid`); validated by `SaveRecord` |
 | Theme settings | `data.<name>`, `data.<name>.<locale>` | under each field, the tabs holding one marked; a required translatable field is required in the default language only; validated by `getState()` in the page's `save()` |
 
 Nothing is stored when any rule fails. A rule object or closure in `rules()` is checked like any Laravel rule:
@@ -1187,7 +1297,7 @@ details are not fixed yet.
 | `DateTimePicker`, `TimePicker` | planned; no date-time field today ([resources](resources.md), "Known limits") |
 | `Hidden` | planned |
 | `MarkdownEditor` | `RichEditor` (with its HTML mode) |
-| `Builder` | a `Repeater` per kind of row, or blocks ([blocks](blocks.md)) |
+| `Builder`, `Builder\Block` | the same names (`collapsible()` on by default; no `blockPreviews()`, `blockPickerColumns()`, `addBetweenAction()`, drag and drop or per-block `columns()`) |
 | `Repeater::minItems()`, `maxItems()`, `collapsible()`, `collapsed()`, `cloneable()`, `itemLabel()` | the same names (`collapsible()` on by default); rows move with up and down, no `reorderableWithDragAndDrop()`, `addActionLabel()` or `grid()` |
 | `Slider` | the same name (`range()`, `step()`; no `tooltips()` or `pips()`) |
 | `CodeEditor` | not in Hata |
@@ -1214,7 +1324,7 @@ Hata's own, with no Filament counterpart: `MediaFile`, `Gallery`, `Link`, `MenuI
 Declaring fields is code only: no query, no file read. What a form costs when it draws and saves:
 
 - **Plain fields** (`TextInput`, `Textarea`, `Select` with options, `Radio`, `Slider`, `Toggle`, `DatePicker`, `ColorPicker`): none.
-- **A repeater's rows**: code only; folding, adding, moving, duplicating or removing a row is one Livewire request,
+- **A repeater's rows, a builder's blocks**: code only; folding, adding, moving, duplicating or removing a row is one Livewire request,
   and a folded row draws no input (with `collapsed()`, a form of many rows with editors mounts none until one is
   opened).
 - **Media** (`MediaFile`, `Gallery`, media in a repeater's rows): every picker of the form reads its files through the
@@ -1279,7 +1389,7 @@ Declaring fields is code only: no query, no file read. What a form costs when it
 
 ## Tests
 
-`tests/Feature/Forms` (`RadioTest`, `SliderTest`, `VisibleJsTest`, `FormLayoutTest` for `Section::description()`, `columns()` and `columnSpan()`, `SelectServerSearchTest` for `getSearchResultsUsing()`, `SelectDisabledOptionsTest`, `FormTest`, `RepeaterFieldTest`, `RowsFieldWalksTest`, `RowActionsByPathTest`, `RichTextInRowsTest`, `MenuItemsFieldTest`, `PlaceholderFieldTest`, `RichEditorButtonsTest`,
+`tests/Feature/Forms` (`RadioTest`, `SliderTest`, `VisibleJsTest`, `FormLayoutTest` for `Section::description()`, `columns()` and `columnSpan()`, `SelectServerSearchTest` for `getSearchResultsUsing()`, `SelectDisabledOptionsTest`, `FormTest`, `RepeaterFieldTest`, `RowsFieldWalksTest`, `RowActionsByPathTest`, `RichTextInRowsTest`, `BuilderFieldTest`, `BuilderRowActionsTest`, `BuilderMediaTest`, `MenuItemsFieldTest`, `PlaceholderFieldTest`, `RichEditorButtonsTest`,
 `GalleryFieldTest`, `FieldMethodsTest` for `default()`, `placeholder()` and `disabled()`, `CheckboxListTest` (fixed
 options on a page, the relationship field on the fixture `Machine::tags()`: save, sync, the disabled-option guard, the
 query count, `saveRelationshipsUsing()` and its refusal, forged requests against disabled options on a page form and
@@ -1288,6 +1398,6 @@ a resource's form, option groups and the bulk toggle, the size rule), `PasswordA
 `unique()` on the stored form, a hook's `ProtectedActionException` on the form), `FieldPlacesTest` for the
 refusals, `HelperTextTest` for the hint of every kind, `SearchableSelectTest` for the dropdown's search and
 `searchableInList()`), the field kinds of a resource in `tests/Feature/Resources` (`ResourceFormCoreTest`: the resource
-form on the shared core), a page's form in `tests/Feature/Pages/PageFormTest.php` (fixtures
-`tests/fixtures/Pages/CompanyPage.php` and `OwnViewFormPage.php`), of a content type in `tests/Feature/Content`, of
+form on the shared core; `BuilderInResourceTest`: a builder in a JSON column, its labels), a page's form in `tests/Feature/Pages/PageFormTest.php` and `BuilderInPageTest.php` (fixtures
+`tests/fixtures/Pages/CompanyPage.php` and `OwnViewFormPage.php`), of a content type in `tests/Feature/Content` (`BuilderInContentTypeTest`, fixture `LandingType`), of
 theme settings in `tests/Feature/Themes` (`ThemeSettingsTest`: defaults and labels).

@@ -154,7 +154,7 @@ class SaveRecord
             ['data' => $data, 'children' => $children, ...($publishes ? ['publication' => $publication] : []), ...($addressed ? ['address' => $address] : [])],
             [...$form->rules($validatedFor, $context), ...($publishes ? self::publicationRules($resource) : []), ...($addressed ? self::addressRules() : [])],
             ['address.slug.regex' => __('hata::resources.form.slug.format')],
-            [...$form->attributeLabels(), 'publication.status' => __('hata::resources.form.publication.status'), 'publication.published_at' => __('hata::resources.form.publication.date'), 'address.slug' => __('hata::resources.form.address.slug')],
+            [...$form->attributeLabels($data), 'publication.status' => __('hata::resources.form.publication.status'), 'publication.published_at' => __('hata::resources.form.publication.date'), 'address.slug' => __('hata::resources.form.address.slug')],
         )->validate();
         $values = is_array($validated['data'] ?? null) ? $validated['data'] : [];
         $rows = is_array($validated['children'] ?? null) ? $validated['children'] : [];

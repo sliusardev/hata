@@ -21,6 +21,7 @@ use Hata\Tables\Columns\Column;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Lang;
+use Illuminate\Validation\NestedRules;
 use InvalidArgumentException;
 use LogicException;
 use UnitEnum;
@@ -76,11 +77,7 @@ class ResourceForm extends Form
         $key = $resource->key();
 
         $this->labelsUsing(
-            function (Field $field) use ($key): string {
-                $name = self::labelName($field);
-
-                return VendorTranslations::label($field->labelKey ?? "hata_resources.{$key}.fields.{$name}");
-            },
+            fn (Field $field): string => VendorTranslations::fieldLabel($this->labelKeyFor($field)),
             function (Placeholder $field) use ($key): ?string {
                 if ($field->labelKey !== null) {
                     return $field->heading();
@@ -90,6 +87,7 @@ class ResourceForm extends Form
 
                 return Lang::has($line) ? VendorTranslations::label($line) : null;
             },
+            fn (Field $field): string => $field->labelKey ?? "hata_resources.{$key}.fields.".self::labelName($field),
         );
     }
 
@@ -485,7 +483,7 @@ class ResourceForm extends Form
      * The record may be an unsaved model with its `locale` set: a new record of a translatable resource, whose language
      * limits `unique()` and the relationships; everything else treats it as no record (a create form).
      *
-     * @return array<string, list<mixed>>
+     * @return array<string, list<mixed>|NestedRules>
      */
     public function rules(?Model $record = null, ?FormContext $context = null): array
     {
@@ -495,11 +493,11 @@ class ResourceForm extends Form
 
         foreach ($this->enabledValueFields($record, $context) as $field) {
             if ($field instanceof TextInput && $field->isUnique) {
-                $rules[self::STATE_PATH.".{$field->name}"][] = $this->uniqueRule($field, $language, $context);
+                $rules[self::STATE_PATH.".{$field->name}"] = [...self::listAt($rules, self::STATE_PATH.".{$field->name}"), $this->uniqueRule($field, $language, $context)];
             }
 
             if ($field instanceof BelongsToSelect) {
-                $rules[self::STATE_PATH.".{$field->name}"][] = $field->existsRule($this->resource, $language);
+                $rules[self::STATE_PATH.".{$field->name}"] = [...self::listAt($rules, self::STATE_PATH.".{$field->name}"), $field->existsRule($this->resource, $language)];
             }
         }
 
@@ -510,7 +508,7 @@ class ResourceForm extends Form
 
             $attribute = "children.{$field->relation}";
             $rules = [...$rules, ...$field->rulesAt($attribute)];
-            $rules["{$attribute}.*.id"][] = $this->childRule($field, $record);
+            $rules["{$attribute}.*.id"] = [...self::listAt($rules, "{$attribute}.*.id"), $this->childRule($field, $record)];
         }
 
         return $rules;
@@ -532,13 +530,15 @@ class ResourceForm extends Form
 
     /**
      * The labels of the form's values for the validation messages, keyed like the rules: each value field's, each
-     * `HasManyRepeater`'s (also for a row's id) and each of its sub-fields' in every row.
+     * `HasManyRepeater`'s (also for a row's id) and each of its sub-fields' in every row; with the form's state, the
+     * values of its lists' items (`Form::attributeLabels()`).
      *
+     * @param  array<string, mixed>  $state
      * @return array<string, string>
      */
-    public function attributeLabels(): array
+    public function attributeLabels(array $state = []): array
     {
-        $labels = parent::attributeLabels();
+        $labels = parent::attributeLabels($state);
 
         foreach ($this->inlineChildren() as $field) {
             $labels["children.{$field->relation}"] = $this->labelFor($field);

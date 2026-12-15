@@ -147,12 +147,13 @@ on the model (below).
   - a searchable column or field on a model without `Searchable` (the message names the migration line);
   - a sortable column that reads a related row (`category.name`);
   - a field with a method that does not apply to a resource (`Field::problemIn(FormPlace::Resource)`, decision 97):
-    a `Link`, `MenuItems` or a `Repeater` with a `Link` (their editors resolve content records), `translatable()`
+    a `Link`, `MenuItems`, a `Repeater` with a `Link` or a `Builder` with a `Link` in a block or its rows (their editors
+    resolve content records; the message names the block), `translatable()`
     (`ResourceRegistrationException::methodNotApplicable()`: `The field [code] of the resource [machines] uses
     translatable(): only a theme setting or a page form may (a value per content language). Remove translatable().`);
   - a `shared()` field on a model without the `Translatable` trait (`The field [code] of the resource [machines] is
     shared(), but its model [App\Models\Machine] has no translations: add the Translatable trait and
-    $table->translatable(), or remove shared().`), on a `Repeater` (with or without `relationship()`: its rows belong to
+    $table->translatable(), or remove shared().`), on a `Repeater` or a `Builder` (with or without `relationship()`: its rows belong to
     each translation), or on a relationship `Select` whose related model is `Translatable` (each translation points at
     the record of its own language);
   - a relationship `Repeater` whose rows hold a kind that is not a scalar one, or a `Placeholder`, or a row field with
@@ -211,6 +212,9 @@ return [
 - A field's label is `hata_resources.<key>.fields.<name>` unless the field sets one with `label()`. A relationship
   `Select` and a relationship `Repeater` are labelled by their relation (`category`, not `category_id`).
 - A sub-field of a relationship `Repeater`'s row is `hata_resources.<key>.rows.<relation>.<name>`.
+- A plain `Repeater`'s row field is `hata_resources.<key>.fields.<name>.fields.<sub>`, a `Builder`'s block kind
+  `hata_resources.<key>.fields.<name>.blocks.<block>.label` and a block's field `….blocks.<block>.fields.<sub>`; the
+  list's own label is then the group's `label` line ([forms](forms.md), "Labels").
 - A column's and a filter's label is `hata_resources.<key>.fields.<name>` (a related column or a count: the
   relation's name), unless it sets one.
 - A `Section` is labelled by the key it is made with.
@@ -231,7 +235,7 @@ methods, its stored value and its rules, the common API (`label()`, `helperText(
 the resources' own:
 
 - A field's name is the model's attribute; `SaveRecord` writes the declared fields with `forceFill`, nothing else from
-  the request. `Gallery` and a plain `Repeater` hold a list, so their column is JSON with an `array` cast on the model.
+  the request. `Gallery`, a plain `Repeater` and a `Builder` hold a list, so their column is JSON with an `array` cast on the model.
 - **A field in a JSON column** is named `column.key` (`TextInput::make('specs.color')`, as Filament addresses JSON
   attributes); the model casts `column` to `array`. Its state is nested (`data.specs.color`, and so are its rules and
   errors); the form reads `data_get($record->specs, 'color')` (`ResourceForm::modelValue()`), and a save writes the
@@ -243,7 +247,7 @@ the resources' own:
   at registration, `ResourceRegistrationException::mixedSharedColumn()`), and an editor's new translation starts that
   column from its source's (`ResourceForm::onColumnsOf()`), so undeclared keys survive on the whole group. Media usages (`MediaUsage` field `specs.photo`, which `forgetMedia()` empties inside the column) and the
   search index follow the declared fields. A `unique()` one compares its JSON key (`specs->code`).
-- `Link`, `MenuItems` and a `Repeater` with a `Link` in its rows are refused when the resource registers (no record
+- `Link`, `MenuItems`, a `Repeater` with a `Link` in its rows and a `Builder` with a `Link` in a block are refused when the resource registers (no record
   picker on a resource's form), and so are `shared()` and `translatable()`, which mean nothing on a resource.
 - `default()` fills the create page (and a relationship `Repeater`'s new row); the edit page shows the stored value.
 - `disabled()` (or `disabled(fn (?Model $record, ?FormContext $context) => …)`, `$record` null on the create page) draws

@@ -3,6 +3,7 @@
 namespace Hata\Forms\Components;
 
 use Hata\Support\Content\BodySanitizer;
+use Hata\Support\Translation\VendorTranslations;
 use Illuminate\Support\Str;
 
 /**
@@ -82,11 +83,20 @@ abstract class RowsField extends Field
     abstract public function emptyItem(?string $type = null): ?array;
 
     /**
-     * The header of an item: its label and its first non-empty text value.
+     * The header of an item: its label and its first non-empty text value; `$labelKey` is the list's label key in the
+     * form (`subFieldLabel()`), null where the form gives none.
      *
      * @param  array<array-key, mixed>  $item
      */
-    abstract public function itemHeader(array $item, int $index): string;
+    abstract public function itemHeader(array $item, int $index, ?string $labelKey = null): string;
+
+    /**
+     * Where an item's sub-fields' labels are under the list's label key: `fields` for a row, `blocks.<type>.fields`
+     * for a block.
+     *
+     * @param  array<array-key, mixed>  $item
+     */
+    abstract protected function labelPathOf(array $item): string;
 
     /**
      * Every field an item of any kind may hold, so the field knows whether it holds media, links or rich text without
@@ -236,7 +246,7 @@ abstract class RowsField extends Field
     public function itemKeysAt(mixed $formValue, string $path): array
     {
         $index = explode('.', $path, 2)[0];
-        $list = is_array($formValue) ? array_values($formValue) : [];
+        $list = $this->items($formValue);
 
         if (! ctype_digit($index) || ! is_array($list[(int) $index] ?? null)) {
             return [];
@@ -282,6 +292,64 @@ abstract class RowsField extends Field
     protected function typeRules(): array
     {
         return ['array', 'list', ...($this->minRows > 0 ? ["min:{$this->minRows}"] : []), "max:{$this->maxRows}"];
+    }
+
+    /**
+     * The label of a sub-field in an item, for its input and its validation messages: its own `label()`, else the
+     * line under the list's label key `$labelKey` (`<list>.fields.<name>` for a row, `<list>.blocks.<block>.fields.<name>`
+     * for a block; a group's `label` line for a list's own label), else the field's own label where the site or Hata
+     * has one (`hata_content.fields.<name>`), else the headline of its name.
+     *
+     * @param  array<array-key, mixed>  $item
+     */
+    public function subFieldLabel(array $item, Field $field, ?string $labelKey): string
+    {
+        if ($field->labelKey !== null) {
+            return $field->labelText();
+        }
+
+        $key = $this->subFieldLabelKey($item, $field, $labelKey);
+        $label = $key === null ? null : VendorTranslations::labelAt($key);
+
+        return $label ?? VendorTranslations::labelAt($field->ownLabelKey()) ?? Str::headline($field->name);
+    }
+
+    /**
+     * The translation key of a sub-field's label under the list's label key (`subFieldLabel()`), where a nested list
+     * reads its own items' labels; null without one.
+     *
+     * @param  array<array-key, mixed>  $item
+     */
+    public function subFieldLabelKey(array $item, Field $field, ?string $labelKey): ?string
+    {
+        return $field->labelKey ?? ($labelKey === null ? null : "{$labelKey}.{$this->labelPathOf($item)}.{$field->name}");
+    }
+
+    /**
+     * The labels of the values of the items of a form value at `$attribute`, keyed by their attributes
+     * (`<attribute>.<index>.<data path>.<name>`, a nested list's rows' too), so a validation message names the field
+     * as its input does.
+     *
+     * @return array<string, string>
+     */
+    public function attributeLabelsAt(string $attribute, mixed $formValue, ?string $labelKey): array
+    {
+        $labels = [];
+
+        foreach ($this->items($formValue) as $index => $item) {
+            $data = $this->dataOf($item);
+
+            foreach ($this->fieldsOf($item) ?? [] as $field) {
+                $at = "{$attribute}.{$this->dataPathOf($index)}.{$field->name}";
+                $labels[$at] = $this->subFieldLabel($item, $field, $labelKey);
+
+                if ($field instanceof self) {
+                    $labels = [...$labels, ...$field->attributeLabelsAt($at, $data[$field->name] ?? null, $this->subFieldLabelKey($item, $field, $labelKey))];
+                }
+            }
+        }
+
+        return $labels;
     }
 
     /**

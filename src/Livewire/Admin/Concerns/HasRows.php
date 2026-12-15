@@ -6,6 +6,7 @@ use Hata\Forms\Components\Field;
 use Hata\Forms\Components\RowsField;
 use Hata\Forms\Form;
 use Hata\Forms\RowsPath;
+use Illuminate\Support\MessageBag;
 
 /**
  * The row actions of the lists of a Livewire form page (a `Repeater`'s rows, a `Builder`'s blocks, a block's
@@ -30,11 +31,16 @@ trait HasRows
     public array $foldedRows = [];
 
     /**
-     * The error messages the request started with, so only a new validation failure opens the items it names.
-     *
-     * @var array<string, mixed>|null
+     * The error bag the request started with, so only a validation in this request opens the items its errors name.
      */
-    private ?array $rowErrorsAtHydrate = null;
+    private ?MessageBag $rowErrorsAtHydrate = null;
+
+    /**
+     * The messages of that bag when the request started.
+     *
+     * @var array<string, mixed>
+     */
+    private array $rowMessagesAtHydrate = [];
 
     /**
      * The form whose lists the actions change.
@@ -152,24 +158,27 @@ trait HasRows
     }
 
     /**
-     * Keeps the error messages the request starts with (trait hook; Livewire refuses `hydrate*` from the browser).
+     * Keeps the error bag the request starts with (trait hook; Livewire refuses `hydrate*` from the browser).
      */
     public function hydrateHasRows(): void
     {
-        $this->rowErrorsAtHydrate = $this->getErrorBag()->getMessages();
+        $this->rowErrorsAtHydrate = $this->getErrorBag();
+        $this->rowMessagesAtHydrate = $this->rowErrorsAtHydrate->getMessages();
     }
 
     /**
-     * Before the form renders, after a validation failure in this request (messages other than those the request
-     * started with): opens every item that holds an error, at every level. Livewire blocks only the exact `rendering`
-     * from the browser, so this is reachable by a forged call: it changes nothing unless this request's own
-     * validation changed the errors, and then only which items are open.
+     * Before the form renders, after a validation in this request put its errors on the page: opens every item that
+     * holds an error, at every level, even one the editor folded again after an earlier failure with the same errors.
+     * A validation puts a new error bag (Livewire's own on a `ValidationException`; a save's `resetErrorBag()` before
+     * it adds the errors it caught) or adds to the bag; either differs from the bag the request started with. Livewire
+     * blocks only the exact `rendering` from the browser, so this is reachable by a forged call: it changes nothing
+     * unless this request's own validation set the errors, and then only which items are open.
      */
     public function renderingHasRows(): void
     {
-        $messages = $this->getErrorBag()->getMessages();
+        $bag = $this->getErrorBag();
 
-        if ($messages === [] || $this->foldedRows === [] || $messages === ($this->rowErrorsAtHydrate ?? [])) {
+        if ($bag->isEmpty() || $this->foldedRows === [] || ($bag === $this->rowErrorsAtHydrate && $bag->getMessages() === $this->rowMessagesAtHydrate)) {
             return;
         }
 
@@ -181,7 +190,7 @@ trait HasRows
                 continue;
             }
 
-            foreach ($this->getErrorBag()->keys() as $error) {
+            foreach ($bag->keys() as $error) {
                 if (str_starts_with($error, $prefix.$field->name.'.')) {
                     foreach ($field->itemKeysAt(data_get($state, $field->name), substr($error, strlen($prefix.$field->name) + 1)) as $key) {
                         unset($this->foldedRows[$key]);
