@@ -733,11 +733,13 @@ abstract class ContentType extends Resource
             $main[] = Textarea::make('excerpt')->label('hata::content.form.excerpt')->helperText('hata::content.form.excerpt_hint')->rules(['max:1000']);
         }
 
-        $owned = $this->ownsLayout() ? $this->mappedComponents() : null;
+        // the type's components, built once for the whole form
+        $fields = $this->fields();
+        $owned = $this->ownsLayout($fields) ? $this->mappedComponents($fields) : null;
 
         if ($owned !== null) {
             $main = [...$main, ...array_filter($owned, fn (Field|Container $item): bool => ! Schema::isAside($item))];
-        } elseif (($own = $this->mappedFields(shared: false)) !== []) {
+        } elseif (($own = $this->mappedFields(false, $fields)) !== []) {
             $main[] = Section::make('hata::content.form.fields_card')->schema($own);
         }
 
@@ -759,7 +761,7 @@ abstract class ContentType extends Resource
 
         if ($owned !== null) {
             $side = [...$side, ...array_filter($owned, fn (Field|Container $item): bool => Schema::isAside($item))];
-        } elseif (($shared = $this->mappedFields(shared: true)) !== []) {
+        } elseif (($shared = $this->mappedFields(true, $fields)) !== []) {
             $side[] = Section::make('hata::content.form.shared.title')->description('hata::content.form.shared.description')->schema($shared)->aside();
         }
 
@@ -794,9 +796,12 @@ abstract class ContentType extends Resource
      * Whether the type lays its own fields out itself: `fields()` holds a container (`Section`, `Tabs`, …) or a field
      * sent `aside()`. Otherwise Hata draws them in its "Fields" and "For all languages" cards, as before.
      */
-    public function ownsLayout(): bool
+    /**
+     * @param  list<Field|Container>|null  $fields  The type's `fields()` when the caller already built them.
+     */
+    public function ownsLayout(?array $fields = null): bool
     {
-        $fields = $this->fields();
+        $fields ??= $this->fields();
 
         return Schema::hasContainer($fields) || array_any($fields, fn (Field|Container $item): bool => $item instanceof Field && $item->isAside);
     }
@@ -878,14 +883,15 @@ abstract class ContentType extends Resource
      * The type's own fields (`fields()`) for the form, each named after the JSON column that stores it (`mappedField()`),
      * those of one column: `shared()` ones or the others. The `Placeholder`s go with the fields of each translation.
      *
+     * @param  list<Field|Container>  $components  The type's `fields()`.
      * @return list<Field>
      */
-    private function mappedFields(bool $shared): array
+    private function mappedFields(bool $shared, array $components): array
     {
-        $aliases = $this->stateAliases();
+        $aliases = $this->stateAliases($components);
         $fields = [];
 
-        foreach (Schema::fields($this->fields()) as $field) {
+        foreach (Schema::fields($components) as $field) {
             if ($field->isShared === $shared) {
                 $fields[] = $this->mappedField($field, $aliases);
             }
@@ -898,12 +904,13 @@ abstract class ContentType extends Resource
      * The type's own components as it laid them out, each field renamed as `mappedField()` does and each container a
      * copy around them, carrying the aliases of `$get` (`stateAliases()`) where it reads the state in the browser.
      *
+     * @param  list<Field|Container>  $fields  The type's `fields()`.
      * @return list<Field|Container>
      */
-    private function mappedComponents(): array
+    private function mappedComponents(array $fields): array
     {
-        $aliases = $this->stateAliases();
-        $components = Schema::map($this->fields(), fn (Field $field): Field => $this->mappedField($field, $aliases));
+        $aliases = $this->stateAliases($fields);
+        $components = Schema::map($fields, fn (Field $field): Field => $this->mappedField($field, $aliases));
 
         foreach (Schema::containers($components) as $container) {
             // a container whose own `visibleJs()` reads the state (a `Section`'s) reads it as the fields do
@@ -939,14 +946,17 @@ abstract class ContentType extends Resource
      * The first segments `$get`/`$set` read in the type's own JSON columns: each own value field's name and its
      * column (`['phone' => 'fields', 'price' => 'shared']`).
      *
+     * @param  list<Field|Container>  $components  The type's `fields()`.
      * @return array<string, string>
      */
-    private function stateAliases(): array
+    private function stateAliases(array $components): array
     {
         $aliases = [];
 
-        foreach ($this->valueFields() as $field) {
-            $aliases[$field->name] = $field->isShared ? 'shared' : 'fields';
+        foreach (Schema::fields($components) as $field) {
+            if ($field->holdsValue()) {
+                $aliases[$field->name] = $field->isShared ? 'shared' : 'fields';
+            }
         }
 
         return $aliases;

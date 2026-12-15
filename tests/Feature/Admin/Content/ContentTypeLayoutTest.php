@@ -269,4 +269,6 @@ it('still refuses what a content type cannot keep, inside sections and tabs too'
     'unique' => [fn () => TextInput::make('a')->unique(), 'uses unique()'],
     'required closure' => [fn () => TextInput::make('a')->required(fn () => true), 'uses required() with a closure'],
     'password' => [fn () => TextInput::make('a')->password(), 'password()'],
+    'named fields' => [fn () => TextInput::make('fields'), 'is named like the column that stores'],
+    'named shared' => [fn () => TextInput::make('shared')->shared(), 'is named like the column that stores'],
 ]);

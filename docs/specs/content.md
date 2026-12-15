@@ -228,8 +228,11 @@ and the search index are as for a plain field. **`$get` reads a type's own field
 `$get('phone')`, in `visibleJs()`, `afterStateUpdatedJs()` (and its `$set`) and the server-side hooks' `Get`/`Set`,
 is `data.fields.phone` (`price`, a shared one, is `data.shared.price`); any other name reads the form's root as
 elsewhere (`$get('title')`, `$get('fields.phone')`). A type's own field named like a common one (`title`) is read as
-the type's. The aliases (`Hata\Forms\StatePath`) are code: no query, no request. Block types are content types and
-take the same.
+the type's. The aliases hold only on the type's own fields and its sections, as the default `form()` lays them out:
+Hata's common fields (title, body, SEO), a `Tab`, and a type that overrides `form()` and names `fields.phone` itself
+read the root (`$get('fields.phone')`). A field may not be named `fields` or `shared` (refused at registration: the
+raw path `$get('fields.phone')` must stay one). The aliases (`Hata\Forms\StatePath`) are code: no query, no request.
+Block types are content types and take the same.
 
 **Defaults.** A field's `default()` fills a new record's form (`Form::fill()`) and a repeater's new row; a new
 translation copies its source instead, and an existing record shows what it stores.

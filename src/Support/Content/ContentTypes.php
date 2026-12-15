@@ -80,6 +80,11 @@ class ContentTypes
                 $field->ensureShowsSomething();
             }
 
+            // `fields` and `shared` are the JSON columns' own names: `$get('fields.phone')` must stay a raw path
+            if (in_array($field->name, ['fields', 'shared'], true)) {
+                throw new InvalidArgumentException("The field [{$field->name}] of the content type [{$type->key()}] is named like the column that stores the type's fields. Give it another name.");
+            }
+
             $problem = $field->problemIn(FormPlace::ContentType);
 
             if ($problem !== null) {
