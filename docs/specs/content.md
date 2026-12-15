@@ -528,7 +528,7 @@ nothing floats: a quarter-width figure takes half the text and a half or three-q
 rules (figures, the embed frame, tables, sections; no colours) is the marked block `hata:rich-text-markup`, which a
 theme copies (themes spec, "What a template receives"); Hata's colours and the editor's own wrappers follow it.
 
-Rich text is printed through `BodyRenderer` everywhere Hata hands it to a page: a record's body (`EntryPage`), a
+Rich text is printed through `BodyRenderer` everywhere Hata hands it to a page: a record's body (`ResourcePage`'s content page), a
 block's body and its `RichEditor` fields (`BlockFields`), a record's `RichEditor` fields in `displayFields()`
 (`DisplayFields`), and a theme's `RichEditor` setting through `theme('name')` / `$theme->setting('name')`
 (`ActiveTheme::setting()`, an `HtmlString`). `Entry::fieldValue()` stays the raw stored value.
@@ -974,12 +974,13 @@ starts; presence is enough, nothing is decrypted):
 Either way a hit is looked up once.
 
 **Public sources.** `ContentRouter` names no model: it asks the public sources (`Hata::publicSources()`, a registry
-of `Hata\Support\PublicSite\PublicSource` entries; Hata registers `content`, `Hata\Support\Content\ContentSource`, in
-the application's `booting` callback, and `resources`, `Hata\Support\Resources\ResourceSource` (order 10), when the
-resources' registry is built, for the records of resources with public pages ([resources](resources.md), Public pages:
-routing); a module adds its own). `PublicSources::claim($locale, $firstSegment)`
+of `Hata\Support\PublicSite\PublicSource` entries). Since 6b (decision 111) Hata registers one source,
+`resources` (`Hata\Support\Resources\ResourceSource`, order 0), when the resources' registry is built: it answers
+every content type and every resource with public pages ([resources](resources.md), "Public pages: routing"); a module
+adds its own. `PublicSources::claim($locale, $firstSegment)`
 matches the first segment against every source's `bases($locale)` in memory: the source whose base it is answers the
-rest of the path, else the source claiming the root (`''`: content, while a type has no base) answers the full path;
+rest of the path, else every source claiming the root (`''`: the pages type, any resource at the root, a module) is
+asked for the full path in turn;
 an address no source claims is null with no query. The source then answers `lookup()` (before the session),
 `resolve()` (for the viewer), `respond()` (the page) and `sitemap()`. Two sources never share a base in any language
 of the catalogue: adding a source refuses a base another one claims or a reserved name
@@ -993,18 +994,20 @@ normal request pays nothing for them. Records implement `Hata\Support\PublicSite
 `Hata\Support\Resources\ResourceRecord`). Every source's `resolve()` shares one gate, `PublicSource::admit()` (a
 record that is not public only for a viewer who may preview it, as a preview; a redirect only to a record the viewer
 may see), and `alternatesIn()` builds the alternates over the active languages. A language that is switched off opens
-for a user any source allows to preview something (`PublicSource::maySomePreview()`). Content's rules below are
-`ContentSource`'s.
+for a user any source allows to preview something (`PublicSource::maySomePreview()`). The rules below are
+`ResourceSource`'s for a content type.
 
 **Lookup** (`ContentRouter::lookup($locale, $path): ?PublicLookup`, no viewer, no session):
 
-1. A first segment equal to a registered type's `base($locale)`: the rest is that type's record path. A bare base is the
-   type's list, which a later part builds: null (404) for now, with no query.
-2. Otherwise a record of the types without a base (`pages`) by the full path (one indexed lookup on `type, locale,
-   path` for any depth; with several such types the earliest registered wins), whatever its status; trashed records
-   are left out.
-3. On a miss, one lookup in `resource_redirects` (`resource, locale, path`, joined to the live record by a subquery): found →
-   a `PublicLookup` with `redirect: true` and that record.
+1. A first segment equal to a registered type's `base($locale)`: the rest is that type's record path (one indexed
+   lookup on `type, locale, path`). A bare base is the type's list (`Resource::hasPublicList()`, false for a taxonomy),
+   with no query. A type that is switched off keeps its base, and its addresses are looked up at the root in full.
+2. Otherwise a record at the root by the full path: the root owners in the registry's order (content types first),
+   one query per table (all root content types of `entries` together), whatever its status; trashed records are left
+   out. One address space at the root (decision 111): a path is held once across tables.
+3. On a miss, one lookup in `resource_redirects` (`resource, locale, path`, joined to the live record): found → a
+   `PublicLookup` with `redirect: true` and that record. When every resource asked shares one table and narrows it
+   (content types of `entries`), the old path and its record come back in that one query.
 4. Null.
 
 `PublicLookup` (`source`, `record`, `redirect`, `list`) is what the address holds before anything is known about the
@@ -1026,7 +1029,7 @@ added. No other normalising.
 `::redirect($url)` or `::list($source, $type)`.
 
 **Visibility.** A public record (`isPublic()`) is shown to everyone. A draft or scheduled record resolves only for a
-signed-in user who may edit its type (`EntryPolicy::preview`), with `preview: true`; everyone else gets the same 404 as
+signed-in user who may edit its type (`Resource::allows('edit')`, `<type>.edit`), with `preview: true`; everyone else gets the same 404 as
 for a missing page (status, `Cache-Control` and body; no redirect lookup is made for it either). That decision needs the
 user, so it is made after the session for a visitor with a session cookie, and before it, like a miss, for one
 without (`LookUpContent`, above); either way the hidden record's 404 cannot be told from a miss's. A trashed record is
@@ -1046,8 +1049,9 @@ an added-but-off language from one that is not added, which reveals nothing abou
 
 **Controller** (`Hata\Http\Controllers\ContentController`): null → 404; a redirect → 301 with `Cache-Control: no-cache`
 (the old path may be taken by a new record later, so a browser must not keep it for good); a list in a language that is
-switched off → 404; else the match's source draws it (`respond()`; content's: the home page's redirect, then the view
-`site.entry` with the record, the body through `BodyRenderer::render()`, `galleries` (the images of the type's `Gallery`
+switched off → 404; else the match's source draws it (`ResourceSource::respond()`: the chosen home page's address
+answers its 301, then `ResourcePage::show()` draws a content record through its content branch: the view `site.entry`
+with the record, the body through `BodyRenderer::render()`, `galleries` (the images of the type's `Gallery`
 fields by field name, in the picked order; one query, made only for a record whose gallery holds something; the view
 prints each as a grid under the body, every image linking to its file), `pictures` (the record's image, then the
 galleries' images, each file once, in one list; no query), `preview` and `editUrl` (the admin edit page, only for a
@@ -1077,16 +1081,15 @@ the base existed cannot be reached. The form refuses such new slugs (`isReserved
 lists the stored ones (in every language, trashed ones included) and fails when there are any, and
 `hata:content-type` says to run it.
 
-**Templates.** Every public page is rendered through `Hata\Themes\ThemeViews` (`EntryPage::response()`,
-`ContentController::listOf()`, `HomeController`): with a theme in use, the theme's view of the page wins (a chain from
+**Templates.** Every public page is rendered through `Hata\Themes\ThemeViews` (`ResourcePage::show()` and `list()`,
+`HomeController`): with a theme in use, the theme's view of the page wins (a chain from
 the template the type chooses in code (`ContentType::template()`) and the record's template to the type's view to the
 theme's general one), and Hata's built-in view below is always the last step, also when a theme view throws while
 rendering (`docs/specs/themes.md`, "Choosing the template"). Without a theme the built-in views draw every page, as
 before. Hata's built-in views:
 
 - `layouts/site.blade.php`: `<html lang dir>` from the content language, the whole head from `@hataHead`
-  (`partials/site/head.blade.php`, printed from the request's `Hata\Support\Seo\PageMeta`, which `EntryPage` and
-  `ContentController::listOf()` fill: `<title>` (`Entry::documentTitle()`: the `seo_title` alone when set, else the
+  (`partials/site/head.blade.php`, printed from the request's `Hata\Support\Seo\PageMeta`, which `ResourcePage` fills: `<title>` (`Entry::documentTitle()`: the `seo_title` alone when set, else the
   title, " - " and the site name; the form's search preview uses the same rule and separator), the description
   (`seo_description`, else the excerpt, else the start of the body, else the site's), `noindex` in preview, the
   canonical (built from the record, never from the request; `?page=N` kept for N > 1; none in preview), Open Graph and
@@ -1165,11 +1168,17 @@ admin's ([admin-extensions](admin-extensions.md), "Public pages"), with the targ
   `local` and `testing`, dropped with one logged warning elsewhere.
 - `Hata::publicMeta()->on('content.*')->add('schema', fn (PageMeta $meta, array $context) => ...)`: changes to the head
   after the page filled it.
-- `Hata\Events\PublicPageResolved` (`sourceKey` `content`, `record` the `Entry` or null, `list` the `ContentType` of a
-  type's list) is dispatched before the view renders, for a module that only listens.
+- `Hata\Events\PublicPageResolved` (`sourceKey` `resources`, `record` a `ResourceRecord` wrapping the `Entry`, or
+  null, `list` the `ContentType` of a type's list) is dispatched before the view renders, for a module that only
+  listens (breaking in v0.23.0: it was `content` and the bare `Entry`).
+- A content type is a resource, so it may also override the resource's public hooks in its own class:
+  `publicViewData()`, `publicMeta()`, `publicListViewData()`, `getPublicPages()` ([resources](resources.md), "Public
+  pages: the page and the list"); they run after Hata's own content variables are built and before the modules'
+  hooks. A type's list shows `publicPerPage()` records a page (12).
 
-They apply to every record, term and home record drawn by `EntryPage::response()` and to a type's list
-(`ContentSource`), through `Hata\Support\PublicSite\PublicPage::prepare()`, after the head is filled and before the
+They apply to every record, term and home record and to a type's list drawn by `ResourcePage` (its content branch
+builds today's variables: `entry`, `body`, `terms`, `galleries`, `pictures`, `records`; the generic record page's
+variables of the same names have another shape, so content keeps its own), through `Hata\Support\PublicSite\PublicPage::prepare()`, after the head is filled and before the
 view renders. No hook added on any target: no registry is built, no closure runs.
 
 ### Head tags: `PageMeta` and `@hataHead`
@@ -1182,8 +1191,7 @@ image means the site's share image (`hata.seo.image`, a media file of `PageMeta:
 webp). A description is normalised (tags stripped, entities decoded, whitespace collapsed, cut to 160 characters on a
 word boundary with "…"). `og:type` is `website` for a taxonomy and for a hierarchical type (pages) and `article` for a
 flat type. A preview (`noindex`) prints no canonical and no Open Graph tags. The twitter card is `summary_large_image`
-with an image, else `summary`. `EntryPage` (the shared builder of a record's or term's page) and
-`ContentController::listOf()` fill it for the kit's pages; a theme or module writes `@hataHead` once in its layout and
+with an image, else `summary`. `ResourcePage` fills it for Hata's pages; a theme or module writes `@hataHead` once in its layout and
 fills `PageMeta` from its controller.
 
 **Scoped services are resolved per call.** `PageMeta` and `HomePage` live for one request, but the router keeps a
@@ -1193,13 +1201,20 @@ before every request (`Tests\TestCase::call()`).
 
 ### The home page
 
-`/` (route `home`, inside `Route::localized()`, `Hata\Http\Controllers\HomeController`) shows the page chosen in Site
-settings, the plain home or the Hata introduction. `Hata\Support\Content\HomePage` (scoped) reads the setting
-`home_page` (`hata.content.home_page`, a `pages` record id):
+`/` (route `home`, inside `Route::localized()`, `Hata\Http\Controllers\HomeController`) is answered by a chain
+(6b): **the site's own `/` route** (a site's `routes/web.php` loads after Hata, so its `Route::get('/')` replaces
+Hata's; the other languages' `/{locale}` homes stay Hata's, and `ContentLocales::route('home')` falls back to `url('/')`
+when the site's route took the name `home`) → **the chosen pages record**, when public in the language → **the
+theme's home view** (`home.blade.php`) → **Hata's plain home or introduction**. `HomePage::resolve($locale)` returns a
+`Hata\Support\Content\Home` (record, view, chosen record) from the first step that answers; the steps after the
+site's route are `HomePage::steps()`, a list of closures, so a later release adds a step (a home record of any
+resource) without changing the chain. The pages type is found in memory: a site without it makes no `entries` query
+at `/` (asserted, `SiteWithoutContentTest`). `HomePage` (scoped) reads the setting `home_page`
+(`hata.content.home_page`, a `pages` record id):
 
 - The home is the chosen record's **current group** in the current language (one query by a subquery on its
   `entry_group_id`; the setting stores no group), so linking and unlinking translations changes no setting. When that
-  record is public it is rendered by `EntryPage` exactly as a page, with the canonical and the alternates pointing to
+  record is public it is rendered by `ResourcePage::show(..., home: true)` exactly as a page, with the canonical and the alternates pointing to
   each language's home address. When none is public in the language (trashed, draft, no translation) the plain home
   is shown for that language only; other languages keep showing their public translations.
 - **The plain home** (`hata::site.home-plain`, a page is chosen but not public in the language): the site name as the
@@ -1232,15 +1247,16 @@ settings, the plain home or the Hata introduction. `Hata\Support\Content\HomePag
 `GET /sitemap.xml` (route `sitemap`, registered when `hata.seo.sitemap` is true, env `HATA_SITEMAP`, default true) is
 declared `->withoutMiddleware('web')`: no session, cookies or locale, so a proxy can cache it.
 `Hata\Support\Seo\Sitemap` builds it on request, streamed (`response()->stream`) from cursors with no bodies: the homes
-first, then each public source's `sitemap()` in the sources' order (each `<url>` line built by `Sitemap::url()`). The
-homes and content's lines:
+first, then `ResourceSource::sitemap()`: content's lines (`Hata\Support\Content\ContentSitemap`, no query when no
+content type is on), then the other resources', then a module source's (each `<url>` line built by
+`Sitemap::url()`). The homes and content's lines:
 
 - every active language's home (its `lastmod` is its page's, else the latest public record of its language: one more
-  query, only for such a home) (none while no page is chosen: the introduction is `noindex`); every public record of an
+  query, only for such a home: `ResourceSource::newestPerType()`) (none while no page is chosen: the introduction is `noindex`); every public record of an
   active type except the chosen home page's group, a group of translations written together with `xhtml:link` alternates
   (rows ordered by group and language); the list of a type with a base that has a public record in the language (a
   taxonomy has no list: the router has none for a taxonomy base); every term with a public record of an active type
-  filed under it. The `resources` source then adds the resources' lists and records ([resources](resources.md), "Public
+  filed under it. The other resources' lists and records ([resources](resources.md), "Public
   pages: the sitemap and `resource_records()`").
 - Headers: `Content-Type: application/xml; charset=utf-8`, `Cache-Control: public, max-age=3600` and `Last-Modified`
   from one query: the latest of `entries.updated_at` (trashed included), the latest `published_at` that has come (a
@@ -1250,7 +1266,7 @@ homes and content's lines:
   `content_disabled_types`, `theme`; the media probe's stored-only settings are left out) and of the marker
   `sitemap_changed_at`, which `SiteSettings::put()` rewrites whenever one of those is stored or removed (a removed row,
   such as `home_page` cleared in Site settings or by a purge, leaves no `updated_at` behind), and the latest of the
-  other sources' `lastModified()` (content's is covered by that query: none; the resources' is one query per public
+  other sources' `lastModified()` (content types are covered by that query and skipped; the other resources' is one query per public
   resource table, [resources](resources.md), "Public pages: the sitemap and `resource_records()`"). A matching
   `If-Modified-Since` gets 304 and no body is built. Moving a page bumps its descendants' `updated_at` (`PathPrefix::replace()`),
   so `lastmod` follows a move; filing a record under other terms touches it (the `Terms` field's save).

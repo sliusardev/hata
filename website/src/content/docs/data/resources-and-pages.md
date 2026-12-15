@@ -227,6 +227,43 @@ Hata::formCards('resources.equipment')->add(FormCard::info('stock', 'admin.cards
 An information card draws a view of your own beside the form's fields, given the record (`$record`, null on a new
 one). Inside the form itself, `Placeholder::make('hint')->content('...')` shows a note among the fields.
 
+## 6. Public pages, also at the site's root
+
+A resource gets pages on the public site when its class says so, in code. The theme draws them; Hata does the
+addresses, redirects after a rename, `hreflang`, previews and the sitemap. The table needs a slug and a path, and the
+model the `HasPublicAddress` trait:
+
+```php
+Schema::table('equipment', fn (Blueprint $table) => $table->sluggable());   // slug, path and a unique index
+
+class Equipment extends Model
+{
+    use \Hata\Resources\Concerns\HasPublicAddress;
+}
+```
+
+```php
+use Hata\Resources\PublicAddress;
+
+// app/Hata/Resources/EquipmentResource.php
+public function publicAddress(): ?PublicAddress
+{
+    return PublicAddress::base(['uk' => 'obladnannia', 'en' => 'equipment'])
+        ->fields(['summary'])
+        ->description('summary')
+        ->image('photo_id');
+}
+```
+
+The records then live at `/equipment/<slug>` (`/uk/obladnannia/<slug>`), with a list at `/equipment`. A record may
+also live at the site's root, beside the pages: `PublicAddress::root()` gives `/<slug>`, and
+`base(['uk' => '', 'en' => 'blog'])` puts it at the root in Ukrainian only. The root is one address space: a path
+there belongs to one record, a page or yours, and the form refuses a slug another one already holds. A resource at the
+root must be translatable and has no list there.
+
+After adding `publicAddress()` to a resource that already has records, run `php artisan hata:resources-paths` once to
+give them their addresses. The full rules are "Public pages" in [Resources](/hata/reference/resources/).
+
 ## Good to know
 
 - The search finds a record by the text the form saved. Records written elsewhere (an import, a public form) are found

@@ -1307,13 +1307,11 @@ public function publicAddress(): ?PublicAddress
 - **Content as a public resource** (6b): a routable content type is a public resource of `entries`
   (`ContentType::publicAddress()`, [content](content.md), "Slugs, paths and redirects"): `root()` for a type without a
   base (`pages`, a root owner), else its base, `nestedIn('parent')` for a tree type. `Entry` uses
-  `HasPublicAddress`, so every rule of this section holds for pages and posts; a block type has no address. Until the
-  public side moves (6b, Task 3), content's pages are still answered by `ContentSource` (redirects read from
-  `resource_redirects`), and `ResourceSource` leaves the content types out of its bases (but the root, `''`, which it
-  claims while any root owner exists), root lookup, sitemap, `lastModified()` and preview; `ContentSource::holds()` is
-  false, `ResourceSource::holds()` answering for every root owner. The `Link` field's resource choices and a theme's
-  `coversResources()` skip content types too (an `entry` link names them).
-- **`hasPublicList(): bool`** (true by default): false answers 404 at the bare base and leaves the list out of the
+  `HasPublicAddress`, so every rule of this section holds for pages and posts; a block type has no address. Their
+  public side is this source and `ResourcePage` too ("Public pages: routing", "the page and the list"; decision 111).
+  The `Link` field's resource choices and a theme's `coversResources()` skip content types (an `entry` link names
+  them, and a theme draws them with content's views, `content/<type>/…`).
+- **`hasPublicList(): bool`** (true by default; false for a taxonomy): false answers 404 at the bare base and leaves the list out of the
   sitemap and the record's trail.
 - **The fields** a record's page prints are none unless named by `fields()`, since an admin form may hold internal
   ones (costs, notes). Without it the built-in view shows the title, the image and the description.
@@ -1469,22 +1467,26 @@ with `getPages()`, while the permissions, the routes and the menu stay the resou
 ## Public pages: routing
 
 The records answer at their addresses through the public source `resources` (`Hata\Support\Resources\ResourceSource`,
-order 10, after content's; added to `Hata::publicSources()` when the `Resources` registry is built, before any
+order 0, Hata's only source since 6b: content types and resources alike; added to `Hata::publicSources()` when the `Resources` registry is built, before any
 resource registers, so each public resource's bases meet the other resources', content's types and a module's in the
 sources' one shared check, `PublicSources::assertBasesFree()`; a content type or a module source added later is checked
-against the resources' bases the same way). The router, `LookUpContent` (before the session), the controller, the
-preview and the redirects are content's ([content](content.md), Public side); only what the source answers is its own:
+against the resources' bases the same way). The router (`ContentRouter`), `LookUpContent` (before the session),
+`SetContentLocale` and `ContentController` are described in [content](content.md), Public side; what the source answers:
 
 - **Bases**: the bases the resources that hold one have in the language (`Resources::publicBases()`; an `under()`
-  resource shares its parent's), and the root (`''`) while some resource sits there in the language
+  resource shares its parent's; a content type that is switched off keeps its base, and an address under it is looked
+  up at the root in full, as before 6b), and the root (`''`) while some resource sits there in the language
   (`Resources::atRoot()`), matched in memory, so an address whose first segment is no resource's base, on a site with
   no resource at the root, adds no query (asserted for `/about`). A language missing from a base's array has no addresses: `/pl/catalog/…` is content's
   to answer (404), and no alternate or switcher entry leads there.
-- **At the root** the router asks content's pages first, then this source (`PublicSources::claim()`, [admin-extensions](admin-extensions.md)
+- **At the root** the router asks this source, then a module's that claims the root (`PublicSources::claim()`, [admin-extensions](admin-extensions.md)
   "Public pages: sources"): one query per model at the root (the root owners in registration order, the resources of
   one table in one query through their `addressScope()`s), the first that holds the path answering (a record of a
   shared table goes to the resource that `ownsRecord()` it), then on a miss **one** query on `resource_redirects`
-  across every root owner of the language and one for the record it points to. `ResourceSource::holds()` answers the
+  across every root owner of the language and one for the record it points to. When every resource asked shares one
+  table and narrows it with `addressScope()` (content types of `entries`), the redirect and its record come back in
+  one query (`sharedRedirectAt()`); that path does not delete a redirect whose record is gone (a content record's
+  redirects are deleted with it, `DeleteEntry`). `ResourceSource::holds()` answers the
   other root sources (`ResourcePaths::holdsAtRoot()`).
 - **Lookup** (no viewer): the bare base is the base owner's list (no query yet; none, a 404, when `hasPublicList()`
   is false); below it, one query per resource
@@ -1513,14 +1515,20 @@ preview and the redirects are content's ([content](content.md), Public side); on
   ones, through the resource's own public query when it overrides the hook, unless the viewer may preview; none when at
   most one active language has a base, a one-language site among them); a resource without translations has the same
   path under every active language with a base.
-- **The page**: `ResourceSource::respond()` sets the alternates and hands the record or the list to
-  `Hata\Support\Resources\ResourcePage` ("Public pages: the page and the list" below).
+- **The page**: `ResourceSource::respond()` answers the chosen home page's own address with a 301 to its language's
+  home ([content](content.md), "The home page"), sets the alternates and hands the record or the list to
+  `Hata\Support\Resources\ResourcePage` ("Public pages: the page and the list" below; `show(..., home: true)` for
+  the home record).
+- **Preview** is `allows('edit')` for every kind (a content type's is `<type>.edit`). `narrows()` (does the resource
+  override `getPublicEloquentQuery()`?) ignores `ContentType`'s own override, which only narrows to the type's key
+  (the lookup already does): a content type pays no `exists` query; a type class that overrides it again does.
 - **A site's own route** inside a base (`/catalog/special`) wins: the content route is a fallback, tried last.
 
 ## Public pages: the page and the list
 
-`Hata\Support\Resources\ResourcePage` (the counterpart of content's `EntryPage`) draws a record's page and the list at
-a base. Every step is a method of the resource with Hata's behaviour as its default:
+`Hata\Support\Resources\ResourcePage` draws every record's page and every list at a base, content's included (a
+content type goes through its content branch, which builds content's own variables and views, [content](content.md),
+"Public side"; the hooks below then run on it too). Every step is a method of the resource with Hata's behaviour as its default:
 
 | Method | Default | For |
 |---|---|---|
@@ -1583,8 +1591,13 @@ dispatched and the view renders. An extra variable named like one of Hata's is a
 **The head** (`PageMeta`): the title `getRecordTitle() - <app name>` (the list: the plural label), `og:title` the
 record's title, the description from `PublicAddress::description()` (plain text cut to 160 characters, as content's),
 the image from `image()`, the canonical (with `?page=N` after the first page of `records` or the list,
-`EntryPage::withPage()`), `hreflang` and the switcher from the alternates. A preview is `noindex` and `no-store`; the
+`ResourcePage::withPage()`), `hreflang` and the switcher from the alternates. A preview is `noindex` and `no-store`; the
 built-in views read `noindex` from `PageMeta`, one rule for both.
+
+**Blocks.** With a theme that declares positions, every page `ResourcePage` draws has a block context
+([blocks](blocks.md)): a list `BlockContext::forList($resource)`, a record of a resource kind `RECORD` with the
+resource's key as its type (so a placement rule naming a type may name a resource), a content record as before. A
+theme without positions costs nothing.
 
 **Views.** `ThemeViews::resource()`: `theme::resources.<key>.<template($record)>` (a key, `ThemeRepository::isKey()`,
 other than `show` and `list`, else skipped; a name the theme lacks falls through) → `theme::resources.<key>.show` →
@@ -1605,7 +1618,8 @@ and `noindex` (no image query), runs the modules' head hooks (`Hata::publicMeta(
 
 ## Public pages: the sitemap and `resource_records()`
 
-**The sitemap.** The `resources` source's `sitemap()` adds, after content's lines, for each public resource whose
+**The sitemap.** The `resources` source's `sitemap()` yields content's lines first (`ContentSitemap`, [content](content.md),
+"Sitemap and robots"), then, for each other public resource whose
 `inSitemap()` is true, in registration order: the base owner's list in each active language where it has a base (no
 `lastmod`; the other languages' lists as alternates), then every public record with a path
 (`getPublicEloquentQuery()`, trashed ones out) in each such language, with `<lastmod>` from its `updated_at` and its
@@ -1618,7 +1632,7 @@ loads dropped (`ResourceSource::SITEMAP_CHUNK`, `lazyById()`; `reorder()` and `s
 and one more per chunk for a translatable resource's alternates (none with one language), whatever the number of
 records (asserted for 3 and 30). A resource that narrows `getPublicEloquentQuery()` loses the records it excludes
 from both the lines and the alternates (asserted). `lastModified()` adds, for each public resource in
-the sitemap, the newest `updated_at` of its table (trashed rows too: a trash sets it) and, for one that publishes, the
+the sitemap but the content types (`Sitemap`'s own query reads `entries`), the newest `updated_at` of its table (trashed rows too: a trash sets it) and, for one that publishes, the
 latest `published_at` that has come (a scheduled record goes live without a write): one query per table, run only for
 `/sitemap.xml` (`Sitemap::latest()` takes the newest of every source's).
 
@@ -1662,11 +1676,10 @@ only when the resource overrides `getPublicEloquentQuery()`; a miss one per reso
 `resource_redirects` (a redirect one more for its record).
 
 At the root (asserted, `PublicRootTest`): an address whose first segment is a base, or a site with no resource at the
-root, asks no resource table (a root miss costs content's two queries, as before); each root table adds one query to a
-root miss and the root owners share one redirect query (a miss with the pages and one root resource: four; with a
-second root table: five; several resources of one table: one query together); a page at the root asks no resource
-table; a root record costs content's miss (two queries: the page, its redirect) and then one per root table up to the
-one holding it, until content's pages move onto the resource engine (6b, task 3). A save of a root record whose path
+root, asks no resource table (a root miss with the pages only costs two queries, as before 6b); each root table adds
+one query to a root miss and the root owners share one redirect query (a miss with the pages and one root resource:
+three; with a second root table: four; several resources of one table: one query together); a page at the root costs
+one query, a root record of a later table one per table up to the one holding it. A save of a root record whose path
 changes adds the other root sources' `holds()` per slug tried (two queries for content's pages). Its page then runs a fixed number of queries, whatever the
 depth: one for its ancestors per resource that may hold them (none at the top), one for its children (a tree only), two
 for the records under it (a page and its count; none when `getPublicRecordsQuery()` is null), one per relationship field

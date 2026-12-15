@@ -110,6 +110,16 @@ trash is pruned by `hata:resources-prune-trash`; `hata:content-prune-trash` prun
 item 7). A reserved name is refused at the first level below a type's base too, and a page and a root record share
 one address space at the root.
 
+The public side is one source too (decision 111): `ResourceSource` (key `resources`, order 0) answers every content
+type and resource, and `ResourcePage` draws every page. **Breaking**, with no alias: `Hata\Support\Content\ContentSource`
+and `Hata\Support\Content\EntryPage` are gone, `Hata::publicSources()->find('content')` finds nothing, and
+`Hata\Events\PublicPageResolved` for a content page carries `sourceKey` `resources` and a `ResourceRecord` wrapping the
+`Entry` (the hook targets `content.*` and the theme's view names do not change). New: any resource may live at the
+site's root (`PublicAddress::root()`, one address space with the pages); a theme's block positions show on resource
+pages; a content type may override `publicViewData()`, `publicMeta()`, `publicListViewData()` and `getPublicPages()`;
+a site's own `Route::get('/')` wins over Hata's home (the other languages' homes stay Hata's), and without it `/` is the
+chosen page, the theme's `home.blade.php`, or Hata's plain home or introduction.
+
 ### What changed for v0.22.0 (Ukrainian slugs by KMU 2010)
 
 No migration; saved slugs stay as they are. A **new** slug is made in its record's language: Ukrainian by Ukraine's

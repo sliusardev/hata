@@ -400,7 +400,7 @@ public function template(Model $record): ?string
 }
 ```
 
-`EntryPage::response()` (records, terms, and the home page with `home: true`), `ContentController::listOf()` and
+`ResourcePage::show()` (records, terms, and the home page with `home: true`), `ResourcePage::list()` and
 `HomeController` render through `ThemeViews::response($view, $builtIn, $data)`. A theme view that throws while
 rendering (a broken include, a composer's exception, a translation file's error) never takes the page down: the page
 is answered with the built-in view of that page from the same variables, and `Themes::renderFailed()` writes

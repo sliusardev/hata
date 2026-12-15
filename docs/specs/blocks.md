@@ -56,7 +56,7 @@ A block type is never part of the public site or of the site's content counts:
 - The sitemap lists records, lists and terms of routable types only.
 - `hata:content-type` does not refuse a new base because a block record has that path (only records of routable
   types at the root are addresses a base would hide).
-- A term page lists records of routable types only (`EntryPage`).
+- A term page lists records of routable types only (`ContentType::getPublicRecordsQuery()`).
 - An editor's preview of a page in a switched-off language is granted by the `edit` permission of a routable type
   only (`SetContentLocale`).
 - The content dashboard widget (`ContentWidget`) counts routable types only, and is shown only to a user who may list
@@ -115,10 +115,11 @@ The index `(position, order)` serves a page reading a position's blocks.
 ### Where a block shows: the rule
 
 The placement's rule is matched in PHP against the page's context (`Hata\Blocks\BlockContext`, scoped), which the page
-sets before its view renders: `EntryPage` (`forRecord()` for a record and a preview, `forTerm()` for a term,
-`forHome()` for the chosen home page), `HomeController` (`forHome()` with the chosen page in the language when it
-exists, public or not, else null), `ContentController` (`forList()` at a type's base), `ThemeErrorPages`
-(`forError()`).
+sets before its view renders: `ResourcePage` (`forRecord()` for a content record and a preview, `forTerm()` for a
+term, `forHome()` for the chosen home page, `forResourceRecord()` for a resource's record: kind `RECORD` with the
+resource's key as its type, `forList($resource)` at any list's base), `HomeController` (`forHome()` with the chosen page
+in the language when it exists, public or not, else null), `ThemeErrorPages` (`forError()`). Since 6b a theme's
+positions show on resource pages too.
 
 | Visibility | Shows on |
 |---|---|

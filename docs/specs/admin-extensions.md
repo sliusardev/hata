@@ -509,8 +509,9 @@ Hata::formCards(['resources.users', 'profile', 'register'])->add(new FormCard('p
 Every public address that is not a route of its own is answered through a **public source**
 (`Hata\Support\PublicSite\PublicSource`, an `Entry` of the registry `Hata::publicSources()`,
 `Hata\Support\PublicSite\PublicSources`). `ContentRouter` names no model: it asks the sources in order. Hata registers
-`content` (`Hata\Support\Content\ContentSource`, order 0, claiming the root for the pages) and `resources`
-(`Hata\Support\Resources\ResourceSource`, order 10, claiming the root too while some resource sits there); a module adds its own with
+one, `resources` (`Hata\Support\Resources\ResourceSource`, order 0: every content type and every resource with public
+pages, claiming the root while some root owner sits there; decision 111; the `content` source is gone since v0.23.0); a
+module adds its own with
 `Hata::publicSources()->add(new ShopSource('shop', order: 20))` in its provider's `boot()` and gets the router,
 `LookUpContent`, previews, redirects, `hreflang`, the switcher and the sitemap without touching Hata.
 
@@ -522,9 +523,9 @@ Every public address that is not a route of its own is answered through a **publ
 | `respond(PublicMatch $match, Request $request): Response` | the page |
 | `sitemap(array $activeLocales): Generator` | its `<url>` chunks (`Sitemap::url()` builds one) |
 | `lastModified(): ?CarbonImmutable` | when its addresses last changed, for the sitemap's `Last-Modified`; null by default |
-| `holds(string $locale, string $path): bool` | for a source at the root: whether a record of it holds the path there (trashed ones included where it has a trash). By default `lookup($locale, '', $path) !== null`; content counts its trashed pages and old paths, resources their root records, trashed ones included |
-| `baseOwner($base, $locale): string` | who holds a base, for the message of a clash: the source's key by default (content names the type) |
-| `checksOwnBases(): bool` | false by default: the source's bases are checked when it is added. Content and resources answer true, since their types and resources check their own bases as they register |
+| `holds(string $locale, string $path): bool` | for a source at the root: whether a record of it holds the path there (trashed ones included where it has a trash). By default `lookup($locale, '', $path) !== null`; Hata's counts its root records (pages included), trashed ones and old paths included |
+| `baseOwner($base, $locale): string` | who holds a base, for the message of a clash: the source's key by default (Hata's names the type or resource) |
+| `checksOwnBases(): bool` | false by default: the source's bases are checked when it is added. Hata's answers true, since their types and resources check their own bases as they register |
 | `maySomePreview(HataUser $user): bool` | whether the user may preview some record of the source; a content language that is switched off opens only for such a user (`SetContentLocale`). False by default |
 
 Two protected helpers keep a module's source in step with Hata's own: `admit($lookup, $mayPreview, $previewOnly)`, the
@@ -532,7 +533,10 @@ gate every `resolve()` shares (a hidden record, or any record when `$previewOnly
 allows, as a preview; an old path redirects only to a record the viewer may see; null, a 404, otherwise, the same for
 a hidden record as for a miss), and `alternatesIn($urlIn)`, a record's addresses in the active languages in the site's
 order, for `hreflang` and the switcher (no query). A record is handed over as a `PublicRecord` (`isPublic()`,
-`publicUrl(?string $locale)`, `publicLocale()`; content's `Entry`, a resource's `ResourceRecord`).
+`publicUrl(?string $locale)`, `publicLocale()`; Hata's `ResourceRecord`, for content records too).
+
+A module source at order 0 ties with Hata's; a tie goes by the order of adding, and Hata's is added first. A module at
+the root is asked after Hata's root owners.
 
 - **Bases are checked across every source.** No two sources claim one base in any language of the catalogue, and no
   base is a reserved name (`ReservedSlugs`): `PublicSources::add()` refuses a clash with a `LogicException` naming

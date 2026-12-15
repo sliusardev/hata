@@ -145,6 +145,7 @@ name to this index, in the same commit.
 108. Content types are resources over `entries`
 109. Filament 5 state and lifecycle hooks
 110. Slugs are transliterated in their record's language; Ukrainian by KMU 2010
+111. Every public address is written and answered by the resource engine; any resource may own the root
 
 ## Conventions
 
