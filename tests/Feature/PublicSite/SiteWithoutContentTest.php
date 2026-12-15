@@ -52,7 +52,12 @@ it('serves the admin, a resource\'s pages, the home, the sitemap and robots.txt'
 
         expect(entryQueriesOf(fn () => test()->get('/')->assertOk()))->toBe(0);
 
-        $sitemap = test()->get('/sitemap.xml')->assertOk()->streamedContent();
+        $sitemap = '';
+
+        // only Last-Modified's one combined query names `entries`: the stale choice reads no home record
+        expect(entryQueriesOf(function () use (&$sitemap): void {
+            $sitemap = test()->get('/sitemap.xml')->assertOk()->streamedContent();
+        }))->toBe(1);
 
         expect($sitemap)->toContain('<loc>'.url('dealers/north').'</loc>');
 

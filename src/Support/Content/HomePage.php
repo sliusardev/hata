@@ -126,7 +126,7 @@ class HomePage
 
         $id = $this->id();
 
-        if ($id === null) {
+        if ($id === null || $this->pagesType() === null) {
             return $this->records[$locale] = null;
         }
 
