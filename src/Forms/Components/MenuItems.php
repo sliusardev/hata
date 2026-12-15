@@ -203,9 +203,9 @@ class MenuItems extends Field
     }
 
     /**
-     * A tree is never a repeater's sub-field.
+     * A tree is never a sub-field of a list.
      */
-    public function canBeNested(): bool
+    public function canSitIn(RowPlace $place): bool
     {
         return false;
     }

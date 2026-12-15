@@ -240,13 +240,15 @@ class TextInput extends Field
         return parent::problemIn($place);
     }
 
-    public function problemInRow(): ?string
+    public function problemInRow(RowPlace $place = RowPlace::Row): ?string
     {
+        $item = self::itemNoun($place);
+
         return match (true) {
             $this->isUnique => 'uses unique() (only a resource\'s own field checks its table). Remove unique()',
-            $this->isPassword => 'uses password() (a row is stored as it is, so a password would be kept in plain text). Remove password()',
-            $this->isConfirmed => 'uses confirmed() (a row has no second input). Remove confirmed()',
-            default => parent::problemInRow(),
+            $this->isPassword => "uses password() (a {$item} is stored as it is, so a password would be kept in plain text). Remove password()",
+            $this->isConfirmed => "uses confirmed() (a {$item} has no second input). Remove confirmed()",
+            default => parent::problemInRow($place),
         };
     }
 

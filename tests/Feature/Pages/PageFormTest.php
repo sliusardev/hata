@@ -376,9 +376,9 @@ it('guards every call', function (string $method, array $arguments) {
 })->with([
     'save' => ['save', []],
     'save and go' => ['saveAndGo', ['/']],
-    'add a row' => ['addRepeaterRow', ['offices']],
-    'move a row' => ['moveRepeaterRow', ['offices', 0, 1]],
-    'remove a row' => ['removeRepeaterRow', ['offices', 0]],
+    'add a row' => ['addRow', ['offices']],
+    'move a row' => ['moveRow', ['offices', 0, 1]],
+    'remove a row' => ['removeRow', ['offices', 0]],
 ]);
 
 it('refuses the page to a user without its permission', function () {
@@ -391,15 +391,15 @@ it('adds and moves repeater rows', function () {
     actingAsCompanyUser();
 
     $page = Livewire::test(CompanyPage::class)
-        ->call('addRepeaterRow', 'offices')
-        ->call('addRepeaterRow', 'offices')
+        ->call('addRow', 'offices')
+        ->call('addRow', 'offices')
         ->set('data.offices.0.city', 'Kyiv')
         ->set('data.offices.1.city', 'Lviv')
-        ->call('moveRepeaterRow', 'offices', 0, 1);
+        ->call('moveRow', 'offices', 0, 1);
 
     expect(array_column($page->get('data.offices'), 'city'))->toBe(['Lviv', 'Kyiv']);
 
-    $page->call('removeRepeaterRow', 'offices', 0)->call('addRepeaterRow', 'note');
+    $page->call('removeRow', 'offices', 0)->call('addRow', 'note');
 
     expect(array_column($page->get('data.offices'), 'city'))->toBe(['Kyiv'])
         ->and($page->get('data'))->not->toHaveKey('note');

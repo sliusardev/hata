@@ -312,7 +312,7 @@ writing only those whose index changed; safe to run again). Not built: search ru
 query (for a module's data in its own table). The maintenance page runs the reindex too ("Rebuild the search index", `MaintenanceAction::ReindexSearch`), for a hosting without a console.
 
 The methods every field answers (`validationRules()`, `rulesAt()`, `toStorage()`, `toForm()`, `view()`,
-`holdsValue()`, `canBeShared()`, `canBeNested()`, `usableInThemeSettings()`, `holdsLinks()`/`links()`,
+`holdsValue()`, `canBeShared()`, `canSitIn()`, `usableInThemeSettings()`, `holdsLinks()`/`links()`,
 `mediaIds()`/`holdsMedia()`/`withoutMedia()`) are listed in [forms](forms.md), "Making a field of your own". On a
 content type's form: `rules()` is validated with the field's own rules (the resource form's `rulesAt("data.fields.<name>")`
 for every field that holds a value); `unique()` and `disabled()` are refused (above); a field's view gets `$field`, `$model`
@@ -343,23 +343,43 @@ each media sub-field drop a deleted file in every row (a file emptied, a gallery
 kept. A repeater is never shared: its rows belong to each translation; a new translation starts at the field's
 default (`blankFor()`) or, as a copy, with a copy of them (`copyFor()`) that it then edits on its own; `ContentTypes::register()` throws for a shared one (generally: for any field
 whose `canBeShared()` is false). `schema()` throws for a sub-field that is shared, translatable, named `_key`, declared
-twice or not nestable (`canBeNested()`: another repeater, one level only; rich text, whose editor reads its property once
-inside `wire:ignore` and would keep writing to a row's old place after a move). `searchable()` adds nothing to the
-index (a list has no search text). A repeater is not a theme setting (`usableInThemeSettings()`: their page has no row
+twice or that cannot sit in a row (`canSitIn(RowPlace::Row)`: another repeater, one level only; a tree, a placeholder,
+a relationship field); a `RichEditor` may sit in a row (below). `searchable()` adds nothing to the index yet. A repeater is not a theme setting (`usableInThemeSettings()`: their page has no row
 actions).
 
-In the form each row carries `_key` (`Repeater::ROW_KEY`, a random key given by `toForm()` and `emptyRow()`, never
+In the form each row carries `_key` (`RowsField::ROW_KEY`, a random key given by `toForm()` and `emptyItem()`, never
 stored: the validated data holds only the sub-fields' keys and `toStorage()` builds rows from the sub-fields), so a
-row keeps its inputs when rows move. The partial `fields/repeater.blade.php` draws the rows as cards (a header "Row n"
-with move up, move down and remove, then the sub-fields), an empty state, the count against the maximum and "Add a
-row" while there is room; each sub-field is drawn with its own partial at `<model>.<index>.<sub-field>`, with
-`fieldLabel` reset and `fieldKey` set to that path plus the row key (the media-file and gallery partials key their
-picker with `fieldKey ?? model`, so a moved row's pickers are made anew instead of keeping another row's place). The
-actions are `addRepeaterRow($name)`, `moveRepeaterRow($name, $index, -1|1)` and `removeRepeaterRow($name, $index)` of
-`Hata\Livewire\Admin\Concerns\HasRepeaterRows` (used by `ResourceFormPage`, which answers `editableRepeater()`: the
-form's repeater of that name, `fields.<name>`, null in a read-only form, and `repeaterModel()`: `data.fields.<name>`). The browser sends a
-field name and an index, never a path; another name, an index outside the rows, a full list or a read-only form
-changes nothing. Nothing is stored before Save.
+row keeps its inputs when rows move. The partial `fields/repeater.blade.php` includes `fields/rows.blade.php`, the view
+of every list of a form: the rows as cards, each with a header (the fold chevron, "Row n · <first text value>" or the
+field's `itemLabel()`, up, down and a "⋮" menu with Duplicate when `cloneable()` and Remove), then the sub-fields; an
+empty state, the count against the maximum and "Add a row" while there is room. Each sub-field is drawn with its own
+partial at `<model>.<index>.<sub-field>`, with `fieldLabel` reset and `fieldKey` set to that path plus the row key
+(the media-file and gallery partials key their picker with `fieldKey ?? model`), inside a wrapper keyed by the row key
+**and its index**: a row that changes place (a move, a removal or a duplicate above it) has its inputs made anew bound
+to its new index, a row that keeps its place keeps them.
+
+**Rich text in a row.** A `RichEditor` may be a row's sub-field. Its editor reads its property once when it mounts and
+lives in `wire:ignore`; it writes its HTML into the property before any Livewire action (so a move right after typing
+carries the text), and because its wrapper's key holds the row's index, Livewire drops a moved row's editor and mounts
+a new one bound to the new path, which reads the current value. The images of a row's editor are shown, recorded as
+usages and cleaned like a rich text field's own (`Form::editorImageIds()`, `RowsField::editorImageIds()`), and are
+left out of the pickers' files (`RowsField::pickerMediaIds()`); a repeater holding rich text mounts the editors' image
+picker and reports its editors' edits to the leave-page warning (`Form::richTextNames()`).
+
+**Folding.** A row folds to its header (`collapsible()`, on by default): its body is not drawn, so it mounts no editor
+and no picker. The folded rows are the page's `foldedRows` (row key => true), never stored; `Form::fill()` folds every
+row of a `collapsed()` repeater; a new or duplicated row opens; a save that fails opens the rows holding its errors
+(`HasRows::renderingHasRows()`, only when the request's own validation changed the errors), and a row holding an
+error shows a mark in its header, folded or not. A read-only form draws every row open, without actions.
+
+The actions are `addRow($path)`, `moveRow($path, $index, -1|1)`, `removeRow($path, $index)`, `cloneRow($path,
+$index)` and `toggleRow($path, $index)` of `Hata\Livewire\Admin\Concerns\HasRows` (used through `InteractsWithForm`,
+so by `ResourceFormPage`, Hata pages and the account pages). `$path` names a list of the form from its state
+(`Hata\Forms\RowsPath`): a list field's name (`fields.slides`), or `<name>.<index>.<sub-field>` for a list inside an
+item (a `Builder`'s block); the browser never sends a property path. A path that is no list of the form at its state,
+an index outside the rows, a full list (`maxItems()`), a duplicate of a list that is not `cloneable()`, a fold of one
+that is not `collapsible()`, or a read-only form, a disabled or hidden field, changes nothing. Nothing is stored
+before Save.
 
 Every media sub-field of every row mounts a media picker of its own; their files are read together:
 `ResourceFormPage` registers the record's image and every media field's ids (repeater rows included) with the
@@ -1477,7 +1497,9 @@ query counts of a list and a term page.
 rows stored and read back without the row keys, validation per row and of the row count, the images of the rows as
 usages and a deleted file emptied in every row, the rows copied into a translation, the registration mistakes (shared,
 and the refused sub-fields), and the form's add, move and remove actions saved in their order, a row's error, and a
-read-only form left alone.
+read-only form left alone. `tests/Feature/Forms/RowsFieldWalksTest.php` (the row core's walks), `RowActionsByPathTest.php`
+(every row action and its refusals, by path, on a page) and `RichTextInRowsTest.php` (fixture `FaqsBlockType`: rich text
+in rows, the editors' keys and bound paths after a move and a removal, folding, a failed save opening a folded row).
 `tests/Feature/Blocks/MenuItemsFieldTest.php` (fixtures `NavigationsBlockType`, a menu of at most eight items, and
 `TeasersBlockType`, a repeater of cards with a required `Link` and an optional `Link`): a three-level tree stored with
 each link holding only its target, a fourth level and too many items refused, refused and accepted URLs, only groups of

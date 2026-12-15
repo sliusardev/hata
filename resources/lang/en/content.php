@@ -232,7 +232,7 @@ return [
         'select_none' => '—',
         'no_file' => 'No file chosen',
         'color_pick' => 'Pick a colour: :label',
-        'repeater' => [
+        'rows' => [
             'row' => 'Row :number',
             'add' => 'Add a row',
             'move_up' => 'Move up',
@@ -240,6 +240,10 @@ return [
             'remove' => 'Remove the row',
             'empty' => 'No rows yet.',
             'count' => ':count of :max',
+            'duplicate' => 'Duplicate',
+            'expand' => 'Expand',
+            'collapse' => 'Collapse',
+            'has_errors' => 'Has errors',
         ],
         'menu' => [
             'label' => 'Name in the menu',

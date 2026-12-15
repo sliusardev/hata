@@ -2,39 +2,32 @@
 
 namespace Hata\Forms\Components;
 
+use Closure;
 use Hata\Forms\Components\Relationships\HasManyRepeater;
-use Illuminate\Support\Str;
 use InvalidArgumentException;
 
 /**
  * A list of rows, each holding the values of the same sub-fields (the slides of a slider: an image, a title, a text).
  * Stored as `list<array<string, mixed>>`, each row's values through its sub-fields' `toStorage()`. The rows belong to
- * each translation: a repeater is never shared, and a new translation gets a copy of them as its own data.
+ * each translation: a repeater is never shared, and a new translation gets a copy of them as its own data. The walks
+ * over the rows, the row key and the fold, clone and count methods are the row core's (`RowsField`).
  */
-class Repeater extends Field
+class Repeater extends RowsField
 {
-    /**
-     * The form's key of a row, so the admin keeps a row's inputs with it when rows are added, moved or removed. Only
-     * in the form's state, never stored.
-     */
-    public const string ROW_KEY = '_key';
-
     /**
      * @var list<Field>
      */
     public array $subFields = [];
 
-    public int $maxRows = 50;
-
     /**
-     * Whether `maxItems()` was given, so `relationship()` keeps it rather than the relation's own default.
+     * The row's header: a text, or a closure given the row's state (`?array $state`); null for "Row n" and the row's
+     * first text value.
      */
-    public bool $maxRowsGiven = false;
+    public string|Closure|null $itemLabel = null;
 
     /**
-     * The sub-fields of every row. A sub-field may not be shared, translatable, another repeater or rich text
-     * (`canBeNested()`), aside, disabled, unique or searched (`problemInRow()`), may not be named like the row key,
-     * and names are unique.
+     * The sub-fields of every row. A sub-field may not be shared, translatable, a list or a tree (`canSitIn()`), aside,
+     * disabled, unique or searched (`problemInRow()`), may not be named like the row key, and names are unique.
      *
      * @param  list<Field>  $fields
      *
@@ -46,7 +39,7 @@ class Repeater extends Field
 
         foreach ($fields as $field) {
             $problem = match (true) {
-                ! $field->canBeNested() => 'cannot be in a row',
+                ! $field->canSitIn(RowPlace::Row) => 'cannot be in a row',
                 $field->isShared => 'is shared (a row belongs to each translation)',
                 $field->isTranslatable => 'is translatable',
                 $field->name === self::ROW_KEY => 'is named like the row key',
@@ -67,12 +60,11 @@ class Repeater extends Field
     }
 
     /**
-     * The most rows the field takes (50 unless set).
+     * The header of each row (Filament's name): a text, or a closure given the row's state (`?array $state`).
      */
-    public function maxItems(int $max): static
+    public function itemLabel(string|Closure $label): static
     {
-        $this->maxRows = max(1, $max);
-        $this->maxRowsGiven = true;
+        $this->itemLabel = $label;
 
         return $this;
     }
@@ -87,60 +79,37 @@ class Repeater extends Field
         return HasManyRepeater::from($this, $name ?? $this->name);
     }
 
-    /**
-     * The list's own rules, a row must be an array, and each sub-field's rules apply in every row
-     * (`<attribute>.*.<sub>`).
-     */
-    public function rulesAt(string $attribute): array
+    public function fieldsOf(array $item): ?array
     {
-        $rules = [$attribute => $this->validationRules(), "{$attribute}.*" => ['array']];
+        return $this->subFields;
+    }
 
-        foreach ($this->subFields as $field) {
-            $rules = [...$rules, ...$field->rulesAt("{$attribute}.*.{$field->name}")];
+    public function dataOf(array $item): array
+    {
+        return $item;
+    }
+
+    /**
+     * The row's values are the row itself; its key stays.
+     */
+    public function withData(array $item, array $data): array
+    {
+        return array_key_exists(self::ROW_KEY, $item) ? [self::ROW_KEY => $item[self::ROW_KEY], ...$data] : $data;
+    }
+
+    /**
+     * A new row of the form: every sub-field's default (else its empty value) and a new row key. Null for a block's
+     * name (a repeater's rows have no kinds).
+     *
+     * @return array<string, mixed>|null
+     */
+    public function emptyItem(?string $type = null): ?array
+    {
+        if ($type !== null) {
+            return null;
         }
 
-        return $rules;
-    }
-
-    protected function typeRules(): array
-    {
-        return ['array', 'list', "max:{$this->maxRows}"];
-    }
-
-    /**
-     * @return list<array<string, mixed>>
-     */
-    public function toStorage(mixed $formValue): mixed
-    {
-        return array_map(function (array $row): array {
-            $stored = [];
-
-            foreach ($this->subFields as $field) {
-                $stored[$field->name] = $field->toStorage($row[$field->name] ?? null);
-            }
-
-            return $stored;
-        }, $this->rows($formValue));
-    }
-
-    /**
-     * The rows as the form binds them, each with a new row key.
-     *
-     * @return list<array<string, mixed>>
-     */
-    public function toForm(mixed $stored): mixed
-    {
-        return array_map($this->formRow(...), $this->rows($stored));
-    }
-
-    /**
-     * A new row of the form: every sub-field's default (else its empty value) and a new row key.
-     *
-     * @return array<string, mixed>
-     */
-    public function emptyRow(): array
-    {
-        $form = [self::ROW_KEY => Str::lower(Str::random(10))];
+        $form = [self::ROW_KEY => self::newKey()];
 
         foreach ($this->subFields as $field) {
             $form[$field->name] = $field->formValueOf(null, false);
@@ -149,123 +118,39 @@ class Repeater extends Field
         return $form;
     }
 
+    /**
+     * `itemLabel()` when given, else "Row n" and the row's first non-empty text value ("Row 2 · Roofs").
+     */
+    public function itemHeader(array $item, int $index): string
+    {
+        $data = $this->dataOf($item);
+        unset($data[self::ROW_KEY]);
+
+        if ($this->itemLabel !== null) {
+            return $this->itemLabel instanceof Closure ? (string) ($this->itemLabel)($data) : $this->itemLabel;
+        }
+
+        $row = __('hata::content.form.rows.row', ['number' => $index + 1]);
+        $text = self::firstText($this->subFields, $data);
+
+        return $text === null ? $row : "{$row} · {$text}";
+    }
+
+    public function schemaFields(): array
+    {
+        return $this->subFields;
+    }
+
+    /**
+     * A plain repeater may be a block's field (one level of rows inside a block), never a row's.
+     */
+    public function canSitIn(RowPlace $place): bool
+    {
+        return $place === RowPlace::Block;
+    }
+
     public function view(): string
     {
         return 'repeater';
-    }
-
-    public function holdsMedia(): bool
-    {
-        return array_any($this->subFields, fn (Field $field): bool => $field->holdsMedia());
-    }
-
-    public function holdsLinks(): bool
-    {
-        return array_any($this->subFields, fn (Field $field): bool => $field->holdsLinks());
-    }
-
-    public function links(mixed $value): array
-    {
-        $links = [];
-
-        foreach ($this->rows($value) as $row) {
-            foreach ($this->subFields as $field) {
-                $links = [...$links, ...$field->links($row[$field->name] ?? null)];
-            }
-        }
-
-        return $links;
-    }
-
-    public function mediaIds(mixed $stored): array
-    {
-        $ids = [];
-
-        foreach ($this->rows($stored) as $row) {
-            foreach ($this->subFields as $field) {
-                if ($field->holdsMedia()) {
-                    $ids = [...$ids, ...$field->mediaIds($row[$field->name] ?? null)];
-                }
-            }
-        }
-
-        return array_values(array_unique($ids));
-    }
-
-    /**
-     * Every row without the file: each sub-field that holds media drops it as it would on its own.
-     */
-    public function withoutMedia(mixed $stored, int $mediaId): mixed
-    {
-        if (! is_array($stored)) {
-            return $stored;
-        }
-
-        return array_map(function (array $row) use ($mediaId): array {
-            foreach ($this->subFields as $field) {
-                if ($field->holdsMedia() && array_key_exists($field->name, $row)) {
-                    $row[$field->name] = $field->withoutMedia($row[$field->name], $mediaId);
-                }
-            }
-
-            return $row;
-        }, $this->rows($stored));
-    }
-
-    /**
-     * A list's rows that are arrays, in order.
-     *
-     * @return list<array<array-key, mixed>>
-     */
-    private function rows(mixed $value): array
-    {
-        return is_array($value) ? array_values(array_filter($value, is_array(...))) : [];
-    }
-
-    /**
-     * @param  array<array-key, mixed>  $row
-     * @return array<string, mixed>
-     */
-    private function formRow(array $row): array
-    {
-        $form = [self::ROW_KEY => Str::lower(Str::random(10))];
-
-        foreach ($this->subFields as $field) {
-            $form[$field->name] = $field->toForm($row[$field->name] ?? null);
-        }
-
-        return $form;
-    }
-
-    /**
-     * A row belongs to each translation.
-     */
-    public function canBeShared(): bool
-    {
-        return false;
-    }
-
-    /**
-     * One level of rows.
-     */
-    public function canBeNested(): bool
-    {
-        return false;
-    }
-
-    /**
-     * Its rows are added, removed and moved by the form's actions.
-     */
-    public function holdsRows(): bool
-    {
-        return true;
-    }
-
-    /**
-     * The theme settings page has no row actions.
-     */
-    public function usableInThemeSettings(): bool
-    {
-        return false;
     }
 }

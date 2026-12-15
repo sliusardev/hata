@@ -55,7 +55,8 @@ of a one-line sentence naming the method and the fix, and each place refuses on 
   (`InvalidArgumentException`, `LogicException`), naming the page
   (`The field [name] of the page [company] uses unique(): …`); a page's `form()` is never read when the page registers
   ([hata-pages](hata-pages.md), "A page with a form").
-- **A repeater's sub-field** (a `Repeater`'s or a relationship `Repeater`'s) with `aside()`, `disabled()`, `unique()`,
+- **A repeater's sub-field** (a `Repeater`'s or a relationship `Repeater`'s) that cannot sit there
+  (`Field::canSitIn()`: `The sub-field [inner] of the repeater [slides] cannot be in a row.`), or with `aside()`, `disabled()`, `unique()`,
   `password()`, `confirmed()`, a `required()` closure, `dehydrated()`/`dehydrateStateUsing()`, `formatStateUsing()`, `hidden()`/`visible()` or the search index
   (`searchable()`, a `Select`'s `searchableInList()`), or a relationship field (`CheckboxList::relationship()`):
   `schema()` throws at once (`The sub-field [title] of the repeater [slides] uses aside() (a row has no side column). Remove aside().`),
@@ -649,8 +650,8 @@ and `fullscreen`.
 - **Validates** `string` and at most `RichEditor::MAX_BYTES` (1 000 000 bytes) as sent (`content.entry.body_too_long`).
 - **Media**: its images are recorded as usages of the media library; deleting a file removes its images.
 - **Searched** by its text without the markup.
-- **Places**: resource, content type, theme setting. Not in a repeater's row (`canBeNested()` false: the editor
-  reads its property once inside `wire:ignore`, so it would keep writing to a row's old place after a move).
+- **Places**: resource, content type, theme setting, and a repeater's row (below, "Repeater": the editor of a row is
+  made anew when its row changes place).
 - A content type's **body** is a `RichEditor` too: the type trims it in `bodyEditor()`.
 
 ```php
@@ -756,37 +757,66 @@ public side: [blocks](blocks.md), "Menus and links".
 
 ### Repeater
 
-A list of rows, each holding the values of the same sub-fields (the slides of a slider).
+A list of rows, each holding the values of the same sub-fields (the slides of a slider, the questions and answers of
+a FAQ). It stands on the row core `Hata\Forms\Components\RowsField`, which a `Builder` will share.
 
 | Method | Meaning |
 |---|---|
 | `schema(array $fields)` | the sub-fields of every row |
+| `minItems(int $min)` | the fewest rows (none unless set) |
 | `maxItems(int $max)` | the most rows (50 unless set) |
+| `collapsible(bool $on = true)` | a row folds to its header; **on by default** (Filament: off), since a folded row mounts none of its inputs |
+| `collapsed(bool $on = true)` | the rows start folded when the form opens (a new row opens) |
+| `cloneable(bool $on = true)` | a row's menu offers Duplicate: a copy right after it |
+| `itemLabel(string\|Closure $label)` | the row's header: a text, or a closure given the row's state (`fn (?array $state): string`); without it "Row n" and the row's first non-empty `TextInput`/`Textarea` value ("Row 2 · Roofs") |
 | `relationship(?string $name = null)` | resource only: the rows of a `hasMany` relation (below) |
 
-- **Stores** `list<array<string, mixed>>`, each row's values through its sub-fields' `toStorage()`. The form gives
-  each row a `_key` (`Repeater::ROW_KEY`) that is never stored.
-- **Validates** `array|list|max:<maxItems>` (`required()` asks for one row), each row an array, and each sub-field's
-  rules in every row, so an error shows under that row's input (`fields.slides.1.title`).
+- **Stores** `list<array<string, mixed>>`, each row's values through its sub-fields' `toStorage()` (a `RichEditor`'s
+  HTML cleaned for that field's buttons, as on its own). The form gives each row a `_key` (`RowsField::ROW_KEY`) that
+  is never stored; a stored item that is not an array is dropped when the form opens.
+- **Validates** `array|list|min:<minItems>|max:<maxItems>` (`required()` asks for one row), each row an array, and
+  each sub-field's rules in every row, so an error shows under that row's input (`fields.slides.1.title`).
 - **Sub-fields** may not be shared, translatable, named `_key`, declared twice, or a field that cannot sit in a row
-  (another `Repeater`, `RichEditor`, `MenuItems`, `Placeholder`, a relationship field), nor use `aside()`,
-  `disabled()`, `unique()` or the search index (`searchable()`, a `Select`'s `searchableInList()`: a row's fields are
-  not searched; a `Select`'s own `searchable()`, its dropdown's search, is fine): `schema()` throws
-  (`Field::problemInRow()`; a relationship `Repeater` is refused when its resource registers).
+  (`Field::canSitIn(RowPlace::Row)` false: another `Repeater`, `MenuItems`, `Placeholder`, a relationship field), nor
+  use `aside()`, `disabled()`, `unique()` or the search index (`searchable()`, a `Select`'s `searchableInList()`: a
+  row's fields are not searched; a `Select`'s own `searchable()`, its dropdown's search, is fine): `schema()` throws
+  (`Field::problemInRow()`; a relationship `Repeater` is refused when its resource registers). A `RichEditor` may sit
+  in a row.
 - **Places**: content and block types (never shared: rows belong to each translation, and a new translation gets a
-  copy), and a resource (a JSON column with an `array` cast; no `Link` sub-field there). Not a theme setting.
-- **Media** in rows is recorded and cleaned like the sub-field's own. Not searched.
+  copy), a Hata page's form and a resource (a JSON column with an `array` cast; no `Link` sub-field in either). Not a
+  theme setting. A plain `Repeater` may also be a field of a `Builder`'s block (`canSitIn(RowPlace::Block)`), one level
+  only.
+- **Folding**: a folded row draws only its header, so its editors and pickers are not mounted; which rows are folded is
+  kept in the page's state by row key (`foldedRows`), never stored. `collapsed()` folds every row when the form opens;
+  a new or duplicated row opens; a save that fails opens the rows holding its errors, and a row holding an error is
+  marked in its header. A read-only form draws every row open.
+- **Media** in rows (pickers and the images of a row's rich text) is recorded and cleaned like the sub-field's own.
+  The leave-page warning and the image picker treat a repeater with rich text like a `RichEditor`
+  (`Form::richTextNames()`). Not searched yet (`RowsField::searchText()` gives the rows' text for a later
+  `searchable()`).
 
 ```php
-Repeater::make('slides')->schema([
-    MediaFile::make('image')->accept('image'),
-    TextInput::make('title'),
-    Textarea::make('text'),
-    Link::make('link'),
-])->maxItems(20);
+Repeater::make('faq')->schema([
+    TextInput::make('question')->required(),
+    RichEditor::make('answer')->toolbarButtons(['bold', 'italic', 'link']),
+])->maxItems(20)->collapsed()->cloneable();
 ```
 
-The rows' editor (add, move, remove) and its actions: [content](content.md), "Fields" → "Repeater".
+The rows' editor (add, move, fold, duplicate, remove) and its actions: [content](content.md), "Fields" → "Repeater".
+
+#### The row core
+
+`RowsField` (abstract, a `Field`) holds what every list of a form shares. A subclass says which fields an item holds
+(`fieldsOf(array $item): ?array`, null for an item of an unknown kind), where its values are (`dataOf()`,
+`withData()`; a row is its own values, a block's are under `data`, `dataPathOf()`), what a new item is
+(`emptyItem(?string $type)`), what may be added (`canAddItem()`), every field an item may hold (`schemaFields()`) and
+the header (`itemHeader()`). On those it walks the values, one level into a list a sub-field holds: `toStorage()`,
+`toForm()` (each item a new `_key`), `rulesAt()` (the list's rules and, for one set of fields, each sub-field's in
+every item; a field with a set per kind overrides it), `holdsMedia()`/`mediaIds()`/`withoutMedia()`,
+`pickerMediaIds()` (without rich text images) and `editorImageIds()` (only those), `holdsLinks()`/`links()`,
+`searchText()`, `holdsRichText()`, `items()` (the value's array items, in order: anything else is skipped),
+`cloneItem()`, `nestedKeys()` and `itemKeysAt()`. An item of an unknown kind is written back as it is stored and is
+not validated, searched or walked for media or links.
 
 #### A relationship `Repeater`: rows
 
@@ -1125,14 +1155,15 @@ What a field kind may override:
 | `searchText(mixed $stored): string` | text and numbers as they are | what the value adds to the search index |
 | `holdsValue(): bool` | true | false for a field only drawn (`Placeholder`) |
 | `canBeShared(): bool` | true | false when the value belongs to each translation |
-| `canBeNested(): bool` | true | false when it may not be a repeater's sub-field |
+| `canSitIn(RowPlace $place): bool` | true | false when it may not be a sub-field of a list's items at the place (`Row`: a repeater's row; `Block`: a builder's block; `BlockRow`: a row of a repeater in a block) |
+| `problemInRow(RowPlace $place = RowPlace::Row): ?string` | the row rules | what is wrong with it as a sub-field at the place, naming a row or a block |
 | `usableInThemeSettings(): bool` | true | false when the settings page cannot edit it |
 | `onlyInResources(): bool` | false | true for a field that reads a resource's model |
 | `holdsMedia()`, `mediaIds($stored)`, `withoutMedia($stored, $id)` | none | for a value referring to media files: usages are recorded and a deleted file is taken out |
 | `holdsLinks()`, `links($value)` | none | for a value holding links (`links()` returns its `MenuLink`s): the form mounts the record picker and loads the titles, the public side resolves them in one batch (a resource refuses such a field) |
 
 Limits: the constructor is final (`make()` is the way in); the field cannot add Livewire actions to the page (row and
-tree actions exist only for `Repeater` and `MenuItems`), so its view works with `wire:model` and Alpine; a theme setting
+tree actions exist only for the lists, `RowsField`, and `MenuItems`), so its view works with `wire:model` and Alpine; a theme setting
 of an unknown kind holding an array is read as "not stored" (`ThemeSettings` only knows the shapes of Hata's kinds),
 so a kind storing an array should return false from `usableInThemeSettings()`.
 
@@ -1157,6 +1188,7 @@ details are not fixed yet.
 | `Hidden` | planned |
 | `MarkdownEditor` | `RichEditor` (with its HTML mode) |
 | `Builder` | a `Repeater` per kind of row, or blocks ([blocks](blocks.md)) |
+| `Repeater::minItems()`, `maxItems()`, `collapsible()`, `collapsed()`, `cloneable()`, `itemLabel()` | the same names (`collapsible()` on by default); rows move with up and down, no `reorderableWithDragAndDrop()`, `addActionLabel()` or `grid()` |
 | `Slider` | the same name (`range()`, `step()`; no `tooltips()` or `pips()`) |
 | `CodeEditor` | not in Hata |
 | `Tabs` | the same name (resources and Hata pages; not in a content type) |
@@ -1182,9 +1214,12 @@ Hata's own, with no Filament counterpart: `MediaFile`, `Gallery`, `Link`, `MenuI
 Declaring fields is code only: no query, no file read. What a form costs when it draws and saves:
 
 - **Plain fields** (`TextInput`, `Textarea`, `Select` with options, `Radio`, `Slider`, `Toggle`, `DatePicker`, `ColorPicker`): none.
+- **A repeater's rows**: code only; folding, adding, moving, duplicating or removing a row is one Livewire request,
+  and a folded row draws no input (with `collapsed()`, a form of many rows with editors mounts none until one is
+  opened).
 - **Media** (`MediaFile`, `Gallery`, media in a repeater's rows): every picker of the form reads its files through the
   request's `MediaLookup`, so all of them cost **one query** together (a slider's form opens in the same queries with
-  one slide or five). The images inside `RichEditor` fields and the body: one query. On save, one query per media
+  one slide or five). The images inside `RichEditor` fields (a row's too) and the body: one query. On save, one query per media
   value that holds files (`MediaSelection`; in a repeater, per row) and the usages written (`MediaUsage::sync()`, as
   `SaveRecord` and a page's `recordMediaUsages()` run it: two queries per media field, the stale usages deleted and
   the kept ones read, and one insert per new file).
@@ -1234,7 +1269,8 @@ Declaring fields is code only: no query, no file read. What a form costs when it
 - `hidden()`/`visible()` are decided when the form opens and saves, not as values change (they read the record and the operation, not the state; a field that shows with another one's value uses `visibleJs()`).
 - `disabled()`, `disableOptionWhen()` and `hidden()`/`visible()` are for resources and page forms only, and not for a repeater's sub-fields.
 - A theme setting with a `default()` that the user empties goes back to its default (an empty value is not stored).
-- One level of rows: a repeater holds no repeater, and a rich text field cannot sit in a row.
+- One level of rows: a repeater holds no repeater (a `Builder`'s block may hold one, whose rows hold no list).
+- Rows are ordered with up and down, not by dragging.
 - No date-time or time field; no multiple `Select` yet (a `CheckboxList` holds several; see "Not yet in Hata").
 - A content record's form keeps Flux's own "Select all" for a `CheckboxList` (no server toggle there), which may tick a
   disabled option in the browser. A `Select`'s dropdown search filters
@@ -1243,7 +1279,7 @@ Declaring fields is code only: no query, no file read. What a form costs when it
 
 ## Tests
 
-`tests/Feature/Forms` (`RadioTest`, `SliderTest`, `VisibleJsTest`, `FormLayoutTest` for `Section::description()`, `columns()` and `columnSpan()`, `SelectServerSearchTest` for `getSearchResultsUsing()`, `SelectDisabledOptionsTest`, `FormTest`, `RepeaterFieldTest`, `MenuItemsFieldTest`, `PlaceholderFieldTest`, `RichEditorButtonsTest`,
+`tests/Feature/Forms` (`RadioTest`, `SliderTest`, `VisibleJsTest`, `FormLayoutTest` for `Section::description()`, `columns()` and `columnSpan()`, `SelectServerSearchTest` for `getSearchResultsUsing()`, `SelectDisabledOptionsTest`, `FormTest`, `RepeaterFieldTest`, `RowsFieldWalksTest`, `RowActionsByPathTest`, `RichTextInRowsTest`, `MenuItemsFieldTest`, `PlaceholderFieldTest`, `RichEditorButtonsTest`,
 `GalleryFieldTest`, `FieldMethodsTest` for `default()`, `placeholder()` and `disabled()`, `CheckboxListTest` (fixed
 options on a page, the relationship field on the fixture `Machine::tags()`: save, sync, the disabled-option guard, the
 query count, `saveRelationshipsUsing()` and its refusal, forged requests against disabled options on a page form and

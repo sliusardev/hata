@@ -19,7 +19,7 @@
         @unless ($field->isLabelHidden)
             <flux:label>{{ $label }}</flux:label>
         @endunless
-        <flux:text class="text-xs tabular-nums">{{ __('hata::content.form.repeater.count', ['count' => count($rows), 'max' => $field->maxRows]) }}</flux:text>
+        <flux:text class="text-xs tabular-nums">{{ __('hata::content.form.rows.count', ['count' => count($rows), 'max' => $field->maxRows]) }}</flux:text>
     </div>
 
     @if ($rows !== [])
@@ -73,9 +73,9 @@
 
                     @unless ($readOnly)
                         <div class="flex shrink-0 items-center gap-0.5">
-                            <flux:button size="sm" variant="ghost" icon="chevron-up" class="max-sm:hidden" :disabled="$index === 0" wire:click="moveChildRow('{{ $relation }}', {{ $index }}, {{ $index - 1 }})" :aria-label="__('hata::content.form.repeater.move_up')" :tooltip="__('hata::content.form.repeater.move_up')" />
-                            <flux:button size="sm" variant="ghost" icon="chevron-down" class="max-sm:hidden" :disabled="$index === $last" wire:click="moveChildRow('{{ $relation }}', {{ $index }}, {{ $index + 1 }})" :aria-label="__('hata::content.form.repeater.move_down')" :tooltip="__('hata::content.form.repeater.move_down')" />
-                            <flux:button size="sm" variant="ghost" icon="trash" class="text-red-600! dark:text-red-400!" wire:click="removeChildRow('{{ $relation }}', {{ $index }})" :aria-label="__('hata::content.form.repeater.remove')" :tooltip="__('hata::content.form.repeater.remove')" data-test="has-many-{{ $relation }}-remove-{{ $index }}" />
+                            <flux:button size="sm" variant="ghost" icon="chevron-up" class="max-sm:hidden" :disabled="$index === 0" wire:click="moveChildRow('{{ $relation }}', {{ $index }}, {{ $index - 1 }})" :aria-label="__('hata::content.form.rows.move_up')" :tooltip="__('hata::content.form.rows.move_up')" />
+                            <flux:button size="sm" variant="ghost" icon="chevron-down" class="max-sm:hidden" :disabled="$index === $last" wire:click="moveChildRow('{{ $relation }}', {{ $index }}, {{ $index + 1 }})" :aria-label="__('hata::content.form.rows.move_down')" :tooltip="__('hata::content.form.rows.move_down')" />
+                            <flux:button size="sm" variant="ghost" icon="trash" class="text-red-600! dark:text-red-400!" wire:click="removeChildRow('{{ $relation }}', {{ $index }})" :aria-label="__('hata::content.form.rows.remove')" :tooltip="__('hata::content.form.rows.remove')" data-test="has-many-{{ $relation }}-remove-{{ $index }}" />
                         </div>
                     @endunless
                 </div>
@@ -83,7 +83,7 @@
         </div>
     @else
         <div class="rounded-lg border border-dashed border-zinc-300 px-4 py-6 text-center dark:border-zinc-600">
-            <flux:text class="text-sm">{{ __('hata::content.form.repeater.empty') }}</flux:text>
+            <flux:text class="text-sm">{{ __('hata::content.form.rows.empty') }}</flux:text>
         </div>
     @endif
 
@@ -94,6 +94,6 @@
     @endif
 
     @if (! $readOnly && count($rows) < $field->maxRows)
-        <flux:button size="sm" icon="plus" wire:click="addChildRow('{{ $relation }}')" data-test="has-many-{{ $relation }}-add">{{ __('hata::content.form.repeater.add') }}</flux:button>
+        <flux:button size="sm" icon="plus" wire:click="addChildRow('{{ $relation }}')" data-test="has-many-{{ $relation }}-add">{{ __('hata::content.form.rows.add') }}</flux:button>
     @endif
 </div>

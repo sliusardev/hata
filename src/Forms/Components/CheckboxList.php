@@ -572,7 +572,7 @@ class CheckboxList extends Field
         return parent::problemIn($place);
     }
 
-    public function canBeNested(): bool
+    public function canSitIn(RowPlace $place): bool
     {
         return ! $this->savesRelationship();
     }

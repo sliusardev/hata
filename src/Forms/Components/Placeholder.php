@@ -141,7 +141,7 @@ class Placeholder extends Field
         return false;
     }
 
-    public function canBeNested(): bool
+    public function canSitIn(RowPlace $place): bool
     {
         return false;
     }

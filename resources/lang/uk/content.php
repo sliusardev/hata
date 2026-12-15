@@ -232,7 +232,7 @@ return [
         'select_none' => '—',
         'no_file' => 'Файл не вибрано',
         'color_pick' => 'Вибрати колір: :label',
-        'repeater' => [
+        'rows' => [
             'row' => 'Рядок :number',
             'add' => 'Додати рядок',
             'move_up' => 'Вище',
@@ -240,6 +240,10 @@ return [
             'remove' => 'Видалити рядок',
             'empty' => 'Рядків ще немає.',
             'count' => ':count з :max',
+            'duplicate' => 'Дублювати',
+            'expand' => 'Розгорнути',
+            'collapse' => 'Згорнути',
+            'has_errors' => 'Має помилки',
         ],
         'menu' => [
             'label' => 'Назва в меню',

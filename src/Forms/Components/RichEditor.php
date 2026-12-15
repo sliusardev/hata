@@ -122,15 +122,6 @@ class RichEditor extends Field
         return 'rich-text';
     }
 
-    /**
-     * The editor reads its property once and lives in `wire:ignore`, so in a repeater's row it would keep writing to
-     * the row's old place after a move.
-     */
-    public function canBeNested(): bool
-    {
-        return false;
-    }
-
     public function mediaIds(mixed $stored): array
     {
         return is_string($stored) ? app(BodySanitizer::class)->mediaIds($stored) : [];

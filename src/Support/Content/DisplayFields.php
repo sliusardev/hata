@@ -13,8 +13,8 @@ use Hata\Forms\Components\MediaFile;
 use Hata\Forms\Components\MenuItems;
 use Hata\Forms\Components\Relationships\BelongsToSelect;
 use Hata\Forms\Components\Relationships\HasManyRepeater;
-use Hata\Forms\Components\Repeater;
 use Hata\Forms\Components\RichEditor;
+use Hata\Forms\Components\RowsField;
 use Hata\Forms\Components\Select;
 use Hata\Forms\Components\Textarea;
 use Hata\Forms\Components\Toggle;
@@ -277,7 +277,7 @@ class DisplayFields
             || $field instanceof Gallery
             || $field instanceof Link
             || $field instanceof MenuItems
-            || $field instanceof Repeater;
+            || $field instanceof RowsField;
     }
 
     /**

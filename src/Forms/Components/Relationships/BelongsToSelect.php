@@ -6,6 +6,7 @@ use Closure;
 use Hata\Forms\Components\Concerns\HasPlaceholder;
 use Hata\Forms\Components\Concerns\HasSearchableOptions;
 use Hata\Forms\Components\Field;
+use Hata\Forms\Components\RowPlace;
 use Hata\Forms\Components\Select;
 use Hata\Resources\Concerns\Searchable;
 use Hata\Resources\Concerns\Translatable;
@@ -294,7 +295,7 @@ class BelongsToSelect extends Field
         return $key === null ? '' : (string) $key;
     }
 
-    public function canBeNested(): bool
+    public function canSitIn(RowPlace $place): bool
     {
         return false;
     }

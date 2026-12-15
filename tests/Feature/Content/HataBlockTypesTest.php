@@ -188,7 +188,7 @@ it('saves a slider\'s slides through the form, and a translation gets its own co
     blockForm('slider')
         ->set('data.title', 'Home slider')
         ->set('address.slug', 'home-slider')
-        ->call('addRepeaterRow', 'fields.slides')
+        ->call('addRow', 'fields.slides')
         ->set('data.fields.slides.0.image', $document->id)
         ->call('save')
         ->assertHasErrors('data.fields.slides.0.image');
@@ -196,7 +196,7 @@ it('saves a slider\'s slides through the form, and a translation gets its own co
     blockForm('slider')
         ->set('data.title', 'Home slider')
         ->set('address.slug', 'home-slider')
-        ->call('addRepeaterRow', 'fields.slides')
+        ->call('addRow', 'fields.slides')
         ->set('data.fields.slides.0.image', $image->id)
         ->set('data.fields.slides.0.title', 'Roofs')
         ->set('data.fields.slides.0.text', 'Built to last')
@@ -255,7 +255,7 @@ it('limits a slider to twenty slides', function () {
     $form = blockForm('slider')->set('data.title', 'Home slider')->set('address.slug', 'home-slider');
 
     foreach (range(1, 21) as $ignored) {
-        $form->call('addRepeaterRow', 'fields.slides');
+        $form->call('addRow', 'fields.slides');
     }
 
     expect($form->get('data.fields.slides'))->toHaveCount(20);

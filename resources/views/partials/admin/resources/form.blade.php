@@ -70,7 +70,7 @@
         'readonly' => $readOnly,
         'address' => $addressCard !== null ? [...Illuminate\Support\Arr::only($addressCard, ['root', 'parents', 'known', 'host']), 'isNew' => $record === null] : null,
         'leaveModal' => 'leave-record-form',
-        'editorModels' => $richText,
+        'editorModels' => $resourceForm->editorNames(),
         'publishing' => $publishes ? [
             'savedState' => $this->publicationState($record),
             'nowLocal' => now()->tz((string) config('hata.panel.timezone'))->format('Y-m-d\TH:i'),

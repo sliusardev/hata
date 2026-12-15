@@ -8,8 +8,8 @@ use Hata\Forms\Components\Gallery;
 use Hata\Forms\Components\Link;
 use Hata\Forms\Components\MediaFile;
 use Hata\Forms\Components\MenuItems;
-use Hata\Forms\Components\Repeater;
 use Hata\Forms\Components\RichEditor;
+use Hata\Forms\Components\RowsField;
 use Hata\Models\Entry;
 use Hata\Models\Media;
 use Hata\Support\Content\BodyRenderer;
@@ -25,7 +25,8 @@ use Illuminate\Support\HtmlString;
  * - `Gallery`: a list of the `Media` images that still exist, in order;
  * - `Link`: `array{url: string, label: string, current: bool}`, or null when it leads nowhere (`MenuResolver`);
  * - `MenuItems`: the tree, each item `array{label, url, current, children}`, without items that lead nowhere;
- * - `Repeater`: the list of rows, each an array of its sub-fields resolved the same way;
+ * - `Repeater` (a list, `RowsField`): the list of its items of a known kind, each an array of its sub-fields resolved
+ *   the same way;
  * - `RichEditor`: the cleaned HTML with its images' addresses, as an `HtmlString`;
  * - any other field: the stored value as it is (shared fields from the group).
  *
@@ -109,7 +110,7 @@ final class BlockFields
     private function value(Field $field, mixed $stored): mixed
     {
         return match (true) {
-            $field instanceof Repeater => $this->rows($field, $stored),
+            $field instanceof RowsField => $this->rows($field, $stored),
             $field instanceof MenuItems => $this->links->items($stored),
             $field instanceof Link => $this->links->link($stored),
             $field instanceof MediaFile => $this->file($field, $stored),
@@ -122,19 +123,22 @@ final class BlockFields
     /**
      * @return list<array<string, mixed>>
      */
-    private function rows(Repeater $repeater, mixed $stored): array
+    private function rows(RowsField $list, mixed $stored): array
     {
         $rows = [];
 
-        foreach (is_array($stored) ? $stored : [] as $row) {
-            if (! is_array($row)) {
+        foreach ($list->items($stored) as $item) {
+            $fields = $list->fieldsOf($item);
+
+            if ($fields === null) {
                 continue;
             }
 
+            $data = $list->dataOf($item);
             $values = [];
 
-            foreach ($repeater->subFields as $field) {
-                $values[$field->name] = $this->value($field, $row[$field->name] ?? null);
+            foreach ($fields as $field) {
+                $values[$field->name] = $this->value($field, $data[$field->name] ?? null);
             }
 
             $rows[] = $values;

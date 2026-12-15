@@ -172,15 +172,15 @@ function typeWithFields(array $fields): ContentType
     };
 }
 
-it('refuses a shared repeater at registration, and sub-fields that cannot be in a row', function () {
+it('refuses a shared repeater at registration, and sub-fields that cannot be in a row (rich text can)', function () {
     expect(fn () => app(ContentTypes::class)->register(typeWithFields([Repeater::make('slides')->schema([TextInput::make('title')])->shared()])))
         ->toThrow(InvalidArgumentException::class, 'The field [slides] of the content type [sliders] is shared');
 
     expect(fn () => Repeater::make('slides')->schema([TextInput::make('title')->shared()]))->toThrow(InvalidArgumentException::class)
         ->and(fn () => Repeater::make('slides')->schema([Repeater::make('inner')]))->toThrow(InvalidArgumentException::class)
-        ->and(fn () => Repeater::make('slides')->schema([RichEditor::make('body')]))->toThrow(InvalidArgumentException::class)
         ->and(fn () => Repeater::make('slides')->schema([TextInput::make('_key')]))->toThrow(InvalidArgumentException::class)
-        ->and(fn () => Repeater::make('slides')->schema([TextInput::make('title'), Gallery::make('title')]))->toThrow(InvalidArgumentException::class);
+        ->and(fn () => Repeater::make('slides')->schema([TextInput::make('title'), Gallery::make('title')]))->toThrow(InvalidArgumentException::class)
+        ->and(Repeater::make('slides')->schema([RichEditor::make('body')])->holdsRichText())->toBeTrue();
 });
 
 it('adds, moves and removes rows in the form, and saves them in their order', function () {
@@ -191,10 +191,10 @@ it('adds, moves and removes rows in the form, and saves them in their order', fu
         ->assertSeeHtml('data-test="repeater-fields.slides"')
         ->set('data.title', 'Home slider')
         ->set('address.slug', 'home-slider')
-        ->call('addRepeaterRow', 'fields.slides')
-        ->call('addRepeaterRow', 'fields.slides')
-        ->call('addRepeaterRow', 'fields.slides')
-        ->call('addRepeaterRow', 'fields.slides');
+        ->call('addRow', 'fields.slides')
+        ->call('addRow', 'fields.slides')
+        ->call('addRow', 'fields.slides')
+        ->call('addRow', 'fields.slides');
 
     expect($form->get('data.fields.slides'))->toHaveCount(3);
 
@@ -203,12 +203,12 @@ it('adds, moves and removes rows in the form, and saves them in their order', fu
         ->set('data.fields.slides.1.image', $image->id)
         ->set('data.fields.slides.2.title', 'Third')
         ->assertSeeHtml('data-test="repeater-fields.slides-row-2"')
-        ->call('moveRepeaterRow', 'fields.slides', 1, -1)
-        ->call('moveRepeaterRow', 'fields.slides', 0, -1)
-        ->call('moveRepeaterRow', 'fields.slides', 2, 1)
-        ->call('removeRepeaterRow', 'fields.slides', 2)
-        ->call('removeRepeaterRow', 'fields.slides', 7)
-        ->call('addRepeaterRow', 'fields.title')
+        ->call('moveRow', 'fields.slides', 1, -1)
+        ->call('moveRow', 'fields.slides', 0, -1)
+        ->call('moveRow', 'fields.slides', 2, 1)
+        ->call('removeRow', 'fields.slides', 2)
+        ->call('removeRow', 'fields.slides', 7)
+        ->call('addRow', 'fields.title')
         ->assertDontSeeHtml('data-test="repeater-fields.slides-row-2"')
         ->call('save')
         ->assertHasNoErrors();
@@ -225,7 +225,7 @@ it('shows a row\'s errors under its sub-fields and leaves the rows alone in a re
     Livewire::withQueryParams(['locale' => 'en'])->test('hata::admin.resources.create', ['resource' => 'carousels'])
         ->set('data.title', 'Home slider')
         ->set('address.slug', 'home-slider')
-        ->call('addRepeaterRow', 'fields.slides')
+        ->call('addRow', 'fields.slides')
         ->call('save')
         ->assertHasErrors('data.fields.slides.0.title');
 
@@ -234,8 +234,8 @@ it('shows a row\'s errors under its sub-fields and leaves the rows alone in a re
 
     $view = Livewire::test('hata::admin.resources.edit', ['resource' => 'carousels', 'record' => $entry->id])
         ->assertDontSeeHtml('data-test="repeater-fields.slides-add"')
-        ->call('addRepeaterRow', 'fields.slides')
-        ->call('removeRepeaterRow', 'fields.slides', 0);
+        ->call('addRow', 'fields.slides')
+        ->call('removeRow', 'fields.slides', 0);
 
     expect($view->get('data.fields.slides'))->toHaveCount(1);
 });

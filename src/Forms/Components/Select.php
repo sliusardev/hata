@@ -81,12 +81,14 @@ class Select extends Field
      * A row also refuses the server-side search and the disabled options: a row's select is neither found by the
      * page's search call nor checked against its disabled options on save.
      */
-    public function problemInRow(): ?string
+    public function problemInRow(RowPlace $place = RowPlace::Row): ?string
     {
+        $item = self::itemNoun($place);
+
         return match (true) {
-            $this->searchResultsCallback !== null || $this->optionLabelCallback !== null => 'uses getSearchResultsUsing() or getOptionLabelUsing() (a row draws its options from options()). Remove them',
-            $this->disableOptionWhenCallback !== null => 'uses disableOptionWhen() (a row does not check disabled options on save). Remove disableOptionWhen()',
-            default => parent::problemInRow(),
+            $this->searchResultsCallback !== null || $this->optionLabelCallback !== null => "uses getSearchResultsUsing() or getOptionLabelUsing() (a {$item} draws its options from options()). Remove them",
+            $this->disableOptionWhenCallback !== null => "uses disableOptionWhen() (a {$item} does not check disabled options on save). Remove disableOptionWhen()",
+            default => parent::problemInRow($place),
         };
     }
 

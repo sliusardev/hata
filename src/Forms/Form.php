@@ -12,6 +12,7 @@ use Hata\Forms\Components\DatePicker;
 use Hata\Forms\Components\Field;
 use Hata\Forms\Components\Placeholder;
 use Hata\Forms\Components\RichEditor;
+use Hata\Forms\Components\RowsField;
 use Hata\Forms\Components\Section;
 use Hata\Forms\Components\Select;
 use Hata\Forms\Components\Tabs;
@@ -350,11 +351,27 @@ class Form implements Htmlable
     }
 
     /**
-     * The names of the rich text fields, whose editors report their own changes to the leave-page warning.
+     * The names of the fields holding rich text: the editors, and the lists whose items may hold one
+     * (`RowsField::holdsRichText()`). Their editors report their own changes to the leave-page warning, and the form
+     * mounts the editors' image picker when there is any.
      *
      * @return list<string>
      */
     public function richTextNames(): array
+    {
+        return array_values(array_map(
+            fn (Field $field): string => $field->name,
+            array_filter($this->fields(), fn (Field $field): bool => $field instanceof RichEditor || ($field instanceof RowsField && $field->holdsRichText())),
+        ));
+    }
+
+    /**
+     * The names of the form's own rich text fields (not those in a list's items), which the leave-page warning leaves
+     * out of its comparison: an editor's HTML is not compared, its edits are reported.
+     *
+     * @return list<string>
+     */
+    public function editorNames(): array
     {
         return array_values(array_map(
             fn (Field $field): string => $field->name,
@@ -813,8 +830,8 @@ class Form implements Htmlable
     }
 
     /**
-     * The media files the state's pickers hold (not the images in rich text), in order, once each; only the fields
-     * `$keep` accepts when given.
+     * The media files the state's pickers hold (not the images in rich text, a list's items' included), in order, once
+     * each; only the fields `$keep` accepts when given.
      *
      * @param  array<string, mixed>  $state
      * @param  (Closure(Field): bool)|null  $keep
@@ -827,7 +844,7 @@ class Form implements Htmlable
         foreach ($this->fields() as $field) {
             if ($field->holdsMedia() && ! $field instanceof RichEditor && ($keep === null || $keep($field))) {
                 foreach (self::valuesOf($field, $state[$field->name] ?? null) as $value) {
-                    $ids = [...$ids, ...$field->mediaIds($value)];
+                    $ids = [...$ids, ...($field instanceof RowsField ? $field->pickerMediaIds($value) : $field->mediaIds($value))];
                 }
             }
         }
@@ -836,7 +853,7 @@ class Form implements Htmlable
     }
 
     /**
-     * The media files of the images in the state's rich text, in order, once each.
+     * The media files of the images in the state's rich text (a list's items' included), in order, once each.
      *
      * @param  array<string, mixed>  $state
      * @return list<int>
@@ -847,13 +864,15 @@ class Form implements Htmlable
         $ids = [];
 
         foreach ($this->fields() as $field) {
-            if (! $field instanceof RichEditor) {
+            if (! $field instanceof RichEditor && ! $field instanceof RowsField) {
                 continue;
             }
 
-            foreach (self::valuesOf($field, $state[$field->name] ?? null) as $html) {
-                if (is_string($html)) {
-                    $ids = [...$ids, ...$sanitizer->mediaIds($html)];
+            foreach (self::valuesOf($field, $state[$field->name] ?? null) as $value) {
+                if ($field instanceof RowsField) {
+                    $ids = [...$ids, ...$field->editorImageIds($value)];
+                } elseif (is_string($value)) {
+                    $ids = [...$ids, ...$sanitizer->mediaIds($value)];
                 }
             }
         }
@@ -920,7 +939,7 @@ class Form implements Htmlable
 
     /**
      * Sets the bound component's `data` to the form state of the stored values (`stateFor()`, with `$mutate` on a
-     * saved model's).
+     * saved model's), and its folded items (`HasRows`) to those that start folded.
      *
      * @param  array<string, mixed>|Model|null  $state
      * @param  (Closure(array<string, mixed>): array<string, mixed>)|null  $mutate
@@ -948,6 +967,27 @@ class Form implements Htmlable
             }
 
             $component->formStored = $kept;
+        }
+
+        // The folded items (`HasRows`): every item of a `collapsed()` list, and every row of a list inside an item.
+        if (property_exists($component, 'foldedRows')) {
+            $folded = [];
+
+            foreach ($this->valueFields() as $field) {
+                if ($field instanceof RowsField) {
+                    $value = array_key_exists($field->name, $filled) ? $filled[$field->name] : data_get($filled, $field->name);
+                    $keys = [
+                        ...($field->startsCollapsed ? array_column($field->items($value), RowsField::ROW_KEY) : []),
+                        ...$field->nestedKeys($value),
+                    ];
+
+                    foreach ($keys as $key) {
+                        $folded[$key] = true;
+                    }
+                }
+            }
+
+            $component->foldedRows = $folded;
         }
 
         return $this;

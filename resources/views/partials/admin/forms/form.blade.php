@@ -24,7 +24,7 @@
     $config = [
         'readonly' => $readOnly,
         'leaveModal' => 'leave-page-form',
-        'editorModels' => $richText,
+        'editorModels' => $form->editorNames(),
     ];
 @endphp
 

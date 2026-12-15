@@ -7,6 +7,7 @@ use Hata\Forms\Components\ColorPicker;
 use Hata\Forms\Components\DatePicker;
 use Hata\Forms\Components\Field;
 use Hata\Forms\Components\Repeater;
+use Hata\Forms\Components\RowPlace;
 use Hata\Forms\Components\Select;
 use Hata\Forms\Components\Textarea;
 use Hata\Forms\Components\TextInput;
@@ -322,7 +323,7 @@ class HasManyRepeater extends Field
         return false;
     }
 
-    public function canBeNested(): bool
+    public function canSitIn(RowPlace $place): bool
     {
         return false;
     }

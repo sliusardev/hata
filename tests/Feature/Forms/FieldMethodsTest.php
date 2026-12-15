@@ -181,7 +181,7 @@ it('fills a new content record\'s field from its default', function () {
 it('gives a repeater\'s new row its sub-fields\' defaults', function () {
     $repeater = Repeater::make('offices')->schema([TextInput::make('city')->default('Kyiv'), Toggle::make('main')->default(true), TextInput::make('phone')]);
 
-    expect(array_diff_key($repeater->emptyRow(), [Repeater::ROW_KEY => true]))->toBe(['city' => 'Kyiv', 'main' => true, 'phone' => '']);
+    expect(array_diff_key($repeater->emptyItem() ?? [], [Repeater::ROW_KEY => true]))->toBe(['city' => 'Kyiv', 'main' => true, 'phone' => '']);
 
     $specs = Repeater::make('specs')->relationship()->schema([TextInput::make('name'), TextInput::make('unit')->default('kW')]);
 

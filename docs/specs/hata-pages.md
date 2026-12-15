@@ -183,7 +183,8 @@ admin.
   `getTableRecords()`, `getEloquentQuery()`, `table()`, `title()`, `permission()`, `cluster()`, `slug()`…), never the browser's: a Livewire
   call may reach only the base's actions (`sortBy`, `clearFilters`, the record actions' `confirmRowAction`,
   `runRowAction`, `runPendingRowAction`, the bulk trio (which answer 404 on a page), Livewire's pagination, the form's
-  `saveAndGo` and repeater rows), listed in `Hata\Pages\BrowserCalls::ACTIONS`. Every other public method the base or
+  `saveAndGo` and the row actions `addRow`, `removeRow`, `moveRow`, `cloneRow`, `toggleRow`), listed in
+  `Hata\Pages\BrowserCalls::ACTIONS`. Every other public method the base or
   its traits declare is refused as Livewire refuses a missing one (`MethodNotFoundException`), even where a page
   overrides it, so `$wire.getTableRecords()` cannot hand the browser every stored attribute of the records. A method a
   page adds of its own (a public `save()`, an action its view calls) is Livewire's to allow, as on any component: keep
@@ -546,8 +547,9 @@ class CompanyProfilePage extends Page
   gives `formCardRecord(): ?Model` (null by default), the record an information card is shown with. The form's
   `FormContext` target is then `formCardTarget()` instead of `pages.<key>`. The account's Profile page does this for
   `profile`.
-- **Rows and media**: a plain `Repeater`'s row actions (`addRepeaterRow`, `moveRepeaterRow`, `removeRepeaterRow`),
-  the media pickers (upload included) and the rich text editor are the resource form's.
+- **Rows and media**: a plain `Repeater`'s row actions (`addRow`, `moveRow`, `removeRow`, `cloneRow`, `toggleRow`, by
+  the list's path: [content](content.md), "Fields" → "Repeater"), rich text in its rows, the media pickers (upload
+  included) and the rich text editor are the resource form's.
 - **Authorization**: every Livewire call of the page (`save`, `saveAndGo`, the row actions) passes `GuardsPage` first,
   as every request of the page does; `saveAndGo()` never leaves the site.
 

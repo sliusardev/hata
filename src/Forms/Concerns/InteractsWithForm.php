@@ -5,12 +5,11 @@ namespace Hata\Forms\Concerns;
 use Hata\Forms\Components\CheckboxList;
 use Hata\Forms\Components\Contracts\Container;
 use Hata\Forms\Components\Field;
-use Hata\Forms\Components\Repeater;
 use Hata\Forms\Components\Select;
 use Hata\Forms\Components\Tabs;
 use Hata\Forms\Form;
 use Hata\Forms\Get;
-use Hata\Livewire\Admin\Concerns\HasRepeaterRows;
+use Hata\Livewire\Admin\Concerns\HasRows;
 use Hata\Models\Media;
 use Hata\Support\Admin\Forms\FormContext;
 use Hata\Support\Localization\ContentLocales;
@@ -28,25 +27,25 @@ use function Livewire\store;
  * The Livewire side of a form (`Hata\Forms\Form`): the state in `data`, the form as `$this->form` (built once per
  * request from `makeForm()`, bound to the component), the pickers' files registered with the request's
  * `MediaLookup` before a render (one query for all), the images of the rich text editors and the files of a
- * read-only form, the cards of each column, and the repeater row actions (rows at `data.<name>`). After `mount()` it
- * fills the defaults when nothing filled the form; after a request in which `getState()` passed and nothing went wrong
- * it tells the browser the form was saved; `saveAndGo()` saves through the component's `save()` and tells the browser
- * to go on.
+ * read-only form, the cards of each column, and the row actions of its lists (`HasRows`, by a list's path from
+ * `data`). After `mount()` it fills the defaults when nothing filled the form; after a request in which `getState()`
+ * passed and nothing went wrong it tells the browser the form was saved; `saveAndGo()` saves through the component's
+ * `save()` and tells the browser to go on.
  *
  * When Livewire updates a path of the state, the `afterStateUpdated()` of the field it belongs to (or of each changed
  * field it covers) runs, once per field per request (`updatedInteractsWithForm()`).
  *
  * Every public method here is callable from the browser (but the `updating`/`updated` trait hooks, which Livewire
- * refuses there): each either changes only the form's own state (the repeater
- * rows), saves through the component's own `save()` (which validates through `getState()`), or reads; a Hata page
- * authorizes every request first (`GuardsPage`), a resource's form page in its own methods.
+ * refuses there): each either changes only the form's own state (the lists' items and which are folded), saves
+ * through the component's own `save()` (which validates through `getState()`), or reads; a Hata page authorizes every
+ * request first (`GuardsPage`), a resource's form page in its own methods.
  *
  * @property-read array<int, string> $editorImages
  * @property-read array<int, Media> $readOnlyMedia
  */
 trait InteractsWithForm
 {
-    use HasRepeaterRows;
+    use HasRows;
 
     /**
      * The form's state: field name → form value.
@@ -451,16 +450,17 @@ trait InteractsWithForm
         return $field->getSearchResults($search, $record, $context);
     }
 
-    protected function editableRepeater(string $name): ?Repeater
+    protected function rowsForm(): Form
     {
-        $field = $this->form->field($name);
-
-        return $field instanceof Repeater && ! $this->fieldReadOnly($field) ? $field : null;
+        return $this->form;
     }
 
-    protected function repeaterModel(string $name): string
+    /**
+     * A list refuses changes in a read-only form, and when its field is disabled or hidden in it.
+     */
+    protected function rowsReadOnly(Field $root): bool
     {
-        return Form::STATE_PATH.".{$name}";
+        return $this->fieldReadOnly($root) || $this->form->isFieldHidden($root, $this->formRecord(), $this->formContext());
     }
 
     /**

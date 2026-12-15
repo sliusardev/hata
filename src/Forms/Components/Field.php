@@ -712,27 +712,37 @@ abstract class Field
     }
 
     /**
-     * What is wrong with the field as a sub-field of a repeater's rows, as the end of a sentence that names the fix
-     * (`uses aside() (a row has no side column). Remove aside()`; the caller adds the full stop), or null: a row has
-     * no side column, its fields are always editable and never searched, and only a resource's own field checks its
-     * table for `unique()`.
+     * What is wrong with the field as a sub-field of a list's items at `$place` (a repeater's row, a builder's block, a
+     * row of a repeater in a block), as the end of a sentence that names the fix (`uses aside() (a row has no side
+     * column). Remove aside()`; the caller adds the full stop), or null: an item has no side column, its fields are
+     * always editable and never searched, and only a resource's own field checks its table for `unique()`.
      */
-    public function problemInRow(): ?string
+    public function problemInRow(RowPlace $place = RowPlace::Row): ?string
     {
+        $item = self::itemNoun($place);
+
         return match (true) {
-            $this->isAside => 'uses aside() (a row has no side column). Remove aside()',
-            $this->isSearchable => "uses {$this->searchIndexMethod()} (a row's fields are not searched). Remove {$this->searchIndexMethod()}",
-            $this->declaresDisabled() => 'uses disabled() (a row\'s fields are always editable). Remove disabled()',
-            $this->requiredCondition !== null => 'uses required() with a closure (a row has no create or edit operation). Use required()',
-            $this->declaresDehydration() => 'uses dehydrated() or dehydrateStateUsing() (a row stores its fields as they are). Remove them',
-            $this->formatStateCallback !== null => 'uses formatStateUsing() (a row fills its fields as they are stored). Remove formatStateUsing()',
-            $this->declaresVisibility() => 'uses hidden() or visible() (a row draws every field). Remove them',
-            $this->declaresJsVisibility() => 'uses visibleJs() or hiddenJs() (a row draws every field). Remove them',
-            $this->afterStateUpdatedJs !== null => 'uses afterStateUpdatedJs() (a row\'s fields run no field code). Remove afterStateUpdatedJs()',
-            $this->declaredStateHooks() !== [] => 'uses '.self::methodList($this->declaredStateHooks()).' (a row\'s fields run no field code). Remove '.self::removeWhat($this->declaredStateHooks()),
-            $this->columnSpan !== [] => 'uses columnSpan() (a row lays out its fields itself). Remove columnSpan()',
+            $this->isAside => "uses aside() (a {$item} has no side column). Remove aside()",
+            $this->isSearchable => "uses {$this->searchIndexMethod()} (a {$item}'s fields are not searched). Remove {$this->searchIndexMethod()}",
+            $this->declaresDisabled() => "uses disabled() (a {$item}'s fields are always editable). Remove disabled()",
+            $this->requiredCondition !== null => "uses required() with a closure (a {$item} has no create or edit operation). Use required()",
+            $this->declaresDehydration() => "uses dehydrated() or dehydrateStateUsing() (a {$item} stores its fields as they are). Remove them",
+            $this->formatStateCallback !== null => "uses formatStateUsing() (a {$item} fills its fields as they are stored). Remove formatStateUsing()",
+            $this->declaresVisibility() => "uses hidden() or visible() (a {$item} draws every field). Remove them",
+            $this->declaresJsVisibility() => "uses visibleJs() or hiddenJs() (a {$item} draws every field). Remove them",
+            $this->afterStateUpdatedJs !== null => "uses afterStateUpdatedJs() (a {$item}'s fields run no field code). Remove afterStateUpdatedJs()",
+            $this->declaredStateHooks() !== [] => 'uses '.self::methodList($this->declaredStateHooks())." (a {$item}'s fields run no field code). Remove ".self::removeWhat($this->declaredStateHooks()),
+            $this->columnSpan !== [] => "uses columnSpan() (a {$item} lays out its fields itself). Remove columnSpan()",
             default => null,
         };
+    }
+
+    /**
+     * What messages call an item at the place: `block` for a builder's block, else `row`.
+     */
+    protected static function itemNoun(RowPlace $place): string
+    {
+        return $place === RowPlace::Block ? 'block' : 'row';
     }
 
     /**
@@ -787,10 +797,11 @@ abstract class Field
     }
 
     /**
-     * Whether the field may be a sub-field of a repeater's rows. A field holding rows may not (one level), nor one
-     * whose input binds once and would not follow its row when the rows move (rich text).
+     * Whether the field may be a sub-field of a list's items at `$place`: a repeater's row, a builder's block, or a row
+     * of a repeater inside a block. A field holding rows of its own (a tree, a related list) or no value may not; a
+     * plain `Repeater` may sit in a block only (one level of rows inside a block).
      */
-    public function canBeNested(): bool
+    public function canSitIn(RowPlace $place): bool
     {
         return true;
     }
