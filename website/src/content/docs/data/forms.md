@@ -322,6 +322,52 @@ public function fields(): array
 }
 ```
 
+A content type lays its fields out as a resource does: `fields()` may hold `Section`s and `Tabs`, and its fields take
+`aside()`, `columnSpan()`, `visibleJs()` and the state hooks. `$get('price')` reads the type's own field by the name
+it declares, wherever Hata stores it. A type with no section or `aside()` keeps Hata's "Fields" card.
+
+```php
+public function fields(): array
+{
+    return [
+        Section::make('Hero')->columns(2)->schema([
+            TextInput::make('hero_title')->required()->columnSpan(2),
+            MediaFile::make('hero_image')->accept('image'),
+            TextInput::make('hero_button'),
+        ]),
+        Section::make('Contacts')->schema([
+            TextInput::make('phone')->shared(),
+        ])->aside(),
+    ];
+}
+```
+
+### The home page
+
+The home page is its own content type, `Hata\Content\Types\HomeType`: one record per content language, opened from
+"Home page" in the admin menu, drawn at `/` by the theme's `home.blade.php`. To give it fields of its own, run
+`php artisan hata:home`: it writes `app/Hata/HomeType.php` and points `hata.content.home` at it. The class takes
+`fields()` as above, `publicViewData()` for the queries its view needs, `publicMeta()` for the head and
+`template($record)` for a template chosen in code (by language, say). `'home' => null` in `config/hata.php` switches
+the home page type off.
+
+```php
+class HomeType extends \Hata\Content\Types\HomeType
+{
+    public function fields(): array
+    {
+        return [
+            Section::make('Hero')->schema([TextInput::make('hero_title')]),
+        ];
+    }
+
+    public function publicViewData(Model $record): array
+    {
+        return ['featured' => Product::query()->where('featured', true)->limit(4)->get()];
+    }
+}
+```
+
 A theme declares its settings in `theme.php` with the same classes, and `translatable()` keeps one value per content
 language:
 

@@ -95,6 +95,23 @@ listed by `php artisan hata:content-check`. `content.prefix_default` (default fa
 (`content_prefix_default`): whether the default language's addresses carry its prefix. Which variant a language uses
 is chosen in Site settings → Languages and stored in `content.locales`. See `docs/specs/languages.md`.
 
+### What changed for v0.24.0 (the home page type, content-type layout)
+
+Run `php artisan migrate`: migration `remove_home_page_setting` deletes the stored `home_page` setting. **Breaking**,
+with no alias: the home page is no longer a pages record chosen in Site settings but a record of the built-in content
+type `Hata\Content\Types\HomeType` (key `home`, menu item "Home page"), one per content language; the setting
+`hata.content.home_page`, its Site settings field, the pages' "Home page" badge and card and the 301 from the chosen
+page's address are gone, and the page that was the home is an ordinary page again (copy its text into the home
+record). A theme's `home.blade.php` reads `$record` (the home record or `null`) instead of `$entry`. `hata.content.home`
+(default `HomeType::class`) takes a site's subclass (`php artisan hata:home` writes one) or `null`. Roles: the editor
+role gets `home.view` and `home.edit`; run `php artisan hata:permissions-sync`. `ContentType::fields()` may hold
+`Section`s and `Tabs`, and its fields take `aside()`, `columnSpan()`, `hidden()`/`visible()`, `visibleJs()`, the
+state hooks and `afterStateUpdatedJs()`; a field may not be named `fields` or `shared`. `Section`, `Tabs` and `Tab`
+implement `Hata\Forms\Components\Contracts\Container`; `Form::fieldsOf()`, `Form::groupsOf()` and `Form::narrow()`
+are gone (use `Hata\Forms\Schema`). New resource seams: `allowsTranslationRegrouping()`, `formBackLabel()` may return
+null; content type seams `permissionActions()`, `removesRecords()`, `hasTemplates()`. Section cards in the main and
+side columns have their frame again (lost since v0.15.0). Decision 112.
+
 ### What changed for v0.23.0 (content's addresses on the resource address engine)
 
 Run `php artisan migrate`: migration `merge_entry_redirects_into_resource_redirects` moves every `entry_redirects` row

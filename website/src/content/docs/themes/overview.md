@@ -22,6 +22,10 @@ previewed.
 | `lang/<language>/trans.php` | the theme's fixed words, per content language |
 | `assets/` | files served as they are: CSS, scripts, images, fonts |
 
+`home.blade.php` draws the home page. It gets the home record of the visitor's language as `$record` (the admin's
+"Home page" item; `null` while it is not filled in or not published there), so the home's own sections sit outside an
+`@if ($record !== null)` and its text inside it.
+
 A theme may be as small as one layout and one view. Whatever it does not have is drawn by Hata's built-in views, so
 a missing or broken theme never takes the site down.
 
