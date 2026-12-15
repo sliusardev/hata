@@ -1,0 +1,1 @@
+<section data-block="{{ $block->type }}-{{ $block->index }}{{ $block->first ? '-first' : '' }}{{ $block->last ? '-last' : '' }}"><h2>{{ $title }}</h2>@if($image)<img src="{{ $image->url() }}">@endif @if($button ?? null)<a href="{{ $button['url'] }}">{{ $button['label'] }}</a>@endif</section>

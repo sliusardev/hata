@@ -1,10 +1,17 @@
 <?php
 
 use Hata\Blocks\Blocks;
+use Hata\Content\BlockType;
 use Hata\Content\Types\Blocks\ContactsBlock;
 use Hata\Content\Types\Blocks\MenuBlock;
 use Hata\Content\Types\Blocks\SliderBlock;
 use Hata\Content\Types\Blocks\TextBlock;
+use Hata\Forms\Components\Builder;
+use Hata\Forms\Components\Builder\Block;
+use Hata\Forms\Components\MediaFile;
+use Hata\Forms\Components\Repeater;
+use Hata\Forms\Components\RichEditor;
+use Hata\Forms\Components\TextInput;
 use Hata\Models\BlockPlacement;
 use Hata\Models\Entry;
 use Hata\Models\Media;
@@ -164,4 +171,43 @@ it('draws a block with the theme\'s view of its type in that position before its
     expect($html)->toContain('SIDEBAR text: In the sidebar')
         ->and($html)->toContain('THEME text: In the footer')
         ->and($html)->not->toContain('THEME text: In the sidebar');
+});
+
+it('hands a block type\'s builder over as its blocks of a declared kind, each with its fields ready to print, files in one query', function () {
+    app(ContentTypes::class)->register(new class extends BlockType
+    {
+        public function key(): string
+        {
+            return 'sections';
+        }
+
+        public function navigationIcon(): string
+        {
+            return 'rectangle-group';
+        }
+
+        public function fields(): array
+        {
+            return [Builder::make('content')->blocks([
+                Block::make('hero')->schema([MediaFile::make('image')->accept('image'), TextInput::make('title')]),
+                Block::make('faq')->schema([Repeater::make('items')->schema([TextInput::make('question'), RichEditor::make('answer')])]),
+            ])];
+        }
+    });
+    $image = Media::factory()->image()->create();
+    readyPage();
+    readyBlock('sections', 'footer', ['content' => [
+        ['type' => 'hero', 'data' => ['image' => $image->id, 'title' => 'Hi']],
+        ['type' => 'gone', 'data' => ['title' => 'Removed kind']],
+        ['type' => 'faq', 'data' => ['items' => [['question' => 'Why?', 'answer' => '<p>Because</p>']]]],
+    ]]);
+
+    $this->get('/about-us')->assertOk();
+    $content = block_fields('footer')['content'];
+
+    expect(array_column($content, 'type'))->toBe(['hero', 'faq'])
+        ->and($content[0]['data']['image']?->is($image))->toBeTrue()
+        ->and($content[0]['data']['title'])->toBe('Hi')
+        ->and($content[1]['data']['items'][0]['question'])->toBe('Why?')
+        ->and((string) $content[1]['data']['items'][0]['answer'])->toBe('<p>Because</p>');
 });

@@ -280,10 +280,6 @@ class Builder extends RowsField
     }
 
     /**
-     * Fails when the value holds more blocks of a kind than its `Block::maxItems()`, naming the kind by its label
-     * under the field's own label key where it has one (its `label()`, or a content type's field's), else by its name.
-     */
-    /**
      * Sets the translation key the form reads the field's label from (`Form::labelKeyFor()`), so the rules name a
      * kind by its translated label under it. `Form::rules()` sets it before asking for the rules.
      *
@@ -296,6 +292,10 @@ class Builder extends RowsField
         return $this;
     }
 
+    /**
+     * Fails when the value holds more blocks of a kind than its `Block::maxItems()`, naming the kind by its label
+     * under the field's own label key where it has one (its `label()`, or a content type's field's), else by its name.
+     */
     private function kindLimitRule(): Closure
     {
         return function (string $attribute, mixed $value, Closure $fail): void {

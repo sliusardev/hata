@@ -19,10 +19,13 @@ use Hata\Support\Admin\Lists\RowActions;
 use Hata\Support\Admin\Lists\TableColumns;
 use Hata\Support\Admin\Lists\TableFilters;
 use Hata\Support\Admin\Registry\TargetScope;
+use Hata\Support\Content\BuilderBlocks;
 use Hata\Support\PublicSite\PublicMetaHooks;
 use Hata\Support\PublicSite\PublicSources;
 use Hata\Support\PublicSite\PublicViewData;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Auth\User as Authenticatable;
+use Illuminate\Support\HtmlString;
 use LogicException;
 
 /**
@@ -237,5 +240,14 @@ final class Hata
     public static function assets(): AdminAssets
     {
         return app(AdminAssets::class);
+    }
+
+    /**
+     * A `Builder` field's blocks drawn by the theme's `builder/` views, for code; a theme view writes
+     * `@hataBuilder($record, 'content')` (`BuilderBlocks`).
+     */
+    public static function builder(Model $record, string $field): HtmlString
+    {
+        return app(BuilderBlocks::class)->render($record, $field);
     }
 }

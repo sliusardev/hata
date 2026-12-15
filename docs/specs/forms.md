@@ -107,6 +107,12 @@ value.
 - **Content type**: `$entry->fieldValue('name')` (the raw stored value, a shared field read from the group), or
   `$entry->displayFields()` (every field as rows ready to print). A block's view gets its values ready through
   `BlockFields` ([blocks](blocks.md), "The variables contract").
+- **A `Builder` on the public side**: `@hataBuilder($record, 'content')` in a theme view (`Hata::builder($record,
+  'content')` in code, an `HtmlString`) draws the field's blocks through the theme's `builder/` views, each with its
+  fields ready to print ([themes](themes.md), "Builder blocks in a theme"). The values of a block type's fields and
+  of a builder's blocks are resolved by one class, `Hata\Support\Content\FieldValues` (a `MediaFile` its `Media`, a
+  `Link` `{url, label, current}`, a `RichEditor` an `HtmlString`, a `Repeater` its rows, a `Builder` the list of its
+  blocks `{type, data}` of a declared kind).
 - **Theme**: `theme('name')` or `$theme->setting('name')`; a `RichEditor` setting comes back as an `HtmlString`
   rendered by `BodyRenderer` ([themes](themes.md), "Theme settings").
 - **Page: what `getState()` returns**: `name => stored value` for every field of the page's form that holds a value,
@@ -914,6 +920,14 @@ Builder::make('content')->blocks([
   translation gets a copy of the blocks, its own.
 - **Media and links** in blocks and their rows are recorded, cleaned (a deleted file empties that value only) and
   loaded as a row's are.
+- **Search**: with `searchable()` (on a top-level `Builder` or `Repeater`; a sub-field may not declare it) the text of
+  every block's and row's `TextInput`, `Textarea` and `RichEditor` values (`RowsField::searchText()`, rich text without
+  its tags) goes into the record's search index: a content record's (`ContentType::searchableFields()`, rebuilt by
+  `hata:content-reindex-search`), a `Searchable` resource model's (`ResourceForm::searchTexts()`, rebuilt by
+  `hata:resources-reindex-search`). A block of an unknown kind is not searched.
+- **The public side**: `@hataBuilder($record, 'content')` draws the blocks through the theme's views
+  `builder/<field>/<type>.blade.php`, else `builder/<type>.blade.php` ([themes](themes.md), "Builder blocks in a
+  theme").
 - **The header** of a block: its icon, its kind's label and its first non-empty `TextInput`/`Textarea` value cut to a
   line ("Hero · Welcome"), or for a block without one the rows of its list ("FAQ · 3 rows"; just "FAQ" when the list is empty).
 
@@ -1334,7 +1348,10 @@ Declaring fields is code only: no query, no file read. What a form costs when it
 - **Plain fields** (`TextInput`, `Textarea`, `Select` with options, `Radio`, `Slider`, `Toggle`, `DatePicker`, `ColorPicker`): none.
 - **A repeater's rows, a builder's blocks**: code only; folding, adding, moving, duplicating or removing a row is one Livewire request,
   and a folded row draws no input (with `collapsed()`, a form of many rows with editors mounts none until one is
-  opened).
+  opened). On the public side (`@hataBuilder`): no query for a record without the field or without blocks; else
+  **one** for the files of all its blocks (none when no block holds one) and, only when a block holds a `Link`, one for
+  the content records the links lead to and one per linked resource; never a query per block. `searchable()` adds
+  nothing to the list's search (the text is in the record's one index column).
 - **Media** (`MediaFile`, `Gallery`, media in a repeater's rows): every picker of the form reads its files through the
   request's `MediaLookup`, so all of them cost **one query** together (a slider's form opens in the same queries with
   one slide or five). The images inside `RichEditor` fields (a row's too) and the body: one query. On save, one query per media
@@ -1407,5 +1424,7 @@ a resource's form, option groups and the bulk toggle, the size rule), `PasswordA
 refusals, `HelperTextTest` for the hint of every kind, `SearchableSelectTest` for the dropdown's search and
 `searchableInList()`), the field kinds of a resource in `tests/Feature/Resources` (`ResourceFormCoreTest`: the resource
 form on the shared core; `BuilderInResourceTest`: a builder in a JSON column, its labels), a page's form in `tests/Feature/Pages/PageFormTest.php` and `BuilderInPageTest.php` (fixtures
-`tests/fixtures/Pages/CompanyPage.php` and `OwnViewFormPage.php`), of a content type in `tests/Feature/Content` (`BuilderInContentTypeTest`, fixture `LandingType`), of
+`tests/fixtures/Pages/CompanyPage.php` and `OwnViewFormPage.php`), of a content type in `tests/Feature/Content` (`BuilderInContentTypeTest`, fixture `LandingType`; `BuilderSearchTest`:
+a searchable builder or repeater of a content type and of a resource), a builder's blocks on the public side in
+`tests/Feature/PublicSite/BuilderPublicTest.php` (fixture views in `tests/fixtures/themes/blocks/builder`), of
 theme settings in `tests/Feature/Themes` (`ThemeSettingsTest`: defaults and labels).

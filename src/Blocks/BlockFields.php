@@ -3,46 +3,37 @@
 namespace Hata\Blocks;
 
 use Hata\Content\BlockType;
-use Hata\Forms\Components\Field;
-use Hata\Forms\Components\Gallery;
-use Hata\Forms\Components\Link;
-use Hata\Forms\Components\MediaFile;
-use Hata\Forms\Components\MenuItems;
-use Hata\Forms\Components\RichEditor;
-use Hata\Forms\Components\RowsField;
 use Hata\Models\Entry;
 use Hata\Models\Media;
 use Hata\Support\Content\BodyRenderer;
 use Hata\Support\Content\BodySanitizer;
+use Hata\Support\Content\FieldValues;
 use Illuminate\Support\Collection;
 use Illuminate\Support\HtmlString;
 
 /**
  * A block's values as a view prints them, from what `Blocks` loaded for every block of the page (the files in one
- * query, the links' records in one query and those of each linked resource in one), so no view runs a query. By field kind:
- *
- * - `MediaFile`: the `Media` record, or null (no file, a file that is gone, or not an image for an image field);
- * - `Gallery`: a list of the `Media` images that still exist, in order;
- * - `Link`: `array{url: string, label: string, current: bool}`, or null when it leads nowhere (`MenuResolver`);
- * - `MenuItems`: the tree, each item `array{label, url, current, children}`, without items that lead nowhere;
- * - `Repeater` (a list, `RowsField`): the list of its items of a known kind, each an array of its sub-fields resolved
- *   the same way;
- * - `RichEditor`: the cleaned HTML with its images' addresses, as an `HtmlString`;
- * - any other field: the stored value as it is (shared fields from the group).
+ * query, the links' records in one query and those of each linked resource in one), so no view runs a query. Each
+ * field's value is resolved by `FieldValues` (a file is its `Media`, a link `{url, label, current}`, rich text an
+ * `HtmlString`, a `Builder` the list of its blocks `{type, data}`, a `Repeater` its rows, …).
  *
  * The block's type then has the last word (`BlockType::present()`): Contacts hands over checked contacts, Slider drops
  * the slides left empty.
  */
 final class BlockFields
 {
+    private readonly FieldValues $values;
+
     /**
      * @param  Collection<int, Media>  $media  the files of the page's blocks, by id
      */
     public function __construct(
         private readonly Collection $media,
-        private readonly MenuResolver $links,
+        MenuResolver $links,
         private readonly BodyRenderer $renderer,
-    ) {}
+    ) {
+        $this->values = new FieldValues($media, $links, $renderer);
+    }
 
     /**
      * The files a block's body and fields use.
@@ -91,7 +82,7 @@ final class BlockFields
         $fields = [];
 
         foreach ($block->type()->valueFields() as $field) {
-            $fields[$field->name] = $this->value($field, $block->fieldValue($field->name));
+            $fields[$field->name] = $this->values->value($field, $block->fieldValue($field->name));
         }
 
         $type = $block->type();
@@ -105,75 +96,5 @@ final class BlockFields
     public function body(Entry $block): HtmlString
     {
         return $this->renderer->render($block->type()->supports('body') ? $block->body : null, $this->media);
-    }
-
-    private function value(Field $field, mixed $stored): mixed
-    {
-        return match (true) {
-            $field instanceof RowsField => $this->rows($field, $stored),
-            $field instanceof MenuItems => $this->links->items($stored),
-            $field instanceof Link => $this->links->link($stored),
-            $field instanceof MediaFile => $this->file($field, $stored),
-            $field instanceof Gallery => $this->images($field, $stored),
-            $field instanceof RichEditor => $this->renderer->render(is_string($stored) ? $stored : null, $this->media),
-            default => $stored,
-        };
-    }
-
-    /**
-     * @return list<array<string, mixed>>
-     */
-    private function rows(RowsField $list, mixed $stored): array
-    {
-        $rows = [];
-
-        foreach ($list->items($stored) as $item) {
-            $fields = $list->fieldsOf($item);
-
-            if ($fields === null) {
-                continue;
-            }
-
-            $data = $list->dataOf($item);
-            $values = [];
-
-            foreach ($fields as $field) {
-                $values[$field->name] = $this->value($field, $data[$field->name] ?? null);
-            }
-
-            $rows[] = $values;
-        }
-
-        return $rows;
-    }
-
-    private function file(MediaFile $field, mixed $stored): ?Media
-    {
-        $id = $field->mediaIds($stored)[0] ?? null;
-        $file = $id === null ? null : $this->media->get($id);
-
-        if (! $file instanceof Media || ($field->accept === 'image' && ! $file->isImage())) {
-            return null;
-        }
-
-        return $file;
-    }
-
-    /**
-     * @return list<Media>
-     */
-    private function images(Gallery $field, mixed $stored): array
-    {
-        $images = [];
-
-        foreach ($field->mediaIds($stored) as $id) {
-            $file = $this->media->get($id);
-
-            if ($file instanceof Media && $file->isImage()) {
-                $images[] = $file;
-            }
-        }
-
-        return $images;
     }
 }

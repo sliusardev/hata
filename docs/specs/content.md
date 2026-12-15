@@ -408,7 +408,10 @@ answers mounts no editor until a row is opened. A block of an unknown kind is a 
 with a line saying its values are kept) with only up, down and Remove; Save writes it back from the server's copy of
 the stored record, and drops any unknown block the browser sent that the record did not hold (forms spec, Builder). Errors are keyed
 `data.fields.<name>.<n>.data.<field>` (a block's row's `….data.<repeater>.<row>.<field>`) and open the blocks and rows
-that hold them; their messages name the field by its label under the builder's key.
+that hold them; their messages name the field by its label under the builder's key. With `searchable()` the text of
+its blocks and their rows (`TextInput`, `Textarea`, `RichEditor` values, at most 1000 characters together, as any
+field) is in the record's search index; a block of an unknown kind is not. On the public side a page's template draws
+the blocks with `@hataBuilder($entry, 'content')` ([themes](themes.md), "Builder blocks in a theme").
 
 **Link.** `Link::make('link')` holds one link, `Hata\Blocks\MenuLink`: a record, the home page, a type's list, a
 URL or a record of a resource with public pages. Stored as `array{kind: 'entry'|'home'|'list'|'url'|'record', group?:
@@ -1528,7 +1531,9 @@ validation at the blocks' paths, a block's link, the kinds' limits, search text,
 `BuilderRowActionsTest.php` (add by kind, the limits, a block's rows by path, duplicate, an unknown kind),
 `BuilderMediaTest.php` (fixture `LandingType`: usages of a hero's image, an editor image and a row's gallery, a
 deleted file emptied in a block's row, a link in a block) and `tests/Feature/Content/BuilderInContentTypeTest.php`
-(save and reload, the picker and folded blocks, a failed save, a translation's copy, the search index, labels).
+(save and reload, the picker and folded blocks, a failed save, a translation's copy, the search index, labels),
+`tests/Feature/Content/BuilderSearchTest.php` (the admin list finds a hero's title, a text block and a nested answer,
+not an unknown kind; not without `searchable()`; the reindex command; a searchable repeater; a resource's builder).
 `tests/Feature/Blocks/MenuItemsFieldTest.php` (fixtures `NavigationsBlockType`, a menu of at most eight items, and
 `TeasersBlockType`, a repeater of cards with a required `Link` and an optional `Link`): a three-level tree stored with
 each link holding only its target, a fourth level and too many items refused, refused and accepted URLs, only groups of

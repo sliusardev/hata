@@ -25,6 +25,7 @@ themes/nyam/
   home/<key>.blade.php            templates of the published home, listed from the files (no manifest entry)
   home/unpublished/default.blade.php, home/unpublished/<key>.blade.php   the home not published in a language
   errors/<status>.blade.php       public error pages (404, 500, 503, ...)
+  builder/<type>.blade.php, builder/<field>/<type>.blade.php   a Builder field's blocks (@hataBuilder)
   partials/                       anything the theme includes
   lang/<locale>/<group>.php       the theme's strings: __('theme::<group>.<key>') (Laravel's namespaced layout)
   assets/                         public files: CSS, JS, images, fonts, the screenshot
@@ -568,6 +569,58 @@ theme draws (a guest 404 included) prints its layout's positions too, with the b
 pays for them: at most three queries (blocks, links, files; never the ancestors), one with only a text block. The user
 accepted that cost (decision 87); no cache is built for it.
 
+### Builder blocks in a theme
+
+A `Builder` field's blocks (a page assembled by the editor from a hero, a text, cards, …; [forms](forms.md),
+"Builder") are drawn where a view writes `@hataBuilder($entry, 'content')` (`$record` in a resource's view; a Blade
+directive compiled to `app(Hata\Support\Content\BuilderBlocks::class)->render($entry, 'content')`, so cached views
+work; `Hata::builder($record, 'content')` gives the same `HtmlString` in code). `$record` is an `Entry` (the field is
+its type's, read with `fieldValue()`) or a resource's model (the field is its resource's, `Resources::forModel()`, read
+from its attribute). Each block of a declared kind, in the stored order, is drawn through the first view that exists:
+
+1. `theme::builder.<field>.<type>` (`builder/<field>/<type>.blade.php`): the field's own look of the kind, for two
+   builders whose kinds share a name but not their fields;
+2. `theme::builder.<type>` (`builder/<type>.blade.php`): the kind's look in every builder.
+
+Hata ships no block views (the kinds are the site's), and never looks in another theme. The HTML of the views is
+joined, each trimmed, with no wrapper of Hata's own (the view around the directive places it).
+
+**The variables** of a block view: each of the kind's fields by its name, ready to print as a block type's are
+([blocks](blocks.md), "The variables contract"; one resolver, `Hata\Support\Content\FieldValues`): a `MediaFile` its
+`Media` or null, a `Gallery` a list of image `Media`, a `Link` `{url, label, current}` or null, a `RichEditor` an
+`HtmlString` (print it with `{{ }}`), a `Repeater` the list of its rows (each an array of its sub-fields resolved the
+same way: `$item['answer']`), any other field its stored value; plus `block` (`object{type, index, first, last}`,
+counted over the field's blocks of a declared kind) and `record` (the record). A sub-field named `block` or `record`
+is shadowed by these two.
+
+**What is skipped**: a block of a kind no longer declared in code, and an item that is no block (not an array, no
+`type`, `data` not a map). **A kind without a view** prints nothing; with `app.debug` on, the HTML comment
+`<!-- hata: no view builder/<type> -->`. **A view that throws** prints nothing, is logged once a day through
+`Themes::renderFailed()` (as any theme view's failure), and the page and the other blocks are drawn as before (the
+page's view state is put back, `Hata\Blocks\BlockView`). **A name that is no `Builder`** of the record's form (a
+field of another kind, no such field, a model without a resource) draws nothing; with `app.debug` on, an
+`InvalidArgumentException` names it.
+
+```blade
+{{-- templates/landing.blade.php --}}
+@extends('theme::layouts.main')
+
+@section('content')
+    @hataBuilder($entry, 'content')
+@endsection
+
+{{-- builder/faq.blade.php --}}
+<section>
+    <h2>{{ $heading }}</h2>
+    @foreach ($items as $item)
+        <details @if ($loop->first) open @endif><summary>{{ $item['question'] }}</summary>{{ $item['answer'] }}</details>
+    @endforeach
+</section>
+```
+
+Tests: `tests/Feature/PublicSite/BuilderPublicTest.php` (the fixture theme `blocks`' `builder/` views and its
+`types/landings/entry.blade.php`).
+
 ## A template for one record
 
 `entries.template` (nullable, 64 characters; migration `2026_11_26_000001_add_template_to_entries_table`) holds a key
@@ -1021,6 +1074,10 @@ lines of a tag, and then marks the whole file; keep each directive on one line.
   each for the shown blocks' links, files and the record's ancestors (see [Blocks](blocks.md), "Cost per request").
   An error page drawn by the theme, a guest 404 included, is such a page when its layout prints positions: at most
   three queries more than without a theme (blocks, links, files), exactly one with only a text block (asserted).
+- **Builder blocks** (`@hataBuilder`): no query for a record without the field or without blocks; else **one** for
+  the files of all the field's blocks (none when no block holds one) and, only when a block holds a `Link`, one for the
+  content records the links lead to and one per linked resource; never a query per block (asserted: 0 and 1). Each
+  kind's view is found with at most two `view()->exists()`, remembered for the request.
 - **A theme's own queries** are its own: a shared field (`fieldValue()` reads the record's group) or a rich text
   field with images (the renderer's one query) costs the starter one query each, as anywhere.
 - **A public 404**: the exclusion checks are constant time (no route list is read); the theme is decided only for a

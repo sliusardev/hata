@@ -90,6 +90,7 @@ use Hata\Support\Assets\HataAssets;
 use Hata\Support\Assets\HataVite;
 use Hata\Support\Config\HataConfig;
 use Hata\Support\Content\BodySanitizer;
+use Hata\Support\Content\BuilderBlocks;
 use Hata\Support\Content\ContentTypes;
 use Hata\Support\Content\HomePage;
 use Hata\Support\Content\PublicRecords;
@@ -820,6 +821,7 @@ class HataServiceProvider extends ServiceProvider
         Blade::directive('hataHead', fn (): string => "<?php echo view('hata::partials.site.head')->render(); ?>");
         Blade::directive('hataLanguages', fn (string $classes): string => "<?php echo view('hata::partials.site.language-switcher', ['classes' => ".(trim($classes) === '' ? '[]' : $classes).'])->render(); ?>');
         Blade::directive('hataBlocks', fn (string $position): string => '<?php echo app(\\'.Blocks::class."::class)->render({$position}); ?>");
+        Blade::directive('hataBuilder', fn (string $arguments): string => '<?php echo app(\\'.BuilderBlocks::class."::class)->render({$arguments}); ?>");
         Blade::directive('hataFonts', fn (): string => '<?php echo \\'.HataAssets::class.'::fonts(); ?>');
     }
 

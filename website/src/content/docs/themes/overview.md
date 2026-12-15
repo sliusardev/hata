@@ -58,6 +58,8 @@ A theme writes markup and leaves the data to Hata:
 
 - `@hataHead` prints the title, description, canonical link and sharing tags.
 - `@hataBlocks('header')` prints the blocks an editor placed in a position.
+- `@hataBuilder($entry, 'content')` draws a page an editor assembled from blocks (a `Builder` field): each block
+  through the theme's `builder/<type>.blade.php`, its values ready to print.
 - `@hataLanguages([...])` prints the language switcher, with your classes on each part.
 - `records('posts', limit: 3)`, `$entry->subpages()` and `$entry->parentPage()` give other records beside the page's
   own, without a query in the theme.

@@ -1,0 +1,1 @@
+<section data-block="{{ $block->type }}-{{ $block->index }}{{ $block->first ? '-first' : '' }}{{ $block->last ? '-last' : '' }}"><h3>{{ $heading }}</h3>@foreach($items as $item)<dl><dt>{{ $item['question'] }}</dt><dd>{!! $item['answer'] !!}</dd>@foreach($item['photos'] ?? [] as $photo)<img src="{{ $photo->url() }}">@endforeach</dl>@endforeach</section>

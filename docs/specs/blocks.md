@@ -224,7 +224,7 @@ everything it prints is loaded before.
 | Variable | |
 |---|---|
 | `block` | the `Entry` (title, type, locale, `fields`, …); its `group` is loaded, so `fieldValue()` reads a shared field without a query |
-| `fields` | field name => the value ready to print (`Blocks::fields($block)`, built by `Hata\Blocks\BlockFields`) |
+| `fields` | field name => the value ready to print (`Blocks::fields($block)`, built by `Hata\Blocks\BlockFields` on `Hata\Support\Content\FieldValues`, the resolver a `Builder`'s blocks share) |
 | `body` | the body as an `HtmlString` with its images' addresses (`Blocks::body($block)`); empty for a type without a body |
 | `position` | the position's key |
 
@@ -233,7 +233,10 @@ an image in an image field); a `Gallery` the list of `Media` images that still e
 `array{url: string, label: string, current: bool}` or null when it leads nowhere; `MenuItems` the tree, each item
 `array{label: string, url: string, current: bool, active: bool, children: list<…>}` without the items that lead nowhere; a
 `Repeater` the list of rows, each an array of its sub-fields resolved the same way (a slide: `image` `Media|null`,
-`title`, `text`, `link`); a `RichEditor` an `HtmlString`; any other field its stored value. Labels, titles and texts are
+`title`, `text`, `link`); a `Builder` the list of its blocks of a declared kind, each `array{type: string, data:
+array}` with `data` its fields resolved the same way (a block of a kind no longer declared, or an item that is no
+block, is left out; the theme loops it, or draws a page's builder with `@hataBuilder`, [themes](themes.md), "Builder
+blocks in a theme"); a `RichEditor` an `HtmlString`; any other field its stored value. Labels, titles and texts are
 plain strings: a view prints them escaped (`{{ }}`); `body` and rich text were cleaned on save and print as they are.
 
 The block's type then has the last word, `BlockType::present(array $fields): array` (no query), so a value is checked
@@ -306,8 +309,9 @@ positions in its layout is still drawn by the theme.
   resource's public query in the language, kept whole as a subquery so its conditions apply to the target alone),
   whatever the number of links (asserted with 1 and 5 links to two translatable resources and one without
   translations in `tests/Feature/Blocks/ResourceRecordLinksTest.php`: one query each).
-- **At most one more** for the files of the shown blocks (field files, slides' images and the bodies' images
-  together; `BodyRenderer::render()` takes the loaded files), only when some block uses a file.
+- **At most one more** for the files of the shown blocks (field files, slides' images, a builder's blocks' and their
+  rows' files and the bodies' images together; `BodyRenderer::render()` takes the loaded files), only when some block
+  uses a file.
 - **At most one more** for the ancestors of the record shown (their groups, by its path), only when a rule in play
   includes the pages under a target that is not the record itself and the record has a parent.
 - **Error pages.** A 404 (a guest's included: bots hit them constantly) or another error page drawn by the theme

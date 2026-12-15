@@ -113,8 +113,7 @@ final class Block
 
     /**
      * The most blocks of the kind in one field.
-     */
-    /**
+     *
      * @throws InvalidArgumentException when `$max` is below 1
      */
     public function maxItems(int $max): static

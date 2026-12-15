@@ -103,6 +103,18 @@ final class ThemeViews
     }
 
     /**
+     * A `Builder`'s block of a kind: `theme::builder.<field>.<type>` (the field's own look of the kind) →
+     * `theme::builder.<type>`; null when neither exists or no theme is in use (Hata ships no block views: the kinds
+     * are the site's).
+     */
+    public function builder(string $field, string $type): ?string
+    {
+        $view = $this->first(["builder.{$field}.{$type}", "builder.{$type}"], '');
+
+        return $view === '' ? null : $view;
+    }
+
+    /**
      * The step a template chosen in code adds to a resource's chain: `resources.<key>.<template>`, the chain's own
      * views (`show`, `list`) left out.
      *
