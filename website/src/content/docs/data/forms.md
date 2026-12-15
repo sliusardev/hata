@@ -306,6 +306,58 @@ A page form takes the fields a resource's does, and refuses, when the page's for
 Each refusal names the field and ends with the fix. The full rules are in the
 [Hata pages reference](/hata/reference/hata-pages/#a-page-with-a-form).
 
+## A page made of blocks
+
+When the editor should assemble a page from parts in an order of their choosing (a landing: a hero, a text, cards, a
+FAQ, a gallery, a call to action), add a `Builder` field. It is Filament's `Builder`: you declare the kinds of block
+in code, each with its own fields, and the editor adds, fills, moves, duplicates and removes blocks in the form.
+
+```php
+use Hata\Forms\Components\Builder;
+use Hata\Forms\Components\Builder\Block;
+
+Builder::make('content')->blocks([
+    Block::make('hero')->icon('photo')->maxItems(1)->schema([
+        MediaFile::make('image')->accept('image'),
+        TextInput::make('title')->required(),
+        Textarea::make('text'),
+        Link::make('button'),
+    ]),
+    Block::make('text')->icon('document-text')->schema([
+        RichEditor::make('text'),
+    ]),
+    Block::make('faq')->icon('question-mark-circle')->schema([
+        TextInput::make('heading'),
+        Repeater::make('items')->schema([
+            TextInput::make('question')->required(),
+            RichEditor::make('answer'),
+        ])->maxItems(20),
+    ]),
+])->maxItems(30)->collapsed()->cloneable()->searchable();
+```
+
+- **Where**: a content type's `fields()` (pages, your own types, a block type, the home if you want it there), a
+  resource's form (a JSON column with an `array` cast) and a Hata page's form. Not a theme's settings. A `Link` inside a
+  block works in a content type only.
+- **What a block holds**: the fields a `Repeater`'s row holds, rich text included, and plain `Repeater`s for lists
+  inside a block (cards, questions). Nothing nests deeper: no builder in a builder, no list in a row of a block's list.
+- **Stored** as one JSON list of `{type, data}` where the field's value lives: no table and no migration. Blocks belong
+  to each translation; a new translation starts from a copy.
+- **Folding** is on: a folded block draws no inputs, so a long page stays light. `collapsed()` opens the form with
+  every block folded; the rows of a list inside a block always start folded.
+- **`searchable()`** puts the blocks' text into the record's search index, so the admin's search finds a page by a
+  word of its hero or of a FAQ answer. A plain `Repeater` takes `searchable()` too.
+- **Renaming a kind in code** loses nothing: a stored block whose kind is no longer declared stays in the record, shows
+  in the form as "Unknown block" (it can be moved or removed) and is not drawn on the site until its kind is back.
+- **Labels** of the kinds and their fields are lines of the site's translation file, next to the field's own label;
+  the [forms reference](/hata/reference/forms/#builder) has the keys.
+
+A plain `Repeater` gained the same row tools: `collapsible()`, `collapsed()`, `cloneable()`, `itemLabel()`, and a
+`RichEditor` among its row fields.
+
+The theme draws the blocks with one line, `@hataBuilder($entry, 'content')`, and one view per kind:
+[the theme guide](/hata/themes/guide/#blocks-of-a-builder-field).
+
 ## The same fields elsewhere
 
 A content type takes the same fields in `fields()`, with two of its own options: `shared()` (one value for every

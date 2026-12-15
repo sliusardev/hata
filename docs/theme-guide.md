@@ -642,6 +642,51 @@ and the theme has `templates/<key>.blade.php`, drawn like `entry.blade.php`. For
 template key cannot be `show` or `list` (those names are the usual views, so such a key is ignored). A key the theme
 lacks falls back to the usual view, so the file is optional.
 
+### Blocks of a Builder field
+
+A page the editor assembles from blocks (a `Builder` field, see
+[specs/forms.md](specs/forms.md), "Builder") is drawn by the theme with one line in the view of
+the record, usually a template of its own:
+
+```blade
+{{-- templates/landing.blade.php --}}
+@extends('theme::layouts.main')
+
+@section('content')
+    @hataBuilder($entry, 'content')
+@endsection
+```
+
+In a resource's view the record is `$record`: `@hataBuilder($record, 'content')`. Each block is drawn by a view named
+after its kind: `builder/<type>.blade.php`, or `builder/<field>/<type>.blade.php` when two builder fields have a kind
+of the same name that should look different. A kind without a view draws nothing.
+
+```blade
+{{-- builder/hero.blade.php --}}
+<section class="hero">
+    @if ($image)
+        <img src="{{ $image->url() }}" alt="">
+    @endif
+    <h1>{{ $title }}</h1>
+    @if ($button)
+        <a href="{{ $button['url'] }}">{{ $button['label'] }}</a>
+    @endif
+</section>
+
+{{-- builder/faq.blade.php --}}
+<section>
+    <h2>{{ $heading }}</h2>
+    @foreach ($items as $item)
+        <details><summary>{{ $item['question'] }}</summary>{{ $item['answer'] }}</details>
+    @endforeach
+</section>
+```
+
+A view gets each field of its kind by name, ready to print, as a block type's view does: a file field is the `Media`
+or null, a gallery a list of them, a link `url`, `label` and `current` or null, rich text is cleaned HTML printed with
+`{{ }}`, a list inside the block is an array of rows. It also gets `$block` (`type`, `index`, `first`, `last`) and
+`$record`. Hata adds no wrapper around the blocks and runs one query for all their files, whatever their number.
+
 ## Step 13. Check
 
 1. Open Admin → Themes. The theme is listed with its name. A theme marked as broken shows the reason on its card.

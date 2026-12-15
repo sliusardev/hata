@@ -95,6 +95,22 @@ listed by `php artisan hata:content-check`. `content.prefix_default` (default fa
 (`content_prefix_default`): whether the default language's addresses carry its prefix. Which variant a language uses
 is chosen in Site settings → Languages and stored in `content.locales`. See `docs/specs/languages.md`.
 
+### What changed for v0.25.0 (the `Builder` field, rows with rich text)
+
+Nothing to migrate and nothing stored changes shape. New: `Hata\Forms\Components\Builder` with
+`Builder\Block` (a field of blocks of kinds declared in code, [forms](forms.md), "Builder"), drawn in a theme by
+`@hataBuilder($entry, 'content')` / `Hata::builder()` through `builder/<field>/<type>.blade.php`, else
+`builder/<type>.blade.php` ([themes](themes.md), "Builder blocks in a theme"). A `Repeater` takes a `RichEditor` among
+its row fields and gains `collapsible()` (on by default), `collapsed()`, `cloneable()`, `itemLabel()`, `minItems()` and
+`searchable()`. **Breaking**, with no alias, for a site's own code only: a form component's row actions are
+`addRow()`, `removeRow()`, `moveRow()`, `cloneRow()` and `toggleRow()`, taking the list's path (they were
+`addRepeaterRow()`, `removeRepeaterRow()`, `moveRepeaterRow()` with a field's name; the trait is
+`Hata\Livewire\Admin\Concerns\HasRows`); a field's own class overrides `canSitIn(RowPlace $place)` instead of
+`canBeNested()`, and `problemInRow()` takes the place; a site's own field view that drew rows includes
+`partials/admin/content/fields/rows`; the rows' texts moved from `hata::content.form.repeater.*` to
+`hata::content.form.rows.*`; `maxItems()`/`minItems()` throw for a value they used to coerce. Republish the assets
+(`php artisan vendor:publish --tag=hata-assets --force`). Decision 113.
+
 ### What changed for v0.24.0 (the home page type, content-type layout)
 
 Run `php artisan migrate`: migration `remove_home_page_setting` deletes the stored `home_page` setting (where there was one it also moves the sitemap's Last-Modified marker, `sitemap_changed_at`, and forgets the cached settings). **Breaking**,
