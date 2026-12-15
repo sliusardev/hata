@@ -1,6 +1,6 @@
 {{--
     A record's article: title, date, excerpt, image, body, the type's own fields, galleries and terms. Included by
-    entry, home (with the chosen page) and templates/wide. Receives the record's variables: $entry, $type, $body,
+    entry, home (with the home record) and templates/wide. Receives the record's variables: $entry, $type, $body,
     $galleries, $terms, $preview and $editUrl.
 --}}
 <article class="entry">

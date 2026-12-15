@@ -45,21 +45,12 @@ final class MenuResolver
      */
     private array $records = [];
 
-    /**
-     * The chosen home page's group, when the home page is a chosen record.
-     */
-    private ?int $homeGroup = null;
-
     public function __construct(
         private readonly string $locale,
         private readonly BlockContext $context,
         private readonly ContentTypes $types,
         private readonly ContentLocales $locales,
-    ) {
-        if ($context->isHome() && $context->record() !== null) {
-            $this->homeGroup = $context->record()->entry_group_id;
-        }
-    }
+    ) {}
 
     /**
      * Reads what the links lead to and was not asked for before: the content records (`loadGroups()`) and the
@@ -77,9 +68,8 @@ final class MenuResolver
     }
 
     /**
-     * Reads the public records of the groups in the language, of active routable types, and the chosen home page's
-     * group (so a link to it leads to the home address): one query for all the groups not asked for before, none
-     * when there are none.
+     * Reads the public records of the groups in the language, of active routable types: one query for all the groups
+     * not asked for before, none when there are none.
      *
      * @param  list<int>  $groups
      */
@@ -96,29 +86,16 @@ final class MenuResolver
         }
 
         $routable = array_map(fn ($type): string => $type->key(), $this->types->routable());
-        // Task 3: the `home_page` setting and its config key are gone, so this is always null (no chosen page); the
-        // `homeGroup` case goes
-        $homeId = config('hata.content.home_page');
-        $askHome = is_int($homeId) && $this->homeGroup === null;
-
-        $rows = Entry::withTrashed()
+        $rows = Entry::query()
             ->select(['id', 'entry_group_id', 'type', 'locale', 'title', 'path', 'status', 'published_at', 'deleted_at'])
-            ->where(fn ($query) => $query
-                ->whereIn('entry_group_id', $groups)
-                ->where('locale', $this->locale)
-                ->whereIn('type', $routable === [] ? [''] : $routable)
-                ->whereNull('deleted_at')
-                ->public())
-            ->when($askHome, fn ($query) => $query->orWhere('id', $homeId))
+            ->whereIn('entry_group_id', $groups)
+            ->where('locale', $this->locale)
+            ->whereIn('type', $routable === [] ? [''] : $routable)
+            ->public()
             ->get();
 
         foreach ($rows as $row) {
-            if ($askHome && $row->id === $homeId) {
-                $this->homeGroup = $row->entry_group_id;
-            }
-
-            if (isset($this->loaded[$row->entry_group_id]) && $row->locale === $this->locale && in_array($row->type, $routable, true) && $row->isPublic()
-                && $row->type()->publicBase($row->locale) !== null) {
+            if ($row->type()->publicBase($row->locale) !== null) {
                 $this->targets[$row->entry_group_id] = $row;
             }
         }
@@ -277,7 +254,7 @@ final class MenuResolver
         $shown = $this->context->record();
 
         return [
-            'url' => $group === $this->homeGroup ? $this->locales->route('home', [], $this->locale) : $target->url(),
+            'url' => $target->url(),
             'label' => $label ?? $target->title,
             'current' => $shown !== null && $shown->entry_group_id === $group,
         ];

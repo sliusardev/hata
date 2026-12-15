@@ -364,8 +364,8 @@ overrides in `resources/views/vendor/hata/site/…` keep working.
 | A record | `entry($entry)` | `theme::templates.<code's template>` → `theme::templates.<template>` → `theme::types.<type>.entry` → `theme::entry` → `hata::site.entry` |
 | A term | `term($term)` | `theme::templates.<code's template>` → `theme::templates.<template>` → `theme::terms.<taxonomy>` → `theme::term` → `hata::site.term` |
 | A type's list | `list($type)` | `theme::types.<type>.list` → `theme::list` → `hata::site.list` |
-| Home, a page is chosen and public | `home($record, …)` | `theme::templates.<code's template>` → `theme::templates.<template>` → `theme::home` → the record's own chain |
-| Home, no page chosen, or not public here | `home(null, $fallback)` | `theme::home` → `hata::site.home` / `hata::site.home-plain` (the caller passes which) |
+| Home, the language's home record is public | `home($record, …)` | `theme::templates.<code's template>` → `theme::templates.<template>` → `theme::home` → the record's own chain (`theme::types.home.entry` → `theme::entry` → `hata::site.entry`) |
+| Home, no public home record here | `home(null, $fallback)` | `theme::home` (`$record` null) → `hata::site.home-plain` (a home record exists in some language) / `hata::site.home` (none, or the home type is off) |
 | An error on a public address | `error($status)` | `theme::errors.<status>` → null (Laravel's own page); see "Error pages" |
 | A resource's record | `resource($resource, $record)` | `theme::resources.<key>.<template>` → `theme::resources.<key>.show` → `hata::site.resource` |
 | A resource's list at its base | `resourceList($resource)` | `theme::resources.<key>.<listTemplate>` → `theme::resources.<key>.list` → `hata::site.resource-list` |
@@ -375,9 +375,9 @@ for the list) names it, and it is there only when the name is a key (`ThemeRepos
 `list`; a name the theme does not have falls through to `show` (`list`). It need not be in the manifest: the code is
 the developer's own. No query ([resources](resources.md), "Public pages: the page and the list").
 
-The home page without a chosen public page is `noindex` only when the view drawn is `hata::site.home` (Hata's
-introduction); a theme's own `home` is the site's page and is indexed whether or not a page is chosen. The sitemap
-lists the homes while no page is chosen when the stored theme has a `home` view (`Themes::current()` and one existence
+The home page without a public home record is `noindex` only when the view drawn is `hata::site.home` (Hata's
+introduction); a theme's own `home` is the site's page and is indexed whether or not a home record exists. The sitemap
+lists the homes while no home record exists when the stored theme has a `home` view (`Themes::current()` and one existence
 check in its folder, `ThemeViews::hasHome()`; no query), and `theme` is one of `Sitemap::SETTINGS`, so switching the
 theme moves the sitemap's `Last-Modified`.
 
@@ -386,7 +386,7 @@ The `theme::templates.<template>` step is there only when the record's `template
 for one record".
 
 The `theme::templates.<code's template>` step is the template the record's content type chooses in code:
-`ContentType::template(Entry $entry): ?string` (null by default) gets the loaded record (a record, a term, the chosen
+`ContentType::template(Entry $entry): ?string` (null by default) gets the loaded record (a record, a term, the
 home record) and returns a key; the step is there when the value is a key (`ThemeRepository::isKey()`), and the
 chain skips it when the theme in use has no `templates/<key>.blade.php`, so the page falls back to the editor's
 choice and then the type's chain. It heads the chain, before the editor's choice (the code wins), and unlike that
@@ -478,11 +478,11 @@ The same variables the built-in views receive:
 
 | View | Variables |
 |---|---|
-| A record or a term (also `theme::home` with the chosen page) | `entry` (the `Entry`), `type` (its `ContentType`), `body` (the rendered HTML, empty when the type has no body), `galleries` (field name => list of image `Media`), `pictures` (every picture of the record in one list: its own image first, then the galleries' images, each file once; no query), `terms` (taxonomy key => list of term `Entry`), `records` (a term's simple paginator of the records filed under it; null for a record), `preview` (bool), `languageOff` (bool), `previewNote` (the preview strip's words, ready: why only an editor sees the page, null for a page everyone sees; `Hata\Support\PublicSite\PreviewNote`), `editUrl` (string or null) |
+| A record or a term (also `theme::home` with the home record, which gets it as `record` too, and the home type's `publicViewData()`) | `entry` (the `Entry`), `type` (its `ContentType`), `body` (the rendered HTML, empty when the type has no body), `galleries` (field name => list of image `Media`), `pictures` (every picture of the record in one list: its own image first, then the galleries' images, each file once; no query), `terms` (taxonomy key => list of term `Entry`), `records` (a term's simple paginator of the records filed under it; null for a record), `preview` (bool), `languageOff` (bool), `previewNote` (the preview strip's words, ready: why only an editor sees the page, null for a page everyone sees; `Hata\Support\PublicSite\PreviewNote`), `editUrl` (string or null) |
 | A type's list | `type`, `records` (a simple paginator) |
 | A resource's record | `record` (the site's model), `resource`, `fields` (the public fields as rows: `name`, `label`, `kind`, `value`; a `MediaFile` is the kind `image` with a `Media`, a `Gallery` the kind `gallery` with a list of `Media`), `galleries` (field name => list of image `Media`), `pictures` (every picture in one list: `image` first, then the public file and gallery fields' images, each once; no query), `breadcrumbs` (`label`, `url`; the last one the record, `url` null), `ancestors` (root first), `children`, `records` (a paginator or null) with `recordsResource`, `image` (`Media` or null), `preview`, `languageOff`, `previewNote`, `editUrl`; each child and record carries `publicImage` and links with `publicUrl()` |
 | A resource's list | `resource`, `records` (a paginator, each with `publicImage`) |
-| The home page without a chosen public page | `hint` (`'choose'`, `'unpublished'` or null: the hint strip for `settings.edit`), `entry` (null) |
+| The home page without a public home record | `record` (null), `entry` (null), `hint` (`'fill'`, `'unpublished'` or null: the hint strip for a user who may edit the home page), `hintUrl` (the home form in the language, or null); `hata::partials.site.home-hint` prints both |
 
 **Rich text a theme prints** (`body`, a block's `body`, `RichEditor` fields in `displayFields()` and block fields,
 a `RichEditor` theme setting) is rendered by `BodyRenderer` (content spec, "Body"). A theme styles these stable
@@ -542,7 +542,8 @@ particular theme (theme independence):
 
 - **Render.** `ThemeViews::entry()`, `term()` and `home($record, …)` put `theme::templates.<key>` first when the
   stored value is a key, the theme in use offers it for the record's type and the view exists. On the home page the
-  record's template wins over `theme::home`. A value the theme in use lacks (the theme was switched or deleted), one
+  home record's template (a theme template offered for `home`, or for every type) wins over `theme::home`; home
+  variants are such templates (`templates/home-promo`), picked by the editor or by the home type's `template()`. A value the theme in use lacks (the theme was switched or deleted), one
   offered for another type only, or one that is not a key is skipped (never an error, never joined into a view name):
   the page falls through the rest of its chain. No query. A template the type chooses in code
   (`ContentType::template()`, "Choosing the template") comes before the editor's and wins over it; the form still
@@ -839,7 +840,7 @@ The starter (plain Blade and CSS, no build step, no Livewire, Flux or admin Java
   `<style>`; `theme.css` holds the palettes of both schemes.
 - **Layout**: `@hataHead`, Hata's favicons, `theme_asset('css/theme.css')`, then in `<body>` first
   `hata::partials.site.theme-preview-strip`, the `strip` section (Hata's `preview-strip` on records and terms,
-  `home-hint` on the home without a page), a skip link, the header (the site logo for the scheme, else the site's
+  `home-hint` on the home without a home record), a skip link, the header (the site logo for the scheme, else the site's
   name; `hata::partials.site.language-switcher`, styled by the theme's CSS; Hata's strips by their stable classes),
   `main` (the reading column, or the wide one with `@section('width', 'wide')`) and the footer (`footer_text` in the
   page's language, else a copyright line).
@@ -850,7 +851,7 @@ The starter (plain Blade and CSS, no build step, no Livewire, Flux or admin Java
   without blocks. The starter has no `blocks/` views of its own: Hata's default views draw the blocks, and `theme.css`
   styles their stable classes (a menu as one row with submenus on hover and focus in the header, as a column in the
   footer; contacts and slides as plain lists). The layout's comment says how to add `blocks/<type>.blade.php`.
-- **Pages**: `entry`, `templates/wide` and `home` with a chosen page include `partials/article` (title, date for a
+- **Pages**: `entry`, `templates/wide` and `home` with the home record (`$record`) include `partials/article` (title, date for a
   flat type, excerpt, image, body, `partials/fields`, galleries, terms); `partials/fields` lists the type's fields
   (`$type->fields()` with `$entry->fieldValue()`, skipping `MediaFile` and `Gallery` and empty values) as a definition
   list, by kind (Toggle yes/no, Select its option label, DatePicker `LL` (a malformed stored date as it is), ColorPicker a

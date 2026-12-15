@@ -35,7 +35,7 @@ The site-facing names are Filament's (decision 94). A type is a small class:
 | `without()` (protected, default `[]`) | the parts of the common form the type does not use: `body`, `image`, `publication`, `author`, `excerpt`, `seo` (a site's type returns e.g. `['author', 'excerpt']`; `hata:content-type` writes an empty one with the list) |
 | `supports($feature)` | whether a record has a part: not in `without()`; for a taxonomy only `excerpt` and `seo` (a term is a name, an address and a description) and only when not in `without()`. A subclass that overrode `supports()` should return its list from `without()` instead |
 | `bodyEditor(RichEditor $editor)` / `bodyButtons()` | the body's editor: a type returns the `RichEditor::make('body')` it is given with the buttons it wants (`return $editor->disableToolbarButtons(['table', 'video']);`), unchanged by default (every button); `bodyButtons()` is its `allowedButtons()`, the set the save cleans the body with (a block type's body too) |
-| `template(Model $record)` | the key of the theme template a record (a term, the chosen home record) is drawn with, chosen in code: null by default; a key whose `templates/<key>.blade.php` the theme in use has heads the record's chain, before the editor's choice (the code wins), with no manifest entry needed; a missing file falls back to the editor's choice, then the type's chain. Gets the loaded record, no query (`docs/specs/themes.md`, "Choosing the template") |
+| `template(Model $record)` | the key of the theme template a record (a term, the home record) is drawn with, chosen in code: null by default; a key whose `templates/<key>.blade.php` the theme in use has heads the record's chain, before the editor's choice (the code wins), with no manifest entry needed; a missing file falls back to the editor's choice, then the type's chain. Gets the loaded record, no query (`docs/specs/themes.md`, "Choosing the template") |
 | `perPage()` | admin list page size, 20 by default |
 | `maxContentWidth()`, `contentAlignment()` | the width (`'full'`, `'3xl'` … `'7xl'`, `'screen-2xl'`) and the alignment (`'left'`, `'center'`) of the type's admin list and form; null (the default) takes the panel's `hata.panel.max_content_width`/`content_alignment`, else the list full and the form `7xl`, aligned left; `contentWidth()` (final) resolves them, under the browser key `content.<type>`, or `blocks` for a block type's forms, the Blocks list's ([admin-extensions](admin-extensions.md), "Content width and alignment") |
 | `permission($action)` | `"{key}.{action}"` |
@@ -1149,8 +1149,7 @@ an added-but-off language from one that is not added, which reveals nothing abou
 
 **Controller** (`Hata\Http\Controllers\ContentController`): null → 404; a redirect → 301 with `Cache-Control: no-cache`
 (the old path may be taken by a new record later, so a browser must not keep it for good); a list in a language that is
-switched off → 404; else the match's source draws it (`ResourceSource::respond()`: the chosen home page's address
-answers its 301, then `ResourcePage::show()` draws a content record through its content branch: the view `site.entry`
+switched off → 404; else the match's source draws it (`ResourceSource::respond()`: `ResourcePage::show()` draws a content record through its content branch: the view `site.entry`
 with the record, the body through `BodyRenderer::render()`, `galleries` (the images of the type's `Gallery`
 fields by field name, in the picked order; one query, made only for a record whose gallery holds something; the view
 prints each as a grid under the body, every image linking to its file), `pictures` (the record's image, then the
@@ -1219,7 +1218,7 @@ shared theme (`resources/css/theme.css`: the dark variant, fonts, zinc, accent a
 455 KB (48 KB gzipped) for the admin's `app.css`, which public pages no longer load. A class used in a site template
 outside those paths must be added to its `@source` list.
 
-**Cost per page view** (asserted: at most 6 queries more than the home page in the same setup, and at most 5 that read
+**Cost per page view** (asserted: at most 5 queries more than the home page in the same setup, and at most 5 that read
 `entries`, `resource_redirects` or `media`; the home page makes none in the tests):
 
 1. `select * from entries where locale = ? and path = ? and type in (?) and deleted_at is null`
@@ -1230,10 +1229,6 @@ outside those paths must be added to its `@source` list.
 4. `select * from media where id in (…)`, the body's images, only when the body has any
 5. `select * from media where id = ?`, the site's share image (`hata.seo.image`), by primary key and remembered for the
    request, only when the page has no shareable image of its own and a site image is set
-6. `select entry_group_id from entries where id = ?`, the chosen home page's group (`HomePage::groupId()`), by primary
-   key and remembered for the request, only when a home page is chosen and the record is a public `pages` record
-   outside the home group (the router's loaded group can prove a match, never a miss; none at the chosen record's own
-   address, which redirects)
 
 Plus the site logo (one query, only when a custom logo is chosen) and, for a signed-in viewer, what the user and
 permission checks cost. The figures exclude the session's own queries, which depend on the session driver and are the
@@ -1304,44 +1299,50 @@ before every request (`Tests\TestCase::call()`).
 
 ### The home page
 
-`/` (route `home`, inside `Route::localized()`, `Hata\Http\Controllers\HomeController`) is answered by a chain
-(6b): **the site's own `/` route** (a site's `routes/web.php` loads after Hata, so its `Route::get('/')` replaces
+`/` (route `home`, inside `Route::localized()`, `Hata\Http\Controllers\HomeController`) is answered by a chain:
+**the site's own `/` route** (a site's `routes/web.php` loads after Hata, so its `Route::get('/')` replaces
 Hata's; the other languages' `/{locale}` homes stay Hata's, and `ContentLocales::route('home')` falls back to `url('/')`
-when the site's route took the name `home`) → **the chosen pages record**, when public in the language → **the
-theme's home view** (`home.blade.php`) → **Hata's plain home or introduction**. `HomePage::resolve($locale)` returns a
-`Hata\Support\Content\Home` (record, view, chosen record) from the first step that answers; the steps after the
-site's route are `HomePage::steps()`, a list of closures, so a later release adds a step (a home record of any
-resource) without changing the chain. The pages type is found in memory: a site without it makes no `entries` query
-at `/` (asserted, `SiteWithoutContentTest`). `HomePage` (scoped) reads the setting `home_page`
-(`hata.content.home_page`, a `pages` record id):
+when the site's route took the name `home`; `HomePage::isHatasIn()`) → **the home record of the language** (the home
+page's type, "The home page type"), when public there → **the theme's home view** (`home.blade.php`, `$record` null) →
+**Hata's plain home or introduction**. `HomePage::resolve($locale)` returns a `Hata\Support\Content\Home` (`record`:
+the `ResourceRecord` to draw, `view`, `entry`: the language's home record public or not) from the first step that
+answers; the steps after the site's route are `HomePage::steps()`, a list of closures, so a later release adds a step
+without changing the chain.
 
-- The home is the chosen record's **current group** in the current language (one query by a subquery on its
-  `entry_group_id`; the setting stores no group), so linking and unlinking translations changes no setting. When that
-  record is public it is rendered by `ResourcePage::show(..., home: true)` exactly as a page, with the canonical and the alternates pointing to
-  each language's home address. When none is public in the language (trashed, draft, no translation) the plain home
-  is shown for that language only; other languages keep showing their public translations.
-- **The plain home** (`hata::site.home-plain`, a page is chosen but not public in the language): the site name as the
-  heading and the language's site description (`PageMeta::description()`) in `layouts/site`'s reading column
-  (`content` section), with the site's neutral look. Indexed, with the home canonical, and listed in the sitemap, so a
-  live site never shows Hata's introduction to its visitors.
-- **The Hata introduction** (`hata::site.home`, only while no page is chosen at all, `HomePage::id() === null`), full
-  width in `layouts/site` through its `page` section: a headline, what Hata is, "Open the admin" (`admin.dashboard`,
-  for users with `admin.access` only) and "Documentation" (the GitHub repository, for everyone), a line on choosing a
-  home page in Site settings → Site, six feature cards and a Laravel/Livewire/MIT strip, in the language of the
-  address (`hata::content.public.home.*`). It is `noindex` (no canonical, no Open Graph), and the sitemap leaves the
-  homes out while no page is chosen. Its palette is the `home-*` tokens in `resources/css/site.css` (light and dark),
-  with system font stacks and inline SVG only, no query of its own. The site description is not printed on it (it
-  stays the head's description).
-- A user with `settings.edit` sees a hint strip on both ("Choose a home page in Site settings" on the introduction,
-  "The home page is not published in this language" on the plain home).
-- The chosen record's own address and its translations' addresses answer 301 to that language's home with
-  `Cache-Control: no-cache` (the choice can change), except in the language whose `/` the site's own route holds
-  (`HomePage::isHatasIn()`, in memory: no prefix and Hata's `home` name gone): the site's `/` does not draw the page,
-  so the page answers at its own address there and keeps its sitemap line in that language. A preview (an editor opening a draft) is not redirected, and pages
-  under the chosen page keep their addresses. `HomePage::includes()` takes only `pages` records; the group loaded by
-  the router proves a match, and since that list is filtered (public records, active languages) a miss falls back to
-  the chosen record's group id: at most one query by primary key, remembered for the request (none at the chosen
-  record's own address).
+- **Cost** (asserted): with the home type on, one `entries` query (`HomePage::lookup()`: the type's records, the
+  language's first, `limit 1`), plus one for its image when the language's record has one; the same one query tells
+  the plain home from the introduction (a record of another language comes back when the language has none). With the
+  home type off (`hata.content.home` null) no `entries` query at all (`SiteWithoutContentTest`).
+- **The home record**, when public in the language, is rendered by `ResourcePage::show(..., home: true)` as a content
+  record: canonical and alternates at each language's home address (it has no address of its own: `/home` is a
+  404), the head from its title, SEO title and description, excerpt or body and image, then the type's `publicMeta()`;
+  the blocks' home context (`forHome($record)`); the view by `ThemeViews::home($record, …)`: the template its type
+  chooses in code (`template($record)`) → the editor's template (the Template select, a theme template offered for
+  `home` or for every type) → the theme's `home.blade.php` → the record's chain (`theme::types.home.entry`,
+  `theme::entry`, `hata::site.entry`). It gets what a record's view gets (`entry`, `body`, `galleries`, `pictures`, …,
+  "What a record hands a view"), `record` (the same entry, so `home.blade.php` reads `$record` with or without one)
+  and the type's `publicViewData($record)`. Home variants are ordinary theme templates (`templates/home-promo`),
+  picked by the editor or by `template($record)` (by `$record->locale`, say).
+- A home record that is not public in its language (a draft, scheduled, no record in that language) leaves that
+  language to the theme's home view, else the plain home; the other languages keep their public homes. "View on site"
+  on the home form opens `ContentLocales::route('home', [], $record->locale)` while the record is public there
+  (`HomeType::getPublicUrl()`; none for a draft: the address would draw the plain home).
+- **The plain home** (`hata::site.home-plain`, a home record exists in some language, none public here): the site
+  name as the heading and the language's site description (`PageMeta::description()`) in `layouts/site`'s reading
+  column (`content` section), with the site's neutral look. Indexed, with the home canonical, and listed in the
+  sitemap, so a live site never shows Hata's introduction to its visitors.
+- **The Hata introduction** (`hata::site.home`, while no home record exists in any language, or the home type is off),
+  full width in `layouts/site` through its `page` section: a headline, what Hata is, "Open the admin"
+  (`admin.dashboard`, for users with `admin.access` only) and "Documentation" (the GitHub repository, for everyone), a
+  line on filling in the home page (Home page in the admin menu), six feature cards and a Laravel/Livewire/MIT strip,
+  in the language of the address (`hata::content.public.home.*`). It is `noindex` (no canonical, no Open Graph), and
+  the sitemap leaves the homes out while it is drawn. Its palette is the `home-*` tokens in `resources/css/site.css`
+  (light and dark), with system font stacks and inline SVG only, no query of its own. The site description is not
+  printed on it (it stays the head's description).
+- A user who may edit the home page (`home.edit`, `HomeType::allows('edit')`) sees a hint strip on both and on a
+  theme's home without a record (`hint`: `'fill'`, "Fill in the home page", while no home record exists; `'unpublished'`,
+  "The home page is not published in this language", otherwise; `hintUrl`: the home form in the language,
+  `HomeType::getUrl('index', ['locale' => …])`, linked "Open the home page"); none with the home type off.
 - `hata::welcome` no longer exists (breaking, v0.3.0): a site that overrode `vendor/hata/welcome.blade.php` loses it.
 
 ### Sitemap and robots
@@ -1353,9 +1354,11 @@ first, then `ResourceSource::sitemap()`: content's lines (`Hata\Support\Content\
 content type is on), then the other resources', then a module source's (each `<url>` line built by
 `Sitemap::url()`). The homes and content's lines:
 
-- every active language's home (its `lastmod` is its page's, else the latest public record of its language: one more
-  query, only for such a home: `ResourceSource::newestPerType()`) (none while no page is chosen: the introduction is `noindex`); every public record of an
-  active type except the chosen home page's group, a group of translations written together with `xhtml:link` alternates
+- every active language's home (its `lastmod` is its home record's `updated_at` where that is public, else the latest
+  public record of its language: one more query, only for such a home: `ResourceSource::newestPerType()`; the home
+  records come by one query without bodies, `HomePage::all()`, none with the home type off) (none while no home record
+  exists and the stored theme has no home view: the introduction is `noindex`); every public record of an active
+  routable type (the home type is not one: its records are the homes), a group of translations written together with `xhtml:link` alternates
   (rows ordered by group and language); the list of a type with a base that has a public record in the language (a
   taxonomy has no list: the router has none for a taxonomy base); every term with a public record of an active type
   filed under it. The other resources' lists and records ([resources](resources.md), "Public

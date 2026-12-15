@@ -1,6 +1,7 @@
 <?php
 
 use Hata\Actions\Resources\SaveRecord;
+use Hata\Content\Types\HomeType;
 use Hata\Contracts\HataUser;
 use Hata\Database\Seeders\RoleSeeder;
 use Hata\Enums\SystemRole;
@@ -406,4 +407,24 @@ function saveEntry(HataUser $actor, string $type, string $locale, array $data, ?
         publication: $publication !== [] && $contentType->publishesInForm() ? $publication : null,
         address: array_key_exists('slug', $data) ? ['slug' => $data['slug']] : null,
     );
+}
+
+/**
+ * A home page record (`HomeType`) in the language, published unless `$attributes` says otherwise, joined to the group
+ * of the homes when one exists (the type is switched on with `$this->useHomeType()`). Written by the factory, as the
+ * save would store it: slug and path `home`.
+ *
+ * @param  array<string, mixed>  $attributes
+ */
+function homeRecord(string $locale, array $attributes = []): Entry
+{
+    $group = Entry::query()->ofType(HomeType::KEY)->value('entry_group_id');
+
+    return Entry::factory()->published()->inLocale($locale)->create([
+        'type' => HomeType::KEY,
+        'slug' => HomeType::KEY,
+        'path' => HomeType::KEY,
+        ...($group === null ? [] : ['entry_group_id' => $group]),
+        ...$attributes,
+    ]);
 }

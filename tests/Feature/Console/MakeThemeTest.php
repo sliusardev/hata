@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\User;
 use Hata\Content\Types\Blocks\MenuBlock;
 use Hata\Content\Types\Blocks\TextBlock;
 use Hata\Content\Types\CategoriesType;
@@ -186,7 +187,7 @@ describe('with the generated theme active', function () {
             ->assertSee('<title>Page not found - ', escape: false);
     });
 
-    it('prints a record\'s own fields and the chosen page on the home', function () {
+    it('prints a record\'s own fields', function () {
         starterRecord('products', 'Mug', ['fields' => ['subtitle' => 'Handmade in Lviv', 'price' => 5, 'size' => 'l', 'featured' => true]]);
 
         $this->get('/products/mug')->assertOk()
@@ -198,11 +199,22 @@ describe('with the generated theme active', function () {
         // a malformed stored date is printed as it is, never an error
         starterRecord('products', 'Cup', ['fields' => ['released' => 'someday']]);
         $this->get('/products/cup')->assertOk()->assertSee('someday');
+    });
 
-        $home = starterRecord('pages', 'Welcome home', ['body' => '<p>Glad you came.</p>']);
-        config(['hata.content.home_page' => $home->id]);
+    it('prints the home record on the home, else the site name with the hint for its editor', function () {
+        $this->useHomeType();
+        seedRolesAndPermissions();
 
-        $this->get('/')->assertOk()->assertSee('Welcome home')->assertSee('Glad you came.');
+        $this->actingAs(User::factory()->withPermissions(['admin.access', 'home.view', 'home.edit'])->create())
+            ->get('/')->assertOk()
+            ->assertSee('data-test="starter-home"', escape: false)
+            ->assertSee('class="hero__title"', escape: false)
+            ->assertSee('data-test="home-hint"', escape: false)
+            ->assertSee(app(ContentTypes::class)->home()->getUrl('index', ['locale' => 'en']), escape: false);
+
+        homeRecord('en', ['title' => 'Welcome home', 'body' => '<p>Glad you came.</p>']);
+
+        $this->get('/')->assertOk()->assertSee('Welcome home')->assertSee('Glad you came.')->assertDontSee('class="hero__title"', escape: false);
     });
 
     it('prints its settings: the scheme, the accent and the footer text per language', function () {

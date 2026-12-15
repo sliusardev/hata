@@ -1532,10 +1532,10 @@ against the resources' bases the same way). The router (`ContentRouter`), `LookU
   ones, through the resource's own public query when it overrides the hook, unless the viewer may preview; none when at
   most one active language has a base, a one-language site among them); a resource without translations has the same
   path under every active language with a base.
-- **The page**: `ResourceSource::respond()` answers the chosen home page's own address with a 301 to its language's
-  home ([content](content.md), "The home page"), sets the alternates and hands the record or the list to
-  `Hata\Support\Resources\ResourcePage` ("Public pages: the page and the list" below; `show(..., home: true)` for
-  the home record).
+- **The page**: `ResourceSource::respond()` sets the alternates and hands the record or the list to
+  `Hata\Support\Resources\ResourcePage` ("Public pages: the page and the list" below); `HomeController` calls
+  `show(..., home: true)` for the home record, which has no address of its own ([content](content.md), "The home
+  page").
 - **Preview** is `allows('edit')` for every kind (a content type's is `<type>.edit`). `narrows()` (does the resource
   override `getPublicEloquentQuery()`?) ignores `ContentType`'s own override, which only narrows to the type's key
   (the lookup already does): a content type pays no `exists` query; a type class that overrides it again does.

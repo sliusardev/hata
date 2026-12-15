@@ -47,14 +47,12 @@ it('serves the admin, a resource\'s pages, the home, the sitemap and robots.txt'
         test()->get('/dealers')->assertOk()->assertSeeText('North');
         test()->get('/about')->assertNotFound();
 
-        // no page can be chosen: a stale choice falls to Hata's plain home, with no query on `entries`
-        config(['hata.content.home_page' => 5]);
-
-        expect(entryQueriesOf(fn () => test()->get('/')->assertOk()))->toBe(0);
+        // no home type: Hata's introduction, with no query on `entries`
+        expect(entryQueriesOf(fn () => test()->get('/')->assertOk()->assertSee('data-test="hata-intro"', escape: false)))->toBe(0);
 
         $sitemap = '';
 
-        // only Last-Modified's one combined query names `entries`: the stale choice reads no home record
+        // only Last-Modified's one combined query names `entries`: no home record is read
         expect(entryQueriesOf(function () use (&$sitemap): void {
             $sitemap = test()->get('/sitemap.xml')->assertOk()->streamedContent();
         }))->toBe(1);

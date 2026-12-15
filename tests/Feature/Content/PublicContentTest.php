@@ -600,7 +600,7 @@ describe('addresses that cannot be content', function () {
 });
 
 describe('cost', function () {
-    it('makes at most six queries more than the home page for a page with translations and images', function () {
+    it('makes at most five queries more than the home page for a page with translations and images', function () {
         $home = publicQueriesOf(fn () => $this->get('/')->assertOk());
 
         $image = Media::factory()->image()->create();
@@ -611,7 +611,7 @@ describe('cost', function () {
 
         $page = publicQueriesOf(fn () => $this->get('/about')->assertOk()->assertSee('<link rel="alternate" hreflang="de"', escape: false));
 
-        expect($page - $home)->toBeLessThanOrEqual(6)
+        expect($page - $home)->toBeLessThanOrEqual(5)
             ->and(publicQueriesOf(fn () => $this->get('/about')->assertOk(), ['entries', 'resource_redirects', 'media']))->toBeLessThanOrEqual(4);
     });
 

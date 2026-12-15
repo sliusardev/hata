@@ -495,24 +495,26 @@ The heading of a list is `{{ $type->pluralModelLabel() }}`; of a term, `{{ $entr
 
 ## Step 8. The home page: `home.blade.php`
 
-The home page shows the page chosen in Site settings, so `$entry` may be a record or `null`. The template's home
-sections go **outside** the `@if`, so they show in both cases; only the chosen page's text is inside it. Keep the
+The home page shows the home page's record of the language (Home page in the admin menu), so `$record` may be that
+record or `null` (no record yet, or not published in this language). The template's home sections go **outside** the
+`@if`, so they show in both cases; only the record's text is inside it. Keep the
 starter's `@section('strip')` as it is and give `@section('content')` this shape:
 
 ```blade
 @section('content')
     <section class="hero">@hataBlocks('home')</section>          {{-- always shown --}}
 
-    @if ($entry !== null)
-        @include('theme::partials.article')                      {{-- the chosen page --}}
+    @if ($record !== null)
+        @include('theme::partials.article')                      {{-- the home record --}}
     @endif
 
     <section class="about">@hataBlocks('home_text')</section>    {{-- always shown --}}
 @endsection
 ```
 
-If the chosen page should not look like an article here (no breadcrumbs, no date), print its parts yourself instead of
-the include: `<h1>{{ $entry->title }}</h1>` and `<div class="prose">{{ $body }}</div>`.
+If the home record should not look like an article here (no breadcrumbs, no date), print its parts yourself instead of
+the include: `<h1>{{ $record->title }}</h1>` and `<div class="prose">{{ $body }}</div>`. A site that gives its home
+its own fields (a `HomeType` subclass) reads them with `$record->fieldValue('hero_title')`.
 
 Each section of the template's home page is one of three things:
 
@@ -825,7 +827,7 @@ Rules for a component of the theme:
 | `entry`, `partials/article`, `templates/*` | `$entry`, `$type`, `$body`, `$galleries`, `$pictures`, `$terms`, `$preview`, `$editUrl` |
 | `list` | `$type`, `$records` |
 | `term` | `$entry` (the term), `$type`, `$records`, `$preview`, `$editUrl` |
-| `home` | `$entry` (a record or null), and with a record everything `entry` has (`$body`, `$terms`, …); without one, `$hint` |
+| `home` | `$record` (the home record or null; `$entry` is the same), and with a record everything `entry` has (`$body`, `$galleries`, …) and its type's `publicViewData()`; without one, `$hint` and `$hintUrl` |
 | `errors/404` | `$status`, `$message` |
 | `resources/<key>/show`, its templates | `$record`, `$resource`, `$fields`, `$breadcrumbs`, `$ancestors`, `$children`, `$records` (or null), `$recordsResource`, `$image`, `$preview`, `$editUrl` |
 | `resources/<key>/list` | `$resource`, `$records` |

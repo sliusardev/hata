@@ -86,6 +86,19 @@ class HomeType extends ContentType
     }
 
     /**
+     * "View on site" of a public home record: the home address in its language (`/` or `/<prefix>`); none for a home
+     * that is not public there (a draft has no preview: the address draws the plain home). No query.
+     */
+    public function getPublicUrl(Model $record, ?string $locale = null): ?string
+    {
+        $locales = app(ContentLocales::class);
+
+        return $record instanceof Entry && $record->isPublic() && $locales->isActive($record->locale)
+            ? $locales->route('home', [], $record->locale)
+            : null;
+    }
+
+    /**
      * The theme's templates still apply to the home record.
      */
     public function hasTemplates(): bool

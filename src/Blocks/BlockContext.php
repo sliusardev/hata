@@ -57,8 +57,8 @@ final class BlockContext
     }
 
     /**
-     * The home page, whichever view draws it; `$record` is the chosen page in the visitor's language when there is
-     * one, so a rule naming that page's group or type matches here too.
+     * The home page, whichever view draws it; `$record` is the home record (`HomeType`) of the visitor's language
+     * when there is one, public or not, so a rule naming its group or type matches here too.
      */
     public function forHome(?Entry $record): void
     {
@@ -116,8 +116,8 @@ final class BlockContext
     }
 
     /**
-     * The record shown: the record, the term, or the chosen home page; null on a list, an error page, a home with no
-     * chosen page in the language, and with no context.
+     * The record shown: the record, the term, or the home record; null on a list, an error page, a home with no home
+     * record in the language, and with no context.
      */
     public function record(): ?Entry
     {

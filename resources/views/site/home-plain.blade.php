@@ -1,8 +1,8 @@
 {{--
-    The home of a language where the chosen page is not public (a draft, in the trash, or not translated yet): the
+    The home of a language without a public home record (a draft, scheduled, or not translated yet): the
     site name and the language's site description, in layouts/site's reading column. Indexed, unlike the Hata
     introduction. No query of its own: the head and the description come from PageMeta (HomeController).
-    Receives $hint (the strip for a user who may edit the settings).
+    Receives $hint and $hintUrl (the strip for a user who may edit the home page).
 --}}
 @extends('hata::layouts.site', [
     // Kept for a site whose overridden layouts/site still prints the old variables (the 0.3 line).

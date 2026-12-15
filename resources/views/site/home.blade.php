@@ -1,6 +1,6 @@
 {{--
-    The Hata introduction, shown only while no home page is chosen in Site settings (where a chosen page is not
-    public, site/home-plain is shown instead): a small landing page, full width in layouts/site ('page'), not indexed;
+    The Hata introduction, shown only while there is no home page record in any language, or the home type is off
+    (where a home record exists but none is public in the language, site/home-plain is shown instead): a small landing page, full width in layouts/site ('page'), not indexed;
     "Open the admin" is for users with `admin.access` only. Flat on warm paper: no shadows, hairlines, pill buttons, system fonts
     only; the palette is the "home" tokens in resources/css/site.css (light and dark).
     No query of its own: the head comes from PageMeta (HomeController).

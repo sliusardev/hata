@@ -224,16 +224,40 @@ describe('where a block shows', function () {
         $this->get('/')->assertOk()->assertDontSee('For posts');
     });
 
-    it('shows `home` blocks on the home page whichever view draws it, and the chosen page\'s group there too', function () {
+    it('shows `home` blocks on the home page whichever view draws it, and the home record\'s group there too', function () {
+        $this->useHomeType();
+        app(ContentTypes::class)->register(new TextBlock);
         drawnBlock('text', 'Home only', placement: ['visibility' => 'only', 'targets' => ['home']]);
         drawnBlock('text', 'Contact page', placement: ['visibility' => 'only', 'targets' => [['group' => $this->contact->entry_group_id, 'children' => false]]]);
 
+        // the theme's home, without a home record
         $this->get('/')->assertOk()->assertSee('THEME blocks: home')->assertSee('THEME text: Home only')->assertDontSee('Contact page');
         $this->get('/about-us')->assertOk()->assertDontSee('Home only');
 
-        app(SiteSettings::class)->put(['home_page' => $this->contact->id]);
+        // a home record, drawn by the theme's home; a block placed on the home record's group shows there too
+        $home = homeRecord('en', ['title' => 'Welcome']);
+        drawnBlock('text', 'Home group', placement: ['visibility' => 'only', 'targets' => [['group' => $home->entry_group_id, 'children' => false]]]);
 
-        $this->get('/')->assertOk()->assertSee('THEME text: Home only')->assertSee('THEME text: Contact page');
+        $this->get('/')->assertOk()->assertSee('THEME blocks: home')->assertSee('THEME text: Home only')->assertSee('THEME text: Home group')->assertDontSee('Contact page');
+        $this->get('/about-us')->assertOk()->assertDontSee('Home only')->assertDontSee('Home group');
+        expect(app(BlockContext::class)->isHome())->toBeFalse();
+
+        $this->get('/');
+        expect(app(BlockContext::class)->record()?->is($home))->toBeTrue();
+    });
+
+    it('shows `home` blocks on Hata\'s introduction, drawn under a theme without a home view', function () {
+        $this->useHomeType();
+        app(ContentTypes::class)->register(new TextBlock);
+        useThemesFolder(['no-home' => "<?php\n\nreturn ['name' => 'No home', 'positions' => ['footer' => 'Footer']];\n"]);
+        app(SiteSettings::class)->put(['theme' => 'no-home']);
+        drawnBlock('text', 'Home only', placement: ['visibility' => 'only', 'targets' => ['home']]);
+
+        // the introduction prints no positions: the blocks a theme layout would print there are asked for
+        $this->get('/')->assertOk()->assertSee('data-test="hata-intro"', escape: false);
+
+        expect(app(BlockContext::class)->isHome())->toBeTrue()
+            ->and(array_map(fn (Entry $block): string => $block->title, app(Blocks::class)->in('footer')))->toBe(['Home only']);
     });
 
     it('shows only the blocks for every page on an error page', function () {

@@ -116,17 +116,18 @@ The index `(position, order)` serves a page reading a position's blocks.
 
 The placement's rule is matched in PHP against the page's context (`Hata\Blocks\BlockContext`, scoped), which the page
 sets before its view renders: `ResourcePage` (`forRecord()` for a content record and a preview, `forTerm()` for a
-term, `forHome()` for the chosen home page, `forResourceRecord()` for a resource's record: kind `RECORD` with the
-resource's key as its type, `forList($resource)` at any list's base), `HomeController` (`forHome()` with the chosen page
-in the language when it exists, public or not, else null), `ThemeErrorPages` (`forError()`). Since 6b a theme's
+term, `forHome($record)` for the home record drawn at `/`, `forResourceRecord()` for a resource's record: kind
+`RECORD` with the resource's key as its type, `forList($resource)` at any list's base), `HomeController` (`forHome()`
+with the language's home record (`HomeType`) when it exists, public or not, else null: a theme's home without a record,
+the plain home, the introduction), `ThemeErrorPages` (`forError()`). Since 6b a theme's
 positions show on resource pages too.
 
 | Visibility | Shows on |
 |---|---|
 | `all` | every public page drawn by the theme, error pages and pages that set no context included |
-| `only` | the targets: `home` on the home page whichever view draws it (the chosen page, the plain home, a theme's home); a `{group, children}` target on the record of that group (also when it is the chosen home page), and with `children` on the records under it (same type and language, by path) |
+| `only` | the targets: `home` on the home page whichever view draws it (the home record, a theme's home, the plain home, the introduction); a `{group, children}` target on the record of that group (the home records' group too, on the home), and with `children` on the records under it (same type and language, by path) |
 | `except` | every page except the targets above, a page that sets no context included (it is none of the targets); never an error page |
-| `types` | a type's records (the home page when the chosen page is of that type), its list at the base, and the term pages of its taxonomies (a taxonomy named itself covers its terms) |
+| `types` | a type's records (the home page when it has a home record: the type `home`), its list at the base, and the term pages of its taxonomies (a taxonomy named itself covers its terms) |
 
 On an error page (404, 500, …) only `all` blocks show. On a page that sets no context (a module's page drawn in the
 theme's layout, say) `all` and `except` blocks show, and `only` and `types` blocks do not. A preview matches as the
@@ -191,8 +192,7 @@ never hold it) does the work.
 `Hata\Blocks\MenuResolver` turns stored links (`MenuLink`: a menu's items, a slide's link) into addresses in the
 visitor's language:
 
-- `entry` leads to the group's public record in the language (its address, or the home address when the group is the
-  chosen home page's). With no public record there, the item is left out, for everyone, editors included, with its
+- `entry` leads to the group's public record in the language (its address; the home records are not routable, so a menu reaches the home through `home`). With no public record there, the item is left out, for everyone, editors included, with its
   children. Only records of routable types are ever linked: the picker offers the active ones, and validation accepts a stored link to a type that is switched off, so such a menu can still be saved (the public side leaves the item out).
 - `home` leads to `ContentLocales::route('home')` in the language.
 - `list` leads to the type's list (`ContentLocales::route('content', ['path' => <base>])`); left out when the type is
@@ -208,8 +208,8 @@ visitor's language:
   `getRecordTitle()`; `current` on that record's own page (`ResourcePage` sets `BlockContext::forResourceRecord()`,
   which leaves the placement rules as on any other page).
 - An empty label falls back to the record's title, the type's plural name, `hata::blocks.public.home` ("Home") or the
-  URL itself. `current` is true for the item of the page shown: the record's group (the term's, the chosen home
-  page's), `home` on the home page, a list at its base; never for a URL. A menu item also has `active`: it is the
+  URL itself. `current` is true for the item of the page shown: the record's group (the term's, the home
+  record's), `home` on the home page, a list at its base; never for a URL. A menu item also has `active`: it is the
   page shown or leads to it through its children, so a menu highlights the branch without working it out.
 
 ### The variables contract
@@ -589,7 +589,7 @@ fields common to the group; an e-mail that is not one and a map address that is 
 `header`, `footer` and the undeclared `nowhere`, and whose entry view prints `sidebar`): order, drafts, scheduled and
 trashed blocks, a switched-off type, an undeclared position, a theme without the position, the language and the
 fallback; every rule (`only` with and without `children`, `except`, `types` on records, lists and term pages, `home`
-with and without a chosen page, error pages, a preview, no context); menus (every link kind, the language, a target
+on the introduction, a theme's home and a home record (and the home record's group there), error pages, a preview, no context); menus (every link kind, the language, a target
 without a public translation left out for a super admin with its children, a list of a type that is off or has none,
 a URL that is not allowed, escaping, nesting, `current`); the default views; the guard (a theme view that throws, a
 type with no view, Hata's view throwing too after the theme's, the page around it intact); the variables contract (`in()`, `fields()`, `blocks()`, `blocks_in()`); and the cost bounds.

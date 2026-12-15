@@ -108,17 +108,21 @@ class Sitemap
     }
 
     /**
-     * Every active language's home, with the others as alternates; none while no page is chosen (the Hata
-     * introduction is not indexed), unless the stored theme has its own home view (no query: the theme comes with the
-     * stored settings, and one file check finds its view). A home's `lastmod` is its page's, else the latest public
-     * content record of its language: one query (ResourceSource::newestPerType()), made only for such a home.
+     * Every active language's home, with the others as alternates; none while there is no home record in any language
+     * (the Hata introduction is not indexed), unless the stored theme has its own home view (no query: the theme comes
+     * with the stored settings, and one file check finds its view). The home records come by one query without their
+     * bodies (`HomePage::all()`, none without the home type). A home's `lastmod` is its record's `updated_at` where it
+     * is public, else the latest public content record of its language: one query (ResourceSource::newestPerType()),
+     * made only for such a home.
      *
      * @param  list<string>  $active
      * @return Generator<int, string>
      */
     private function homes(array $active): Generator
     {
-        if ($this->home->id() === null && ! $this->themeHasHome()) {
+        $records = $this->home->all()->keyBy('locale');
+
+        if ($records->isEmpty() && ! $this->themeHasHome()) {
             return;
         }
 
@@ -131,7 +135,7 @@ class Sitemap
         $newest = null;
 
         foreach ($this->locales->active() as $language) {
-            $record = $this->home->recordFor($language->code);
+            $record = $records->get($language->code);
 
             if ($record?->isPublic()) {
                 $latest = $record->updated_at;

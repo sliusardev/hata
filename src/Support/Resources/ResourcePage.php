@@ -67,21 +67,24 @@ class ResourcePage
     /**
      * The page of a record, a preview (no index, never cached) when `$preview`; `$languageOff` when its language is
      * switched off. The alternates are whatever `ContentLocales` holds: the caller sets them first. `$home` draws it as
-     * the language's home page (`HomePage`): the home's address as its canonical, the blocks' home context and the
-     * home's view chain (`theme::home` first).
+     * the language's home page (`HomePage`, the home record): the home's address as its canonical, the blocks' home
+     * context, the home's view chain (`ThemeViews::home()`) and the record also as `record` (what `theme::home`
+     * receives, null there without a record).
      */
     public function show(ResourceRecord $match, bool $preview, bool $languageOff, ?HataUser $viewer, bool $home = false): Response
     {
         $resource = $match->resource;
         $record = $match->model;
-        $address = $this->resources->address($resource) ?? throw new LogicException("The resource [{$resource->key()}] has no public pages.");
         $locale = $this->locales()->current()->code;
         $replaced = $resource->getPublicPages()['show'] ?? null;
         $canonical = $home ? $this->locales()->route('home') : $match->publicUrl($locale);
 
+        // a content record needs no address of its own here: the home record (`HomeType`) has none
         if ($replaced === null && $resource instanceof ContentType && $record instanceof Entry) {
             return $this->contentPage($match, $resource, $record, $preview, $languageOff, $viewer, $canonical, $home);
         }
+
+        $address = $this->resources->address($resource) ?? throw new LogicException("The resource [{$resource->key()}] has no public pages.");
 
         $title = $resource->getRecordTitle($record);
 
@@ -219,6 +222,11 @@ class ResourcePage
             'previewNote' => PreviewNote::for($preview, $languageOff, $entry->state(), $entry->published_at),
             'editUrl' => $viewer?->can('update', $entry) ? $entry->editUrl() : null,
         ];
+
+        if ($home) {
+            // `theme::home` draws with or without a record: `record` is the home record there, null without one
+            $data['record'] = $entry;
+        }
 
         $type->publicMeta($entry, $meta);
         $data = app(PublicPage::class)->prepare(ResourceSource::KEY, $type->target(), $match, null, $data, $type->publicViewData($entry));

@@ -77,8 +77,7 @@ final class Blocks
     private array $batched = [];
 
     /**
-     * The page context `$prepared` and `$links` were built for (`BlockContext::version()`): `current` flags and the
-     * chosen home page's group depend on it.
+     * The page context `$prepared` and `$links` were built for (`BlockContext::version()`): `current` flags depend on it.
      */
     private ?int $preparedFor = null;
 

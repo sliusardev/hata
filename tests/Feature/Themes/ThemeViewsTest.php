@@ -18,6 +18,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
 use Tests\Fixtures\BrandsType;
+use Tests\Fixtures\Content\PromoHomeType;
 use Tests\Fixtures\ProductsType;
 use Tests\Fixtures\Resources\CatalogItemResource;
 use Tests\Fixtures\Resources\CatalogSectionResource;
@@ -88,16 +89,35 @@ describe('a theme that covers every page', function () {
         $this->get('/tags/news')->assertOk()->assertSee('THEME full: term')->assertSee('<h1>News</h1>', escape: false);
     });
 
-    it('chooses the theme home, with the chosen page or without one', function () {
-        $this->get('/')->assertOk()->assertSee('THEME full: home')->assertDontSee('data-test="hata-intro"', escape: false);
+    it('chooses the theme home, with the home record and its type\'s data or without one', function () {
+        $this->useHomeType(PromoHomeType::class);
 
-        $page = publicRecord('pages', 'Welcome home');
-        config(['hata.content.home_page' => $page->id]);
+        $this->get('/')->assertOk()->assertSee('THEME full: home')->assertSee('<h1></h1>', escape: false)
+            ->assertDontSee('Promo for')
+            ->assertDontSee('data-test="hata-intro"', escape: false);
 
-        $this->get('/')->assertOk()->assertSee('THEME full: home')->assertSee('<h1>Welcome home</h1>', escape: false);
+        homeRecord('en', ['title' => 'Welcome home']);
+
+        $this->get('/')->assertOk()
+            ->assertSee('THEME full: home')
+            ->assertSee('<h1>Welcome home</h1>', escape: false)
+            ->assertSee('<p>Promo for Welcome home</p>', escape: false)
+            ->assertSee('<meta property="og:title" content="Share Welcome home">', escape: false);
     });
 
-    it('indexes the theme home while no page is chosen, and keeps Hata\'s introduction out', function () {
+    it('draws a home record with Hata\'s record view when the theme has no home view', function () {
+        $this->useHomeType();
+        themeForViews('partial');
+        homeRecord('en', ['title' => 'Welcome home', 'body' => '<p>Glad you came.</p>']);
+
+        $this->get('/')->assertOk()->assertSee('THEME partial: entry')->assertSee('<h1>Welcome home</h1>', escape: false);
+
+        app(SiteSettings::class)->put(['theme' => null]);
+
+        $this->get('/')->assertOk()->assertSee('Welcome home')->assertSee('Glad you came.')->assertDontSee('data-test="hata-intro"', escape: false);
+    });
+
+    it('indexes the theme home while no home record exists, and keeps Hata\'s introduction out', function () {
         $this->get('/')->assertOk()->assertSee('THEME full: home')->assertDontSee('name="robots" content="noindex', escape: false);
 
         themeForViews('partial');

@@ -5,7 +5,6 @@ namespace Hata\Support\Content;
 use Carbon\CarbonImmutable;
 use Generator;
 use Hata\Content\ContentType;
-use Hata\Content\Types\PagesType;
 use Hata\Models\Entry;
 use Hata\Support\Localization\ContentLocales;
 use Hata\Support\Seo\Sitemap;
@@ -13,10 +12,9 @@ use Illuminate\Database\Eloquent\Builder;
 
 /**
  * Content's lines of `/sitemap.xml`, which the `resources` public source writes first (`ResourceSource::sitemap()`):
- * the public records of the switched-on types (a group's translations together, as each other's alternates; the
- * chosen home page's left out: the homes come first, from `Sitemap::lines()`), each type's list where it has one and a
- * public record, and the terms of the switched-on taxonomies with a public record filed under them. Resolve it per
- * call: it reads the request-scoped `HomePage`.
+ * the public records of the switched-on routable types (a group's translations together, as each other's alternates;
+ * the home page's records are not routable: the homes come first, from `Sitemap::lines()`), each type's list where it
+ * has one and a public record, and the terms of the switched-on taxonomies with a public record filed under them.
  */
 class ContentSitemap
 {
@@ -27,8 +25,7 @@ class ContentSitemap
 
     /**
      * The records, the lists and the terms, in that order: one streamed query for the records, one for the lists'
-     * `lastmod` (newestPerType()), one streamed query for the terms (none without a taxonomy that is on), and one for
-     * the home page's group when a page is chosen.
+     * `lastmod` (newestPerType()), one streamed query for the terms (none without a taxonomy that is on).
      *
      * @param  list<string>  $activeLocales
      * @return Generator<int, string>
@@ -48,7 +45,7 @@ class ContentSitemap
 
     /**
      * The latest `updated_at` or `published_at` of the public records, per type and language, in one query (none on
-     * a site without a type in the sitemap): the `lastmod` of the types' lists, and of a home whose page is not public
+     * a site without a type in the sitemap): the `lastmod` of the types' lists, and of a home without a public record
      * (`Sitemap::homes()`).
      *
      * @param  list<string>  $locales
@@ -92,7 +89,7 @@ class ContentSitemap
     }
 
     /**
-     * The public records of the active types, except the chosen home page's, a group's translations together.
+     * The public records of the active types, a group's translations together.
      *
      * @param  array<string, ContentType>  $types
      * @param  list<string>  $locales
@@ -100,22 +97,10 @@ class ContentSitemap
      */
     private function records(array $types, array $locales): Generator
     {
-        // resolved here, not held: HomePage is scoped to the request
-        $home = app(HomePage::class);
-        $homeGroup = $home->groupId();
-        // the chosen page is left out only where Hata's home stands for it: where the site's own `/` route holds the
-        // language's home, the page keeps its own address (no 301) and its line
-        $homeLocales = array_values(array_filter($locales, $home->isHatasIn(...)));
-
         $query = Entry::query()
             ->public()
             ->whereIn('type', array_keys($types))
             ->whereIn('locale', $locales)
-            ->when($homeGroup !== null && $homeLocales !== [], fn (Builder $query) => $query->where(
-                fn (Builder $other) => $other->where('type', '<>', PagesType::KEY)
-                    ->orWhere('entry_group_id', '<>', $homeGroup)
-                    ->when($homeLocales !== $locales, fn (Builder $kept) => $kept->orWhereNotIn('locale', $homeLocales)),
-            ))
             ->select(['id', 'entry_group_id', 'type', 'locale', 'path', 'updated_at']);
 
         yield from $this->grouped($query);

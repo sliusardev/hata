@@ -486,7 +486,7 @@ abstract class ContentType extends Resource
     }
 
     /**
-     * The template a record (a term, the chosen home record) is drawn with, chosen in code: a key whose
+     * The template a record (a term, the home record) is drawn with, chosen in code: a key whose
      * `templates/<key>.blade.php` the theme in use has heads the record's chain, before the template an editor chose
      * (code wins); a key the theme does not have, or a value that is not a key, is skipped. Unlike an editor's choice
      * it need not be offered in the theme's manifest. Null (the default) leaves the chain as it is. Gets the loaded

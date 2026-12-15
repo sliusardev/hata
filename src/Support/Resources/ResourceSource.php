@@ -12,7 +12,6 @@ use Hata\Models\ResourceRedirect;
 use Hata\Resources\Resource;
 use Hata\Resources\Resources;
 use Hata\Support\Content\ContentSitemap;
-use Hata\Support\Content\HomePage;
 use Hata\Support\Localization\ContentLocales;
 use Hata\Support\PublicSite\PublicLookup;
 use Hata\Support\PublicSite\PublicMatch;
@@ -255,9 +254,7 @@ class ResourceSource extends PublicSource
     }
 
     /**
-     * The record's page or a base's list (ResourcePage), with its alternates for `hreflang` and the switcher. The
-     * chosen home page lives at its language's home: its own address answers a 301 there (a preview stays openable
-     * for editors), except in the language whose `/` the site's own route holds (`HomePage::isHatasIn()`).
+     * The record's page or a base's list (ResourcePage), with its alternates for `hreflang` and the switcher.
      */
     public function respond(PublicMatch $match, Request $request): Response
     {
@@ -274,14 +271,6 @@ class ResourceSource extends PublicSource
         $locales = $this->locales();
         $locales->useAlternates($this->alternates($record));
 
-        // resolved here, not held: HomePage is scoped to the request; where the site's own `/` route holds the home,
-        // the chosen page stays at its own address (else it could not be reached)
-        $home = app(HomePage::class);
-
-        if (! $match->preview && $record->model instanceof Entry && $home->isHatasIn($record->model->locale) && $home->includes($record->model)) {
-            return redirect($locales->route('home', [], $record->model->locale), 301)->header('Cache-Control', 'no-cache');
-        }
-
         // resolve() let a record of a language that is switched off through only as a preview (PublicSource::admit())
         $languageOff = ! $locales->isActive($locales->current()->code);
         $viewer = $request->user();
@@ -291,7 +280,7 @@ class ResourceSource extends PublicSource
 
     /**
      * Content's lines first (`ContentSitemap`: the switched-on types' public records, a group's translations
-     * together, the chosen home page left out; their lists; the terms with a public record filed under them), then for
+     * together; their lists; the terms with a public record filed under them), then for
      * each other public resource in the sitemap (`inSitemap()`), in the order they registered: a base owner's list in
      * each active language where it has a base (not the root) and a list (`hasPublicList()`), then every public record
      * with an address in each such language, with its `lastmod` (`updated_at`) and its alternates. Streamed a chunk at
@@ -326,7 +315,7 @@ class ResourceSource extends PublicSource
 
     /**
      * The latest `updated_at` or `published_at` of the public content records, per content type and language, in one
-     * query (`ContentSitemap::newestPerType()`): the `lastmod` of a home whose page is not public (`Sitemap::homes()`).
+     * query (`ContentSitemap::newestPerType()`): the `lastmod` of a home without a public record (`Sitemap::homes()`).
      *
      * @param  list<string>  $locales
      * @return array<string, array<string, CarbonImmutable>> type => locale => moment

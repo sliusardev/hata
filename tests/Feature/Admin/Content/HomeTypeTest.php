@@ -165,6 +165,22 @@ it('stays on its edit page after a save, without a back link', function () {
     expect($en->fresh()->title)->toBe('Hello');
 });
 
+it('offers View on site to the home address in the record\'s language while it is public', function () {
+    $this->actingAs(homeEditor());
+    $en = savedHome('en', 'Welcome');
+    $uk = savedHome('uk', 'Вітаємо', ['from' => (string) $en->id]);
+    $uk->update(['status' => 'published', 'published_at' => now()->subMinute()]);
+
+    Livewire::test('hata::admin.resources.edit', ['resource' => 'home', 'record' => $uk->id])
+        ->assertSeeHtml('data-test="view-record"')
+        ->assertSeeHtml('href="'.url('/uk').'"');
+
+    $uk->update(['status' => 'draft']);
+
+    Livewire::test('hata::admin.resources.edit', ['resource' => 'home', 'record' => $uk->id])
+        ->assertDontSeeHtml('data-test="view-record"');
+});
+
 it('joins a new language\'s record to the group, from the language card or without it', function () {
     $this->actingAs(homeEditor());
     $en = savedHome('en', 'Welcome');

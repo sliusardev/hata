@@ -1,7 +1,6 @@
 <?php
 
 use App\Models\User;
-use Hata\Actions\Content\DeleteEntry;
 use Hata\Actions\Resources\LinkTranslation;
 use Hata\Actions\Settings\SetContentTypeActive;
 use Hata\Content\Types\CategoriesType;
@@ -61,9 +60,10 @@ it('answers with the headers of a cacheable xml file and no cookie', function ()
         ->and($response->headers->get('Cache-Control'))->toContain('public')->toContain('max-age=3600');
 });
 
-it('lists the home of every active language with alternates between them, once a page is chosen', function () {
-    // Chosen in English only: the other languages' homes are the plain home, still listed.
-    app(SiteSettings::class)->put(['home_page' => sitemapEntry('pages', 'welcome')->id]);
+it('lists the home of every active language with alternates between them, once a home record exists', function () {
+    // A home record in English only: the other languages' homes are the plain home, still listed.
+    $this->useHomeType();
+    homeRecord('en');
 
     $xml = sitemap();
 
@@ -71,7 +71,8 @@ it('lists the home of every active language with alternates between them, once a
         ->and($xml)->toContain('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">')
         ->and($xml)->toContain('<xhtml:link rel="alternate" hreflang="uk" href="'.url('/uk').'"/>')
         ->and($xml)->toContain('<xhtml:link rel="alternate" hreflang="en" href="'.url('/').'"/>')
-        ->and($xml)->not->toContain('/fr');
+        ->and($xml)->not->toContain('/fr')
+        ->and($xml)->not->toContain(url('/home'));
 });
 
 it('lists a page with its translation as two urls with mutual alternates', function () {
@@ -140,13 +141,17 @@ it('lists a type list with its newest record and skips it without public records
         ->and($xml)->toMatch('#<loc>'.preg_quote(url('/posts'), '#').'</loc><lastmod>'.preg_quote($new->updated_at->utc()->toAtomString(), '#').'</lastmod>#');
 });
 
-it('leaves the homes out while no page is chosen, since the introduction is not indexed', function () {
+it('leaves the homes out while no home record exists, since the introduction is not indexed', function () {
     sitemapEntry('pages', 'about');
+
+    expect(sitemapLocs(sitemap()))->toBe([url('/about')]);
+
+    $this->useHomeType();
 
     expect(sitemapLocs(sitemap()))->toBe([url('/about')]);
 });
 
-it('lists the homes while no page is chosen when the stored theme has a home of its own', function () {
+it('lists the homes while no home record exists when the stored theme has a home of its own', function () {
     sitemapEntry('pages', 'about');
     app(SiteSettings::class)->put(['theme' => 'full']);
 
@@ -158,17 +163,23 @@ it('lists the homes while no page is chosen when the stored theme has a home of 
     expect(sitemapLocs(sitemap()))->toBe([url('/about')]);
 });
 
-it('lists the chosen home page as the home and not at its own address', function () {
-    $home = sitemapEntry('pages', 'welcome');
-    app(SiteSettings::class)->put(['home_page' => $home->id]);
+it('dates a home by its record where public, else by the newest public record of its language', function () {
+    $this->useHomeType();
+    $this->travelTo(now()->subDays(2));
+    $page = sitemapEntry('pages', 'pro-nas', 'uk');
+    $this->travelBack();
+    $home = homeRecord('en');
+    homeRecord('uk', ['status' => 'draft', 'published_at' => null]);
     $this->travelTo(now()->addHour());
     $home->touch();
     $this->travelBack();
 
     $xml = sitemap();
 
-    expect(sitemapLocs($xml))->toContain(url('/'))->not->toContain(url('/welcome'))
-        ->and($xml)->toMatch('#<loc>'.preg_quote(url('/'), '#').'</loc><lastmod>'.preg_quote($home->fresh()->updated_at->utc()->toAtomString(), '#').'</lastmod>#');
+    expect(sitemapLocs($xml))->toContain(url('/'), url('/uk'), url('/de'), url('/uk/pro-nas'))->not->toContain(url('/home'), url('/uk/home'))
+        ->and($xml)->toMatch('#<loc>'.preg_quote(url('/'), '#').'</loc><lastmod>'.preg_quote($home->fresh()->updated_at->utc()->toAtomString(), '#').'</lastmod>#')
+        ->and($xml)->toMatch('#<loc>'.preg_quote(url('/uk'), '#').'</loc><lastmod>'.preg_quote($page->updated_at->utc()->toAtomString(), '#').'</lastmod>#')
+        ->and($xml)->toMatch('#<loc>'.preg_quote(url('/de'), '#').'</loc><xhtml:link#');
 });
 
 it('answers 304 with no body and one query when nothing changed', function () {
@@ -256,21 +267,13 @@ it('keeps Last-Modified when a setting the sitemap does not read is saved', func
     expect(sitemapLastModified())->toBe($before);
 });
 
-it('moves Last-Modified when the home page setting is cleared, whose row goes', function (string $how) {
-    $home = sitemapEntry('pages', 'welcome');
-    $admin = User::factory()->withRole('admin')->create();
-    app(SiteSettings::class)->put(['home_page' => $home->id]);
+it('moves Last-Modified when the home record is edited', function () {
+    $this->useHomeType();
+    $home = homeRecord('en');
 
     $before = sitemapLastModified();
     $this->travelTo(now()->addHour());
+    $home->update(['title' => 'Welcome back']);
 
-    if ($how === 'settings') {
-        app(SiteSettings::class)->put(['home_page' => null]);
-    } else {
-        $home->delete();
-        app(DeleteEntry::class)->handle($admin, Entry::onlyTrashed()->findOrFail($home->id));
-    }
-
-    expect(config('hata.content.home_page'))->toBeNull()
-        ->and(sitemapLastModified())->toBeGreaterThan($before);
-})->with(['settings', 'purge']);
+    expect(sitemapLastModified())->toBeGreaterThan($before);
+});

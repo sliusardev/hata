@@ -3,46 +3,48 @@
 namespace Hata\Support\Content;
 
 use Closure;
-use Hata\Content\ContentType;
-use Hata\Content\Types\PagesType;
+use Hata\Content\Types\HomeType;
 use Hata\Models\Entry;
 use Hata\Support\Localization\ContentLocales;
 use Hata\Support\Resources\ResourceRecord;
 use Hata\Themes\ThemeViews;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Route;
 
 /**
- * What the site's home draws in a language, and the page chosen as the home (`hata.content.home_page`): the record
- * itself and its translations, whatever their state. Bound `scoped`, so what it remembers lives for one request.
+ * What the site's home draws in a language: the home page's record (`HomeType`, one per content language) or a view.
+ * Bound `scoped`, so what it remembers lives for one request.
  *
  * The home resolves through a chain (resolve()), the first step that answers drawing it:
  *
  * 0. the site's own route for `/`, registered after Hata's (a site's `routes/web.php` loads after the packages'):
- *    it takes the address, and Hata's `HomeController` never runs (`ContentLocales::route('home')` still gives `/`);
- *    the chosen page then answers at its own address in that language (isHatasIn());
- * 1. the chosen record (a pages-type record of the chosen group in the language), when it is public there;
- * 2. the theme's own home view (`theme::home`);
- * 3. Hata's plain home (a record is chosen but is not public in the language), else Hata's introduction.
+ *    it takes the address, and Hata's `HomeController` never runs (`ContentLocales::route('home')` still gives `/`;
+ *    isHatasIn());
+ * 1. the home record of the language, when the home type is on and the record is public there;
+ * 2. the theme's own home view (`theme::home`, `$record` null);
+ * 3. Hata's plain home (a home record exists in some language, none public here), else Hata's introduction (no home
+ *    record anywhere, or the home type is off).
  *
- * steps() lists 1 to 3 in order, each a closure of the language that answers or passes, so a later step (a home of
- * code, a record of any public resource) is added there without changing the others or `HomeController`.
+ * steps() lists 1 to 3 in order, each a closure of the language that answers or passes, so a later step is added
+ * there without changing the others or `HomeController`.
  */
 class HomePage
 {
     /**
-     * @var array<string, ?Entry>
+     * @var array<string, array{record: ?Entry, exists: bool}> locale => the language's home record and whether any
+     *                                                         language has one
      */
-    private array $records = [];
+    private array $lookups = [];
 
-    private bool $groupKnown = false;
-
-    private ?int $group = null;
+    /**
+     * @var Collection<int, Entry>|null
+     */
+    private ?Collection $all = null;
 
     /**
      * What the home draws in the language: the first step of the chain (steps()) that answers. The record step costs
-     * recordFor()'s query (and its image's) only when a record is chosen and the pages type is registered; the view
-     * step one view check (memoised by `ThemeViews`).
+     * lookup()'s one query (and its image's), only while the home type is on; the view step one view check (memoised
+     * by `ThemeViews`).
      */
     public function resolve(string $locale): Home
     {
@@ -64,16 +66,16 @@ class HomePage
      */
     protected function steps(): array
     {
-        return [$this->chosenRecord(...), $this->viewHome(...)];
+        return [$this->homeRecord(...), $this->viewHome(...)];
     }
 
     /**
-     * Step 1: the chosen record in the language, when it is public there, drawn as a record of its type.
+     * Step 1: the home record of the language, when it is public there, drawn as a record of the home type.
      */
-    private function chosenRecord(string $locale): ?Home
+    private function homeRecord(string $locale): ?Home
     {
-        $type = $this->pagesType();
-        $record = $type === null ? null : $this->recordFor($locale);
+        $type = $this->type();
+        $record = $this->recordFor($locale);
 
         return $type !== null && $record !== null && $record->isPublic()
             ? new Home(new ResourceRecord($type, $record, true), null, $record)
@@ -81,123 +83,102 @@ class HomePage
     }
 
     /**
-     * Steps 2 and 3: the theme's home view, else Hata's plain home while a record is chosen (it is not public here),
-     * else Hata's introduction (`ThemeViews::home()`). Always answers. The chosen record in the language, public or
-     * not, is still named (the blocks' home context matches its group).
+     * Steps 2 and 3: the theme's home view, else Hata's plain home while a home record exists in some language (none
+     * is public here), else Hata's introduction (`ThemeViews::home()`). Always answers. The language's home record,
+     * public or not, is still named (the blocks' home context).
      */
     private function viewHome(string $locale): Home
     {
-        $chosen = $this->id() !== null;
-
-        return new Home(
-            null,
-            app(ThemeViews::class)->home(null, $chosen ? 'hata::site.home-plain' : 'hata::site.home'),
-            $chosen && $this->pagesType() !== null ? $this->recordFor($locale) : null,
-        );
+        return new Home(null, app(ThemeViews::class)->home(null, $this->builtInView($locale)), $this->recordFor($locale));
     }
 
     /**
-     * The pages type when the site has it switched on: the type of the chosen record. In memory.
+     * Hata's own home view for the language when no record draws it: the plain home while a home record exists in
+     * some language, else the introduction.
      */
-    private function pagesType(): ?ContentType
+    public function builtInView(string $locale): string
     {
-        $types = app(ContentTypes::class);
-
-        return $types->isActive(PagesType::KEY) ? $types->get(PagesType::KEY) : null;
+        return $this->exists($locale) ? 'hata::site.home-plain' : 'hata::site.home';
     }
 
     /**
-     * The chosen record's id, or null when none is chosen.
+     * The home type when the site has it on, in memory.
      */
-    public function id(): ?int
+    public function type(): ?HomeType
     {
-        // Task 3: the `home_page` setting is gone (the home is `HomeType`); no page is chosen until the chain reads the
-        // home record, and id()/includes()/groupId() go
-        return null;
+        return app(ContentTypes::class)->home();
     }
 
     /**
-     * The record of the pages type in the chosen record's group and the language, in any state (the caller checks
-     * `isPublic()`). One query, by a subquery on the group, and one for its image when it has one and its type shows
-     * images.
+     * The home record of the language, in any state (the caller checks `isPublic()`); null without the home type.
      */
     public function recordFor(string $locale): ?Entry
     {
-        if (array_key_exists($locale, $this->records)) {
-            return $this->records[$locale];
+        return $this->lookup($locale)['record'];
+    }
+
+    /**
+     * Whether a home record exists in any language (the plain home, not the introduction, stands in for one that is
+     * not public).
+     */
+    public function exists(string $locale): bool
+    {
+        return $this->lookup($locale)['exists'];
+    }
+
+    /**
+     * The home records of every language, without their bodies (`id`, `locale`, the state and `updated_at`), for the
+     * sitemap: one query, none without the home type, remembered for the request.
+     *
+     * @return Collection<int, Entry>
+     */
+    public function all(): Collection
+    {
+        if ($this->all !== null) {
+            return $this->all;
         }
 
-        $id = $this->id();
+        return $this->all = $this->type() === null
+            ? new Collection
+            : Entry::query()->ofType(HomeType::KEY)->get(['id', 'type', 'locale', 'status', 'published_at', 'updated_at', 'deleted_at']);
+    }
 
-        if ($id === null || $this->pagesType() === null) {
-            return $this->records[$locale] = null;
+    /**
+     * The language's home record, else another language's, by ONE query (the language's first; its image loaded only
+     * when it is the language's own), none without the home type: whether a record exists elsewhere tells the plain
+     * home from the introduction at no extra cost.
+     *
+     * @return array{record: ?Entry, exists: bool}
+     */
+    private function lookup(string $locale): array
+    {
+        if (isset($this->lookups[$locale])) {
+            return $this->lookups[$locale];
         }
 
-        $record = Entry::query()
-            ->ofType(PagesType::KEY)
-            ->where('locale', $locale)
-            ->where('entry_group_id', fn ($query) => $query->select('entry_group_id')->from('entries')->where('id', $id))
+        if ($this->type() === null) {
+            return $this->lookups[$locale] = ['record' => null, 'exists' => false];
+        }
+
+        $found = Entry::query()
+            ->ofType(HomeType::KEY)
+            ->orderByRaw('case when locale = ? then 0 else 1 end', [$locale])
+            ->orderBy('id')
             ->first();
 
-        $record?->loadPublicImage();
+        $own = $found !== null && $found->locale === $locale ? $found : null;
+        $own?->loadPublicImage();
 
-        return $this->records[$locale] = $record;
+        return $this->lookups[$locale] = ['record' => $own, 'exists' => $found !== null];
     }
 
     /**
      * Whether Hata's home draws in the language (`HomeController`, steps 1 to 3): everywhere but in the language whose
      * home is `/` (no prefix) while the site's own route for `/` holds it (step 0: Laravel then drops Hata's `home`
-     * name, as `ContentLocales::route()` reads it). There the chosen page is not drawn at the home, so it stays at its
-     * own address. In memory.
+     * name, as `ContentLocales::route()` reads it). In memory.
      */
     public function isHatasIn(string $locale): bool
     {
         return Route::has('home') || app(ContentLocales::class)->canonicalPrefix($locale) !== null;
-    }
-
-    /**
-     * Whether the record is a page of the chosen record's group (the chosen one itself or a translation). The loaded
-     * `groupRecords` only proves a match: ResourceSource::resolve() filters it (public records, active languages), so a miss there
-     * falls back to the group's id, by at most one query per request.
-     */
-    public function includes(Entry $entry): bool
-    {
-        $id = $this->id();
-
-        if ($id === null || $entry->type !== PagesType::KEY) {
-            return false;
-        }
-
-        if ($entry->id === $id) {
-            return true;
-        }
-
-        if ($entry->relationLoaded('groupRecords') && $entry->groupRecords->contains('id', $id)) {
-            return true;
-        }
-
-        $group = $this->groupId();
-
-        return $group !== null && $entry->entry_group_id === $group;
-    }
-
-    /**
-     * The chosen record's current group (trashed included), by one query, remembered for the request.
-     */
-    public function groupId(): ?int
-    {
-        $id = $this->id();
-
-        if ($id === null) {
-            return null;
-        }
-
-        if (! $this->groupKnown) {
-            $group = DB::table('entries')->where('id', $id)->value('entry_group_id');
-            $this->group = $group === null ? null : (int) $group;
-            $this->groupKnown = true;
-        }
-
-        return $this->group;
     }
 }

@@ -114,9 +114,10 @@ final class ThemeViews
     }
 
     /**
-     * The home page: with the chosen record its own template first, then `theme::home`, then the record's chain;
-     * without one `theme::home`, then `$fallback` (`hata::site.home` or `hata::site.home-plain`, which the caller
-     * decides). `$fallback` is not used with a record.
+     * The home page: with the language's public home record (`HomeType`) its own template first (the one its type
+     * chooses in code, then the editor's), then `theme::home`, then the record's chain (`theme::types.home.entry`,
+     * `theme::entry`, `hata::site.entry`); without one `theme::home`, then `$fallback` (`hata::site.home` or
+     * `hata::site.home-plain`, which the caller decides). `$fallback` is not used with a record.
      */
     public function home(?Entry $record, string $fallback): string
     {

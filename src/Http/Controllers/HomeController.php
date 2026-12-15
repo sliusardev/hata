@@ -15,10 +15,10 @@ use Symfony\Component\HttpFoundation\Response;
 
 /**
  * The site's address in every language, unless the site has its own route for `/`: what the home's chain answers
- * (`HomePage::resolve()`). The chosen record when it is public in the language (drawn by `ResourcePage` as the
- * home); else the theme's own home (indexed), Hata's plain home (the site name and description, indexed) where a
- * record is chosen but not public, or the Hata introduction (not indexed) while none is chosen. The alternates stay
- * each active language's home address.
+ * (`HomePage::resolve()`). The language's home record when it is public (drawn by `ResourcePage` as the home); else
+ * the theme's own home (indexed, `$record` null), Hata's plain home (the site name and description, indexed) where a
+ * home record exists in some language but none is public here, or the Hata introduction (not indexed) while there is
+ * no home record at all or the home type is off. The alternates stay each active language's home address.
  */
 class HomeController extends Controller
 {
@@ -33,35 +33,42 @@ class HomeController extends Controller
     public function __invoke(Request $request, HomePage $home, ResourcePage $page, PageMeta $meta, ThemeViews $views): Response
     {
         $user = $request->user();
-        $answer = $home->resolve($this->locales->current()->code);
+        $viewer = $user instanceof HataUser ? $user : null;
+        $locale = $this->locales->current()->code;
+        $answer = $home->resolve($locale);
 
         if ($answer->record !== null) {
-            return $page->show($answer->record, preview: false, languageOff: false, viewer: $user instanceof HataUser ? $user : null, home: true);
+            return $page->show($answer->record, preview: false, languageOff: false, viewer: $viewer, home: true);
         }
 
         $url = $this->locales->route('home');
         $view = (string) $answer->view;
-        $builtIn = $home->id() !== null ? 'hata::site.home-plain' : 'hata::site.home';
+        $builtIn = $home->builtInView($locale);
 
         $meta
             ->setTitle(SiteName::current())
             ->setOgTitle(SiteName::current())
             ->setCanonical($url);
 
+        // the strip for a user who may edit the home: fill it in (no record anywhere yet), or publish this language's
+        $type = $home->type();
         $hint = null;
+        $hintUrl = null;
 
-        if ($user?->can('settings.edit')) {
-            $hint = $home->id() !== null ? 'unpublished' : 'choose';
+        if ($type !== null && $viewer !== null && $type->allows('edit', $viewer)) {
+            $hint = $home->exists($locale) ? 'unpublished' : 'fill';
+            $hintUrl = $type->getUrl('index', ['locale' => $locale]);
         }
 
-        // resolved here, not held: the chosen page, when it exists here but is not public, still names the home's group
-        app(BlockContext::class)->forHome($answer->chosen);
+        // resolved here, not held: the language's home record, when it exists here but is not public, still names
+        // the home's group
+        app(BlockContext::class)->forHome($answer->entry);
 
         // The introduction is Hata's, not the site's: kept out of search results (and out of the sitemap). A theme's
-        // own home is the site's, indexed whether or not a page is chosen.
+        // own home is the site's, indexed whether or not a home record exists.
         $meta->setNoindex($view === 'hata::site.home');
 
-        // `entry` is null for a theme's home: no page is chosen, or it is not public here
-        return $views->response($view, $builtIn, ['hint' => $hint, 'entry' => null]);
+        // `entry` and `record` are null for a theme's home: no home record is public here
+        return $views->response($view, $builtIn, ['hint' => $hint, 'hintUrl' => $hintUrl, 'entry' => null, 'record' => null]);
     }
 }
