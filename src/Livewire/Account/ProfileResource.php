@@ -4,9 +4,8 @@ namespace Hata\Livewire\Account;
 
 use Closure;
 use Hata\Contracts\HataUser;
+use Hata\Forms\Components\Contracts\Container;
 use Hata\Forms\Components\Field;
-use Hata\Forms\Components\Section;
-use Hata\Forms\Components\Tabs;
 use Hata\Hata;
 use Hata\Resources\Resource;
 use Illuminate\Database\Eloquent\Model;
@@ -23,7 +22,7 @@ use Illuminate\Database\Eloquent\Model;
 final class ProfileResource extends Resource
 {
     /**
-     * @param  Closure(): list<Field|Section|Tabs>  $form  the page's `form()`
+     * @param  Closure(): list<Field|Container>  $form  the page's `form()`
      */
     public function __construct(private readonly Closure $form) {}
 
