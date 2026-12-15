@@ -94,7 +94,8 @@ it('clones a row with a new key and the same values', function () {
 it('names its rows "Row n" with their first text, or by its itemLabel()', function () {
     $row = ['_key' => 'k', 'title' => '', 'text' => '<p>x</p>', 'image' => null];
 
-    expect(walkedRepeater()->itemHeader($row, 0))->toBe(__('hata::content.form.rows.row', ['number' => 1]))
+    expect(walkedRepeater()->itemHeader($row, 0))->toBe(__('hata::content.form.rows.row', ['number' => 1]).' · x')
+        ->and(walkedRepeater()->itemHeader([...$row, 'text' => ''], 0))->toBe(__('hata::content.form.rows.row', ['number' => 1]))
         ->and(walkedRepeater()->itemHeader([...$row, 'title' => 'Roofs'], 1))->toBe(__('hata::content.form.rows.row', ['number' => 2]).' · Roofs')
         ->and(walkedRepeater()->itemLabel(fn (?array $state): string => 'Slide '.($state['title'] ?? ''))->itemHeader([...$row, 'title' => 'A'], 0))->toBe('Slide A')
         ->and(walkedRepeater()->itemLabel('Card')->itemHeader($row, 0))->toBe('Card');

@@ -811,7 +811,7 @@ a FAQ). It stands on the row core `Hata\Forms\Components\RowsField`, which it sh
 | `collapsible(bool $on = true)` | a row folds to its header; **on by default** (Filament: off), since a folded row mounts none of its inputs |
 | `collapsed(bool $on = true)` | the rows start folded when the form opens (a new row opens) |
 | `cloneable(bool $on = true)` | a row's menu offers Duplicate: a copy right after it |
-| `itemLabel(string\|Closure $label)` | the row's header: a text, or a closure given the row's state (`fn (?array $state): string`; a closure that gives no text, `''`, `false` or `null`, is passed over); without it "Row n" and the row's first non-empty `TextInput`/`Textarea` value ("Row 2 · Roofs") |
+| `itemLabel(string\|Closure $label)` | the row's header: a text, or a closure given the row's state (`fn (?array $state): string`; a closure that gives no text, `''`, `false` or `null`, is passed over); without it "Row n" and the row's first non-empty `TextInput`/`Textarea` value ("Row 2 · Roofs"), else its first non-empty `RichEditor` value without its tags |
 | `relationship(?string $name = null)` | resource only: the rows of a `hasMany` relation (below) |
 
 - **Stores** `list<array<string, mixed>>`, each row's values through its sub-fields' `toStorage()` (a `RichEditor`'s
@@ -931,7 +931,8 @@ Builder::make('content')->blocks([
   `builder/<field>/<type>.blade.php`, else `builder/<type>.blade.php` ([themes](themes.md), "Builder blocks in a
   theme").
 - **The header** of a block: its icon, its kind's label and its first non-empty `TextInput`/`Textarea` value cut to a
-  line ("Hero · Welcome"), or for a block without one the rows of its list ("FAQ · 3 rows"; just "FAQ" when the list is empty).
+  line ("Hero · Welcome"), else its first non-empty `RichEditor` value without its tags ("Text · Why us…"), or for a
+  block with neither the rows of its list ("FAQ · 3 rows"; just "FAQ" when the list is empty).
 
 The blocks' editor (picker, fold, move, duplicate, remove, the nested rows): [content](content.md), "Fields" →
 "Builder". Hata's own screens do not use it.

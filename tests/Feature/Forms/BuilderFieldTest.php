@@ -189,12 +189,14 @@ it('names a block by its label(), its translation or its name, and sits nowhere 
         ->and(landingBuilder()->view())->toBe('builder');
 });
 
-it('heads a block with its kind and its first text, or the rows of its list', function () {
+it('heads a block with its kind and its first text (rich text without its tags when it has no plain one), or the rows of its list', function () {
     $form = landingState();
     $form[2]['data']['heading'] = '';
 
     expect(landingBuilder()->itemHeader($form[0], 0))->toBe('Hero · Welcome')
-        ->and(landingBuilder()->itemHeader($form[1], 1))->toBe('Text')
+        ->and(landingBuilder()->itemHeader($form[1], 1))->toBe('Text · x')
+        ->and(landingBuilder()->itemHeader(['type' => 'text', 'data' => ['text' => '<h2>Why us</h2><p>We  work <strong>directly</strong></p>']], 1))->toBe('Text · Why us We work directly')
+        ->and(landingBuilder()->itemHeader(['type' => 'text', 'data' => ['text' => '<p></p>']], 1))->toBe('Text')
         ->and(landingBuilder()->itemHeader($form[2], 2))->toBe('Faq · 1 row')
         ->and(landingBuilder()->itemHeader(['type' => 'pricing', 'data' => []], 3))->toBe('Unknown block (pricing)')
         ->and(landingBuilder()->itemHeader(['type' => 'faq', 'data' => ['heading' => '', 'items' => []]], 4))->toBe('Faq');

@@ -405,7 +405,7 @@ record's `fields`, never queried; never shared (a new translation gets a copy of
 same `copyFor()`/`TranslationState` path as rows) and not a theme setting. A block type may hold one. A `Link` in a
 block is allowed here (a content type's form has the record picker). In the form (`fields/builder.blade.php`, which
 includes `fields/rows.blade.php`): each block a card with its kind's icon, its label and its first text value ("Hero ·
-Welcome", or "Cards · 3 rows" for a block whose only content is its list), up, down and the "⋮" menu; the Add button
+Welcome"; rich text without its tags when the block has no plain text; or "Cards · 3 rows" for a block whose only content is its list), up, down and the "⋮" menu; the Add button
 is a dropdown of the kinds (icon and label; a kind at its `maxItems()`, or every kind once the builder is full,
 disabled), `addRow('<field>', '<kind>')`. A block's repeater is drawn by the same view inside the block, one level
 lighter, at the path `<field>.<index>.<repeater>` (`addRow('fields.content.2.items')`); its rows start folded whenever

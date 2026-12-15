@@ -633,22 +633,38 @@ abstract class RowsField extends Field
     }
 
     /**
-     * The first non-empty `TextInput` or `Textarea` value of an item's values, cut to a line; null when there is none.
+     * The first non-empty `TextInput` or `Textarea` value of an item's values, cut to a line; for an item without one,
+     * its first non-empty `RichEditor` value without its tags (two text blocks are told apart by how they begin);
+     * null when there is neither.
      *
      * @param  list<Field>  $fields
      * @param  array<array-key, mixed>  $data
      */
     protected static function firstText(array $fields, array $data): ?string
     {
+        $rich = null;
+
         foreach ($fields as $field) {
             $value = $data[$field->name] ?? null;
 
             if (($field instanceof TextInput || $field instanceof Textarea) && is_scalar($value) && trim((string) $value) !== '') {
-                return Str::limit((string) preg_replace('/\s+/u', ' ', trim((string) $value)), 60);
+                return self::line((string) $value);
+            }
+
+            if ($rich === null && $field instanceof RichEditor && $field->searchText($value) !== '') {
+                $rich = $field->searchText($value);
             }
         }
 
-        return null;
+        return $rich === null ? null : self::line($rich);
+    }
+
+    /**
+     * A text on one line, cut to 60 characters.
+     */
+    private static function line(string $text): string
+    {
+        return Str::limit((string) preg_replace('/\s+/u', ' ', trim($text)), 60);
     }
 
     /**
