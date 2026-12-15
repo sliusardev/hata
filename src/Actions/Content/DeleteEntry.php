@@ -8,6 +8,7 @@ use Hata\Models\Entry;
 use Hata\Models\EntryGroup;
 use Hata\Models\MediaUsage;
 use Hata\Models\ResourceRedirect;
+use Hata\Support\Content\ContentTypes;
 use Hata\Support\Content\HomePage;
 use Hata\Support\Settings\SiteSettings;
 use Illuminate\Database\Eloquent\Builder;
@@ -46,7 +47,7 @@ class DeleteEntry
      * Removes trashed records for good with every trashed record under their paths, without authorization (for
      * this action and PruneEntryTrash, inside their transaction): their media usages and redirects, the rows, then the
      * groups left without any record, trashed ones counted, with their usages. Seven queries whatever the number of
-     * records.
+     * records (six for block types' records, which have no redirects).
      *
      * The selection locks its rows (`lockForUpdate()`), and the usage and row deletes are limited to rows still in
      * the trash, so a record another request restored before the lock was taken (or, on SQLite, which has no row
@@ -87,10 +88,15 @@ class DeleteEntry
             ->whereIn('usable_id', Entry::onlyTrashed()->whereKey($ids)->select('id'))
             ->delete();
 
-        ResourceRedirect::query()
-            ->whereIn('resource', $entries->pluck('type')->unique()->values()->all())
-            ->whereIn('record_key', Entry::onlyTrashed()->whereKey($ids)->select('id'))
-            ->delete();
+        // a block type's records have no addresses, so no redirects (an unknown type's might)
+        $addressed = $entries->pluck('type')->unique()->filter(fn (string $type): bool => app(ContentTypes::class)->find($type)?->routable() ?? true)->values()->all();
+
+        if ($addressed !== []) {
+            ResourceRedirect::query()
+                ->whereIn('resource', $addressed)
+                ->whereIn('record_key', Entry::onlyTrashed()->whereKey($ids)->select('id'))
+                ->delete();
+        }
 
         $removed = (int) Entry::onlyTrashed()->whereKey($ids)->forceDelete();
 

@@ -3,9 +3,11 @@
 namespace Hata\Console\Commands;
 
 use Hata\Models\Entry;
+use Hata\Resources\Resources;
 use Hata\Support\Content\ContentTypes;
 use Hata\Support\Localization\ContentLocales;
 use Hata\Support\Localization\LanguageCatalog;
+use Hata\Support\Resources\ResourcePaths;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
@@ -17,10 +19,12 @@ use InvalidArgumentException;
  * that owns the base. New slugs are refused by the form; this finds the records stored before the base existed.
  *
  * The same holds for a language's prefix variant (`ua` for `uk`): the prefix route takes that first segment, so a
- * record stored at `/ua` before the variant existed is hidden. It also lists the variants dropped as invalid.
+ * record stored at `/ua` before the variant existed is hidden. It also lists the variants dropped as invalid, and the
+ * addresses at the root held by more than one root owner (the root is one address space since v0.23.0; before it two
+ * root content types could each hold `/about`, and only the first registered answers).
  */
 #[Signature('hata:content-check')]
-#[Description('Check the base paths of the content types and list the records hidden by another type\'s base path')]
+#[Description('Check the base paths of the content types, list the records hidden by another type\'s base path and the addresses held twice at the root')]
 class CheckContentAddresses extends Command
 {
     public function handle(ContentTypes $types, ContentLocales $locales, LanguageCatalog $catalog): int
@@ -43,7 +47,11 @@ class CheckContentAddresses extends Command
                     continue;
                 }
 
-                $base = trim((string) $type->base($locale), '/');
+                $base = $type->publicBase($locale);
+
+                if ($base === null) {
+                    continue;
+                }
 
                 if ($base === '') {
                     $rootTypes[$locale][] = $type->key();
@@ -97,13 +105,69 @@ class CheckContentAddresses extends Command
             $failed = true;
         }
 
+        $sharedRows = $this->pathsHeldTwiceAtRoot($locales);
+
+        if ($sharedRows !== []) {
+            $this->components->error(count($sharedRows).' address(es) at the root are held by more than one resource: the first registered answers, the others cannot be reached.');
+            $this->table(['Language', 'Address', 'Held by'], $sharedRows);
+            $this->components->bulletList(['The root is one address space since v0.23.0: change the slug of every record but one (trashed records count too).']);
+            $failed = true;
+        }
+
         if (! $failed) {
-            $this->components->info('No record is hidden by the base path of another type or by a language prefix.');
+            $this->components->info('No record is hidden by the base path of another type or by a language prefix, and no address at the root is held twice.');
 
             return self::SUCCESS;
         }
 
         return self::FAILURE;
+    }
+
+    /**
+     * The paths at the root held by more than one root owner in a language (`Resources::atRoot()`: content's types at
+     * the root and the site's resources there), trashed records included: stored before the root was one address
+     * space (v0.23.0), or written around Hata. Only languages with more than one root owner are read (one owner's
+     * paths are kept unique by its table's index): one query per root owner and language, paths only.
+     *
+     * @return list<array{0: string, 1: string, 2: string}>
+     */
+    private function pathsHeldTwiceAtRoot(ContentLocales $locales): array
+    {
+        $resources = app(Resources::class);
+        $rows = [];
+
+        foreach ($locales->codes() as $locale) {
+            $owners = $resources->atRoot($locale);
+
+            if (count($owners) < 2) {
+                continue;
+            }
+
+            $holders = [];
+
+            foreach ($owners as $owner) {
+                $model = $owner->newModel();
+                $paths = ResourcePaths::narrow($model->newQueryWithoutScopes(), [$owner])
+                    ->where($model->qualifyColumn('locale'), $locale)
+                    ->pluck('path');
+
+                foreach ($paths as $path) {
+                    if (is_string($path) && $path !== '') {
+                        $holders[$path][] = $owner->key();
+                    }
+                }
+            }
+
+            ksort($holders);
+
+            foreach ($holders as $path => $keys) {
+                if (count($keys) > 1) {
+                    $rows[] = [$locale, '/'.$path, implode(', ', $keys)];
+                }
+            }
+        }
+
+        return $rows;
     }
 
     /**

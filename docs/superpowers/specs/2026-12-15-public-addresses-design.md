@@ -154,7 +154,7 @@ marked "removed in roadmap item 7".
 | a record below a type's base (`/blog/x`) | 1 + … | same |
 | an old path (redirect) | 2 + record | same |
 | a miss at the root, pages only | 2 | 2 |
-| a miss at the root, pages + one root resource | — | 4 (one record query and the shared redirect query… per extra table: +1) |
+| a miss at the root, pages + one root resource | — | 3 (one record query per root table and one shared redirect query; per extra table: +1) |
 | an address under no base and no root owner | 0 | 0 |
 | a type's list | 2 (+1 images) | same |
 | saving a page without an address change | no address query | same |

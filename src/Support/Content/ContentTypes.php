@@ -43,9 +43,8 @@ class ContentTypes
     /**
      * Adds the type and registers its permissions, so a type registered at any time (by a module, or a test)
      * is seen by `hata:permissions-sync` and the role matrix. Refuses a key already registered or already a permission
-     * group (a page's, a resource's, Hata's own `users`), and a base that is not one slug in some language of the
-     * catalogue (ContentType::assertValidBase()): Entry::url() could not build the address. Checking every catalogue language costs one base() call each (about 130), once per request.
-     * Also refuses a base that another public source (a module's, not content) claims in some language
+     * group (a page's, a resource's, Hata's own `users`). A base that is not one slug in some language of the catalogue
+     * is assertValidBases()' (the suite, `hata:content-type`, `hata:content-check`), not a request's. Also refuses a base that another public source (a module's, not content) claims in some language
      * (assertBasesFree()), and anything in `fields()` that is not a field (a content type's form has no sections or tabs).
      * A type is also a resource of kind `Content` (`Resources::register()`, in the admin), found by its key wherever a
      * resource is; a taxonomy adds its filter to its types' lists (`TermFilter`). Costs no query.
@@ -114,7 +113,8 @@ class ContentTypes
     }
 
     /**
-     * Refuses a routable type whose base, in some language of the catalogue, a public source claims for another owner
+     * Refuses a routable type whose base (its public address's, `ContentType::publicAddress()`, the one it registers
+     * with), in some language of the catalogue, a public source claims for another owner
      * (PublicSources::claims()): a resource (the `resources` source's, by target) or a module's source. Another content
      * type is no clash here, as before content's types joined the resources' source: the earlier registered answers. Costs nothing before any source is registered (a source added later checks content's bases itself) and
      * on a production web request (PublicSources::checksBases()); otherwise one base() call per catalogue language
@@ -139,7 +139,9 @@ class ContentTypes
         $claims = $sources->claims(except: $type->target());
         $types = array_map(fn (ContentType $other): string => $other->target(), $this->types);
 
-        foreach (PublicSources::basesAcross(fn (string $locale): array => [trim((string) $type->base($locale), '/')]) as $base) {
+        $address = $type->publicAddress();
+
+        foreach (PublicSources::basesAcross(fn (string $locale): array => [(string) $address?->baseFor($locale)]) as $base) {
             if (isset($claims[$base]) && ! in_array($claims[$base], $types, true)) {
                 throw new InvalidArgumentException("The public base [{$base}] of content type [{$type->key()}] is already claimed by [{$claims[$base]}].");
             }
@@ -234,7 +236,7 @@ class ContentTypes
     }
 
     /**
-     * Checks that every registered type's base is one slug in every language of the catalogue. Not part of
+     * Checks that every registered type's base (its public address's) is one slug in every language of the catalogue. Not part of
      * `register()`: it is about 130 calls per type, and the registry is built on every request, while a wrong base is
      * a developer's mistake that `hata:content-type`, `hata:content-check` and the test suite catch.
      *
@@ -245,8 +247,10 @@ class ContentTypes
         $locales = app(LanguageCatalog::class)->codes();
 
         foreach ($this->types as $type) {
+            $address = $type->publicAddress();
+
             foreach ($locales as $locale) {
-                $type->assertValidBase($locale);
+                $type->assertValidBase($locale, $address);
             }
         }
     }

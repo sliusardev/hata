@@ -179,7 +179,7 @@ class ContentTypeGenerator
 
         foreach ($this->types->all() as $type) {
             foreach ($this->catalog->codes() as $locale) {
-                if ($type->base($locale) === $base) {
+                if ($type->publicBase($locale) === $base) {
                     throw new InvalidArgumentException("The base [{$base}] is already used by the content type [{$type->key()}].");
                 }
             }
@@ -221,7 +221,7 @@ class ContentTypeGenerator
             }
 
             foreach ($this->catalog->codes() as $locale) {
-                if ($type->base($locale) === null) {
+                if ($type->publicBase($locale) === '') {
                     $atRoot[] = $type->key();
 
                     break;

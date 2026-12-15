@@ -29,7 +29,7 @@
                 <flux:badge size="sm" :color="match ($titleState) { Hata\Enums\EntryState::Published => 'green', Hata\Enums\EntryState::Scheduled => 'sky', default => 'zinc' }" class="shrink-0 md:hidden">{{ __('hata::content.list.state.'.strtolower($titleState->name)) }}</flux:badge>
             @endif
         </span>
-        @if ($titleType?->routable())
+        @if ($titleType?->publicBase($record->locale) !== null)
             <span class="block truncate text-xs font-normal text-zinc-500 dark:text-zinc-400">{{ $record->url(false) }}</span>
         @endif
     </span>

@@ -6,6 +6,7 @@ use Hata\Http\Middleware\SetContentLocale;
 use Hata\Models\Entry;
 use Hata\Models\Media;
 use Hata\Models\ResourceRedirect;
+use Hata\Resources\PublicAddress;
 use Hata\Support\Content\ContentRouter;
 use Hata\Support\Content\ContentTypes;
 use Hata\Support\Localization\ContentLocales;
@@ -151,6 +152,54 @@ describe('pages', function () {
         $this->get('/products/mug')->assertOk()->assertSeeText('Чашка');
         $this->get('/products')->assertOk()->assertSeeText('Чашка')->assertSee('href="'.url('/products/mug').'"', escape: false);
         $this->get('/mug')->assertNotFound();
+    });
+
+    it('builds every address from a public address the type returns itself, not from base()', function () {
+        app(ContentTypes::class)->register(new class extends ProductsType
+        {
+            public function publicAddress(): ?PublicAddress
+            {
+                return PublicAddress::base('goods');
+            }
+        });
+        $type = app(ContentTypes::class)->get('products');
+        $mug = Entry::factory()->published()->create(['type' => 'products', 'locale' => 'uk', 'title' => 'Чашка', 'slug' => 'mug', 'path' => 'mug']);
+
+        expect($mug->url())->toBe(url('/goods/mug'))
+            ->and($type->getPublicUrl($mug))->toBe(url('/goods/mug'))
+            ->and($type->listUrl('uk'))->toBe(url('/goods'))
+            ->and($type->hasList('uk'))->toBeTrue();
+
+        $this->get('/goods/mug')->assertOk()->assertSeeText('Чашка');
+        $this->get('/goods')->assertOk()->assertSee('href="'.url('/goods/mug').'"', escape: false);
+        $this->get('/products/mug')->assertNotFound();
+
+        expect($this->get('/sitemap.xml')->assertOk()->streamedContent())
+            ->toContain('<loc>'.url('/goods/mug').'</loc>')
+            ->toContain('<loc>'.url('/goods').'</loc>')
+            ->not->toContain('/products');
+    });
+
+    it('gives a record no address in a language its type\'s own address leaves out', function () {
+        app(ContentTypes::class)->register(new class extends ProductsType
+        {
+            public function publicAddress(): ?PublicAddress
+            {
+                return PublicAddress::base(['uk' => 'tovary']);
+            }
+        });
+        $type = app(ContentTypes::class)->get('products');
+        $mug = Entry::factory()->published()->create(['type' => 'products', 'locale' => 'uk', 'title' => 'Чашка', 'slug' => 'mug', 'path' => 'mug']);
+        $cup = Entry::factory()->published()->translationOf($mug, 'en')->create(['title' => 'Cup', 'slug' => 'cup', 'path' => 'cup']);
+
+        expect($type->getPublicUrl($mug))->toBe(url('/tovary/mug'))
+            ->and($type->getPublicUrl($cup))->toBeNull()
+            ->and($type->listUrl('en'))->toBeNull()
+            ->and(fn () => $cup->url())->toThrow(LogicException::class);
+
+        expect($this->get('/sitemap.xml')->assertOk()->streamedContent())
+            ->toContain('<loc>'.url('/tovary/mug').'</loc>')
+            ->not->toContain('/cup');
     });
 
     it('prints the image with its size and alt, and the title from the SEO title or the title', function () {

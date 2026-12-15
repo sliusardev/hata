@@ -366,9 +366,11 @@ describe('the site\'s own route for the home', function () {
         expect(Route::has('home'))->toBeFalse()
             ->and(homeUrl())->toBe(url('/'));
 
-        // the other languages' homes stay Hata's, and the chosen page's own address still leads to the home
+        // the other languages' homes stay Hata's, where the chosen page's own address leads to the home; in the
+        // language whose `/` the site holds, the page answers at its own address, which is all it has there
         $this->get('/en')->assertOk()->assertSeeText('We build roofs.');
-        $this->get('/about')->assertRedirect(url('/'));
+        $this->get('/en/about-us')->assertRedirect(url('/en'));
+        $this->get('/about')->assertOk()->assertSeeText('Ми робимо дахи.');
         $this->get('/sitemap.xml')->assertOk();
     });
 });

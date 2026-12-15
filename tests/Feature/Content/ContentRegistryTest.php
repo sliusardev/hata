@@ -8,6 +8,7 @@ use Hata\Forms\Components\Repeater;
 use Hata\Forms\Components\Select;
 use Hata\Forms\Components\TextInput;
 use Hata\Hata;
+use Hata\Resources\PublicAddress;
 use Hata\Resources\ResourceForm;
 use Hata\Support\Content\ContentTypes;
 use Hata\Support\Permissions\PermissionRegistry;
@@ -148,6 +149,32 @@ test('a base must be one slug in every language of the catalogue', function (?st
     'a trailing newline' => ["katalog\n", false],
     'empty' => ['', false],
 ]);
+
+test('a type with its own public address is held to that address\'s bases, not to base()', function () {
+    $type = fn (string $key, string $base): ProductsType => new class($key, $base) extends ProductsType
+    {
+        public function __construct(private readonly string $ownKey, private readonly string $own) {}
+
+        public function key(): string
+        {
+            return $this->ownKey;
+        }
+
+        public function base(string $locale): ?string
+        {
+            return '/not used/';
+        }
+
+        public function publicAddress(): ?PublicAddress
+        {
+            return PublicAddress::base(['en' => $this->own]);
+        }
+    };
+
+    (new ContentTypes)->register($type('goods', 'goods'))->assertValidBases();
+
+    expect(fn () => (new ContentTypes)->register($type('wares', 'Wares'))->assertValidBases())->toThrow(InvalidArgumentException::class, 'in [en] is not a slug');
+});
 
 test('the four permissions of pages exist after a sync and the editor has them', function () {
     seedRolesAndPermissions();

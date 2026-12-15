@@ -9,12 +9,12 @@ use Hata\Support\PublicSite\PublicSources;
 
 /**
  * Finds what a public address shows, in the request's language, by asking the public sources (`Hata::publicSources()`:
- * content's entries, a module's records); it names no model itself.
+ * the resources' source, content's entries among them, and a module's records); it names no model itself.
  *
  * The bases come from code, so the route is a single cacheable wildcard. The first segment is matched against the
  * sources' bases in memory (PublicSources::claim()): the source whose base it is answers the rest of the path, else
- * the sources at the root (content's pages, the resources at the root, a module's) are asked the full path in turn
- * until one answers, and an address no source claims costs no query.
+ * the sources at the root (the resources' source, whose root owners content's pages are among, then a module's) are
+ * asked the full path in turn until one answers, and an address no source claims costs no query.
  * The lookup needs no viewer and runs before the session (LookUpContent); what the viewer may see is then the
  * source's resolve().
  */

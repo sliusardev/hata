@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\User;
 use Carbon\CarbonImmutable;
 use Hata\Contracts\HataUser;
 use Hata\Enums\EntryStatus;
@@ -17,11 +18,15 @@ use Hata\Support\PublicSite\PublicRecord;
 use Hata\Support\PublicSite\PublicSource;
 use Hata\Support\Resources\ResourcePaths;
 use Hata\Support\Resources\ResourceSource;
+use Hata\Support\Resources\RootPathLock;
 use Hata\Support\Settings\SiteSettings;
+use Illuminate\Contracts\Cache\Lock;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\ValidationException;
 use Tests\Fixtures\ProductsType;
 use Tests\Fixtures\Resources\CatalogSectionResource;
 use Tests\Fixtures\Resources\DealerResource;
@@ -241,6 +246,28 @@ describe('lookup', function () {
         $this->get('/about')->assertOk()->assertSeeText('About page');
     });
 
+    it('answers the earliest registered root content type when two hold one path written around Hata, in one query', function () {
+        app(ContentTypes::class)->register(new class extends ProductsType
+        {
+            public function key(): string
+            {
+                return 'adverts';
+            }
+
+            public function base(string $locale): ?string
+            {
+                return null;
+            }
+        });
+        // the later type's row first and its key first in the index, so an unordered read would meet it first; its path is written around Hata
+        $special = Entry::factory()->published()->create(['type' => 'adverts', 'locale' => 'en', 'title' => 'Special', 'slug' => 'special', 'path' => 'special']);
+        rootPage('about');
+        Entry::query()->whereKey($special->id)->update(['path' => 'about']);
+        $this->get('/about');
+
+        expect(rootLookupQueries(fn () => $this->get('/about')->assertOk()->assertSeeText('About page')->assertDontSeeText('Special'), 'about'))->toBe(1);
+    });
+
     it('redirects an old path after a rename', function () {
         $promo = rootLanding('promo');
         rootLanding('winter', parent: $promo);
@@ -395,6 +422,82 @@ describe('one address space', function () {
             ->and(array_map(fn (PublicSource $source): string => $source->key, $sources->atRoot('en')))->toBe([ResourceSource::KEY, 'shop'])
             ->and(rootLanding('shop-item')->path)->toBe('shop-item-2')
             ->and(rootPage('shop-item')->path)->toBe('shop-item-3');
+    });
+});
+
+describe('concurrent saves at a shared root', function () {
+    beforeEach(function () {
+        seedRolesAndPermissions();
+        $this->admin = User::factory()->withRole('admin')->create();
+        // a save waits for no one in a test: a held lock refuses at once
+        app(RootPathLock::class)->waitSeconds = 0;
+    });
+
+    /**
+     * Holds the root's lock of the path in English as another save would (another owner).
+     */
+    function holdRootElsewhere(string $path): Lock
+    {
+        $lock = Cache::lock(RootPathLock::name('en', $path), RootPathLock::SECONDS);
+
+        expect($lock->get())->toBeTrue();
+
+        return $lock;
+    }
+
+    it('takes no lock when only the pages are at the root', function () {
+        holdRootElsewhere('about');
+
+        expect(app(RootPathLock::class)->isShared('en'))->toBeFalse()
+            ->and(saveEntry($this->admin, 'pages', 'en', ['title' => 'About', 'slug' => 'about'])->path)->toBe('about');
+    });
+
+    it('refuses a page, a root record and a child below a root record while another save holds the address', function () {
+        app(Resources::class)->register(new LandingResource);
+        $promo = rootLanding('promo');
+        holdRootElsewhere('about');
+        holdRootElsewhere('promo');
+
+        expect(app(RootPathLock::class)->isShared('en'))->toBeTrue()
+            ->and(fn () => saveEntry($this->admin, 'pages', 'en', ['title' => 'About', 'slug' => 'about']))
+            ->toThrow(ValidationException::class, __('hata::resources.form.address.busy'))
+            // a title made into the slug, a save around the admin, and a record below the held first segment
+            ->and(fn () => saveEntry($this->admin, 'pages', 'en', ['title' => 'About']))->toThrow(ValidationException::class)
+            ->and(fn () => rootLanding('about'))->toThrow(ValidationException::class)
+            ->and(fn () => rootLanding('winter', parent: $promo))->toThrow(ValidationException::class)
+            ->and(Entry::query()->where('path', 'about')->exists())->toBeFalse()
+            // another first segment, or another language, is not held
+            ->and(saveEntry($this->admin, 'pages', 'en', ['title' => 'Contacts', 'slug' => 'contacts'])->path)->toBe('contacts')
+            ->and(saveEntry($this->admin, 'pages', 'uk', ['title' => 'Про нас', 'slug' => 'about'])->path)->toBe('about');
+    });
+
+    it('takes the lock of a suffixed slug\'s own first segment too', function () {
+        app(Resources::class)->register(new LandingResource);
+        rootLanding('about');
+        holdRootElsewhere('about-2');
+
+        expect(fn () => saveEntry($this->admin, 'pages', 'en', ['title' => 'About']))->toThrow(ValidationException::class);
+    });
+
+    it('lets the lock go after the save commits, and after a save that fails', function () {
+        app(Resources::class)->register(new LandingResource);
+        $locks = app(RootPathLock::class);
+
+        saveEntry($this->admin, 'pages', 'en', ['title' => 'About', 'slug' => 'about']);
+
+        $free = Cache::lock(RootPathLock::name('en', 'about'), 1);
+
+        expect($locks->holds('en', 'about'))->toBeFalse()
+            ->and($free->get())->toBeTrue();
+
+        $free->release();
+
+        // the slug is taken: refused after the lock was taken, inside the save's transaction
+        expect(fn () => saveEntry($this->admin, 'pages', 'en', ['title' => 'Again', 'slug' => 'about']))
+            ->toThrow(ValidationException::class, __('hata::resources.form.slug.taken'));
+
+        expect($locks->holds('en', 'about'))->toBeFalse()
+            ->and(Cache::lock(RootPathLock::name('en', 'about'), 1)->get())->toBeTrue();
     });
 });
 

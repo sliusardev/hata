@@ -546,22 +546,34 @@ the root is asked after Hata's root owners.
   before the site serves it, and a production boot pays nothing for it.
 - **The root is shared.** Any number of sources may claim `''`; the root is never a clash. `PublicSources::claim()`
   returns the one source whose base the first segment is, alone, or else every root claimer in order, and
-  `ContentRouter` asks them in turn until one's `lookup()` answers (content's pages, then the resources at the root,
+  `ContentRouter` asks them in turn until one's `lookup()` answers (Hata's `resources` source, whose root owners are
+  content's root types and the site's resources at the root, asked in the registry's order, content's types first;
   then a module's by its `order`; a base claimer that misses is a 404, the root ones are not asked). The root is one
   address space: before a root owner takes a path it asks the others, `PublicSources::rootHolder($locale, $path,
   except: <own key>)` (the first other root source whose `holds()` says yes, or null; `atRoot($locale)` lists the root
-  claimers). Resources ask it when a root record's slug is checked, content's pages when a page's slug is, and a
-  module's own writes must ask it the same way, so a page cannot take a path a module serves and the module cannot
-  take a page's. `PublicSources::isBase($locale, $segment)` tells a root owner a first segment is some source's base.
-  Each source's `holds()` is asked only on such a write; a lookup never asks it.
-- `modify()` does not check the bases again; `remove()` frees them (content's pages may then take them).
+  claimers). The resources' engine asks it when a root record's slug is checked (a page's among them), and a module's
+  own writes must ask it the same way, so a page cannot take a path a module serves and the module cannot take a
+  page's. `PublicSources::isBase($locale, $segment)` tells a root owner a first segment is some source's base. Each
+  source's `holds()` is asked only on such a write; a lookup never asks it.
+- **A module at the root holds every first segment it serves.** The resources' engine asks `holds()` for a root
+  record's first segment only (a slug below a parent is not checked against other sources: its parent already holds
+  the segment). So a module whose source answers `/shop/<item>` must answer `holds($locale, 'shop')` too (and for
+  every first segment it serves), or a page may take `/shop` and answer before the module's `/shop/...` addresses
+  stop working.
+- **Concurrent saves.** While a language's root has more than one owner, the engine's saves of a root path hold a
+  short lock per language and first segment (`Hata\Support\Resources\RootPathLock`, Laravel's atomic cache lock on
+  the default store) until their transaction ends. A module's root source that writes its own paths takes the same
+  lock inside its save's transaction before it asks `rootHolder()`: `app(RootPathLock::class)->hold($model, $locale,
+  $path)` (refused with a `slug` `ValidationException` when another save holds it past `$waitSeconds`).
+- `modify()` does not check the bases again; `remove()` frees them (the resources' root records, pages among them,
+  may then take them).
 - **A site's own routes always win**: the content route is a `fallback()`, so a route the site declares inside a base
   (`/catalog/special`) is matched first.
 - A source is kept for the whole process: it never holds a request-scoped service, it resolves one when it needs it.
 - **Cost.** `claim()` is in memory; an address no source claims costs nothing more. A source's own queries are its
   own; at the root a miss costs every root claimer's lookup in turn, so each source at the root adds its own miss
-  queries to a root miss (content's pages two, the resources one per root table and one for redirects), and a hit of
-  a later claimer pays the earlier ones' misses.
+  queries to a root miss (the `resources` source one per root table, content's `entries` among them, and one for the
+  redirects across them), and a hit of a later claimer pays the earlier ones' misses.
 
 ## Public pages: view data and head
 

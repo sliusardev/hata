@@ -84,10 +84,13 @@ class SaveRecord
      * in the address space). An empty slug is made from the title, with `-2`, `-3`… on a clash (the `HasPublicAddress`
      * trait). Errors are keyed `address.slug`, and a parent's by its field
      * (`data.<foreign key>`, else `address.slug`). The trait then builds the path and moves the records below. Two
-     * saves that take one path at once both pass the checks; the unique index of the path (`Resource::pathIndex()`)
-     * refuses the second, which comes out as the `address.slug` "taken" error; likewise two saves that take one
-     * language of a group (a new translation, a language move) give the second the `locale` "taken" error
-     * (`refusals()`, no query).
+     * saves that take one path at once in one resource (one content type) both pass the checks; the unique index of
+     * the path (`Resource::pathIndex()`) refuses the second, which comes out as the `address.slug` "taken" error. The
+     * index covers one table (one type on `entries`): at a root shared by several owners the path's first segment is
+     * locked before the check (`ResourcePaths::beforeSave()`, `RootPathLock`, until the transaction ends), so a save
+     * of the same address from another table or type waits and then sees it (`taken`), or is refused with
+     * `address.slug` "busy" after `RootPathLock::$waitSeconds`. Two saves that take one language of a group (a new
+     * translation, a language move) give the second the `locale` "taken" error (`refusals()`, no query).
      *
      * @param  array<string, mixed>  $data  field name → form value
      * @param  (Closure(Model): void)|null  $alsoSave

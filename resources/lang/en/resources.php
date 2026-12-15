@@ -66,6 +66,7 @@ return [
             'preview' => 'Preview on site',
             'no_page' => 'This language has no pages of this kind, so the record has no address in it.',
             'changed_meanwhile' => 'Someone else changed this record meanwhile. Reload the page and try again.',
+            'busy' => 'Someone else is saving a record at an address that starts the same way. Try again in a moment.',
             'parent_gone' => 'The chosen parent no longer exists. Choose another one.',
             'parent_language' => 'The parent is in another language. Choose one in this record’s language.',
             'parent_below' => 'A record cannot be filed under itself or under a record below it.',

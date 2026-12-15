@@ -126,9 +126,9 @@ class ContentSitemap
     {
         foreach ($types as $key => $type) {
             foreach ($newest[$key] ?? [] as $locale => $latest) {
-                $base = trim((string) $type->base($locale), '/');
+                $base = $type->publicBase($locale);
 
-                if ($base === '') {
+                if ($base === null || $base === '') {
                     continue;
                 }
 
@@ -192,6 +192,8 @@ class ContentSitemap
      */
     private function flush(array $group): Generator
     {
+        // a record in a language its type's address leaves out has no address (ContentType::publicBase())
+        $group = array_values(array_filter($group, fn (Entry $entry): bool => $entry->type()->publicBase($entry->locale) !== null));
         $alternates = [];
 
         if (count($group) > 1) {

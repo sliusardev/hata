@@ -23,13 +23,13 @@ use Hata\Models\EntryGroup;
 use Hata\Resources\PublicAddress;
 use Hata\Resources\Resource;
 use Hata\Resources\ResourceKind;
+use Hata\Resources\Resources;
 use Hata\Rules\PublicSlug;
 use Hata\Support\Admin\Forms\FormContext;
 use Hata\Support\Content\ContentTypes;
 use Hata\Support\Content\HomePage;
 use Hata\Support\Database\ColumnsSql;
 use Hata\Support\Localization\ContentLocales;
-use Hata\Support\Localization\LanguageCatalog;
 use Hata\Support\Settings\SiteSettings;
 use Hata\Tables\Columns\Column;
 use Hata\Tables\Columns\Layout\Component;
@@ -41,6 +41,7 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Lang;
 use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
+use ReflectionMethod;
 
 /**
  * One kind of content: a ready-made resource over the `entries` table (`Resource`, kind `Content`), drawn and saved
@@ -125,12 +126,13 @@ abstract class ContentType extends Resource
     }
 
     /**
-     * How the type's records are addressed (`Resource::publicAddress()`): built from `base()` in every language of the
-     * catalogue (`''` where the type has none: at the root, one address space with every root owner; `root()` when it
-     * has none in any language), a tree through `parent` when `hierarchical()`, the excerpt as the head's description
-     * and the image as its picture where the type `supports()` them. Null for a block type (no addresses). A type may
-     * return its own address, as any resource. Read once, when the type registers: one `base()` call per catalogue
-     * language, no query.
+     * How the type's records are addressed (`Resource::publicAddress()`): at `base()` in each language (`''` where the
+     * type has none: at the root, one address space with every root owner), asked once per language when an address
+     * first needs it, a tree through `parent` when `hierarchical()`, and the excerpt as the head's description where the
+     * type `supports()` it (read by a replaced show page; content's own page builds its head itself). Null for a block
+     * type (no addresses). A type may return its own address, as any resource: every address of its records is then
+     * built from it (`publicBase()`), whatever `base()` says. Built when the type registers, in memory: no `base()` call
+     * and no query.
      */
     public function publicAddress(): ?PublicAddress
     {
@@ -138,28 +140,24 @@ abstract class ContentType extends Resource
             return null;
         }
 
-        $bases = [];
-
-        foreach (app(LanguageCatalog::class)->codes() as $locale) {
-            $bases[$locale] = trim((string) $this->base($locale), '/');
-        }
-
-        $distinct = array_values(array_unique($bases));
-        $address = match (true) {
-            $distinct === [''] => PublicAddress::root(),
-            count($distinct) === 1 => PublicAddress::base($distinct[0]),
-            default => PublicAddress::base($bases),
-        };
+        $address = PublicAddress::base(fn (string $locale): string => trim((string) $this->base($locale), '/'));
 
         if ($this->hierarchical()) {
             $address = $address->nestedIn('parent');
         }
 
-        if ($this->supports('excerpt')) {
-            $address = $address->description('excerpt');
-        }
+        return $this->supports('excerpt') ? $address->description('excerpt') : $address;
+    }
 
-        return $this->supports('image') ? $address->image('image_id') : $address;
+    /**
+     * The base of the type's addresses in the language as its registered public address gives it (`publicAddress()`,
+     * which the lookup, a record's `Entry::url()`, the list's address, the sitemap and the menus all read): `''` at the
+     * root, null where the type has no pages (a block type, or an address of its own that leaves the language out).
+     * In memory, no query.
+     */
+    public function publicBase(string $locale): ?string
+    {
+        return (app(Resources::class)->address($this) ?? $this->publicAddress())?->baseFor($locale);
     }
 
     /**
@@ -299,7 +297,7 @@ abstract class ContentType extends Resource
      */
     public function getPublicUrl(Model $record, ?string $locale = null): ?string
     {
-        return $record instanceof Entry && $this->routable() ? $record->url() : null;
+        return $record instanceof Entry && $this->publicBase($record->locale) !== null ? $record->url() : null;
     }
 
     /**
@@ -394,13 +392,19 @@ abstract class ContentType extends Resource
 
     /**
      * Refuses a base that is not one segment in the slug format (PublicSlug::FORMAT), such as `blog/news`, `/blog` or
-     * `Blog`: the content route would never match the addresses Entry::url() builds with it. Null (the root) passes.
+     * `Blog`: the content route would never match the addresses Entry::url() builds with it. The base is `base()`'s,
+     * or, for a type that returns its own `publicAddress()`, that address's (the given one: built once by a caller that
+     * checks many languages). The root (null; `''` in an address) and a language without pages pass.
      *
      * @throws InvalidArgumentException
      */
-    public function assertValidBase(string $locale): void
+    public function assertValidBase(string $locale, ?PublicAddress $address = null): void
     {
-        $base = $this->base($locale);
+        // a type that keeps Hata's address is held to its base() as written (`/blog` and `''` are mistakes, though the
+        // address trims them); one with its own address to that address's bases
+        $own = (new ReflectionMethod($this, 'publicAddress'))->getDeclaringClass()->getName() !== self::class;
+        $base = $own ? ($address ?? $this->publicAddress())?->baseFor($locale) : $this->base($locale);
+        $base = $own && $base === '' ? null : $base;
 
         if ($base !== null && preg_match(PublicSlug::FORMAT, $base) !== 1) {
             throw new InvalidArgumentException("The base [{$base}] of content type [{$this->key()}] in [{$locale}] is not a slug.");
@@ -488,7 +492,7 @@ abstract class ContentType extends Resource
      */
     public function hasList(string $locale): bool
     {
-        return $this->routable() && ! $this->isTaxonomy() && trim((string) $this->base($locale), '/') !== '';
+        return ! $this->isTaxonomy() && ! in_array($this->publicBase($locale), [null, ''], true);
     }
 
     /**
@@ -500,7 +504,7 @@ abstract class ContentType extends Resource
             return null;
         }
 
-        return app(ContentLocales::class)->route('content', ['path' => trim((string) $this->base($locale), '/')], $locale);
+        return app(ContentLocales::class)->route('content', ['path' => (string) $this->publicBase($locale)], $locale);
     }
 
     /**

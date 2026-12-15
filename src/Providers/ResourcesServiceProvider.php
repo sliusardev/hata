@@ -35,6 +35,7 @@ use Hata\Support\Resources\PublicResourceRecords;
 use Hata\Support\Resources\ResourcePaths;
 use Hata\Support\Resources\ResourceSource;
 use Hata\Support\Resources\ResourceTranslations;
+use Hata\Support\Resources\RootPathLock;
 use Hata\Support\Resources\ViewOnSite;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -90,6 +91,8 @@ class ResourcesServiceProvider extends ServiceProvider
         // One per request (or queued job): the model hooks of every save share it, and it keeps the schema reads of
         // a delete for good (`ResourcePaths::detaches()`) for the rest of the request.
         $this->app->scoped(ResourcePaths::class);
+        // the root's locks this process holds, until their transactions end (whatever request or job took them)
+        $this->app->singleton(RootPathLock::class);
         // remembers the lists of `resource_records()` for the request
         $this->app->scoped(PublicResourceRecords::class);
     }

@@ -70,8 +70,8 @@ final class PublicSources extends Registry
     }
 
     /**
-     * Frees the source's bases for the addresses of the others (content's pages at the root among them); checks
-     * nothing.
+     * Frees the source's bases for the addresses of the others (the root records of the resources' source, pages
+     * among them); checks nothing.
      */
     public function remove(string $key): static
     {
@@ -118,9 +118,9 @@ final class PublicSources extends Registry
     /**
      * The first source at the root in the language, other than `$except`, that holds the path there
      * (PublicSource::holds()): what a root owner asks before it takes a path, so a path at the root is held once
-     * across sources. The resources ask it for the others (content's pages, a module's), content's pages for the
-     * resources at the root, a module's writes for everyone. Each source asked costs its own `holds()`; none for a
-     * language where no other source is at the root.
+     * across sources. The resources' engine asks it for the modules' root sources (its own root owners, content's
+     * pages among them, are one space it checks itself); a module's writes ask it for everyone. Each source asked costs
+     * its own `holds()`; none for a language where no other source is at the root.
      */
     public function rootHolder(string $locale, string $path, ?string $except = null): ?PublicSource
     {

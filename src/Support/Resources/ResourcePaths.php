@@ -43,7 +43,7 @@ class ResourcePaths
      */
     private array $detaching = [];
 
-    public function __construct(private readonly Resources $resources) {}
+    public function __construct(private readonly Resources $resources, private readonly RootPathLock $rootLock) {}
 
     /**
      * The record's path from its slug: its parent's path + `/` + slug, or the slug alone at the base. The parent is
@@ -77,11 +77,11 @@ class ResourcePaths
     }
 
     /**
-     * Whether a record of a resource at the root in the language holds the path there, trashed or not, or an old path
-     * of one leads from it (`resource_redirects`: a page taking it would answer first and hide the redirect): the root
-     * owners' answer to `PublicSource::holds()` (ResourceSource), which content's pages and a module's source at the
-     * root ask before they take a path. One query per model at the root and one for the redirects (asked on writes
-     * only), none when no resource is there.
+     * Whether a record of a resource at the root in the language (content's root types among them) holds the path
+     * there, trashed or not, or an old path of one leads from it (`resource_redirects`: a module's record taking it
+     * would hide the redirect): the root owners' answer to `PublicSource::holds()` (ResourceSource), which a module's
+     * source at the root asks before it takes a path. One query per model at the root and one for the redirects
+     * (asked on writes only), none when no resource is there.
      */
     public function holdsAtRoot(string $locale, string $path): bool
     {
@@ -103,12 +103,13 @@ class ResourcePaths
     }
 
     /**
-     * Whether a slug may not be used where it sits: at the first level below a base, a reserved name (`ReservedSlugs`),
-     * as content's records at the top of the address. At the root (the resource's base in the language is `''`) also
-     * any public source's base in the language (content's types', the resources', a module's) and a path another source
-     * at the root holds (`PublicSources::rootHolder()`, content's pages among them: one address space across tables).
-     * Below a parent nothing is reserved. In memory below a base; at the root the other root sources' `holds()` (two
-     * queries for content's pages), asked only when the rest let the slug through.
+     * Whether a slug may not be used where it sits: at the first level below a base, a reserved name (`ReservedSlugs`).
+     * At the root (the resource's base in the language is `''`) also any public source's base in the language
+     * (content's types', the resources', a module's) and a path a module's source at the root holds
+     * (`PublicSources::rootHolder()`, the resources' own source left out: its root owners, content's pages among them,
+     * are one address space that `holder()` checks). Below a parent nothing is reserved (a module at the root holds
+     * every first segment it serves). In memory below a base; at the root the module root sources' `holds()` (none
+     * without one), asked only when the rest let the slug through.
      */
     public function isReserved(Resource $resource, ?string $locale, ?string $parentPath, string $slug): bool
     {
@@ -405,12 +406,18 @@ class ResourcePaths
     /**
      * The slug the Address card put on the record, when not empty, checked under the parent `lockForSave()` kept on
      * it (`ResourceSlug`: not reserved at the base, not held in the address space); an empty one is made from the
-     * title on the save (`saving()`), which also builds the path.
+     * title on the save (`saving()`), which also builds the path. Before the check, a save whose path may change at a
+     * root shared by several owners holds the root's lock of the path's first segment (`RootPathLock`, until the
+     * transaction ends), so a save of the same address from another table waits and then sees this one's path.
      *
      * @throws ValidationException keyed `slug`
      */
     public function beforeSave(Resource $resource, Model $record): void
     {
+        if ($this->pathMayChange($resource, $record)) {
+            $this->holdRoot($resource, $record, $this->join($this->parentPath($resource, $record), $this->slugOf($resource, $record)));
+        }
+
         $slug = (string) $record->getAttribute('slug');
 
         if ($slug !== '') {
@@ -500,7 +507,7 @@ class ResourcePaths
         $stored = $record->getOriginal('path');
         $restoring = $this->isRestoring($record, dirty: true);
 
-        if ($record->exists && is_string($stored) && $stored !== '' && ! $restoring && ! $record->isDirty(['slug', 'locale', ...$this->parentKeys($resource, $record)])) {
+        if (! $this->pathMayChange($resource, $record)) {
             return;
         }
 
@@ -525,7 +532,15 @@ class ResourcePaths
         }
 
         if ($this->join($parentPath, $slug) !== $stored || $restoring || $record->isDirty('locale')) {
-            $slug = $this->uniqueSlug($resource, $record, $slug);
+            // at a root shared by several owners, checked under the lock of the path's first segment; a suffix that
+            // lands on another first segment takes that one's too and checks again (RootPathLock)
+            $wanted = $slug;
+            $this->holdRoot($resource, $record, $this->join($parentPath, $wanted));
+            $slug = $this->uniqueSlug($resource, $record, $wanted);
+
+            for ($tries = 0; $tries < 10 && $this->holdRoot($resource, $record, $this->join($parentPath, $slug)); $tries++) {
+                $slug = $this->uniqueSlug($resource, $record, $wanted);
+            }
         }
 
         $locale = $this->localeOf($resource, $record);
@@ -544,6 +559,36 @@ class ResourcePaths
 
         $record->setAttribute('slug', $slug);
         $record->setAttribute('path', $this->join($parentPath, $slug));
+    }
+
+    /**
+     * Whether a save may give the record another path: a new record, one without a path yet, one leaving the trash,
+     * or one whose slug, language or parent changes. In memory.
+     */
+    private function pathMayChange(Resource $resource, Model $record): bool
+    {
+        $stored = $record->getOriginal('path');
+
+        return ! $record->exists || ! is_string($stored) || $stored === '' || $this->isRestoring($record, dirty: true)
+            || $record->isDirty(['slug', 'locale', ...$this->parentKeys($resource, $record)]);
+    }
+
+    /**
+     * Holds the root's lock of the path's first segment (`RootPathLock::hold()`) when the record's addresses sit at
+     * the root in its language and that root has more than one owner; true when the lock was taken now. In memory
+     * otherwise (a site with only pages at the root takes none).
+     *
+     * @throws ValidationException keyed `slug` when another save holds it too long
+     */
+    private function holdRoot(Resource $resource, Model $record, string $path): bool
+    {
+        $locale = $this->localeOf($resource, $record);
+
+        if ($locale === null || ! $this->resources->isAtRoot($resource, $locale) || ! $this->rootLock->isShared($locale)) {
+            return false;
+        }
+
+        return $this->rootLock->hold($record, $locale, $path);
     }
 
     /**
@@ -906,17 +951,6 @@ class ResourcePaths
         $record->setRelation($relation, $parent);
 
         return $parent;
-    }
-
-    /**
-     * The table's unique index of a path (`Resource::pathIndex()`: `(locale, path)` for a translatable resource, else
-     * `(path)`).
-     *
-     * @return list<string>
-     */
-    public function pathIndex(Resource $resource): array
-    {
-        return $resource->pathIndex();
     }
 
     /**

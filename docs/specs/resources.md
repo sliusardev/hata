@@ -1376,8 +1376,19 @@ an import, a seeder, a site's own code) keeps them, not only `SaveRecord`:
   `(type, locale, path)` for a content type; a write inside
   `beforeSave()` is caught the same way), while a plain Eloquent save (an import, a seeder, parallel queue
   workers) gets the database's `UniqueConstraintViolationException`, to retry; without a race a plain save keeps its
-  silent `-2`. The index covers one table: two tables that share a base (an `under()` pair) are kept apart by the
-  checks only (see Known limits).
+  silent `-2`. The index covers one table (one content type on `entries`): two tables that share a base (an `under()`
+  pair) are kept apart by the checks only (see Known limits). **At a root shared by several owners** (a language
+  whose root holds more than one: `Resources::atRoot()` with more than one resource, a module's root source counted)
+  the root's one address space is kept under concurrent saves too: a save whose path may change holds a short lock
+  named by the language and the path's first segment (`Hata\Support\Resources\RootPathLock`; `/about/team` and
+  `/about` share one) before the slug is checked (`ResourcePaths::beforeSave()`, and `saving()` for any Eloquent
+  save, which also takes the lock of a suffixed slug's own first segment and checks again), until the record
+  connection's transaction commits or rolls back. A second save of the same first segment, from any table, waits for
+  it (`RootPathLock::$waitSeconds`, 5) and then sees the first one's path (`taken`, or a suffix), or is refused with
+  the `slug` error `resources.form.address.busy` when it waited too long. The locks are Laravel's atomic cache locks on
+  the default cache store, the one the media locks use: one store shared by web, queue and CLI (never `array` in
+  production); a lock its process never released expires after 30 seconds. A language whose root has one owner (a
+  site with only pages at the root) takes no lock, decided in memory.
 - **Renaming or moving** (`saved`): when the path changed, `moveDescendants()` gives every record below the old path
   (this resource's table and each resource under it at any depth, same language, trashed ones included) the new
   prefix in one `UPDATE` per table (`Hata\Support\PublicSite\PathPrefix::replace()`, an `UPDATE` over the rows of the
@@ -1679,8 +1690,11 @@ At the root (asserted, `PublicRootTest`): an address whose first segment is a ba
 root, asks no resource table (a root miss with the pages only costs two queries, as before 6b); each root table adds
 one query to a root miss and the root owners share one redirect query (a miss with the pages and one root resource:
 three; with a second root table: four; several resources of one table: one query together); a page at the root costs
-one query, a root record of a later table one per table up to the one holding it. A save of a root record whose path
-changes adds the other root sources' `holds()` per slug tried (two queries for content's pages). Its page then runs a fixed number of queries, whatever the
+one query, a root record of a later table one per table up to the one holding it (on `entries`, two root content
+types holding one path written around Hata answer the earlier registered, in the same one query). A save of a root
+record whose path changes adds a module root source's `holds()` per slug tried (none without one: the root owners on
+the resources' engine are one space already), and, at a root with more than one owner, one cache lock and its release
+(`RootPathLock`; one more per suffix that lands on another first segment); no query. Its page then runs a fixed number of queries, whatever the
 depth: one for its ancestors per resource that may hold them (none at the top), one for its children (a tree only), two
 for the records under it (a page and its count; none when `getPublicRecordsQuery()` is null), one per relationship field
 made public, one `BodySanitizer::clean()` per rich text field made public (CPU, no query), and one for all the pictures
@@ -1736,12 +1750,13 @@ computed list is better cached by the site. The content width reads two config v
   records, trashed ones included): `hata::resources.form.address.locale_has_children`.
 - A resource at the root must be translatable: a root without translations would hold one path in every language at
   once, against pages per language.
-- The root's one address space is kept by the save's checks across tables (and by each table's unique index inside
-  it): two saves at the same moment in two root tables at the same path may both commit, and the lookup then answers
-  the earlier root claimer (content's page first, then the resources in registration order). Rows written around Hata
-  are answered the same way. A redirect at the root is answered only after every root claimer's records missed, and
-  content's pages answer their own redirects before the resources' records are asked (until content moves onto the
-  engine).
+- The root's one address space is kept by the save's checks across tables, by each table's unique index inside it,
+  and, at a root with several owners, by the root's lock (`RootPathLock`) under concurrent saves. The lock lives in the
+  cache: a site whose web, queue and CLI do not share one cache store (or that uses `array`) is not protected across
+  them. Rows written around Hata may still hold one path twice (or a site upgraded from before v0.23.0, when two root
+  content types could each hold `/about`): the lookup answers the earliest registered root owner (content's types
+  first), and `hata:content-check` lists such paths. A redirect at the root is answered only after every root owner's
+  records missed.
 - Several resources on one table share its unique index: a row of a kind no resource owns still holds its path in the
   index (an `insert()` written around Hata).
 - A record's page lists only the records filed directly under it (a resource changes that with

@@ -36,7 +36,7 @@ abstract class PublicSource implements Entry
 
     /**
      * The first segments this source claims in the language, matched in memory. `''` claims the root (the whole
-     * path is the source's): content's pages, the resources at the root, a module's records. Several sources may claim
+     * path is the source's): the resources at the root (content's pages among them), a module's records. Several sources may claim
      * the root; they share one address space there (`holds()`), and the router asks them in order until one answers.
      *
      * @return list<string>
@@ -71,9 +71,11 @@ abstract class PublicSource implements Entry
     /**
      * Whether a record of the source holds the path at the root in the language (trashed ones included, where the
      * source has a trash): the other root owners ask it before they take a path there, so a path at the root is held
-     * once (`PublicSources::rootHolder()`; resources ask it when a root record's slug is checked, content's pages too).
-     * Asked of a source that claims the root (`''` in bases()). By default whether its lookup answers the path; a
-     * source whose lookup leaves out trashed records overrides it.
+     * once (`PublicSources::rootHolder()`; the resources' engine asks a module's source when a root record's slug is
+     * checked, a page's included, and a module asks the `resources` source). Only a root record's first segment is
+     * asked, never a path below a parent: a module answers true for every first segment it serves (`shop` for
+     * `/shop/<item>`). Asked of a source that claims the root (`''` in bases()). By default whether its lookup answers
+     * the path; a source whose lookup leaves out trashed records overrides it.
      */
     public function holds(string $locale, string $path): bool
     {

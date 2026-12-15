@@ -6,9 +6,11 @@ use Closure;
 use Hata\Content\ContentType;
 use Hata\Content\Types\PagesType;
 use Hata\Models\Entry;
+use Hata\Support\Localization\ContentLocales;
 use Hata\Support\Resources\ResourceRecord;
 use Hata\Themes\ThemeViews;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Route;
 
 /**
  * What the site's home draws in a language, and the page chosen as the home (`hata.content.home_page`): the record
@@ -18,6 +20,7 @@ use Illuminate\Support\Facades\DB;
  *
  * 0. the site's own route for `/`, registered after Hata's (a site's `routes/web.php` loads after the packages'):
  *    it takes the address, and Hata's `HomeController` never runs (`ContentLocales::route('home')` still gives `/`);
+ *    the chosen page then answers at its own address in that language (isHatasIn());
  * 1. the chosen record (a pages-type record of the chosen group in the language), when it is public there;
  * 2. the theme's own home view (`theme::home`);
  * 3. Hata's plain home (a record is chosen but is not public in the language), else Hata's introduction.
@@ -139,6 +142,17 @@ class HomePage
         $record?->loadPublicImage();
 
         return $this->records[$locale] = $record;
+    }
+
+    /**
+     * Whether Hata's home draws in the language (`HomeController`, steps 1 to 3): everywhere but in the language whose
+     * home is `/` (no prefix) while the site's own route for `/` holds it (step 0: Laravel then drops Hata's `home`
+     * name, as `ContentLocales::route()` reads it). There the chosen page is not drawn at the home, so it stays at its
+     * own address. In memory.
+     */
+    public function isHatasIn(string $locale): bool
+    {
+        return Route::has('home') || app(ContentLocales::class)->canonicalPrefix($locale) !== null;
     }
 
     /**

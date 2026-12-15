@@ -423,11 +423,20 @@ A routable type's records are addressed by the resource address engine, `Hata\Su
 through `Entry`'s `HasPublicAddress` model events ([resources](resources.md), "Public pages: slugs, paths and
 redirects"; release 6b), so every Eloquent save keeps the rules, not only the admin's. What is content's own:
 
-- **The address** is `ContentType::publicAddress()` (overridable), built once at registration from `base()` and
-  `hierarchical()`: `PublicAddress::root()` when the type has no base in any content language (`pages`), else
-  `base(<slug>)` (`base([locale => slug])` when the languages differ); `nestedIn('parent')` for a tree type;
-  `description('excerpt')` and `image('image_id')` when the type supports them; null for a block type (`routable()`
-  false). A type without a base is a root owner beside a resource at the root: **one address space** at the root.
+- **The address** is `ContentType::publicAddress()` (overridable), built at registration from `base()` and
+  `hierarchical()`: `PublicAddress::base(<callback>)`, the callback giving `base($locale)` trimmed of slashes (`''`
+  where the type has none: the root), asked once per language when an address first needs it (registration calls no
+  `base()`); `nestedIn('parent')` for a tree type; `description('excerpt')` when the type supports it (the head's
+  description of a replaced show page; content's own page builds its head itself); null for a block type
+  (`routable()` false). A type without a base is a root owner beside a resource at the root: **one address space** at
+  the root. **Every address of a type's records follows its registered address**, whether Hata's or the type's own
+  override: `ContentType::publicBase($locale)` (the registered address's base, in memory: `''` at the root, null where
+  the address has none) builds `Entry::url()` (a `LogicException` in a language the address leaves out; there
+  `getPublicUrl()` is null and the sitemap skips the record), `listUrl()` and `hasList()`, the menus' list links, the
+  sitemap's lists and records, `hata:content-check` and the generator's checks; the lookup, the Address card and the
+  alternates read the same address through `Resources`. The base checks (`ContentTypes::assertBasesFree()`,
+  `assertValidBases()`) read the address too, except that a type keeping Hata's address is held to its `base()` as
+  written (`/blog` or `''` stays a mistake).
 - **Several types on `entries`**: `addressScope()` adds `where type = <key>`, `ownsRecord()` is an `Entry` of the type,
   `pathIndex()` is `(type, locale, path)`. A path is unique per type and language (a post and a page may share one
   below different bases), trashed records included.
@@ -1079,7 +1088,10 @@ linking to its page (one query, only for a type with taxonomies).
 **Hidden addresses.** A type's base takes that first segment for itself, so a page stored at it (or under it) before
 the base existed cannot be reached. The form refuses such new slugs (`isReserved()`); `php artisan hata:content-check`
 lists the stored ones (in every language, trashed ones included) and fails when there are any, and
-`hata:content-type` says to run it.
+`hata:content-type` says to run it. It also lists every address at the root held by more than one root owner in a
+language (content's root types and the resources at the root, trashed records included; one query per root owner and
+language, only in a language with more than one), and fails then: stored before v0.23.0, when two root content types
+could each hold `/about`, or written around Hata. The lookup answers the earliest registered owner there.
 
 **Templates.** Every public page is rendered through `Hata\Themes\ThemeViews` (`ResourcePage::show()` and `list()`,
 `HomeController`): with a theme in use, the theme's view of the page wins (a chain from
@@ -1232,7 +1244,9 @@ at `/` (asserted, `SiteWithoutContentTest`). `HomePage` (scoped) reads the setti
 - A user with `settings.edit` sees a hint strip on both ("Choose a home page in Site settings" on the introduction,
   "The home page is not published in this language" on the plain home).
 - The chosen record's own address and its translations' addresses answer 301 to that language's home with
-  `Cache-Control: no-cache` (the choice can change). A preview (an editor opening a draft) is not redirected, and pages
+  `Cache-Control: no-cache` (the choice can change), except in the language whose `/` the site's own route holds
+  (`HomePage::isHatasIn()`, in memory: no prefix and Hata's `home` name gone): the site's `/` does not draw the page,
+  so the page answers at its own address there. A preview (an editor opening a draft) is not redirected, and pages
   under the chosen page keep their addresses. `HomePage::includes()` takes only `pages` records; the group loaded by
   the router proves a match, and since that list is filtered (public records, active languages) a miss falls back to
   the chosen record's group id: at most one query by primary key, remembered for the request (none at the chosen
@@ -1361,8 +1375,8 @@ left alone, and the ids kept on update.
 media query for an empty one, with the fixture type. The site's own types need no tests: `Tests\TestCase` runs every
 test with the pages type alone, whatever `config/hata.php` lists (and drops those types' permissions from the role
 defaults), so adding a type never changes a test's result; a test that needs another type registers a fixture.
-`tests/Feature/Console/CheckContentAddressesTest.php`: `hata:content-check` passing, and listing the pages at and under
-another type's base.
+`tests/Feature/Console/CheckContentAddressesTest.php`: `hata:content-check` passing, listing the pages at and under
+another type's base, and the addresses held by more than one root owner.
 `tests/Feature/Console/MakeContentTypeTest.php`: the generator on copies of the project's own config and language
 files (the class, the config entry, the lines in both languages), the options, every refusal changing nothing, and a
 file of another shape left alone.

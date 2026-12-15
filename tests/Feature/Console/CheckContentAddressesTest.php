@@ -3,6 +3,7 @@
 use Hata\Models\Entry;
 use Hata\Support\Content\ContentTypes;
 use Hata\Support\Settings\SiteSettings;
+use Illuminate\Support\Facades\DB;
 use Tests\Fixtures\ProductsType;
 
 beforeEach(function () {
@@ -50,4 +51,49 @@ test('it fails for a type whose base is not one slug', function () {
     });
 
     $this->artisan('hata:content-check')->expectsOutputToContain('is not a slug')->assertFailed();
+});
+
+/**
+ * A second content type at the root, beside the pages.
+ */
+function secondRootType(): void
+{
+    app(ContentTypes::class)->register(new class extends ProductsType
+    {
+        public function key(): string
+        {
+            return 'specials';
+        }
+
+        public function base(string $locale): ?string
+        {
+            return null;
+        }
+    });
+}
+
+test('it lists the addresses held by more than one root owner, trashed records too, and fails', function () {
+    secondRootType();
+    Entry::factory()->create(['slug' => 'about', 'path' => 'about']);
+    Entry::factory()->create(['type' => 'specials', 'slug' => 'about', 'path' => 'about']);
+    Entry::factory()->inLocale('uk')->create(['slug' => 'sale', 'path' => 'sale']);
+    Entry::factory()->inLocale('uk')->create(['type' => 'specials', 'slug' => 'sale', 'path' => 'sale', 'deleted_at' => now()]);
+    // stored before the root was one address space: a save now suffixes the second
+    Entry::withTrashed()->where('type', 'specials')->update(['path' => DB::raw("replace(path, '-2', '')")]);
+
+    $this->artisan('hata:content-check')
+        ->expectsOutputToContain('2 address(es) at the root are held by more than one resource')
+        ->expectsOutputToContain('/about')
+        ->expectsOutputToContain('pages, specials')
+        ->assertFailed();
+});
+
+test('it passes with several root owners when no address at the root is held twice', function () {
+    secondRootType();
+    Entry::factory()->create(['slug' => 'about', 'path' => 'about']);
+    Entry::factory()->create(['type' => 'specials', 'slug' => 'about', 'path' => 'about']);
+
+    expect(Entry::query()->where('type', 'specials')->value('path'))->toBe('about-2');
+
+    $this->artisan('hata:content-check')->assertSuccessful();
 });

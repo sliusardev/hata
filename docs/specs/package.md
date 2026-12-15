@@ -108,7 +108,11 @@ alias: `Hata\Support\Content\EntryPaths`, `Hata\Rules\EntrySlug` (use `ResourceS
 `ResourcePaths`) and the `hata::content.slug.*` messages (now `hata::resources.form.slug.*`) are gone. Content types'
 trash is pruned by `hata:resources-prune-trash`; `hata:content-prune-trash` prunes block types only (until roadmap
 item 7). A reserved name is refused at the first level below a type's base too, and a page and a root record share
-one address space at the root.
+one address space at the root. **After upgrading, run `php artisan hata:content-check`**: before v0.23.0 two content
+types at the root could each hold `/about`; the command lists every address at the root held by more than one root
+owner in a language (and fails then), and only the earliest registered answers it now, so change the slug of every
+record but one. Saves at a root with more than one owner take a short cache lock (`RootPathLock`, on the default cache
+store, which must be shared by web, queue and CLI as for media).
 
 The public side is one source too (decision 111): `ResourceSource` (key `resources`, order 0) answers every content
 type and resource, and `ResourcePage` draws every page. **Breaking**, with no alias: `Hata\Support\Content\ContentSource`
@@ -116,9 +120,10 @@ and `Hata\Support\Content\EntryPage` are gone, `Hata::publicSources()->find('con
 `Hata\Events\PublicPageResolved` for a content page carries `sourceKey` `resources` and a `ResourceRecord` wrapping the
 `Entry` (the hook targets `content.*` and the theme's view names do not change). New: any resource may live at the
 site's root (`PublicAddress::root()`, one address space with the pages); a theme's block positions show on resource
-pages; a content type may override `publicViewData()`, `publicMeta()`, `publicListViewData()` and `getPublicPages()`;
-a site's own `Route::get('/')` wins over Hata's home (the other languages' homes stay Hata's), and without it `/` is the
-chosen page, the theme's `home.blade.php`, or Hata's plain home or introduction.
+pages; a content type may override `publicAddress()` (every address of its records follows it:
+`ContentType::publicBase()`), `publicViewData()`, `publicMeta()`, `publicListViewData()` and `getPublicPages()`;
+a site's own `Route::get('/')` wins over Hata's home (the other languages' homes stay Hata's, and the chosen page keeps
+its own address in the language whose `/` the site holds), and without it `/` is the chosen page, the theme's `home.blade.php`, or Hata's plain home or introduction.
 
 ### What changed for v0.22.0 (Ukrainian slugs by KMU 2010)
 
@@ -910,7 +915,7 @@ Every command Hata ships is `hata:<thing>` (decision 91; no aliases).
 | `hata:dashboard-widget {name} [--width=]` | writes a dashboard widget ([admin-extensions](admin-extensions.md)) |
 | `hata:theme {key} [--name=]` | writes a starter theme ([themes](themes.md)) |
 | `hata:themes-link [--remove]` | links the themes' `assets/` into `public/themes` |
-| `hata:content-check` | lists records whose address a type's base, a reserved slug or a language prefix hides |
+| `hata:content-check` | lists records whose address a type's base, a reserved slug or a language prefix hides, and addresses at the root held by more than one root owner |
 | `hata:content-reindex-search` | rebuilds the content records' search index |
 | `hata:resources-reindex-search {resource?}` | rebuilds the resources' search index |
 | `hata:resources-paths {resource?}` | builds the slugs and paths of the records of resources with public pages (content types included) written around the model (an `insert()`, an import, a table that just got `sluggable()`), roots first, without redirects; like a save it normalises existing slugs and suffixes them on a clash, skips (and names) a row whose path would pass 255 characters, and counts the rows no root leads to; safe to run again ([resources](resources.md), "Public pages: slugs, paths and redirects") |

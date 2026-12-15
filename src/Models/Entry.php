@@ -34,6 +34,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Gate;
+use LogicException;
 
 /**
  * One content record in one language (a page, a post, a term, a block). Soft deletes are the trash. It is a resource's
@@ -389,11 +390,16 @@ class Entry extends Model implements PublicRecord, UsesMedia
 
     /**
      * The public address in the record's language (the `content` route): the language prefix (none for the default
-     * one), the base of the type, then the path. No query.
+     * one), the base of the type's registered public address there (`ContentType::publicBase()`), then the path. No
+     * query.
+     *
+     * @throws LogicException when the type's address has no base in the record's language (an address of its own that
+     *                        leaves the language out; `ContentType::getPublicUrl()` gives null there)
      */
     public function url(bool $absolute = true): string
     {
-        $base = trim((string) $this->type()->base($this->locale), '/');
+        $base = $this->type()->publicBase($this->locale)
+            ?? throw new LogicException("The record [{$this->id}] of the content type [{$this->type}] has no public address in [{$this->locale}].");
 
         return app(ContentLocales::class)->route(
             'content',

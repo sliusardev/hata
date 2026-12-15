@@ -181,7 +181,8 @@ class ResourceSource extends PublicSource
     /**
      * The record at the path of the resources at the root in the language (`Resources::atRoot()`, those switched on),
      * in the order they registered: one query per model (the resources of one table asked together,
-     * `ResourcePaths::narrow()`), the first that holds it answering; on a miss the old paths across them all
+     * `ResourcePaths::narrow()`), the first that holds it answering (on a shared table, the earliest registered of
+     * those whose records hold it, as `sharedRedirectAt()`); on a miss the old paths across them all
      * (redirectAt()). None when no resource is at the root.
      */
     private function lookupAtRoot(string $locale, string $path): ?PublicLookup
@@ -194,14 +195,19 @@ class ResourceSource extends PublicSource
 
         foreach (ResourcePaths::byModel($owners) as $group) {
             $model = $group[0]->newModel();
-            $record = ResourcePaths::narrow($model->newQuery(), $group)
+            // every row of the group's resources at the path: on a shared table (content's types on `entries`) two
+            // root types may each hold it from before the root was one space (`hata:content-check` lists them)
+            $found = ResourcePaths::narrow($model->newQuery(), $group)
                 ->where($model->qualifyColumn('locale'), $locale)
                 ->where($model->qualifyColumn('path'), $path)
-                ->first();
-            $resource = $record === null ? null : $this->resources->publicResourceOf($record);
+                ->get();
 
-            if ($record !== null && $resource !== null) {
-                return new PublicLookup($this, $this->record($resource, $record), redirect: false);
+            foreach ($group as $resource) {
+                $record = $found->first(fn (Model $candidate): bool => $resource->ownsRecord($candidate));
+
+                if ($record instanceof Model) {
+                    return new PublicLookup($this, $this->record($resource, $record), redirect: false);
+                }
             }
         }
 
@@ -251,7 +257,7 @@ class ResourceSource extends PublicSource
     /**
      * The record's page or a base's list (ResourcePage), with its alternates for `hreflang` and the switcher. The
      * chosen home page lives at its language's home: its own address answers a 301 there (a preview stays openable
-     * for editors).
+     * for editors), except in the language whose `/` the site's own route holds (`HomePage::isHatasIn()`).
      */
     public function respond(PublicMatch $match, Request $request): Response
     {
@@ -268,8 +274,11 @@ class ResourceSource extends PublicSource
         $locales = $this->locales();
         $locales->useAlternates($this->alternates($record));
 
-        // resolved here, not held: HomePage is scoped to the request
-        if (! $match->preview && $record->model instanceof Entry && app(HomePage::class)->includes($record->model)) {
+        // resolved here, not held: HomePage is scoped to the request; where the site's own `/` route holds the home,
+        // the chosen page stays at its own address (else it could not be reached)
+        $home = app(HomePage::class);
+
+        if (! $match->preview && $record->model instanceof Entry && $home->isHatasIn($record->model->locale) && $home->includes($record->model)) {
             return redirect($locales->route('home', [], $record->model->locale), 301)->header('Cache-Control', 'no-cache');
         }
 
