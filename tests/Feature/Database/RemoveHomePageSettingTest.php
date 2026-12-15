@@ -16,6 +16,9 @@ function removeHomePageSettingMigration(): Migration
 it('deletes the stored home page, moves the sitemap\'s Last-Modified and forgets the cached settings', function () {
     $this->freezeSecond();
     DB::table('settings')->insert(['key' => 'home_page', 'value' => json_encode(7), 'created_at' => now(), 'updated_at' => now()]);
+    // settings read earlier in the test's boot (MySQL and PostgreSQL boot differently) are not the ones under test
+    Cache::forget(SiteSettings::CACHE_KEY);
+    app()->forgetInstance(SiteSettings::class);
     // the settings as a process read them before the migration, the removed row among them
     expect(app(SiteSettings::class)->stored())->toHaveKey('home_page')
         ->and(Cache::has(SiteSettings::CACHE_KEY))->toBeTrue();
