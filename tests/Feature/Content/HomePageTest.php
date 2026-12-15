@@ -10,6 +10,7 @@ use Hata\Support\Localization\ContentLocales;
 use Hata\Support\Settings\SiteSettings;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Route;
 
 beforeEach(function () {
     seedRolesAndPermissions();
@@ -348,5 +349,26 @@ describe('deleting the chosen page for good', function () {
 
         expect(config('hata.content.home_page'))->toBe($uk->id)
             ->and(Setting::query()->where('key', 'home_page')->exists())->toBeTrue();
+    });
+});
+
+describe('the site\'s own route for the home', function () {
+    it('wins over Hata\'s home, whose address stays the same', function () {
+        [$uk] = homePages();
+        chooseHome($uk);
+
+        // as a site's routes/web.php, loaded after the packages' routes; Laravel then refreshes its name lookups
+        Route::get('/', fn () => 'The site home')->middleware('web');
+        Route::getRoutes()->refreshNameLookups();
+
+        $this->get('/')->assertOk()->assertSeeText('The site home')->assertDontSeeText('Ми робимо дахи.');
+
+        expect(Route::has('home'))->toBeFalse()
+            ->and(homeUrl())->toBe(url('/'));
+
+        // the other languages' homes stay Hata's, and the chosen page's own address still leads to the home
+        $this->get('/en')->assertOk()->assertSeeText('We build roofs.');
+        $this->get('/about')->assertRedirect(url('/'));
+        $this->get('/sitemap.xml')->assertOk();
     });
 });

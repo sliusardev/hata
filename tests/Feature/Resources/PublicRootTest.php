@@ -10,7 +10,6 @@ use Hata\Models\ResourceRedirect;
 use Hata\Resources\PublicAddress;
 use Hata\Resources\Resources;
 use Hata\Rules\ResourceSlug;
-use Hata\Support\Content\ContentSource;
 use Hata\Support\Content\ContentTypes;
 use Hata\Support\PublicSite\PublicLookup;
 use Hata\Support\PublicSite\PublicMatch;
@@ -393,7 +392,7 @@ describe('one address space', function () {
             ->and($sources->rootHolder('en', 'about')?->key)->toBe(ResourceSource::KEY)
             ->and($sources->rootHolder('en', 'about', except: ResourceSource::KEY))->toBeNull()
             ->and($sources->rootHolder('en', 'nothing'))->toBeNull()
-            ->and(array_map(fn (PublicSource $source): string => $source->key, $sources->atRoot('en')))->toBe([ContentSource::KEY, ResourceSource::KEY, 'shop'])
+            ->and(array_map(fn (PublicSource $source): string => $source->key, $sources->atRoot('en')))->toBe([ResourceSource::KEY, 'shop'])
             ->and(rootLanding('shop-item')->path)->toBe('shop-item-2')
             ->and(rootPage('shop-item')->path)->toBe('shop-item-3');
     });
@@ -412,11 +411,12 @@ describe('cost', function () {
         app(Resources::class)->register(new LandingResource);
         $this->get('/missing');
 
-        expect(rootLookupQueries(fn () => $this->get('/missing')->assertNotFound(), 'missing'))->toBe(4);
+        // the pages' record, the landings' record, then one redirect query across both tables
+        expect(rootLookupQueries(fn () => $this->get('/missing')->assertNotFound(), 'missing'))->toBe(3);
 
         app(Resources::class)->register(new NoticeResource);
 
-        expect(rootLookupQueries(fn () => $this->get('/missing')->assertNotFound(), 'missing'))->toBe(5);
+        expect(rootLookupQueries(fn () => $this->get('/missing')->assertNotFound(), 'missing'))->toBe(4);
     });
 
     it('asks the resources of one table in one query', function () {
@@ -425,9 +425,9 @@ describe('cost', function () {
         rootLanding('sale', more: ['kind' => 'offer']);
         $this->get('/missing');
 
-        expect(rootLookupQueries(fn () => $this->get('/missing')->assertNotFound(), 'missing'))->toBe(4)
-            // the pages' record and redirect, then the one landings query
-            ->and(rootLookupQueries(fn () => $this->get('/sale')->assertOk(), 'sale'))->toBe(3)
+        expect(rootLookupQueries(fn () => $this->get('/missing')->assertNotFound(), 'missing'))->toBe(3)
+            // the pages' record, then the one landings query
+            ->and(rootLookupQueries(fn () => $this->get('/sale')->assertOk(), 'sale'))->toBe(2)
             ->and(app(ResourcePaths::class)->holdsAtRoot('en', 'sale'))->toBeTrue();
 
         // one space across the kinds; a row of a kind no resource owns is no one's

@@ -272,13 +272,19 @@ class ContentLocales
 
     /**
      * The address of a localized route in a language (the current one when null): the plain route for the
-     * default language while its prefix is off, the copy prefixed with the language's prefix otherwise.
+     * default language while its prefix is off, the copy prefixed with the language's prefix otherwise. A site's own
+     * route for `/` takes the address of Hata's `home` (`HomePage`), and with it the name once Laravel refreshes its
+     * lookups: the home's address stays `/`.
      *
      * @param  array<string, mixed>  $parameters
      */
     public function route(string $name, array $parameters = [], ?string $locale = null, bool $absolute = true): string
     {
         $prefix = $this->canonicalPrefix($locale ?? $this->current()->code);
+
+        if ($prefix === null && $name === 'home' && ! Route::has('home')) {
+            return $absolute ? url('/') : '/';
+        }
 
         return $prefix === null
             ? route($name, $parameters, $absolute)

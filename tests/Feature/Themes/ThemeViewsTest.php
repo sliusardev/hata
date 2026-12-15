@@ -9,7 +9,8 @@ use Hata\Models\Entry;
 use Hata\Resources\PublicAddress;
 use Hata\Resources\Resources;
 use Hata\Support\Content\ContentTypes;
-use Hata\Support\Content\EntryPage;
+use Hata\Support\Resources\ResourcePage;
+use Hata\Support\Resources\ResourceRecord;
 use Hata\Support\Settings\SiteSettings;
 use Hata\Themes\ThemeRepository;
 use Hata\Themes\ThemeViews;
@@ -299,6 +300,6 @@ it('draws a theme home through a term chain when the record is a term', function
     $acme = publicRecord('brands', 'Acme');
 
     expect(app(ThemeViews::class)->home($acme, 'hata::site.home'))->toBe('theme::term')
-        ->and(app(EntryPage::class)->response($acme, null, preview: false, languageOff: false, home: true)->getContent())
+        ->and(app(ResourcePage::class)->show(new ResourceRecord($acme->type(), $acme, true), preview: false, languageOff: false, viewer: null, home: true)->getContent())
         ->toContain('THEME terms-only: term Acme');
 });

@@ -69,8 +69,8 @@ it('PublicPageResolved is dispatched for entries and resource records', function
 
     Event::assertDispatched(PublicPageResolved::class, fn (PublicPageResolved $event): bool => $event->sourceKey === 'resources'
         && $event->record instanceof ResourceRecord && $event->record->model->is($dealer));
-    Event::assertDispatched(PublicPageResolved::class, fn (PublicPageResolved $event): bool => $event->sourceKey === 'content'
-        && $event->record instanceof Entry && $event->record->is($about));
+    Event::assertDispatched(PublicPageResolved::class, fn (PublicPageResolved $event): bool => $event->sourceKey === 'resources'
+        && $event->record instanceof ResourceRecord && $event->record->model->is($about));
     Event::assertDispatched(PublicPageResolved::class, fn (PublicPageResolved $event): bool => $event->record === null
         && $event->list === app(Resources::class)->get('dealers'));
 });

@@ -89,7 +89,6 @@ use Hata\Support\Assets\HataAssets;
 use Hata\Support\Assets\HataVite;
 use Hata\Support\Config\HataConfig;
 use Hata\Support\Content\BodySanitizer;
-use Hata\Support\Content\ContentSource;
 use Hata\Support\Content\ContentTypes;
 use Hata\Support\Content\HomePage;
 use Hata\Support\Content\PublicRecords;
@@ -215,7 +214,6 @@ class HataServiceProvider extends ServiceProvider
             $this->registerAdminTopbar();
             $this->registerDashboardWidgets();
             $this->registerListColumns();
-            $this->app->make(PublicSources::class)->add(new ContentSource);
             // the site's pages, with their permissions, before any provider boots
             $this->app->make(Pages::class);
         });

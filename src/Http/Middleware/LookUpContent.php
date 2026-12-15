@@ -11,9 +11,10 @@ use Symfony\Component\HttpFoundation\Response;
 /**
  * Looks up what a content address holds before the session starts (it is ordered before StartSession by
  * HataServiceProvider::configureMiddleware()), so a slug-shaped address with no record and no redirect (`/wp-admin`,
- * `/xmlrpc`) answers 404 with no session and no cookie. A miss costs a query per source that claims the address
- * (content's record and its redirect; at a resource base, one per resource sharing the base and the redirect, so
- * three with an `under()` pair) and none outside every base. Only on the `content` routes; their pages are plain
+ * `/xmlrpc`) answers 404 with no session and no cookie. A miss costs the claiming sources' queries (the resources'
+ * source, `ResourceSource`: at the root one per table of the resources there and one for the old paths, so two on a
+ * site whose root holds only content's pages; at a base one per resource sharing it and the old paths) and none
+ * outside every base. Only on the `content` routes; their pages are plain
  * Blade, except a resource's page replaced through `getPublicPages()`, which may be a full-page Livewire component
  * (its own requests to `/livewire/...` never pass here).
  *

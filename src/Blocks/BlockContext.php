@@ -2,16 +2,16 @@
 
 namespace Hata\Blocks;
 
-use Hata\Content\ContentType;
 use Hata\Models\Entry;
+use Hata\Resources\Resource;
 use Illuminate\Support\Facades\DB;
 
 /**
- * What public page this request draws, for the placement rules of the blocks (`Blocks`): a record, the home page, a
- * type's list, a term, an error page, or nothing set (any other public view; a resource's record page is one, and
- * also names the record, for a menu's `current`). Set by the code that draws the page (`EntryPage`, `HomeController`,
- * `ContentController`, `ResourcePage`, `ThemeErrorPages`) before the view renders. Bound `scoped`, so
- * resolve it per call (`app()`), never hold it in a controller.
+ * What public page this request draws, for the placement rules of the blocks (`Blocks`): a record (a content record,
+ * or a resource's, which also names the record for a menu's `current`), the home page, a list at a base (a content
+ * type's or a resource's), a term, an error page, or nothing set (any other public view). Set by the code that draws
+ * the page (`ResourcePage`, `HomeController`, `ThemeErrorPages`) before the view renders. Bound `scoped`, so resolve
+ * it per call (`app()`), never hold it in a controller.
  */
 final class BlockContext
 {
@@ -66,11 +66,11 @@ final class BlockContext
     }
 
     /**
-     * A type's list at its base.
+     * The list at a base: a content type's or a resource's (its key is the type a placement rule names).
      */
-    public function forList(ContentType $type): void
+    public function forList(Resource $resource): void
     {
-        $this->set(self::LIST, null, $type->key());
+        $this->set(self::LIST, null, $resource->key());
     }
 
     /**
@@ -82,12 +82,12 @@ final class BlockContext
     }
 
     /**
-     * A resource's record page (`ResourcePage`): for the placement rules a page like any other (no content record),
-     * but a menu's link to the record is `current` there.
+     * A resource's record page (`ResourcePage`): a record page whose type is the resource's key (no content record,
+     * so a rule naming content's pages never matches it), and a menu's link to the record is `current` there.
      */
     public function forResourceRecord(string $resource, int|string $key): void
     {
-        $this->set(self::NONE, null, null);
+        $this->set(self::RECORD, null, $resource);
         $this->resourceRecord = MenuLink::recordKey($resource, $key);
     }
 

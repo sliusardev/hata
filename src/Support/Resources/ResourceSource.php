@@ -5,11 +5,14 @@ namespace Hata\Support\Resources;
 use Carbon\CarbonImmutable;
 use Closure;
 use Generator;
+use Hata\Content\ContentType;
 use Hata\Contracts\HataUser;
+use Hata\Models\Entry;
 use Hata\Models\ResourceRedirect;
 use Hata\Resources\Resource;
-use Hata\Resources\ResourceKind;
 use Hata\Resources\Resources;
+use Hata\Support\Content\ContentSitemap;
+use Hata\Support\Content\HomePage;
 use Hata\Support\Localization\ContentLocales;
 use Hata\Support\PublicSite\PublicLookup;
 use Hata\Support\PublicSite\PublicMatch;
@@ -26,17 +29,21 @@ use ReflectionMethod;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * The records of the resources with public pages as a public source (`resources`, after content's): the bases of the
- * resources that hold one (a resource `under()` another shares its parent's), each resource's records by their path
- * below the base, the old paths in `resource_redirects`, and a base owner's list at its bare base.
+ * Every Hata address as a public source (`resources`, Hata's only one): the records of the resources with public
+ * pages, content's types among them (decision 108: a content type is a resource over `entries`). The bases of the
+ * resources that hold one (a resource `under()` another shares its parent's), the root (`''`) where some resource sits
+ * there, each resource's records by their path, the old paths in `resource_redirects`, and a base owner's list at its
+ * bare base (none for a taxonomy: `hasPublicList()`). A content type that is switched off keeps its base, and its
+ * addresses fall to the resources at the root (as content's did); its records have no public address.
  *
  * The bases come from code (`Resources`, in memory), so an address whose first segment is no resource's base costs no
  * query here. At a base: one query per resource sharing it, in the order a parent comes first (one query for a record
- * of the base's owner, two for one of the resource under it), then on a miss one on `resource_redirects` and one for
- * its record. The record is found whatever its status (drafts and scheduled ones too; trashed ones are left out by
- * `SoftDeletes`' own scope), as content's are; whether it is public is decided at once (isPublic()), so LookUpContent
- * answers a guest before the session. A record that is not public is then shown only to a viewer who may edit its
- * resource (`<key>.edit`), as a preview; in a content language that is switched off every record is such a preview.
+ * of the base's owner, two for one of the resource under it), then on a miss the old paths (redirectAt()). At the
+ * root: one query per table of the resources there (a content site with its pages alone: one), then on a miss the old
+ * paths. The record is found whatever its status (drafts and scheduled ones too; trashed ones are left out by
+ * `SoftDeletes`' own scope); whether it is public is decided at once (isPublic()), so LookUpContent answers a guest
+ * before the session. A record that is not public is then shown only to a viewer who may edit its resource
+ * (`<key>.edit`), as a preview; in a content language that is switched off every record is such a preview.
  *
  * Holds the registry (a singleton, like this source); the request-scoped services are resolved per call.
  */
@@ -58,7 +65,7 @@ class ResourceSource extends PublicSource
 
     public function __construct(private readonly Resources $resources)
     {
-        parent::__construct(self::KEY, order: 10);
+        parent::__construct(self::KEY);
     }
 
     /**
@@ -78,34 +85,36 @@ class ResourceSource extends PublicSource
     }
 
     /**
-     * The bases of the resources that hold one in the language (a language missing from a base's array has none), and
-     * the root (`''`) when some resource sits there in the language (content's root types too: `holds()` answers for
-     * them). Content's own bases are content's source's until Task 3 of 6b.
+     * The bases of the resources that hold one in the language (a language missing from a base's array has none; a
+     * content type that is switched off keeps its own), and the root (`''`) when some resource sits there in the
+     * language. In memory.
      */
     public function bases(string $locale): array
     {
-        $bases = [];
-
-        foreach ($this->served() as $resource) {
-            $base = $this->resources->address($resource)?->baseFor($locale);
-
-            if ($base !== null && $base !== '') {
-                $bases[] = $base;
-            }
-        }
+        $bases = $this->resources->publicBases($locale);
 
         return $this->resources->atRoot($locale) === [] ? $bases : [...$bases, ''];
     }
 
     /**
-     * The public resources this source answers for: every one but content's types, which content's source
-     * (`ContentSource`) still answers until Task 3 of 6b. In memory.
+     * The public resources whose pages are open (`isAvailable()`: a content type switched off is not). In memory.
      *
      * @return list<\Hata\Resources\Resource>
      */
     private function served(): array
     {
-        return array_values(array_filter($this->resources->publicResources(), fn (Resource $resource): bool => $resource->kind() !== ResourceKind::Content));
+        return array_values(array_filter($this->resources->publicResources(), fn (Resource $resource): bool => $resource->isAvailable()));
+    }
+
+    /**
+     * The resources among `$resources` whose pages are open. In memory.
+     *
+     * @param  list<\Hata\Resources\Resource>  $resources
+     * @return list<\Hata\Resources\Resource>
+     */
+    private static function open(array $resources): array
+    {
+        return array_values(array_filter($resources, fn (Resource $resource): bool => $resource->isAvailable()));
     }
 
     /**
@@ -128,8 +137,9 @@ class ResourceSource extends PublicSource
     /**
      * The bare base is the list of its owner (none when it has no list: `hasPublicList()`); below it, the record at
      * the path of the first resource sharing the base that holds it, else the record an old path points to. At the
-     * root, the record at the full path of the first resource at the root that holds it (`lookupAtRoot()`). Runs
-     * before the session, with no viewer.
+     * root, the record at the full path of the first resource at the root that holds it (`lookupAtRoot()`); a base
+     * whose owner is switched off (a content type) is no base: the full path is looked up at the root. Runs before the
+     * session, with no viewer.
      */
     public function lookup(string $locale, string $base, string $rest): ?PublicLookup
     {
@@ -143,15 +153,19 @@ class ResourceSource extends PublicSource
             return null;
         }
 
+        if (! $owner->isAvailable()) {
+            return $this->lookupAtRoot($locale, $rest === '' ? $base : $base.'/'.$rest);
+        }
+
         if ($rest === '') {
             return $owner->hasPublicList() ? new PublicLookup($this, null, redirect: false, list: $owner) : null;
         }
 
-        $sharing = $this->resources->sharingBase($owner);
+        $sharing = self::open($this->resources->sharingBase($owner));
 
         foreach ($sharing as $resource) {
             $model = $resource->newModel();
-            $record = $model->newQuery()
+            $record = ResourcePaths::narrow($model->newQuery(), [$resource])
                 ->when($resource->isTranslatable(), fn (Builder $query) => $query->where($model->qualifyColumn('locale'), $locale))
                 ->where($model->qualifyColumn('path'), $rest)
                 ->first();
@@ -165,15 +179,14 @@ class ResourceSource extends PublicSource
     }
 
     /**
-     * The record at the path of the resources at the root in the language (`Resources::atRoot()`), in the order they
-     * registered: one query per model (the resources of one table asked together, `ResourcePaths::narrow()`), the
-     * first that holds it answering; on a miss one query on `resource_redirects` across them all, and one for the
-     * record an old path points to. None when no resource is at the root.
+     * The record at the path of the resources at the root in the language (`Resources::atRoot()`, those switched on),
+     * in the order they registered: one query per model (the resources of one table asked together,
+     * `ResourcePaths::narrow()`), the first that holds it answering; on a miss the old paths across them all
+     * (redirectAt()). None when no resource is at the root.
      */
     private function lookupAtRoot(string $locale, string $path): ?PublicLookup
     {
-        // content's root types are answered by content's source until Task 3 of 6b
-        $owners = array_values(array_filter($this->resources->atRoot($locale), fn (Resource $owner): bool => $owner->kind() !== ResourceKind::Content));
+        $owners = self::open($this->resources->atRoot($locale));
 
         if ($owners === []) {
             return null;
@@ -227,11 +240,18 @@ class ResourceSource extends PublicSource
 
         $this->loadTranslations($record, $mayPreview);
 
+        // a content record's image, which its page, its head and the home's show (one query when it has one)
+        if ($record->model instanceof Entry) {
+            $record->model->loadPublicImage();
+        }
+
         return $match;
     }
 
     /**
-     * The record's page or a base's list (ResourcePage), with its alternates for `hreflang` and the switcher.
+     * The record's page or a base's list (ResourcePage), with its alternates for `hreflang` and the switcher. The
+     * chosen home page lives at its language's home: its own address answers a 301 there (a preview stays openable
+     * for editors).
      */
     public function respond(PublicMatch $match, Request $request): Response
     {
@@ -248,6 +268,11 @@ class ResourceSource extends PublicSource
         $locales = $this->locales();
         $locales->useAlternates($this->alternates($record));
 
+        // resolved here, not held: HomePage is scoped to the request
+        if (! $match->preview && $record->model instanceof Entry && app(HomePage::class)->includes($record->model)) {
+            return redirect($locales->route('home', [], $record->model->locale), 301)->header('Cache-Control', 'no-cache');
+        }
+
         // resolve() let a record of a language that is switched off through only as a preview (PublicSource::admit())
         $languageOff = ! $locales->isActive($locales->current()->code);
         $viewer = $request->user();
@@ -256,16 +281,21 @@ class ResourceSource extends PublicSource
     }
 
     /**
-     * For each public resource in the sitemap (`inSitemap()`), in the order they registered: a base owner's list in
-     * each active language where it has a base (not the root) and a list (`hasPublicList()`), then every public record with an address in each such language, with
-     * its `lastmod` (`updated_at`) and its alternates. Streamed a chunk at a time (`SITEMAP_CHUNK`, by key): one query
-     * per chunk, and for a translatable resource on a site with more than one language with a base one more for the
-     * chunk's translations. A language where the resource has no base gets neither lines nor alternates.
+     * Content's lines first (`ContentSitemap`: the switched-on types' public records, a group's translations
+     * together, the chosen home page left out; their lists; the terms with a public record filed under them), then for
+     * each other public resource in the sitemap (`inSitemap()`), in the order they registered: a base owner's list in
+     * each active language where it has a base (not the root) and a list (`hasPublicList()`), then every public record
+     * with an address in each such language, with its `lastmod` (`updated_at`) and its alternates. Streamed a chunk at
+     * a time (`SITEMAP_CHUNK`, by key): one query per chunk, and for a translatable resource on a site with more than
+     * one language with a base one more for the chunk's translations. A language where the resource has no base gets
+     * neither lines nor alternates.
      */
     public function sitemap(array $activeLocales): Generator
     {
+        yield from app(ContentSitemap::class)->lines($activeLocales);
+
         foreach ($this->served() as $resource) {
-            if (! $resource->inSitemap()) {
+            if ($resource instanceof ContentType || ! $resource->inSitemap()) {
                 continue;
             }
 
@@ -286,16 +316,32 @@ class ResourceSource extends PublicSource
     }
 
     /**
-     * The newest `updated_at` (trashed records too: a trash sets it) of each public resource in the sitemap, and for
-     * one that publishes the latest `published_at` that has come (a scheduled record goes live without a write): one
-     * query per table (on the model's connection), asked only for `/sitemap.xml`. A model without `updated_at` adds
-     * nothing.
+     * The latest `updated_at` or `published_at` of the public content records, per content type and language, in one
+     * query (`ContentSitemap::newestPerType()`): the `lastmod` of a home whose page is not public (`Sitemap::homes()`).
+     *
+     * @param  list<string>  $locales
+     * @return array<string, array<string, CarbonImmutable>> type => locale => moment
+     */
+    public function newestPerType(array $locales): array
+    {
+        return app(ContentSitemap::class)->newestPerType($locales);
+    }
+
+    /**
+     * The newest `updated_at` (trashed records too: a trash sets it) of each public resource in the sitemap other than
+     * content's types (the sitemap's own query reads `entries`), and for one that publishes the latest `published_at`
+     * that has come (a scheduled record goes live without a write): one query per table (on the model's connection),
+     * asked only for `/sitemap.xml`. A model without `updated_at` adds nothing.
      */
     public function lastModified(): ?CarbonImmutable
     {
         $moments = [];
 
         foreach ($this->served() as $resource) {
+            if ($resource instanceof ContentType) {
+                continue;
+            }
+
             $model = $resource->newModel();
             $updated = $model->usesTimestamps() ? $model->getUpdatedAtColumn() : null;
 
@@ -456,12 +502,21 @@ class ResourceSource extends PublicSource
      * The record an old path in the language points to, in the resources sharing the base (the newest redirect when
      * two resources hold the path). A redirect whose record is gone (deleted by the database with a parent, which runs
      * no model event) is deleted and answers nothing; one to a trashed record, or to one a global scope of the site's
-     * hides, is kept and answers nothing.
+     * hides, is kept and answers nothing. Two queries: the redirect, then its record; one when the resources share
+     * one table that each narrows (sharedRedirectAt()).
      *
      * @param  list<\Hata\Resources\Resource>  $sharing
      */
     private function redirectAt(array $sharing, string $locale, string $path): ?PublicLookup
     {
+        if ($sharing === []) {
+            return null;
+        }
+
+        if (count(ResourcePaths::byModel($sharing)) === 1 && self::narrowsEach($sharing)) {
+            return $this->sharedRedirectAt($sharing, $locale, $path);
+        }
+
         $redirect = ResourceRedirect::query()
             ->whereIn('resource', array_map(fn (Resource $resource): string => $resource->key(), $sharing))
             ->where('locale', $sharing[0]->isTranslatable() ? $locale : null)
@@ -497,6 +552,54 @@ class ResourceSource extends PublicSource
     }
 
     /**
+     * The record an old path points to, for resources of one shared table that each narrows it to its own rows
+     * (content's types over `entries`): the record and its redirect in one query (the record's key among the
+     * redirects' `record_key`), the record of the earliest resource when several hold the path. Trashed records and
+     * those a global scope hides answer nothing; a redirect whose record is gone is left as it is (on a shared table
+     * a record is deleted through its model, whose events remove its redirects).
+     *
+     * @param  non-empty-list<\Hata\Resources\Resource>  $sharing
+     */
+    private function sharedRedirectAt(array $sharing, string $locale, string $path): ?PublicLookup
+    {
+        $model = $sharing[0]->newModel();
+        $keys = array_map(fn (Resource $resource): string => $resource->key(), $sharing);
+
+        $found = ResourcePaths::narrow($model->newQuery(), $sharing)
+            ->whereIn($model->getQualifiedKeyName(), ResourceRedirect::query()
+                ->select('record_key')
+                ->whereIn('resource', $keys)
+                ->where('locale', $sharing[0]->isTranslatable() ? $locale : null)
+                ->where('path', $path))
+            ->get();
+
+        foreach ($sharing as $resource) {
+            $record = $found->first(fn (Model $candidate): bool => $resource->ownsRecord($candidate));
+
+            if ($record instanceof Model) {
+                return new PublicLookup($this, $this->record($resource, $record), redirect: true);
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Whether each resource narrows its table to its own rows (`addressScope()` adds a condition). In memory.
+     *
+     * @param  non-empty-list<\Hata\Resources\Resource>  $resources
+     */
+    private static function narrowsEach(array $resources): bool
+    {
+        return array_all($resources, function (Resource $resource): bool {
+            $probe = $resource->newModel()->newQueryWithoutScopes();
+            $resource->addressScope($probe);
+
+            return $probe->getQuery()->wheres !== [];
+        });
+    }
+
+    /**
      * Loads the record's translations in the active languages where the resource has a base (`groupRecords`, only the
      * columns an address needs), the public ones unless the viewer may preview the record. No query for a resource
      * without translations or on a one-language site.
@@ -523,8 +626,11 @@ class ResourceSource extends PublicSource
         $model = $record->model;
         $withHidden = $mayPreview();
 
+        // the columns of an address: the key, the group and the path index's (a shared table's `type` too)
+        $columns = array_values(array_unique([$model->getKeyName(), TranslationGroup::column($model), ...$resource->pathIndex()]));
+
         $model->load(['groupRecords' => fn (Relation $query) => $query
-            ->select([$model->getKeyName(), 'locale', TranslationGroup::column($model), 'path'])
+            ->select($columns)
             ->whereIn('locale', $locales)
             ->when(! $withHidden, fn (Builder $query) => $this->publicOnly($resource, $query)),
         ]);
@@ -593,12 +699,13 @@ class ResourceSource extends PublicSource
     }
 
     /**
-     * Whether the resource overrides `getPublicEloquentQuery()` (a class fact), read by reflection once per class. No
-     * query: the admin list's "View on site" asks it per row.
+     * Whether the resource overrides `getPublicEloquentQuery()` (a class fact), read by reflection once per class: a
+     * content type's own (its key and `public()`, which the lookup and the columns already decide) is no narrowing,
+     * a site type's override is. No query: the admin list's "View on site" asks it per row.
      */
     public static function narrows(Resource $resource): bool
     {
-        return self::$narrows[$resource::class] ??= (new ReflectionMethod($resource, 'getPublicEloquentQuery'))->class !== Resource::class;
+        return self::$narrows[$resource::class] ??= ! in_array((new ReflectionMethod($resource, 'getPublicEloquentQuery'))->class, [Resource::class, ContentType::class], true);
     }
 
     private function locales(): ContentLocales

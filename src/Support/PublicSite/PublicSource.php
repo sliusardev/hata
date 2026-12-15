@@ -12,8 +12,8 @@ use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * One source of public addresses (`Hata::publicSources()`): content's entries (ContentSource), resources' records
- * (ResourceSource), a module's own records. The source claims the first segments of its addresses (its bases) in
+ * One source of public addresses (`Hata::publicSources()`): Hata's (`ResourceSource`: every resource's records,
+ * content's types among them), a module's own records. The source claims the first segments of its addresses (its bases) in
  * memory, then answers the lookup (before the session, no viewer), the resolution for the viewer, the response, its
  * sitemap lines and the time it last changed. ContentRouter asks the sources and never names a model.
  *

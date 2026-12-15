@@ -71,9 +71,9 @@ test('it lists the public sources and the public view data and head hooks', func
     $output = Artisan::output();
 
     expect($output)
-        ->toMatch('/^\| content\s+\| 0\s+\| everyone\s+\| bases in \[en\]: \[\/\]\s+\|$/m')
-        // content's pages are root owners on the resources' engine, so the resources source shares the root
-        ->toMatch('/^\| resources\s+\| 10\s+\| everyone\s+\| bases in \[en\]: \[\/\]\s+\|$/m')
+        // the one source of Hata's addresses: content's pages sit at the root
+        ->not->toMatch('/^\| content\s+\|.*bases in/m')
+        ->toMatch('/^\| resources\s+\| 0\s+\| everyone\s+\| bases in \[en\]: \[\/\]\s+\|$/m')
         ->toMatch('/Public view data \[content\.pages\]\.\s*\n\n\+[-+]+\n\| Key\s.*\n\+[-+]+\n\| related-pages\s+\| 100\s+\| everyone\s+\| closure, order 100 \|$/m')
         ->toMatch('/Public head \[content\.\*\]\.\s*\n\n\+[-+]+\n\| Key\s.*\n\+[-+]+\n\| page-schema\s+\| 100\s+\| everyone\s+\| closure, order 100 \|$/m');
 });

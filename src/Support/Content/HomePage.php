@@ -2,13 +2,28 @@
 
 namespace Hata\Support\Content;
 
+use Closure;
+use Hata\Content\ContentType;
 use Hata\Content\Types\PagesType;
 use Hata\Models\Entry;
+use Hata\Support\Resources\ResourceRecord;
+use Hata\Themes\ThemeViews;
 use Illuminate\Support\Facades\DB;
 
 /**
- * The page chosen as the site's home (`hata.content.home_page`): the record itself and its translations, whatever
- * their state. Bound `scoped`, so what it remembers lives for one request.
+ * What the site's home draws in a language, and the page chosen as the home (`hata.content.home_page`): the record
+ * itself and its translations, whatever their state. Bound `scoped`, so what it remembers lives for one request.
+ *
+ * The home resolves through a chain (resolve()), the first step that answers drawing it:
+ *
+ * 0. the site's own route for `/`, registered after Hata's (a site's `routes/web.php` loads after the packages'):
+ *    it takes the address, and Hata's `HomeController` never runs (`ContentLocales::route('home')` still gives `/`);
+ * 1. the chosen record (a pages-type record of the chosen group in the language), when it is public there;
+ * 2. the theme's own home view (`theme::home`);
+ * 3. Hata's plain home (a record is chosen but is not public in the language), else Hata's introduction.
+ *
+ * steps() lists 1 to 3 in order, each a closure of the language that answers or passes, so a later step (a home of
+ * code, a record of any public resource) is added there without changing the others or `HomeController`.
  */
 class HomePage
 {
@@ -20,6 +35,73 @@ class HomePage
     private bool $groupKnown = false;
 
     private ?int $group = null;
+
+    /**
+     * What the home draws in the language: the first step of the chain (steps()) that answers. The record step costs
+     * recordFor()'s query (and its image's) only when a record is chosen and the pages type is registered; the view
+     * step one view check (memoised by `ThemeViews`).
+     */
+    public function resolve(string $locale): Home
+    {
+        foreach ($this->steps() as $step) {
+            $home = $step($locale);
+
+            if ($home !== null) {
+                return $home;
+            }
+        }
+
+        return $this->viewHome($locale);
+    }
+
+    /**
+     * The chain's steps after the site's own route, in order.
+     *
+     * @return list<Closure(string): ?Home>
+     */
+    protected function steps(): array
+    {
+        return [$this->chosenRecord(...), $this->viewHome(...)];
+    }
+
+    /**
+     * Step 1: the chosen record in the language, when it is public there, drawn as a record of its type.
+     */
+    private function chosenRecord(string $locale): ?Home
+    {
+        $type = $this->pagesType();
+        $record = $type === null ? null : $this->recordFor($locale);
+
+        return $type !== null && $record !== null && $record->isPublic()
+            ? new Home(new ResourceRecord($type, $record, true), null, $record)
+            : null;
+    }
+
+    /**
+     * Steps 2 and 3: the theme's home view, else Hata's plain home while a record is chosen (it is not public here),
+     * else Hata's introduction (`ThemeViews::home()`). Always answers. The chosen record in the language, public or
+     * not, is still named (the blocks' home context matches its group).
+     */
+    private function viewHome(string $locale): Home
+    {
+        $chosen = $this->id() !== null;
+
+        return new Home(
+            null,
+            app(ThemeViews::class)->home(null, $chosen ? 'hata::site.home-plain' : 'hata::site.home'),
+            $chosen && $this->pagesType() !== null ? $this->recordFor($locale) : null,
+        );
+    }
+
+    /**
+     * The pages type when the site has it switched on: the type of the chosen record. In memory.
+     */
+    private function pagesType(): ?ContentType
+    {
+        $types = app(ContentTypes::class);
+
+        return $types->isActive(PagesType::KEY) ? $types->get(PagesType::KEY) : null;
+    }
 
     /**
      * The chosen record's id, or null when none is chosen.
@@ -61,7 +143,7 @@ class HomePage
 
     /**
      * Whether the record is a page of the chosen record's group (the chosen one itself or a translation). The loaded
-     * `groupRecords` only proves a match: ContentSource::resolve() filters it (public records, active languages), so a miss there
+     * `groupRecords` only proves a match: ResourceSource::resolve() filters it (public records, active languages), so a miss there
      * falls back to the group's id, by at most one query per request.
      */
     public function includes(Entry $entry): bool

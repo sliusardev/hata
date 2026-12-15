@@ -13,7 +13,6 @@ use Hata\Resources\Resource;
 use Hata\Resources\Resources;
 use Hata\Support\Localization\LanguageCatalog;
 use Hata\Support\Permissions\PermissionRegistry;
-use Hata\Support\PublicSite\PublicSource;
 use Hata\Support\PublicSite\PublicSources;
 use InvalidArgumentException;
 use LogicException;
@@ -115,10 +114,11 @@ class ContentTypes
     }
 
     /**
-     * Refuses a routable type whose base, in some language of the catalogue, a public source other than content
-     * claims (PublicSources::claims()), resources' among them. Costs nothing while content is the only source (or none
-     * is registered yet: a source added later checks content's bases itself) and on a production web request
-     * (PublicSources::checksBases()); otherwise one base() call per catalogue language.
+     * Refuses a routable type whose base, in some language of the catalogue, a public source claims for another owner
+     * (PublicSources::claims()): a resource (the `resources` source's, by target) or a module's source. Another content
+     * type is no clash here, as before content's types joined the resources' source: the earlier registered answers. Costs nothing before any source is registered (a source added later checks content's bases itself) and
+     * on a production web request (PublicSources::checksBases()); otherwise one base() call per catalogue language
+     * and the sources' claims, in memory.
      *
      * @throws InvalidArgumentException
      */
@@ -130,14 +130,17 @@ class ContentTypes
 
         $sources = app(PublicSources::class);
 
-        if (array_filter($sources->all(), fn (PublicSource $source): bool => $source->key !== ContentSource::KEY) === []) {
+        if ($sources->all() === []) {
             return;
         }
 
-        $claims = $sources->claims(except: ContentSource::KEY);
+        // the type's own claim (an earlier registry's type of the key, still in `Resources`) is no clash, nor another
+        // type's
+        $claims = $sources->claims(except: $type->target());
+        $types = array_map(fn (ContentType $other): string => $other->target(), $this->types);
 
         foreach (PublicSources::basesAcross(fn (string $locale): array => [trim((string) $type->base($locale), '/')]) as $base) {
-            if (isset($claims[$base])) {
+            if (isset($claims[$base]) && ! in_array($claims[$base], $types, true)) {
                 throw new InvalidArgumentException("The public base [{$base}] of content type [{$type->key()}] is already claimed by [{$claims[$base]}].");
             }
         }

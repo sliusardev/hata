@@ -4,13 +4,18 @@ namespace Hata\Support\Resources;
 
 use Carbon\CarbonInterface;
 use Hata\Blocks\BlockContext;
+use Hata\Content\ContentType;
 use Hata\Contracts\HataUser;
+use Hata\Forms\Components\Gallery;
+use Hata\Models\Entry;
+use Hata\Models\Media;
 use Hata\Resources\PublicAddress;
 use Hata\Resources\Resource;
 use Hata\Resources\ResourceForm;
 use Hata\Resources\Resources;
+use Hata\Support\Content\BodyRenderer;
+use Hata\Support\Content\ContentTypes;
 use Hata\Support\Content\DisplayFields;
-use Hata\Support\Content\EntryPage;
 use Hata\Support\Localization\ContentLocales;
 use Hata\Support\Media\Pictures;
 use Hata\Support\PublicSite\PreviewNote;
@@ -19,9 +24,11 @@ use Hata\Support\Seo\PageMeta;
 use Hata\Support\Seo\SiteName;
 use Hata\Themes\ThemeViews;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Contracts\Pagination\Paginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Routing\Router;
 use Livewire\Component;
 use Livewire\Features\SupportPageComponents\PageComponentConfig;
@@ -30,9 +37,16 @@ use LogicException;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * The public page of a resource's record and of its list at the bare base, the counterpart of content's `EntryPage`:
- * fills the head's `PageMeta`, gathers what the view prints and renders the view `ThemeViews` chooses (the theme's,
- * else `site.resource` or `site.resource-list`), or hands the page to the resource's own (`getPublicPages()`).
+ * The public page of every record and of every list at a bare base, a content type's included: fills the head's
+ * `PageMeta`, sets the blocks' `BlockContext`, gathers what the view prints and renders the view `ThemeViews` chooses
+ * (the theme's, else `site.resource` or `site.resource-list`; a content type's `site.entry`, `site.term` or
+ * `site.list`), or hands the page to the resource's own (`getPublicPages()`). The resource's `publicViewData()` and
+ * `publicMeta()` (a content type's too) and then the modules' (`PublicPage`) come last.
+ *
+ * A content type's record is drawn from what content's views print (`entry`, `body`, `terms`, `galleries`; a term's
+ * `records` a page at a time without a count; `contentPage()`), at today's cost: its image was loaded with the lookup,
+ * then one query for its terms (a type with taxonomies on), one for its galleries' files (a gallery holding any) and,
+ * on a term, two for the page of its records and their images.
  *
  * A record's page runs a fixed number of queries, whatever the depth of its tree: its ancestors (one per resource of
  * its chain that may hold them, usually one), its children (a tree only), the records filed under it a page at a time
@@ -46,20 +60,30 @@ class ResourcePage
         private readonly ResourcePaths $paths,
         private readonly DisplayFields $displayFields,
         private readonly ResourceImages $images,
+        private readonly ContentTypes $types,
+        private readonly BodyRenderer $renderer,
     ) {}
 
     /**
      * The page of a record, a preview (no index, never cached) when `$preview`; `$languageOff` when its language is
-     * switched off. The alternates are whatever `ContentLocales` holds: the caller sets them first.
+     * switched off. The alternates are whatever `ContentLocales` holds: the caller sets them first. `$home` draws it as
+     * the language's home page (`HomePage`): the home's address as its canonical, the blocks' home context and the
+     * home's view chain (`theme::home` first).
      */
-    public function show(ResourceRecord $match, bool $preview, bool $languageOff, ?HataUser $viewer): Response
+    public function show(ResourceRecord $match, bool $preview, bool $languageOff, ?HataUser $viewer, bool $home = false): Response
     {
         $resource = $match->resource;
         $record = $match->model;
         $address = $this->resources->address($resource) ?? throw new LogicException("The resource [{$resource->key()}] has no public pages.");
         $locale = $this->locales()->current()->code;
-        $title = $resource->getRecordTitle($record);
         $replaced = $resource->getPublicPages()['show'] ?? null;
+        $canonical = $home ? $this->locales()->route('home') : $match->publicUrl($locale);
+
+        if ($replaced === null && $resource instanceof ContentType && $record instanceof Entry) {
+            return $this->contentPage($match, $resource, $record, $preview, $languageOff, $viewer, $canonical, $home);
+        }
+
+        $title = $resource->getRecordTitle($record);
 
         // resolved here, not held: PageMeta is scoped to the request and this object may outlive it
         $meta = app(PageMeta::class)
@@ -69,7 +93,7 @@ class ResourcePage
             ->setNoindex($preview);
 
         if ($replaced !== null) {
-            $meta->setCanonical($match->publicUrl($locale));
+            $meta->setCanonical($canonical);
             $parameters = ['record' => $record, 'resource' => $resource, 'locale' => $locale, 'preview' => $preview];
             app(PublicPage::class)->replaced(ResourceSource::KEY, $resource->target(), $match, null, $parameters);
 
@@ -78,8 +102,11 @@ class ResourcePage
             return $preview ? tap($response, fn (Response $response) => $response->headers->set('Cache-Control', 'no-store')) : $response;
         }
 
-        // resolved here, not held, as PageMeta: what a menu's link to this record marks as current
-        app(BlockContext::class)->forResourceRecord($resource->key(), $record->getKey());
+        // resolved here, not held, as PageMeta: what the blocks' placement rules match, and what a menu's link to
+        // this record marks as current
+        $home
+            ? app(BlockContext::class)->forHome(null)
+            : app(BlockContext::class)->forResourceRecord($resource->key(), $record->getKey());
 
         $ancestors = $this->ancestors($resource, $address, $record, $locale);
         $children = $address->treeRelation() === null
@@ -109,7 +136,7 @@ class ResourcePage
             }
         }
 
-        $meta->setCanonical(EntryPage::withPage($match->publicUrl($locale), $records?->currentPage() ?? 1))
+        $meta->setCanonical(self::withPage($canonical, $records?->currentPage() ?? 1))
             ->setImage($image);
 
         $data = [
@@ -133,7 +160,69 @@ class ResourcePage
         $resource->publicMeta($record, $meta);
         $data = app(PublicPage::class)->prepare(ResourceSource::KEY, $resource->target(), $match, null, $data, $resource->publicViewData($record));
         $views = app(ThemeViews::class);
-        $response = $views->response($views->resource($resource, $record), 'hata::site.resource', $data);
+        $view = $views->resource($resource, $record);
+        $response = $views->response($home ? $views->home(null, $view) : $view, 'hata::site.resource', $data);
+
+        return $preview ? $response->header('Cache-Control', 'no-store') : $response;
+    }
+
+    /**
+     * A content type's record or term (show()): the head from its SEO title and description, excerpt or body, its
+     * share image and `og:type`; the view from content's chain (`ThemeViews::entry()`, `term()`, `home()`) with what
+     * content's views print.
+     */
+    private function contentPage(ResourceRecord $match, ContentType $type, Entry $entry, bool $preview, bool $languageOff, ?HataUser $viewer, string $canonical, bool $home): Response
+    {
+        $taxonomy = $type->isTaxonomy();
+        $recordsQuery = $type->getPublicRecordsQuery($entry);
+        $records = $recordsQuery === null ? null : $this->simplePage($type, $recordsQuery);
+
+        // resolved here, not held: PageMeta is scoped to the request and this object may outlive it
+        $meta = app(PageMeta::class)
+            ->setTitle($entry->documentTitle())
+            ->setOgTitle($type->supports('seo') && filled($entry->seo_title) ? (string) $entry->seo_title : $entry->title)
+            ->setDescription($this->contentDescription($entry, $type))
+            ->setCanonical(self::withPage($canonical, $records?->currentPage() ?? 1))
+            ->setImage($taxonomy || ! $type->supports('image') ? null : $entry->image)
+            ->setType($taxonomy || $type->hierarchical() ? 'website' : 'article')
+            ->setNoindex($preview);
+
+        // resolved here, not held, as PageMeta: what the blocks' placement rules match
+        $context = app(BlockContext::class);
+        match (true) {
+            $home => $context->forHome($entry),
+            $taxonomy => $context->forTerm($entry),
+            default => $context->forRecord($entry),
+        };
+
+        $views = app(ThemeViews::class);
+        $builtIn = $taxonomy ? 'hata::site.term' : 'hata::site.entry';
+        $view = match (true) {
+            $home => $views->home($entry, $builtIn),
+            $taxonomy => $views->term($entry),
+            default => $views->entry($entry),
+        };
+
+        $galleries = $this->galleries($entry, $type);
+
+        $data = [
+            'entry' => $entry,
+            'type' => $type,
+            'records' => $records,
+            'terms' => $this->termsOf($entry),
+            // A part the type has switched off is not printed; its stored value is kept.
+            'body' => $this->renderer->render($type->supports('body') ? $entry->body : null),
+            'galleries' => $galleries,
+            'pictures' => Pictures::of([$taxonomy || ! $type->supports('image') ? null : $entry->image, ...array_values($galleries)]),
+            'preview' => $preview,
+            'languageOff' => $languageOff,
+            'previewNote' => PreviewNote::for($preview, $languageOff, $entry->state(), $entry->published_at),
+            'editUrl' => $viewer?->can('update', $entry) ? $entry->editUrl() : null,
+        ];
+
+        $type->publicMeta($entry, $meta);
+        $data = app(PublicPage::class)->prepare(ResourceSource::KEY, $type->target(), $match, null, $data, $type->publicViewData($entry));
+        $response = $views->response($view, $builtIn, $data);
 
         return $preview ? $response->header('Cache-Control', 'no-store') : $response;
     }
@@ -161,9 +250,16 @@ class ResourcePage
             return $this->replaced($replaced, $parameters);
         }
 
+        // resolved here, not held, as PageMeta: what the blocks' placement rules match
+        app(BlockContext::class)->forList($resource);
+
+        if ($resource instanceof ContentType) {
+            return $this->contentList($resource, (string) $url, $meta);
+        }
+
         $records = $this->page($resource, $resource->getPublicListQuery());
         $this->images->load([[$resource, $records->items()]]);
-        $meta->setCanonical(EntryPage::withPage((string) $url, $records->currentPage()));
+        $meta->setCanonical(self::withPage((string) $url, $records->currentPage()));
 
         $data = app(PublicPage::class)->prepare(ResourceSource::KEY, $resource->target(), null, $resource, [
             'resource' => $resource,
@@ -172,6 +268,133 @@ class ResourcePage
         $views = app(ThemeViews::class);
 
         return $views->response($views->resourceList($resource), 'hata::site.resource-list', $data);
+    }
+
+    /**
+     * A content type's list (list()): its public records in the current language, newest first, a page at a time
+     * without a count (`simplePage()`), drawn by content's chain (`ThemeViews::list()`, `site.list`). Two queries, a
+     * third for the rows' images.
+     */
+    private function contentList(ContentType $type, string $url, PageMeta $meta): Response
+    {
+        $records = $this->simplePage($type, $type->getPublicListQuery()->where('entries.locale', $this->locales()->current()->code));
+        $meta->setCanonical(self::withPage($url, $records->currentPage()));
+
+        $views = app(ThemeViews::class);
+
+        return $views->response($views->list($type), 'hata::site.list', app(PublicPage::class)->prepare(ResourceSource::KEY, $type->target(), null, $type, [
+            'type' => $type,
+            'records' => $records,
+        ], $type->publicListViewData()));
+    }
+
+    /**
+     * An address with `?page=N` for a page after the first (the only query value a canonical keeps).
+     */
+    public static function withPage(string $url, int $page): string
+    {
+        return $page > 1 ? $url.'?page='.$page : $url;
+    }
+
+    /**
+     * One page of a content type's public records (already narrowed to public), newest first, with only what a card
+     * shows and its image (`publicPerPage()`). Prev/next links only (no count query).
+     *
+     * @param  Builder<Model>  $query
+     * @return Paginator<int, Model>
+     */
+    private function simplePage(ContentType $type, Builder $query): Paginator
+    {
+        return $query
+            ->with(['image' => fn (Relation $image) => $image->select(Media::PUBLIC_COLUMNS)])
+            ->orderByDesc('entries.published_at')
+            ->orderByDesc('entries.id')
+            ->simplePaginate($type->publicPerPage(), ['entries.id', 'entries.type', 'entries.locale', 'entries.title', 'entries.path', 'entries.excerpt', 'entries.image_id', 'entries.published_at'])
+            ->withQueryString();
+    }
+
+    /**
+     * The text the head describes a content record with: the SEO description when the type has SEO, else the excerpt
+     * when it has one, else the body when it has one (the head cuts it down).
+     */
+    private function contentDescription(Entry $entry, ContentType $type): ?string
+    {
+        if ($type->supports('seo') && filled($entry->seo_description)) {
+            return $entry->seo_description;
+        }
+
+        if ($type->supports('excerpt') && filled($entry->excerpt)) {
+            return $entry->excerpt;
+        }
+
+        return $type->supports('body') ? $entry->body : null;
+    }
+
+    /**
+     * The live terms a content record is filed under, by taxonomy key, for its page. One query, only for a type with
+     * taxonomies that are on.
+     *
+     * @return array<string, list<Entry>>
+     */
+    private function termsOf(Entry $entry): array
+    {
+        $taxonomies = array_filter($this->types->taxonomiesOf($entry->type), fn (ContentType $taxonomy): bool => $this->types->isActive($taxonomy->key()));
+
+        if ($taxonomies === []) {
+            return [];
+        }
+
+        $terms = [];
+
+        foreach ($entry->terms()->whereIn('entries.type', array_keys($taxonomies))->orderBy('entries.title')->get(['entries.id', 'entries.type', 'entries.locale', 'entries.title', 'entries.path']) as $term) {
+            $terms[$term->type][] = $term;
+        }
+
+        return $terms;
+    }
+
+    /**
+     * The images of a content record's gallery fields, by field name, in the order they were picked. One query, and
+     * only for a record whose type has a gallery with something in it.
+     *
+     * @return array<string, list<Media>>
+     */
+    private function galleries(Entry $entry, ContentType $type): array
+    {
+        $ids = [];
+
+        foreach ($type->fields() as $field) {
+            if ($field instanceof Gallery) {
+                $ids[$field->name] = $field->mediaIds($entry->fieldValue($field->name));
+            }
+        }
+
+        $all = array_values(array_unique(array_merge(...array_values($ids))));
+
+        if ($all === []) {
+            return [];
+        }
+
+        $files = Media::query()->whereKey($all)->get()->keyBy('id');
+        $galleries = [];
+
+        foreach ($ids as $name => $fieldIds) {
+            $images = [];
+
+            foreach ($fieldIds as $id) {
+                $file = $files->get($id);
+
+                if ($file instanceof Media && $file->isImage()) {
+                    $images[] = $file;
+                }
+            }
+
+            if ($images !== []) {
+                $galleries[$name] = $images;
+            }
+        }
+
+        return $galleries;
     }
 
     /**

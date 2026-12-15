@@ -4,10 +4,10 @@ namespace Hata\Support\Seo;
 
 use Carbon\CarbonImmutable;
 use Generator;
-use Hata\Support\Content\ContentSource;
 use Hata\Support\Content\HomePage;
 use Hata\Support\Localization\ContentLocales;
 use Hata\Support\PublicSite\PublicSources;
+use Hata\Support\Resources\ResourceSource;
 use Hata\Themes\Themes;
 use Hata\Themes\ThemeViews;
 use Illuminate\Support\Facades\DB;
@@ -111,7 +111,7 @@ class Sitemap
      * Every active language's home, with the others as alternates; none while no page is chosen (the Hata
      * introduction is not indexed), unless the stored theme has its own home view (no query: the theme comes with the
      * stored settings, and one file check finds its view). A home's `lastmod` is its page's, else the latest public
-     * content record of its language: one query (ContentSource::newestPerType()), made only for such a home.
+     * content record of its language: one query (ResourceSource::newestPerType()), made only for such a home.
      *
      * @param  list<string>  $active
      * @return Generator<int, string>
@@ -158,9 +158,9 @@ class Sitemap
      */
     private function contentNewest(array $active): array
     {
-        $content = $this->sources->find(ContentSource::KEY);
+        $source = $this->sources->find(ResourceSource::KEY);
 
-        return $content instanceof ContentSource ? $content->newestPerType($active) : [];
+        return $source instanceof ResourceSource ? $source->newestPerType($active) : [];
     }
 
     /**

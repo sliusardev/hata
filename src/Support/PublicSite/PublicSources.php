@@ -11,7 +11,7 @@ use Hata\Support\Localization\ReservedSlugs;
 use LogicException;
 
 /**
- * The sources of public addresses (`Hata::publicSources()`), in order: Hata registers `content` (ContentSource), a
+ * The sources of public addresses (`Hata::publicSources()`), in order: Hata registers `resources` (ResourceSource), a
  * module adds its own. Bound as a singleton.
  *
  * The root (`''`) is shared: every source that claims it answers there in turn (claim()), in one address space that

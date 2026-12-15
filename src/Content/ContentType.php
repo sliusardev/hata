@@ -303,6 +303,63 @@ abstract class ContentType extends Resource
     }
 
     /**
+     * The page size of the type's list and of a term's records.
+     */
+    public function publicPerPage(): int
+    {
+        return 12;
+    }
+
+    /**
+     * A taxonomy has no list at its base: its terms are the lists.
+     */
+    public function hasPublicList(): bool
+    {
+        return ! $this->isTaxonomy();
+    }
+
+    /**
+     * The type's public records: published, dated and live entries of its key.
+     *
+     * @return Builder<Model>
+     */
+    public function getPublicEloquentQuery(): Builder
+    {
+        /** @var Builder<Model> */
+        return Entry::query()->ofType($this->key())->public();
+    }
+
+    /**
+     * What the type's list at its base shows: every public record of the type, a tree's too (`ResourcePage` adds the
+     * language and the order, newest first).
+     *
+     * @return Builder<Model>
+     */
+    public function getPublicListQuery(): Builder
+    {
+        return $this->getPublicEloquentQuery();
+    }
+
+    /**
+     * On a term's page, the records filed under it of the types the taxonomy classifies that are switched on; none
+     * on another type's record.
+     *
+     * @return Builder<Model>|null
+     */
+    public function getPublicRecordsQuery(Model $record): ?Builder
+    {
+        if (! $this->isTaxonomy() || ! $record instanceof Entry) {
+            return null;
+        }
+
+        $types = app(ContentTypes::class);
+        $keys = array_values(array_filter($this->taxonomyOf(), fn (string $key): bool => $types->isActive($key) && $types->get($key)->routable()));
+
+        /** @var Builder<Model> */
+        return $record->termRecords()->getQuery()->whereIn('entries.type', $keys)->public();
+    }
+
+    /**
      * The Heroicon of the type's menu item and list.
      */
     public function navigationIcon(): string

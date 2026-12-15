@@ -3,19 +3,22 @@
 namespace Hata\Http\Controllers;
 
 use Hata\Blocks\BlockContext;
-use Hata\Support\Content\EntryPage;
+use Hata\Contracts\HataUser;
 use Hata\Support\Content\HomePage;
 use Hata\Support\Localization\ContentLocales;
+use Hata\Support\Resources\ResourcePage;
 use Hata\Support\Seo\PageMeta;
 use Hata\Support\Seo\SiteName;
 use Hata\Themes\ThemeViews;
 use Illuminate\Http\Request;
-use Illuminate\Http\Response;
+use Symfony\Component\HttpFoundation\Response;
 
 /**
- * The site's address in every language: the chosen page when it is public in the language; the plain home (the site
- * name and description, indexed) where a page is chosen but not public; the Hata introduction (not indexed) while no
- * page is chosen at all, unless the theme in use has its own home, which is indexed. The alternates stay each active language's home address.
+ * The site's address in every language, unless the site has its own route for `/`: what the home's chain answers
+ * (`HomePage::resolve()`). The chosen record when it is public in the language (drawn by `ResourcePage` as the
+ * home); else the theme's own home (indexed), Hata's plain home (the site name and description, indexed) where a
+ * record is chosen but not public, or the Hata introduction (not indexed) while none is chosen. The alternates stay
+ * each active language's home address.
  */
 class HomeController extends Controller
 {
@@ -27,15 +30,18 @@ class HomeController extends Controller
      * The scoped services (HomePage, PageMeta, ThemeViews) arrive as arguments: a route keeps its controller for as
      * long as the router lives, which may be longer than one request.
      */
-    public function __invoke(Request $request, HomePage $home, EntryPage $entryPage, PageMeta $meta, ThemeViews $views): Response
+    public function __invoke(Request $request, HomePage $home, ResourcePage $page, PageMeta $meta, ThemeViews $views): Response
     {
-        $url = $this->locales->route('home');
-        $chosen = $home->id() !== null;
-        $record = $home->recordFor($this->locales->current()->code);
+        $user = $request->user();
+        $answer = $home->resolve($this->locales->current()->code);
 
-        if ($record !== null && $record->isPublic()) {
-            return $entryPage->response($record, $request->user(), preview: false, languageOff: false, canonical: $url, home: true);
+        if ($answer->record !== null) {
+            return $page->show($answer->record, preview: false, languageOff: false, viewer: $user instanceof HataUser ? $user : null, home: true);
         }
+
+        $url = $this->locales->route('home');
+        $view = (string) $answer->view;
+        $builtIn = $home->id() !== null ? 'hata::site.home-plain' : 'hata::site.home';
 
         $meta
             ->setTitle(SiteName::current())
@@ -44,15 +50,12 @@ class HomeController extends Controller
 
         $hint = null;
 
-        if ($request->user()?->can('settings.edit')) {
-            $hint = $chosen ? 'unpublished' : 'choose';
+        if ($user?->can('settings.edit')) {
+            $hint = $home->id() !== null ? 'unpublished' : 'choose';
         }
 
         // resolved here, not held: the chosen page, when it exists here but is not public, still names the home's group
-        app(BlockContext::class)->forHome($record);
-
-        $builtIn = $chosen ? 'hata::site.home-plain' : 'hata::site.home';
-        $view = $views->home(null, $builtIn);
+        app(BlockContext::class)->forHome($answer->chosen);
 
         // The introduction is Hata's, not the site's: kept out of search results (and out of the sitemap). A theme's
         // own home is the site's, indexed whether or not a page is chosen.

@@ -6,13 +6,13 @@ use Hata\Hata;
 use Hata\Models\Entry;
 use Hata\Resources\PublicAddress;
 use Hata\Resources\Resources;
-use Hata\Support\Content\ContentSource;
 use Hata\Support\Content\ContentTypes;
 use Hata\Support\PublicSite\PublicLookup;
 use Hata\Support\PublicSite\PublicMatch;
 use Hata\Support\PublicSite\PublicRecord;
 use Hata\Support\PublicSite\PublicSource;
 use Hata\Support\PublicSite\PublicSources;
+use Hata\Support\Resources\ResourceSource;
 use Hata\Support\Seo\Sitemap;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -85,9 +85,9 @@ function widgetSource(string $base = 'widgets', ?CarbonImmutable $modified = nul
     };
 }
 
-it('registers content as the first public source', function () {
-    expect(Hata::publicSources()->has('content'))->toBeTrue()
-        ->and(Hata::publicSources()->find('content'))->toBeInstanceOf(ContentSource::class);
+it('registers the resources source, content\'s types among its resources, as the only one', function () {
+    expect(Hata::publicSources()->has('content'))->toBeFalse()
+        ->and(Hata::publicSources()->find('resources'))->toBeInstanceOf(ResourceSource::class);
 });
 
 it('lets a module source claim a base and answer its address', function () {
@@ -181,8 +181,8 @@ it('keeps the Last-Modified of content when a module source changed earlier', fu
     expect($this->get('/sitemap.xml')->headers->get('Last-Modified'))->toBe($contentOnly);
 });
 
-it('registers the resources source after content', function () {
-    expect(array_map(fn (PublicSource $source): string => $source->key, array_values(Hata::publicSources()->all())))->toBe(['content', 'resources']);
+it('registers the resources source alone', function () {
+    expect(array_map(fn (PublicSource $source): string => $source->key, array_values(Hata::publicSources()->all())))->toBe(['resources']);
 });
 
 it('refuses a module source whose base a public resource holds', function () {
