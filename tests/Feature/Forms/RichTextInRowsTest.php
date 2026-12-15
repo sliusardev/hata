@@ -90,11 +90,11 @@ it('binds each row\'s editor to its row\'s place, made anew only for the rows th
 
     $form->call('save')->assertHasNoErrors();
 
-    expect(Entry::query()->where('type', 'faqs')->firstOrFail()->fields['rows'])->toBe([
+    expect(keysSorted(Entry::query()->where('type', 'faqs')->firstOrFail()->fields['rows']))->toBe(keysSorted([
         ['question' => 'Two?', 'text' => '<p>Second answer</p>'],
         ['question' => 'One?', 'text' => '<p>First <strong>answer</strong></p>'],
         ['question' => 'Three?', 'text' => '<p>Third answer</p>'],
-    ]);
+    ]));
 });
 
 it('makes the editors below a removed row anew at their new place', function () {
@@ -165,5 +165,5 @@ it('opens a record whose stored rows hold what is no row, and keeps the valid ro
 
     $form->call('save')->assertHasNoErrors();
 
-    expect($entry->fresh()->fields['rows'])->toBe([['question' => 'Kept?', 'text' => '<p>Yes</p>']]);
+    expect(keysSorted($entry->fresh()->fields['rows']))->toBe(keysSorted([['question' => 'Kept?', 'text' => '<p>Yes</p>']]));
 });

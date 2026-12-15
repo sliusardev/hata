@@ -75,7 +75,7 @@ it('saves the blocks into the model\'s JSON column and opens them as saved', fun
         ['type' => 'specs', 'data' => ['intro' => '<p>Built <em>to last</em></p>', 'rows' => [['label' => 'Power', 'value' => '2 kW']]]],
     ];
 
-    expect($machine->gallery)->toBe($blocks);
+    expect(keysSorted($machine->gallery))->toBe(keysSorted($blocks));
 
     $edit = Livewire::test('hata::admin.resources.edit', ['resource' => 'brochure-machines', 'record' => $machine->id])->assertOk();
 
@@ -83,7 +83,7 @@ it('saves the blocks into the model\'s JSON column and opens them as saved', fun
 
     $edit->call('save')->assertHasNoErrors();
 
-    expect($machine->fresh()->gallery)->toBe($blocks);
+    expect(keysSorted($machine->fresh()->gallery))->toBe(keysSorted($blocks));
 });
 
 it('names the builder, its blocks and their fields under the resource\'s own label key', function () {

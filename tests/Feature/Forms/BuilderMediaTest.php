@@ -54,7 +54,7 @@ it('records a hero\'s image, a text block\'s editor image and a gallery in a blo
     MediaUsage::forgetAll([$photo]);
     $content = $entry->fresh()->fields['content'];
 
-    expect($content[2]['data']['items'])->toBe([['question' => 'Where?', 'answer' => '<p>Here</p>', 'photos' => [$other->id]]])
+    expect(keysSorted($content[2]['data']['items']))->toBe(keysSorted([['question' => 'Where?', 'answer' => '<p>Here</p>', 'photos' => [$other->id]]]))
         ->and($content[2]['data']['heading'])->toBe('FAQ')
         ->and($content[0]['data']['image'])->toBe($hero->id)
         ->and(array_column($content, 'type'))->toBe(['hero', 'text', 'faq']);
@@ -73,7 +73,7 @@ it('leaves a block of an unknown kind out of the media usages and keeps it when 
 
     MediaUsage::forgetAll([$image]);
 
-    expect($entry->fresh()->fields['content'][1])->toBe(['type' => 'pricing', 'data' => ['image' => $image->id]]);
+    expect(keysSorted($entry->fresh()->fields['content'][1]))->toBe(keysSorted(['type' => 'pricing', 'data' => ['image' => $image->id]]));
 });
 
 it('tracks a link in a block as a row\'s link is: the form loads the title of the record it leads to', function () {

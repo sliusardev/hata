@@ -11,6 +11,7 @@ use Hata\Resources\NewTranslation;
 use Hata\Support\Content\ContentTypes;
 use Hata\Support\Media\DirectServing;
 use Hata\Support\Permissions\PermissionRegistry;
+use Hata\Support\Settings\SiteSettings;
 use Illuminate\Container\Container;
 use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -335,6 +336,11 @@ function withClusterModules(TestCase $case, array $providers, Closure $test): vo
         try {
             $this->app = $this->createApplication();
             $this->app['db']->connection()->setPdo($pdo);
+            // The second application read the site settings at boot through a connection of its own, outside this
+            // test's transaction: none on MySQL and PostgreSQL (a fresh SQLite memory database has no table, so
+            // nothing was kept there). Read them again over the test's connection.
+            $this->app['cache']->forget(SiteSettings::CACHE_KEY);
+            $this->app->make(SiteSettings::class)->apply();
             $this->app['router']->getRoutes()->refreshNameLookups();
 
             $test();
