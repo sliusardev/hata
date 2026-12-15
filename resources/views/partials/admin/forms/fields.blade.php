@@ -47,7 +47,7 @@
     @php($shownFields = array_values(array_filter($group['fields'], fn ($groupField) => ! $form->isFieldHidden($groupField, $record, $context))))
     @continue($shownFields === [] && $group['fields'] !== [])
     <div
-        @class([$card.' p-5' => ! $bare, $sectionCard.' p-5' => $bare && $group['section'] !== null])
+        @class([(! $bare ? $card : $sectionCard).' p-5' => ! $bare || $group['section'] !== null])
         wire:key="{{ $keyPrefix }}-group-{{ $loop->index }}"
         @if ($group['section'] !== null) data-test="form-section-{{ Illuminate\Support\Str::slug($group['section']->labelText()) }}" @endif
         @if ($group['section']?->xShow() !== null) x-show="{{ $group['section']->xShow() }}" x-cloak @endif
