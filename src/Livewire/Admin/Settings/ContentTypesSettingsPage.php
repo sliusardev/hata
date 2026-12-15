@@ -5,6 +5,7 @@ namespace Hata\Livewire\Admin\Settings;
 use Flux\Flux;
 use Hata\Actions\Settings\SetContentTypeActive;
 use Hata\Content\ContentType;
+use Hata\Content\Types\HomeType;
 use Hata\Contracts\HataUser;
 use Hata\Exceptions\ProtectedActionException;
 use Hata\Models\Entry;
@@ -55,7 +56,7 @@ final class ContentTypesSettingsPage extends SettingsPage
 
     /**
      * Every registered content type except taxonomies (they go on and off with the type they classify, and are named
-     * under it), whether it is on and how many records it holds.
+     * under it) and the home page's (on while `hata.content.home` names it), whether it is on and how many records it holds.
      *
      * @return list<array{type: ContentType, active: bool, count: int, taxonomies: list<string>}>
      */
@@ -70,7 +71,7 @@ final class ContentTypesSettingsPage extends SettingsPage
             'active' => $types->isActive($type->key()),
             'count' => (int) ($counts[$type->key()] ?? 0),
             'taxonomies' => array_values(array_map(fn (ContentType $taxonomy): string => $taxonomy->pluralModelLabel(), $types->taxonomiesOf($type->key()))),
-        ], array_filter($types->all(), fn (ContentType $type): bool => ! $type->isTaxonomy())));
+        ], array_filter($types->all(), fn (ContentType $type): bool => ! $type->isTaxonomy() && ! $type instanceof HomeType)));
     }
 
     /**

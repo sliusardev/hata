@@ -1064,9 +1064,9 @@ abstract class Resource
 
     /**
      * The back link's label of the record form's header: the list's (`pluralModelLabel()`) by default. A block type
-     * names the Blocks list, which every block type shares.
+     * names the Blocks list, which every block type shares; null leaves the link out (the home page, which has no list).
      */
-    public function formBackLabel(): string
+    public function formBackLabel(): ?string
     {
         return $this->pluralModelLabel();
     }

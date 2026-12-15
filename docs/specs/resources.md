@@ -604,7 +604,7 @@ are `hata::forms.*`.
   the Publication card, the form cards of the area `side-top` (a block's Placement), the language card, the Address
   card when `addressPlacement()` is `aside` (each below), the fields and sections sent there with `aside()`, the form
   cards of the area `side`, and Delete.
-  The header's back link reads `formBackLabel()` (the list's `pluralModelLabel()`; a block type's "Blocks") and
+  The header's back link reads `formBackLabel()` (the list's `pluralModelLabel()`; a block type's "Blocks"; null leaves the link out, as the home page's type does) and
   `showsFormBadge()` adds a badge with the resource's icon and `modelLabel()` (a block type's); a card that picks
   records (`FormCard(..., holdsLinks: true)`, as the Placement) makes the page mount the record picker. A resource
   that is not `isAvailable()` (a switched-off content type, or a site's resource that returns false) answers 404 on

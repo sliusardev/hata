@@ -10,6 +10,7 @@ return [
         'settings' => 'Site settings',
         'maintenance' => 'Maintenance',
         'themes' => 'Themes',
+        'home' => 'Home page',
         'pages' => 'Pages',
         'posts' => 'Posts',
         'categories' => 'Categories',
@@ -50,6 +51,10 @@ return [
         ],
         'themes' => [
             'manage' => "Choose the site's theme and edit its settings",
+        ],
+        'home' => [
+            'view' => 'View the home page',
+            'edit' => 'Edit and publish the home page',
         ],
         'pages' => [
             'view' => 'View pages',

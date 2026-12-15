@@ -111,9 +111,9 @@ class HomePage
      */
     public function id(): ?int
     {
-        $id = config('hata.content.home_page');
-
-        return is_int($id) ? $id : null;
+        // Task 3: the `home_page` setting is gone (the home is `HomeType`); no page is chosen until the chain reads the
+        // home record, and id()/includes()/groupId() go
+        return null;
     }
 
     /**

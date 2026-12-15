@@ -54,8 +54,10 @@ every registered type's base in every language of the catalogue (about 130 `base
 paid on every request, since the registry is built on each one; a wrong base is a developer's mistake that
 `hata:content-type` (its own checks), `hata:content-check` and a test over the site's `config/hata.php` catch.
 `register()` also
-registers the type's `view`, `create`, `edit` and `delete` (`ContentTypes::ACTIONS`) with `PermissionRegistry`, so
-a type registered at any time (a module's, or a test's) is seen by `hata:permissions-sync` and the role matrix.
+registers the type's permission actions (`ContentType::permissionActions()`: `view`, `create`, `edit` and `delete`,
+`ContentTypes::ACTIONS`, unless the type declares fewer, as `HomeType` does) with `PermissionRegistry`, so a type
+registered at any time (a module's, or a test's) is seen by `hata:permissions-sync` and the role matrix, with no row
+for an action it does not have. It refuses the key `home` for any type but a `HomeType` ("The home page type").
 
 A module registers its type from its provider's `register()` (for example
 `$this->app->afterResolving(ContentTypes::class, fn (ContentTypes $types) => $types->register(new PostsType))`), not
@@ -71,7 +73,44 @@ definition stays a class, because fields are objects and `base()` may need logic
 so the kit's types have registered their permissions before anything reads them. A config cache built before the
 list existed has no `types` key; the provider then registers `PagesType` alone instead of nothing. Publishing and
 restoring need `edit`; trashing and deleting for good need `delete`. The `editor` role gets the four `pages.*` and the four `posts.*`
-permissions by default; `admin` gets them through `*`.
+permissions, and `home.view` and `home.edit`, by default; `admin` gets them through `*`. After the types, the provider
+registers the home page's type, `config('hata.content.home')` ("The home page type").
+
+### The home page type
+
+`Hata\Content\Types\HomeType` (key `home`, `HomeType::KEY`) is the site's home page: one record per content language,
+the records one group of translations (`entry_groups`), edited in the admin and drawn at `/` (the public chain is in
+"The home page" below). It is registered from `config('hata.content.home')`: `HomeType::class` by default, a subclass
+(the site's, `php artisan hata:home` writes `app/Hata/HomeType.php` with sectioned example fields and names it there),
+or null to switch it off (no type, no permissions, no menu item, and `home` is not in the admin route's pattern). It is
+not listed in `content.types`; a class that is not a `HomeType` there is an `InvalidArgumentException`, and so is a
+site's own type keyed `home` (`ContentTypes::register()`). `ContentTypes::home()` returns it (in memory), or null.
+
+- **No address of its own**: `routable()` is false (`publicAddress()` null, no base, slug field, Address card or
+  parent), so it is in none of `routable()`/`registeredRoutable()`'s consumers: the resources' public source, the
+  sitemap's record lines, the link pickers and `LinkTargets`, the menus, the dashboard's content widget. Its form keeps
+  the theme's Template select (`hasTemplates()` true). Its records store the type's key as `slug` and `path` (the columns
+  are required), so the `(type, locale, path)` index holds one home per language in the database too.
+- **Common form**: title (required), body, excerpt, SEO, image, publication (status, date, author), template and its
+  own `fields()` (any layout, as any type's); `without()` works as on any type.
+- **Permissions**: `permissionActions()` is `['view', 'edit']`, so `home.view` and `home.edit` only (`hata::permissions`
+  `groups.home`, `items.home.*`). `can('create')` is `edit` (creating a language's home is an edit of the home, and
+  `permission('create')` names `home.edit`, so the authors offered are those who may edit it); `can('delete')`,
+  `restore` and `forceDelete` are false, for a super-admin too.
+- **No delete, no trash**: no Delete on the form, the row or a bulk action (`can('delete')` false), and
+  `deletionDenial()` always answers `content.form.home_undeletable`. A language's home is hidden by making it a draft.
+- **One record per language**: `beforeCreate()` locks the type's rows (one query, held to the save's end), refuses a
+  language that has one (`ValidationException` on `locale`, `content.form.home_exists`), and joins a new record that
+  has no group to the type's group (then touched after the create, as a new translation's is).
+- **Admin**: the menu item "Home page" (`hata::content.types.home.plural`, icon `home`, first in the content group,
+  order `navigationSort()` 50, with `home.view`, or `edit`). The type's list address (`admin.content.index`,
+  `?locale=<code>`, else the list's language filter, else the default content language) answers with the form, never a
+  list (`getListRedirectUrl()`, one query): the language's record → its edit page; none → the create page of that
+  language, with `?from=` a record of the group when there is one (the "add a translation" page), so nothing is
+  written on GET and the record exists after the first Save. The form has no back link (`formBackLabel()` null) and is
+  headed "Home page" (`getRecordTitle()`); saving stays on the page. It is not in Site settings → Content types (no
+  switch: it is on while configured; `required()` is true).
+- Registries: `content.home` like any `content.<key>` (form cards; columns and list actions are moot).
 
 ### Taxonomies
 
@@ -824,10 +863,8 @@ The content lists and forms trash, restore and delete for good through the resou
 `RestoreRecord`, `ForceDeleteRecord`, `EmptyRecordTrash`; [resources](resources.md), "Trash in the admin", with a
 tree's rules: the live pages under a page go to the trash with it, sharing its stored `deleted_at`; a restored page
 brings its trashed parents back first, then the pages trashed with it; a page deleted for good takes every trashed page
-under it). `ContentType::purging()` clears the home page setting when the home page goes and removes the groups left
-with no record. The home page cannot be moved to the trash from the form, the row or a bulk Delete, neither on its own
-(`PagesType::deletionDenial()`) nor with a page above it (`PagesType::subtreeDenial()`: the whole delete is refused, one
-query), with `content.form.home_locked`.
+under it). `ContentType::purging()` removes the groups left with no record. The home page type has no trash ("The
+home page type").
 
 | Action | Permission | Meaning |
 |---|---|---|
@@ -860,7 +897,7 @@ Routes in `routes/admin.php` (prefix `admin`, `auth`, `verified`, `can:admin.acc
 
 | Route | Name | Page |
 |---|---|---|
-| `admin/content/{type}` | `admin.content.index` | `hata::admin.resources.index` (`ResourceListPage`), the list, with the parameter `resource` (the type's key); authorizes `viewAny` (`view`, `edit` or `create`); a switched-off type is 404. For a block type it redirects (302) to the Blocks page narrowed to the type, `admin.blocks?type=<key>` (keeping `tab`, `q`, `filter[locale]` as `locale`, `sort` and `dir`; `BlockType::getListRedirectUrl()`), which checks the permissions ([blocks](blocks.md), "The Blocks page"); a link to a type's list is built with `ContentType::getUrl()` |
+| `admin/content/{type}` | `admin.content.index` | `hata::admin.resources.index` (`ResourceListPage`), the list, with the parameter `resource` (the type's key); authorizes `viewAny` (`view`, `edit` or `create`); a switched-off type is 404. For a block type it redirects (302) to the Blocks page narrowed to the type, `admin.blocks?type=<key>` (keeping `tab`, `q`, `filter[locale]` as `locale`, `sort` and `dir`; `BlockType::getListRedirectUrl()`), which checks the permissions ([blocks](blocks.md), "The Blocks page"); for the home page's type it redirects to its form ("The home page type"); a link to a type's list is built with `ContentType::getUrl()` |
 | `admin/content/{type}/create` | `admin.content.create` | `hata::admin.content.create`, the form for a new record; authorizes `create`, and `view` of the `from` record. Takes `locale`, `from` and `copy` (`1`: a copy of the `from` record instead of an empty form) |
 | `admin/content/{type}/{entry}/edit` | `admin.content.edit` | `hata::admin.content.edit`, the form of a saved record: a record of another type is 404, authorizes `view`; trashed records resolve (`withTrashed()`) and open read-only |
 
@@ -880,8 +917,7 @@ admin", "Trash in the admin"), at `admin.content.index`. What content adds:
 - A hierarchical type is a tree ([resources](resources.md), "The list": tree order, the indent on All without a search
   or a filter, "Tree order" after a column sort).
 - Columns: `ContentType::table()`: the title (`Hata\Content\Columns\EntryTitleColumn`, the view
-  `partials/admin/lists/columns/content/title`: the image's thumbnail for a type with the image part, the title, the
-  home page's badge, the status badge on a phone, the address `url(false)` of a routable type; `data-test="entry-row-<id>"`),
+  `partials/admin/lists/columns/content/title`: the image's thumbnail for a type with the image part, the title, the status badge on a phone, the address `url(false)` of a routable type; `data-test="entry-row-<id>"`),
   the author (a type with authors), the Date (`EntryDateColumn`: published on, else made on, sorted by
   `coalesce(published_at, created_at)`, the order a flat type opens in, newest first, as before) and Updated (`updated_at`, sortable, from the `2xl` width); then the registered ones: a column per active taxonomy of the type
   (`terms_<taxonomy>`, `content.@records`, from the `xl` width, headed by the taxonomy's name, its own terms only; the page's terms of every
@@ -966,10 +1002,8 @@ type's key) and `record` (the id); every link is `ContentType::getUrl()` / `Entr
   indented by depth; a flat one shows the chosen terms as chips with an input that filters the existing ones as you
   type, where Enter on a name that matches none adds it as a new term made on Save (only with the taxonomy's
   `create`). A translation and a language move take the terms that have a translation in the new language.
-- **Placement card** (`Hata\Support\Content\BlockPlacementCard`, a block type's form, [blocks](blocks.md)) and the
-  **Home page card** (`Hata\Support\Content\HomePageCard`, the pages type) are form cards registered by
-  `ContentServiceProvider`. The home page cannot be moved to the trash (`content.form.home_locked`,
-  `PagesType::deletionDenial()`).
+- **Placement card** (`Hata\Support\Content\BlockPlacementCard`, a block type's form, [blocks](blocks.md)) is a form
+  card registered by `ContentServiceProvider`.
 - **Form cards**: `Hata::formCards('content.<type>')` (and `content.*`, `@blocks`, `@taxonomies`, `@records`), saved in
   `SaveRecord`'s transaction ([admin-extensions](admin-extensions.md)).
 - **Read-only**: a viewer with `view` only, or a trashed record (Restore and Delete for good, the resources'
@@ -1299,9 +1333,6 @@ at `/` (asserted, `SiteWithoutContentTest`). `HomePage` (scoped) reads the setti
   the router proves a match, and since that list is filtered (public records, active languages) a miss falls back to
   the chosen record's group id: at most one query by primary key, remembered for the request (none at the chosen
   record's own address).
-- Deleting the chosen record for good clears the setting in the same transaction (`DeleteEntry::purge()`); trashing it
-  does not.
-- The content list and the form show a "Home page" badge on the chosen record and its translations.
 - `hata::welcome` no longer exists (breaking, v0.3.0): a site that overrode `vendor/hata/welcome.blade.php` loses it.
 
 ### Sitemap and robots
@@ -1324,10 +1355,10 @@ content type is on), then the other resources', then a module source's (each `<u
   from one query: the latest of `entries.updated_at` (trashed included), the latest `published_at` that has come (a
   scheduled record goes live without a write), the latest `entry_groups.updated_at` (linking and unlinking a translation
   touch the groups, not the records, since that is not an edit) and the `updated_at` of the settings that change the
-  sitemap (`Sitemap::SETTINGS`: `home_page`, `content_locales`, `content_default_locale`, `content_prefix_default`,
+  sitemap (`Sitemap::SETTINGS`: `content_locales`, `content_default_locale`, `content_prefix_default`,
   `content_disabled_types`, `theme`; the media probe's stored-only settings are left out) and of the marker
   `sitemap_changed_at`, which `SiteSettings::put()` rewrites whenever one of those is stored or removed (a removed row,
-  such as `home_page` cleared in Site settings or by a purge, leaves no `updated_at` behind), and the latest of the
+  such as a language's address prefix reset, leaves no `updated_at` behind), and the latest of the
   other sources' `lastModified()` (content types are covered by that query and skipped; the other resources' is one query per public
   resource table, [resources](resources.md), "Public pages: the sitemap and `resource_records()`"). A matching
   `If-Modified-Since` gets 304 and no body is built. Moving a page bumps its descendants' `updated_at` (`PathPrefix::replace()`),
@@ -1376,11 +1407,21 @@ site, the Create button, trash/restore/delete for good with their permissions an
 states, the query string, the search term cut at 200 characters, the same query count for 5 and 20 rows, the hourly
 prune, the indent only on the full tree, that the create and edit pages authorize, `edit` or `create` without `view`
 opening the list, the sidebar item and a record, and the translation form refusing a source the actor may not view.
+`tests/Feature/Admin/Content/HomeTypeTest.php`: the home page type registered from the config (no address, the
+template kept), the first content menu item for those who may view it, `home.view`/`home.edit` only (registry, sync,
+role matrix), `create` as `edit` and no delete for a super-admin either, the list address opening the create page of
+the default language with nothing written, then the language's edit page or a translation of the group, saving on the
+page without a back link, a new language's record joining the group (with and without `from`), a second home in a
+language refused, no Delete on the form and `DeleteRecord` refused, no row in Site settings → Content types, the key
+`home` refused for a site's type, a config naming another type refused, and nothing of it with the config null.
+`tests/Feature/Content/MakeHomeTypeTest.php`: `hata:home` writes the class (sectioned fields, registers) and the config
+line, adds the line to a config without one, refuses an existing class, and hands the line over for a config of another
+shape.
 `tests/Feature/Admin/Content/ContentFormTest.php`: the content form on the resource pages: creating a post with its
 fields, terms, author and template, a page's addresses equal to `getUrl()`, a language not on the site 404, editing
 and its errors, the parent options, a translation filled from its source (parent mapped) and the redirect to an
 existing translation, the language card's Choose, Create and Copy, view-only, a creator's drafts, a trashed record
-read-only with Restore, trash with children, the home page refused from the trash, another type's record 404, the form
+read-only with Restore, trash with children, another type's record 404, the form
 cards of `content.*` (not `resources.*`), a type's local and shared fields, the Placement card, Review Focus 3 (a
 gallery's images in one query). `ContentFormQueriesTest`: the edit form of a page costs at most 12 queries (the
 baseline before 6a; 10 now). `LanguageMoveTest`: moving a saved record to another language (the parent mapped, the

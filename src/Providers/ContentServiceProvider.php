@@ -4,8 +4,8 @@ namespace Hata\Providers;
 
 use Hata\Content\BlockType;
 use Hata\Content\Cards\BlockPlacementCard;
-use Hata\Content\Cards\HomePageCard;
 use Hata\Content\ContentType;
+use Hata\Content\Types\HomeType;
 use Hata\Content\Types\PagesType;
 use Hata\Contracts\HataUser;
 use Hata\Hata;
@@ -21,6 +21,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
+use InvalidArgumentException;
 
 class ContentServiceProvider extends ServiceProvider
 {
@@ -31,8 +32,9 @@ class ContentServiceProvider extends ServiceProvider
     public const int BLOCKS_ORDER = 800;
 
     /**
-     * Binds the registry with the types listed in `config/hata.php` → `types`, in that order. A config cache
-     * built before the list existed has no such key; the site then keeps its pages instead of losing every type.
+     * Binds the registry with the types listed in `config/hata.php` → `types`, in that order, then the home page's type
+     * (`home`: `HomeType` or a subclass; null for none). A config cache built before the list existed has no such key;
+     * the site then keeps its pages instead of losing every type.
      */
     public function register(): void
     {
@@ -46,6 +48,16 @@ class ContentServiceProvider extends ServiceProvider
 
             foreach ($classes as $class) {
                 $types->register($this->app->make($class));
+            }
+
+            $home = config('hata.content.home');
+
+            if ($home !== null) {
+                if (! is_string($home) || ! is_a($home, HomeType::class, true)) {
+                    throw new InvalidArgumentException('`hata.content.home` must name '.HomeType::class.' or a class that extends it, or be null.');
+                }
+
+                $types->register($this->app->make($home));
             }
 
             return $types;
@@ -62,9 +74,8 @@ class ContentServiceProvider extends ServiceProvider
 
         $this->app->make(AdminMenu::class)->lazy(fn (): array => $this->menuItems());
 
-        // a block's Placement card and the home page's card on the content forms
+        // a block's Placement card on the block types' forms
         Hata::formCards('content.@blocks')->add(BlockPlacementCard::card());
-        Hata::formCards('content.pages')->add(HomePageCard::card());
 
         $this->registerListColumns();
     }
@@ -121,9 +132,10 @@ class ContentServiceProvider extends ServiceProvider
     }
 
     /**
-     * The sidebar's content items: each active routable type, then the taxonomies that classify it (a taxonomy shows once,
-     * nested under its first type). Worked out per render, because the registry and the on/off switch can change
-     * after boot; a type shows to those who may list it.
+     * The sidebar's content items: the home page first (`HomeType`, to those who may view it; its list address opens
+     * its form), then each active routable type, then the taxonomies that classify it (a taxonomy shows once, nested
+     * under its first type). Worked out per render, because the registry and the on/off switch can change after boot;
+     * a type shows to those who may list it.
      *
      * @return list<AdminMenuItem>
      */
@@ -147,6 +159,21 @@ class ContentServiceProvider extends ServiceProvider
 
         $items = [];
         $order = 100;
+        $home = $registry->home();
+
+        if ($home !== null) {
+            $items[] = new AdminMenuItem(
+                key: 'content.'.$home->key(),
+                label: $home->pluralModelLabel(),
+                icon: $home->navigationIcon(),
+                route: 'admin.content.index',
+                permission: fn (HataUser $user): bool => Gate::forUser($user)->allows('admin.access') && $home->allows('view', $user),
+                group: 'content',
+                order: $home->navigationSort(),
+                activePattern: 'admin.content.*',
+                routeParameters: ['resource' => $home->key()],
+            );
+        }
 
         foreach ($placed as [$type, $parent]) {
             $items[] = new AdminMenuItem(

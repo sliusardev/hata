@@ -84,8 +84,8 @@ by-hand lines. The report is always printed.
 `seo` holds `description` (`[code => text]`, the site description per content language), `image` (a media id, the share
 image), `sitemap` (`HATA_SITEMAP`, default true) and `robots` (`HATA_ROBOTS`, default true): the last two switch off
 Hata's `/sitemap.xml` and `/robots.txt` routes for a site that serves its own files (read while the routes register,
-so set them before the routes load). The first two are stored by Site settings. `content.home_page` is the chosen home
-page's record id, also stored by Site settings.
+so set them before the routes load). The first two are stored by Site settings. `content.home` is the home page's content type (`HomeType::class`, a
+subclass, or null for none; `hata:home` writes a subclass and sets it; [content](content.md), "The home page type").
 
 `content.prefixes` (default `[]`) is the site's own list of address-prefix variants per language code
 (`['uk' => ['ua']]`): a language listed there replaces the catalogue's shipped variants (`'uk' => []` leaves it none
@@ -909,6 +909,7 @@ Every command Hata ships is `hata:<thing>` (decision 91; no aliases).
 | `hata:admin` | lists what the admin registries hold ([admin-extensions](admin-extensions.md)) |
 | `hata:permissions-sync [--prune]` | stores the registered permissions; `--prune` deletes those no longer registered |
 | `hata:content-type {name} [--key=] [--base=] [--tree] [--block] [--icon=]` | writes a content or block type ([content](content.md)) |
+| `hata:home` | writes the site's home page type, `app/Hata/HomeType.php` (a `HomeType` subclass with example sectioned fields), and names it in `config/hata.php` → `content.home` ([content](content.md), "The home page type") |
 | `hata:resource {name} [--model=] [--migration]` | writes a resource ([resources](resources.md)) |
 | `hata:page {name} [--cluster=]` | writes a Hata page, with `--cluster` a tab of that cluster ([hata-pages](hata-pages.md)) |
 | `hata:cluster {name}` | writes a cluster of Hata pages into `app/Hata/Clusters` ([hata-pages](hata-pages.md)) |

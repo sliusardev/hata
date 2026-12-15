@@ -101,7 +101,7 @@
     <form wire:submit="save" x-ref="form" class="space-y-6" novalidate>
         <x-hata::admin.page-header
             :heading="$record !== null ? $resource->getRecordTitle($record) : $resource->newRecordHeading()"
-            :back-url="$resource->getUrl()"
+            :back-url="$resource->formBackLabel() !== null ? $resource->getUrl() : null"
             :back-label="$resource->formBackLabel()"
         >
             @if ($showsBadge || $trashed || ($translates && $this->translationSlots !== []) || ($recordState !== null && $recordState !== Hata\Enums\EntryState::Published))

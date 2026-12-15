@@ -96,6 +96,8 @@ final class MenuResolver
         }
 
         $routable = array_map(fn ($type): string => $type->key(), $this->types->routable());
+        // Task 3: the `home_page` setting and its config key are gone, so this is always null (no chosen page); the
+        // `homeGroup` case goes
         $homeId = config('hata.content.home_page');
         $askHome = is_int($homeId) && $this->homeGroup === null;
 

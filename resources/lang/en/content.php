@@ -2,6 +2,13 @@
 
 return [
     'types' => [
+        'home' => [
+            'label' => 'Home page',
+            'plural' => 'Home page',
+            'description' => 'The page that opens at the address of the site, one per language.',
+            'new' => 'Home page',
+            'create' => 'Fill in the home page',
+        ],
         'pages' => [
             'label' => 'Page',
             'plural' => 'Pages',
@@ -115,7 +122,6 @@ return [
         'hidden' => 'A translation you cannot open',
     ],
     'list' => [
-        'home_page' => 'Home page',
         'tabs' => [
             'all' => 'All',
             'published' => 'Published',
@@ -219,7 +225,8 @@ return [
         'excerpt' => 'Short description',
         'excerpt_hint' => 'Shown in lists and when the page is shared.',
         'fields_card' => 'Details',
-        'home_locked' => 'This page is the home page of the site. Choose another home page in Site settings before moving it to the trash.',
+        'home_exists' => 'This language already has a home page. Open it from the Home page menu item.',
+        'home_undeletable' => 'The home page cannot be deleted. To hide it in a language, make it a draft.',
         'select_none' => '—',
         'no_file' => 'No file chosen',
         'color_pick' => 'Pick a colour: :label',

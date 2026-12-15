@@ -29,10 +29,8 @@ use Hata\Resources\Resources;
 use Hata\Rules\PublicSlug;
 use Hata\Support\Admin\Forms\FormContext;
 use Hata\Support\Content\ContentTypes;
-use Hata\Support\Content\HomePage;
 use Hata\Support\Database\ColumnsSql;
 use Hata\Support\Localization\ContentLocales;
-use Hata\Support\Settings\SiteSettings;
 use Hata\Tables\Columns\Column;
 use Hata\Tables\Columns\Layout\Component;
 use Hata\Tables\Columns\TextColumn;
@@ -382,14 +380,36 @@ abstract class ContentType extends Resource
      * Whether the type's records have public addresses. False for a block type (BlockType): the router, the
      * sitemap, the public lists and the content group of the admin menu leave it out.
      *
-     * Only `BlockType` answers false (it overrides this as final). Do not override it in another type: the places that
-     * need a block type test `instanceof BlockType` (`ContentTypes::blocks()`, the Blocks menu entry, the Placement
-     * card), so a plain type answering false would leave the router and both halves of the admin menu, reachable
-     * by URL only. Make it a `BlockType` instead.
+     * Only `BlockType` (it overrides this as final) and `HomeType` (drawn at `/` by the home chain, with a menu item of
+     * its own) answer false. Do not override it in another type: the places that need a block type test
+     * `instanceof BlockType` (`ContentTypes::blocks()`, the Blocks menu entry, the Placement card), so a plain type
+     * answering false would leave the router and both halves of the admin menu, reachable by URL only. Make it a
+     * `BlockType` instead.
      */
     public function routable(): bool
     {
         return true;
+    }
+
+    /**
+     * Whether the form offers the theme's templates for the type (the Template select): a routable type's records
+     * and the home's.
+     */
+    public function hasTemplates(): bool
+    {
+        return $this->routable();
+    }
+
+    /**
+     * The permission actions the type registers under its key (`<key>.<action>`), which the role matrix and
+     * `hata:permissions-sync` read: `view`, `create`, `edit` and `delete` (`ContentTypes::ACTIONS`). A type that has
+     * no use for one returns fewer, and answers `can()` for the missing ones itself (`HomeType`: `view` and `edit`).
+     *
+     * @return list<string>
+     */
+    public function permissionActions(): array
+    {
+        return ContentTypes::ACTIONS;
     }
 
     /**
@@ -781,7 +801,7 @@ abstract class ContentType extends Resource
                 ->modifyQueryUsing(fn (Builder $query, ?Model $record) => $this->narrowParents($query, $record));
         }
 
-        if ($this->routable()) {
+        if ($this->hasTemplates()) {
             $attributes[] = $this->templateSelect();
         }
 
@@ -807,7 +827,7 @@ abstract class ContentType extends Resource
     }
 
     /**
-     * The list's columns: the title (the image's thumbnail, the home page's badge and the public address with it;
+     * The list's columns: the title (the image's thumbnail and the public address with it;
      * indented by depth in a tree, the translations under it), the author (unless the type drops it) and the last
      * change. The status, the terms of the type's taxonomies, a term's number of records and the day a trashed record
      * goes for good are registry entries (`content.*`, `content.@records`, `content.@taxonomies`). Read once, when the
@@ -862,19 +882,13 @@ abstract class ContentType extends Resource
     }
 
     /**
-     * Before records go for good: the home page setting goes with the chosen record, and the groups of translations
-     * the purge leaves empty go after it, with their usages and placements (two queries, one more for an emptied
-     * group).
+     * Before records go for good: the groups of translations the purge leaves empty go after it, with their usages and
+     * placements (one query, one more for an emptied group).
      */
     public function purging(array $keys): ?Closure
     {
         $groups = Entry::onlyTrashed()->whereKey($keys)->distinct()->pluck('entry_group_id')->all();
         $groups = array_values(array_map(intval(...), $groups));
-        $home = app(HomePage::class)->id();
-
-        if ($home !== null && in_array($home, array_map(intval(...), $keys), true)) {
-            app(SiteSettings::class)->put(['home_page' => null]);
-        }
 
         return fn () => EntryGroup::deleteEmptied($groups);
     }

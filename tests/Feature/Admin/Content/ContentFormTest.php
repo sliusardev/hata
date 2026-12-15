@@ -306,26 +306,6 @@ test('moving to the trash takes the subpages along and returns to the list', fun
         ->and(session(Toast::SESSION_KEY)['text'])->toBe(trans_choice('hata::resources.messages.trashed_with_descendants', 2, ['title' => 'About']));
 });
 
-test('the chosen home page cannot be trashed, and the form says why', function () {
-    $this->actingAs(formEditor());
-    $home = Entry::factory()->published()->create(['title' => 'Welcome', 'slug' => 'welcome', 'path' => 'welcome']);
-    $homeUk = Entry::factory()->published()->translationOf($home, 'uk')->create(['slug' => 'vitayemo', 'path' => 'vitayemo']);
-    $other = Entry::factory()->published()->create(['slug' => 'contacts', 'path' => 'contacts']);
-    config(['hata.content.home_page' => $home->id]);
-
-    editForm($home)
-        ->assertSeeHtml('data-test="home-page-badge"')
-        ->call('confirmDelete')
-        ->assertSeeHtml('data-test="delete-denial"')
-        ->assertSee(__('hata::content.form.home_locked'))
-        ->call('delete');
-
-    editForm($homeUk)->assertSeeHtml('data-test="home-page-badge"');
-    editForm($other)->assertDontSeeHtml('data-test="home-page-badge"')->assertDontSeeHtml('data-test="delete-denial"');
-
-    expect($home->fresh()->trashed())->toBeFalse();
-});
-
 test('a record of another type is 404', function () {
     app(ContentTypes::class)->register(new ProductsType);
     seedRolesAndPermissions();

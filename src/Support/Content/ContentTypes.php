@@ -5,6 +5,7 @@ namespace Hata\Support\Content;
 use Hata\Content\BlockType;
 use Hata\Content\ContentType;
 use Hata\Content\TermFilter;
+use Hata\Content\Types\HomeType;
 use Hata\Forms\Components\Field;
 use Hata\Forms\Components\Placeholder;
 use Hata\Forms\FormPlace;
@@ -25,7 +26,7 @@ use ReflectionMethod;
 class ContentTypes
 {
     /**
-     * The permission actions every type gets under its key.
+     * The permission actions a type gets under its key unless it declares others (`ContentType::permissionActions()`).
      */
     public const array ACTIONS = ['view', 'create', 'edit', 'delete'];
 
@@ -42,12 +43,13 @@ class ContentTypes
     }
 
     /**
-     * Adds the type and registers its permissions, so a type registered at any time (by a module, or a test)
+     * Adds the type and registers its permissions (`permissionActions()`), so a type registered at any time (by a module, or a test)
      * is seen by `hata:permissions-sync` and the role matrix. Refuses a key already registered or already a permission
      * group (a page's, a resource's, Hata's own `users`). A base that is not one slug in some language of the catalogue
      * is assertValidBases()' (the suite, `hata:content-type`, `hata:content-check`), not a request's. Also refuses a base that another public source (a module's, not content) claims in some language
      * (assertBasesFree()), anything in `fields()` that is neither a field nor a container (a `Section`, `Tabs`, …), and a
      * field anywhere in them that does not apply to a content type (`Field::problemIn()`).
+     * Refuses the key `home` for any type but a `HomeType` (the home page's, `hata.content.home`).
      * A type is also a resource of kind `Content` (`Resources::register()`, in the admin), found by its key wherever a
      * resource is; a taxonomy adds its filter to its types' lists (`TermFilter`). Costs no query.
      *
@@ -62,6 +64,11 @@ class ContentTypes
 
         if (preg_match('/\A[a-z0-9_-]+\z/', $type->key()) !== 1) {
             throw new InvalidArgumentException("Invalid content type key [{$type->key()}].");
+        }
+
+        // the home's key is the home type's (`hata.content.home`), never a site's own type's
+        if ($type->key() === HomeType::KEY && ! $type instanceof HomeType) {
+            throw new InvalidArgumentException('The content type ['.$type::class.'] cannot use the key ['.HomeType::KEY.']: it is the home page\'s (`hata.content.home`). Give the type another key, or extend '.HomeType::class.' and name it in `hata.content.home`.');
         }
 
         if (isset($this->types[$type->key()])) {
@@ -99,7 +106,7 @@ class ContentTypes
         $this->assertBasesFree($type);
 
         $this->types[$type->key()] = $type;
-        $this->permissions->register($type->key(), self::ACTIONS, $type->translationGroup('permissions'));
+        $this->permissions->register($type->key(), $type->permissionActions(), $type->translationGroup('permissions'));
 
         // a taxonomy's filter on the lists of the types it classifies (no query: its options are read by a list)
         if ($type->isTaxonomy()) {
@@ -266,6 +273,16 @@ class ContentTypes
     public function taxonomiesOf(string $key): array
     {
         return array_filter($this->types, fn (ContentType $type): bool => in_array($key, $type->taxonomyOf(), true));
+    }
+
+    /**
+     * The home page's type (`hata.content.home`), or null when the site has it off. In memory.
+     */
+    public function home(): ?HomeType
+    {
+        $type = $this->types[HomeType::KEY] ?? null;
+
+        return $type instanceof HomeType ? $type : null;
     }
 
     public function find(string $key): ?ContentType

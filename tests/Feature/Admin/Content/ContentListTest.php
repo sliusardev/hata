@@ -274,16 +274,13 @@ it('shows the language chips of a row, linking to a translation or to creating i
     entryList()->assertDontSeeHtml('data-test="translations-'.$page->id.'"')->assertDontSeeHtml('data-test="list-filter-locale"');
 });
 
-it('draws the title, the home badge, the state, the author and the date of each row', function () {
+it('draws the title, the state, the author and the date of each row', function () {
     $this->actingAs(contentViewer());
     $home = Entry::factory()->page()->published()->create(['title' => 'Home', 'slug' => 'home', 'path' => 'home', 'author_id' => auth()->id()]);
     $draft = Entry::factory()->draft()->create(['title' => 'A draft']);
-    config(['hata.content.home_page' => $home->id]);
 
     entryList()
         ->assertSee(route('admin.content.edit', ['resource' => 'pages', 'record' => $home->id]), false)
-        ->assertSeeHtml('data-test="home-page-badge-'.$home->id.'"')
-        ->assertDontSeeHtml('data-test="home-page-badge-'.$draft->id.'"')
         ->assertSeeHtml('data-test="entry-state-'.$draft->id.'" data-state="draft"')
         ->assertSee('Viewer')
         ->assertSee(__('hata::content.list.columns.updated'));
@@ -335,19 +332,6 @@ it('moves a row to the trash with the pages under it, saying so first', function
         ->and(Entry::withTrashed()->find($child->id)->trashed())->toBeTrue()
         ->and($translation->fresh()->trashed())->toBeFalse()
         ->and(Entry::withTrashed()->find($child->id)->deleted_at->equalTo(Entry::withTrashed()->find($parent->id)->deleted_at))->toBeTrue();
-});
-
-it('keeps the home page from the row and the bulk delete', function () {
-    $home = Entry::factory()->page()->published()->create(['title' => 'Home', 'slug' => 'home', 'path' => 'home']);
-    $other = Entry::factory()->create(['title' => 'Other', 'slug' => 'other', 'path' => 'other']);
-    config(['hata.content.home_page' => $home->id]);
-
-    entryList()->call('deleteRecord', $home->id)
-        ->assertDispatched('toast-show', fn (string $event, array $params): bool => ($params['dataset']['variant'] ?? null) === 'danger');
-
-    entryList()->set('selected', [(string) $home->id, (string) $other->id])->call('confirmBulkAction', 'delete')->call('runPendingBulkAction');
-
-    expect($home->fresh()->trashed())->toBeFalse()->and(Entry::withTrashed()->find($other->id)->trashed())->toBeTrue();
 });
 
 it('restores a row with its trashed parents, and the pages that went with it', function () {
@@ -499,27 +483,6 @@ it('opens a flat type newest published first, by the Date column', function () {
         ->assertSeeInOrder(['Fresh news', 'Old news'])
         ->call('sortBy', 'updated_at')
         ->assertSeeInOrder(['Old news', 'Fresh news']);
-});
-
-it('keeps the home page out of the trash when a page above it is trashed, from the row, the bulk bar and the form', function () {
-    $parent = Entry::factory()->page()->published()->create(['title' => 'Parent', 'slug' => 'parent', 'path' => 'parent']);
-    $home = Entry::factory()->page()->published()->childOf($parent)->create(['title' => 'Home', 'slug' => 'home', 'path' => 'parent/home']);
-    config(['hata.content.home_page' => $home->id]);
-
-    entryList()
-        ->call('confirmRowAction', 'delete', $parent->id)
-        ->assertSeeHtml('data-test="delete-denial"')
-        ->call('deleteRecord', $parent->id)
-        ->assertDispatched('toast-show', fn (string $event, array $params): bool => $params['slots']['text'] === __('hata::content.form.home_locked'));
-
-    entryList()->set('selected', [(string) $parent->id])->call('confirmBulkAction', 'delete')->call('runPendingBulkAction');
-
-    Livewire::test('hata::admin.resources.edit', ['resource' => 'pages', 'record' => $parent->id])
-        ->call('confirmDelete')
-        ->assertSeeHtml('data-test="delete-denial"')
-        ->call('delete');
-
-    expect($parent->fresh()->trashed())->toBeFalse()->and($home->fresh()->trashed())->toBeFalse();
 });
 
 it('offers the terms of the language the list shows', function () {

@@ -15,6 +15,7 @@ use Hata\Console\Commands\LinkThemes;
 use Hata\Console\Commands\MakeCluster;
 use Hata\Console\Commands\MakeContentType;
 use Hata\Console\Commands\MakeDashboardWidget;
+use Hata\Console\Commands\MakeHomeType;
 use Hata\Console\Commands\MakePage;
 use Hata\Console\Commands\MakePanel;
 use Hata\Console\Commands\MakeResource;
@@ -362,7 +363,6 @@ class HataServiceProvider extends ServiceProvider
         $settings->define('content_default_locale', 'hata.content.default_locale');
         $settings->define('content_prefix_default', 'hata.content.prefix_default', 'bool');
         $settings->define('content_disabled_types', 'hata.content.disabled_types');
-        $settings->define('home_page', 'hata.content.home_page', 'int');
 
         // Search and sharing
         $settings->define('site_description', 'hata.seo.description', 'array');
@@ -400,6 +400,7 @@ class HataServiceProvider extends ServiceProvider
             InstallCommand::class,
             LinkThemes::class,
             MakeContentType::class,
+            MakeHomeType::class,
             MakeDashboardWidget::class,
             MakeCluster::class,
             MakePage::class,

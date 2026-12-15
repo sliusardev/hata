@@ -5,6 +5,7 @@ use Hata\Content\Types\Blocks\MenuBlock;
 use Hata\Content\Types\Blocks\SliderBlock;
 use Hata\Content\Types\Blocks\TextBlock;
 use Hata\Content\Types\CategoriesType;
+use Hata\Content\Types\HomeType;
 use Hata\Content\Types\PagesType;
 use Hata\Content\Types\PostsType;
 use Hata\Content\Types\TagsType;
@@ -226,6 +227,21 @@ return [
 
         /*
         |--------------------------------------------------------------------------
+        | Home page
+        |--------------------------------------------------------------------------
+        |
+        | The content type of the site's home page: one record per content
+        | language, edited from the "Home page" menu item and drawn at `/`. A
+        | subclass of HomeType gives the home its own fields (`php artisan
+        | hata:home` writes one and sets it here); null switches the home type
+        | off. It is not listed in `types` above.
+        |
+        */
+
+        'home' => HomeType::class,
+
+        /*
+        |--------------------------------------------------------------------------
         | Content languages
         |--------------------------------------------------------------------------
         |
@@ -268,18 +284,6 @@ return [
         'prefixes' => [],
 
         'prefix_default' => false,
-
-        /*
-        |--------------------------------------------------------------------------
-        | Home page
-        |--------------------------------------------------------------------------
-        |
-        | The id of the page record shown at the site's address, chosen in Site
-        | settings (`home_page`). With none, the neutral home page is shown.
-        |
-        */
-
-        'home_page' => null,
 
         /*
         |--------------------------------------------------------------------------

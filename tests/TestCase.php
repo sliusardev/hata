@@ -4,6 +4,7 @@ namespace Tests;
 
 use App\Models\User;
 use App\Providers\WorkbenchServiceProvider;
+use Hata\Content\Types\HomeType;
 use Hata\Content\Types\PagesType;
 use Hata\HataServiceProvider;
 use Hata\Pages\Pages;
@@ -177,8 +178,9 @@ abstract class TestCase extends BaseTestCase
 
     /**
      * The suite tests the content mechanism, not the site's own list of types: whatever `config/hata.php` lists,
-     * tests run with the pages type alone (and register a fixture type when they need another), so adding a type
-     * to the site never changes a test's result and needs no test of its own.
+     * tests run with the pages type alone, without the home page's type (and register a fixture type, or call
+     * useHomeType(), when they need another), so adding a type to the site never changes a test's result and needs
+     * no test of its own.
      */
     private function useKitContentTypes(): void
     {
@@ -192,12 +194,38 @@ abstract class TestCase extends BaseTestCase
 
         config([
             'hata.content.types' => [PagesType::class],
+            'hata.content.home' => null,
             'hata.permissions.roles' => array_map(
                 fn (array $permissions): array => array_values(array_filter($permissions, fn (string $permission): bool => ! $ownsPermission($permission))),
                 (array) config('hata.permissions.roles'),
             ),
         ]);
 
+        $this->rebuildContentRegistries();
+    }
+
+    /**
+     * Switches the home page's type on (`hata.content.home`, HomeType or a subclass) after the suite's setUp() left it
+     * off, with its permissions given to the editor role as the package's defaults give them. The admin's content
+     * route already takes the key (it was registered with the package's config).
+     *
+     * @param  class-string<HomeType>  $class
+     */
+    public function useHomeType(string $class = HomeType::class): void
+    {
+        config([
+            'hata.content.home' => $class,
+            'hata.permissions.roles.editor' => [...(array) config('hata.permissions.roles.editor'), 'home.view', 'home.edit'],
+        ]);
+
+        $this->rebuildContentRegistries();
+    }
+
+    /**
+     * Builds the permission, content type, resource, page and panel registries anew from the config.
+     */
+    private function rebuildContentRegistries(): void
+    {
         $this->app->forgetInstance(PermissionRegistry::class);
         $this->app->forgetInstance(ContentTypes::class);
         $this->app->forgetInstance(Resources::class);

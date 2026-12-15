@@ -19,10 +19,9 @@ new #[Layout('hata::layouts.app')] class extends BlockListPage {
     $inTrash = $tab === 'trash';
     // A block type without a status (rare) has no status tabs; the list shows them while one listed type has one.
     $publishes = array_any($listedTypes, fn ($listed) => $listed->supports('publication'));
-    // A flat list of several types: no tree, no terms, no home page, no address and no thumbnail on a row.
+    // A flat list of several types: no tree, no terms, no address and no thumbnail on a row.
     $indent = false;
     $taxonomies = [];
-    $homeGroupId = null;
     $routable = false;
     $hasImage = false;
     $showTranslations = $this->multilingual && ! $inTrash;

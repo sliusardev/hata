@@ -420,7 +420,7 @@ A choice among fixed options.
   `BelongsToSelect::SEARCH_LIMIT`); it could move onto this one later, and is not converted here.
 
 ```php
-Select::make('home_page')
+Select::make('featured_page')
     ->getSearchResultsUsing(fn (string $search): array => Entry::query()->ofType('pages')->search($search)->orderBy('path')->limit(20)->pluck('title', 'id')->all())
     ->getOptionLabelUsing(fn (string $value): ?string => Entry::query()->ofType('pages')->whereKey((int) $value)->value('title'));
 ```

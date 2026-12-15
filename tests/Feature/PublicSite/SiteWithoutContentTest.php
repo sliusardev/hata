@@ -11,8 +11,8 @@ use Tests\Fixtures\Resources\Dealer;
 use Tests\Fixtures\Resources\DealerResource;
 
 /*
-| A site without content types (`hata.content.types = []`): Hata's one public source still answers its resources, the
-| home falls to Hata's own, and the admin, the sitemap and robots.txt work.
+| A site without content types (`hata.content.types = []`, `hata.content.home = null`): Hata's one public source
+| still answers its resources, the home falls to Hata's own, and the admin, the sitemap and robots.txt work.
 */
 
 /**
@@ -36,7 +36,7 @@ it('serves the admin, a resource\'s pages, the home, the sitemap and robots.txt'
     app(Resources::class)->register(new DealerResource);
     Dealer::create(['name' => 'North', 'slug' => 'north']);
 
-    withBootConfig($this, ['hata.content.types' => []], function () {
+    withBootConfig($this, ['hata.content.types' => [], 'hata.content.home' => null], function () {
         app(Resources::class)->register(new DealerResource);
         seedRolesAndPermissions();
 
@@ -71,7 +71,7 @@ it('serves the admin, a resource\'s pages, the home, the sitemap and robots.txt'
 });
 
 it('shows Hata\'s introduction at the home while nothing is chosen', function () {
-    withBootConfig($this, ['hata.content.types' => []], function () {
+    withBootConfig($this, ['hata.content.types' => [], 'hata.content.home' => null], function () {
         test()->get('/')->assertOk()->assertSee('<meta name="robots" content="noindex">', escape: false);
     });
 });

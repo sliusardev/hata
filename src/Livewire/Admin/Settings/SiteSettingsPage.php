@@ -6,9 +6,7 @@ use DateTimeZone;
 use Hata\Actions\Settings\RemoveShareImage;
 use Hata\Actions\Settings\SetShareImage;
 use Hata\Actions\Settings\UpdateSiteSettings;
-use Hata\Content\Types\PagesType;
 use Hata\Contracts\HataUser;
-use Hata\Exceptions\ProtectedActionException;
 use Hata\Forms\Components\MediaFile;
 use Hata\Forms\Components\Placeholder;
 use Hata\Forms\Components\Section;
@@ -16,26 +14,22 @@ use Hata\Forms\Components\Select;
 use Hata\Forms\Components\Textarea;
 use Hata\Forms\Components\TextInput;
 use Hata\Forms\Form;
-use Hata\Models\Entry;
 use Hata\Models\Media;
 use Hata\Pages\SettingsPage;
 use Hata\Support\Localization\ContentLocales;
 use Hata\Support\Seo\PageMeta;
 use Illuminate\Auth\Access\AuthorizationException;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Computed;
 
 /**
  * The General tab of Site settings (`/admin/settings/site`, `admin.pages.site-settings`): the site name, the timezone,
- * the home page (a live page of the default language, or the built-in one), a description per active content
- * language and the image for sharing. Everything is stored together or not at all: a refused image or home page
- * rolls the other fields back.
+ * a description per active content language and the image for sharing. Everything is stored together or not at all:
+ * a refused image rolls the other fields back. (The home page is its own content type, `HomeType`.)
  *
- * Cost: on the page's own requests, one query for the chosen home page's label (by key; again when saving, to
- * validate it), one for the stored share image while filling, and one for the chosen image's preview. The home page's
- * dropdown searches on the server: one Livewire call per pause in typing, one query of at most 20 rows each.
+ * Cost: on the page's own requests, one query for the stored share image while filling, and one for the chosen
+ * image's preview.
  *
  * @property-read Media|null $chosenImage
  */
@@ -57,15 +51,6 @@ final class SiteSettingsPage extends SettingsPage
             Section::make('hata::site_settings.site.heading')->schema([
                 TextInput::make('site_name')->label('hata::site_settings.site.site_name')->helperText('hata::site_settings.site.site_name_description')->translatable()->required()->rules(['max:255']),
                 Select::make('timezone')->label('hata::site_settings.site.timezone')->helperText('hata::site_settings.site.timezone_description')->options($this->timezones())->required(),
-            ]),
-            Section::make('hata::site_settings.home.heading')->schema([
-                Select::make('home_page')
-                    ->label('hata::site_settings.home.heading')
-                    ->label(false)
-                    ->helperText('hata::site_settings.home.description')
-                    ->placeholder('hata::site_settings.home.options.builtin')
-                    ->getSearchResultsUsing(fn (string $search): array => $this->homePages($search))
-                    ->getOptionLabelUsing(fn (string $value): ?string => $this->homePageLabel($value)),
             ]),
             Section::make('hata::site_settings.seo.heading')->schema([
                 Textarea::make('site_description')
@@ -100,18 +85,6 @@ final class SiteSettingsPage extends SettingsPage
     {
         $data['og_image'] = $this->storedShareImage()?->id;
         $data['site_name'] = $this->siteNames();
-
-        return $data;
-    }
-
-    /**
-     * The home page's option is its id as a string; it is stored as an int.
-     */
-    protected function mutateFormDataBeforeSave(array $data): array
-    {
-        if (array_key_exists('home_page', $data)) {
-            $data['home_page'] = is_numeric($data['home_page']) ? (int) $data['home_page'] : null;
-        }
 
         return $data;
     }
@@ -158,11 +131,7 @@ final class SiteSettingsPage extends SettingsPage
             return;
         }
 
-        try {
-            app(UpdateSiteSettings::class)->handle($actor, $rest);
-        } catch (ProtectedActionException $exception) {
-            throw ValidationException::withMessages(['data.home_page' => $exception->getMessage()]);
-        }
+        app(UpdateSiteSettings::class)->handle($actor, $rest);
     }
 
     /**
@@ -203,58 +172,6 @@ final class SiteSettingsPage extends SettingsPage
         }
 
         return $timezones;
-    }
-
-    /**
-     * Up to 20 live pages of the default content language matching the typed text (title or path), by path, as
-     * "title — /path" keyed by id. One query.
-     *
-     * @return array<int, string>
-     */
-    private function homePages(string $search): array
-    {
-        $options = [];
-
-        $pages = $this->homePageQuery()
-            ->when($search !== '', fn (Builder $query) => $query->search($search))
-            ->orderBy('path')
-            ->limit(20)
-            ->get(['id', 'title', 'path', 'locale', 'type']);
-
-        foreach ($pages as $page) {
-            $options[$page->id] = self::homePageText($page);
-        }
-
-        return $options;
-    }
-
-    /**
-     * The label of a chosen home page: "title — /path" for a live page of the default language, "unavailable" for any
-     * other id (a page trashed or gone since: the form still opens with it, and Save leaves the check to
-     * `UpdateSiteSettings`, which names it), null for a value that is no id. One query.
-     */
-    private function homePageLabel(string $value): ?string
-    {
-        if (! ctype_digit($value) || (int) $value < 1) {
-            return null;
-        }
-
-        $page = $this->homePageQuery()->whereKey((int) $value)->first(['id', 'title', 'path', 'locale', 'type']);
-
-        return $page instanceof Entry ? self::homePageText($page) : (string) __('hata::site_settings.home.missing');
-    }
-
-    /**
-     * @return Builder<Entry>
-     */
-    private function homePageQuery(): Builder
-    {
-        return Entry::query()->ofType(PagesType::KEY)->where('locale', app(ContentLocales::class)->defaultCode());
-    }
-
-    private static function homePageText(Entry $page): string
-    {
-        return "{$page->title} — /{$page->path}";
     }
 
     /**
