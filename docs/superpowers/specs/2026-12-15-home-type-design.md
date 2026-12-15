@@ -175,9 +175,8 @@ full Filament layout release (2026-12-15) as overkill: the seam is what keeps th
    home: true)` with canonical and alternates to each language's home. View chain: `template($record)` (code) →
    the admin Template select → the theme's `home.blade.php` → Hata's default record view (`hata::site.page`-like,
    as the chosen page was drawn). Variables: Hata's + `publicViewData($record)`; head through `publicMeta()`.
-   Home variants are ordinary theme templates (`templates/home-promo.blade.php`, `templates/home-uk.blade.php`),
-   picked by `template($record)` (e.g. by `$record->locale`) or the editor. (My call: same mechanism as every other
-   template, no new naming rule.)
+   Home variants are the files of the theme's `home/` folder (`home/promo.blade.php`), picked by `template($record)`
+   (e.g. by `$record->locale`) or the editor (superseded by Task 5; it first said general `templates/`).
 3. **Theme home view without a record** (`home.blade.php`, `$record` null) — when the record is missing or not
    public in the language.
 4. **Plain home** (some language has a home record, this one has none public) / **Hata introduction** (no home

@@ -98,6 +98,16 @@ describe('the home form\'s Template select', function () {
     });
 });
 
+it('draws home.blade.php when a stored template is not a home template key', function (string $stored) {
+    $this->useHomeType();
+    homeTemplatesTheme('full');
+    // a value written around the form (an old row, another writer): the draw-time check stands alone
+    $uk = homeRecord('uk', ['title' => 'Вітаємо']);
+    Entry::query()->whereKey($uk->id)->update(['template' => $stored]);
+
+    $this->get('/')->assertOk()->assertSee('THEME full: home')->assertDontSee('THEME full: home/');
+})->with(['../home', 'unpublished', 'unpublished/default', 'home/promo', 'Promo', 'wide']);
+
 describe('the home that is not published in the language', function () {
     beforeEach(fn () => homeTemplatesTheme('full'));
 
