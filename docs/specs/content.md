@@ -1246,7 +1246,7 @@ at `/` (asserted, `SiteWithoutContentTest`). `HomePage` (scoped) reads the setti
 - The chosen record's own address and its translations' addresses answer 301 to that language's home with
   `Cache-Control: no-cache` (the choice can change), except in the language whose `/` the site's own route holds
   (`HomePage::isHatasIn()`, in memory: no prefix and Hata's `home` name gone): the site's `/` does not draw the page,
-  so the page answers at its own address there. A preview (an editor opening a draft) is not redirected, and pages
+  so the page answers at its own address there and keeps its sitemap line in that language. A preview (an editor opening a draft) is not redirected, and pages
   under the chosen page keep their addresses. `HomePage::includes()` takes only `pages` records; the group loaded by
   the router proves a match, and since that list is filtered (public records, active languages) a miss falls back to
   the chosen record's group id: at most one query by primary key, remembered for the request (none at the chosen

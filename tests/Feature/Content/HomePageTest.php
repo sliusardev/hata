@@ -371,6 +371,11 @@ describe('the site\'s own route for the home', function () {
         $this->get('/en')->assertOk()->assertSeeText('We build roofs.');
         $this->get('/en/about-us')->assertRedirect(url('/en'));
         $this->get('/about')->assertOk()->assertSeeText('Ми робимо дахи.');
-        $this->get('/sitemap.xml')->assertOk();
+
+        // and the sitemap lists the page there, while the English translation stays behind its home
+        $sitemap = $this->get('/sitemap.xml')->assertOk()->streamedContent();
+
+        expect($sitemap)->toContain('<loc>'.url('about').'</loc>')
+            ->not->toContain('<loc>'.url('en/about-us').'</loc>');
     });
 });

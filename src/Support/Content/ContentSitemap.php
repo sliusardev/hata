@@ -101,14 +101,20 @@ class ContentSitemap
     private function records(array $types, array $locales): Generator
     {
         // resolved here, not held: HomePage is scoped to the request
-        $homeGroup = app(HomePage::class)->groupId();
+        $home = app(HomePage::class);
+        $homeGroup = $home->groupId();
+        // the chosen page is left out only where Hata's home stands for it: where the site's own `/` route holds the
+        // language's home, the page keeps its own address (no 301) and its line
+        $homeLocales = array_values(array_filter($locales, $home->isHatasIn(...)));
 
         $query = Entry::query()
             ->public()
             ->whereIn('type', array_keys($types))
             ->whereIn('locale', $locales)
-            ->when($homeGroup !== null, fn (Builder $query) => $query->where(
-                fn (Builder $other) => $other->where('type', '<>', PagesType::KEY)->orWhere('entry_group_id', '<>', $homeGroup),
+            ->when($homeGroup !== null && $homeLocales !== [], fn (Builder $query) => $query->where(
+                fn (Builder $other) => $other->where('type', '<>', PagesType::KEY)
+                    ->orWhere('entry_group_id', '<>', $homeGroup)
+                    ->when($homeLocales !== $locales, fn (Builder $kept) => $kept->orWhereNotIn('locale', $homeLocales)),
             ))
             ->select(['id', 'entry_group_id', 'type', 'locale', 'path', 'updated_at']);
 
