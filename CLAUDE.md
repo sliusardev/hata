@@ -147,6 +147,7 @@ name to this index, in the same commit.
 110. Slugs are transliterated in their record's language; Ukrainian by KMU 2010
 111. Every public address is written and answered by the resource engine; any resource may own the root
 112. The home page is its own content type, `HomeType`; content types lay their fields out as resources do
+113. `Builder` is a field of blocks on the row core shared with `Repeater`; rows take rich text; blocks are drawn by theme views
 
 ## Conventions
 
