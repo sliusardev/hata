@@ -537,6 +537,32 @@ Each section of the template's home page is one of three things:
 @endif
 ```
 
+### Home variants and the home before it is published
+
+Other looks of the home are files of the theme's `home/` folder; the home form's Template select lists them by file
+name (no entry in `theme.php`), and the site's `HomeType::template($record)` may pick one in code:
+
+```
+home.blade.php                          the default home
+home/promo.blade.php                    a template of the published home ("Promo" in the select)
+home/unpublished/default.blade.php      shown in a language whose home is not published (draft, scheduled, none yet)
+home/unpublished/coming-soon.blade.php  another look for it, chosen in code
+```
+
+An unpublished view gets `$record` null and the editor strip's `$hint`/`$hintUrl`, as `home.blade.php` without a
+record. Without `home/unpublished/default.blade.php` that language shows `home.blade.php` with `$record` null. One
+look for every language is just `default.blade.php`; a look per language comes from the site's home type:
+
+```php
+public function unpublishedTemplate(string $locale): ?string
+{
+    return match ($locale) {
+        'en' => 'coming-soon',     // home/unpublished/coming-soon.blade.php
+        default => null,           // home/unpublished/default.blade.php
+    };
+}
+```
+
 In `home.blade.php` name the loop variable anything but `$record`: `$record` is the home record there, and a loop
 variable stays set after the loop.
 
@@ -830,7 +856,8 @@ Rules for a component of the theme:
 | `entry`, `partials/article`, `templates/*` | `$entry`, `$type`, `$body`, `$galleries`, `$pictures`, `$terms`, `$preview`, `$editUrl` |
 | `list` | `$type`, `$records` |
 | `term` | `$entry` (the term), `$type`, `$records`, `$preview`, `$editUrl` |
-| `home` | `$record` (the home record or null; `$entry` is the same), and with a record everything `entry` has (`$body`, `$galleries`, …) and its type's `publicViewData()`; without one, `$hint` and `$hintUrl` |
+| `home`, `home/*` | `$record` (the home record or null; `$entry` is the same), and with a record everything `entry` has (`$body`, `$galleries`, …) and its type's `publicViewData()`; without one, `$hint` and `$hintUrl` |
+| `home/unpublished/*` | `$record` and `$entry` null, `$hint`, `$hintUrl` |
 | `errors/404` | `$status`, `$message` |
 | `resources/<key>/show`, its templates | `$record`, `$resource`, `$fields`, `$breadcrumbs`, `$ancestors`, `$children`, `$records` (or null), `$recordsResource`, `$image`, `$preview`, `$editUrl` |
 | `resources/<key>/list` | `$resource`, `$records` |

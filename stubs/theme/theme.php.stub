@@ -23,7 +23,9 @@ return [
 
     // Templates an editor may pick for one record in its form. Without 'types' a template is offered for every type;
     // with them only for those, e.g. 'landing' => ['label' => 'Landing page', 'types' => ['pages']]
-    // (and its view templates/landing.blade.php).
+    // (and its view templates/landing.blade.php). The home page's templates are not these: they are the files of
+    // home/ (home/promo.blade.php, listed in its form as they are) and home/unpublished/default.blade.php for a
+    // language whose home is not published.
     'templates' => [
         'wide' => ['label' => 'Wide'],
     ],

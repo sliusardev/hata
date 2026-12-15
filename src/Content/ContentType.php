@@ -508,8 +508,8 @@ abstract class ContentType extends Resource
     }
 
     /**
-     * The template a record (a term, the home record) is drawn with, chosen in code: a key whose
-     * `templates/<key>.blade.php` the theme in use has heads the record's chain, before the template an editor chose
+     * The template a record (a term) is drawn with, chosen in code: a key whose `templates/<key>.blade.php` the theme
+     * in use has heads the record's chain (the home record's: `home/<key>.blade.php`, `HomeType`), before the template an editor chose
      * (code wins); a key the theme does not have, or a value that is not a key, is skipped. Unlike an editor's choice
      * it need not be offered in the theme's manifest. Null (the default) leaves the chain as it is. Gets the loaded
      * record: no query.
@@ -1044,11 +1044,12 @@ abstract class ContentType extends Resource
     }
 
     /**
-     * The Template select: "Default", then the templates the theme in use offers for the type (its manifest only), and a
-     * template the record holds that the theme lacks, labelled so and kept on Save. Shown while there is anything to
-     * choose or keep.
+     * The templates the Template select offers, key => label: those the theme in use offers for the type in its
+     * manifest (`templates`), read without running the theme's code. `HomeType` lists its `home/` folder instead.
+     *
+     * @return array<string, string>
      */
-    private function templateSelect(): Select
+    protected function templateOptions(): array
     {
         $options = [];
 
@@ -1056,6 +1057,18 @@ abstract class ContentType extends Resource
             // a numeric key ('2024') is an int array key
             $options[(string) $key] = $label;
         }
+
+        return $options;
+    }
+
+    /**
+     * The Template select: "Default", then the templates the theme in use offers for the type (templateOptions()), and
+     * a template the record holds that the theme lacks, labelled so and kept on Save. Shown while there is anything to
+     * choose or keep.
+     */
+    private function templateSelect(): Select
+    {
+        $options = $this->templateOptions();
 
         return Select::make('template')
             ->label('hata::content.form.template')

@@ -8,14 +8,20 @@ use Hata\Support\Seo\PageMeta;
 use Illuminate\Database\Eloquent\Model;
 
 /**
- * A site's home page type: the Ukrainian home drawn with `templates/contacts` (chosen in code), a `promo` variable for
- * the view and its own share title.
+ * A site's home page type: the Ukrainian home drawn with `home/promo` (chosen in code), its unpublished home with
+ * `home/unpublished/coming-soon` in English (`missing` elsewhere: a key the theme lacks), a `promo` variable for the
+ * view and its own share title.
  */
 class PromoHomeType extends HomeType
 {
     public function template(Model $record): ?string
     {
-        return $record instanceof Entry && $record->locale === 'uk' ? 'contacts' : null;
+        return $record instanceof Entry && $record->locale === 'uk' ? 'promo' : null;
+    }
+
+    public function unpublishedTemplate(string $locale): ?string
+    {
+        return $locale === 'en' ? 'coming-soon' : 'missing';
     }
 
     /**

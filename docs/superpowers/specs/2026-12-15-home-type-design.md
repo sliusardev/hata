@@ -194,6 +194,13 @@ full Filament layout release (2026-12-15) as overkill: the seam is what keeps th
   chosen group goes.
 - Cost (asserted, as today): `/` with a home: one `entries` query + image; without the type: none.
 
+**Task 5 (owner, 2026-12-15): the home's templates are files of the theme's `home/` folder.** `home/<key>.blade.php`
+are the published home's templates (the form's select lists them, label from the key; `template($record)` and the
+editor's choice resolve to `home/<key>`); `templates/` is no longer the home's. A language whose home is not public
+(draft, scheduled, no record there while another language has one) draws `home/unpublished/<HomeType::unpublishedTemplate($locale)>`
+→ `home/unpublished/default` → `home.blade.php` (`$record` null) → the plain home; the view gets `hint`, `hintUrl`,
+`record`/`entry` null. The introduction (no record anywhere, type off) is unchanged. No new query.
+
 ### F. Removed
 
 `hata.content.home_page` (config, setting, Site settings field, `UpdateSiteSettings`), `HomePageCard` + view,

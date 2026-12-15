@@ -47,23 +47,28 @@ describe('rendering', function () {
             ->assertSee('<h1>Promo</h1>', escape: false);
     });
 
-    it('draws the home record with its type\'s template, then the editor\'s, before the theme home', function () {
+    it('draws the home record with its type\'s template, then the editor\'s, before the theme home, from its home/ folder', function () {
         $this->useHomeType(PromoHomeType::class);
         app(SiteSettings::class)->put([
             'content_locales' => [['code' => 'en', 'active' => true], ['code' => 'uk', 'active' => true]],
             'content_default_locale' => 'en',
         ]);
         homeRecord('en', ['title' => 'Welcome']);
-        homeRecord('uk', ['title' => 'Вітаємо', 'template' => 'wide']);
+        homeRecord('uk', ['title' => 'Вітаємо', 'template' => 'winter-sale']);
 
-        $this->get('/')->assertOk()->assertSee('THEME full: home')->assertSee('<h1>Welcome</h1>', escape: false);
+        $this->get('/')->assertOk()->assertSee('THEME full: home')->assertDontSee('THEME full: home/')->assertSee('<h1>Welcome</h1>', escape: false);
 
-        // the code's template (uk: `contacts`) beats the editor's (`wide`), which beats the theme home
-        $this->get('/uk')->assertOk()->assertSee('THEME full: templates/contacts')->assertDontSee('THEME full: templates/wide')->assertDontSee('THEME full: home');
+        // the code's template (uk: `promo`) beats the editor's (`winter-sale`), which beats the theme home
+        $this->get('/uk')->assertOk()->assertSee('THEME full: home/promo')->assertDontSee('THEME full: home/winter-sale')->assertSee('<h1>Вітаємо</h1>', escape: false);
 
+        Entry::query()->ofType('home')->where('locale', 'en')->update(['template' => 'winter-sale']);
+
+        $this->get('/')->assertOk()->assertSee('THEME full: home/winter-sale')->assertSee('<h1>Welcome</h1>', escape: false);
+
+        // the general templates/ folder is not the home's, even for a key the manifest offers every type
         Entry::query()->ofType('home')->where('locale', 'en')->update(['template' => 'wide']);
 
-        $this->get('/')->assertOk()->assertSee('THEME full: templates/wide')->assertSee('<h1>Welcome</h1>', escape: false)->assertDontSee('THEME full: home');
+        $this->get('/')->assertOk()->assertSee('THEME full: home')->assertDontSee('THEME full: templates/wide');
     });
 
     it('draws a term with its template', function () {

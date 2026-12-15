@@ -351,6 +351,23 @@ The home page is its own content type, `Hata\Content\Types\HomeType`: one record
 `template($record)` for a template chosen in code (by language, say). `'home' => null` in `config/hata.php` switches
 the home page type off.
 
+Its templates are files of the theme's `home/` folder: `home/promo.blade.php` is the template `promo`, offered in the
+home form's Template select without any manifest entry, and `template($record)` returns such a key. A language whose
+home is not published yet (a draft, or no record in that language) draws `home/unpublished/default.blade.php`, or the
+one `unpublishedTemplate($locale)` names in `home/unpublished/`; without either, `home.blade.php` with `$record` null.
+
+```php
+public function template(Model $record): ?string
+{
+    return $record->locale === 'uk' ? 'promo' : null;                 // home/promo.blade.php
+}
+
+public function unpublishedTemplate(string $locale): ?string
+{
+    return $locale === 'en' ? 'coming-soon' : null;                    // home/unpublished/coming-soon.blade.php, else default
+}
+```
+
 ```php
 class HomeType extends \Hata\Content\Types\HomeType
 {

@@ -16,7 +16,8 @@ use Symfony\Component\HttpFoundation\Response;
 /**
  * The site's address in every language, unless the site has its own route for `/`: what the home's chain answers
  * (`HomePage::resolve()`). The language's home record when it is public (drawn by `ResourcePage` as the home); else
- * the theme's own home (indexed, `$record` null), Hata's plain home (the site name and description, indexed) where a
+ * the theme's unpublished home (`home/unpublished/…`, while a home record exists elsewhere or is not public here) or its
+ * own home (indexed, `$record` null), Hata's plain home (the site name and description, indexed) where a
  * home record exists in some language but none is public here, or the Hata introduction (not indexed) while there is
  * no home record at all or the home type is off. The alternates stay each active language's home address.
  */

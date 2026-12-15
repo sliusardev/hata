@@ -114,7 +114,12 @@ state hooks and `afterStateUpdatedJs()`; a field may not be named `fields`, `sha
 implement `Hata\Forms\Components\Contracts\Container`; `Form::fieldsOf()`, `Form::groupsOf()` and `Form::narrow()`
 are gone (use `Hata\Forms\Schema`). New resource seams: `allowsTranslationRegrouping()`, `formBackLabel()` may return
 null; content type seams `permissionActions()`, `removesRecords()`, `hasTemplates()`. Section cards in the main and
-side columns have their frame again (lost since v0.15.0). Decision 112.
+side columns have their frame again (lost since v0.15.0). **Home templates moved** (breaking, no alias): the home
+record's templates are now the theme's `home/<key>.blade.php` files, listed in the home form without a manifest entry;
+`templates/` entries (also with `types => ['home']`) are no longer offered for or drawn on the home, so move a home
+variant from `templates/home-promo.blade.php` to `home/promo.blade.php` and store the new key. A language whose home
+is not public draws `home/unpublished/<key>.blade.php` (`HomeType::unpublishedTemplate($locale)`), then
+`home/unpublished/default.blade.php`, then `home.blade.php`. Decision 112.
 
 ### What changed for v0.23.0 (content's addresses on the resource address engine)
 

@@ -9,6 +9,8 @@ use Hata\Support\Content\HomePage;
 use Hata\Support\Localization\ContentLocales;
 use Hata\Support\Resources\RootPathLock;
 use Hata\Support\Toast;
+use Hata\Themes\Themes;
+use Hata\Themes\ThemeViews;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Cache;
@@ -110,11 +112,46 @@ class HomeType extends ContentType
     }
 
     /**
-     * The theme's templates still apply to the home record.
+     * The home record has templates of its own: the files of the theme's `home/` folder (templateOptions()).
      */
     public function hasTemplates(): bool
     {
         return true;
+    }
+
+    /**
+     * The home's templates: the `home/<key>.blade.php` files of the theme in use (its folder read, never its code),
+     * not the manifest's `templates`, labelled from the key. Listed once per request (`ThemeViews::homeTemplates()`).
+     *
+     * @return array<string, string>
+     */
+    protected function templateOptions(): array
+    {
+        $theme = app(Themes::class)->current();
+
+        return $theme === null ? [] : app(ThemeViews::class)->homeTemplates($theme);
+    }
+
+    /**
+     * The template the public home record is drawn with, chosen in code: a key whose `home/<key>.blade.php` the theme
+     * in use has heads the record's chain, before the editor's choice (code wins); a key the theme lacks, or a value
+     * that is not a key, is skipped. Null (the default) leaves the editor's choice, then `home.blade.php`.
+     */
+    public function template(Model $record): ?string
+    {
+        return null;
+    }
+
+    /**
+     * The template `/` is drawn with in a language whose home is not public there (a draft, a scheduled record, or no
+     * record in the language while another language has one): a key whose `home/unpublished/<key>.blade.php` the
+     * theme in use has. Null (the default), a key the theme lacks or a value that is not a key falls back to
+     * `home/unpublished/default.blade.php`, then `home.blade.php` (`$record` null), then Hata's plain home. Gets the
+     * language only: no query.
+     */
+    public function unpublishedTemplate(string $locale): ?string
+    {
+        return null;
     }
 
     /**

@@ -35,7 +35,7 @@ The site-facing names are Filament's (decision 94). A type is a small class:
 | `without()` (protected, default `[]`) | the parts of the common form the type does not use: `body`, `image`, `publication`, `author`, `excerpt`, `seo` (a site's type returns e.g. `['author', 'excerpt']`; `hata:content-type` writes an empty one with the list) |
 | `supports($feature)` | whether a record has a part: not in `without()`; for a taxonomy only `excerpt` and `seo` (a term is a name, an address and a description) and only when not in `without()`. A subclass that overrode `supports()` should return its list from `without()` instead |
 | `bodyEditor(RichEditor $editor)` / `bodyButtons()` | the body's editor: a type returns the `RichEditor::make('body')` it is given with the buttons it wants (`return $editor->disableToolbarButtons(['table', 'video']);`), unchanged by default (every button); `bodyButtons()` is its `allowedButtons()`, the set the save cleans the body with (a block type's body too) |
-| `template(Model $record)` | the key of the theme template a record (a term, the home record) is drawn with, chosen in code: null by default; a key whose `templates/<key>.blade.php` the theme in use has heads the record's chain, before the editor's choice (the code wins), with no manifest entry needed; a missing file falls back to the editor's choice, then the type's chain. Gets the loaded record, no query (`docs/specs/themes.md`, "Choosing the template") |
+| `template(Model $record)` | the key of the theme template a record (a term, the home record) is drawn with, chosen in code: null by default; a key whose `templates/<key>.blade.php` (the home record: `home/<key>.blade.php`) the theme in use has heads the record's chain, before the editor's choice (the code wins), with no manifest entry needed; a missing file falls back to the editor's choice, then the type's chain. Gets the loaded record, no query (`docs/specs/themes.md`, "Choosing the template") |
 | `perPage()` | admin list page size, 20 by default |
 | `maxContentWidth()`, `contentAlignment()` | the width (`'full'`, `'3xl'` … `'7xl'`, `'screen-2xl'`) and the alignment (`'left'`, `'center'`) of the type's admin list and form; null (the default) takes the panel's `hata.panel.max_content_width`/`content_alignment`, else the list full and the form `7xl`, aligned left; `contentWidth()` (final) resolves them, under the browser key `content.<type>`, or `blocks` for a block type's forms, the Blocks list's ([admin-extensions](admin-extensions.md), "Content width and alignment") |
 | `permission($action)` | `"{key}.{action}"` |
@@ -93,7 +93,9 @@ site's own type keyed `home` (`ContentTypes::register()`). `ContentTypes::home()
   theme's `$record->url()`, a `PublicPageResolved` listener or a `publicMeta()` hook on `/` never throws; "View on
   site" (`getPublicUrl()`) stays the stricter one (public, active language, drawn by Hata). It is in none of `routable()`/`registeredRoutable()`'s consumers: the resources' public source, the
   sitemap's record lines, the link pickers and `LinkTargets`, the menus, the dashboard's content widget. Its form keeps
-  the theme's Template select (`hasTemplates()` true). Its records store the type's key as `slug` and `path` (the columns
+  a Template select (`hasTemplates()` true) listing the theme's `home/<key>.blade.php` files (`templateOptions()`).
+  `unpublishedTemplate(string $locale): ?string` (null by default) names `home/unpublished/<key>.blade.php` for a
+  language whose home is not public ("The home page"). Its records store the type's key as `slug` and `path` (the columns
   are required), so the `(type, locale, path)` index holds one home per language in the database too.
 - **Common form**: title (required), body, excerpt, SEO, image, publication (status, date, author), template and its
   own `fields()` (any layout, as any type's); `without()` works as on any type.
@@ -1311,8 +1313,9 @@ before every request (`Tests\TestCase::call()`).
 **the site's own `/` route** (a site's `routes/web.php` loads after Hata, so its `Route::get('/')` replaces
 Hata's; the other languages' `/{locale}` homes stay Hata's, and `ContentLocales::route('home')` falls back to `url('/')`
 when the site's route took the name `home`; `HomePage::isHatasIn()`) → **the home record of the language** (the home
-page's type, "The home page type"), when public there → **the theme's home view** (`home.blade.php`, `$record` null) →
-**Hata's plain home or introduction**. `HomePage::resolve($locale)` returns a `Hata\Support\Content\Home` (`record`:
+page's type, "The home page type"), when public there → while a home record exists in some language, **the theme's
+unpublished home** (`home/unpublished/<HomeType::unpublishedTemplate($locale)>`, then `home/unpublished/default`) →
+**the theme's home view** (`home.blade.php`, `$record` null) → **Hata's plain home or introduction**. `HomePage::resolve($locale)` returns a `Hata\Support\Content\Home` (`record`:
 the `ResourceRecord` to draw, `view`, `entry`: the language's home record public or not) from the first step that
 answers; the steps after the site's route are `HomePage::steps()`, a list of closures, so a later release adds a step
 without changing the chain.
@@ -1325,14 +1328,17 @@ without changing the chain.
   record: canonical and alternates at each language's home address (it has no address of its own: `/home` is a
   404), the head from its title, SEO title and description, excerpt or body and image, then the type's `publicMeta()`;
   the blocks' home context (`forHome($record)`); the view by `ThemeViews::home($record, …)`: the template its type
-  chooses in code (`template($record)`) → the editor's template (the Template select, a theme template offered for
-  `home` or for every type) → the theme's `home.blade.php` → the record's chain (`theme::types.home.entry`,
+  chooses in code (`template($record)`, `home/<key>.blade.php`) → the editor's template (the Template select, which
+  lists the files of the theme's `home/` folder; never the manifest's `templates`) → the theme's `home.blade.php` → the record's chain (`theme::types.home.entry`,
   `theme::entry`, `hata::site.entry`). It gets what a record's view gets (`entry`, `body`, `galleries`, `pictures`, …,
   "What a record hands a view"), `record` (the same entry, so `home.blade.php` reads `$record` with or without one)
-  and the type's `publicViewData($record)`. Home variants are ordinary theme templates (`templates/home-promo`),
-  picked by the editor or by `template($record)` (by `$record->locale`, say).
+  and the type's `publicViewData($record)`. Home variants are the theme's `home/<key>.blade.php` files (`home/promo`),
+  picked by the editor or by `template($record)` (by `$record->locale`, say); `templates/` is not the home's.
 - A home record that is not public in its language (a draft, scheduled, no record in that language) leaves that
-  language to the theme's home view, else the plain home; the other languages keep their public homes. "View on site"
+  language to the theme's unpublished home: `home/unpublished/<key>` for the key `HomeType::unpublishedTemplate($locale)`
+  returns (null by default; a key whose file is missing is skipped), then `home/unpublished/default`, then the theme's
+  home view (`$record` null), else the plain home. The view gets `record`/`entry` null, `hint` and `hintUrl` (never
+  the unpublished record), no extra query; the other languages keep their public homes. "View on site"
   on the home form opens `ContentLocales::route('home', [], $record->locale)` while the record is public there
   (`HomeType::getPublicUrl()`; none for a draft: the address would draw the plain home).
 - **The plain home** (`hata::site.home-plain`, a home record exists in some language, none public here): the site

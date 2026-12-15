@@ -3,6 +3,7 @@
 namespace Hata\Themes;
 
 use Hata\Content\ContentType;
+use Hata\Content\Types\HomeType;
 use Hata\Models\Entry;
 use Hata\Resources\PublicAddress;
 use Hata\Resources\Resource;
@@ -12,6 +13,7 @@ use Hata\Support\Seo\PageMeta;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\Response;
+use Illuminate\Support\Str;
 use Illuminate\View\FileViewFinder;
 use InvalidArgumentException;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
@@ -24,6 +26,13 @@ use Throwable;
  */
 final class ThemeViews
 {
+    /**
+     * The folder a published home's templates sit in, and the one inside it for the home that is not public.
+     */
+    public const string HOME_FOLDER = 'home';
+
+    public const string UNPUBLISHED_FOLDER = 'unpublished';
+
     /**
      * The views coverage() reports on: the kind of page => the theme's view for it.
      */
@@ -38,6 +47,11 @@ final class ThemeViews
      * @var array<string, string> chain => the view chosen
      */
     private array $chosen = [];
+
+    /**
+     * @var array<string, array<string, string>> theme key => the home templates its `home/` folder holds
+     */
+    private array $homeTemplates = [];
 
     public function __construct(
         private readonly Themes $themes,
@@ -114,10 +128,11 @@ final class ThemeViews
     }
 
     /**
-     * The home page: with the language's public home record (`HomeType`) its own template first (the one its type
-     * chooses in code, then the editor's), then `theme::home`, then the record's chain (`theme::types.home.entry`,
-     * `theme::entry`, `hata::site.entry`); without one `theme::home`, then `$fallback` (`hata::site.home` or
-     * `hata::site.home-plain`, which the caller decides). `$fallback` is not used with a record.
+     * The home page: with the language's public home record (`HomeType`) its own template first (`home.<key>`: the one
+     * its type chooses in code, then the editor's), then `theme::home`, then the record's chain
+     * (`theme::types.home.entry`, `theme::entry`, `hata::site.entry`); without one `theme::home`, then `$fallback`
+     * (`hata::site.home` or `hata::site.home-plain`, which the caller decides). `$fallback` is not used with a record.
+     * The general `templates/` folder is not the home's.
      */
     public function home(?Entry $record, string $fallback): string
     {
@@ -127,8 +142,79 @@ final class ThemeViews
 
         $own = $record->type()->isTaxonomy() ? $this->term($record) : $this->entry($record);
 
-        // the record's template heads its own chain too; listed again on purpose, so it beats `home`
-        return $this->first([...$this->template($record), 'home'], $own);
+        return $this->first([...$this->homeTemplate($record), 'home'], $own);
+    }
+
+    /**
+     * The home of a language whose home record is not public there (while a home record exists in some language):
+     * `theme::home.unpublished.<key>` for the key its type chooses in code (`HomeType::unpublishedTemplate()`) →
+     * `theme::home.unpublished.default` → `theme::home` → `$fallback` (`hata::site.home-plain`).
+     */
+    public function unpublishedHome(?string $template, string $fallback): string
+    {
+        $folder = self::HOME_FOLDER.'.'.self::UNPUBLISHED_FOLDER;
+
+        return $this->first([...$this->chosenInCode($folder, $template, ['default']), "{$folder}.default", 'home'], $fallback);
+    }
+
+    /**
+     * The templates a published home may be drawn with, key => label: the `<key>.blade.php` files right in the theme's
+     * `home/` folder (subfolders, `unpublished` and names that are not keys left out), labelled from the key
+     * ("winter-sale" → "Winter sale"), in name order. Reads the folder once per theme and request; never puts the
+     * theme in use.
+     *
+     * @return array<string, string>
+     */
+    public function homeTemplates(ThemeManifest $theme): array
+    {
+        if (isset($this->homeTemplates[$theme->key])) {
+            return $this->homeTemplates[$theme->key];
+        }
+
+        $folder = $theme->path.DIRECTORY_SEPARATOR.self::HOME_FOLDER;
+        $templates = [];
+
+        foreach (is_dir($folder) ? (scandir($folder) ?: []) : [] as $file) {
+            if (! str_ends_with($file, '.blade.php') || ! is_file($folder.DIRECTORY_SEPARATOR.$file)) {
+                continue;
+            }
+
+            $key = substr($file, 0, -strlen('.blade.php'));
+
+            if ($this->isHomeTemplate($key)) {
+                $templates[$key] = Str::ucfirst(str_replace('-', ' ', $key));
+            }
+        }
+
+        return $this->homeTemplates[$theme->key] = $templates;
+    }
+
+    /**
+     * The steps a public home record's own template adds to its chain: `home.<key>` for the key its type chooses in
+     * code, then for the editor's. A stored value belongs to no theme: one the theme in use lacks is skipped by
+     * `first()`, and a value that is not a key (or is `unpublished`) is never joined into a view name. No query.
+     *
+     * @return list<string>
+     */
+    private function homeTemplate(Entry $record): array
+    {
+        $steps = [];
+
+        foreach ([$record->type()->template($record), $record->template] as $key) {
+            if (is_string($key) && $this->isHomeTemplate($key)) {
+                $steps[] = self::HOME_FOLDER.'.'.$key;
+            }
+        }
+
+        return $steps;
+    }
+
+    /**
+     * Whether a value names a published home's template: a key (`ThemeRepository::isKey()`), not `unpublished`.
+     */
+    private function isHomeTemplate(mixed $key): bool
+    {
+        return $this->repository->isKey($key) && $key !== self::UNPUBLISHED_FOLDER;
     }
 
     /**
@@ -157,6 +243,11 @@ final class ThemeViews
      */
     private function template(Entry $entry): array
     {
+        // the home record's templates are its `home/` folder's (homeTemplate())
+        if ($entry->type() instanceof HomeType) {
+            return [];
+        }
+
         $steps = $this->chosenInCode('templates', $entry->type()->template($entry));
         $key = $entry->template;
 

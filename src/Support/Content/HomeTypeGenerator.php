@@ -156,6 +156,12 @@ class HomeTypeGenerator
              * The site's home page: one record per content language, edited from the "Home page" menu item and drawn
              * at `/` by the theme's `home.blade.php`. Its own fields are read there with `$record->fieldValue('hero_title')`
              * (a `shared()` one too).
+             *
+             * Its templates are files of the theme's `home/` folder: `template($record)` may return a key such as
+             * `'promo'` (`home/promo.blade.php`), by `$record->locale` say, before the editor's choice. A language
+             * whose home is not published draws `home/unpublished/default.blade.php`, or the key
+             * `unpublishedTemplate(string $locale)` returns (`home/unpublished/<key>.blade.php`); null keeps the
+             * default for every language.
              */
             class HomeType extends BaseHomeType
             {

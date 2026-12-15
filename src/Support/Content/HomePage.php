@@ -21,9 +21,10 @@ use Illuminate\Support\Facades\Route;
  *    it takes the address, and Hata's `HomeController` never runs (`ContentLocales::route('home')` still gives `/`;
  *    isHatasIn());
  * 1. the home record of the language, when the home type is on and the record is public there;
- * 2. the theme's own home view (`theme::home`, `$record` null);
- * 3. Hata's plain home (a home record exists in some language, none public here), else Hata's introduction (no home
- *    record anywhere, or the home type is off).
+ * 2. while a home record exists in some language but none is public here: the theme's unpublished home
+ *    (`home/unpublished/<HomeType::unpublishedTemplate()>`, then `home/unpublished/default`), else its own home view
+ *    (`theme::home`, `$record` null), else Hata's plain home;
+ * 3. with no home record anywhere (or the home type off): the theme's own home view, else Hata's introduction.
  *
  * steps() lists 1 to 3 in order, each a closure of the language that answers or passes, so a later step is added
  * there without changing the others or `HomeController`.
@@ -83,13 +84,21 @@ class HomePage
     }
 
     /**
-     * Steps 2 and 3: the theme's home view, else Hata's plain home while a home record exists in some language (none
-     * is public here), else Hata's introduction (`ThemeViews::home()`). Always answers. The language's home record,
-     * public or not, is still named (the blocks' home context).
+     * Steps 2 and 3: while a home record exists in some language (none is public here) the theme's unpublished home
+     * (`home/unpublished/<key>` for `HomeType::unpublishedTemplate()`, then `home/unpublished/default`), its home
+     * view, then Hata's plain home (`ThemeViews::unpublishedHome()`); with no home record anywhere the theme's home
+     * view, else Hata's introduction (`ThemeViews::home()`). Always answers. The language's home record, public or
+     * not, is still named (the blocks' home context).
      */
     private function viewHome(string $locale): Home
     {
-        return new Home(null, app(ThemeViews::class)->home(null, $this->builtInView($locale)), $this->recordFor($locale));
+        $views = app(ThemeViews::class);
+        $type = $this->type();
+        $view = $type !== null && $this->exists($locale)
+            ? $views->unpublishedHome($type->unpublishedTemplate($locale), $this->builtInView($locale))
+            : $views->home(null, $this->builtInView($locale));
+
+        return new Home(null, $view, $this->recordFor($locale));
     }
 
     /**

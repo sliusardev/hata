@@ -21,7 +21,9 @@ themes/nyam/
   home.blade.php, entry.blade.php, list.blade.php, term.blade.php
   types/<type key>/entry.blade.php, types/<type key>/list.blade.php
   terms/<taxonomy key>.blade.php
-  templates/<template key>.blade.php   per-record templates declared in the manifest
+  templates/<template key>.blade.php   per-record templates declared in the manifest (not the home's)
+  home/<key>.blade.php            templates of the published home, listed from the files (no manifest entry)
+  home/unpublished/default.blade.php, home/unpublished/<key>.blade.php   the home not published in a language
   errors/<status>.blade.php       public error pages (404, 500, 503, ...)
   partials/                       anything the theme includes
   lang/<locale>/<group>.php       the theme's strings: __('theme::<group>.<key>') (Laravel's namespaced layout)
@@ -364,8 +366,9 @@ overrides in `resources/views/vendor/hata/site/…` keep working.
 | A record | `entry($entry)` | `theme::templates.<code's template>` → `theme::templates.<template>` → `theme::types.<type>.entry` → `theme::entry` → `hata::site.entry` |
 | A term | `term($term)` | `theme::templates.<code's template>` → `theme::templates.<template>` → `theme::terms.<taxonomy>` → `theme::term` → `hata::site.term` |
 | A type's list | `list($type)` | `theme::types.<type>.list` → `theme::list` → `hata::site.list` |
-| Home, the language's home record is public | `home($record, …)` | `theme::templates.<code's template>` → `theme::templates.<template>` → `theme::home` → the record's own chain (`theme::types.home.entry` → `theme::entry` → `hata::site.entry`) |
-| Home, no public home record here | `home(null, $fallback)` | `theme::home` (`$record` null) → `hata::site.home-plain` (a home record exists in some language) / `hata::site.home` (none, or the home type is off) |
+| Home, the language's home record is public | `home($record, …)` | `theme::home.<code's template>` → `theme::home.<template>` → `theme::home` → the record's own chain (`theme::types.home.entry` → `theme::entry` → `hata::site.entry`) |
+| Home, a home record exists in some language, none is public here | `unpublishedHome($key, …)` | `theme::home.unpublished.<HomeType::unpublishedTemplate($locale)>` → `theme::home.unpublished.default` → `theme::home` (`$record` null) → `hata::site.home-plain` |
+| Home, no home record anywhere (or the home type is off) | `home(null, 'hata::site.home')` | `theme::home` (`$record` null) → `hata::site.home` (the introduction) |
 | An error on a public address | `error($status)` | `theme::errors.<status>` → null (Laravel's own page); see "Error pages" |
 | A resource's record | `resource($resource, $record)` | `theme::resources.<key>.<template>` → `theme::resources.<key>.show` → `hata::site.resource` |
 | A resource's list at its base | `resourceList($resource)` | `theme::resources.<key>.<listTemplate>` → `theme::resources.<key>.list` → `hata::site.resource-list` |
@@ -374,6 +377,37 @@ A resource's `<template>` step is chosen in code, not by an editor: `Resource::t
 for the list) names it, and it is there only when the name is a key (`ThemeRepository::isKey()`) other than `show` and
 `list`; a name the theme does not have falls through to `show` (`list`). It need not be in the manifest: the code is
 the developer's own. No query ([resources](resources.md), "Public pages: the page and the list").
+
+**The home's templates** (decision 112, task 5) sit in the theme's `home/` folder, not in `templates/`:
+
+```
+home.blade.php                 the default home (the public record, or `$record` null)
+home/promo.blade.php           templates of the published home (key = file name)
+home/unpublished/default.blade.php      the home of a language whose home is not public there
+home/unpublished/coming-soon.blade.php  other templates for it, chosen in code
+```
+
+- **Published.** `ThemeViews::homeTemplate()` adds `home.<key>` for the key `HomeType::template($record)` returns,
+  then for the record's `template` (the editor's choice), each only when it is a key (`ThemeRepository::isKey()`) other
+  than `unpublished`; a key whose file the theme in use lacks is skipped by the chain (no manifest check). The home
+  record never gets the general `theme::templates.<key>` steps (`template()` returns none for a `HomeType` record), and
+  a manifest `templates` entry is never offered for the home.
+- **The form** lists the home's templates from the files: `HomeType::templateOptions()` →
+  `ThemeViews::homeTemplates($theme)` reads `<theme>/home/` of `Themes::current()` (never its code) once per theme and
+  request: every `<key>.blade.php` right in the folder whose name is a key other than `unpublished` (subfolders, other
+  files and other names left out), in name order, labelled from the key (`winter-sale` → "Winter sale"). The select
+  validates against these keys (plus the kept stored value), so `../x`, `home/promo` or `unpublished` are refused.
+- **Unpublished.** While a home record exists in some language but none is public in this one (a draft, a scheduled
+  record, or no record here), `HomePage` draws `ThemeViews::unpublishedHome(HomeType::unpublishedTemplate($locale),
+  'hata::site.home-plain')`: the code's key (a key other than `default`; missing file skipped) →
+  `home/unpublished/default` → `home` → Hata's plain home. `unpublishedTemplate()` gets the language only (null by
+  default: one view for every language). The view receives what `home.blade.php` gets without a record: `record` and
+  `entry` null, `hint` and `hintUrl` (the editor strip, `hata::partials.site.home-hint`); never the unpublished record.
+  It is indexed like the plain home, and a view that throws falls back to the plain home.
+- **The introduction** (no home record anywhere, or the home type off) is unchanged: `home.blade.php`, else
+  `hata::site.home`; `home/unpublished/` is not used for it.
+- **Cost**: view existence is memoised per chain (`first()`); no query is added (`unpublishedTemplate()` takes the
+  language, the record lookup stays `HomePage`'s one query).
 
 The home page without a public home record is `noindex` only when the view drawn is `hata::site.home` (Hata's
 introduction); a theme's own `home` is the site's page and is indexed whether or not a home record exists. The sitemap
@@ -386,8 +420,8 @@ The `theme::templates.<template>` step is there only when the record's `template
 for one record".
 
 The `theme::templates.<code's template>` step is the template the record's content type chooses in code:
-`ContentType::template(Entry $entry): ?string` (null by default) gets the loaded record (a record, a term, the
-home record) and returns a key; the step is there when the value is a key (`ThemeRepository::isKey()`), and the
+`ContentType::template(Entry $entry): ?string` (null by default) gets the loaded record (a record, a term; the
+home record's key names `home/<key>.blade.php` instead, above) and returns a key; the step is there when the value is a key (`ThemeRepository::isKey()`), and the
 chain skips it when the theme in use has no `templates/<key>.blade.php`, so the page falls back to the editor's
 choice and then the type's chain. It heads the chain, before the editor's choice (the code wins), and unlike that
 choice it need not be offered in the manifest (the code is the developer's own). It shares the step a resource's
@@ -482,7 +516,7 @@ The same variables the built-in views receive:
 | A type's list | `type`, `records` (a simple paginator) |
 | A resource's record | `record` (the site's model), `resource`, `fields` (the public fields as rows: `name`, `label`, `kind`, `value`; a `MediaFile` is the kind `image` with a `Media`, a `Gallery` the kind `gallery` with a list of `Media`), `galleries` (field name => list of image `Media`), `pictures` (every picture in one list: `image` first, then the public file and gallery fields' images, each once; no query), `breadcrumbs` (`label`, `url`; the last one the record, `url` null), `ancestors` (root first), `children`, `records` (a paginator or null) with `recordsResource`, `image` (`Media` or null), `preview`, `languageOff`, `previewNote`, `editUrl`; each child and record carries `publicImage` and links with `publicUrl()` |
 | A resource's list | `resource`, `records` (a paginator, each with `publicImage`) |
-| The home page without a public home record | `record` (null), `entry` (null), `hint` (`'fill'`, `'unpublished'` or null: the hint strip for a user who may edit the home page), `hintUrl` (the home form in the language, or null); `hata::partials.site.home-hint` prints both |
+| The home page without a public home record (`home`, `home/unpublished/*`) | `record` (null), `entry` (null), `hint` (`'fill'`, `'unpublished'` or null: the hint strip for a user who may edit the home page), `hintUrl` (the home form in the language, or null); `hata::partials.site.home-hint` prints both |
 
 **Rich text a theme prints** (`body`, a block's `body`, `RichEditor` fields in `displayFields()` and block fields,
 a `RichEditor` theme setting) is rendered by `BodyRenderer` (content spec, "Body"). A theme styles these stable
@@ -540,10 +574,10 @@ accepted that cost (decision 87); no cache is built for it.
 of a theme's `templates`, chosen by an editor in the record's form (records and terms alike). The value belongs to no
 particular theme (theme independence):
 
-- **Render.** `ThemeViews::entry()`, `term()` and `home($record, …)` put `theme::templates.<key>` first when the
-  stored value is a key, the theme in use offers it for the record's type and the view exists. On the home page the
-  home record's template (a theme template offered for `home`, or for every type) wins over `theme::home`; home
-  variants are such templates (`templates/home-promo`), picked by the editor or by the home type's `template()`. A value the theme in use lacks (the theme was switched or deleted), one
+- **Render.** `ThemeViews::entry()` and `term()` put `theme::templates.<key>` first when the
+  stored value is a key, the theme in use offers it for the record's type and the view exists. The home record's
+  templates are not these: they are the files of the theme's `home/` folder ("Choosing the template", the home's
+  templates). A value the theme in use lacks (the theme was switched or deleted), one
   offered for another type only, or one that is not a key is skipped (never an error, never joined into a view name):
   the page falls through the rest of its chain. No query. A template the type chooses in code
   (`ContentType::template()`, "Choosing the template") comes before the editor's and wins over it; the form still
@@ -553,7 +587,7 @@ particular theme (theme independence):
   a template for the type or the record already holds one: "Default" (`''`, the type's chain), the theme's templates,
   and the stored value when the theme lacks it, as the extra option `content.form.template_missing` (":key: not in
   this theme"), so saving never loses it.
-- **The admin reads the manifest only.** The form's options and the validation take the templates from
+- **The admin reads the manifest only.** (The home's select reads its `home/` folder instead, "Choosing the template".) The form's options and the validation take the templates from
   `Themes::current()?->templatesFor()` (one manifest read per request, shared by both), never `inUse()`: rendering the
   form or saving a record never runs a theme's `functions.php`, `src/` or `boot()` (a test asserts it). `current()`
   includes a preview, so an admin previewing a theme sees that theme's templates in the form, as intended. A

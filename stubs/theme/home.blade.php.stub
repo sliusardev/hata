@@ -1,7 +1,8 @@
 {{--
     The home page. With the home page's record of this language (Home page in the admin menu, public here) it
-    receives that record as $record and $entry, with the variables entry gets; a template picked for it wins over this
-    file. Without one, $record is null and $hint says why (a strip for those who may edit the home page): the site's
+    receives that record as $record and $entry, with the variables entry gets; a template picked for it (a file of
+    home/, such as home/promo.blade.php) wins over this file. A language whose home is not published draws
+    home/unpublished/default.blade.php first when the theme has it. Without one, $record is null and $hint says why (a strip for those who may edit the home page): the site's
     name and description are shown.
 --}}
 @extends('theme::layouts.main')
