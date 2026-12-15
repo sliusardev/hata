@@ -3,9 +3,9 @@
 namespace Hata\Forms\Concerns;
 
 use Hata\Forms\Components\CheckboxList;
+use Hata\Forms\Components\Contracts\Container;
 use Hata\Forms\Components\Field;
 use Hata\Forms\Components\Repeater;
-use Hata\Forms\Components\Section;
 use Hata\Forms\Components\Select;
 use Hata\Forms\Components\Tabs;
 use Hata\Forms\Form;
@@ -358,7 +358,7 @@ trait InteractsWithForm
      * The cards of one column of the form (`Form::groups()`).
      *
      * @param  'main'|'side'  $column
-     * @return list<array{section: Section|null, fields: list<Field>, tabs?: Tabs}>
+     * @return list<array{container: Container|null, fields: list<Field>}>
      */
     public function formGroups(string $column): array
     {

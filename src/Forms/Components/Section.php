@@ -4,6 +4,7 @@ namespace Hata\Forms\Components;
 
 use Hata\Forms\Components\Concerns\HasJsVisibility;
 use Hata\Forms\Components\Concerns\ResponsiveColumns;
+use Hata\Forms\Components\Contracts\Container;
 use Hata\Support\Translation\VendorTranslations;
 use InvalidArgumentException;
 
@@ -14,7 +15,7 @@ use InvalidArgumentException;
  * the browser; its fields stay in the form. `columns()` lays its fields out in a grid, each one column wide unless its
  * `columnSpan()` says otherwise.
  */
-class Section
+class Section implements Container
 {
     use HasJsVisibility;
 
@@ -127,5 +128,34 @@ class Section
     public function labelText(): string
     {
         return VendorTranslations::label($this->labelKey);
+    }
+
+    /**
+     * @return list<Field>
+     */
+    public function children(): array
+    {
+        return $this->fields;
+    }
+
+    public function isAside(): bool
+    {
+        return $this->isAside;
+    }
+
+    /**
+     * The card with its heading, its description and its fields (in its `columns()` grid).
+     */
+    public function view(): string
+    {
+        return 'hata::partials.admin.forms.section';
+    }
+
+    /**
+     * @param  array<int, Field|Container>  $children
+     */
+    public function withChildren(array $children): static
+    {
+        return (clone $this)->schema(array_values($children));
     }
 }

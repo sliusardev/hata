@@ -2,6 +2,7 @@
 
 namespace Hata\Forms\Components;
 
+use Hata\Forms\Components\Contracts\Container;
 use Hata\Support\Translation\VendorTranslations;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
@@ -12,7 +13,7 @@ use InvalidArgumentException;
  * as if they were listed one by one (one state, one set of rules, one Save). They sit in the main column or inside a
  * tab, never in a section and never `aside()`; a content type's form holds none.
  */
-class Tabs
+class Tabs implements Container
 {
     /**
      * The form of a tab id: lower-case letters and digits in words joined by single dashes.
@@ -195,5 +196,50 @@ class Tabs
     public function displayName(): string
     {
         return $this->labelKey ?? 'without a label';
+    }
+
+    /**
+     * @return list<Tab>
+     */
+    public function children(): array
+    {
+        return $this->tabs;
+    }
+
+    public function isAside(): bool
+    {
+        return false;
+    }
+
+    /**
+     * The tab bar and a panel per tab (each its `Tab::view()`).
+     */
+    public function view(): string
+    {
+        return 'hata::partials.admin.forms.tabs';
+    }
+
+    /**
+     * The tabs holding the tabs given (some of `children()`, or copies, keyed by their place there). The kept tabs keep
+     * the ids they had among all of them, so a dropped tab never renames another. A tab kept whole is still the declared
+     * object (a resource's form is declared once and narrowed per user), so it is cloned before its id is set; a tab
+     * given as a copy is this form's own and is set in place.
+     *
+     * @param  array<int, Field|Container>  $children
+     */
+    public function withChildren(array $children): static
+    {
+        $ids = $this->ids();
+        $tabs = [];
+
+        foreach ($children as $index => $tab) {
+            if (! $tab instanceof Tab) {
+                throw new InvalidArgumentException("The tabs [{$this->displayName()}] hold Tab components only.");
+            }
+
+            $tabs[] = $tab === ($this->tabs[$index] ?? null) ? (clone $tab)->id($ids[$index]) : $tab->id($ids[$index]);
+        }
+
+        return (clone $this)->tabs($tabs);
     }
 }

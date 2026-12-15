@@ -923,11 +923,12 @@ another id in another language; on a multilingual admin give each tab an explici
 field inside tabs to the ids of the tabs it sits in, outer to inner (`['price' => ['prices']]`); the admin uses it to
 mark and open the tab of a field with an error. When the form does not keep a field (a resource's related list), it
 is dropped from its tab, a tab left empty is dropped, and a `Tabs` left with no tab is dropped (as a section is); a kept
-tab keeps its id. `Form::groups()` gives each `Tabs` as a group of its own (`tabs`, with all its fields in `fields`);
-`Form::groupsOf()` does the same for a tab's components.
+tab keeps its id. `Form::groups()` gives each `Tabs` as a group of its own (`container`, with all its fields in
+`fields`); `Schema::groups()` does the same for a tab's components.
 
-**Drawing.** `partials/admin/forms/fields` draws a `Tabs` group with `partials/admin/forms/tabs`: the tab bar and one
-panel per tab, each drawing its fields, sections and further tabs through `forms/fields` again. The bar is
+**Drawing.** `partials/admin/forms/fields` draws a `Tabs` group through its view, `partials/admin/forms/tabs`: the tab
+bar and one panel per tab (`Tab::view()`, `partials/admin/forms/tab`), each drawing its fields, sections and further
+tabs through `forms/fields` again. The bar is
 `<x-hata::admin.tabs>`, the one tab bar of the admin (Flux free has no tabs): a scrolling row with an underline on the
 current item (Flux's navbar look) or, `vertical()`, a side list from `md` up (Flux's navlist look) with the same row
 below `md`. Its props: `items` (a list of `['id', 'label', 'icon'?, 'badge'?, 'badgeColor'?, 'href'?, 'current'?,
@@ -965,6 +966,28 @@ Tabs::make()->tabs([
     ]),
 ])->persistTabInQueryString(),
 ```
+
+### Containers (the seam)
+
+`Section`, `Tabs` and `Tab` are containers: they implement `Hata\Forms\Components\Contracts\Container`
+(`children()`: the fields and containers held, a `Tabs`' its `Tab`s; `isAside()`; `view()`: the Blade view that draws
+it; `withChildren(array)`: a copy holding some of its children, for narrowing and renaming). The form core reaches a
+container only through that contract and the one walker, `Hata\Forms\Schema` (in memory, no query): `fields()` (every
+field, nested ones too, in order), `containers()`, `groups()` (the cards of a column: each container one group
+`['container' => …, 'fields' => …]`, the fields between containers one group with `container` null), `tabPaths()`,
+`narrow()` (what a form keeps when it leaves fields out: a container left empty is dropped), `map()` (every field
+replaced, the containers rebuilt around them) and `components()` (refuses what is neither a field nor a container, and
+a `Tab` outside `Tabs`). `Form`, `Tab`, `SettingsPage`, `ContentType` and `ContentTypes` read a form's tree only through
+it, so a later `Grid`, `Fieldset` or `Split` is a class and a view, with no change to the form core (a test-only grid,
+`tests/fixtures/Forms/TestGrid.php`, proves it: it renders, validates, saves and honours a child's `visibleJs()`).
+
+`partials/admin/forms/fields` draws each container group with `@include($container->view(), ['container' => …,
+'index' => …])`; the view also sees what `forms/fields` holds (`$form`, `$record`, `$context`, `$keyPrefix`, `$path`,
+`$bare`, `$card`, …). It draws a field with `partials/admin/forms/field` (`['field' => $field]`: the wrapper, its
+`columnSpan()`, `visibleJs()` and `afterStateUpdatedJs()`, a `translatable()` field's language tabs; a `hidden()` field
+is left out) and a list of components with `forms/fields` (`['groups' => Schema::groups($children)]`). The rules that
+are rules, not structure, stay where they were: a `Section` holds fields only, `Tabs` are never `aside()`, a `Tab`
+holds nothing sent `aside()`, a field's `aside()` inside a container is ignored.
 
 ### Pages
 

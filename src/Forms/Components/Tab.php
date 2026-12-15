@@ -3,6 +3,8 @@
 namespace Hata\Forms\Components;
 
 use Closure;
+use Hata\Forms\Components\Contracts\Container;
+use Hata\Forms\Schema;
 use Hata\Support\Translation\VendorTranslations;
 use InvalidArgumentException;
 
@@ -11,7 +13,7 @@ use InvalidArgumentException;
  * `Section`s and further `Tabs`, in the main column (no `aside()` inside a tab). Its id (the query string's value
  * and what the form's tab paths name) is `id()`, else taken from its label (`Tabs::ids()`).
  */
-class Tab
+class Tab implements Container
 {
     /**
      * Flux's badge colors.
@@ -19,7 +21,7 @@ class Tab
     public const array BADGE_COLORS = ['zinc', 'red', 'orange', 'amber', 'yellow', 'lime', 'green', 'emerald', 'teal', 'cyan', 'sky', 'blue', 'indigo', 'violet', 'purple', 'fuchsia', 'pink', 'rose'];
 
     /**
-     * @var list<Field|Section|Tabs>
+     * @var list<Field|Container>
      */
     public array $components = [];
 
@@ -81,26 +83,18 @@ class Tab
     }
 
     /**
-     * @param  array<mixed>  $components  fields, sections and tabs
+     * @param  array<mixed>  $components  fields, sections, tabs and other containers
      *
-     * @throws InvalidArgumentException when an item is none of those, or is sent `aside()`
+     * @throws InvalidArgumentException when an item is none of those (a `Tab` sits only in `Tabs`), or is sent `aside()`
      */
     public function schema(array $components): static
     {
-        $this->components = [];
+        $this->components = Schema::components($components, "The tab [{$this->labelKey}]");
 
-        foreach ($components as $component) {
-            if (! $component instanceof Field && ! $component instanceof Section && ! $component instanceof Tabs) {
-                throw new InvalidArgumentException("The tab [{$this->labelKey}] holds fields, sections and tabs only, not [".get_debug_type($component).'].');
+        foreach ($this->components as $component) {
+            if (Schema::isAside($component)) {
+                throw new InvalidArgumentException("The tab [{$this->labelKey}] holds no aside() component: [".Schema::nameOf($component).'] is drawn in the tab. Remove aside().');
             }
-
-            if (! $component instanceof Tabs && $component->isAside) {
-                $name = $component instanceof Field ? $component->name : $component->labelKey;
-
-                throw new InvalidArgumentException("The tab [{$this->labelKey}] holds no aside() component: [{$name}] is drawn in the tab. Remove aside().");
-            }
-
-            $this->components[] = $component;
         }
 
         return $this;
@@ -138,5 +132,34 @@ class Tab
     public function labelText(): string
     {
         return VendorTranslations::label($this->labelKey);
+    }
+
+    /**
+     * @return list<Field|Container>
+     */
+    public function children(): array
+    {
+        return $this->components;
+    }
+
+    public function isAside(): bool
+    {
+        return false;
+    }
+
+    /**
+     * The tab's panel inside its `Tabs` (drawn by the tabs' view, never on its own).
+     */
+    public function view(): string
+    {
+        return 'hata::partials.admin.forms.tab';
+    }
+
+    /**
+     * @param  array<int, Field|Container>  $children
+     */
+    public function withChildren(array $children): static
+    {
+        return (clone $this)->schema(array_values($children));
     }
 }

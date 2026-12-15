@@ -164,11 +164,10 @@ it('puts tabs in the main column as a group of their own', function () {
     expect($form->layout()['main'])->toBe([...$tree, $form->field('e')])
         ->and($form->layout()['side'])->toBe([])
         ->and($groups)->toHaveCount(3)
-        ->and($groups[0])->toBe(['section' => null, 'fields' => [$tree[0]]])
-        ->and($groups[1]['section'])->toBeNull()
-        ->and($groups[1]['tabs'])->toBe($tree[1])
+        ->and($groups[0])->toBe(['container' => null, 'fields' => [$tree[0]]])
+        ->and($groups[1]['container'])->toBe($tree[1])
         ->and(array_map(fn (Field $field) => $field->name, $groups[1]['fields']))->toBe(['b', 'c', 'd'])
-        ->and($groups[2])->toBe(['section' => null, 'fields' => [$form->field('e')]]);
+        ->and($groups[2])->toBe(['container' => null, 'fields' => [$form->field('e')]]);
 });
 
 it('drops a field the form does not keep, then an empty tab, then empty tabs', function () {
@@ -340,7 +339,7 @@ it('keeps a form without tabs exactly as before', function () {
     $form = Form::make([TextInput::make('a'), Section::make('S')->schema([TextInput::make('b')])]);
 
     expect($form->tabPaths())->toBe([])
-        ->and($form->groups('main')[1])->toBe(['section' => $form->layout()['main'][1], 'fields' => [$form->field('b')]]);
+        ->and($form->groups('main')[1])->toBe(['container' => $form->layout()['main'][1], 'fields' => [$form->field('b')]]);
 });
 
 it('draws a form holding tabs with every field in order until the tab bar is drawn', function () {

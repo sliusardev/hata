@@ -5,6 +5,7 @@ namespace Hata\Resources;
 use Closure;
 use Hata\Content\ContentType;
 use Hata\Contracts\HataUser;
+use Hata\Forms\Components\Contracts\Container;
 use Hata\Forms\Components\Field;
 use Hata\Forms\Components\Section;
 use Hata\Forms\Components\Tabs;
@@ -234,7 +235,7 @@ abstract class Resource
      * The fields of the form, each named by the model's attribute it edits, grouped in `Section`s and `Tabs` where
      * wanted.
      *
-     * @return list<Field|Section|Tabs>
+     * @return list<Field|Container>
      */
     abstract public function form(): array;
 

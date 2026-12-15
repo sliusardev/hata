@@ -2,11 +2,11 @@
 
 namespace Hata\Pages;
 
+use Hata\Forms\Components\Contracts\Container;
 use Hata\Forms\Components\Field;
-use Hata\Forms\Components\Section;
-use Hata\Forms\Components\Tabs;
 use Hata\Forms\Components\TextInput;
 use Hata\Forms\Form;
+use Hata\Forms\Schema;
 use Hata\Support\Settings\SiteSettings;
 use Hata\Support\Toast;
 use Illuminate\Support\Facades\DB;
@@ -243,8 +243,8 @@ abstract class SettingsPage extends Page
         $components = [];
 
         foreach (parent::formComponents() as $component) {
-            $kept = $component instanceof Field || $component instanceof Section || $component instanceof Tabs
-                ? Form::narrow($component, $keep, $check)
+            $kept = $component instanceof Field || $component instanceof Container
+                ? Schema::narrow($component, $keep, $check)
                 : $component;
 
             if ($kept !== null) {

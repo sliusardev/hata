@@ -7,13 +7,13 @@ use Closure;
 use DateTimeInterface;
 use Hata\Contracts\UsesMedia;
 use Hata\Forms\Components\CheckboxList;
+use Hata\Forms\Components\Contracts\Container;
 use Hata\Forms\Components\DatePicker;
 use Hata\Forms\Components\Field;
 use Hata\Forms\Components\Placeholder;
 use Hata\Forms\Components\RichEditor;
 use Hata\Forms\Components\Section;
 use Hata\Forms\Components\Select;
-use Hata\Forms\Components\Tab;
 use Hata\Forms\Components\Tabs;
 use Hata\Forms\Components\TextInput;
 use Hata\Forms\Concerns\InteractsWithForm;
@@ -34,7 +34,8 @@ use LogicException;
 use WeakMap;
 
 /**
- * A form: its components (fields, `Section`s and `Tabs`, whose tabs hold fields, sections and further tabs) and its place, the cards of its two columns, the validation rules
+ * A form: its components (fields and containers: `Section`s, `Tabs` whose tabs hold fields, sections and further tabs,
+ * any `Container`; walked by `Schema`) and its place, the cards of its two columns, the validation rules
  * of its values keyed by their place in the component's state (`data.<name>`), the labels, the form state from
  * stored values (`stateFor()`) and back (`dehydrate()`), and the media its values refer to. All of it is code; none
  * of it runs a query.
@@ -51,7 +52,7 @@ class Form implements Htmlable
     public const string STATE_PATH = 'data';
 
     /**
-     * @var list<Field|Section|Tabs>
+     * @var list<Field|Container>
      */
     private array $components = [];
 
@@ -63,7 +64,7 @@ class Form implements Htmlable
     protected ?array $fields = null;
 
     /**
-     * @var array{main: list<Field|Section|Tabs>, side: list<Field|Section>}|null
+     * @var array{main: list<Field|Container>, side: list<Field|Container>}|null
      */
     protected ?array $layout = null;
 
@@ -104,19 +105,13 @@ class Form implements Htmlable
     private static ?WeakMap $taken = null;
 
     /**
-     * @param  array<mixed>  $components  fields, sections and tabs
+     * @param  array<mixed>  $components  fields, sections, tabs and other containers
      *
      * @throws InvalidArgumentException when an item is none of those (a `Tab` sits only in `Tabs`)
      */
     public function __construct(array $components, public readonly FormPlace $place)
     {
-        foreach ($components as $component) {
-            if (! $component instanceof Field && ! $component instanceof Section && ! $component instanceof Tabs) {
-                throw new InvalidArgumentException('A '.$place->value.' form holds fields, sections and tabs only, not ['.get_debug_type($component).'].');
-            }
-
-            $this->components[] = $component;
-        }
+        $this->components = Schema::components($components, 'A '.$place->value.' form');
 
         self::ensureOneTabsPerQueryKey($this->components, $place);
     }
@@ -124,29 +119,24 @@ class Form implements Htmlable
     /**
      * Two `Tabs` keeping their open tab under one query string key would overwrite each other in the address.
      *
-     * @param  list<mixed>  $components
-     * @param  array<string, Tabs>  $taken  the tabs holding each key so far
+     * @param  list<Field|Container>  $components
      *
      * @throws InvalidArgumentException when two `Tabs` of the form (nested ones too) persist under one key
      */
-    private static function ensureOneTabsPerQueryKey(array $components, FormPlace $place, array &$taken = []): void
+    private static function ensureOneTabsPerQueryKey(array $components, FormPlace $place): void
     {
-        foreach ($components as $component) {
-            if (! $component instanceof Tabs) {
+        $taken = [];
+
+        foreach (Schema::containers($components) as $component) {
+            if (! $component instanceof Tabs || $component->queryKey === null) {
                 continue;
             }
 
-            if ($component->queryKey !== null) {
-                if (isset($taken[$component->queryKey])) {
-                    throw new InvalidArgumentException("A {$place->value} form holds two tabs that keep the open tab under the query string key [{$component->queryKey}] (the tabs [{$taken[$component->queryKey]->displayName()}] and [{$component->displayName()}]). Give one of them another key: persistTabInQueryString('…').");
-                }
-
-                $taken[$component->queryKey] = $component;
+            if (isset($taken[$component->queryKey])) {
+                throw new InvalidArgumentException("A {$place->value} form holds two tabs that keep the open tab under the query string key [{$component->queryKey}] (the tabs [{$taken[$component->queryKey]->displayName()}] and [{$component->displayName()}]). Give one of them another key: persistTabInQueryString('…').");
             }
 
-            foreach ($component->tabs as $tab) {
-                self::ensureOneTabsPerQueryKey($tab->components, $place, $taken);
-            }
+            $taken[$component->queryKey] = $component;
         }
     }
 
@@ -171,11 +161,11 @@ class Form implements Htmlable
             }
         }
 
-        if ($place === FormPlace::ContentType || $place === FormPlace::ThemeSettings) {
-            foreach (self::sectionsOf($form->components) as $section) {
-                // as `Field::problemIn()` refuses them on a field: these forms draw every field, one under another
-                if ($section->declaresJsVisibility() || $section->columns !== []) {
-                    throw new InvalidArgumentException("The section [{$section->labelKey}] of ".($owner ?? "a {$place->value} form").' uses visibleJs(), hiddenJs() or columns(): only a resource\'s or a page\'s section may. Remove them.');
+        if ($place === FormPlace::ThemeSettings) {
+            foreach (Schema::containers($form->components) as $section) {
+                // as `Field::problemIn()` refuses them on a field: a theme's settings draw every field, one under another
+                if ($section instanceof Section && ($section->declaresJsVisibility() || $section->columns !== [])) {
+                    throw new InvalidArgumentException("The section [{$section->labelKey}] of ".($owner ?? "a {$place->value} form").' uses visibleJs(), hiddenJs() or columns(): only a resource\'s, a content type\'s or a page\'s section may. Remove them.');
                 }
             }
         }
@@ -222,9 +212,9 @@ class Form implements Htmlable
     }
 
     /**
-     * The fields, sections and tabs as they were given.
+     * The fields and containers as they were given.
      *
-     * @return list<Field|Section|Tabs>
+     * @return list<Field|Container>
      */
     public function components(): array
     {
@@ -239,49 +229,7 @@ class Form implements Htmlable
      */
     public function declaredFields(): array
     {
-        return self::fieldsOf($this->components);
-    }
-
-    /**
-     * The fields of the components, in order: a section's, and every tab's of the tabs (nested ones too).
-     *
-     * @param  list<Field|Section|Tabs>  $components
-     * @return list<Field>
-     */
-    public static function fieldsOf(array $components): array
-    {
-        $fields = [];
-
-        foreach ($components as $item) {
-            $fields = match (true) {
-                $item instanceof Section => [...$fields, ...$item->fields],
-                $item instanceof Tabs => array_reduce($item->tabs, fn (array $carry, Tab $tab): array => [...$carry, ...self::fieldsOf($tab->components)], $fields),
-                default => [...$fields, $item],
-            };
-        }
-
-        return $fields;
-    }
-
-    /**
-     * The sections of the components, those inside every tab (nested ones too) included.
-     *
-     * @param  list<Field|Section|Tabs>  $components
-     * @return list<Section>
-     */
-    private static function sectionsOf(array $components): array
-    {
-        $sections = [];
-
-        foreach ($components as $item) {
-            $sections = match (true) {
-                $item instanceof Section => [...$sections, $item],
-                $item instanceof Tabs => array_reduce($item->tabs, fn (array $carry, Tab $tab): array => [...$carry, ...self::sectionsOf($tab->components)], $sections),
-                default => $sections,
-            };
-        }
-
-        return $sections;
+        return Schema::fields($this->components);
     }
 
     /**
@@ -322,7 +270,7 @@ class Form implements Htmlable
      * The fields, sections and tabs of the main column and the fields and sections of the side one (`aside()`), in
      * order; a tab without the fields the form does not keep, and without the tabs or sections left empty.
      *
-     * @return array{main: list<Field|Section|Tabs>, side: list<Field|Section>}
+     * @return array{main: list<Field|Container>, side: list<Field|Container>}
      */
     public function layout(): array
     {
@@ -332,50 +280,15 @@ class Form implements Htmlable
     }
 
     /**
-     * The cards of one column, in order: each section is a card with its heading, the fields between sections share
-     * a card without one, and each `Tabs` is a group of its own (`tabs`, with every field of its tabs in `fields`).
+     * The cards of one column, in order (`Schema::groups()`): each container is one, drawn through its own view, and
+     * the fields between containers share a card without a heading.
      *
      * @param  'main'|'side'  $column
-     * @return list<array{section: Section|null, fields: list<Field>, tabs?: Tabs}>
+     * @return list<array{container: Container|null, fields: list<Field>}>
      */
     public function groups(string $column): array
     {
-        return self::groupsOf($this->layout()[$column]);
-    }
-
-    /**
-     * The cards of a list of components, as `groups()` gives them (a tab's components too). Code only.
-     *
-     * @param  list<Field|Section|Tabs>  $components
-     * @return list<array{section: Section|null, fields: list<Field>, tabs?: Tabs}>
-     */
-    public static function groupsOf(array $components): array
-    {
-        $groups = [];
-        $loose = [];
-
-        foreach ($components as $item) {
-            if ($item instanceof Field) {
-                $loose[] = $item;
-
-                continue;
-            }
-
-            if ($loose !== []) {
-                $groups[] = ['section' => null, 'fields' => $loose];
-                $loose = [];
-            }
-
-            $groups[] = $item instanceof Tabs
-                ? ['section' => null, 'fields' => self::fieldsOf([$item]), 'tabs' => $item]
-                : ['section' => $item, 'fields' => $item->fields];
-        }
-
-        if ($loose !== []) {
-            $groups[] = ['section' => null, 'fields' => $loose];
-        }
-
-        return $groups;
+        return Schema::groups($this->layout()[$column]);
     }
 
     /**
@@ -386,15 +299,7 @@ class Form implements Htmlable
      */
     public function tabPaths(): array
     {
-        $paths = [];
-
-        foreach ($this->layout()['main'] as $item) {
-            if ($item instanceof Tabs) {
-                $paths = [...$paths, ...self::pathsOf($item, [])];
-            }
-        }
-
-        return $paths;
+        return Schema::tabPaths($this->layout()['main']);
     }
 
     /**
@@ -442,34 +347,6 @@ class Form implements Htmlable
         }
 
         return $counts;
-    }
-
-    /**
-     * @param  list<string>  $outer
-     * @return array<string, list<string>>
-     */
-    private static function pathsOf(Tabs $tabs, array $outer): array
-    {
-        $paths = [];
-        $ids = $tabs->ids();
-
-        foreach ($tabs->tabs as $index => $tab) {
-            $path = [...$outer, $ids[$index]];
-
-            foreach ($tab->components as $item) {
-                if ($item instanceof Tabs) {
-                    $paths = [...$paths, ...self::pathsOf($item, $path)];
-
-                    continue;
-                }
-
-                foreach (self::fieldsOf([$item]) as $field) {
-                    $paths[$field->name] = $path;
-                }
-            }
-        }
-
-        return $paths;
     }
 
     /**
@@ -1153,9 +1030,10 @@ class Form implements Htmlable
 
     /**
      * Lays the components out into `fields` and `layout`: the fields `$keep` accepts (all by default), each checked
-     * by `$check`; a section keeps the fields it accepts, a tab the fields, sections and tabs left, and tabs the tabs
-     * left; a section, tab or tabs that held something but keeps nothing is dropped (bottom-up). A container drawn
-     * without some of what it held is a copy, the declared one stays as it is; a kept tab keeps its declared id.
+     * by `$check`; a container keeps what is left of its children, and one that held something but keeps nothing is
+     * dropped (bottom-up, `Schema::narrow()`). A container drawn without some of what it held is a copy, the declared
+     * one stays as it is; a kept tab keeps its declared id. A top-level component sent `aside()` goes to the side
+     * column.
      *
      * @param  (Closure(Field): bool)|null  $keep
      * @param  (Closure(Field): void)|null  $check
@@ -1168,96 +1046,17 @@ class Form implements Htmlable
         $layout = ['main' => [], 'side' => []];
 
         foreach ($this->components as $item) {
-            $kept = self::narrow($item, $keep, $check);
+            $kept = Schema::narrow($item, $keep, $check);
 
             if ($kept === null) {
                 continue;
             }
 
-            $fields = [...$fields, ...self::fieldsOf([$kept])];
-
-            if ($kept instanceof Tabs || ! $kept->isAside) {
-                $layout['main'][] = $kept;
-            } else {
-                $layout['side'][] = $kept;
-            }
+            $fields = [...$fields, ...Schema::fields([$kept])];
+            $layout[Schema::isAside($kept) ? 'side' : 'main'][] = $kept;
         }
 
         $this->fields = $fields;
         $this->layout = $layout;
-    }
-
-    /**
-     * The component as the form keeps it, or null when it is dropped: a field `$keep` refuses is dropped, a section or
-     * tab keeps what is left (a copy when something went), and one left empty goes too. Code only; for a page that
-     * leaves fields out of its own form before it is built (`SettingsPage`).
-     *
-     * @param  Closure(Field): bool  $keep
-     * @param  Closure(Field): void  $check
-     */
-    public static function narrow(Field|Section|Tabs $item, Closure $keep, Closure $check): Field|Section|Tabs|null
-    {
-        if ($item instanceof Field) {
-            if (! $keep($item)) {
-                return null;
-            }
-
-            $check($item);
-
-            return $item;
-        }
-
-        if ($item instanceof Section) {
-            $sectionFields = array_values(array_filter($item->fields, $keep));
-            array_map($check, $sectionFields);
-
-            if ($sectionFields === [] && $item->fields !== []) {
-                return null;
-            }
-
-            if ($sectionFields === $item->fields) {
-                return $item;
-            }
-
-            return (clone $item)->schema($sectionFields);
-        }
-
-        $ids = $item->ids();
-        $tabs = [];
-
-        foreach ($item->tabs as $index => $tab) {
-            $components = [];
-
-            foreach ($tab->components as $component) {
-                $kept = self::narrow($component, $keep, $check);
-
-                if ($kept !== null) {
-                    $components[] = $kept;
-                }
-            }
-
-            if ($components === [] && $tab->components !== []) {
-                continue;
-            }
-
-            $tabs[$index] = $components === $tab->components ? $tab : (clone $tab)->schema($components);
-        }
-
-        if ($tabs === [] && $item->tabs !== []) {
-            return null;
-        }
-
-        if (array_values($tabs) === $item->tabs) {
-            return $item;
-        }
-
-        // The kept tabs keep the ids they had among all of them, so a dropped tab never renames another. A tab kept
-        // whole is still the declared object (a resource's form is declared once and narrowed per user), so it is
-        // cloned before its id is set; a tab narrowed above is already this form's own copy and is set in place.
-        foreach ($tabs as $index => $tab) {
-            $tabs[$index] = $tab === $item->tabs[$index] ? (clone $tab)->id($ids[$index]) : $tab->id($ids[$index]);
-        }
-
-        return (clone $item)->tabs(array_values($tabs));
     }
 }

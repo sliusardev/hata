@@ -1,7 +1,7 @@
 {{--
-    One `Tabs` of a form (Hata\Forms\Components\Tabs), drawn by partials/admin/forms/fields where the layout holds it:
-    the tab bar (<x-hata::admin.tabs>) and one panel per tab, each drawing the tab's fields, sections and further tabs
-    through forms/fields. Every panel is in the DOM (`x-show`), so `wire:model` keeps every value for the one Save;
+    One `Tabs` of a form (Hata\Forms\Components\Tabs::view()), drawn by partials/admin/forms/fields where the layout
+    holds it: the tab bar (<x-hata::admin.tabs>) and one panel per tab (`Tab::view()`, partials/admin/forms/tab), each
+    drawing the tab's fields, sections and further tabs through forms/fields. Every panel is in the DOM (`x-show`), so `wire:model` keeps every value for the one Save;
     switching is the Alpine component `formTabs` (resources/js/form-tabs.js), no request. On the page's first render
     the server opens the tab of `?<queryKey>=` when it names one, else the active one (so nothing flashes before
     Alpine starts). On a Livewire update (a failed save, a repeater row, a media pick) the open tab is the browser's
@@ -11,9 +11,12 @@
     (`data-tab-errors`, Form::tabErrors(), nested tabs counted into their outer one), and `formTabs` opens the first
     marked tab on `record-form-invalid` before `adminForm` scrolls to the error.
 
-    Receives $tabs, $key (its wire:key), $path (the ids of the tabs it sits in) and what forms/fields receives.
+    Receives $container (the tabs), $index (its place among the components drawn with it: its wire:key is
+    `<keyPrefix>-tabs-<index>`), $path (the ids of the tabs it sits in) and what forms/fields receives.
 --}}
 @php
+    $tabs = $container;
+    $key = $keyPrefix.'-tabs-'.$index;
     $tabErrors ??= $form->tabErrors($this->getErrorBag());
     $ids = $tabs->ids();
     $active = $tabs->activeId();
@@ -29,7 +32,7 @@
         $tabPath = [...$path, $id];
         $errorCount = $tabErrors[implode('.', $tabPath)] ?? 0;
         $items[] = ['id' => $id, 'label' => $tab->labelText(), 'icon' => $tab->icon, 'badge' => $tab->getBadge(), 'badgeColor' => $tab->badgeColor, 'errors' => $errorCount, ...($firstRender ? ['current' => $id === $open] : [])];
-        $panels[] = ['id' => $id, 'path' => $tabPath, 'errors' => $errorCount, 'groups' => Hata\Forms\Form::groupsOf($tab->components)];
+        $panels[] = ['id' => $id, 'path' => $tabPath, 'errors' => $errorCount, 'tab' => $tab];
     }
 
     $config = ['ids' => $ids, 'active' => $active, 'queryKey' => $tabs->queryKey];
@@ -54,17 +57,7 @@
 
     <div x-ref="panels" @class(['min-w-0 flex-1' => $vertical, $frame => $contained && $vertical])>
         @foreach ($panels as $panel)
-            <div
-                data-tab-panel="{{ $panel['id'] }}"
-                data-tab-errors="{{ $panel['errors'] }}"
-                data-tab-id="{{ $panel['id'] }}"
-                x-show="open === {{ Illuminate\Support\Js::from($panel['id']) }}"
-                @if ($firstRender && $panel['id'] !== $open) style="display: none;" @endif
-                wire:key="{{ $key }}-panel-{{ $panel['id'] }}"
-                @class(['space-y-6', 'p-5' => $contained])
-            >
-                @include('hata::partials.admin.forms.fields', ['groups' => $panel['groups'], 'path' => $panel['path'], 'bare' => $contained, 'keyPrefix' => $key.'-'.$panel['id']])
-            </div>
+            @include($panel['tab']->view(), ['panel' => $panel, 'tabsKey' => $key, 'contained' => $contained])
         @endforeach
     </div>
 </div>

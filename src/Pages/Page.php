@@ -4,6 +4,7 @@ namespace Hata\Pages;
 
 use Closure;
 use Hata\Contracts\HataUser;
+use Hata\Forms\Components\Contracts\Container;
 use Hata\Forms\Components\Field;
 use Hata\Forms\Components\Placeholder;
 use Hata\Forms\Components\Section;
@@ -242,7 +243,7 @@ abstract class Page extends Component
      * `hata_pages.<key>.fields.<name>` unless it sets one; a `Section`'s heading and a `Tab`'s label are their keys, translated. A page with
      * a form has a public `save()`, which reads `$this->form->getState()`. Read on the page's own requests only.
      *
-     * @return list<Field|Section|Tabs>
+     * @return list<Field|Container>
      */
     public function form(): array
     {

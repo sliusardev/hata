@@ -10,6 +10,7 @@ use Hata\Forms\Components\Tabs;
 use Hata\Forms\Components\TextInput;
 use Hata\Forms\Form;
 use Hata\Forms\FormPlace;
+use Hata\Forms\Schema;
 use Hata\Pages\Page;
 use Hata\Resources\Resource;
 use Hata\Resources\Resources;
@@ -104,7 +105,7 @@ it('keeps a hidden field in the form on the server: filled, validated and saved'
 
 it('keeps the condition of a section narrowed to fewer fields', function () {
     $section = Section::make('SMTP')->visibleJs("\$get('m')")->schema([TextInput::make('a'), TextInput::make('b')]);
-    $kept = Form::narrow($section, fn ($field): bool => $field->name === 'a', fn () => null);
+    $kept = Schema::narrow($section, fn ($field): bool => $field->name === 'a', fn () => null);
 
     expect($kept)->toBeInstanceOf(Section::class)
         ->and($kept)->not->toBe($section)
@@ -202,9 +203,13 @@ it('cloaks a field and a section with a condition until Alpine decides, also aft
     }
 });
 
-it('refuses visibleJs() and columns() on a section of a theme settings or content type form', function (FormPlace $place) {
+it('refuses visibleJs() and columns() on a section of a theme settings form, and a content type form allows them', function () {
+    $place = FormPlace::ThemeSettings;
+
     expect(fn () => Form::make([Section::make('x')->visibleJs('true')->schema([TextInput::make('a')])], $place))
         ->toThrow(InvalidArgumentException::class, 'visibleJs(), hiddenJs() or columns()')
         ->and(fn () => Form::make([Section::make('x')->columns(2)->schema([TextInput::make('a')])], $place))
-        ->toThrow(InvalidArgumentException::class, 'visibleJs(), hiddenJs() or columns()');
-})->with([FormPlace::ThemeSettings, FormPlace::ContentType]);
+        ->toThrow(InvalidArgumentException::class, 'visibleJs(), hiddenJs() or columns()')
+        ->and(Form::make([Section::make('x')->visibleJs('true')->columns(2)->schema([TextInput::make('a')])], FormPlace::ContentType)->fields())
+        ->toHaveCount(1);
+});
