@@ -12,6 +12,7 @@ use Hata\Forms\Components\Textarea;
 use Hata\Forms\Components\TextInput;
 use Hata\Forms\Form;
 use Hata\Forms\FormPlace;
+use Illuminate\Support\Facades\Lang;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -149,6 +150,10 @@ it('validates the number of blocks, and of each kind', function () {
     expect($errors)->toHaveKey('data.content')
         ->and($errors['data.content'][0])->toContain('Hero')->toContain('1')
         ->and(builderErrors($limited, [$hero()]))->toBe([]);
+
+    Lang::addLines(['hata_content.fields.content.blocks.hero.label' => 'Банер'], 'en');
+
+    expect(builderErrors($limited, [$hero(), $hero()])['data.content'][0])->toContain('Банер');
 });
 
 it('lets a block of an unknown kind pass validation', function () {
@@ -174,6 +179,9 @@ it('names a block by its label(), its translation or its name, and sits nowhere 
         ->and((clone $hero)->label('Top')->labelFor(null, 'Банер'))->toBe('Top')
         ->and((clone $hero)->label(fn (?array $state): string => 'Hero · '.($state['title'] ?? ''))->labelFor(['title' => 'Hi'], null))->toBe('Hero · Hi')
         ->and((clone $hero)->label(fn (?array $state): array => [])->labelFor(null, 'Банер'))->toBe('Банер')
+        ->and((clone $hero)->label(fn (?array $state): string => '')->labelFor(null, 'Банер'))->toBe('Банер')
+        ->and((clone $hero)->label(fn (?array $state): bool => false)->labelFor(null, null))->toBe('Hero Banner')
+        ->and((clone $hero)->label(fn (?array $state): mixed => null)->labelFor(null, null))->toBe('Hero Banner')
         ->and(landingBuilder()->canSitIn(RowPlace::Row))->toBeFalse()
         ->and(landingBuilder()->canSitIn(RowPlace::Block))->toBeFalse()
         ->and(landingBuilder()->canBeShared())->toBeFalse()
@@ -188,5 +196,14 @@ it('heads a block with its kind and its first text, or the rows of its list', fu
     expect(landingBuilder()->itemHeader($form[0], 0))->toBe('Hero · Welcome')
         ->and(landingBuilder()->itemHeader($form[1], 1))->toBe('Text')
         ->and(landingBuilder()->itemHeader($form[2], 2))->toBe('Faq · 1 row')
-        ->and(landingBuilder()->itemHeader(['type' => 'pricing', 'data' => []], 3))->toBe('Unknown block (pricing)');
+        ->and(landingBuilder()->itemHeader(['type' => 'pricing', 'data' => []], 3))->toBe('Unknown block (pricing)')
+        ->and(landingBuilder()->itemHeader(['type' => 'faq', 'data' => ['heading' => '', 'items' => []]], 4))->toBe('Faq');
 });
+
+it('refuses a limit of no items, for a block and for the field', function (Closure $limit, string $message) {
+    expect($limit)->toThrow(InvalidArgumentException::class, $message);
+})->with([
+    'block max 0' => [fn () => Block::make('hero')->maxItems(0), 'The block [hero] takes maxItems() of 1 or more, not 0.'],
+    'field max 0' => [fn () => Builder::make('content')->maxItems(0), 'The field [content] takes maxItems() of 1 or more, not 0.'],
+    'field min -1' => [fn () => Repeater::make('rows')->minItems(-1), 'The field [rows] takes minItems() of 0 or more, not -1.'],
+]);

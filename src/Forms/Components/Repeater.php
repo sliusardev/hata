@@ -120,7 +120,7 @@ class Repeater extends RowsField
     }
 
     /**
-     * `itemLabel()` when given (a closure's text; one that gives no text is passed over), else "Row n" and the row's
+     * `itemLabel()` when given (a closure's text; one that gives no text, `''`, `false` or `null`, is passed over), else "Row n" and the row's
      * first non-empty text value ("Row 2 · Roofs").
      */
     public function itemHeader(array $item, int $index, ?string $labelKey = null): string
@@ -129,8 +129,10 @@ class Repeater extends RowsField
         unset($data[self::ROW_KEY]);
         $label = $this->itemLabel instanceof Closure ? ($this->itemLabel)($data) : $this->itemLabel;
 
-        if (is_scalar($label) || $label instanceof Stringable) {
-            return (string) $label;
+        $text = is_scalar($label) || $label instanceof Stringable ? (string) $label : '';
+
+        if ($label !== false && $text !== '') {
+            return $text;
         }
 
         $row = __('hata::content.form.rows.row', ['number' => $index + 1]);

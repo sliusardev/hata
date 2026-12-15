@@ -27,6 +27,9 @@ class Builder extends RowsField
      */
     public array $blocks = [];
 
+    /** The key the form reads the field's label from (`labelledUnder()`). */
+    private ?string $formLabelKey = null;
+
     public ?string $addActionLabel = null;
 
     /**
@@ -179,7 +182,8 @@ class Builder extends RowsField
         if ($text === null) {
             foreach ($block->fields as $field) {
                 if ($field instanceof RowsField) {
-                    $text = trans_choice('hata::content.form.builder.rows', count($field->items($data[$field->name] ?? null)));
+                    $rows = count($field->items($data[$field->name] ?? null));
+                    $text = $rows > 0 ? trans_choice('hata::content.form.builder.rows', $rows) : null;
 
                     break;
                 }
@@ -276,14 +280,28 @@ class Builder extends RowsField
     }
 
     /**
-     * Fails when the value holds more blocks of a kind than its `Block::maxItems()`.
+     * Fails when the value holds more blocks of a kind than its `Block::maxItems()`, naming the kind by its label
+     * under the field's own label key where it has one (its `label()`, or a content type's field's), else by its name.
      */
+    /**
+     * Sets the translation key the form reads the field's label from (`Form::labelKeyFor()`), so the rules name a
+     * kind by its translated label under it. `Form::rules()` sets it before asking for the rules.
+     *
+     * @internal
+     */
+    public function labelledUnder(string $key): static
+    {
+        $this->formLabelKey = $key;
+
+        return $this;
+    }
+
     private function kindLimitRule(): Closure
     {
         return function (string $attribute, mixed $value, Closure $fail): void {
             foreach ($this->blocks as $block) {
                 if ($block->maxItems !== null && $this->countOf($value, $block->name) > $block->maxItems) {
-                    $fail('hata::content.form.builder.too_many_of')->translate(['kind' => $this->blockLabel($block, null), 'max' => $block->maxItems]);
+                    $fail('hata::content.form.builder.too_many_of')->translate(['kind' => $this->blockLabel($block, $this->formLabelKey ?? $this->ownLabelKey()), 'max' => $block->maxItems]);
 
                     return;
                 }

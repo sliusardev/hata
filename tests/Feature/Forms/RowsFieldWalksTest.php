@@ -6,7 +6,9 @@ use Hata\Forms\Components\Repeater;
 use Hata\Forms\Components\RichEditor;
 use Hata\Forms\Components\RowPlace;
 use Hata\Forms\Components\TextInput;
+use Hata\Support\Translation\VendorTranslations;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\Lang;
 
 /**
  * A repeater whose rows hold a title, rich text and an image.
@@ -118,5 +120,14 @@ it('gives the default header when an itemLabel() closure gives no text', functio
     $row = ['_key' => 'k', 'title' => 'Roofs', 'text' => null, 'image' => null];
 
     expect(walkedRepeater()->itemLabel(fn (?array $state): array => ['x'])->itemHeader($row, 0))->toBe(__('hata::content.form.rows.row', ['number' => 1]).' · Roofs')
-        ->and(walkedRepeater()->itemLabel(fn (?array $state): ?string => null)->itemHeader($row, 0))->toBe(__('hata::content.form.rows.row', ['number' => 1]).' · Roofs');
+        ->and(walkedRepeater()->itemLabel(fn (?array $state): ?string => null)->itemHeader($row, 0))->toBe(__('hata::content.form.rows.row', ['number' => 1]).' · Roofs')
+        ->and(walkedRepeater()->itemLabel(fn (?array $state): string => '')->itemHeader($row, 0))->toBe(__('hata::content.form.rows.row', ['number' => 1]).' · Roofs')
+        ->and(walkedRepeater()->itemLabel(fn (?array $state): bool => false)->itemHeader($row, 0))->toBe(__('hata::content.form.rows.row', ['number' => 1]).' · Roofs');
+});
+
+it('labels a field whose site group has no label line by the headline of its name', function () {
+    Lang::addLines(['hata_content.fields.page_sections.blocks.hero.label' => 'Hero'], 'en');
+
+    expect(VendorTranslations::fieldLabel('hata_content.fields.page_sections'))->toBe('Page Sections')
+        ->and(VendorTranslations::fieldLabel('hata_content.fields.missing'))->toBe('hata_content.fields.missing');
 });

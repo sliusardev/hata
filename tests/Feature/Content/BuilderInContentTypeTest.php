@@ -107,7 +107,9 @@ it('draws every block open without collapsed()', function () {
         ->assertSeeHtml('data-test="field-fields.content-0-title"')
         ->assertSeeHtml('data-test="field-fields.content-1-text"')
         // a block's repeater starts folded whenever the block is drawn
-        ->assertDontSeeHtml('data-test="field-items-0-question"');
+        ->assertDontSeeHtml('data-test="field-fields.content.2.items-0-question"')
+        ->call('toggleRow', 'fields.content.2.items', 0)
+        ->assertSeeHtml('data-test="field-fields.content.2.items-0-question"');
 });
 
 it('gives a new translation a copy of the blocks, its own to change', function () {

@@ -119,6 +119,8 @@ class ProfilePage extends AccountPage
 
         // Each save reports what is wrong now: errors of an earlier attempt that were fixed go away.
         $this->resetErrorBag();
+        // a block of an unknown kind is saved only as it was stored (`HasRows::$keptRows`)
+        $this->data = $this->form->withKeptRows($this->data, $this->keptRows);
 
         $cardErrors = $this->extensionErrors();
 

@@ -800,12 +800,12 @@ a FAQ). It stands on the row core `Hata\Forms\Components\RowsField`, which it sh
 | Method | Meaning |
 |---|---|
 | `schema(array $fields)` | the sub-fields of every row |
-| `minItems(int $min)` | the fewest rows (none unless set) |
-| `maxItems(int $max)` | the most rows (50 unless set) |
+| `minItems(int $min)` | the fewest rows (none unless set; below 0 is an `InvalidArgumentException`) |
+| `maxItems(int $max)` | the most rows (50 unless set; below 1 is an `InvalidArgumentException`) |
 | `collapsible(bool $on = true)` | a row folds to its header; **on by default** (Filament: off), since a folded row mounts none of its inputs |
 | `collapsed(bool $on = true)` | the rows start folded when the form opens (a new row opens) |
 | `cloneable(bool $on = true)` | a row's menu offers Duplicate: a copy right after it |
-| `itemLabel(string\|Closure $label)` | the row's header: a text, or a closure given the row's state (`fn (?array $state): string`; a closure that gives no text is passed over); without it "Row n" and the row's first non-empty `TextInput`/`Textarea` value ("Row 2 · Roofs") |
+| `itemLabel(string\|Closure $label)` | the row's header: a text, or a closure given the row's state (`fn (?array $state): string`; a closure that gives no text, `''`, `false` or `null`, is passed over); without it "Row n" and the row's first non-empty `TextInput`/`Textarea` value ("Row 2 · Roofs") |
 | `relationship(?string $name = null)` | resource only: the rows of a `hasMany` relation (below) |
 
 - **Stores** `list<array<string, mixed>>`, each row's values through its sub-fields' `toStorage()` (a `RichEditor`'s
@@ -880,9 +880,9 @@ Builder::make('content')->blocks([
 |---|---|
 | `make(string $name)` | the kind's name, stored as `type` and naming its theme view: `[a-z0-9][a-z0-9_-]*` |
 | `schema(array $fields)` | its fields (below) |
-| `label(string\|Closure $label)` | the kind's name in the picker and the header; a closure gets `?array $state` (a closure that gives no text is passed over) |
+| `label(string\|Closure $label)` | the kind's name in the picker and the header; a closure gets `?array $state` (a closure that gives no text, `''`, `false` or `null`, is passed over) |
 | `icon(string $icon)` | a Heroicon name for the picker and the header |
-| `maxItems(int $max)` | the most blocks of the kind in one field |
+| `maxItems(int $max)` | the most blocks of the kind in one field (1 or more; less is an `InvalidArgumentException`) |
 
 - **Stores** `list<array{type: string, data: array}>` (Filament's shape), each block's values through its kind's
   fields' `toStorage()` (rich text cleaned for that field's buttons). The form gives every block and every row of a
@@ -893,11 +893,18 @@ Builder::make('content')->blocks([
   values sit under `data`); `_key` is reserved.
 - **A block of an unknown kind** (its kind removed or renamed in code) is kept: the form carries it as stored, Save
   writes it back untouched, it counts toward `maxItems()`, may be moved and removed (not duplicated), is drawn as a
-  muted "Unknown block (<type>)" card, and is not validated, searched or walked for media or links. An item that is
+  muted "Unknown block (<type>)" card, and is not validated, searched or walked for media or links. Only a block that
+  came from storage is kept, and only as it was stored: `Form::fill()` (and a resource's edit or copy form) records
+  the form's unknown items by their `_key` on the server (`HasRows::$keptRows`, `#[Locked]`, from
+  `Form::keptRowsOf()`), and every save (`getState()`, a resource's and the profile's Save) first passes the state
+  through `Form::withKeptRows()`: an unknown item whose key is recorded is written back from the server's copy (its
+  `type` and `data` as stored, whatever the browser sent, in the place the editor moved it to), and any other item
+  of an unknown kind (one the browser made up) is dropped. A page form has no record: what it filled the form with
+  is its stored value. An item that is
   not an array or has no `type` is no block and is dropped when the form opens; a block whose `data` is not an array
   opens with empty values.
 - **Validates** `array|list|min|max`, a rule that fails when a kind exceeds its `Block::maxItems()`
-  (`hata::content.form.builder.too_many_of`), and per block, by its kind, its `type` and each field's rules at
+  (`hata::content.form.builder.too_many_of`, naming the kind by its label under the field's label key, `Builder::labelledUnder()`), and per block, by its kind, its `type` and each field's rules at
   `<attribute>.<index>.data.<name>` (a block's repeater's rows at `….data.<repeater>.<row>.<name>`): one
   `Rule::forEach()` on `<attribute>.*`, whose rules are built at the block's own path so a rule naming another value
   (a `Link`'s `exclude_unless`) names it in that block. Laravel compiles keyed nested rules only as an attribute's one
@@ -908,7 +915,7 @@ Builder::make('content')->blocks([
 - **Media and links** in blocks and their rows are recorded, cleaned (a deleted file empties that value only) and
   loaded as a row's are.
 - **The header** of a block: its icon, its kind's label and its first non-empty `TextInput`/`Textarea` value cut to a
-  line ("Hero · Welcome"), or for a block without one the rows of its list ("FAQ · 3 rows").
+  line ("Hero · Welcome"), or for a block without one the rows of its list ("FAQ · 3 rows"; just "FAQ" when the list is empty).
 
 The blocks' editor (picker, fold, move, duplicate, remove, the nested rows): [content](content.md), "Fields" →
 "Builder". Hata's own screens do not use it.
@@ -926,7 +933,8 @@ every item; a field with a set per kind overrides it), `holdsMedia()`/`mediaIds(
 `pickerMediaIds()` (without rich text images) and `editorImageIds()` (only those), `holdsLinks()`/`links()`,
 `searchText()`, `holdsRichText()`, `items()` (the value's array items, in order: anything else is skipped),
 `cloneItem()`, `nestedKeys()` and `itemKeysAt()`. An item of an unknown kind is written back as it is stored and is
-not validated, searched or walked for media or links.
+not validated, searched or walked for media or links; the form keeps only the ones it was filled with
+(`Form::withKeptRows()`, above).
 
 #### A relationship `Repeater`: rows
 

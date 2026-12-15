@@ -5,6 +5,7 @@ namespace Hata\Forms\Components;
 use Hata\Support\Content\BodySanitizer;
 use Hata\Support\Translation\VendorTranslations;
 use Illuminate\Support\Str;
+use InvalidArgumentException;
 
 /**
  * The core of a field whose value is an ordered list of items, each holding the values of sub-fields: a `Repeater`'s
@@ -108,20 +109,24 @@ abstract class RowsField extends Field
 
     /**
      * The fewest items the field takes.
+     *
+     * @throws InvalidArgumentException when `$min` is below 0
      */
     public function minItems(int $min): static
     {
-        $this->minRows = max(0, $min);
+        $this->minRows = $min >= 0 ? $min : throw new InvalidArgumentException("The field [{$this->name}] takes minItems() of 0 or more, not {$min}.");
 
         return $this;
     }
 
     /**
      * The most items the field takes (50 unless set).
+     *
+     * @throws InvalidArgumentException when `$max` is below 1
      */
     public function maxItems(int $max): static
     {
-        $this->maxRows = max(1, $max);
+        $this->maxRows = $max >= 1 ? $max : throw new InvalidArgumentException("The field [{$this->name}] takes maxItems() of 1 or more, not {$max}.");
         $this->maxRowsGiven = true;
 
         return $this;

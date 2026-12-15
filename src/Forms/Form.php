@@ -6,6 +6,7 @@ use BackedEnum;
 use Closure;
 use DateTimeInterface;
 use Hata\Contracts\UsesMedia;
+use Hata\Forms\Components\Builder;
 use Hata\Forms\Components\CheckboxList;
 use Hata\Forms\Components\Contracts\Container;
 use Hata\Forms\Components\DatePicker;
@@ -495,6 +496,10 @@ class Form implements Htmlable
         foreach ($this->enabledValueFields($record, $context) as $field) {
             $path = self::STATE_PATH.".{$field->name}";
             $field = $field->resolvedFor($record, $context);
+
+            if ($field instanceof Builder) {
+                $field->labelledUnder($this->labelKeyFor($field));
+            }
 
             if (! $field->isTranslatable) {
                 $rules = [...$rules, ...$field->rulesAt($path)];
@@ -1030,7 +1035,94 @@ class Form implements Htmlable
             $component->foldedRows = $folded;
         }
 
+        if (property_exists($component, 'keptRows')) {
+            $component->keptRows = $this->keptRowsOf($filled);
+        }
+
         return $this;
+    }
+
+    /**
+     * The items of an unknown kind of the state's lists (a builder's block whose kind the code no longer declares), by
+     * item key, without the key: what a form filled from storage holds, kept on the server (`HasRows::$keptRows`).
+     *
+     * @param  array<string, mixed>  $state
+     * @return array<string, array<array-key, mixed>>
+     */
+    public function keptRowsOf(array $state): array
+    {
+        $kept = [];
+
+        foreach ($this->valueFields() as $field) {
+            if (! $field instanceof RowsField) {
+                continue;
+            }
+
+            foreach ($field->items(self::listValue($state, $field->name)) as $item) {
+                $key = $item[RowsField::ROW_KEY] ?? null;
+
+                if ($field->fieldsOf($item) === null && is_string($key)) {
+                    unset($item[RowsField::ROW_KEY]);
+                    $kept[$key] = $item;
+                }
+            }
+        }
+
+        return $kept;
+    }
+
+    /**
+     * The state with each list's items of an unknown kind taken from `$kept` (`keptRowsOf()` of the filled form) by
+     * their key, as they were stored, and every other item of an unknown kind dropped: a block the browser made up or
+     * changed is never saved, while a stored one keeps the place the editor moved it to.
+     *
+     * @param  array<string, mixed>  $state
+     * @param  array<string, array<array-key, mixed>>  $kept
+     * @return array<string, mixed>
+     */
+    public function withKeptRows(array $state, array $kept): array
+    {
+        foreach ($this->valueFields() as $field) {
+            if (! $field instanceof RowsField) {
+                continue;
+            }
+
+            $value = self::listValue($state, $field->name);
+
+            if (! is_array($value)) {
+                continue;
+            }
+
+            $items = [];
+
+            foreach ($value as $item) {
+                $key = is_array($item) ? ($item[RowsField::ROW_KEY] ?? null) : null;
+
+                if (! is_array($item) || $field->fieldsOf($item) !== null) {
+                    $items[] = $item;
+                } elseif (is_string($key) && isset($kept[$key])) {
+                    $items[] = [RowsField::ROW_KEY => $key, ...$kept[$key]];
+                }
+            }
+
+            if (array_key_exists($field->name, $state)) {
+                $state[$field->name] = $items;
+            } else {
+                data_set($state, $field->name, $items);
+            }
+        }
+
+        return $state;
+    }
+
+    /**
+     * A list field's value in a state: at its name, or along it for a name with a dot (`fields.content`).
+     *
+     * @param  array<string, mixed>  $state
+     */
+    private static function listValue(array $state, string $name): mixed
+    {
+        return array_key_exists($name, $state) ? $state[$name] : data_get($state, $name);
     }
 
     /**
@@ -1049,6 +1141,10 @@ class Form implements Htmlable
     {
         $component = $this->getLivewire();
         $state = data_get($component, self::STATE_PATH);
+
+        if (is_array($state) && property_exists($component, 'keptRows')) {
+            $state = $this->withKeptRows($state, $component->keptRows);
+        }
 
         // Each save reports what is wrong now: errors of an earlier attempt that were fixed go away.
         $component->resetErrorBag();

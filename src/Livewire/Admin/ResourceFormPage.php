@@ -1135,6 +1135,8 @@ abstract class ResourceFormPage extends Component
         }
 
         $this->data = $resource->afterFill($this->data, $saved);
+        // a new translation's copied blocks of an unknown kind are stored ones too
+        $this->keptRows = $this->form->keptRowsOf($this->data);
     }
 
     /**
@@ -1246,6 +1248,8 @@ abstract class ResourceFormPage extends Component
 
         // Each save reports what is wrong now: errors of an earlier attempt that were fixed go away.
         $this->resetErrorBag();
+        // a block of an unknown kind is saved only as it was stored (`HasRows::$keptRows`)
+        $this->data = $this->form->withKeptRows($this->data, $this->keptRows);
 
         $cardErrors = $this->extensionErrors();
 

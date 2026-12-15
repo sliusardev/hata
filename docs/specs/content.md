@@ -405,7 +405,8 @@ disabled), `addRow('<field>', '<kind>')`. A block's repeater is drawn by the sam
 lighter, at the path `<field>.<index>.<repeater>` (`addRow('fields.content.2.items')`); its rows start folded whenever
 the form fills (`Form::fill()`, `nestedKeys()`) and a duplicated block's rows start folded, so a block of twenty
 answers mounts no editor until a row is opened. A block of an unknown kind is a muted card ("Unknown block (pricing)",
-with a line saying its values are kept) with only up, down and Remove. Errors are keyed
+with a line saying its values are kept) with only up, down and Remove; Save writes it back from the server's copy of
+the stored record, and drops any unknown block the browser sent that the record did not hold (forms spec, Builder). Errors are keyed
 `data.fields.<name>.<n>.data.<field>` (a block's row's `….data.<repeater>.<row>.<field>`) and open the blocks and rows
 that hold them; their messages name the field by its label under the builder's key.
 

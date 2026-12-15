@@ -114,15 +114,23 @@ final class Block
     /**
      * The most blocks of the kind in one field.
      */
+    /**
+     * @throws InvalidArgumentException when `$max` is below 1
+     */
     public function maxItems(int $max): static
     {
-        $this->maxItems = max(1, $max);
+        if ($max < 1) {
+            throw new InvalidArgumentException("The block [{$this->name}] takes maxItems() of 1 or more, not {$max}.");
+        }
+
+        $this->maxItems = $max;
 
         return $this;
     }
 
     /**
-     * The kind's name: its `label()` (a closure's text; one that gives no text is passed over), else the site's
+     * The kind's name: its `label()` (a closure's text; one that gives no text, `''`, `false` or `null`, is passed
+     * over), else the site's
      * translation `$translated`, else the headline of its name (`hero_banner` → "Hero Banner").
      *
      * @param  array<array-key, mixed>|null  $state
@@ -131,11 +139,9 @@ final class Block
     {
         $label = $this->label instanceof Closure ? ($this->label)($state) : $this->label;
 
-        if (is_scalar($label) || $label instanceof Stringable) {
-            return (string) $label;
-        }
+        $text = is_scalar($label) || $label instanceof Stringable ? (string) $label : '';
 
-        return $translated ?? Str::headline($this->name);
+        return $label !== false && $text !== '' ? $text : ($translated ?? Str::headline($this->name));
     }
 
     /**

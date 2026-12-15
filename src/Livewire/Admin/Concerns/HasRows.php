@@ -7,6 +7,7 @@ use Hata\Forms\Components\RowsField;
 use Hata\Forms\Form;
 use Hata\Forms\RowsPath;
 use Illuminate\Support\MessageBag;
+use Livewire\Attributes\Locked;
 
 /**
  * The row actions of the lists of a Livewire form page (a `Repeater`'s rows, a `Builder`'s blocks, a block's
@@ -29,6 +30,17 @@ trait HasRows
      * @var array<string, true>
      */
     public array $foldedRows = [];
+
+    /**
+     * The form's items of an unknown kind as they were stored (a builder's block whose kind the code no longer
+     * declares), by item key, from the form's fill (`Form::keptRowsOf()`): a save writes these back as they are and
+     * drops any other item of an unknown kind (`Form::withKeptRows()`), so the browser can move or remove such a block
+     * but never make one or change one. Out of the browser's reach.
+     *
+     * @var array<string, array<array-key, mixed>>
+     */
+    #[Locked]
+    public array $keptRows = [];
 
     /**
      * The error bag the request started with, so only a validation in this request opens the items its errors name.
