@@ -167,7 +167,10 @@ class HomePage
             ->first();
 
         $own = $found !== null && $found->locale === $locale ? $found : null;
-        $own?->loadPublicImage();
+        // the picture only for a record that is drawn
+        if ($own?->isPublic() === true) {
+            $own->loadPublicImage();
+        }
 
         return $this->lookups[$locale] = ['record' => $own, 'exists' => $found !== null];
     }

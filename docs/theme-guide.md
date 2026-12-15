@@ -529,13 +529,16 @@ Each section of the template's home page is one of three things:
 @if (records('posts', limit: 3)->isNotEmpty())
     <h2>{{ content_type('posts')->pluralModelLabel() }}</h2>
 
-    @foreach (records('posts', limit: 3) as $record)
-        @include('theme::partials.record-card')
+    @foreach (records('posts', limit: 3) as $post)
+        @include('theme::partials.record-card', ['record' => $post])
     @endforeach
 
     <a href="{{ list_url('posts') }}">{{ __('theme::trans.all_posts') }}</a>
 @endif
 ```
+
+In `home.blade.php` name the loop variable anything but `$record`: `$record` is the home record there, and a loop
+variable stays set after the loop.
 
 | The template shows | Write |
 |---|---|

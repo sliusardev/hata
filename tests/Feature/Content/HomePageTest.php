@@ -121,6 +121,9 @@ describe('the Hata introduction, while no home record exists', function () {
 
         $this->actingAs(User::factory()->withPermissions(['admin.access', 'settings.edit', 'home.view'])->create())->get('/')->assertOk()
             ->assertDontSee('data-test="home-hint"', escape: false);
+        // the hint's link is the admin's: a user who may not open the admin sees none
+        $this->actingAs(User::factory()->withPermissions(['home.view', 'home.edit'])->create())->get('/en/')->assertOk()
+            ->assertDontSee('data-test="home-hint"', escape: false);
     });
 });
 

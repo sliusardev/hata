@@ -55,7 +55,7 @@ class HomeController extends Controller
         $hint = null;
         $hintUrl = null;
 
-        if ($type !== null && $viewer !== null && $type->allows('edit', $viewer)) {
+        if ($type !== null && $viewer !== null && $type->allows('edit', $viewer) && $viewer->can('admin.access')) {
             $hint = $home->exists($locale) ? 'unpublished' : 'fill';
             $hintUrl = $type->getUrl('index', ['locale' => $locale]);
         }

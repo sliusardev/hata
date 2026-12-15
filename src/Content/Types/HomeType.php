@@ -5,6 +5,7 @@ namespace Hata\Content\Types;
 use Hata\Content\ContentType;
 use Hata\Contracts\HataUser;
 use Hata\Models\Entry;
+use Hata\Support\Content\HomePage;
 use Hata\Support\Localization\ContentLocales;
 use Hata\Support\Resources\RootPathLock;
 use Hata\Support\Toast;
@@ -93,7 +94,7 @@ class HomeType extends ContentType
     {
         $locales = app(ContentLocales::class);
 
-        return $record instanceof Entry && $record->isPublic() && $locales->isActive($record->locale)
+        return $record instanceof Entry && $record->isPublic() && $locales->isActive($record->locale) && app(HomePage::class)->isHatasIn($record->locale)
             ? $locales->route('home', [], $record->locale)
             : null;
     }
