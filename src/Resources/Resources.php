@@ -3,6 +3,7 @@
 namespace Hata\Resources;
 
 use Closure;
+use Hata\Content\Types\HomeType;
 use Hata\Exceptions\ResourceRegistrationException;
 use Hata\Forms\Components\Field;
 use Hata\Forms\Components\Placeholder;
@@ -10,6 +11,7 @@ use Hata\Forms\Components\Relationships\BelongsToSelect;
 use Hata\Forms\Components\Relationships\HasManyRepeater;
 use Hata\Forms\FormPlace;
 use Hata\Hata;
+use Hata\Models\Entry;
 use Hata\Resources\Concerns\HasPublicAddress;
 use Hata\Resources\Concerns\Searchable;
 use Hata\Resources\Concerns\Translatable;
@@ -645,10 +647,15 @@ class Resources
     /**
      * The absolute public address of a record of the public resource (`/<base>/<path>` under the language's prefix):
      * in the record's own language when the resource is translatable, else in `$locale` (the current language by
-     * default). Null when the record has no path yet or the resource no base in that language. No query.
+     * default). Null when the record has no path yet or the resource no base in that language. A home record
+     * (`HomeType`) has the home address in its language (`HomeType::recordUrl()`). No query.
      */
     public function urlOf(Resource $resource, Model $record, ?string $locale = null): ?string
     {
+        if ($resource instanceof HomeType) {
+            return $record instanceof Entry ? $resource->recordUrl($record) : null;
+        }
+
         $locales = app(ContentLocales::class);
         $locale = $resource->isTranslatable() ? (string) $record->getAttribute('locale') : ($locale ?? $locales->current()->code);
         $base = $this->baseFor($resource, $locale);

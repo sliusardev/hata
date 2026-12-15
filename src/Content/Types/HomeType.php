@@ -100,6 +100,16 @@ class HomeType extends ContentType
     }
 
     /**
+     * The home record's address (`Entry::url()`, `Resources::urlOf()`): the home address in its language (`/` or
+     * `/<prefix>`), public or not, and also where the site's own route for `/` draws the language's home (the address
+     * is still `/`). No query.
+     */
+    public function recordUrl(Entry $record, bool $absolute = true): string
+    {
+        return app(ContentLocales::class)->route('home', [], $record->locale, $absolute);
+    }
+
+    /**
      * The theme's templates still apply to the home record.
      */
     public function hasTemplates(): bool

@@ -44,7 +44,7 @@ class Terms extends Field
     public static function make(ContentType|string $taxonomy): static
     {
         $type = $taxonomy instanceof ContentType ? $taxonomy : app(ContentTypes::class)->get($taxonomy);
-        $field = new static('terms_'.$type->key());
+        $field = new static(ContentType::TERMS_PREFIX.$type->key());
         $field->taxonomy = $type->key();
         $field->labelKey = "{$type->translationGroup('content')}.types.{$type->key()}.plural";
 

@@ -129,6 +129,8 @@ abstract class ResourceListPage extends Component
     public function mount(string $resource): void
     {
         $this->resourceKey = $resource;
+        // before a list that answers with another address: a user who may not open the list gets 403, not a redirect
+        $this->authorizeList();
         $locale = $this->filters['locale'] ?? '';
         $redirect = $this->resource->getListRedirectUrl(array_filter([
             'tab' => $this->tab === 'all' ? '' : $this->tab,
@@ -144,7 +146,6 @@ abstract class ResourceListPage extends Component
             return;
         }
 
-        $this->authorizeList();
         $this->search = mb_substr($this->search, 0, self::SEARCH_MAX);
         $this->tab = $this->knownTab($this->tab);
         $this->openInRememberedLocale();

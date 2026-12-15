@@ -117,7 +117,8 @@ full Filament layout release (2026-12-15) as overkill: the seam is what keeps th
 ### C. `HomeType`
 
 - `Hata\Content\Types\HomeType extends ContentType`, `KEY = 'home'`, not hierarchical, `base()` null, no public
-  address of its own (`publicAddress()` null: `/` is the home chain's, not `ResourcePaths`'). It is not in
+  address of its own (`publicAddress()` null: `/` is the home chain's, not `ResourcePaths`'); a home record's
+  `url()`/`publicUrl()` is the home address of its language (`HomeType::recordUrl()`, final review). It is not in
   `ResourceSource`, the sitemap's record lines, `Link::linkableResources()` or the theme's record chain.
 - Config: `'content' => ['home' => \Hata\Content\Types\HomeType::class, ...]` in `config/hata.php`; a class
   extending `HomeType`, or `null` to switch the home type off. Registered by `ContentServiceProvider` after

@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\User;
+use Hata\Content\ContentType;
 use Hata\Content\Types\Blocks\TextBlock;
 use Hata\Content\Types\CategoriesType;
 use Hata\Content\Types\PagesType;
@@ -357,8 +358,9 @@ test('a field removed from the type\'s code keeps its shared value, through a sa
     $photo = Media::factory()->image()->create();
     $post = Entry::factory()->published()->create(['type' => 'posts', 'title' => 'Launch', 'slug' => 'launch', 'path' => 'launch', 'shared' => ['gallery' => [$photo->id]]]);
 
-    // the class no longer declares the gallery
+    // the class no longer declares the gallery, as after a deploy: the next process walks the type's fields anew
     $type::$gallery = false;
+    Closure::bind(fn () => $this->walked = null, $type, ContentType::class)();
 
     $this->actingAs(User::factory()->withRole('admin')->create());
     editForm($post)->set('data.title', 'Launched')->call('save')->assertHasNoErrors();

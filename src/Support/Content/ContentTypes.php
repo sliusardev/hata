@@ -47,8 +47,9 @@ class ContentTypes
      * is seen by `hata:permissions-sync` and the role matrix. Refuses a key already registered or already a permission
      * group (a page's, a resource's, Hata's own `users`). A base that is not one slug in some language of the catalogue
      * is assertValidBases()' (the suite, `hata:content-type`, `hata:content-check`), not a request's. Also refuses a base that another public source (a module's, not content) claims in some language
-     * (assertBasesFree()), anything in `fields()` that is neither a field nor a container (a `Section`, `Tabs`, …), and a
-     * field anywhere in them that does not apply to a content type (`Field::problemIn()`).
+     * (assertBasesFree()), anything in `fields()` that is neither a field nor a container (a `Section`, `Tabs`, …), a
+     * field anywhere in them that does not apply to a content type (`Field::problemIn()`), and a field named like a JSON
+     * column (`fields`, `shared`) or like a field of Hata's own content form (`ContentType::FORM_KEYS`, `terms_<key>`).
      * Refuses the key `home` for any type but a `HomeType` (the home page's, `hata.content.home`).
      * A type is also a resource of kind `Content` (`Resources::register()`, in the admin), found by its key wherever a
      * resource is; a taxonomy adds its filter to its types' lists (`TermFilter`). Costs no query.
@@ -90,6 +91,11 @@ class ContentTypes
             // `fields` and `shared` are the JSON columns' own names: `$get('fields.phone')` must stay a raw path
             if (in_array($field->name, ['fields', 'shared'], true)) {
                 throw new InvalidArgumentException("The field [{$field->name}] of the content type [{$type->key()}] is named like the column that stores the type's fields. Give it another name.");
+            }
+
+            // `$get('title')` in the type's fields reads its own field by that name, so Hata's would be out of reach
+            if (in_array($field->name, ContentType::FORM_KEYS, true) || str_starts_with($field->name, ContentType::TERMS_PREFIX)) {
+                throw new InvalidArgumentException("The field [{$field->name}] of the content type [{$type->key()}] is named like a field of Hata's own content form (".implode(', ', ContentType::FORM_KEYS).', '.ContentType::TERMS_PREFIX.'<taxonomy>). Give it another name.');
             }
 
             $problem = $field->problemIn(FormPlace::ContentType);

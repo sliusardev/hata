@@ -1,7 +1,7 @@
 # Admin menu
 
 The admin sidebar is built from a registry, `Hata\Support\Admin\AdminMenu` (a singleton, on the shared base of `docs/specs/admin-extensions.md`; reached as `Hata::menu()`). Hata's own sections
-(dashboard, content types with their taxonomies, blocks, media, users, roles, site settings, themes,
+(dashboard, the home page, content types with their taxonomies, blocks, media, users, roles, site settings, themes,
 maintenance, the account link)
 register through it in `HataServiceProvider::registerAdminMenu()` and `ContentServiceProvider`; a module registers
 its own in a provider's `boot()`. The sidebar (`layouts/app/sidebar.blade.php`) renders `AdminMenu::for($user)`.
@@ -88,6 +88,14 @@ block type (asked once per type and user for each build of the menu) and left ou
 of block types (by the route's `type`, from the registry: no query), never on another type's pages. Until 2026-12-01 it
 was a parent with Positions and an item per block type as its children; the taxonomies' submenus under their types are
 unchanged.
+
+## The Home page item
+
+With the home page type on (`hata.content.home`, [content](content.md), "The home page type") `ContentServiceProvider`
+adds `content.home` ("Home page", `hata::content.types.home.plural`, icon `home`, order 50 from
+`HomeType::navigationSort()`: first in the content group, before every content type's item, which start at 100) to
+`admin.content.index` with `resource=home`, whose list address opens the home form. It is shown to a user with
+`admin.access` and `home.view` (or `home.edit`); none while the type is off. No query.
 
 ## The site settings item
 

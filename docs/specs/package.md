@@ -97,16 +97,20 @@ is chosen in Site settings → Languages and stored in `content.locales`. See `d
 
 ### What changed for v0.24.0 (the home page type, content-type layout)
 
-Run `php artisan migrate`: migration `remove_home_page_setting` deletes the stored `home_page` setting. **Breaking**,
+Run `php artisan migrate`: migration `remove_home_page_setting` deletes the stored `home_page` setting (where there was one it also moves the sitemap's Last-Modified marker, `sitemap_changed_at`, and forgets the cached settings). **Breaking**,
 with no alias: the home page is no longer a pages record chosen in Site settings but a record of the built-in content
 type `Hata\Content\Types\HomeType` (key `home`, menu item "Home page"), one per content language; the setting
 `hata.content.home_page`, its Site settings field, the pages' "Home page" badge and card and the 301 from the chosen
 page's address are gone, and the page that was the home is an ordinary page again (copy its text into the home
 record). A theme's `home.blade.php` reads `$record` (the home record or `null`) instead of `$entry`. `hata.content.home`
 (default `HomeType::class`) takes a site's subclass (`php artisan hata:home` writes one) or `null`. Roles: the editor
-role gets `home.view` and `home.edit`; run `php artisan hata:permissions-sync`. `ContentType::fields()` may hold
+role gets `home.view` and `home.edit`: `hata:permissions-sync` only creates the permissions, so run
+`php artisan db:seed --class='Hata\Database\Seeders\HataSeeder' --force` (it syncs the permissions, then the role
+seeder adds the system roles' missing defaults and never revokes; or `php artisan db:seed --force` when the site's
+`DatabaseSeeder` calls `HataSeeder`), or grant them on the Roles page. A home record's `url()`/`publicUrl()` is the
+home address of its language. `ContentType::fields()` may hold
 `Section`s and `Tabs`, and its fields take `aside()`, `columnSpan()`, `hidden()`/`visible()`, `visibleJs()`, the
-state hooks and `afterStateUpdatedJs()`; a field may not be named `fields` or `shared`. `Section`, `Tabs` and `Tab`
+state hooks and `afterStateUpdatedJs()`; a field may not be named `fields`, `shared`, like a field of the common form (`ContentType::FORM_KEYS`) or `terms_<key>`. `Section`, `Tabs` and `Tab`
 implement `Hata\Forms\Components\Contracts\Container`; `Form::fieldsOf()`, `Form::groupsOf()` and `Form::narrow()`
 are gone (use `Hata\Forms\Schema`). New resource seams: `allowsTranslationRegrouping()`, `formBackLabel()` may return
 null; content type seams `permissionActions()`, `removesRecords()`, `hasTemplates()`. Section cards in the main and

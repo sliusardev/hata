@@ -3,6 +3,7 @@
 namespace Hata\Models;
 
 use Hata\Content\ContentType;
+use Hata\Content\Types\HomeType;
 use Hata\Contracts\HataUser;
 use Hata\Contracts\UsesMedia;
 use Hata\Database\Factories\EntryFactory;
@@ -393,12 +394,20 @@ class Entry extends Model implements PublicRecord, UsesMedia
      * one), the base of the type's registered public address there (`ContentType::publicBase()`), then the path. No
      * query.
      *
+     * A home record (`HomeType`) answers with the home address in its language (`HomeType::recordUrl()`).
+     *
      * @throws LogicException when the type's address has no base in the record's language (an address of its own that
      *                        leaves the language out; `ContentType::getPublicUrl()` gives null there)
      */
     public function url(bool $absolute = true): string
     {
-        $base = $this->type()->publicBase($this->locale)
+        $type = $this->type();
+
+        if ($type instanceof HomeType) {
+            return $type->recordUrl($this, $absolute);
+        }
+
+        $base = $type->publicBase($this->locale)
             ?? throw new LogicException("The record [{$this->id}] of the content type [{$this->type}] has no public address in [{$this->locale}].");
 
         return app(ContentLocales::class)->route(

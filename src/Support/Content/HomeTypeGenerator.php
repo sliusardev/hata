@@ -154,8 +154,8 @@ class HomeTypeGenerator
 
             /**
              * The site's home page: one record per content language, edited from the "Home page" menu item and drawn
-             * at `/` by the theme's `home.blade.php`. Its own fields are read there as `$record->fields['hero_title']`
-             * (`shared()` ones as `$record->shared[...]`).
+             * at `/` by the theme's `home.blade.php`. Its own fields are read there with `$record->fieldValue('hero_title')`
+             * (a `shared()` one too).
              */
             class HomeType extends BaseHomeType
             {
@@ -168,7 +168,7 @@ class HomeTypeGenerator
                         ]),
                         Section::make('Call to action')->schema([
                             TextInput::make('cta_label')->label('Button text')->rules(['max:60']),
-                            TextInput::make('cta_url')->label('Button link')->rules(['max:255']),
+                            TextInput::make('cta_url')->label('Button link')->url()->rules(['max:255']),
                         ])->aside(),
                     ];
                 }

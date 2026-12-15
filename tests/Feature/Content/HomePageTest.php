@@ -1,13 +1,18 @@
 <?php
 
 use App\Models\User;
+use Hata\Events\PublicPageResolved;
 use Hata\Models\Entry;
 use Hata\Models\Media;
+use Hata\Resources\Resources;
 use Hata\Support\Content\ContentTypes;
 use Hata\Support\Localization\ContentLocales;
+use Hata\Support\Resources\ResourceRecord;
 use Hata\Support\Settings\SiteSettings;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Route;
 
 beforeEach(function () {
@@ -234,6 +239,43 @@ describe('the home record', function () {
     });
 });
 
+describe('the home record\'s address', function () {
+    beforeEach(function () {
+        $this->useHomeType();
+        seedRolesAndPermissions();
+    });
+
+    it('is the home address of its language, whatever its state, through the record, the resource and the registry', function () {
+        [$uk, $en] = homeRecords();
+        $en->update(['status' => 'draft']);
+        $home = app(ContentTypes::class)->home();
+
+        expect($uk->url())->toBe(homeUrl())
+            ->and($uk->url(false))->toBe('/')
+            ->and($uk->publicUrl('en'))->toBe(homeUrl())
+            ->and($en->url())->toBe(homeUrl('en'))
+            ->and((new ResourceRecord($home, $en, false))->publicUrl())->toBe(homeUrl('en'))
+            ->and(app(Resources::class)->publicUrl($home, $uk))->toBe(homeUrl())
+            ->and(app(Resources::class)->urlOf($home, $en))->toBe(homeUrl('en'));
+    });
+
+    it('is what a theme\'s home view and a module\'s listener read on `/`', function () {
+        homeRecords();
+        useThemesFolder(['addressed' => "<?php\n\nreturn ['name' => 'Addressed'];\n"]);
+        File::put(config('hata.themes.path').'/addressed/home.blade.php', '<p data-test="own-url">{{ $record->url() }}</p>');
+        app(SiteSettings::class)->put(['theme' => 'addressed']);
+
+        $heard = [];
+        Event::listen(PublicPageResolved::class, function (PublicPageResolved $event) use (&$heard): void {
+            $heard[] = $event->record?->publicUrl();
+        });
+
+        $this->get('/en/')->assertOk()->assertSee('<p data-test="own-url">'.homeUrl('en').'</p>', escape: false);
+
+        expect($heard)->toBe([homeUrl('en')]);
+    });
+});
+
 describe('cost', function () {
     beforeEach(function () {
         $this->useHomeType();
@@ -279,5 +321,8 @@ describe('the site\'s own route for the home', function () {
 
         // the other languages' homes stay Hata's
         $this->get('/en')->assertOk()->assertSeeText('We build roofs.');
+
+        // the record's address is still `/`, drawn by the site's route
+        expect(Entry::query()->ofType('home')->where('locale', 'uk')->sole()->url())->toBe(url('/'));
     });
 });

@@ -55,9 +55,31 @@ use ReflectionMethod;
 abstract class ContentType extends Resource
 {
     /**
+     * The names of Hata's own content form (`form()`, the Publication, language and Address cards): a type's own field
+     * may not take one (`ContentTypes::register()`), since `$get()` in its fields reads its own fields by their names.
+     * Held equal to `form()` by a test.
+     */
+    public const array FORM_KEYS = [
+        'title', 'slug', 'body', 'excerpt', 'seo_title', 'seo_description', 'seo_preview', 'image_id', 'status',
+        'published_at', 'author_id', 'template', 'parent_id', 'locale',
+    ];
+
+    /**
+     * The start of the name of a taxonomy's terms field in the form (`Terms`): `terms_<taxonomy>`.
+     */
+    public const string TERMS_PREFIX = 'terms_';
+
+    /**
      * @var class-string<Model>
      */
     public static string $model = Entry::class;
+
+    /**
+     * `walked()`'s memo: the interface language it was built in, the fields in order and by name.
+     *
+     * @var array{0: string, 1: list<Field>, 2: array<string, Field>}|null
+     */
+    private ?array $walked = null;
 
     public function kind(): ResourceKind
     {
@@ -679,13 +701,33 @@ abstract class ContentType extends Resource
 
     public function field(string $name): ?Field
     {
-        foreach (Schema::fields($this->fields()) as $field) {
-            if ($field->name === $name) {
-                return $field;
+        return $this->walked()[2][$name] ?? null;
+    }
+
+    /**
+     * Every field of `fields()`, walked out of its containers, in order, and the first of each name: built once per
+     * instance and interface language (a type is a singleton of the registry, and `fields()` is code; a label or an
+     * option a type translates as it builds its fields follows the language). Read by `field()`, `valueFields()` and
+     * `localFormFields()`, which only read them: `form()` builds fresh copies, as it renames them (`mappedField()`).
+     *
+     * @return array{0: string, 1: list<Field>, 2: array<string, Field>}
+     */
+    private function walked(): array
+    {
+        $locale = app()->getLocale();
+
+        if ($this->walked === null || $this->walked[0] !== $locale) {
+            $fields = Schema::fields($this->fields());
+            $byName = [];
+
+            foreach ($fields as $field) {
+                $byName[$field->name] ??= $field;
             }
+
+            $this->walked = [$locale, $fields, $byName];
         }
 
-        return null;
+        return $this->walked;
     }
 
     /**
@@ -696,7 +738,7 @@ abstract class ContentType extends Resource
      */
     public function valueFields(): array
     {
-        return array_values(array_filter(Schema::fields($this->fields()), fn (Field $field): bool => $field->holdsValue()));
+        return array_values(array_filter($this->walked()[1], fn (Field $field): bool => $field->holdsValue()));
     }
 
     /**
@@ -726,7 +768,7 @@ abstract class ContentType extends Resource
      */
     public function localFormFields(): array
     {
-        return array_values(array_filter(Schema::fields($this->fields()), fn (Field $field): bool => ! $field->isShared));
+        return array_values(array_filter($this->walked()[1], fn (Field $field): bool => ! $field->isShared));
     }
 
     /**
@@ -825,8 +867,7 @@ abstract class ContentType extends Resource
     /**
      * Whether the type lays its own fields out itself: `fields()` holds a container (`Section`, `Tabs`, …) or a field
      * sent `aside()`. Otherwise Hata draws them in its "Fields" and "For all languages" cards, as before.
-     */
-    /**
+     *
      * @param  list<Field|Container>|null  $fields  The type's `fields()` when the caller already built them.
      */
     public function ownsLayout(?array $fields = null): bool

@@ -25,7 +25,7 @@ The site-facing names are Filament's (decision 94). A type is a small class:
 | `hierarchical()` | records form a tree with a parent and a path |
 | `base($locale)` | first address segment of the type in a language, or null for the root; must be one slug in the slug format (`assertValidBase()`) |
 | `routable()` | whether the type's records have public addresses: true by default, false (final) for a block type (`BlockType`, [blocks](blocks.md)), which the router, the sitemap, the public lists, the content dashboard widget and the Content group of the admin menu leave out |
-| `fields()` | the extra fields (none by default), plain or laid out in `Section`s and `Tabs` ("Layout of a type's fields" below); `field($name)` (in containers too); `valueFields()` (the fields that hold a value, every `Placeholder` left out), and on it `sharedFields()`, `localFields()` and `searchableFields()`; `localFormFields()` (what the form draws per translation, `Info` included) |
+| `fields()` | the extra fields (none by default), plain or laid out in `Section`s and `Tabs` ("Layout of a type's fields" below); `field($name)` (in containers too); `valueFields()` (the fields that hold a value, every `Placeholder` left out), and on it `sharedFields()`, `localFields()` and `searchableFields()`; `localFormFields()` (what the form draws per translation, `Info` included). These read the fields walked out of `fields()` once per type instance and interface language (`Entry::fieldValue()` on every record costs no rebuild); `form()` builds fresh copies |
 | `description()` | the line under the admin list's heading, from `{translationGroup('content')}.types.<key>.description` |
 | `createLabel()` | the list's "Create" button ("Create page"), from `{translationGroup('content')}.types.<key>.create` |
 | `newLabel()` | the heading of a new record's form ("New page"), from `{translationGroup('content')}.types.<key>.new`, else `createLabel()` |
@@ -87,7 +87,11 @@ not listed in `content.types`; a class that is not a `HomeType` there is an `Inv
 site's own type keyed `home` (`ContentTypes::register()`). `ContentTypes::home()` returns it (in memory), or null.
 
 - **No address of its own**: `routable()` is false (`publicAddress()` null, no base, slug field, Address card or
-  parent), so it is in none of `routable()`/`registeredRoutable()`'s consumers: the resources' public source, the
+  parent). A home record's address is the home address of its language: `Entry::url()`/`publicUrl()`,
+  `Resources::urlOf()`/`publicUrl()` and a `ResourceRecord`'s `publicUrl()` answer with `HomeType::recordUrl()`
+  (`ContentLocales::route('home', [], $locale)`, in any state; `/` also where the site's own route draws it), so a
+  theme's `$record->url()`, a `PublicPageResolved` listener or a `publicMeta()` hook on `/` never throws; "View on
+  site" (`getPublicUrl()`) stays the stricter one (public, active language, drawn by Hata). It is in none of `routable()`/`registeredRoutable()`'s consumers: the resources' public source, the
   sitemap's record lines, the link pickers and `LinkTargets`, the menus, the dashboard's content widget. Its form keeps
   the theme's Template select (`hasTemplates()` true). Its records store the type's key as `slug` and `path` (the columns
   are required), so the `(type, locale, path)` index holds one home per language in the database too.
@@ -279,7 +283,11 @@ elsewhere (`$get('title')`, `$get('fields.phone')`). A type's own field named li
 the type's. The aliases hold only on the type's own fields and its sections, as the default `form()` lays them out:
 Hata's common fields (title, body, SEO), a `Tab`, and a type that overrides `form()` and names `fields.phone` itself
 read the root (`$get('fields.phone')`). A field may not be named `fields` or `shared` (refused at registration: the
-raw path `$get('fields.phone')` must stay one). The aliases (`Hata\Forms\StatePath`) are code: no query, no request.
+raw path `$get('fields.phone')` must stay one), nor like a field of Hata's own content form, `ContentType::FORM_KEYS`
+(`title`, `slug`, `body`, `excerpt`, `seo_title`, `seo_description`, `seo_preview`, `image_id`, `status`,
+`published_at`, `author_id`, `template`, `parent_id`, `locale`) or a taxonomy's `terms_<key>` (`TERMS_PREFIX`), which
+`$get()` in its fields could no longer reach (refused at registration, naming the list; a test holds the list equal to
+`form()`). The aliases (`Hata\Forms\StatePath`) are code: no query, no request.
 Block types are content types and take the same.
 
 **Defaults.** A field's `default()` fills a new record's form (`Form::fill()`) and a repeater's new row; a new
@@ -906,7 +914,7 @@ Routes in `routes/admin.php` (prefix `admin`, `auth`, `verified`, `can:admin.acc
 
 | Route | Name | Page |
 |---|---|---|
-| `admin/content/{type}` | `admin.content.index` | `hata::admin.resources.index` (`ResourceListPage`), the list, with the parameter `resource` (the type's key); authorizes `viewAny` (`view`, `edit` or `create`); a switched-off type is 404. For a block type it redirects (302) to the Blocks page narrowed to the type, `admin.blocks?type=<key>` (keeping `tab`, `q`, `filter[locale]` as `locale`, `sort` and `dir`; `BlockType::getListRedirectUrl()`), which checks the permissions ([blocks](blocks.md), "The Blocks page"); for the home page's type it redirects to its form ("The home page type"); a link to a type's list is built with `ContentType::getUrl()` |
+| `admin/content/{type}` | `admin.content.index` | `hata::admin.resources.index` (`ResourceListPage`), the list, with the parameter `resource` (the type's key); authorizes `viewAny` (`view`, `edit` or `create`); a switched-off type is 404. For a block type it redirects (302) to the Blocks page narrowed to the type, `admin.blocks?type=<key>` (keeping `tab`, `q`, `filter[locale]` as `locale`, `sort` and `dir`; `BlockType::getListRedirectUrl()`), which checks the permissions ([blocks](blocks.md), "The Blocks page"); for the home page's type it redirects to its form ("The home page type"); the list's own authorization runs first, so a user who may not open the list gets 403, never a redirect or a toast; a link to a type's list is built with `ContentType::getUrl()` |
 | `admin/content/{type}/create` | `admin.content.create` | `hata::admin.content.create`, the form for a new record; authorizes `create`, and `view` of the `from` record. Takes `locale`, `from` and `copy` (`1`: a copy of the `from` record instead of an empty form) |
 | `admin/content/{type}/{entry}/edit` | `admin.content.edit` | `hata::admin.content.edit`, the form of a saved record: a record of another type is 404, authorizes `view`; trashed records resolve (`withTrashed()`) and open read-only |
 

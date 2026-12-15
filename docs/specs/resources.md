@@ -348,7 +348,8 @@ with any of `view`, `edit` and `create`, and answers 404 for a resource that is 
 switched-off content type). The address keeps the search (`q`), the sort (`sort`, `dir`), the filters
 (`filter[...]`) and the page. A content type's list is this page at `<admin>/content/<key>` (`admin.content.index`,
 [content](content.md), "Admin"); a resource whose `getListRedirectUrl($query)` answers an address sends the user there
-instead, with the list's view (`tab`, `q`, `locale`, `sort`, `dir`; a block type's list is the Blocks page).
+instead, with the list's view (`tab`, `q`, `locale`, `sort`, `dir`; a block type's list is the Blocks page), once the
+list's own authorization passed (a user without `view`, `edit` or `create` gets 403, not the redirect).
 
 **A tree** (`treeRelation()`: a resource whose public address is `nestedIn()` a parent, and the hierarchical content
 types; **a change since 2026-12-14 for an existing tree resource**, whose list was flat by its `defaultSort()`) is listed in tree order by default on every tab but the Trash (`Hata\Support\Resources\RecordTree::sort()`:
@@ -1198,7 +1199,7 @@ none of it. The days a record stays in the trash are `hata.content.trash_days` (
   along (`resources.trash.with_descendants`, `data-test="delete-descendants"`; one count query when the dialog opens),
   and so does the toast (`resources.messages.trashed_with_descendants`). A bulk Delete takes the picked records
   parents first, and a record that went with its parent counts as deleted. `Resource::subtreeDenial($keys, $user)`
-  may refuse the records below (null by default; the pages type refuses when the home page is among them): the whole
+  may refuse the records below (null by default): the whole
   delete is refused with its text, and the dialogs show it (`DeleteRecord::denial()`). Restore brings the record's trashed
   ancestors back first (the prefixes of its path; they come back alone) and then the records under it that were
   trashed with it (the same stored `deleted_at`), so a restored record never sits under a trashed one; a record
@@ -1245,8 +1246,8 @@ parents first, so a picked parent brings back (or takes) the records that went w
   chunk, each row is tried alone and the ones in use stay).
 - **`Resource::purging(array $keys): ?Closure`**: a hook run in a purge's transaction before trashed rows are
   deleted for good (`ForceDeleteRecord`, Empty trash, the prune), with their keys (the records under them included);
-  the closure it returns runs after the delete. Null by default; a content type clears the home page setting for its
-  record and removes the translation groups left empty.
+  the closure it returns runs after the delete. Null by default; a content type removes the translation groups left
+  empty.
 - **`PruneRecordTrash::handle(): int`**: the same purge of what was trashed more than `trash_days` ago in every
   resource with a trash, the routable content types included, each narrowed by its `addressScope()` (6b), the block
   types left to content's `PruneEntryTrash` and `hata:content-prune-trash` (`forResource()` of a block type runs it;

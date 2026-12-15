@@ -319,6 +319,14 @@ it('takes the create lock, so two first homes never start two groups', function 
     $again->release();
 });
 
+it('refuses the list address to a user without the home\'s permissions, before any redirect', function () {
+    $this->actingAs(User::factory()->withPermissions(['admin.access', 'pages.view'])->create());
+
+    $this->get(route('admin.content.index', ['resource' => 'home']))->assertForbidden();
+
+    expect(session(Toast::SESSION_KEY))->toBeNull();
+});
+
 it('sends a user who may only view to a home that exists, else to the dashboard with a toast', function () {
     $viewer = User::factory()->withPermissions(['admin.access', 'home.view'])->create();
     $this->actingAs($viewer);

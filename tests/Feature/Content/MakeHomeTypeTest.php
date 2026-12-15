@@ -7,6 +7,7 @@ use Hata\Support\Content\HomeTypeGenerator;
 use Hata\Support\Permissions\PermissionRegistry;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 /**
  * `hata:home` on a copy of the project's own config, so a change to its shape that the generator cannot follow fails
@@ -39,7 +40,11 @@ it('writes the site\'s home type and names it in the config', function () {
 
     expect($type)->toBeInstanceOf(HomeType::class)
         ->and($type->ownsLayout())->toBeTrue()
-        ->and(array_map(fn ($field): string => $field->name, $type->valueFields()))->toBe(['hero_title', 'hero_text', 'cta_label', 'cta_url']);
+        ->and(array_map(fn ($field): string => $field->name, $type->valueFields()))->toBe(['hero_title', 'hero_text', 'cta_label', 'cta_url'])
+        // the button's link is a web address a view may print in an `href`
+        ->and(fn () => validator(['cta_url' => 'javascript:alert(1)'], ['cta_url' => $type->field('cta_url')->validationRules()])->validate())->toThrow(ValidationException::class);
+
+    expect(File::get($this->root.'/app/Hata/HomeType.php'))->toContain("\$record->fieldValue('hero_title')");
 });
 
 it('adds the line to a config that has none, and refuses to overwrite the class', function () {

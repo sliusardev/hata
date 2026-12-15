@@ -2,11 +2,15 @@
 
 use App\Models\User;
 use Hata\Content\BlockType;
+use Hata\Content\ContentType;
+use Hata\Content\Types\CategoriesType;
+use Hata\Content\Types\PostsType;
 use Hata\Forms\Components\Section;
 use Hata\Forms\Components\Tab;
 use Hata\Forms\Components\Tabs;
 use Hata\Forms\Components\TextInput;
 use Hata\Forms\Get;
+use Hata\Forms\Schema;
 use Hata\Forms\Set;
 use Hata\Models\Entry;
 use Hata\Support\Content\ContentTypes;
@@ -271,4 +275,23 @@ it('still refuses what a content type cannot keep, inside sections and tabs too'
     'password' => [fn () => TextInput::make('a')->password(), 'password()'],
     'named fields' => [fn () => TextInput::make('fields'), 'is named like the column that stores'],
     'named shared' => [fn () => TextInput::make('shared')->shared(), 'is named like the column that stores'],
+    'named title' => [fn () => TextInput::make('title'), 'is named like a field of Hata\'s own content form'],
+    'named published_at' => [fn () => TextInput::make('published_at')->shared(), 'is named like a field of Hata\'s own content form'],
+    'named like terms' => [fn () => TextInput::make('terms_brands'), 'is named like a field of Hata\'s own content form'],
 ]);
+
+it('names in FORM_KEYS every field of Hata\'s own content form', function () {
+    app(ContentTypes::class)->register(new PostsType)->register(new CategoriesType);
+    $names = [];
+
+    foreach (['pages', 'posts'] as $key) {
+        foreach (Schema::fields(app(ContentTypes::class)->get($key)->form()) as $field) {
+            $names[] = $field->name;
+        }
+    }
+
+    $own = array_filter($names, fn (string $name): bool => ! str_starts_with($name, ContentType::TERMS_PREFIX) && ! str_starts_with($name, 'fields.') && ! str_starts_with($name, 'shared.'));
+
+    expect(array_values(array_diff($own, ContentType::FORM_KEYS)))->toBe([])
+        ->and($names)->toContain(ContentType::TERMS_PREFIX.'categories');
+});
