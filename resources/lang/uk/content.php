@@ -121,13 +121,6 @@ return [
         'hidden' => 'Переклад, який ви не можете відкрити',
     ],
     'list' => [
-        'tabs' => [
-            'all' => 'Усі',
-            'published' => 'Опубліковані',
-            'drafts' => 'Чернетки',
-            'scheduled' => 'Заплановані',
-            'trash' => 'Кошик',
-        ],
         'term_all' => ':taxonomy: усі',
         'tree_order' => 'Порядок дерева',
         'columns' => [
@@ -138,7 +131,6 @@ return [
             'date' => 'Дата',
             'updated' => 'Змінено',
             'removal' => 'Видалення',
-            'actions' => 'Дії',
         ],
         'state' => [
             'draft' => 'Чернетка',

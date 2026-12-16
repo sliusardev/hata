@@ -16,9 +16,9 @@
         <flux:callout icon="information-circle" variant="secondary" data-test="positions-no-theme">
             <flux:callout.heading>{{ __('hata::blocks.positions.no_theme.heading') }}</flux:callout.heading>
             <flux:callout.text>{{ __('hata::blocks.positions.no_theme.text') }}</flux:callout.text>
-            @if ($this->managesThemes && \Illuminate\Support\Facades\Route::has('admin.pages.themes'))
+            @if ($this->managesThemes && ($themes = Hata\Hata::pages()->find('themes')) !== null)
                 <x-slot name="actions">
-                    <flux:button size="sm" :href="route('admin.pages.themes')" wire:navigate icon="swatch">{{ __('hata::blocks.positions.no_theme.link') }}</flux:button>
+                    <flux:button size="sm" :href="$themes->url()" wire:navigate icon="swatch">{{ __('hata::blocks.positions.no_theme.link') }}</flux:button>
                 </x-slot>
             @endif
         </flux:callout>

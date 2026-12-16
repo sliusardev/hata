@@ -9,6 +9,8 @@ use Hata\Actions\Resources\PublishRecord;
 use Hata\Actions\Resources\RestoreRecord;
 use Hata\Actions\Resources\SetRecordStatus;
 use Hata\Actions\Resources\UnpublishRecord;
+use Hata\Content\BlocksResource;
+use Hata\Content\BlockType;
 use Hata\Enums\EntryStatus;
 use Hata\Exceptions\ProtectedActionException;
 use Hata\Models\Entry;
@@ -33,6 +35,7 @@ use Livewire\Livewire;
 use Spatie\Permission\Models\Permission;
 use Tests\Fixtures\Content\BannersBlockType;
 use Tests\Fixtures\Content\TeasersBlockType;
+use Tests\Fixtures\Resources\Machine;
 use Tests\Fixtures\Resources\PromoBlocksResource;
 
 beforeEach(function () {
@@ -163,6 +166,30 @@ it('refuses members of another model', function () {
 
     expect(fn () => app(Resources::class)->register($mixed))->toThrow(InvalidArgumentException::class, 'is over');
     expect(app(Resources::class)->find('mixed-group'))->toBeNull();
+});
+
+it('checks a block type registered after All blocks as All blocks checks its members', function () {
+    $foreign = new class extends BlockType
+    {
+        public static string $model = Machine::class;
+
+        public function key(): string
+        {
+            return 'late-machines';
+        }
+
+        public function navigationIcon(): string
+        {
+            return 'cube';
+        }
+    };
+
+    // All blocks is registered already; the type a module registers late is checked when it registers
+    app(Resources::class);
+
+    expect(fn () => app(ContentTypes::class)->register($foreign))
+        ->toThrow(InvalidArgumentException::class, 'The resource group ['.BlocksResource::class.'] is over ['.Entry::class.']: its member')
+        ->and(app(ContentTypes::class)->find('late-machines'))->toBeNull();
 });
 
 it('lists every member\'s records, each row linked to and authorized by its own member', function () {

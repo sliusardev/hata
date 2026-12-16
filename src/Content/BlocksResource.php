@@ -196,6 +196,21 @@ final class BlocksResource extends ResourceGroup
     }
 
     /**
+     * The light columns a block's row reads: its title and chips, its type (the member and the Type column), status,
+     * author and dates; never the body, the fields, the SEO texts or the search index (the Position column is its own
+     * subquery).
+     *
+     * @return list<string>
+     */
+    public function getTableSelect(): array
+    {
+        return [
+            'id', 'entry_group_id', 'type', 'locale', 'author_id', 'title', 'slug', 'status', 'published_at',
+            'created_at', 'updated_at', 'deleted_at',
+        ];
+    }
+
+    /**
      * Newest first by the `date` column (published on, else made on), as the content lists.
      */
     public function defaultSort(): array

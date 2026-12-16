@@ -81,6 +81,11 @@ class ContentTypes
             throw new InvalidArgumentException("The content type [{$type->key()}] is already registered.");
         }
 
+        // a block type joins All blocks whenever it registers, so it is checked as the group checks its members
+        if ($type instanceof BlockType) {
+            (new BlocksResource)->checkMember($type);
+        }
+
         if (array_key_exists($type->key(), $this->permissions->groups())) {
             throw new InvalidArgumentException("The content type [{$type->key()}] cannot be registered: its key is already the permission group [{$type->key()}] of another part of the admin, whose permissions it would share. Give the type another key.");
         }

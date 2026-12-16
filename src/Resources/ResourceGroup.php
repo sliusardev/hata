@@ -300,25 +300,36 @@ abstract class ResourceGroup extends Resource
      */
     final public function checkMembers(): void
     {
+        foreach ($this->members() as $member) {
+            $this->checkMember($member);
+        }
+    }
+
+    /**
+     * Refuses one member that cannot share the group's list (`checkMembers()`): also called for a member registered
+     * after the group, such as a block type a module registers late (`ContentTypes::register()`). In memory.
+     *
+     * @throws InvalidArgumentException
+     */
+    final public function checkMember(Resource $member): void
+    {
         $model = static::getModel();
 
-        foreach ($this->members() as $member) {
-            if ($member->isGroup()) {
-                throw new InvalidArgumentException('The resource group ['.static::class.'] cannot hold the group ['.$member::class.'].');
-            }
+        if ($member->isGroup()) {
+            throw new InvalidArgumentException('The resource group ['.static::class.'] cannot hold the group ['.$member::class.'].');
+        }
 
-            if ($member::getModel() !== $model) {
-                throw new InvalidArgumentException('The resource group ['.static::class."] is over [{$model}]: its member [".$member::class.'] is over ['.$member::getModel().'].');
-            }
+        if ($member::getModel() !== $model) {
+            throw new InvalidArgumentException('The resource group ['.static::class."] is over [{$model}]: its member [".$member::class.'] is over ['.$member::getModel().'].');
+        }
 
-            if ($member->publishes() !== $this->publishes() || $member->trashes() !== $this->trashes() || $member->isTranslatable() !== $this->isTranslatable()) {
-                throw new InvalidArgumentException('The resource group ['.static::class.'] cannot hold ['.$member::class.']: its members must agree on publishing, trash and translation.');
-            }
+        if ($member->publishes() !== $this->publishes() || $member->trashes() !== $this->trashes() || $member->isTranslatable() !== $this->isTranslatable()) {
+            throw new InvalidArgumentException('The resource group ['.static::class.'] cannot hold ['.$member::class.']: its members must agree on publishing, trash and translation.');
+        }
 
-            // KISS: a tree's subtree rules (trash and restore together, parents first) are not carried over a group
-            if ($member->treeRelation() !== null) {
-                throw new InvalidArgumentException('The resource group ['.static::class.'] cannot hold ['.$member::class.']: a member may not be a tree (treeRelation()).');
-            }
+        // KISS: a tree's subtree rules (trash and restore together, parents first) are not carried over a group
+        if ($member->treeRelation() !== null) {
+            throw new InvalidArgumentException('The resource group ['.static::class.'] cannot hold ['.$member::class.']: a member may not be a tree (treeRelation()).');
         }
     }
 

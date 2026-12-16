@@ -123,7 +123,6 @@ reorder"):
 - **Menu depth per field**: `MenuItems::maxDepth(int|Closure)`, 1 (a flat list) or more, three unless set, no upper
   limit ([forms](forms.md), "MenuItems"); the shipped Menu block takes it from a subclass's `maxDepth()`. The editor
   indents by `--sort-indent`, which shrinks for a deep tree or a narrow column; a module's tree may set it too.
-  New key `hata::content.form.menu.hint_flat`.
 
 **Breaking**, with no alias (no site depends on them yet):
 
@@ -144,13 +143,14 @@ reorder"):
   `list-dialogs`, `blocks/tabs` and `blocks/create`, `ContentServiceProvider::BLOCKS_ORDER`.
 - **Removed command**: `hata:content-prune-trash` and its schedule line: `hata:resources-prune-trash` prunes block
   types too. Remove it from a site's own schedule or cron if it was named there.
-- **Removed translation keys** (51 per language), the old list's: in `hata::content.list` the lines of the search,
+- **Removed translation keys** (58 per language), the old list's: in `hata::content.list` the lines of the search,
   the language select, the row actions, the bulk bar, the trash and delete dialogs, the status toasts and the empty
   states (`search`, `locale`, `locale_all`, `off`, `actions.*`, `bulk.*`, `trash.*`, `delete.*`, `status.*`,
-  `restored`, `empty_tab.*`, `no_results.*`, `empty_trash.*`), the old trash refusal `trashed`,
+  `restored`, `empty_tab.*`, `no_results.*`, `empty_trash.*`), the old trash refusal `hata::content.entry.trashed`,
+  the unused `hata::content.list.tabs.*` (5), `hata::content.list.columns.actions` and `hata::common.bulk.select_all`,
   `hata::blocks.list.description`, `.create_other`, `.empty.*`, `hata::blocks.positions.title` and
   `hata::common.actions.edit`. New: `hata::blocks.model`, `hata::blocks.list.refused`, `hata::blocks.positions.drag`,
-  `hata::resources.list.create_other`; `hata::blocks.list.empty_scope*` now name the Position filter only. A site's
+  `hata::resources.list.create_other`, `hata::content.form.menu.hint_flat`; `hata::blocks.list.empty_scope*` now name the Position filter only. A site's
   override of a removed line in `lang/vendor/hata` is unused.
 - **`MenuItems::MAX_DEPTH` is `MenuItems::DEFAULT_MAX_DEPTH`**, and the field's own depth is `getMaxDepth()`;
   `MenuItems::rows()` takes the depth as its third argument. `hata::content.form.menu.too_deep` is a plural line
@@ -160,8 +160,22 @@ reorder"):
   refused by `ContentTypes::register()`, `Resources::register()`, `hata:content-type`, `hata:resource` and
   `hata:cluster`. A cluster holding a resource may not be keyed `pages` or `clusters`, and `hata:cluster` refuses
   both. `Pages::RESERVED` no longer lists `blocks` (it is the locked cluster's key).
-- **Behaviour**: a term's Publish and Unpublish are refused (`SetRecordStatus`), where `SetEntryStatus` kept the term
-  quietly; "Empty the trash" on All blocks is hidden while searching, as on every list.
+- **The menu editor's Alpine API and the drag's templates.** `menuItems()` runs on the shared drag: `start()` is
+  `dragStart()`, `cancel()` is `dragCancel()`, and the dashed place and the ghost are
+  `hata::partials.admin.sortable.templates` (the handle `hata::partials.admin.sortable.handle`). A site's override of
+  the views `partials/admin/content/fields/menu-items`, `partials/admin/content/fields/rows`,
+  `partials/admin/resources/fields/has-many-rows` or `partials/admin/blocks/position-row` must be copied anew.
+- **Livewire names** `hata::admin.blocks.index` and `hata::admin.blocks.positions` are gone (All blocks is
+  `hata::admin.resources.index`, Positions a Hata page).
+- **All blocks' columns** on `content.@blocks`: `type` moved to order 12 (was 3) and shows while the list holds more
+  than one type (was: while no type is chosen); `position` moved to order 14 (was 5). A site's column ordered between
+  them moves relative to them.
+- **Positions' content width** is remembered under `pages.block-positions` (was `blocks`): a width chosen before
+  resets once.
+- **`AdminMenuItem::$current` is additive**: it is or'ed with the route match, so an item that used it to narrow its
+  highlight now lights on its route as well.
+- **Behaviour**: Publish and Unpublish (`SetRecordStatus`) are refused for every resource whose `publishesInForm()` is
+  false (a term among them), where `SetEntryStatus` kept a term quietly; "Empty the trash" on All blocks is hidden while searching, as on every list.
 
 ### What changed for v0.25.0 (the `Builder` field, rows with rich text)
 

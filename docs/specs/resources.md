@@ -901,7 +901,9 @@ What a group is:
   prune, the reindex commands, the permission registration, the menu, the sitemap, `Resources::forModel()`.
 - **Refused at registration** (`checkMembers()`, in memory): a member that is itself a group, of another model than
   the group's, that disagrees with the others on publishing, trash or translation (one list has one set of tabs), or
-  a tree (`treeRelation()`: the subtree rules are not carried over a group).
+  a tree (`treeRelation()`: the subtree rules are not carried over a group). A member registered after its group is
+  checked by the same rules one at a time (`checkMember()`): `ContentTypes::register()` checks every block type
+  against All blocks, whenever a module registers it.
 - **The list.** Publication tabs and the status column while any member `publishesInForm()`; the language filter, the
   search and registered entries as on any list of the group's model and target. The header's create control is the
   group's (`hata::partials.admin.resources.group-create`): one member a button labelled by its `createLabel()`

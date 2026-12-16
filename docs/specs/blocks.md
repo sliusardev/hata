@@ -153,8 +153,8 @@ a value left out takes its default). Its rules:
 
 ### Purge and unlinking
 
-- A block group ends with its last record (`EntryGroup::deleteEmptied()`, called by `DeleteEntry::purge()` and
-  `LinkTranslation`); its placement is deleted with it, explicitly, besides the foreign key's cascade.
+- A block group ends with its last record (`EntryGroup::deleteEmptied()`, called by `ContentType::purging()` under
+  `ForceDeleteRecord::purge()`, and by `LinkTranslation`); its placement is deleted with it, explicitly, besides the foreign key's cascade.
 - Unlinking a translation (`UnlinkTranslation`) gives the unlinked record a new group without a placement (not
   placed); the placement stays with the original group and its other translations.
 
@@ -354,7 +354,7 @@ content types, before the media library).
 
 The tab bar is the cluster's (`cluster-tabs`, the tabs `cluster-tab-resources.blocks` and
 `cluster-tab-block-positions`), drawn by the shared cluster code; the header shows "Blocks" above the tab's own title.
-The block forms stay at `content/<type>/create` and `content/<type>/{entry}/edit` (resource forms of the block types,
+The block forms stay at `content/<type>/create` and `content/<type>/{record}/edit` (resource forms of the block types,
 which are not in the cluster) and draw no tab bar.
 
 The menu has one entry for the cluster, key `blocks` (`Hata::menu()->modify('blocks', …)`), with no submenu: a block
@@ -443,7 +443,9 @@ their position subquery, the translations of the listed groups (the language chi
 action and user in a request (`ResourceGroupAccess`, scoped), the type labels come from the registry. Asserted
 (`BlockListPageTest`, `BlockListTest`): 2 blocks of 1 type and 12 blocks of 4 types (each with a translation), for a
 user who is not a super admin and may list exactly those types, make the same four queries; `AssertsListQueries` holds
-for 1 and 20 blocks. The image and author loads run only when a row has one.
+for 1 and 20 blocks. The image and author loads run only when a row has one. The rows read only their light columns
+(`BlocksResource::getTableSelect()`: id, group, type, language, author, title, slug, status and dates), never the
+body, the fields, the SEO texts or the search index; asserted by `BlockListPageTest`.
 
 ### The form of a block
 

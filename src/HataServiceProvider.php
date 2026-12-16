@@ -244,6 +244,11 @@ class HataServiceProvider extends ServiceProvider
             $pages->addOwnCluster(AccountCluster::class);
             $pages->addOwnCluster(BlocksCluster::class);
 
+            // Bound before any page is made: a page that reads the resources while it registers (its table(),
+            // filters(), recordActions() or permission()) builds them, and a resource in a cluster (All blocks, always
+            // registered) asks for this registry, which then is this one, not a second build that recurses forever.
+            $this->app->instance(Pages::class, $pages);
+
             foreach (self::OWN_PAGES as $class) {
                 $pages->addOwn($class);
             }

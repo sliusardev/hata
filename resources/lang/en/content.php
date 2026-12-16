@@ -121,13 +121,6 @@ return [
         'hidden' => 'A translation you cannot open',
     ],
     'list' => [
-        'tabs' => [
-            'all' => 'All',
-            'published' => 'Published',
-            'drafts' => 'Drafts',
-            'scheduled' => 'Scheduled',
-            'trash' => 'Trash',
-        ],
         'term_all' => ':taxonomy: all',
         'tree_order' => 'Tree order',
         'columns' => [
@@ -138,7 +131,6 @@ return [
             'date' => 'Date',
             'updated' => 'Updated',
             'removal' => 'Deletion',
-            'actions' => 'Actions',
         ],
         'state' => [
             'draft' => 'Draft',

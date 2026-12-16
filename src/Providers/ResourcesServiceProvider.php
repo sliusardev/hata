@@ -68,6 +68,9 @@ class ResourcesServiceProvider extends ServiceProvider
     {
         $this->app->singleton(Resources::class, function (): Resources {
             $resources = new Resources($this->app->make(PermissionRegistry::class));
+            // Bound before any resource registers: a resource in a cluster builds the pages, and a page reading the
+            // resources while it registers then meets this registry, not a second build that recurses forever.
+            $this->app->instance(Resources::class, $resources);
 
             // The `resources` public source answers the public resources' addresses; added first, so each public
             // resource's bases meet the other resources' in the sources' shared check as it registers.

@@ -530,6 +530,27 @@ it('costs the same queries for 2 blocks of 1 listed type as for 12 blocks of 4 l
     );
 });
 
+it('reads only the light columns for its rows: no body, fields, SEO texts or search index', function () {
+    blockOf('text', 'Opening hours', 'footer', ['body' => '<p>Long text</p>']);
+    blockOf('menu', 'Main menu', 'header');
+
+    DB::flushQueryLog();
+    DB::enableQueryLog();
+    $html = $this->get(allBlocksUrl())->assertOk()->getContent();
+    $queries = array_column(DB::getQueryLog(), 'query');
+    DB::disableQueryLog();
+
+    $rows = array_values(array_filter($queries, fn (string $sql): bool => preg_match('/^select .+ from [`"]?entries[`"]? where/i', $sql) === 1 && str_contains($sql, 'limit')));
+
+    expect($rows)->not->toBe([])
+        ->and(count(blockRows($html)))->toBe(2);
+
+    foreach ($rows as $sql) {
+        expect($sql)->not->toContain('"*"')->not->toContain('.*')
+            ->and(preg_match('/[`"]?(body|fields|shared|search_index|seo_title|seo_description|excerpt)[`"]?[,\s]/', strstr($sql, ' from ', true) ?: $sql))->toBe(0);
+    }
+});
+
 it('ignores a Type filter naming a type the user may not view when it empties the trash', function () {
     $text = blockOf('text', 'Note');
     $phones = blockOf('contacts', 'Phones');

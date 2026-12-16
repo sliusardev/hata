@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\User;
+use Hata\Content\BlocksResource;
 use Hata\Hata;
 use Hata\Livewire\Admin\Concerns\WithRecordTable;
 use Hata\Livewire\Admin\Maintenance\MaintenanceActionsPage;
@@ -8,6 +9,7 @@ use Hata\Livewire\Admin\ThemesPage;
 use Hata\Pages\Page;
 use Hata\Pages\PageEntry;
 use Hata\Pages\Pages;
+use Hata\Resources\Resources;
 use Hata\Support\Admin\AdminMenu;
 use Hata\Support\Admin\Lists\SortColumn;
 use Hata\Support\Admin\Lists\TableColumn;
@@ -33,6 +35,7 @@ use Livewire\Component;
 use Livewire\Livewire;
 use Spatie\Permission\PermissionRegistrar;
 use Tests\Fixtures\Pages\ReportsPage;
+use Tests\Fixtures\Pages\ResourcesReadingPage;
 use Tests\Fixtures\Resources\Machine;
 use Tests\Fixtures\Resources\Maker;
 use Tests\TestCase;
@@ -535,6 +538,24 @@ test('a page whose default permission is another part\'s group is refused', func
     expect(fn () => Hata::pages()->add($page::class))
         ->toThrow(InvalidArgumentException::class, 'its permission [makers.view] belongs to the permission group [makers]');
 });
+
+test('a page that reads the resources while it registers meets the registries being built, in either order', function (string $first) {
+    config(['hata.pages' => [ResourcesReadingPage::class]]);
+
+    // A fresh boot: All blocks (a resource in a cluster) asks for the pages while they are built, and the page asks
+    // for the resources while they are built; each meets the other's registry, never a second build of its own.
+    app()->forgetInstance(PermissionRegistry::class);
+    app()->forgetInstance(ContentTypes::class);
+    app()->forgetInstance(Pages::class);
+    app()->forgetInstance(Resources::class);
+
+    app($first);
+
+    expect(Hata::pages()->find('resources-reading')?->class)->toBe(ResourcesReadingPage::class)
+        ->and(Hata::resources()->get('blocks'))->toBeInstanceOf(BlocksResource::class)
+        ->and(Hata::pages())->toBe(app(Pages::class))
+        ->and(Hata::resources())->toBe(app(Resources::class));
+})->with(['the pages first' => [Pages::class], 'the resources first' => [Resources::class]]);
 
 test('a page listed in the config under a content type\'s key is refused when the registry is built', function () {
     config(['hata.pages' => [PagesTestContentKeyPage::class]]);
