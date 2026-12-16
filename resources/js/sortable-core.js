@@ -202,8 +202,7 @@ function move(host, event) {
     const next = drag.rest[slot];
 
     if (options.levels) {
-        const deepest = previous ? Math.min(levelOf(previous) + 1, options.maxDepth - drag.height + 1) : 1;
-        const shallowest = next ? levelOf(next) : 1;
+        const { deepest, shallowest } = levelsAt(host, slot);
 
         // a place the item cannot take (too deep for its children): the last place it could stays marked
         if (shallowest > deepest) {
@@ -245,7 +244,31 @@ function drop(host) {
         return;
     }
 
+    host.sorted({ id: drag.id, from: drag.from, to: drag.slot, ...placeOf(host, drag) });
+}
+
+/**
+ * The levels the lifted item may take at a slot of the rest: never deeper than one under the row above, nor than its
+ * children leave room for, never shallower than the row below.
+ */
+function levelsAt(host, slot) {
+    const drag = host.sorting;
+    const previous = drag.rest[slot - 1];
+    const next = drag.rest[slot];
+
+    return {
+        deepest: previous ? Math.min(levelOf(previous) + 1, host.sortOptions.maxDepth - drag.height + 1) : 1,
+        shallowest: next ? levelOf(next) : 1,
+    };
+}
+
+/**
+ * Where the lifted item lands: with levels its parent (the nearest row above one level higher, '' for the top), that
+ * row (null for the top) and its index among the parent's children; without levels, the top.
+ */
+function placeOf(host, drag) {
     let parent = '';
+    let parentRow = null;
     let position = 0;
 
     if (host.sortOptions.levels) {
@@ -256,12 +279,202 @@ function drop(host) {
                 position++;
             } else if (level < drag.depth) {
                 parent = drag.rest[i].dataset.id;
+                parentRow = drag.rest[i];
                 break;
             }
         }
     }
 
-    host.sorted({ id: drag.id, from: drag.from, to: drag.slot, parent, position });
+    return { parent, parentRow, position };
+}
+
+/**
+ * A move by the keyboard, on the focused handle (`sortable.js`'s `dragKey()`): the item is taken up where it is,
+ * stays in sight (so the focus stays on its handle) with a thin marked place where it would land; `keyStep()` moves
+ * that place by a row or a level within the same rules as a drag, `keyDrop()` hands the move on as a drop does and
+ * Escape (`cancel()`) puts everything back. Returns what to announce (`keyState()`), or null when the row is not one
+ * of the list's.
+ *
+ * @param {HTMLElement} handle the focused handle
+ */
+export function keyGrab(host, handle) {
+    if (host.sorting) {
+        return keyState(host);
+    }
+
+    const options = host.sortOptions;
+    const rows = [...host.$refs.list.querySelectorAll(`:scope > ${options.row}`)];
+    const row = handle.closest(options.row);
+    const index = rows.indexOf(row);
+
+    if (index < 0) {
+        return null;
+    }
+
+    const level = options.levels ? levelOf(row) : 1;
+    const block = [row];
+    let height = 1;
+
+    if (options.levels) {
+        for (let i = index + 1; i < rows.length && levelOf(rows[i]) > level; i++) {
+            block.push(rows[i]);
+            height = Math.max(height, levelOf(rows[i]) - level + 1);
+        }
+    }
+
+    host.sorting = {
+        id: row.dataset.id,
+        row,
+        level,
+        height,
+        block,
+        rest: rows.filter((other) => !block.includes(other)),
+        from: index,
+        active: true,
+        keyboard: true,
+        slot: index,
+        depth: level,
+        step: 28,
+        ghost: null,
+        placeholder: host.$refs.placeholder.content.firstElementChild.cloneNode(true),
+        onMove: null,
+        onUp: null,
+        onCancel: null,
+        onKey: null,
+    };
+
+    const drag = host.sorting;
+
+    // a thin mark of where it would land; the step of a level measured as a drag measures it
+    drag.placeholder.style.height = '0.375rem';
+    drag.placeholder.style.marginInlineStart = INDENT;
+    host.$refs.list.append(drag.placeholder);
+    drag.step = parseFloat(getComputedStyle(drag.placeholder).marginInlineStart) || 28;
+    drag.placeholder.remove();
+    block.forEach((each) => each.setAttribute('data-sort-grabbed', ''));
+
+    return keyState(host);
+}
+
+/**
+ * Moves the marked place by `rows` (up is -1) and `levels` (deeper is 1), skipping places the item cannot take.
+ * Returns what to announce, or null when nothing moved.
+ */
+export function keyStep(host, rows, levels) {
+    const drag = host.sorting;
+
+    if (!drag?.keyboard) {
+        return null;
+    }
+
+    let slot = drag.slot;
+    let depth = drag.depth;
+
+    if (rows !== 0) {
+        // the item's own place in the rest is its slot: moving down past one row is the slot after it
+        for (let next = slot + rows; next >= 0 && next <= drag.rest.length; next += rows) {
+            if (!host.sortOptions.levels) {
+                slot = next;
+                break;
+            }
+
+            const { deepest, shallowest } = levelsAt(host, next);
+
+            if (shallowest <= deepest) {
+                slot = next;
+                depth = Math.min(Math.max(depth, shallowest), deepest);
+                break;
+            }
+        }
+    }
+
+    if (levels !== 0 && host.sortOptions.levels) {
+        const { deepest, shallowest } = levelsAt(host, slot);
+
+        depth = Math.min(Math.max(depth + levels, shallowest), deepest);
+    }
+
+    if (slot === drag.slot && depth === drag.depth) {
+        return null;
+    }
+
+    drag.slot = slot;
+    drag.depth = depth;
+    showKeyPlace(host);
+
+    return keyState(host);
+}
+
+function showKeyPlace(host) {
+    const drag = host.sorting;
+    const moved = drag.slot !== drag.from || drag.depth !== drag.level;
+
+    if (!moved) {
+        drag.placeholder.remove();
+
+        return;
+    }
+
+    drag.placeholder.style.marginInlineStart = `${(drag.depth - 1) * drag.step}px`;
+
+    const next = drag.rest[drag.slot];
+    const previous = drag.rest[drag.slot - 1];
+
+    if (next) {
+        next.before(drag.placeholder);
+    } else if (previous) {
+        // the last place: after the previous row's item and its children, which may be the moved block itself
+        (drag.block.includes(previous.nextElementSibling) ? drag.block[drag.block.length - 1] : previous).after(drag.placeholder);
+    }
+}
+
+/**
+ * What a keyboard move announces: the item's title, its place (1-based) among the rows it lands in and their number,
+ * its level, and the title of its parent (null for the top).
+ */
+export function keyState(host) {
+    const drag = host.sorting;
+    const { parentRow, position } = placeOf(host, drag);
+    const options = host.sortOptions;
+    let count = drag.rest.length + 1;
+
+    if (options.levels) {
+        count = drag.rest.filter((row, i) => levelOf(row) === drag.depth && placeOf(host, { ...drag, slot: i + 1, depth: drag.depth }).parentRow === parentRow).length + 1;
+    }
+
+    return {
+        title: titleOf(drag.row, options.title),
+        position: options.levels ? position + 1 : drag.slot + 1,
+        count,
+        level: drag.depth,
+        parent: parentRow ? titleOf(parentRow, options.title) : null,
+        moved: drag.slot !== drag.from || drag.depth !== drag.level,
+    };
+}
+
+/**
+ * Ends a keyboard move: hands it on as a drop (`sorted()`) when the item goes elsewhere. Returns what to announce, or
+ * null when it stays (or the list was redrawn meanwhile).
+ */
+export function keyDrop(host) {
+    const drag = host.sorting;
+
+    if (!drag?.keyboard) {
+        return null;
+    }
+
+    const intact = drag.row.isConnected && drag.rest.every((row) => row.isConnected);
+    const state = keyState(host);
+
+    cancel(host);
+
+    if (!intact || !state.moved) {
+        return null;
+    }
+
+    host.sorted({ id: drag.id, from: drag.from, to: drag.slot, ...placeOf(host, drag) });
+
+    return state;
 }
 
 /**
@@ -275,13 +488,19 @@ export function cancel(host) {
         return;
     }
 
-    window.removeEventListener('pointermove', drag.onMove);
-    window.removeEventListener('pointerup', drag.onUp);
-    window.removeEventListener('pointercancel', drag.onCancel);
-    window.removeEventListener('keydown', drag.onKey);
+    if (!drag.keyboard) {
+        window.removeEventListener('pointermove', drag.onMove);
+        window.removeEventListener('pointerup', drag.onUp);
+        window.removeEventListener('pointercancel', drag.onCancel);
+        window.removeEventListener('keydown', drag.onKey);
+    }
+
     drag.ghost?.remove();
     drag.placeholder?.remove();
-    drag.block.forEach((row) => row.removeAttribute('data-dragging'));
+    drag.block.forEach((row) => {
+        row.removeAttribute('data-dragging');
+        row.removeAttribute('data-sort-grabbed');
+    });
     document.body.style.userSelect = '';
     document.body.style.cursor = '';
     host.sorting = null;

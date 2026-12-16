@@ -114,6 +114,26 @@ it('draws a module\'s tree with the shared partials, each row with its id and le
         ->assertSeeHtml('data-id="b" data-level="2"');
 });
 
+it('moves by the keyboard on the handle, with instructions and a live region in the interface language', function () {
+    Livewire::test(SortableTreeFixture::class)
+        ->assertSeeHtml('x-on:keydown="dragKey($event)"')
+        ->assertSeeHtml('x-on:blur="dragBlur()"')
+        ->assertSeeHtml('x-bind:aria-describedby="sortHelpId"')
+        ->assertSeeHtml('aria-roledescription="movable item"')
+        ->assertSeeHtml('data-sort-handle')
+        ->assertSeeHtml('x-bind:id="sortHelpId"')
+        ->assertSeeHtml('right or left to change its level')
+        ->assertSeeHtml('aria-live="polite"')
+        ->assertSeeHtml('x-ref="sortLive"')
+        ->assertSeeHtml('data-moved-under="Now a sub-item of “:parent”, position :position of :count."');
+
+    app()->setLocale('uk');
+
+    Livewire::test(SortableTreeFixture::class)
+        ->assertSeeHtml('aria-roledescription="елемент, що переміщується"')
+        ->assertSeeHtml('data-cancelled="Переміщення скасовано."');
+});
+
 it('takes the drop as id, parent and position, the item moving with its children', function () {
     $tree = Livewire::test(SortableTreeFixture::class);
 
@@ -128,6 +148,15 @@ it('takes the drop as id, parent and position, the item moving with its children
     // a move into its own subtree changes nothing
     $tree->call('place', 'd', 'b', 0);
     expect(sortableTreeOrder($tree))->toBe(['c:1', 'd:1', 'a:2', 'b:3']);
+});
+
+it('ships the keyboard moves in the built drag chunk', function () {
+    $dist = dirname(__DIR__, 3).'/dist/';
+    $manifest = json_decode((string) file_get_contents($dist.'.vite/manifest.json'), true);
+    $core = collect($manifest)->first(fn (array $chunk): bool => ($chunk['src'] ?? null) === 'resources/js/sortable-core.js');
+
+    expect($core)->toBeArray()
+        ->and((string) file_get_contents($dist.$core['file']))->toContain('keyGrab')->toContain('keyStep')->toContain('keyDrop');
 });
 
 it('registers sortableTree as Alpine data in the built admin script', function () {

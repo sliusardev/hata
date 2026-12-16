@@ -66,4 +66,17 @@ return [
         'toggle_sidebar' => 'Показати або сховати бічну панель',
     ],
 
+    'sortable' => [
+        'handle' => 'елемент, що переміщується',
+        'help' => 'Стрілки вгору чи вниз переміщують елемент, Enter чи пробіл ставлять його туди, Escape скасовує.',
+        'help_tree' => 'Стрілки вгору чи вниз переміщують елемент, праворуч чи ліворуч змінюють його рівень, Enter чи пробіл ставлять його туди, Escape скасовує.',
+        'grabbed' => 'Переміщення «:title».',
+        'position' => 'Позиція :position з :count.',
+        'position_top' => 'Позиція :position з :count на верхньому рівні.',
+        'position_under' => 'Позиція :position з :count під «:parent».',
+        'moved' => 'Переміщено на позицію :position з :count.',
+        'moved_top' => 'Переміщено на верхній рівень, позиція :position з :count.',
+        'moved_under' => 'Тепер це підпункт «:parent», позиція :position з :count.',
+        'cancelled' => 'Переміщення скасовано.',
+    ],
 ];

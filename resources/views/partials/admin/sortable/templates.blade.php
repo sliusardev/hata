@@ -4,7 +4,28 @@
     editor's "where it leads"), $count (a badge with how many rows go along, a tree's children) and $tag (the
     placeholder's element: `li` in a list), every one given (an include sees its parent's variables). Inside the
     list's Alpine component, beside its `x-ref="list"`.
+
+    Also the list's keyboard instructions (the handles' `aria-describedby`, a tree's mentioning the levels) and its
+    live region (`x-ref="sortLive"`), which says each step of a keyboard move; its lines are its `data-*`, filled in by
+    `sortable.js`.
 --}}
+<span class="sr-only" x-bind:id="sortHelpId" x-text="sortOptions.levels ? @js(__('hata::common.sortable.help_tree')) : @js(__('hata::common.sortable.help'))"></span>
+<span
+    class="sr-only"
+    role="status"
+    aria-live="polite"
+    aria-atomic="true"
+    x-ref="sortLive"
+    x-text="sortSaid"
+    data-grabbed="{{ __('hata::common.sortable.grabbed') }}"
+    data-position="{{ __('hata::common.sortable.position') }}"
+    data-position-top="{{ __('hata::common.sortable.position_top') }}"
+    data-position-under="{{ __('hata::common.sortable.position_under') }}"
+    data-moved="{{ __('hata::common.sortable.moved') }}"
+    data-moved-top="{{ __('hata::common.sortable.moved_top') }}"
+    data-moved-under="{{ __('hata::common.sortable.moved_under') }}"
+    data-cancelled="{{ __('hata::common.sortable.cancelled') }}"
+></span>
 <template x-ref="placeholder">
     <{{ $tag }} class="rounded-lg border-2 border-dashed border-accent/50 bg-accent/5" aria-hidden="true"></{{ $tag }}>
 </template>

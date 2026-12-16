@@ -70,4 +70,17 @@ return [
         'toggle_sidebar' => 'Toggle sidebar',
     ],
 
+    'sortable' => [
+        'handle' => 'movable item',
+        'help' => 'Press an arrow key up or down to move the item, Enter or Space to drop it there, Escape to cancel.',
+        'help_tree' => 'Press an arrow key up or down to move the item, right or left to change its level, Enter or Space to drop it there, Escape to cancel.',
+        'grabbed' => 'Moving “:title”.',
+        'position' => 'Position :position of :count.',
+        'position_top' => 'Position :position of :count at the top level.',
+        'position_under' => 'Position :position of :count under “:parent”.',
+        'moved' => 'Moved to position :position of :count.',
+        'moved_top' => 'Moved to the top level, position :position of :count.',
+        'moved_under' => 'Now a sub-item of “:parent”, position :position of :count.',
+        'cancelled' => 'Move cancelled.',
+    ],
 ];

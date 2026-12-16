@@ -475,6 +475,10 @@ a hint about dragging, an empty state and "Add an item". A row is a bar over an 
   it will land; Escape cancels. The drop
   calls `placeMenuItem($name, $item, $parent, $position)` with the items' ids (the parent's empty for the top level,
   the position counted without the moved item).
+- **The keyboard** on a focused handle: up and down move the item's marked place, right and left its level (mirrored
+  right to left), Enter or Space drops it, Escape puts it back; a live region says where it would land ("Position 2 of
+  3 under “About”") and where it went ("Now a sub-item of “About”, position 2 of 3"); [admin-extensions](admin-extensions.md),
+  "Drag to reorder".
 - **The "⋮" menu** does the same without a mouse: "Add a sub-item" (not on the deepest level, nor when the tree is
   full), "Move up", "Move down", "Make it a sub-item of “…”" (naming the item above, when the item with its children
   still fits in the field's depth), "Move out of “…”" (naming its parent, from the second level) and remove (with its

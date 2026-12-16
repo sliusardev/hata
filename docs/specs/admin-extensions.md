@@ -263,10 +263,22 @@ position ([blocks](blocks.md), "Positions"). It was built from the menu editor's
   'count' => false, 'tag' => 'div'])` (the dashed place and the ghost; every parameter given, since an include sees its
   parent's variables) and on each row's handle `@include('hata::partials.admin.sortable.handle', ['test' => …,
   'handleLabel' => …])` (a button with `x-on:pointerdown="dragStart($event)"`, `touch-none`, its accessible name
-  `handleLabel` or "Drag to move", `hata::content.form.menu.drag`). Keep up and down buttons beside it for the keyboard and phones, calling the
+  `handleLabel` or "Drag to move", `hata::content.form.menu.drag`; the keyboard below). Keep up and down buttons beside it for phones, calling the
   same server action. Draw the component and the handles only where something can move (two rows or more, an
   editable form), and key the list's element by that (`wire:key="…-{{ $reorders ? 'sortable' : 'still' }}"`), so a
   second row added makes the list anew and its component starts.
+- **The keyboard and screen readers**, in every drag list (the menu editor, rows, relationship rows, Positions,
+  `sortableTree`). On the focused handle (`x-on:keydown="dragKey($event)"`, `x-on:blur="dragBlur()"`) an arrow up or
+  down takes the item up (`sortable-core.js`'s `keyGrab()`: it stays in sight, ringed by `[data-sort-grabbed]`, so the
+  focus stays) and moves a thin marked place by a row (`keyStep()`); in a tree right and left change its level
+  (mirrored right to left) within the same rules as a drag; Enter or Space drops it (`keyDrop()`, which hands the move
+  to `sorted()` as a drop does), Escape or leaving the handle puts it back. Once the server answers, the focus returns
+  to the moved item's handle (by its `data-id`, else its new index). The handle carries `aria-roledescription`
+  (`hata::common.sortable.handle`) and `aria-describedby` = the list's `sortHelpId`, and the templates partial draws
+  the list's instructions (`hata::common.sortable.help`, `help_tree` for a tree) and its live region
+  (`x-ref="sortLive"`, `role="status"`, `aria-live="polite"`), whose lines (`grabbed`, `position*`, `moved*`,
+  `cancelled` of `hata::common.sortable`) are its `data-*`, filled in by `sortable.js`. No query and no request until
+  the drop; a module's list gets it from the two partials.
 - **A module's list.** A module's own Livewire page orders a flat list with `x-data="sortableRows({action: 'moveItem'})"`
   (or `byId: true`) and the two partials above; its server action moves the row and checks access as any action does.
 - **A module's tree.** `sortableTree({action, args = [], maxDepth = 3, ...options})`, registered as Alpine data
