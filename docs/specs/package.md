@@ -132,7 +132,11 @@ reorder"):
   `hata::blocks.positions.moved`, `undo`, `undone`, `undo_stale`.
 - **The keyboard and screen readers in every drag list**: on a focused handle the arrows move the item (right and
   left change a tree item's level), Enter or Space drops it, Escape puts it back; a live region says each step
-  ([admin-extensions](admin-extensions.md), "Drag to reorder"). New keys `hata::common.sortable.*` (11).
+  ([admin-extensions](admin-extensions.md), "Drag to reorder"); Enter or Space on a handle takes the item up. New keys
+  `hata::common.sortable.*` (11).
+- **A menu too deep for its position in another language** refuses the position change, naming the language; a form
+  left open is checked against the position stored at save. Block views get `$menuDepth`, and Hata's menu view draws no
+  deeper. New key `hata::content.form.menu.too_deep_translation`.
 - **A theme's menu depth per position**: `positions.<key>` may be `['label' => …, 'menuDepth' => n]`; a menu block's
   editor and save hold to the lower of the field's and the position's depth, flagging deeper items
   ([themes](themes.md), "A position's menu depth"). New keys `hata::content.form.menu.theme_depth`,
@@ -1511,7 +1515,12 @@ A complete worked example, with its tests, is `tests/fixtures/ShopSettingsPage.p
   Helpers on the case: `waitUntil($page, $js)`, `dragTo($page, $from, $to, $x, $y)` (a real pointer drag in steps; a
   negative `$y` counts from the target's bottom), `listed()`. A fixture content type the browser opens is listed in
   the case's `defineEnvironment()`, since the admin's content routes take only the keys known at boot. Screenshots of
-  failed tests go to `tests/Browser/Screenshots` (ignored).
+  failed tests go to `tests/Browser/Screenshots` (ignored). Never `usleep()` or `sleep()` in a browser test: the
+  application is served in the test's own process, so a sleep blocks the server too; wait on the page instead
+  (`waitUntil()`, Playwright's `waitForFunction`). `pestphp/pest-plugin-browser` is held at `~5.3.0` because
+  `BrowserTestCase::pageOf()` reads the plugin's private `$page`; check it when updating the plugin. CI caches
+  Chromium (`~/.cache/ms-playwright`, keyed on `package-lock.json`; a hit installs only its system libraries) and the
+  job stops after 15 minutes.
   MySQL: `DB_CONNECTION=mysql DB_HOST=127.0.0.1 DB_DATABASE=hata_testing DB_USERNAME=root vendor/bin/pest`;
   PostgreSQL: `DB_CONNECTION=pgsql DB_HOST=127.0.0.1 DB_PORT=5432 DB_DATABASE=hata_testing DB_USERNAME=root vendor/bin/pest`.
   The suite migrates once per process, not once per test: SQLite stays `:memory:`, and `Tests\TestCase` turns off

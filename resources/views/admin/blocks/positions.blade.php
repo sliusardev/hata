@@ -118,12 +118,17 @@
         </p>
     </div>
 
-    {{-- The last move saved at once: a bar offers to undo it for a while (`undoMove()`, refused once the position changed). --}}
+    {{-- The last move saved at once: a bar offers to undo it for a while, held while hovered or focused, and Ctrl or
+         Cmd+Z undoes too (`positionsUndo`, `undoMove()`, refused once the position changed). --}}
     @if ($this->lastMove !== null)
         <div
             wire:key="positions-undo-{{ $this->lastMove['group'] }}-{{ implode('.', $this->lastMove['order']) }}"
-            x-data="{ shown: true }"
-            x-init="setTimeout(() => shown = false, 10000)"
+            x-data="positionsUndo({ position: @js($this->lastMove['position']), group: {{ $this->lastMove['group'] }}, from: {{ $this->lastMove['from'] }} })"
+            x-on:keydown.window="shortcut($event)"
+            x-on:mouseenter="hold(true)"
+            x-on:mouseleave="hold(false)"
+            x-on:focusin="hold(true)"
+            x-on:focusout="hold(false)"
             x-show="shown"
             x-transition.opacity
             class="fixed inset-x-0 bottom-4 z-40 mx-auto flex w-fit max-w-[calc(100%-2rem)] items-center gap-3 rounded-xl border border-zinc-200 bg-white py-2 ps-4 pe-2 shadow-lg dark:border-zinc-700 dark:bg-zinc-800"
@@ -132,7 +137,7 @@
         >
             <flux:icon.check-circle variant="mini" class="shrink-0 text-green-600 dark:text-green-400" />
             <span class="text-sm text-zinc-700 dark:text-zinc-200">{{ __('hata::blocks.positions.moved') }}</span>
-            <flux:button size="sm" variant="ghost" icon="arrow-uturn-left" wire:click="undoMove" data-test="positions-undo-button">{{ __('hata::blocks.positions.undo') }}</flux:button>
+            <flux:button size="sm" variant="ghost" icon="arrow-uturn-left" x-on:click="undo()" data-test="positions-undo-button">{{ __('hata::blocks.positions.undo') }}</flux:button>
             <flux:button size="sm" variant="ghost" icon="x-mark" x-on:click="shown = false" :aria-label="__('hata::common.actions.close')" />
         </div>
     @endif

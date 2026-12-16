@@ -85,6 +85,11 @@ abstract class BrowserTestCase extends TestCase
         return $page->script('Array.from(document.querySelectorAll('.json_encode($selector).')).map((element) => element.dataset['.json_encode($data).'])');
     }
 
+    /**
+     * The plugin's Playwright page behind a webpage, for what its API does not offer (a drag in steps, a wait on a
+     * script). It reads the webpage's private `$page`, which is why `pestphp/pest-plugin-browser` is held at `~5.3.0`
+     * in composer.json: check this on an update of the plugin.
+     */
     private function pageOf(AwaitableWebpage|Webpage $page): Page
     {
         return (fn (): Page => $this->page)->call($page);

@@ -134,6 +134,10 @@ class EquipmentResource extends Resource
 - `aside()` puts a field in the side column; `Section::make(...)->schema([...])` groups fields in a card.
 - The list's query count does not grow with its rows: `category.name` is loaded once for the page.
 
+While the list has no records yet it says "Nothing here yet"; a resource or a page names its own empty state with
+`emptyStateHeading()` and `emptyStateDescription()` (a text or a translation key) and `emptyStateIcon()`, as in
+Filament: `return 'hata_resources.equipment.empty.heading';`.
+
 On the category's form, list its equipment with an Add button: `Repeater::make('equipment')->relationship()->asList()`,
 and count it in the list with `TextColumn::make('equipment_count')->counts('equipment')->sortable()`.
 

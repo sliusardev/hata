@@ -103,3 +103,16 @@ it('keeps a relationship row\'s values with their row after a drag', function ()
 
     expect($values())->toBe(['Power=3', 'Weight=1', 'Height=2']);
 });
+
+it('moves the rows of a list inside a block by the keyboard, and only them', function () {
+    LandingType::$collapsed = false;
+    $page = openLanding();
+    $questions = 'repeater-items';
+
+    $page->keys("[data-test=\"{$questions}-row-0\"] [data-sort-handle]", ['ArrowDown', 'Enter']);
+    $this->waitUntil($page, 'document.querySelector(\'[data-test="'.$questions.'-header-1"]\').textContent.includes("Why")');
+
+    expect(rowHeaders($page, $questions))->toBe(['Row 1 · How', 'Row 2 · Why', 'Row 3 · When'])
+        ->and(rowHeaders($page, 'builder-fields.content')[0])->toContain('Welcome')
+        ->and(rowHeaders($page, 'builder-fields.content')[2])->toContain('FAQ');
+});

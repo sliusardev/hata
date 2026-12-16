@@ -16,6 +16,7 @@ use Hata\Support\Content\ContentTypes;
 use Hata\Support\Localization\ContentLocales;
 use Hata\Support\Settings\SiteSettings;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\View;
@@ -382,6 +383,35 @@ describe('menus', function () {
 });
 
 describe('the default views', function () {
+    it('draws a menu only as deep as the theme draws its position, and gives every block view the depth', function () {
+        $path = storage_path('framework/testing/themes-'.bin2hex(random_bytes(4)));
+        File::copyDirectory(dirname(__DIR__, 2).'/fixtures/themes/blocks', "{$path}/blocks");
+        File::put("{$path}/blocks/theme.php", '<?php return ["name" => "Blocks", "positions" => ["header" => "Header", "sidebar" => "Sidebar", "footer" => ["label" => "Footer", "menuDepth" => 1]]];');
+        config(['hata.themes.path' => $path]);
+        $this->beforeApplicationDestroyed(fn () => File::deleteDirectory($path));
+
+        $about = drawnPage('About us');
+        $menu = [['id' => 'a', 'label' => 'About', 'link' => ['kind' => 'entry', 'group' => $about->entry_group_id], 'children' => [
+            ['id' => 'b', 'label' => 'Deeper', 'link' => ['kind' => 'home'], 'children' => []],
+        ]]];
+        drawnBlock('menu', 'Menu', ['fields' => ['items' => $menu]]);
+        $seen = [];
+        View::composer('hata::blocks.menu', function ($view) use (&$seen): void {
+            $seen[] = $view->getData()['menuDepth'] ?? 'missing';
+        });
+
+        $html = positionHtml($this->get('/about-us')->assertOk()->getContent(), 'footer');
+
+        expect($html)->toContain('>About</a>')
+            ->and($html)->not->toContain('Deeper')
+            ->and($html)->not->toContain('hata-menu-children')
+            ->and($seen)->toBe([1]);
+
+        // without a depth every level is drawn
+        expect((string) view('hata::blocks.menu', ['block' => new Entry(['title' => 'Menu']), 'fields' => ['items' => [['label' => 'A', 'url' => '/a', 'current' => false, 'children' => [['label' => 'B', 'url' => '/b', 'current' => false, 'children' => []]]]]], 'body' => '', 'position' => 'aside', 'menuDepth' => null]))
+            ->toContain('hata-menu-children')->toContain('>B</a>');
+    });
+
     it('draws contacts with a tel: link per phone, a mailto: link and a map link', function () {
         drawnPage('About us');
         drawnBlock('contacts', 'Contacts', [

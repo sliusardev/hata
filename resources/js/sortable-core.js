@@ -32,6 +32,35 @@ const SCROLL_STEP = 14;
 const levelOf = (row) => Number(row.dataset.level ?? 1);
 
 /**
+ * A line of the live region's `data-*` texts (`hata::partials.admin.sortable.templates`), its `:name`s filled in.
+ */
+const said = (live, line, values = {}) =>
+    Object.entries(values).reduce((text, [name, value]) => text.replaceAll(`:${name}`, String(value)), live?.dataset[line] ?? '');
+
+/**
+ * The lists with an item taken up by the keyboard, by their element (Alpine hands each call a new proxy of the
+ * component, so the element is what stays the same): a Livewire morph of their component puts the item back.
+ */
+const grabbed = new Map();
+let watchesMorphs = false;
+
+function watchMorphs() {
+    if (watchesMorphs || !window.Livewire?.hook) {
+        return;
+    }
+
+    watchesMorphs = true;
+    window.Livewire.hook('morphed', ({ component }) => {
+        grabbed.forEach((host, element) => {
+            if (component?.el?.contains(element)) {
+                cancel(host);
+                host.sortSaid = said(host.$refs.sortLive, 'cancelled');
+            }
+        });
+    });
+}
+
+/**
  * What the ghost names a row by: its heading (`options.title`), else the value of its first field (a relationship
  * row has no heading).
  */
@@ -245,6 +274,117 @@ function drop(host) {
     }
 
     host.sorted({ id: drag.id, from: drag.from, to: drag.slot, ...placeOf(host, drag) });
+    refocusAfter(host, { id: drag.id ?? null, to: drag.slot });
+}
+
+/**
+ * Once the drop's request is answered and the list drawn again, the focus goes back to the moved item's handle.
+ */
+function refocusAfter(host, target) {
+    Promise.resolve(host.sortRequest).finally(() => host.$nextTick(() => refocus(host, target)));
+}
+
+/**
+ * Puts the focus on an item's handle: the row of `id`, else the row at the index `to`.
+ *
+ * @param {{id?: string|null, to?: number}} target
+ */
+export function refocus(host, { id = null, to = -1 } = {}) {
+    const rows = [...(host.$refs.list?.querySelectorAll(`:scope > ${host.sortOptions.row}`) ?? [])];
+    const row = (id ? rows.find((each) => each.dataset.id === String(id)) : null) ?? rows[to];
+
+    row?.querySelector('[data-sort-handle]')?.focus();
+}
+
+/**
+ * The keyboard on a focused handle (`sortable.js`'s `dragKey()`): Enter or Space on an idle handle takes the item up
+ * (what a screen reader's browse mode sends), and so does the first arrow, which also moves it; the arrows move the
+ * marked place, Enter or Space drops it, Escape puts it back. Says each step in the list's live region.
+ *
+ * @param {KeyboardEvent} event
+ */
+export function keyPress(host, event) {
+    const live = host.$refs.sortLive;
+    const held = host.sorting?.keyboard === true;
+
+    if (event.key === 'Escape') {
+        if (held) {
+            event.preventDefault();
+            cancel(host);
+            host.sortSaid = said(live, 'cancelled');
+        }
+
+        return;
+    }
+
+    event.preventDefault();
+
+    // the list the page drew is the one the last drop was counted against: no new move until its answer came
+    if (host.sortPending) {
+        return;
+    }
+
+    const drops = event.key === 'Enter' || event.key === ' ';
+
+    if (drops && held) {
+        const target = { id: host.sorting.id ?? null, to: host.sorting.slot };
+        const dropped = keyDrop(host);
+
+        host.sortSaid = dropped === null ? said(live, 'cancelled') : lineOf(host, live, dropped, true);
+
+        if (dropped !== null) {
+            refocusAfter(host, target);
+        }
+
+        return;
+    }
+
+    let state = keyGrab(host, event.currentTarget);
+
+    if (state === null) {
+        return;
+    }
+
+    const grabbedLine = held ? '' : said(live, 'grabbed', { title: state.title }) + ' ';
+
+    if (!drops) {
+        const rtl = getComputedStyle(host.$refs.list).direction === 'rtl';
+        const step = {
+            ArrowUp: [-1, 0],
+            ArrowDown: [1, 0],
+            ArrowLeft: [0, rtl ? 1 : -1],
+            ArrowRight: [0, rtl ? -1 : 1],
+        }[event.key];
+
+        state = keyStep(host, ...step) ?? state;
+    }
+
+    host.sortSaid = grabbedLine + lineOf(host, live, state, false);
+}
+
+/**
+ * Leaving a handle mid-move puts the item back.
+ */
+export function keyBlur(host) {
+    if (host.sorting?.keyboard) {
+        cancel(host);
+        host.sortSaid = said(host.$refs.sortLive, 'cancelled');
+    }
+}
+
+/**
+ * What the live region says of a keyboard move: where the item would land, or where it went.
+ */
+function lineOf(host, live, state, done) {
+    if (!host.sortOptions.levels) {
+        return said(live, done ? 'moved' : 'position', state);
+    }
+
+    if (state.parent === null) {
+        return said(live, done ? 'movedTop' : 'positionTop', state);
+    }
+
+    return said(live, done ? 'movedUnder' : 'positionUnder', state);
 }
 
 /**
@@ -298,6 +438,11 @@ function placeOf(host, drag) {
  * @param {HTMLElement} handle the focused handle
  */
 export function keyGrab(host, handle) {
+    // a pointer drag holds the list: the keys say nothing of it
+    if (host.sorting && !host.sorting.keyboard) {
+        return null;
+    }
+
     if (host.sorting) {
         return keyState(host);
     }
@@ -352,6 +497,8 @@ export function keyGrab(host, handle) {
     drag.step = parseFloat(getComputedStyle(drag.placeholder).marginInlineStart) || 28;
     drag.placeholder.remove();
     block.forEach((each) => each.setAttribute('data-sort-grabbed', ''));
+    grabbed.set(host.$el, host);
+    watchMorphs();
 
     return keyState(host);
 }
@@ -426,6 +573,8 @@ function showKeyPlace(host) {
         // the last place: after the previous row's item and its children, which may be the moved block itself
         (drag.block.includes(previous.nextElementSibling) ? drag.block[drag.block.length - 1] : previous).after(drag.placeholder);
     }
+
+    drag.placeholder.scrollIntoView({ block: 'nearest' });
 }
 
 /**
@@ -503,5 +652,6 @@ export function cancel(host) {
     });
     document.body.style.userSelect = '';
     document.body.style.cursor = '';
+    grabbed.delete(host.$el);
     host.sorting = null;
 }

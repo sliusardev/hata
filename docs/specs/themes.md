@@ -108,8 +108,13 @@ in Header: deeper items are not shown"), and the server holds to the same in eve
 (`HasMenuItemsTree::menuDepth()`, `ResourceFormPage::menuDepthLimit()`). Items already deeper are never deleted: they
 are drawn with a "Too deep for this position" badge and the save is refused under the items
 (`hata::content.form.menu.too_deep_for_position`) until they are moved up or another position is chosen, so nothing an
-editor wrote vanishes from the site unnoticed. The editor follows the Placement card's position select (a change draws
-the form again). No position, a position without `menuDepth` or one the theme lacks: the field's depth alone. A move
+editor wrote vanishes from the site unnoticed. The save checks again inside its transaction against the position stored
+once the cards are saved, so a form left open while someone else moved the block is refused too
+(`ResourceFormPage::saveCardsHoldingMenuDepth()`); and a position change is refused while another language's menu of
+the group is deeper, naming it ("The English menu has 3 levels, and Footer shows 1: …",
+`hata::content.form.menu.too_deep_translation`; one query on the group's records). The editor follows the Placement
+card's position select (a change draws the form again). Every block view gets the depth as `$menuDepth`, and Hata's
+own `blocks/menu` view draws no deeper. No position, a position without `menuDepth` or one the theme lacks: the field's depth alone. A move
 on the Positions page is not checked (it changes no items); the form flags the block when it is opened. The array takes
 `label` (required) and `menuDepth` (a whole number of 1 or more); anything else makes the theme broken:
 `positions: the "menuDepth" of "header" must be a whole number of 1 or more.`, `positions: "header" has an unknown entry
@@ -575,8 +580,8 @@ A theme's layout prints its positions (manifest `positions`, above) where blocks
 directive compiled to `app(Hata\Blocks\Blocks::class)->render('footer')`, so cached views work) or
 `{{ blocks('footer') }}`. Each block placed there that shows on the page is drawn through `theme::blocks.<type>`
 (`blocks/<type>.blade.php` in the theme) when the theme has it, else Hata's `hata::blocks.<type>`; never another
-theme's. A block view receives `block` (the record), `fields` (its values ready to print), `body` (an `HtmlString`)
-and `position`, and runs no query; a theme that wants full control loops `blocks_in('header')` and asks
+theme's. A block view receives `block` (the record), `fields` (its values ready to print), `body` (an `HtmlString`),
+`position` and `menuDepth` (the position's, null for none), and runs no query; a theme that wants full control loops `blocks_in('header')` and asks
 `app(Hata\Blocks\Blocks::class)->fields($block)` / `->body($block)`. Nothing is printed for a position the theme
 does not declare, or where nothing shows: no wrapper of Hata's own. A block view that throws is logged once and the
 block is drawn with Hata's view; the page is never harmed. What shows where, the fields by kind, Hata's default views

@@ -268,12 +268,17 @@ position ([blocks](blocks.md), "Positions"). It was built from the menu editor's
   editable form), and key the list's element by that (`wire:key="…-{{ $reorders ? 'sortable' : 'still' }}"`), so a
   second row added makes the list anew and its component starts.
 - **The keyboard and screen readers**, in every drag list (the menu editor, rows, relationship rows, Positions,
-  `sortableTree`). On the focused handle (`x-on:keydown="dragKey($event)"`, `x-on:blur="dragBlur()"`) an arrow up or
-  down takes the item up (`sortable-core.js`'s `keyGrab()`: it stays in sight, ringed by `[data-sort-grabbed]`, so the
-  focus stays) and moves a thin marked place by a row (`keyStep()`); in a tree right and left change its level
-  (mirrored right to left) within the same rules as a drag; Enter or Space drops it (`keyDrop()`, which hands the move
-  to `sorted()` as a drop does), Escape or leaving the handle puts it back. Once the server answers, the focus returns
-  to the moved item's handle (by its `data-id`, else its new index). The handle carries `aria-roledescription`
+  `sortableTree`). On the focused handle (`x-on:keydown="dragKey($event)"`, `x-on:blur="dragBlur()"`, thin stubs in
+  the main bundle that hand the key to the lazy chunk's `keyPress()` / `keyBlur()`; before the chunk is loaded a key
+  only loads it) Enter or Space takes the item up (what a screen reader's browse mode sends), and so does the first
+  arrow, which also moves it (`keyGrab()`: the item stays in sight, ringed by `[data-sort-grabbed]`, so the focus
+  stays; during a pointer drag the keys do nothing). The arrows move a thin marked place by a row (`keyStep()`,
+  scrolled into view), in a tree right and left change its level (mirrored right to left) within the same rules as a
+  drag; Enter or Space drops it (`keyDrop()`, which hands the move to `sorted()` as a drop does), Escape or leaving the
+  handle puts it back, and so does a Livewire morph of the component (its `morphed` hook: the rows the move was
+  counted on are gone). Once the server answers any drop, by the keyboard or the pointer, the focus returns to the
+  moved item's handle (`sortRefocus({id, to})`: by its `data-id`, else its new index; a page that moves an item itself
+  calls it too, as Positions' undo does). The handle carries `aria-roledescription`
   (`hata::common.sortable.handle`) and `aria-describedby` = the list's `sortHelpId`, and the templates partial draws
   the list's instructions (`hata::common.sortable.help`, `help_tree` for a tree) and its live region
   (`x-ref="sortLive"`, `role="status"`, `aria-live="polite"`), whose lines (`grabbed`, `position*`, `moved*`,

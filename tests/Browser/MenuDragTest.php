@@ -158,3 +158,53 @@ it('drags an item with the pointer to another place and under another item', fun
 
     expect(menuTree($page))->toBe(['c:1', 'a:2', 'b:1', 'b1:2']);
 });
+
+it('puts an item back when the focus leaves its handle mid-move, and says so', function () {
+    $page = openMenu();
+
+    $page->keys(menuHandle('c'), ['ArrowUp', 'ArrowUp']);
+    $page->keys(menuHandle('c'), ['Tab']);
+
+    expect(menuSaid($page))->toBe('Move cancelled.')
+        ->and(menuTree($page))->toBe(['a:1', 'b:1', 'b1:2', 'c:1'])
+        ->and($page->script('document.querySelector("[data-sort-grabbed]")'))->toBeNull();
+});
+
+it('takes an item up with Enter, as a screen reader sends it, and drops it with Space', function () {
+    $page = openMenu();
+
+    $page->keys(menuHandle('a'), ['Enter']);
+    expect(menuSaid($page))->toBe('Moving “A”. Position 1 of 3 at the top level.');
+
+    $page->keys(menuHandle('a'), ['ArrowDown', ' ']);
+    $this->waitUntil($page, 'document.querySelector("[data-menu-row]").dataset.id === "b"');
+
+    // the place right after b, above its sub-item, is under b
+    expect(menuTree($page))->toBe(['b:1', 'a:2', 'b1:2', 'c:1']);
+});
+
+it('holds a drag and a keyboard move to the position chosen in the form', function () {
+    useThemesFolder(['levels' => '<?php return ["name" => "Levels", "positions" => ["header" => ["label" => "Header", "menuDepth" => 2]]];']);
+    app(SiteSettings::class)->put(['theme' => 'levels']);
+    $page = openMenu();
+
+    // the field's own three levels: c can go under b1
+    $page->keys(menuHandle('c'), ['ArrowRight', 'ArrowRight']);
+    expect(menuSaid($page))->toBe('Position 1 of 1 under “B1”.');
+    $page->keys(menuHandle('c'), ['Escape']);
+
+    $page->select('[data-test="placement-position"]', 'header');
+    $this->waitUntil($page, 'document.querySelector(\'[data-test="menu-items-theme-depth"]\') !== null');
+    $this->waitUntil($page, 'window.Alpine.$data(document.querySelector("[data-menu-row] [data-sort-handle]"))?.sorter');
+
+    $page->keys(menuHandle('c'), ['ArrowRight', 'ArrowRight', 'Enter']);
+    $this->waitUntil($page, 'document.querySelector(\'[data-menu-row][data-id="c"]\').dataset.level === "2"');
+
+    expect(menuTree($page))->toBe(['a:1', 'b:1', 'b1:2', 'c:2']);
+
+    // a pointer drag far to the right stays at the second level too
+    $this->dragTo($page, menuHandle('a'), '[data-menu-row][data-id="c"]', 400, -4);
+    $this->waitUntil($page, 'document.querySelector("[data-menu-row]").dataset.id === "b"');
+
+    expect(menuTree($page))->toBe(['b:1', 'b1:2', 'c:2', 'a:2']);
+});

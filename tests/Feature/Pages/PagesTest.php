@@ -1027,6 +1027,17 @@ test('a page names its own empty state, a key or a text, and a search that finds
     }
 });
 
+test('an empty state whose text names a group of lines is printed as written', function () {
+    actingAsPageUser(['reports.view']);
+    ReportsPage::$emptyState = ['hata::blocks.positions.where', null, null];
+
+    try {
+        Livewire::test(ReportsPage::class)->assertSee('hata::blocks.positions.where')->assertSee('There are no rows here yet.');
+    } finally {
+        ReportsPage::$emptyState = null;
+    }
+});
+
 test('a page with a view of its own draws the shared header and table over any query', function () {
     actingAsPageUser([]);
     $acme = reportedMaker('Acme');

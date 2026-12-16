@@ -77,3 +77,30 @@ it('moves a block by the keyboard and offers the undo for it too', function () {
         ->and(trim((string) $page->script('document.querySelector("[data-test=position-rows-footer]").closest("[x-data]").querySelector("[x-ref=sortLive]").textContent')))
         ->toBe('Moved to position 2 of 3.');
 });
+
+it('keeps the focus on the moved block\'s handle after a drop and after the undo, and undoes with Ctrl+Z', function () {
+    $page = openPositions();
+    $group = (string) Entry::query()->where('title', 'Alpha')->value('entry_group_id');
+    $handle = '[data-test=position-rows-footer] [data-position-block="'.$group.'"] [data-sort-handle]';
+    $focused = 'document.activeElement?.closest("[data-position-block]")?.dataset.positionBlock === "'.$group.'"';
+
+    $page->keys($handle, ['ArrowDown', 'Enter']);
+    $this->waitUntil($page, 'document.querySelector("[data-test=positions-undo]")?.checkVisibility()');
+    $this->waitUntil($page, $focused);
+
+    $page->click('[data-test="positions-undo-button"]');
+    $page->assertSee('The move is undone.');
+    $this->waitUntil($page, $focused);
+
+    expect(footerBlocks())->toBe(['Alpha', 'Beta', 'Gamma']);
+
+    // the shortcut, from anywhere but a text field
+    $page->keys($handle, ['ArrowDown', 'Enter']);
+    $this->waitUntil($page, 'document.querySelector("[data-test=positions-undo]")?.checkVisibility()');
+    expect(footerBlocks())->toBe(['Beta', 'Alpha', 'Gamma']);
+
+    $page->keys($handle, ['Control+z']);
+    $this->waitUntil($page, 'document.querySelector("[data-test=positions-undo]") === null');
+
+    expect(footerBlocks())->toBe(['Alpha', 'Beta', 'Gamma']);
+});

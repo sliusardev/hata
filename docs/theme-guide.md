@@ -978,7 +978,7 @@ Rules for a component of the theme:
 | `errors/404` | `$status`, `$message` |
 | `resources/<key>/show`, its templates | `$record`, `$resource`, `$fields`, `$breadcrumbs`, `$ancestors`, `$children`, `$records` (or null), `$recordsResource`, `$image`, `$preview`, `$editUrl` |
 | `resources/<key>/list` | `$resource`, `$records` |
-| `blocks/<type>` | `$block`, `$fields`, `$body`, `$position` |
+| `blocks/<type>` | `$block`, `$fields`, `$body`, `$position`, `$menuDepth` (the levels the position draws a menu, null for no limit) |
 
 On a record (`$entry`, `$record`): `title`, `excerpt`, `url()`, `publishedOn()`, `image` (null or a file),
 `breadcrumbs()`, `subpages()` (the pages under it), `parentPage()` (the page above it, or null).

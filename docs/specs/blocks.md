@@ -227,6 +227,7 @@ everything it prints is loaded before.
 | `fields` | field name => the value ready to print (`Blocks::fields($block)`, built by `Hata\Blocks\BlockFields` on `Hata\Support\Content\FieldValues`, the resolver a `Builder`'s blocks share) |
 | `body` | the body as an `HtmlString` with its images' addresses (`Blocks::body($block)`); empty for a type without a body |
 | `position` | the position's key |
+| `menuDepth` | how many levels the theme draws a menu in the position (its manifest's `menuDepth`, [Themes](themes.md), "A position's menu depth"), null for no limit; read from the manifest already loaded, no query. Hata's `blocks/menu` view stops drawing there |
 
 `fields` by field kind: a `MediaFile` is the `Media` record or null (no file, a file that is gone, a file that is not
 an image in an image field); a `Gallery` the list of `Media` images that still exist; a `Link` an
@@ -527,12 +528,15 @@ cluster: what is placed where. Its width is its own (natural `5xl`, kept under `
   (`BlocksResource::emptyStateHeading()`/`emptyStateDescription()`, keys `hata::blocks.list.empty_state.*`), with the
   create control under it; an empty Trash tab and a search that finds nothing keep Hata's own texts.
 - **Undo.** A move is saved at once, so after one that changed a place (drag, buttons or keyboard) a bar at the
-  bottom says "Block moved." with an Undo button (`positions-undo`, `positions-undo-button`; it hides itself after ten
-  seconds, or by its close button). Undo (`undoMove()`) puts the block back at its place before the move through
-  `ReorderBlockPlacements::undo()`, with the same rules and rights, only while the position holds the same blocks in
-  the order the move left them; otherwise it is refused with a danger toast (`hata::blocks.positions.undo_stale`) and
-  nothing changes. Only the last move is kept (`$lastMove`, `#[Locked]`: the browser cannot write it); a step that
-  changed nothing offers no undo.
+  bottom says "Block moved." with an Undo button (`positions-undo`, `positions-undo-button`, the Alpine data
+  `positionsUndo`; it hides itself after twenty seconds, held while the pointer or the focus is on it, or by its close
+  button). Ctrl or Cmd+Z on the page undoes too, unless the focus is in a text field. Undo (`undoMove()`) puts the
+  block back at its place before the move through `ReorderBlockPlacements::undo()`, with the same rules and rights,
+  only while the position holds the same blocks in the order the move left them; otherwise it is refused with a danger
+  toast (`hata::blocks.positions.undo_stale`; an actor who lost the right is told `reorder_denied`, a position the
+  theme no longer declares `not_in_theme`) and nothing changes. The focus then goes back to the moved block's handle
+  (its list's `sortRefocus()`). Only the last move is kept (`$lastMove`, `#[Locked]`: the browser cannot write it); a
+  step that changed nothing offers no undo.
 - **Cost.** Two queries whatever the number of blocks: the placed placements joined with their groups' types, then
   the live records of the placed groups of registered block types (asserted: 2 blocks and 10 make as many queries). A
   move is the action's queries (below) and the page drawn again; the drag's script is a lazy chunk loaded only by a
@@ -553,7 +557,8 @@ runs in a transaction that locks the position's placements (and loads only those
 placed in the position or inert (`not_in_position`), and an actor without `<type>.edit` for the type of every block
 taking part (`reorder_denied`, decision 25: `Gate::forUser()`). Both return `{from, to, order}`: the block's index
 before and after and the groups taking part in their new order. `undo(HataUser $actor, string $position, int $groupId,
-int $index, array $order)` is `moveTo()` that first checks the position still holds `$order` (else `undo_stale`).
+int $index, array $order)` is `moveTo()` that also checks, after the rights, that the position still holds `$order`
+(else `undo_stale`).
 
 ## Permissions
 
@@ -593,7 +598,7 @@ repeater or menu items). Its public view is found by the chain `theme::blocks.<k
   every theme); a module adds its views to that namespace (`View::addNamespace('hata', <its views folder>)`, whose
   `blocks/<key>.blade.php` is found after Hata's own and the site's).
 
-The view receives the variables contract above (`block`, `fields`, `body`, `position`). A block of a type with no view
+The view receives the variables contract above (`block`, `fields`, `body`, `position`, `menuDepth`). A block of a type with no view
 in either place prints nothing and is logged once a day (the guard, above). A module registers its type with
 `ContentTypes::register()` from its provider; the full walk-through: [package](package.md), "Making a block type".
 

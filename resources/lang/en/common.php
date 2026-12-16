@@ -72,8 +72,8 @@ return [
 
     'sortable' => [
         'handle' => 'movable item',
-        'help' => 'Press an arrow key up or down to move the item, Enter or Space to drop it there, Escape to cancel.',
-        'help_tree' => 'Press an arrow key up or down to move the item, right or left to change its level, Enter or Space to drop it there, Escape to cancel.',
+        'help' => 'Press Enter or Space to pick the item up, an arrow key up or down to move it, Enter or Space again to drop it there, Escape to cancel.',
+        'help_tree' => 'Press Enter or Space to pick the item up, an arrow key up or down to move it, right or left to change its level, Enter or Space again to drop it there, Escape to cancel.',
         'grabbed' => 'Moving “:title”.',
         'position' => 'Position :position of :count.',
         'position_top' => 'Position :position of :count at the top level.',

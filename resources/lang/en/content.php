@@ -214,6 +214,7 @@ return [
             'too_deep' => 'A menu has one level only.|A menu has at most :depth levels.',
             'theme_depth' => 'This theme shows only the top level of a menu in :position.|This theme shows :depth levels of a menu in :position: deeper items are not shown.',
             'too_deep_for_position' => 'This theme shows only the top level of a menu in :position: move the sub-items up, or choose another position.|This theme shows :depth levels of a menu in :position: move the deeper items up, or choose another position.',
+            'too_deep_translation' => 'The :language menu has :levels level, and :position shows :depth: move its items up first, or choose another position.|The :language menu has :levels levels, and :position shows :depth: move its deeper items up first, or choose another position.',
             'too_deep_item' => 'Too deep for this position',
         ],
         'link' => [

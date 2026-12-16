@@ -117,10 +117,6 @@ class ReorderBlockPlacements
             $index = array_find_key($placements, fn (BlockPlacement $placement): bool => (int) $placement->entry_group_id === $groupId);
             $listed = static fn (array $placements): array => array_values(array_map(fn (BlockPlacement $placement): int => (int) $placement->entry_group_id, $placements));
 
-            if ($expected !== null && $listed($placements) !== $expected) {
-                throw ProtectedActionException::because('hata::blocks.positions.undo_stale');
-            }
-
             if ($index === null) {
                 throw ProtectedActionException::because('hata::blocks.positions.not_in_position');
             }
@@ -131,6 +127,12 @@ class ReorderBlockPlacements
                 if (Gate::forUser($actor)->denies("{$type}.edit")) {
                     throw ProtectedActionException::because('hata::blocks.positions.reorder_denied');
                 }
+            }
+
+            // an undo goes on only over the position as its move left it (checked after the rights, so an actor who
+            // lost them is told that, not that the position changed)
+            if ($expected !== null && $listed($placements) !== $expected) {
+                throw ProtectedActionException::because('hata::blocks.positions.undo_stale');
             }
 
             $to = $target($index);

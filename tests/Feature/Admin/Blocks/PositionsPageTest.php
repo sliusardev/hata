@@ -14,9 +14,11 @@ use Hata\Models\BlockPlacement;
 use Hata\Models\Entry;
 use Hata\Support\Content\ContentTypes;
 use Hata\Support\Settings\SiteSettings;
+use Hata\Themes\ThemeRepository;
 use Illuminate\Support\Facades\DB;
 use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
 use Livewire\Livewire;
+use Spatie\Permission\PermissionRegistrar;
 
 beforeEach(function () {
     app(ContentTypes::class)
@@ -285,6 +287,64 @@ it('refuses to undo once the position changed since the move, and keeps the brow
 
     expect(fn () => Livewire::test(BlockPositionsPage::class)->set('lastMove', ['position' => 'footer', 'group' => $a->entry_group_id, 'from' => 0, 'order' => []]))
         ->toThrow(CannotUpdateLockedPropertyException::class);
+});
+
+/**
+ * The danger toast with `$text`, for `assertDispatched()`.
+ */
+function dangerToast(string $text): Closure
+{
+    return fn (string $event, array $params): bool => ($params['slots']['text'] ?? null) === $text && ($params['dataset']['variant'] ?? null) === 'danger';
+}
+
+it('refuses an undo to an actor who lost the right to edit, and leaves the order', function () {
+    $a = positionedBlock('A', 'footer', 10);
+    $b = positionedBlock('B', 'footer', 20);
+    $editor = User::factory()->withPermissions(['admin.access', 'text.view', 'text.edit'])->create();
+    $this->actingAs($editor);
+
+    $page = Livewire::test(BlockPositionsPage::class)->call('moveDown', 'footer', $a->entry_group_id);
+    $editor->revokePermissionTo('text.edit');
+    app(PermissionRegistrar::class)->forgetCachedPermissions();
+
+    $page->call('undoMove')->assertDispatched('toast-show', dangerToast(__('hata::blocks.positions.reorder_denied')));
+
+    expect(storedGroups('footer'))->toBe([$b->entry_group_id, $a->entry_group_id]);
+});
+
+it('refuses an undo once a block of the position is trashed or a new one is placed', function (string $change) {
+    $a = positionedBlock('A', 'footer', 10);
+    $b = positionedBlock('B', 'footer', 20);
+    $c = positionedBlock('C', 'footer', 30);
+    $this->actingAs($this->admin);
+
+    $page = Livewire::test(BlockPositionsPage::class)->call('moveDown', 'footer', $a->entry_group_id);
+
+    match ($change) {
+        'trashed' => $c->delete(),
+        'placed' => positionedBlock('D', 'footer', 40),
+    };
+    $before = storedGroups('footer');
+
+    $page->call('undoMove')->assertDispatched('toast-show', dangerToast(__('hata::blocks.positions.undo_stale')));
+
+    expect(storedGroups('footer'))->toBe($before);
+})->with(['trashed', 'placed']);
+
+it('refuses an undo once the theme no longer declares the position', function () {
+    $a = positionedBlock('A', 'footer', 10);
+    $b = positionedBlock('B', 'footer', 20);
+    $this->actingAs($this->admin);
+
+    $page = Livewire::test(BlockPositionsPage::class)->call('moveDown', 'footer', $a->entry_group_id);
+    useThemesFolder(['blocks' => '<?php return ["name" => "Blocks", "positions" => ["header" => "Header"]];']);
+    // the next request reads the themes anew, as a site's next request does
+    app()->forgetInstance(ThemeRepository::class);
+    app()->forgetScopedInstances();
+
+    $page->call('undoMove')->assertDispatched('toast-show', dangerToast(__('hata::blocks.positions.not_in_theme')));
+
+    expect(storedGroups('footer'))->toBe([$b->entry_group_id, $a->entry_group_id]);
 });
 
 it('puts a dropped block at the place it was dropped, under the rules of the buttons', function () {

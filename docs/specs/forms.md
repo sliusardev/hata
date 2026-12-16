@@ -981,9 +981,9 @@ default for all of them (`RowsField::$isReorderable`, `HasManyRepeater::$isReord
   follows the pointer (its heading only, the same text as the folded header: "Row 2 · Roofs", "Hero · Welcome", or
   for a relationship row its first field's value; never a copy of its editors) and a dashed place of the row's height
   shows where it lands. Near the window's edge the page scrolls; Escape puts it back. Right to left works.
-- **The keyboard and screen readers.** The focused handle moves its row too: an arrow up or down takes the row up and
-  moves a thin marked place where it would land, Enter or Space drops it there (the same action as a drag), Escape or
-  leaving the handle puts it back; the focus returns to the row's handle once the list is drawn again. The handle says
+- **The keyboard and screen readers.** The focused handle moves its row too: Enter or Space takes the row up (what a
+  screen reader's browse mode sends; the first arrow does too, and moves it), the arrows move a thin marked place where
+  it would land, Enter or Space drops it there (the same action as a drag), Escape or leaving the handle puts it back; the focus returns to the row's handle once the list is drawn again. The handle says
   what it is (`aria-roledescription`, "movable item") and how (`aria-describedby`, the list's instructions), and the
   list's live region (`role="status"`) says each step: "Moving “Roofs”. Position 3 of 5.", "Moved to position 3 of
   5.", "Move cancelled." ([admin-extensions](admin-extensions.md), "Drag to reorder").

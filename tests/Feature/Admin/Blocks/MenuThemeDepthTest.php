@@ -4,6 +4,7 @@ use App\Models\User;
 use Hata\Content\Types\Blocks\MenuBlock;
 use Hata\Enums\SystemRole;
 use Hata\Forms\Components\MenuItems;
+use Hata\Models\BlockPlacement;
 use Hata\Models\Entry;
 use Hata\Support\Content\ContentTypes;
 use Hata\Support\Settings\SiteSettings;
@@ -139,3 +140,79 @@ it('refuses the save in Ukrainian with the plural of the depth', function () {
 
     expect($form->errors()->first('data.fields.items'))->toBe('Ця тема показує 1 рівень меню в позиції «Footer»: підніміть підпункти вище або виберіть іншу позицію.');
 });
+
+/**
+ * Stored menu items `$levels` deep, one item a level.
+ *
+ * @return list<array<string, mixed>>
+ */
+function storedMenuChain(int $levels, string $prefix = 'i'): array
+{
+    $items = [];
+
+    for ($level = $levels; $level >= 1; $level--) {
+        $items = [['id' => "{$prefix}{$level}", 'label' => "Item {$level}", 'link' => ['kind' => 'home'], 'children' => $items]];
+    }
+
+    return $items;
+}
+
+it('refuses a position that another language\'s menu is too deep for, naming the language', function () {
+    app(SiteSettings::class)->put([
+        'content_locales' => [['code' => 'en', 'active' => true], ['code' => 'uk', 'active' => true]],
+        'content_default_locale' => 'en',
+        'theme' => 'levels',
+    ]);
+
+    $english = Entry::factory()->published()->create(['type' => 'menu', 'locale' => 'en', 'title' => 'Main', 'slug' => 'main', 'path' => 'main', 'fields' => ['items' => storedMenuChain(3)]]);
+    $ukrainian = Entry::factory()->published()->create(['type' => 'menu', 'locale' => 'uk', 'entry_group_id' => $english->entry_group_id, 'title' => 'Головне', 'slug' => 'holovne', 'path' => 'holovne', 'fields' => ['items' => storedMenuChain(1)]]);
+
+    $form = Livewire::test('hata::admin.resources.edit', ['resource' => 'menu', 'record' => $ukrainian->id])
+        ->set('extensions.placement.position', 'footer')
+        ->call('save')
+        ->assertHasErrors(['data.fields.items']);
+
+    expect($form->errors()->first('data.fields.items'))->toBe('The English menu has 3 levels, and Footer shows 1: move its deeper items up first, or choose another position.')
+        ->and(BlockPlacement::query()->where('entry_group_id', $english->entry_group_id)->value('position'))->toBeNull();
+
+    // a position deep enough for every language saves
+    $form->set('extensions.placement.position', 'aside')->call('save')->assertHasNoErrors();
+
+    expect(BlockPlacement::query()->where('entry_group_id', $english->entry_group_id)->value('position'))->toBe('aside');
+});
+
+it('checks a form left open against the position stored meanwhile, and rolls the save back', function () {
+    $menu = Entry::factory()->published()->create(['type' => 'menu', 'locale' => 'en', 'title' => 'Main', 'slug' => 'main', 'path' => 'main', 'fields' => ['items' => storedMenuChain(2)]]);
+    BlockPlacement::query()->create(['entry_group_id' => $menu->entry_group_id, 'position' => 'aside', 'order' => 0, 'visibility' => 'all']);
+
+    $form = Livewire::test('hata::admin.resources.edit', ['resource' => 'menu', 'record' => $menu->id]);
+
+    // someone else moves the block to the footer, drawn one level deep
+    BlockPlacement::query()->where('entry_group_id', $menu->entry_group_id)->update(['position' => 'footer']);
+
+    $form->set('data.title', 'Renamed')
+        ->call('save')
+        ->assertHasErrors(['data.fields.items']);
+
+    expect($form->errors()->first('data.fields.items'))->toBe('This theme shows only the top level of a menu in Footer: move the sub-items up, or choose another position.')
+        ->and($menu->fresh()->title)->toBe('Main')
+        ->and(BlockPlacement::query()->where('entry_group_id', $menu->entry_group_id)->value('position'))->toBe('footer');
+});
+
+it('uses the field\'s own depth while no theme is in use, or the theme in use is broken, whatever position is stored', function (string $theme) {
+    useThemesFolder(['broken' => '<?php return "not a manifest";']);
+    app(SiteSettings::class)->put(['theme' => $theme]);
+
+    $menu = Entry::factory()->published()->create(['type' => 'menu', 'locale' => 'en', 'title' => 'Main', 'slug' => 'main', 'path' => 'main', 'fields' => ['items' => storedMenuChain(3)]]);
+    BlockPlacement::query()->create(['entry_group_id' => $menu->entry_group_id, 'position' => 'footer', 'order' => 0, 'visibility' => 'all']);
+
+    Livewire::test('hata::admin.resources.edit', ['resource' => 'menu', 'record' => $menu->id])
+        ->assertSeeHtml('maxDepth: 3')
+        ->assertDontSeeHtml('data-test="menu-items-theme-depth"')
+        ->assertDontSeeHtml('data-test="menu-item-too-deep"')
+        ->set('data.title', 'Renamed')
+        ->call('save')
+        ->assertHasNoErrors();
+
+    expect($menu->fresh()->title)->toBe('Renamed');
+})->with(['no theme' => [''], 'a broken theme' => ['broken']]);

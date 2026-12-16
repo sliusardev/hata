@@ -79,6 +79,7 @@ jobs:
   browser:
     name: Browser (drag and keyboard)
     runs-on: ubuntu-latest
+    timeout-minutes: 15
 
     steps:
       - name: Checkout code
@@ -103,11 +104,26 @@ jobs:
           node-version: '22'
           cache: npm
 
+      - name: Install npm dependencies
+        run: npm ci
+
+      # Chromium is kept between runs, keyed on the locked Playwright; the system libraries it needs are not cached,
+      # so a hit installs only those.
+      - name: Cache Playwright's browsers
+        id: playwright-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+
       # The suite drives the committed dist/ (the assets job checks it is fresh), so nothing is built here.
-      - name: Install Playwright and Chromium
-        run: |
-          npm ci
-          npx playwright install --with-deps chromium
+      - name: Install Chromium
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        run: npx playwright install --with-deps chromium
+
+      - name: Install Chromium's system libraries
+        if: steps.playwright-cache.outputs.cache-hit == 'true'
+        run: npx playwright install-deps chromium
 
       - name: Run the browser suite on SQLite
         run: vendor/bin/pest --testsuite=Browser --compact

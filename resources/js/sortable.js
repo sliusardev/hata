@@ -19,11 +19,7 @@
 let core = null;
 let lists = 0;
 
-/**
- * A line of the live region's `data-*` texts (`hata::partials.admin.sortable.templates`), its `:name`s filled in.
- */
-const said = (live, line, values = {}) =>
-    Object.entries(values).reduce((text, [name, value]) => text.replaceAll(`:${name}`, String(value)), live?.dataset[line] ?? '');
+const KEYS = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter', ' ', 'Escape'];
 
 // a failed import (a deploy replaced the chunk, the network dropped) is forgotten, so the next press tries again
 const loadCore = () =>
@@ -86,100 +82,36 @@ export function sortable(options = {}) {
         },
 
         /**
-         * The keyboard on a focused handle: an arrow takes the item up (when it is not yet) and moves the marked place
-         * where it would land, up and down by a row and, in a tree, right and left by a level (mirrored right to
-         * left); Enter or Space drops it there, Escape puts it back, leaving the handle drops nothing. The live region
-         * says each step; the move goes to the same server action as a drag.
+         * The keyboard on a focused handle (`sortable-core.js`'s `keyPress()`): Enter, Space or an arrow takes the item
+         * up, the arrows move the marked place where it would land (up and down by a row, in a tree right and left by
+         * a level, mirrored right to left), Enter or Space drops it there, Escape or leaving the handle puts it back.
+         * The live region says each step; the move goes to the same server action as a drag. Before the drag's chunk
+         * is loaded a key only loads it.
          *
          * @param {KeyboardEvent} event
          */
         dragKey(event) {
-            const keys = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter', ' ', 'Escape'];
-
-            if (!keys.includes(event.key) || event.altKey || event.ctrlKey || event.metaKey) {
+            if (!KEYS.includes(event.key) || event.altKey || event.ctrlKey || event.metaKey) {
                 return;
             }
 
-            const live = this.$refs.sortLive;
-            const grabbed = this.sorting?.keyboard === true;
-
-            if (event.key === 'Escape') {
-                if (grabbed) {
+            if (!this.sorter) {
+                if (event.key !== 'Escape') {
                     event.preventDefault();
-                    this.sorter.cancel(this);
-                    this.sortSaid = said(live, 'cancelled');
+                    this.sortInit();
                 }
 
                 return;
             }
 
-            if ((event.key === 'Enter' || event.key === ' ') && !grabbed) {
-                return;
-            }
-
-            event.preventDefault();
-
-            if (this.sortPending || !this.sorter) {
-                this.sortInit();
-
-                return;
-            }
-
-            if (event.key === 'Enter' || event.key === ' ') {
-                const target = { id: this.sorting.id ?? null, to: this.sorting.slot };
-                const dropped = this.sorter.keyDrop(this);
-
-                this.sortSaid = dropped === null ? said(live, 'cancelled') : this.sortLine(live, dropped, true);
-
-                if (dropped !== null) {
-                    Promise.resolve(this.sortRequest).finally(() => this.$nextTick(() => this.sortRefocus(target)));
-                }
-
-                return;
-            }
-
-            const fresh = !grabbed;
-            let state = this.sorter.keyGrab(this, event.currentTarget);
-
-            if (state === null) {
-                return;
-            }
-
-            const rtl = getComputedStyle(this.$refs.list).direction === 'rtl';
-            const step = {
-                ArrowUp: [-1, 0],
-                ArrowDown: [1, 0],
-                ArrowLeft: [0, rtl ? 1 : -1],
-                ArrowRight: [0, rtl ? -1 : 1],
-            }[event.key];
-
-            state = this.sorter.keyStep(this, ...step) ?? state;
-            this.sortSaid = (fresh ? said(live, 'grabbed', { title: state.title }) + ' ' : '') + this.sortLine(live, state, false);
-        },
-
-        /**
-         * What the live region says of a keyboard move: where the item would land, or where it went.
-         */
-        sortLine(live, state, done) {
-            if (!this.sortOptions.levels) {
-                return said(live, done ? 'moved' : 'position', state);
-            }
-
-            if (state.parent === null) {
-                return said(live, done ? 'movedTop' : 'positionTop', state);
-            }
-
-            return said(live, done ? 'movedUnder' : 'positionUnder', state);
+            this.sorter.keyPress(this, event);
         },
 
         /**
          * Leaving a handle mid-move puts the item back.
          */
         dragBlur() {
-            if (this.sorting?.keyboard) {
-                this.sorter.cancel(this);
-                this.sortSaid = said(this.$refs.sortLive, 'cancelled');
-            }
+            this.sorter?.keyBlur(this);
         },
 
         /**
@@ -195,14 +127,14 @@ export function sortable(options = {}) {
         },
 
         /**
-         * Puts the focus back on the moved item's handle once the list is drawn again: the row of that id, else the row
-         * at the index it went to (a list whose rows carry no id).
+         * Puts the focus back on an item's handle once the list is drawn again: the row of `id`, else the row at the
+         * index `to` (a list whose rows carry no id). Called after every drop, and by a page that moves an item
+         * itself (Positions' undo).
+         *
+         * @param {{id?: string|null, to?: number}} target
          */
-        sortRefocus({ id, to }) {
-            const rows = [...(this.$refs.list?.querySelectorAll(`:scope > ${this.sortOptions.row}`) ?? [])];
-            const row = (id ? rows.find((each) => each.dataset.id === id) : null) ?? rows[to];
-
-            row?.querySelector('[data-sort-handle]')?.focus();
+        sortRefocus(target) {
+            this.sorter?.refocus(this, target);
         },
 
         /**
