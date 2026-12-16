@@ -212,6 +212,9 @@ return [
             'count' => ':count of :max',
             'too_many' => 'A menu holds at most :max items.',
             'too_deep' => 'A menu has one level only.|A menu has at most :depth levels.',
+            'theme_depth' => 'This theme shows only the top level of a menu in :position.|This theme shows :depth levels of a menu in :position: deeper items are not shown.',
+            'too_deep_for_position' => 'This theme shows only the top level of a menu in :position: move the sub-items up, or choose another position.|This theme shows :depth levels of a menu in :position: move the deeper items up, or choose another position.',
+            'too_deep_item' => 'Too deep for this position',
         ],
         'link' => [
             'kind' => 'Where the link leads',

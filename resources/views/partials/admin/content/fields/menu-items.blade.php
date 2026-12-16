@@ -17,7 +17,11 @@
     $items = array_values(array_filter((array) data_get($this, $model), is_array(...)));
     $label = $fieldLabel ?? $field->labelText();
     $count = Hata\Forms\Components\MenuItems::countItems($items);
-    $maxDepth = $field->getMaxDepth();
+    // the field's depth draws the rows (nothing stored is hidden); the page's limit (a theme's `menuDepth` for a menu
+    // block's position) bounds what can be added, indented or dropped, and deeper items are flagged
+    $fieldDepth = $field->getMaxDepth();
+    $limit = method_exists($this, 'menuDepthLimit') ? $this->menuDepthLimit($field) : null;
+    $maxDepth = $limit === null ? $fieldDepth : min($fieldDepth, $limit['depth']);
     $canAdd = ! $readOnly && $count < $field->maxItems;
     $locale ??= app(Hata\Support\Localization\ContentLocales::class)->defaultCode();
     $listTypes = Hata\Forms\Components\Link::listTypes($locale);
@@ -26,7 +30,7 @@
 
     // What each bar says: the item's name (its label, else what it leads to), where it leads, and whether its link
     // still lacks something.
-    foreach (Hata\Forms\Components\MenuItems::rows($items, $model, $maxDepth) as $row) {
+    foreach (Hata\Forms\Components\MenuItems::rows($items, $model, $fieldDepth) as $row) {
         $link = (array) ($row['item']['link'] ?? []);
         $kind = is_string($link['kind'] ?? null) ? $link['kind'] : '';
         $own = is_string($row['item']['label'] ?? null) ? trim($row['item']['label']) : '';
@@ -81,6 +85,12 @@
             <flux:text class="text-sm">{{ __('hata::content.form.menu.empty') }}</flux:text>
         </div>
     @else
+        @if ($limit !== null)
+            <flux:callout icon="information-circle" variant="secondary" class="text-sm" data-test="menu-items-theme-depth">
+                <flux:callout.text>{{ trans_choice('hata::content.form.menu.theme_depth', $limit['depth'], ['depth' => $limit['depth'], 'position' => $limit['position']]) }}</flux:callout.text>
+            </flux:callout>
+        @endif
+
         @unless ($readOnly)
             <flux:text class="text-xs" data-test="menu-items-hint">{{ __($maxDepth > 1 ? 'hata::content.form.menu.hint' : 'hata::content.form.menu.hint_flat') }}</flux:text>
         @endunless
@@ -88,7 +98,7 @@
         {{-- What a drag shows: the dashed place the item will take, and the copy of its bar that follows the pointer. --}}
         @include('hata::partials.admin.sortable.templates', ['leads' => true, 'count' => true, 'tag' => 'div'])
 
-        <div class="@container space-y-1.5" x-ref="list" @if ($maxDepth > 1) style="--sort-indent: clamp(0.75rem, calc((100cqi - 14rem) / {{ $maxDepth - 1 }}), 1.75rem)" @endif>
+        <div class="@container space-y-1.5" x-ref="list" @if ($fieldDepth > 1) style="--sort-indent: clamp(0.75rem, calc((100cqi - 14rem) / {{ $fieldDepth - 1 }}), 1.75rem)" @endif>
             @foreach ($rows as $path => $row)
                 @php
                     $item = $row['item'];
@@ -124,6 +134,10 @@
                             <span class="block truncate text-sm font-medium text-zinc-900 dark:text-white" data-menu-title data-fallback="{{ $row['fallback'] }}">{{ $row['title'] }}</span>
                             <span @class(['block truncate text-xs', 'text-zinc-500 dark:text-zinc-400' => ! $row['incomplete'], 'text-amber-700 dark:text-amber-400' => $row['incomplete']]) data-menu-leads data-test="menu-item-leads">{{ $row['leads'] }}</span>
                         </button>
+
+                        @if ($level > $maxDepth)
+                            <flux:badge size="sm" color="amber" class="shrink-0" data-test="menu-item-too-deep">{{ __('hata::content.form.menu.too_deep_item') }}</flux:badge>
+                        @endif
 
                         @if ($hasError)
                             <flux:badge size="sm" color="red" class="shrink-0">{{ __('hata::content.form.menu.has_error') }}</flux:badge>

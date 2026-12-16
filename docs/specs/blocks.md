@@ -599,7 +599,8 @@ in either place prints nothing and is logged once a day (the guard, above). A mo
   keeping it fresh would span every record save, status change, trash, restore, crop, replace and scheduled
   publication. Revisit only with a measurement from a real site on another cache store, starting with the 404 path.
 - **Menus** go three levels deep by default (any depth through `maxDepth()`; the public partial and `MenuResolver`
-  walk any depth), 200 items by default; no mega menus or icons. A menu item whose target has no public
+  walk any depth; a theme may draw fewer in a position, `menuDepth`, which the editor then holds to: [Themes](themes.md),
+  "A position's menu depth"), 200 items by default; no mega menus or icons. A menu item whose target has no public
   translation in the visitor's language is left out, with its children, for everyone.
 - **The slider's default view is a plain list** with no script; a theme brings the sliding.
 - **A form opened before a reorder puts the old order back.** Every save of a block's form writes its whole placement

@@ -396,6 +396,16 @@ To add a position (a sidebar, say), add it to `positions` in `theme.php` and pri
 A position's key is lowercase letters and digits, with single hyphens or underscores between them (`sidebar`,
 `home-top`, `home_text`). The label is plain text, or a key of the strings file (`'theme::trans.positions.sidebar'`).
 
+If your view draws a menu in a position only so many levels deep (step 5 below draws two), say so, and the menu
+editor offers no deeper items there:
+
+```php
+'positions' => [
+    'header' => ['label' => 'Header', 'menuDepth' => 2],
+    'footer' => 'Footer',
+],
+```
+
 ## Step 5. The menu's own markup (optional)
 
 Without a view of its own, a menu is printed with Hata's markup, which carries no Tailwind classes:

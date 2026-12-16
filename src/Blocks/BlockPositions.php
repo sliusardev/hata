@@ -37,6 +37,15 @@ final class BlockPositions
     }
 
     /**
+     * How many levels of a menu block the theme in use draws in the position (its manifest's `menuDepth`), or null
+     * when it declares none, has no such position, or there is no position.
+     */
+    public function menuDepth(?string $key): ?int
+    {
+        return $key === null || $key === '' ? null : app(Themes::class)->current()?->menuDepthOf($key);
+    }
+
+    /**
      * How a stored position reads: the theme's label, the key marked as not in this theme, or "Not placed".
      */
     public function label(?string $key): string

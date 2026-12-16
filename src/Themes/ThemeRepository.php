@@ -107,6 +107,7 @@ final class ThemeRepository
 
         try {
             [$settings, $settingTabs] = $this->settings($manifest['settings'] ?? []);
+            [$positions, $menuDepths] = $this->positions($manifest['positions'] ?? []);
 
             /** @var class-string<Theme>|null $class checked when the theme is put in use, once its autoloader is registered */
             $class = $this->optionalString($manifest, 'class');
@@ -127,7 +128,8 @@ final class ThemeRepository
                 templates: $this->templates($manifest['templates'] ?? []),
                 settings: $settings,
                 settingTabs: $settingTabs,
-                positions: $this->positions($manifest['positions'] ?? []),
+                positions: $positions,
+                positionMenuDepths: $menuDepths,
             );
         } catch (InvalidArgumentException $e) {
             return ThemeManifest::broken($key, $path, $e->getMessage(), is_string($name) && $name !== '' ? $name : null);
@@ -187,10 +189,11 @@ final class ThemeRepository
     }
 
     /**
-     * The places where blocks may go: a map of position key => label, keys under the placement rule
+     * The places where blocks may go: a map of position key => label, or key => `['label' => …, 'menuDepth' => n]`
+     * where the theme draws a menu block's items `n` levels deep (1 or more); keys under the placement rule
      * (`BlockPlacement::POSITION_PATTERN`, at most `POSITION_MAX` characters). No cap on their number, as for templates.
      *
-     * @return array<string, string>
+     * @return array{0: array<string, string>, 1: array<string, int>} the labels, and the menu depths declared
      */
     private function positions(mixed $positions): array
     {
@@ -199,6 +202,7 @@ final class ThemeRepository
         }
 
         $read = [];
+        $depths = [];
 
         foreach ($positions as $key => $label) {
             // PHP stores a numeric string key such as '2024' as an int
@@ -212,6 +216,26 @@ final class ThemeRepository
                 throw new InvalidArgumentException("positions: \"{$key}\" is longer than ".BlockPlacement::POSITION_MAX.' characters.');
             }
 
+            if (is_array($label)) {
+                $unknown = array_diff(array_map(strval(...), array_keys($label)), ['label', 'menuDepth']);
+
+                if ($unknown !== []) {
+                    throw new InvalidArgumentException("positions: \"{$key}\" has an unknown entry \"".reset($unknown).'" (it takes "label" and "menuDepth").');
+                }
+
+                $depth = $label['menuDepth'] ?? null;
+
+                if ($depth !== null && (! is_int($depth) || $depth < 1)) {
+                    throw new InvalidArgumentException("positions: the \"menuDepth\" of \"{$key}\" must be a whole number of 1 or more.");
+                }
+
+                if ($depth !== null) {
+                    $depths[$key] = $depth;
+                }
+
+                $label = $label['label'] ?? null;
+            }
+
             if (! is_string($label) || trim($label) === '') {
                 throw new InvalidArgumentException("positions: \"{$key}\" needs a label string.");
             }
@@ -219,7 +243,7 @@ final class ThemeRepository
             $read[$key] = $label;
         }
 
-        return $read;
+        return [$read, $depths];
     }
 
     /**

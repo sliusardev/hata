@@ -120,6 +120,10 @@ reorder"):
   `sortableTree` (drop: `action(id, parent, position)`), with the partials `hata::partials.admin.sortable.templates`
   and `.handle`.
 - **`AdminMenuItem::$current`** adds to the route match (or) instead of replacing it.
+- **A theme's menu depth per position**: `positions.<key>` may be `['label' => …, 'menuDepth' => n]`; a menu block's
+  editor and save hold to the lower of the field's and the position's depth, flagging deeper items
+  ([themes](themes.md), "A position's menu depth"). New keys `hata::content.form.menu.theme_depth`,
+  `too_deep_for_position`, `too_deep_item`.
 - **Menu depth per field**: `MenuItems::maxDepth(int|Closure)`, 1 (a flat list) or more, three unless set, no upper
   limit ([forms](forms.md), "MenuItems"); the shipped Menu block takes it from a subclass's `maxDepth()`. The editor
   indents by `--sort-indent`, which shrinks for a deep tree or a narrow column; a module's tree may set it too.

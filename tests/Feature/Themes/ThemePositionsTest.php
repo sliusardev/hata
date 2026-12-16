@@ -39,6 +39,19 @@ it('accepts a position key written with an underscore, as a PHP array key often 
         ->and($theme->positions)->toBe(['home_text' => 'Home text', 'home-hero' => 'Hero']);
 });
 
+it('reads a position written as an array, with the menu depth the theme draws there', function () {
+    useThemesFolder(['depths' => '<?php return ["positions" => ["header" => ["label" => "Header", "menuDepth" => 2], "footer" => ["label" => "Footer"], "aside" => "Aside"]];']);
+
+    $theme = app(ThemeRepository::class)->find('depths');
+
+    expect($theme->isBroken())->toBeFalse()
+        ->and($theme->positions)->toBe(['header' => 'Header', 'footer' => 'Footer', 'aside' => 'Aside'])
+        ->and($theme->positionMenuDepths)->toBe(['header' => 2])
+        ->and($theme->menuDepthOf('header'))->toBe(2)
+        ->and($theme->menuDepthOf('footer'))->toBeNull()
+        ->and($theme->menuDepthOf('nowhere'))->toBeNull();
+});
+
 it('marks a manifest with wrong positions as broken, naming the entry', function (string $source, string $reason) {
     useThemesFolder(['shape' => $source]);
 
@@ -65,8 +78,24 @@ it('marks a manifest with wrong positions as broken, naming the entry', function
         'positions: "'.str_repeat('a', 65).'" is longer than 64 characters.',
     ],
     'a label that is not a string' => [
-        '<?php return ["positions" => ["header" => ["label" => "Header"]]];',
+        '<?php return ["positions" => ["header" => 12]];',
         'positions: "header" needs a label string.',
+    ],
+    'an array without a label' => [
+        '<?php return ["positions" => ["header" => ["menuDepth" => 2]]];',
+        'positions: "header" needs a label string.',
+    ],
+    'a menu depth below one' => [
+        '<?php return ["positions" => ["header" => ["label" => "Header", "menuDepth" => 0]]];',
+        'positions: the "menuDepth" of "header" must be a whole number of 1 or more.',
+    ],
+    'a menu depth that is not a number' => [
+        '<?php return ["positions" => ["header" => ["label" => "Header", "menuDepth" => "2"]]];',
+        'positions: the "menuDepth" of "header" must be a whole number of 1 or more.',
+    ],
+    'an unknown entry' => [
+        '<?php return ["positions" => ["header" => ["label" => "Header", "depth" => 2]]];',
+        'positions: "header" has an unknown entry "depth" (it takes "label" and "menuDepth").',
     ],
     'an empty label' => [
         '<?php return ["positions" => ["header" => " "]];',

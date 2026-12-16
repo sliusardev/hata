@@ -8,13 +8,16 @@
     kept untouched. Pages are chosen in the page's one record picker (`choose-link-entry` with the target `placement`,
     answered by `link-entry-chosen`), and their titles are read once per render (LinkTitles, one query). The pages
     are changed in the browser (`extensions.placement.targets`), which draws the card again with their titles. The
-    lists below the radio follow it in the browser (`x-show`), with no request.
+    lists below the radio follow it in the browser (`x-show`), with no request. In a menu block's form a change of the
+    position draws the form again (one request), so the menu editor shows the levels the theme draws there.
 --}}
 @php
     $context = $this->formCardContext;
     $locale = $this->formLocale();
     $editable = ! $this->readOnly() && Hata\Content\Cards\BlockPlacementCard::editable($context);
     $positions = app(Hata\Blocks\BlockPositions::class);
+    // a menu block's editor follows the position (the levels its theme draws there), so a change is sent at once
+    $menuForm = array_filter($this->form->fields(), fn ($field): bool => $field instanceof Hata\Forms\Components\MenuItems) !== [];
     $offered = $positions->labels();
     $stored = is_string($values['position'] ?? null) ? $values['position'] : '';
     $placementTargets = Hata\Content\Cards\BlockPlacementCard::targets($values['targets'] ?? []);
@@ -63,7 +66,7 @@
             @if ($offered !== [])
                 <div>
                     <x-hata::admin.searchable-select>
-                        <flux:select wire:model="extensions.{{ $key }}.position" :label="__('hata::blocks.placement.position')" :disabled="! $editable" data-test="placement-position">
+                        <flux:select wire:model="extensions.{{ $key }}.position" x-on:change="{{ $menuForm ? '$wire.$refresh()' : '' }}" :label="__('hata::blocks.placement.position')" :disabled="! $editable" data-test="placement-position">
                             <flux:select.option value="">{{ __('hata::blocks.placement.not_placed') }}</flux:select.option>
                             @foreach ($offered as $positionKey => $label)
                                 <flux:select.option :value="$positionKey" wire:key="placement-position-{{ $positionKey }}">{{ $label }}</flux:select.option>

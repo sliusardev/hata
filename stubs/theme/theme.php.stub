@@ -32,6 +32,8 @@ return [
 
     // Places of the layout where an editor may put blocks (Admin > Blocks: a menu, contacts, a text, a slider), key =>
     // label, in the order the admin lists them. The header and footer partials print them with @hataBlocks('key').
+    // A position may be ['label' => …, 'menuDepth' => 2] when the theme draws a menu block there only that many
+    // levels deep: the menu editor then offers no deeper items. These draw every level, so they set none.
     'positions' => [
         'header' => 'theme::trans.positions.header',
         'footer' => 'theme::trans.positions.footer',

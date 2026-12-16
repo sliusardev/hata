@@ -6,7 +6,9 @@ use Closure;
 use Flux\Flux;
 use Hata\Actions\Resources\SaveRecord;
 use Hata\Actions\Resources\UnlinkTranslation;
+use Hata\Blocks\BlockPositions;
 use Hata\Blocks\MenuLink;
+use Hata\Content\Cards\BlockPlacementCard;
 use Hata\Contracts\HataUser;
 use Hata\Enums\EntryState;
 use Hata\Enums\EntryStatus;
@@ -1267,7 +1269,7 @@ abstract class ResourceFormPage extends Component
         // a block of an unknown kind is saved only as it was stored (`HasRows::$keptRows`)
         $this->data = $this->form->withKeptRows($this->data, $this->keptRows);
 
-        $cardErrors = $this->extensionErrors();
+        $cardErrors = [...$this->extensionErrors(), ...$this->menuDepthErrors()];
 
         if ($cardErrors !== []) {
             $this->showErrors([...$this->formErrors($record), ...$cardErrors]);
@@ -1664,6 +1666,58 @@ abstract class ResourceFormPage extends Component
     protected function menuItemsModel(string $name): string
     {
         return Form::STATE_PATH.'.'.$name;
+    }
+
+    /**
+     * A menu block's limit: the levels the theme in use draws in the position chosen in the form's Placement card
+     * (`menuDepth` in its manifest), when fewer than the field allows. Read from the manifest, no query.
+     *
+     * @return array{depth: int, position: string}|null
+     */
+    public function menuDepthLimit(MenuItems $field): ?array
+    {
+        $position = $this->extensions[BlockPlacementCard::KEY]['position'] ?? null;
+
+        if (! is_string($position) || $position === '') {
+            return null;
+        }
+
+        $positions = app(BlockPositions::class);
+        $depth = $positions->menuDepth($position);
+
+        return $depth !== null && $depth < $field->getMaxDepth() ? ['depth' => $depth, 'position' => $positions->label($position)] : null;
+    }
+
+    /**
+     * The menus deeper than their limit (`menuDepthLimit()`), each refused under its field: the items are never cut,
+     * so the editor moves them up (or picks another position) before the save.
+     *
+     * @return array<string, list<string>>
+     */
+    private function menuDepthErrors(): array
+    {
+        $errors = [];
+
+        foreach ($this->form->fields() as $field) {
+            $limit = $field instanceof MenuItems ? $this->menuDepthLimit($field) : null;
+
+            if ($limit === null) {
+                continue;
+            }
+
+            $model = $this->menuItemsModel($field->name);
+            $height = 0;
+
+            foreach ((array) data_get($this, $model) as $item) {
+                $height = is_array($item) ? max($height, MenuItems::height($item)) : $height;
+            }
+
+            if ($height > $limit['depth']) {
+                $errors[$model] = [trans_choice('hata::content.form.menu.too_deep_for_position', $limit['depth'], ['depth' => $limit['depth'], 'position' => $limit['position']])];
+            }
+        }
+
+        return $errors;
     }
 
     /**
