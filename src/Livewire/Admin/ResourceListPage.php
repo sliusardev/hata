@@ -11,6 +11,7 @@ use Hata\Actions\Resources\PruneRecordTrash;
 use Hata\Contracts\HataUser;
 use Hata\Enums\EntryState;
 use Hata\Livewire\Admin\Concerns\HasListExtensions;
+use Hata\Livewire\Admin\Concerns\ShowsResourceCluster;
 use Hata\Models\Concerns\HasSearchIndex;
 use Hata\Panels\Concerns\InteractsWithPanel;
 use Hata\Resources\Concerns\Searchable;
@@ -84,6 +85,7 @@ abstract class ResourceListPage extends Component
     }
     use InteractsWithPanel;
     use InteractsWithTable;
+    use ShowsResourceCluster;
     use WithPagination;
 
     /**

@@ -7,6 +7,7 @@ use Hata\Http\Middleware\AuthorizeResourcePage;
 use Hata\Http\Middleware\ServePanel;
 use Hata\Pages\PageEntry;
 use Hata\Pages\Pages;
+use Hata\Resources\Resource;
 use Hata\Resources\ResourceKind;
 use Hata\Resources\Resources;
 use Illuminate\Routing\Route as RoutingRoute;
@@ -29,6 +30,9 @@ use InvalidArgumentException;
  *   `routeMiddleware()`; each cluster at `<path>/<cluster key>` (`<id>.clusters.<key>`), the redirect to the first of
  *   its pages the user may open in the panel. A first segment another route of the panel takes (in the admin, Hata's
  *   own sections and a module's admin routes; in another panel, its resources' keys) or one address twice is refused.
+ * - A resource in a cluster (`Resource::cluster()`) at `<path>/<cluster key>/<slug>` (list), `…/create` and
+ *   `…/{record}/edit` (a group has its list only), named `<id>.<cluster key>.<slug>.index|create|edit`, registered
+ *   with the cluster's pages (one address twice is refused), never by its kind's routes; its cluster's redirect too.
  * - The resources: a page a resource replaces (`Resource::getPages()`) first, at its key's own address, named
  *   `<id>.resources.pages.<key>.<page>`; then the generic `<id>.resources.index|create|edit` at
  *   `<resourcePrefix>/{resource}…` (`resources/` in the admin, nothing in another panel), `{resource}` held to the keys
@@ -163,14 +167,17 @@ final class PanelRoutes
         $id = $panel->getId();
         $registry = app(Pages::class);
         $pages = $registry->in($id);
+        $resources = app(Resources::class);
+        $clustered = array_filter($resources->in($id), fn (Resource $resource): bool => $resource->cluster() !== null);
 
-        if ($pages === []) {
+        if ($pages === [] && $clustered === []) {
             return;
         }
 
-        $taken = $panel->isAdmin() ? Pages::takenSegments() : array_keys(app(Resources::class)->in($id));
+        // outside the admin the resources sit at their keys, those in a cluster under it
+        $taken = $panel->isAdmin() ? Pages::takenSegments() : array_keys(array_diff_key($resources->in($id), $clustered));
 
-        $this->group($panel, function () use ($panel, $id, $registry, $pages, $taken): void {
+        $this->group($panel, function () use ($panel, $id, $registry, $pages, $taken, $clustered): void {
             $paths = [];
             $clusters = [];
 
@@ -200,8 +207,52 @@ final class PanelRoutes
                 }
             }
 
-            // in the order of the registry's clusters, as before
-            foreach (array_keys($registry->clusters()) as $key) {
+            // a resource in a cluster: its list, and its create and edit pages where it has a form (a group has none),
+            // under the cluster (`<cluster key>/<slug>`), each a page it replaces or Hata's own; the route default
+            // `cluster` keeps the segment out of `Pages::takenSegments()`
+            foreach ($clustered as $key => $resource) {
+                $cluster = $resource->clusterInstance();
+
+                if ($cluster === null) {
+                    continue;
+                }
+
+                if (in_array($cluster->key(), $taken, true)) {
+                    throw new InvalidArgumentException('The resource ['.$resource::class."] cannot have its route in the panel [{$id}]: its cluster's key [{$cluster->key()}] is the first segment of another route of the panel.");
+                }
+
+                $replaced = $resource->getPages();
+                $base = $cluster->key().'/'.$resource->slug();
+
+                foreach (['index' => '', 'create' => '/create', 'edit' => '/{record}/edit'] as $page => $suffix) {
+                    if ($page !== 'index' && $resource->isGroup()) {
+                        continue;
+                    }
+
+                    $path = $base.$suffix;
+
+                    if (isset($paths[$path])) {
+                        throw new InvalidArgumentException('The resource ['.$resource::class."] cannot have its route: its address [{$path}] is already the page [{$paths[$path]}].");
+                    }
+
+                    $paths[$path] = $resource::class;
+                    $route = Route::livewire($path, $replaced[$page] ?? "hata::admin.resources.{$page}")
+                        ->defaults('resource', $key)
+                        ->defaults('panel', $id)
+                        ->defaults('cluster', $cluster->key())
+                        ->whereNumber('record')
+                        ->name($resource->routeName($page, $panel));
+
+                    if (isset($replaced[$page])) {
+                        $route->middleware(AuthorizeResourcePage::class.':'.$page);
+                    }
+                }
+
+                $clusters[$cluster->key()] ??= $cluster;
+            }
+
+            // in the order of the panel's clusters (its pages' first, then those of resources alone)
+            foreach (array_keys($registry->clustersIn($id)) as $key) {
                 if (isset($clusters[$key])) {
                     Route::get($key, ClusterController::class)
                         ->defaults('cluster', $key)
@@ -228,8 +279,9 @@ final class PanelRoutes
             foreach ($resources as $key => $resource) {
                 $pages = $resource->getPages();
 
-                // a content type's pages are content's routes (`admin.content.*`)
-                if ($resource->kind() === ResourceKind::Content) {
+                // a content type's pages are content's routes (`admin.content.*`); a resource in a cluster has the
+                // cluster's (`registerPages()`)
+                if ($resource->kind() === ResourceKind::Content || $resource->cluster() !== null) {
                     continue;
                 }
 

@@ -23,6 +23,7 @@ use Hata\Forms\Form;
 use Hata\Hata;
 use Hata\Livewire\Admin\Concerns\HasFormExtensions;
 use Hata\Livewire\Admin\Concerns\HasMenuItemsTree;
+use Hata\Livewire\Admin\Concerns\ShowsResourceCluster;
 use Hata\Panels\Concerns\InteractsWithPanel;
 use Hata\Panels\CurrentPanel;
 use Hata\Resources\NewTranslation;
@@ -122,6 +123,7 @@ abstract class ResourceFormPage extends Component
         fieldReadOnly as formFieldReadOnly;
     }
     use InteractsWithPanel;
+    use ShowsResourceCluster;
     use WithPagination;
 
     #[Locked]

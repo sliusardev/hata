@@ -11,6 +11,8 @@ use Hata\Forms\Components\Section;
 use Hata\Forms\Components\Tabs;
 use Hata\Forms\Components\TextInput;
 use Hata\Hata;
+use Hata\Pages\Cluster;
+use Hata\Pages\Pages;
 use Hata\Panels\CurrentPanel;
 use Hata\Panels\Panel;
 use Hata\Panels\Panels;
@@ -97,10 +99,17 @@ abstract class Resource
      * The name of the route of one of the resource's pages (`index`, `create`, `edit`) in the panel (`panel()` when
      * none is given): `admin.<key>.<page>` for a core resource (in the admin only), `admin.content.<page>` for a
      * content type (which takes the key as `resource`), else the panel's generic `<id>.resources.<page>` (which
-     * takes the key as `resource`).
+     * takes the key as `resource`). A resource in a cluster (`cluster()`): `<id>.<cluster key>.<slug>.<page>`, whatever
+     * its kind.
      */
     public function routeName(string $page, ?Panel $panel = null): string
     {
+        $cluster = $this->clusterInstance();
+
+        if ($cluster !== null) {
+            return ($panel ?? $this->panel())->routeName("{$cluster->key()}.{$this->slug()}.{$page}");
+        }
+
         return match ($this->kind()) {
             ResourceKind::Core => "admin.{$this->key()}.{$page}",
             ResourceKind::Content => "admin.content.{$page}",
@@ -128,7 +137,8 @@ abstract class Resource
      * The address of one of the resource's pages (Filament's name): `getUrl()`, `getUrl('create')`,
      * `getUrl('edit', ['record' => $record])`; other parameters go into the query string. A page the resource
      * replaces (`getPages()`) is at the same address. In the panel `$panel`, else `panel()`: the current panel when the
-     * resource appears in it, else the first panel it appears in; built through `Panel::route()`.
+     * resource appears in it, else the first panel it appears in; built through `Panel::route()`. A resource in a
+     * cluster is at `<panel path>/<cluster key>/<slug>` (`…/create`, `…/{record}/edit`).
      *
      * @param  array<string, mixed>  $parameters
      */
@@ -140,11 +150,51 @@ abstract class Resource
             $parameters['record'] = $record->getKey();
         }
 
+        $cluster = $this->clusterInstance();
+
+        if ($cluster !== null) {
+            return ($panel ?? $this->panel())->route("{$cluster->key()}.{$this->slug()}.{$name}", $parameters);
+        }
+
         return match ($this->kind()) {
             ResourceKind::Core => app(Panels::class)->admin()->route("{$this->key()}.{$name}", $parameters),
             ResourceKind::Content => app(Panels::class)->admin()->route("content.{$name}", ['resource' => $this->key(), ...$parameters]),
             ResourceKind::Site => ($panel ?? $this->panel())->route("resources.{$name}", ['resource' => $this->key(), ...$parameters]),
         };
+    }
+
+    /**
+     * The cluster the resource is a tab of (Filament's name): its class (`Hata\Pages\Cluster`), or null (the default).
+     * Its pages are then at `<panel path>/<cluster key>/<slug>` (list), `…/create` and `…/{record}/edit`, named
+     * `<panel id>.<cluster key>.<slug>.index|create|edit`, instead of its kind's routes; its menu item is the cluster's
+     * entry, and its list and forms show the cluster's tab bar. A core resource cannot join one, nor can a cluster with
+     * a path of its own hold one.
+     *
+     * @return class-string<Cluster>|null
+     */
+    public function cluster(): ?string
+    {
+        return null;
+    }
+
+    /**
+     * The resource's segment in its cluster (Filament's name): lowercase letters, digits and hyphens, unique among the
+     * cluster's pages and resources. Its `key()` by default.
+     */
+    public function slug(): string
+    {
+        return $this->key();
+    }
+
+    /**
+     * The cluster the registry made for `cluster()` (one instance per class, shared with the cluster's pages), or null
+     * outside a cluster or before the resource registered. In memory.
+     */
+    final public function clusterInstance(): ?Cluster
+    {
+        $class = $this->cluster();
+
+        return $class === null ? null : app(Pages::class)->clusterInstance($class);
     }
 
     /**
@@ -407,11 +457,11 @@ abstract class Resource
 
     /**
      * The resolved width and alignment of one of the resource's pages, for `<x-hata::admin.content>`; `$natural` is
-     * that page's own width (`full` for a list).
+     * that page's own width (`full` for a list). In a cluster the cluster's width and alignment come before the panel's.
      */
     final public function contentWidth(string $natural = 'full'): ContentWidth
     {
-        return ContentWidth::resolve($this->widthSection(), $this->maxContentWidth(), $this->contentAlignment(), $natural, "The resource [{$this->key()}]");
+        return ContentWidth::resolve($this->widthSection(), $this->maxContentWidth(), $this->contentAlignment(), $natural, "The resource [{$this->key()}]", $this->clusterInstance());
     }
 
     /**

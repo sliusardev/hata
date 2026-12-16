@@ -11,7 +11,7 @@ use Hata\Contracts\HataUser;
 use Hata\Enums\EntryState;
 use Hata\Enums\EntryStatus;
 use Hata\Hata;
-use Hata\Pages\PageEntry;
+use Hata\Pages\ClusterEntry;
 use Hata\Pages\Pages;
 use Hata\Panels\Panel;
 use Hata\Panels\Panels;
@@ -431,7 +431,8 @@ class ResourcesServiceProvider extends ServiceProvider
                 foreach ($this->app->make(Resources::class)->in($id) as $key => $resource) {
                     // a core resource's item is Hata's own (`HataServiceProvider::registerAdminMenu()`), a content type's content's;
                     // a group has none (a cluster or a parent item shows it)
-                    if ($resource->kind() !== ResourceKind::Site || $resource->isGroup() || ! $resource->isAvailable()) {
+                    // a resource in a cluster is a tab of the cluster's entry
+                    if ($resource->kind() !== ResourceKind::Site || $resource->isGroup() || $resource->cluster() !== null || ! $resource->isAvailable()) {
                         continue;
                     }
 
@@ -457,7 +458,8 @@ class ResourcesServiceProvider extends ServiceProvider
 
     /**
      * The menu items of the panel's pages (`Hata\Pages\Pages::in()`, read once): one per page outside a cluster
-     * (`pages.<key>`), and one per cluster in place of its pages' (key: the cluster's key; its title, icon, group and
+     * (`pages.<key>`), and one per cluster in place of its pages' and resources' (`Pages::entriesOf()`; key: the
+     * cluster's key; its title, icon, group and
      * order; its address `<id>.clusters.<key>`, which opens the first tab the user may open), shown to a user who may
      * enter the panel and open any of its pages and current on every one of them and the routes named under them (a
      * cluster with its own path, outside the panels, gets none). A page in a cluster takes its place in the menu from
@@ -470,12 +472,9 @@ class ResourcesServiceProvider extends ServiceProvider
         $registry = $this->app->make(Pages::class);
         $panel = $this->app->make(Panels::class)->get($id);
         $items = [];
-        $clusters = [];
 
         foreach ($registry->in($id) as $page) {
             if ($page->cluster !== null) {
-                $clusters[$page->cluster->key()][] = $page;
-
                 continue;
             }
 
@@ -495,14 +494,13 @@ class ResourcesServiceProvider extends ServiceProvider
             );
         }
 
-        foreach ($clusters as $key => $pages) {
-            $cluster = $pages[0]->cluster;
+        foreach ($registry->clustersIn($id) as $key => $cluster) {
+            $entries = array_values(array_filter($registry->entriesOf($key), fn (ClusterEntry $entry): bool => in_array($id, $entry->panelIds(), true)));
             $clusterRoute = $cluster->routeName($panel);
             $patterns = [$clusterRoute];
 
-            foreach ($pages as $page) {
-                $patterns[] = $page->route($panel);
-                $patterns[] = $page->route($panel).'.*';
+            foreach ($entries as $entry) {
+                array_push($patterns, ...$entry->routePatterns($panel));
             }
 
             $items[] = new AdminMenuItem(
@@ -511,7 +509,7 @@ class ResourcesServiceProvider extends ServiceProvider
                 icon: $cluster->navigationIcon(),
                 route: $clusterRoute,
                 permission: fn (HataUser $user): bool => Gate::forUser($user)->allows('hata.panel', $panel)
-                    && array_any($pages, fn (PageEntry $page): bool => $registry->allows($user, $page)),
+                    && array_any($entries, fn (ClusterEntry $entry): bool => $entry->opensFor($user)),
                 group: $cluster->navigationGroup(),
                 order: $cluster->navigationSort(),
                 activePattern: implode('|', $patterns),

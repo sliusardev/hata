@@ -4,6 +4,7 @@ namespace Hata\Pages;
 
 use Closure;
 use Hata\Hata;
+use Hata\Resources\Resources;
 use Hata\Support\Admin\Registry\Entry;
 use Hata\Support\Admin\Registry\Registry;
 use Hata\Support\Permissions\PermissionRegistry;
@@ -170,6 +171,88 @@ final class Pages extends Registry
     public function pagesOf(string $clusterKey): array
     {
         return array_values(array_filter($this->all(), fn (PageEntry $entry): bool => $entry->cluster?->key() === $clusterKey));
+    }
+
+    /**
+     * The entries of a cluster, pages and resources (`Resource::cluster()`) together, in the menu's order (the pages'
+     * `navigationSort()` or a `modify()`'s order, the resources' `navigationSort()`; a page before a resource of the
+     * same order): its tabs, its redirect's candidates, its menu entry's. No query.
+     *
+     * @return list<ClusterEntry>
+     */
+    public function entriesOf(string $clusterKey): array
+    {
+        $entries = $this->pagesOf($clusterKey);
+
+        foreach (app(Resources::class)->inCluster($clusterKey) as $resource) {
+            $entries[] = new ResourceClusterEntry($resource);
+        }
+
+        // stable: equal orders keep pages first, each kind in its registry's order
+        usort($entries, fn (ClusterEntry $a, ClusterEntry $b): int => $a->order() <=> $b->order());
+
+        return $entries;
+    }
+
+    /**
+     * The clusters of the pages and resources in the panel, by key, in the order of their first page, then those
+     * that hold only resources. No query.
+     *
+     * @return array<string, Cluster>
+     */
+    public function clustersIn(string $panel): array
+    {
+        $clusters = [];
+
+        foreach ($this->in($panel) as $entry) {
+            if ($entry->cluster !== null) {
+                $clusters[$entry->cluster->key()] ??= $entry->cluster;
+            }
+        }
+
+        foreach (app(Resources::class)->in($panel) as $resource) {
+            $cluster = $resource->clusterInstance();
+
+            if ($cluster !== null) {
+                $clusters[$cluster->key()] ??= $cluster;
+            }
+        }
+
+        return $clusters;
+    }
+
+    /**
+     * The cluster made for the class (by a page's or a resource's registration), or null. In memory.
+     *
+     * @param  class-string<Cluster>  $class
+     */
+    public function clusterInstance(string $class): ?Cluster
+    {
+        return $this->clusterInstances[$class] ?? null;
+    }
+
+    /**
+     * The cluster of a resource (`Resource::cluster()`), made once per class and checked as a page's is
+     * (`clusterOf()`); its key is then held as a page's cluster's is. A cluster with a path of its own is outside
+     * every panel and holds pages only. For `Resources::register()`.
+     *
+     * @internal
+     *
+     * @param  string  $refusal  the start of a refusal's message ("The resource [X] cannot be registered")
+     *
+     * @throws InvalidArgumentException when the cluster cannot be used, or has a path of its own
+     */
+    public function clusterForResource(string $class, string $refusal): Cluster
+    {
+        $cluster = $this->clusterOf($class, $refusal);
+
+        if ($cluster->path() !== null) {
+            throw new InvalidArgumentException("{$refusal}: its cluster [{$class}] has a path of its own, outside the panels, where a resource has no routes.");
+        }
+
+        $this->clusterKeys[$cluster->key()] = $cluster::class;
+
+        return $cluster;
     }
 
     /**
@@ -564,7 +647,8 @@ final class Pages extends Registry
         foreach (Route::getRoutes()->getRoutes() as $route) {
             $name = (string) $route->getName();
 
-            if (! str_starts_with($name, 'admin.') || str_starts_with($name, 'admin.pages.') || str_starts_with($name, 'admin.clusters.')) {
+            // a cluster's own routes (its redirect, its resources' pages: the route default `cluster`) sit at its key
+            if (! str_starts_with($name, 'admin.') || str_starts_with($name, 'admin.pages.') || str_starts_with($name, 'admin.clusters.') || isset($route->defaults['cluster'])) {
                 continue;
             }
 

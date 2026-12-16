@@ -84,8 +84,13 @@
     ];
 @endphp
 
+@php
+    $formWidth = $resource->contentWidth($hasSide ? '7xl' : '3xl');
+    // a resource in a cluster: the tab bar above the form lines up with it
+    app(\Hata\Pages\ClusterNavigation::class)->useWidth($formWidth);
+@endphp
 <x-hata::admin.content
-    :width="$resource->contentWidth($hasSide ? '7xl' : '3xl')"
+    :width="$formWidth"
     x-data="adminForm({{ Illuminate\Support\Js::from($config) }})"
     x-on:keydown.window="onKeydown($event)"
     x-on:rich-text:changed="editorChanged = true"

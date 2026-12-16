@@ -16,12 +16,13 @@ use Hata\Support\Translation\VendorTranslations;
  * (`GuardsPage`) sets it when it renders, so a page's own view does nothing to get them; outside a cluster it stays
  * empty and costs nothing.
  *
- * The tabs are the cluster's pages the user may open, read from the registry already built (one `Pages::all()` and
- * one permission check per page, on the user already loaded): no query.
+ * The tabs are the cluster's pages and resources the user may open (`Pages::entriesOf()`), read from the registries
+ * already built (one `Pages::all()` and one permission check per tab, on the user already loaded): no query. A
+ * resource's list and forms (a resource in a cluster) set it as a page does.
  */
 final class ClusterNavigation
 {
-    private ?PageEntry $entry = null;
+    private ?ClusterEntry $entry = null;
 
     /**
      * @var (Closure(): ContentWidth)|null
@@ -31,15 +32,26 @@ final class ClusterNavigation
     /**
      * @param  Closure(): ContentWidth  $width  the page's resolved width, read only when the bar is drawn at the top
      */
-    public function use(PageEntry $entry, Closure $width): void
+    public function use(ClusterEntry $entry, Closure $width): void
     {
         $this->entry = $entry;
         $this->width = $width;
     }
 
+    /**
+     * The width of the page being drawn, once its view knows it (a resource's form: 7xl with a side column, else 3xl),
+     * in place of the one `use()` was given. Nothing outside a cluster.
+     */
+    public function useWidth(ContentWidth $width): void
+    {
+        if ($this->entry !== null) {
+            $this->width = fn (): ContentWidth => $width;
+        }
+    }
+
     public function cluster(): ?Cluster
     {
-        return $this->entry?->cluster;
+        return $this->entry?->clusterOf();
     }
 
     /**
@@ -79,29 +91,27 @@ final class ClusterNavigation
             return [];
         }
 
-        $pages = app(Pages::class);
         $items = [];
-
         $panel = Hata::currentPanel();
 
-        foreach ($pages->all() as $entry) {
-            if ($entry->cluster?->key() !== $cluster->key() || ! $pages->allows($user, $entry)) {
+        foreach (app(Pages::class)->entriesOf($cluster->key()) as $entry) {
+            if (! $entry->opensFor($user)) {
                 continue;
             }
 
-            // in a panel, only the cluster's pages that appear in it
-            if ($panel !== null && $entry->underAdmin() && ! in_array($panel->getId(), $pages->panelsOf($entry->key), true)) {
+            // in a panel, only the cluster's pages and resources that appear in it
+            if ($panel !== null && ! ($entry instanceof PageEntry && ! $entry->underAdmin()) && ! in_array($panel->getId(), $entry->panelIds(), true)) {
                 continue;
             }
 
-            $icon = $entry->page->navigationIcon();
+            $icon = $entry->icon();
 
             $items[] = [
-                'id' => $entry->key,
-                'label' => VendorTranslations::label($entry->page->title()),
+                'id' => $entry->tabId(),
+                'label' => VendorTranslations::label($entry->label()),
                 'icon' => Flux::componentExists('icon.'.$icon) ? $icon : null,
-                'href' => $entry->url(),
-                'current' => $entry->key === $this->entry->key,
+                'href' => $entry->tabUrl(),
+                'current' => $entry->tabId() === $this->entry->tabId(),
             ];
         }
 

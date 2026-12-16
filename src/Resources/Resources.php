@@ -12,6 +12,7 @@ use Hata\Forms\Components\Relationships\HasManyRepeater;
 use Hata\Forms\FormPlace;
 use Hata\Hata;
 use Hata\Models\Entry;
+use Hata\Pages\Pages;
 use Hata\Resources\Concerns\HasPublicAddress;
 use Hata\Resources\Concerns\Searchable;
 use Hata\Resources\Concerns\Translatable;
@@ -234,6 +235,8 @@ class Resources
             $resource->checkMembers();
         }
 
+        $this->checkCluster($resource);
+
         $declaredTable = $resource->table();
         $layout = LayoutComponent::layoutOf($declaredTable, ContentGrid::for($resource) !== null, "The resource [{$key}]");
         $columns = LayoutComponent::flatten($declaredTable);
@@ -362,6 +365,59 @@ class Resources
         foreach ($actions as $action) {
             Hata::rowActions($resource->target())->add($action);
         }
+    }
+
+    /**
+     * Checks a resource's cluster (`Resource::cluster()`), if any, as a page's is (`Pages::clusterForResource()`: the
+     * class, its key, no path of its own), and refuses a core resource in a cluster (its routes are Hata's own), a slug
+     * that is not lowercase letters, digits and hyphens, and a slug a page or another resource of the cluster already
+     * has (a page added later at a resource's slug is refused while the routes register). Code only, no query.
+     *
+     * @throws InvalidArgumentException
+     */
+    private function checkCluster(Resource $resource): void
+    {
+        $class = $resource->cluster();
+
+        if ($class === null) {
+            return;
+        }
+
+        $refusal = 'The resource ['.$resource::class.'] cannot be registered';
+
+        if ($resource->kind() === ResourceKind::Core || $resource->contentType() !== null) {
+            throw new InvalidArgumentException("{$refusal}: a core resource and a content type keep their own routes, so it cannot join the cluster [{$class}].");
+        }
+
+        $pages = app(Pages::class);
+        $cluster = $pages->clusterForResource($class, $refusal);
+        $slug = $resource->slug();
+
+        if (preg_match('/\A[a-z0-9]+(-[a-z0-9]+)*\z/', $slug) !== 1) {
+            throw new InvalidArgumentException("{$refusal}: its slug [{$slug}] is not lowercase letters, digits and hyphens.");
+        }
+
+        foreach ($pages->pagesOf($cluster->key()) as $page) {
+            if ($page->page->slug() === $slug) {
+                throw new InvalidArgumentException("{$refusal}: its slug [{$slug}] is already the page {$page->class} in the cluster [{$cluster->key()}].");
+            }
+        }
+
+        foreach ($this->inCluster($cluster->key()) as $other) {
+            if ($other->slug() === $slug && $other::class !== $resource::class) {
+                throw new InvalidArgumentException("{$refusal}: its slug [{$slug}] is already the resource ".$other::class." in the cluster [{$cluster->key()}].");
+            }
+        }
+    }
+
+    /**
+     * The resources in the cluster of the key (`Resource::cluster()`), in the order they registered. In memory.
+     *
+     * @return list<\Hata\Resources\Resource>
+     */
+    public function inCluster(string $clusterKey): array
+    {
+        return array_values(array_filter($this->resources, fn (Resource $resource): bool => $resource->clusterInstance()?->key() === $clusterKey));
     }
 
     /**
@@ -1066,7 +1122,8 @@ class Resources
      */
     public function pattern(string $panel = 'admin'): string
     {
-        $keys = array_keys(array_filter($this->in($panel), fn (Resource $resource): bool => $resource->kind() === ResourceKind::Site));
+        // a resource in a cluster has the cluster's routes (`PanelRoutes`)
+        $keys = array_keys(array_filter($this->in($panel), fn (Resource $resource): bool => $resource->kind() === ResourceKind::Site && $resource->cluster() === null));
 
         if ($keys === []) {
             return '(?!)';
