@@ -126,7 +126,7 @@ reorder"):
 - **The built-in menu's depth in config**: `hata.content.menu_depth` (3 by default) sets the Menu block's depth; a
   subclass's `maxDepth()` still wins. Republish or copy the key into a site's `config/hata.php` to change it.
 - **A browser suite** for drag and the keyboard (`tests/Browser`, Pest's browser plugin and Playwright), outside the
-  default run and in CI on PHP 8.5 and SQLite; dev dependencies `pestphp/pest-plugin-browser` and `playwright` (npm).
+  default run and run locally before a release (not in CI, decision 116); dev dependencies `pestphp/pest-plugin-browser` and `playwright` (npm).
 - **Undo on Positions**: after a move a bar offers Undo for the last move, refused once the position changed
   (`ReorderBlockPlacements::undo()`; `handle()` and `moveTo()` now return `{from, to, order}`). New keys
   `hata::blocks.positions.moved`, `undo`, `undone`, `undo_stale`.
@@ -1518,9 +1518,8 @@ A complete worked example, with its tests, is `tests/fixtures/ShopSettingsPage.p
   failed tests go to `tests/Browser/Screenshots` (ignored). Never `usleep()` or `sleep()` in a browser test: the
   application is served in the test's own process, so a sleep blocks the server too; wait on the page instead
   (`waitUntil()`, Playwright's `waitForFunction`). `pestphp/pest-plugin-browser` is held at `~5.3.0` because
-  `BrowserTestCase::pageOf()` reads the plugin's private `$page`; check it when updating the plugin. CI caches
-  Chromium (`~/.cache/ms-playwright`, keyed on `package-lock.json`; a hit installs only its system libraries) and the
-  job stops after 15 minutes.
+  `BrowserTestCase::pageOf()` reads the plugin's private `$page`; check it when updating the plugin. It runs locally before a release, not in CI
+  (decision 116).
   MySQL: `DB_CONNECTION=mysql DB_HOST=127.0.0.1 DB_DATABASE=hata_testing DB_USERNAME=root vendor/bin/pest`;
   PostgreSQL: `DB_CONNECTION=pgsql DB_HOST=127.0.0.1 DB_PORT=5432 DB_DATABASE=hata_testing DB_USERNAME=root vendor/bin/pest`.
   The suite migrates once per process, not once per test: SQLite stays `:memory:`, and `Tests\TestCase` turns off
@@ -1536,10 +1535,11 @@ A complete worked example, with its tests, is `tests/fixtures/ShopSettingsPage.p
   command and `RoleSeeder` take ~120, ~60 ms a test); over tables that already hold rows it runs
   `hata:permissions-sync` and `RoleSeeder` themselves (`seedRolesAndPermissionsThroughSeeder()`), and
   `tests/Feature/Database/SeedRolesAndPermissionsTest.php` holds the two paths equal.
-- CI (`.github/workflows/tests.yml`, push to `main` and pull requests): Pint and PHPStan; on PHP 8.5 a job that runs
-  `npm ci && npm run build` and fails when `dist/` changes; the browser suite on PHP 8.5 and SQLite (`npm ci`, Chromium
-  through `npx playwright install --with-deps chromium`, failed tests' screenshots kept as an artifact); the suite on PHP
-  8.4/8.5 × SQLite/MySQL 8/PostgreSQL 18 with `composer install` only.
+- CI (`.github/workflows/tests.yml`, push to `main` and pull requests, not for changes to `website/` alone; a newer
+  push cancels the run still going): Pint and PHPStan; on PHP 8.5 a job that runs `npm ci && npm run build` and fails
+  when `dist/` changes; the suite on PHP 8.5 and SQLite. Composer's downloads are cached (keyed on `composer.lock`).
+  No database container and no browser download (decision 116): the MySQL and PostgreSQL suites, run in parallel with
+  SQLite, and the browser suite run on the maintainer's machine, on PHP 8.4, before every release.
 - The documentation site: `website/` (Astro Starlight, its own `package.json`; export-ignored), published to
   https://sliusardev.github.io/hata/ by `.github/workflows/docs.yml` on a push to `main` that touches `website/`
   or `docs/`. `website/scripts/sync.mjs` runs before every build and copies `docs/installing.md` (Installing and

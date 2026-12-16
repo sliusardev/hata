@@ -6,7 +6,7 @@ This file is a map. The detail lives in the specs and decisions below: read the 
 
 ## Stack (verified 2026-12-11)
 
-PHP `^8.4` (local 8.5; CI 8.4 and 8.5), Laravel `^13.46`, Livewire `^4.4` (SFC, no Volt), Flux `~2.22.0` **free only** (pinned to the minor: its CSS is compiled into `dist/`), Blaze 1.0, spatie/laravel-permission 8.6, Fortify 1.45, Testbench 11.3, Pest 5.4, Larastan 3.16 level 7, Pint 1.32, intervention/image 4.4, flysystem-aws-s3-v3 3.35, symfony/html-sanitizer 8.2, Tailwind 4 built by vite-plus, Tiptap 3.35 and CodeMirror 6 (npm, lazy-loaded chunks). Exact versions: `composer.json`, `package.json`.
+PHP `^8.4` (local 8.4; CI 8.5), Laravel `^13.46`, Livewire `^4.4` (SFC, no Volt), Flux `~2.22.0` **free only** (pinned to the minor: its CSS is compiled into `dist/`), Blaze 1.0, spatie/laravel-permission 8.6, Fortify 1.45, Testbench 11.3, Pest 5.4, Larastan 3.16 level 7, Pint 1.32, intervention/image 4.4, flysystem-aws-s3-v3 3.35, symfony/html-sanitizer 8.2, Tailwind 4 built by vite-plus, Tiptap 3.35 and CodeMirror 6 (npm, lazy-loaded chunks). Exact versions: `composer.json`, `package.json`.
 
 **Flux free:** `table` (sortable, paginate), `pagination`, `toast`, `modal`, native `select`, `checkbox`, `badge`, `callout`, `dropdown`. Never a Pro component (`select variant="listbox"`, date pickers, `autocomplete`).
 
@@ -27,7 +27,7 @@ PHP `^8.4` (local 8.5; CI 8.4 and 8.5), Laravel `^13.46`, Livewire `^4.4` (SFC, 
 
 ## Tests
 
-Pest on Testbench (`Tests\TestCase`, `testbench.yaml`, `workbench/`), SQLite `:memory:` by default. Suites `Unit`, `Feature`, `AdminPath`, `Panels` (a second workbench panel), `SeoRoutesOff`, `Install` (no `RefreshDatabase`), and `Browser` outside the default run: drag and keyboard in Chromium through Pest's browser plugin (`vendor/bin/pest --testsuite=Browser`; once `npm ci && npx playwright install chromium`; it runs the committed `dist/`, so build first; Playwright held at `~1.63`, spec package → "The browser suite"). `composer test` = pint --test + phpstan + pest. The suite migrates once per process (each test a rolled-back transaction) and each process has its own storage and public folders (`<system temp>/hata-tests-<pid>`), so the SQLite, MySQL and PostgreSQL suites may run at the same time; a test's own temp folders go under `storage_path()` or carry a random part. Don't use `pest --parallel`. Helpers: `seedRolesAndPermissions()` (batched over empty tables, held equal to the seeder by a test), `User::factory()->withRole('editor')` / `->withPermissions([...])`; `TestCase` pins content types to pages (decision 68) and `call()` resets scoped instances per request. CI: Pint, PHPStan, `dist/` freshness, the browser suite (PHP 8.5, SQLite), the suite on PHP 8.4/8.5 × SQLite/MySQL/PostgreSQL.
+Pest on Testbench (`Tests\TestCase`, `testbench.yaml`, `workbench/`), SQLite `:memory:` by default. Suites `Unit`, `Feature`, `AdminPath`, `Panels` (a second workbench panel), `SeoRoutesOff`, `Install` (no `RefreshDatabase`), and `Browser` outside the default run: drag and keyboard in Chromium through Pest's browser plugin (`vendor/bin/pest --testsuite=Browser`; once `npm ci && npx playwright install chromium`; it runs the committed `dist/`, so build first; Playwright held at `~1.63`, spec package → "The browser suite"). `composer test` = pint --test + phpstan + pest. The suite migrates once per process (each test a rolled-back transaction) and each process has its own storage and public folders (`<system temp>/hata-tests-<pid>`), so the SQLite, MySQL and PostgreSQL suites may run at the same time; a test's own temp folders go under `storage_path()` or carry a random part. Don't use `pest --parallel`. Helpers: `seedRolesAndPermissions()` (batched over empty tables, held equal to the seeder by a test), `User::factory()->withRole('editor')` / `->withPermissions([...])`; `TestCase` pins content types to pages (decision 68) and `call()` resets scoped instances per request. CI (light, no database container, no browser download): Pint, PHPStan, `dist/` freshness, the suite on PHP 8.5 / SQLite. Before a release the MySQL and PostgreSQL suites (in parallel with SQLite) and the browser suite run locally on PHP 8.4.
 
 ## Decisions
 
@@ -150,6 +150,7 @@ name to this index, in the same commit.
 113. `Builder` is a field of blocks on the row core shared with `Repeater`; rows take rich text; blocks are drawn by theme views
 114. Blocks run on the resource engine: a resource group, resources in clusters, and one shared drag
 115. Drag and keyboard moves are tested in a real browser, in a suite of their own
+116. CI is light: no database container, no browser; MySQL, PostgreSQL and the browser suite run locally before a release
 
 ## Conventions
 
