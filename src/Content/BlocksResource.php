@@ -5,6 +5,7 @@ namespace Hata\Content;
 use Hata\Content\Columns\EntryTitleColumn;
 use Hata\Contracts\HataUser;
 use Hata\Models\Entry;
+use Hata\Panels\Panels;
 use Hata\Resources\Resource;
 use Hata\Resources\ResourceGroup;
 use Hata\Resources\ResourceKind;
@@ -34,6 +35,17 @@ use Illuminate\Http\Request;
 final class BlocksResource extends ResourceGroup
 {
     public const string KEY = 'blocks';
+
+    /**
+     * Why a site's content type, resource or cluster cannot take the key, or null: `blocks` is All blocks' (its list and
+     * permission-free key, its cluster's segment), registered on every site.
+     */
+    public static function keyRefusal(string $key, string $what): ?string
+    {
+        return $key === self::KEY
+            ? "The key [{$key}] is Hata's own: All blocks, the list of every block type (".self::class.", at /<admin>/blocks/all). Give the {$what} another key."
+            : null;
+    }
 
     public static string $model = Entry::class;
 
@@ -141,6 +153,14 @@ final class BlocksResource extends ResourceGroup
         return $type instanceof BlockType && $type->isAvailable() ? $type : null;
     }
 
+    /**
+     * `memberFor()` reads the record's `type`.
+     */
+    public function memberColumns(): array
+    {
+        return ['type'];
+    }
+
     public function scopeToMembers(Builder $query, array $members): void
     {
         $query->whereIn($query->qualifyColumn('type'), array_map(fn (Resource $member): string => $member->key(), $members));
@@ -200,13 +220,18 @@ final class BlocksResource extends ResourceGroup
 
     /**
      * What "Empty the trash" covers: the trash of the listed types the user may delete from, in the list's language
-     * or every one; the search and the Position filter do not narrow it.
+     * or every one; the Position filter does not narrow it. Null when it reaches no type (the list offers no button).
      */
-    public function emptyTrashScope(ListContext $context): string
+    public function emptyTrashScope(ListContext $context): ?string
     {
         $listed = array_map(fn (ContentType $type): string => $type->key(), $context->types);
         $user = auth()->user();
         $types = $user instanceof HataUser ? array_filter($this->trashMembers($user), fn (Resource $member): bool => in_array($member->key(), $listed, true)) : [];
+
+        if ($types === []) {
+            return null;
+        }
+
         $labels = implode(', ', array_map(fn (Resource $member): string => $member->pluralModelLabel(), $types));
         $language = $context->locale !== null ? app(ContentLocales::class)->language($context->locale)->native : null;
 
@@ -220,7 +245,9 @@ final class BlocksResource extends ResourceGroup
      */
     public function activatesClusterMenu(Request $request): bool
     {
-        return $request->routeIs('admin.content.create', 'admin.content.edit')
+        $admin = app(Panels::class)->admin();
+
+        return $request->routeIs($admin->routeName('content.create'), $admin->routeName('content.edit'))
             && app(ContentTypes::class)->find((string) $request->route('resource')) instanceof BlockType;
     }
 }

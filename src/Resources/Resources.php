@@ -3,6 +3,7 @@
 namespace Hata\Resources;
 
 use Closure;
+use Hata\Content\BlocksResource;
 use Hata\Content\Types\HomeType;
 use Hata\Exceptions\ResourceRegistrationException;
 use Hata\Forms\Components\Field;
@@ -179,6 +180,10 @@ class Resources
         // a content type's key may also hold `_` (`ContentTypes::register()` checked it)
         if (preg_match($resource->kind() === ResourceKind::Content ? '/\A[a-z0-9_-]+\z/' : '/\A[a-z0-9-]+\z/', $key) !== 1) {
             throw ResourceRegistrationException::invalidKey($key);
+        }
+
+        if (! $resource instanceof BlocksResource && ($refusal = BlocksResource::keyRefusal($key, 'resource')) !== null) {
+            throw new ResourceRegistrationException($refusal);
         }
 
         if (isset($this->resources[$key]) && $resource::class === $this->resources[$key]::class) {

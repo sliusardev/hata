@@ -344,6 +344,25 @@ it('empties the trash of the types the user may delete, within the type and the 
         ->and(Entry::withTrashed()->find($contacts->id))->not->toBeNull();
 });
 
+it('offers no "Empty the trash" when the listed types hold nothing the user may delete', function () {
+    blockOf('text', 'Note')->delete();
+    blockOf('contacts', 'Phones')->delete();
+
+    $this->actingAs(User::factory()->withPermissions(['admin.access', 'text.view', 'text.delete', 'contacts.view'])->create());
+
+    // narrowed to contacts, which the user may not delete: no button, no dialog, nothing emptied
+    $list = blockList(['tab' => 'trash', 'filter' => ['type' => 'contacts']])
+        ->assertDontSeeHtml('data-test="empty-trash"');
+    $list->call('confirmEmptyTrash')->assertForbidden();
+    blockList(['tab' => 'trash', 'filter' => ['type' => 'contacts']])->call('emptyTrash')->assertForbidden();
+
+    expect(Entry::onlyTrashed()->count())->toBe(2)
+        ->and(app(Resources::class)->get(BlocksResource::KEY)->emptyTrashScope(new ListContext('content.@blocks', null, types: [app(ContentTypes::class)->get('contacts')])))->toBeNull();
+
+    // every type listed: the text blocks may go
+    blockList(['tab' => 'trash'])->assertSeeHtml('data-test="empty-trash"');
+});
+
 it('says in the empty-trash dialog what it covers: the trash of the types and the language, not the position', function () {
     $footer = blockOf('text', 'Footer note', 'footer');
     $loose = blockOf('text', 'Loose note');
@@ -405,6 +424,28 @@ it('offers to create the types the user may create', function () {
 
     expect($html)->toMatch('/data-test="create-record".*?href="'.preg_quote(route('admin.content.create', 'menu'), '/').'"/s')
         ->toContain('data-test="create-record-text"');
+});
+
+it('offers the other creatable types in a menu when the list is narrowed to a type the user may not create', function () {
+    $this->actingAs(User::factory()->withPermissions(['admin.access', 'text.view', 'menu.view', 'menu.create', 'slider.view', 'slider.create'])->create());
+
+    $html = $this->get(allBlocksUrl(['filter' => ['type' => 'text']]))->getContent();
+
+    expect($html)->toContain('data-test="create-record-menu"')
+        ->toContain('href="'.route('admin.content.create', 'menu').'"')
+        ->toContain('href="'.route('admin.content.create', 'slider').'"')
+        ->not->toContain('href="'.route('admin.content.create', 'text').'"');
+});
+
+it('offers the create control in the empty state too, a menu for several types', function () {
+    $this->actingAs(User::factory()->withPermissions(['admin.access', 'text.view', 'text.create', 'menu.view', 'menu.create'])->create());
+
+    $html = $this->get(allBlocksUrl())->getContent();
+
+    expect(Str::after($html, 'data-test="list-empty"'))->toContain('data-test="create-record-menu"')
+        ->toContain('href="'.route('admin.content.create', 'text').'"')
+        ->toContain('href="'.route('admin.content.create', 'menu').'"')
+        ->and($html)->toContain(e(__('hata::resources.list.empty.title')));
 });
 
 it('sends the list address of a block type to All blocks, and leads a block form back to it', function () {
@@ -479,7 +520,9 @@ it('costs the same queries for 2 blocks of 1 listed type as for 12 blocks of 4 l
 
     $few = $count(['text'], 2);
 
-    expect($count(['text', 'contacts', 'slider', 'menu'], 12))->toBe($few);
+    // the row count, the page of rows (its position a subquery), their translations and the tab counts
+    expect($count(['text', 'contacts', 'slider', 'menu'], 12))->toBe($few)
+        ->and($few)->toBe(4);
 
     $this->assertListQueriesStable(
         fn (int $blocks) => collect(range(1, $blocks))->each(fn () => blockOf('menu', 'Menu '.Str::random(8), 'header')),

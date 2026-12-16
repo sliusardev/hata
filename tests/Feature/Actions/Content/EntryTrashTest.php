@@ -18,6 +18,7 @@ use Hata\Support\Content\ContentTypes;
 use Hata\Support\Settings\SiteSettings;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
@@ -325,4 +326,33 @@ test('a file deleted while its page is in the trash is gone from the page once i
     expect($restored->image_id)->toBeNull()
         ->and($restored->body)->not->toContain('data-media-id="'.$image->id.'"')
         ->and($restored->body)->toContain('<p>Text</p>', 'data-media-id="'.$kept->id.'"');
+});
+
+test('a record restored by another request between the purge\'s selection and its delete survives with its usages', function () {
+    [$root, $child] = trashTree();
+    $media = Media::factory()->image()->create();
+    MediaUsage::sync($child, 'image', [$media->id]);
+
+    trashRecord($this->editor, $root);
+
+    $restored = false;
+
+    // right after the purge has read the trashed records below the root (SQLite has no row locks to stop this)
+    DB::listen(function (QueryExecuted $query) use (&$restored, $child): void {
+        $sql = strtolower($query->sql);
+
+        if (! $restored && str_starts_with($sql, 'select') && str_contains($sql, ' like ')) {
+            $restored = true;
+            Entry::withTrashed()->whereKey($child->id)->update(['deleted_at' => null, 'parent_id' => null, 'path' => 'team']);
+        }
+    });
+
+    $pages = app(ContentTypes::class)->get('pages');
+    $removed = app(ForceDeleteRecord::class)->purge($pages->newModel(), [$root->id], null, $pages);
+
+    expect($restored)->toBeTrue()
+        ->and($removed)->toBe(2) // the root and the record below the child, still in the trash
+        ->and(trashedEntry($root->id))->toBeNull()
+        ->and($child->fresh())->not->toBeNull()
+        ->and(MediaUsage::query()->where('usable_id', $child->id)->where('field', 'image')->exists())->toBeTrue();
 });

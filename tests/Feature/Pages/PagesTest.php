@@ -470,6 +470,17 @@ test('the permission of Hata\'s own page cannot be changed, its other parts can'
         ->and(Hata::pages()->find('themes')?->permission)->toBe('themes.manage');
 });
 
+test('a change of Positions that keeps its closure is accepted, another closure is refused', function () {
+    $permission = Hata::pages()->find('block-positions')?->permission;
+
+    Hata::pages()->modify('block-positions', fn ($entry) => $entry->with(order: 40));
+
+    expect(Hata::pages()->find('block-positions')?->order)->toBe(40)
+        ->and(Hata::pages()->find('block-positions')?->permission)->toBe($permission)->toBeInstanceOf(Closure::class)
+        ->and(fn () => Hata::pages()->modify('block-positions', fn ($entry) => $entry->with(permission: fn (): bool => true)))
+        ->toThrow(InvalidArgumentException::class, 'The permission of Hata\'s own page [block-positions] cannot be changed.');
+});
+
 test('a module may remove Hata\'s own page: its route goes, the preview\'s Stop stays for the public strip', function () {
     seedRolesAndPermissions();
     $manager = User::factory()->withPermissions(['admin.access', 'themes.manage'])->create();

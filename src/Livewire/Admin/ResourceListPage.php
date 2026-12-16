@@ -626,12 +626,24 @@ abstract class ResourceListPage extends Component
     }
 
     /**
-     * Whether the Trash tab offers "Empty the trash": for a user with `delete`, while the tab holds records with its
-     * filters and nothing is searched (the search narrows the rows shown, not what is emptied).
+     * Whether the Trash tab offers "Empty the trash": for a user with `delete` (on a group's list, on a member it lists:
+     * `ResourceGroup::emptiedMembers()`), while the tab holds records with its filters and nothing is searched (the
+     * search narrows the rows shown, not what is emptied).
      */
     public function canEmptyTrash(): bool
     {
-        return $this->tab === 'trash' && $this->abilities['delete'] && trim($this->search) === '' && ($this->counts['trash'] ?? 0) > 0;
+        return $this->tab === 'trash' && $this->abilities['delete'] && $this->emptiesSomething() && trim($this->search) === '' && ($this->counts['trash'] ?? 0) > 0;
+    }
+
+    /**
+     * Whether "Empty the trash" reaches any member: always for a resource, for a group while a member it lists may be
+     * emptied by the user. No query.
+     */
+    private function emptiesSomething(): bool
+    {
+        $resource = $this->resource;
+
+        return ! $resource instanceof ResourceGroup || $resource->emptiedMembers($this->listUser(), $this->filters) !== [];
     }
 
     /**
@@ -643,7 +655,7 @@ abstract class ResourceListPage extends Component
 
         // Not while searching: the search narrows the rows shown, not what is emptied (the button is hidden then).
         abort_unless($this->resource->trashes() && $this->tab === 'trash' && trim($this->search) === '', 404);
-        abort_unless($this->resource->allows('delete', $this->listUser()), 403);
+        abort_unless($this->resource->allows('delete', $this->listUser()) && $this->emptiesSomething(), 403);
 
         $this->showEmptyTrashModal = true;
     }
@@ -657,7 +669,7 @@ abstract class ResourceListPage extends Component
 
         // Not while searching: the search narrows the rows shown, not what is emptied (the button is hidden then).
         abort_unless($this->resource->trashes() && $this->tab === 'trash' && trim($this->search) === '', 404);
-        abort_unless($this->resource->allows('delete', $this->listUser()), 403);
+        abort_unless($this->resource->allows('delete', $this->listUser()) && $this->emptiesSomething(), 403);
 
         $removed = $emptyTrash->handle($this->listUser(), $this->resource, fn (Builder $query) => $this->applyFilters($query, rows: false));
 

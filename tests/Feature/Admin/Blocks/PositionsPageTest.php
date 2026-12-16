@@ -395,6 +395,36 @@ it('opens to a user who may view an active block type, and is forbidden to every
     $this->get(route('admin.pages.block-positions'))->assertForbidden();
 });
 
+it('opens to a user who may only create or only edit a block type', function () {
+    foreach (['menu.create', 'menu.edit'] as $permission) {
+        $this->actingAs(User::factory()->withPermissions(['admin.access', $permission])->create())
+            ->get(route('admin.pages.block-positions'))
+            ->assertOk();
+    }
+});
+
+it('refuses the moves to a user who may not open the page, from the browser too', function () {
+    $block = positionedBlock('A', 'footer', 10);
+    positionedBlock('B', 'footer', 20);
+
+    $stranger = User::factory()->withPermissions(['admin.access', 'pages.view'])->create();
+
+    // the page was open; the user lost every block type since (another role, say)
+    $opened = function () use ($stranger) {
+        $this->actingAs($this->admin);
+        $page = Livewire::test(BlockPositionsPage::class);
+        $this->actingAs($stranger);
+
+        return $page;
+    };
+
+    $opened()->call('moveDown', 'footer', $block->entry_group_id)->assertForbidden();
+    $opened()->call('moveTo', 'footer', $block->entry_group_id, 1)->assertForbidden();
+    Livewire::test(BlockPositionsPage::class)->assertForbidden();
+
+    expect(storedOrders('footer'))->toBe([10, 20]);
+});
+
 it('is the Positions tab of the Blocks cluster, beside All blocks', function () {
     $html = positionsHtml($this->admin);
 
@@ -436,5 +466,7 @@ it('loads with the same number of queries for 2 blocks as for 10', function () {
 
     $two = $count(2);
 
-    expect($count(10))->toBe($two);
+    // the placements with their groups' types, then the records of the placed groups
+    expect($count(10))->toBe($two)
+        ->and($two)->toBe(2);
 });

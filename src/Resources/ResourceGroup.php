@@ -32,6 +32,11 @@ use InvalidArgumentException;
 abstract class ResourceGroup extends Resource
 {
     /**
+     * Set while `membersQuery()` builds its query, so `getEloquentQuery()` leaves its own scope out.
+     */
+    private bool $narrowing = false;
+
+    /**
      * The resources the group lists, all over the group's model, in the order their records' types are offered (the
      * create control). Read often: build it from what the registries hold, without a query.
      *
@@ -63,9 +68,24 @@ abstract class ResourceGroup extends Resource
     public function getEloquentQuery(): Builder
     {
         $query = $this->newModel()->newQuery();
-        $this->scopeToMembers($query, $this->members());
+
+        // inside `membersQuery()`, which narrows to its own members: the scope is applied once
+        if (! $this->narrowing) {
+            $this->scopeToMembers($query, $this->members());
+        }
 
         return $query;
+    }
+
+    /**
+     * The attributes `memberFor()` reads, selected wherever the group reads bare rows (the translations of its list's
+     * records, `ResourceTranslations::load()`): none by default.
+     *
+     * @return list<string>
+     */
+    public function memberColumns(): array
+    {
+        return [];
     }
 
     /**
@@ -77,7 +97,17 @@ abstract class ResourceGroup extends Resource
      */
     final public function membersQuery(array $members): Builder
     {
-        return $this->recordQuery()->where(fn (Builder $query) => $this->scopeToMembers($query, $members));
+        // `getEloquentQuery()` leaves out its scope over every member meanwhile (an override that skips the parent still
+        // gets this narrowing): the members appear once in the query
+        $this->narrowing = true;
+
+        try {
+            $query = $this->recordQuery();
+        } finally {
+            $this->narrowing = false;
+        }
+
+        return $query->where(fn (Builder $query) => $this->scopeToMembers($query, $members));
     }
 
     /**
@@ -165,6 +195,20 @@ abstract class ResourceGroup extends Resource
         $viewed = $this->allowedMembers('view', $user);
 
         return array_values(array_filter($this->allowedMembers('delete', $user), fn (Resource $member): bool => in_array($member, $viewed, true)));
+    }
+
+    /**
+     * The members "Empty the trash" reaches from the list with these filters: `trashMembers()` among those it lists
+     * (`listedMembers()`). Empty, the list offers no "Empty the trash". No query.
+     *
+     * @param  array<string, mixed>  $filters
+     * @return list<\Hata\Resources\Resource>
+     */
+    public function emptiedMembers(HataUser $user, array $filters): array
+    {
+        $listed = $this->listedMembers($user, $filters);
+
+        return array_values(array_filter($this->trashMembers($user), fn (Resource $member): bool => in_array($member, $listed, true)));
     }
 
     /**

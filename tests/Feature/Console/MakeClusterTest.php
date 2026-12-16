@@ -97,6 +97,9 @@ it('refuses an unusable cluster and writes nothing', function (string $name, str
     'a name that is no class name' => ['123', 'cannot be a class name'],
     'a key a page has' => ['Reports', 'The key [reports] is already the page'],
     'a key of the admin\'s own section' => ['Users', 'The key [users] is the first segment of the admin\'s own pages'],
+    'the key of Hata\'s All blocks' => ['Blocks', 'The key [blocks] is Hata\'s own: All blocks'],
+    'the key of the pages\' route names' => ['Pages', 'The key [pages] names the routes of the admin\'s pages and clusters'],
+    'the key of the clusters\' route names' => ['Clusters', 'The key [clusters] names the routes of the admin\'s pages and clusters'],
 ]);
 
 it('refuses a cluster class file that exists, and a page --cluster that is no class name', function () {

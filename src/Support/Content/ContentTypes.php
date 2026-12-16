@@ -2,6 +2,7 @@
 
 namespace Hata\Support\Content;
 
+use Hata\Content\BlocksResource;
 use Hata\Content\BlockType;
 use Hata\Content\ContentType;
 use Hata\Content\TermFilter;
@@ -70,6 +71,10 @@ class ContentTypes
         // the home's key is the home type's (`hata.content.home`), never a site's own type's
         if ($type->key() === HomeType::KEY && ! $type instanceof HomeType) {
             throw new InvalidArgumentException('The content type ['.$type::class.'] cannot use the key ['.HomeType::KEY.']: it is the home page\'s (`hata.content.home`). Give the type another key, or extend '.HomeType::class.' and name it in `hata.content.home`.');
+        }
+
+        if (($refusal = BlocksResource::keyRefusal($type->key(), 'content type')) !== null) {
+            throw new InvalidArgumentException($refusal);
         }
 
         if (isset($this->types[$type->key()])) {

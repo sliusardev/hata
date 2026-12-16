@@ -256,7 +256,7 @@ abstract class Resource
 
     /**
      * The label of a control that leads to the resource's create page where it is offered beside others (a group's
-     * create control): "Create" by default; a content type's names it ("Create page").
+     * create control): "Add" (`hata::resources.list.create`) by default; a content type names its own.
      */
     public function createLabel(): string
     {

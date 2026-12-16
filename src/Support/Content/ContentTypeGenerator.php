@@ -2,6 +2,7 @@
 
 namespace Hata\Support\Content;
 
+use Hata\Content\BlocksResource;
 use Hata\Content\BlockType;
 use Hata\Hata;
 use Hata\Models\Entry;
@@ -141,6 +142,10 @@ class ContentTypeGenerator
     {
         if (preg_match('/\A[a-z0-9_-]+\z/', $key) !== 1) {
             throw new InvalidArgumentException("The key [{$key}] may contain only lowercase Latin letters, digits, hyphens and underscores.");
+        }
+
+        if (($refusal = BlocksResource::keyRefusal($key, 'content type')) !== null) {
+            throw new InvalidArgumentException($refusal.' Use --key.');
         }
 
         if ($this->types->find($key) !== null) {

@@ -2,6 +2,7 @@
 
 namespace Hata\Support\Resources;
 
+use Hata\Content\BlocksResource;
 use Hata\Hata;
 use Hata\Resources\Concerns\Searchable;
 use Hata\Resources\ResourceKind;
@@ -211,6 +212,10 @@ class ResourceGenerator
     {
         if (File::exists($classFile)) {
             throw new InvalidArgumentException("The file [{$classFile}] already exists.");
+        }
+
+        if (($refusal = BlocksResource::keyRefusal($key, 'resource')) !== null) {
+            throw new InvalidArgumentException($refusal.' Name the resource after another model.');
         }
 
         $existing = $this->resources->all()[$key] ?? null;

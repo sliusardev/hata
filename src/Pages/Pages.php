@@ -3,6 +3,7 @@
 namespace Hata\Pages;
 
 use Closure;
+use Countable;
 use Hata\Hata;
 use Hata\Resources\Resources;
 use Hata\Support\Admin\Registry\Entry;
@@ -14,6 +15,7 @@ use Hata\Tables\Columns\Layout\Stack;
 use Hata\Tables\ContentGrid;
 use Hata\Tables\Filters\Filter;
 use Hata\Tables\Record;
+use Illuminate\Routing\CompiledRouteCollection;
 use Illuminate\Routing\RouteCollectionInterface;
 use Illuminate\Support\Facades\Route;
 use InvalidArgumentException;
@@ -66,8 +68,8 @@ final class Pages extends Registry
     public const array ROUTE_NAME_SEGMENTS = ['pages', 'clusters'];
 
     /**
-     * `takenSegments()`'s answer, by route collection: the number of routes and the admin path it was read with, and the
-     * segments. A route added since (or another admin path) reads the routes again.
+     * `takenSegments()`'s answer, by route collection: the number of routes (0 for a cached list, never counted) and the
+     * admin path it was read with, and the segments. A route added since (or another admin path) reads the routes again.
      *
      * @var WeakMap<RouteCollectionInterface, array{int, string, list<string>}>|null
      */
@@ -76,7 +78,7 @@ final class Pages extends Registry
     /**
      * Hata's own pages (`addOwn()`), by key: their class and the permission it declares.
      *
-     * @var array<string, array{class: class-string<Page>, permission: string|null, cluster: class-string<Cluster>|null}>
+     * @var array<string, array{class: class-string<Page>, permission: string|Closure|null, cluster: class-string<Cluster>|null}>
      */
     private array $own = [];
 
@@ -666,20 +668,23 @@ final class Pages extends Registry
     public static function takenSegments(): array
     {
         $routes = Route::getRoutes();
-        $all = $routes->getRoutes();
-        $count = count($all);
         $prefix = trim((string) config('hata.panel.path'), '/').'/';
         self::$taken ??= new WeakMap;
         $known = self::$taken[$routes] ?? null;
 
-        // read once per route list: every page, cluster and clustered resource asks while it registers
+        // Read once per route list: every page, cluster and clustered resource asks while it registers (some 30 times
+        // a request). A cached route list (`route:cache`) is complete when it is loaded and makes every Route anew on
+        // each `getRoutes()`, so it is read once whatever; a list being built is read again when it has grown.
+        $compiled = $routes instanceof CompiledRouteCollection;
+        $count = $compiled ? 0 : ($routes instanceof Countable ? count($routes) : count($routes->getRoutes()));
+
         if ($known !== null && $known[0] === $count && $known[1] === $prefix) {
             return $known[2];
         }
 
         $segments = self::RESERVED;
 
-        foreach ($all as $route) {
+        foreach ($routes->getRoutes() as $route) {
             $name = (string) $route->getName();
 
             // a cluster's own routes (its redirect, its resources' pages: the route default `cluster`) sit at its key
