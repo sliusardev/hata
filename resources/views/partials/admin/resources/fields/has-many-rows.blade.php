@@ -1,8 +1,8 @@
 {{--
     The rows of a resource's relationship Repeater, edited inside the parent's form (Hata\Forms\Components\Relationships\HasManyRepeater). Receives
     $field, $readOnly and $fieldLabel; the rows are the page's `children.<relation>`, not `$model`. Each row is a line
-    of its sub-fields (drawn with their own partials at `children.<relation>.<index>.<sub>`, side by side on wide
-    screens) with a drag handle and its actions; a drag is the shared one (`sortableRows`, levels off; the copy that
+    of its sub-fields (drawn with their own partials at `children.<relation>.<index>.<sub>`, side by side when the
+    row is wide enough, stacked otherwise) with a drag handle and its actions; a drag is the shared one (`sortableRows`, levels off; the copy that
     follows the pointer names the row by its first field's value), and every change is one of the page's actions
     (addChildRow, removeChildRow, moveChildRow for a drop and for up and down), so the rows change only on the server.
     A field that is not `reorderable()`, or holds a single row, draws neither the handle nor up and down and loads no
@@ -17,6 +17,15 @@
     $resourceForm = $this->form;
     $last = count($rows) - 1;
     $reorders = ! $readOnly && $field->isReorderable && count($rows) > 1;
+    // the sub-fields sit side by side once the row's own width gives each about 11rem, stacked below that (a container
+    // query, so a narrow main column stacks them as a phone does); the classes are literal for Tailwind's scan
+    $columns = match (min(count($field->subFields), 5)) {
+        1 => '',
+        2 => '@[22rem]:grid-flow-col @[22rem]:auto-cols-fr',
+        3 => '@[33rem]:grid-flow-col @[33rem]:auto-cols-fr',
+        4 => '@[44rem]:grid-flow-col @[44rem]:auto-cols-fr',
+        default => '@[55rem]:grid-flow-col @[55rem]:auto-cols-fr',
+    };
 @endphp
 
 <div class="space-y-3" role="group" aria-label="{{ $label }}" data-test="has-many-{{ $relation }}">
@@ -49,10 +58,10 @@
                         @include('hata::partials.admin.sortable.handle', ['test' => 'has-many-'.$relation.'-handle-'.$index, 'handleLabel' => null])
                     @endif
 
-                    <div class="min-w-0 flex-1 space-y-2">
-                        <div class="grid gap-3 md:auto-cols-fr md:grid-flow-col">
+                    <div class="@container min-w-0 flex-1 space-y-2">
+                        <div class="grid gap-3 {{ $columns }}">
                             @foreach ($field->subFields as $subField)
-                                <div class="min-w-0" wire:key="{{ $model }}-{{ $rowKey }}-{{ $subField->name }}" data-test="field-{{ $relation }}-{{ $index }}-{{ $subField->name }}">
+                                <div class="min-w-0" wire:key="{{ $model }}-{{ $rowKey }}-{{ $index }}-{{ $subField->name }}" data-test="field-{{ $relation }}-{{ $index }}-{{ $subField->name }}">
                                     @include($subField->viewName(), [
                                         'field' => $subField,
                                         'model' => $model.'.'.$index.'.'.$subField->name,

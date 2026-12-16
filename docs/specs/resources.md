@@ -338,6 +338,11 @@ removed ones deleted.
   `ResourceFormPage::moveChildRow($field, $from, $to)`; `reorderable(false)` draws neither, and the page then moves
   nothing (a forged call changes nothing). A read-only form draws neither either. Nothing is stored before Save.
 - `maxItems(n)`: the most rows the form takes (100 unless set).
+- A row's sub-fields sit side by side when the row itself is wide enough (about 11rem a field, a container query),
+  and one under another below that, in a narrow main column as on a phone.
+- A row keeps its element across a move (keyed by its id), and its sub-fields are keyed by its place too: their
+  inputs bind to the row's index, so a moved or shifted row's inputs are made anew at its new place and show its own
+  values.
 - A row's id only finds a child of the record being saved; the foreign key and the order column are set by Hata.
 - A removed row that other rows still point at (a foreign key refuses the delete) is kept, and the save stops with
   the error `rows_in_use` under the rows. Nothing is saved.

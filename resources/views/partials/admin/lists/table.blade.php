@@ -42,7 +42,7 @@
                     :aria-label="__('hata::resources.list.search')"
                     maxlength="200"
                     clearable
-                    class="sm:max-w-xs"
+                    class="sm:max-w-xs sm:flex-1 sm:basis-48"
                     data-test="list-search"
                 />
             @endif

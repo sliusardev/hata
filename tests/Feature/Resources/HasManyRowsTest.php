@@ -259,6 +259,48 @@ it('rewrites the positions after a drag in the form', function () {
     ]);
 });
 
+/**
+ * Each drawn row's sub-fields as `[row id, wrapper key, the index its input binds]`, in the page's order. A row keeps
+ * its element across a move (keyed by its id), so its sub-fields' wrappers carry the row's index: a moved row's
+ * inputs are made anew, bound to the row's new place, instead of the browser keeping inputs bound to the old index.
+ *
+ * @return list<array{0: string, 1: string, 2: string}>
+ */
+function drawnSpecNames(Testable $form): array
+{
+    preg_match_all(
+        '/wire:key="children\.specs-id-(\d+)-(\d+)-name".*?wire:model[^=]*="children\.specs\.(\d+)\.name"/s',
+        $form->html(),
+        $matches,
+        PREG_SET_ORDER,
+    );
+
+    return array_map(fn (array $match): array => [$match[1], $match[2], $match[3]], $matches);
+}
+
+it('binds each row\'s inputs to its own place after a move or a remove, so the values follow their row', function () {
+    $machine = machineWithSpecs('Press', ['Power' => '1500', 'Weight' => '40', 'Noise' => '70']);
+    [$power, $weight, $noise] = array_map(strval(...), array_column(storedSpecs($machine), 0));
+    $this->actingAs(rowsEditor());
+
+    $form = specsEditForm($machine);
+    expect(drawnSpecNames($form))->toBe([[$power, '0', '0'], [$weight, '1', '1'], [$noise, '2', '2']]);
+
+    // a drag to the top: every row's wrapper is keyed anew with its place, and its input reads that place's value
+    $form->call('moveChildRow', 'specs', 2, 0);
+    expect(drawnSpecNames($form))->toBe([[$noise, '0', '0'], [$power, '1', '1'], [$weight, '2', '2']])
+        ->and(array_column($form->get('children.specs'), 'name'))->toBe(['Noise', 'Power', 'Weight']);
+
+    // the up button
+    $form->call('moveChildRow', 'specs', 2, 1);
+    expect(drawnSpecNames($form))->toBe([[$noise, '0', '0'], [$weight, '1', '1'], [$power, '2', '2']]);
+
+    // a remove shifts the rows after it
+    $form->call('removeChildRow', 'specs', 0);
+    expect(drawnSpecNames($form))->toBe([[$weight, '0', '0'], [$power, '1', '1']])
+        ->and(array_column($form->get('children.specs'), 'name'))->toBe(['Weight', 'Power']);
+});
+
 it('adds and removes rows in the form, up to the most it takes, and saves them', function () {
     $machine = machineWithSpecs('Press', ['Power' => '1500']);
     $this->actingAs(rowsEditor());
