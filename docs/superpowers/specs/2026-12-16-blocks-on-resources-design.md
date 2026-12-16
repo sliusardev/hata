@@ -227,6 +227,28 @@ moves onto the resource list and the resource actions (`BlockListTest`, `BlockLi
 (`admin.pages.block-positions`). The routes `admin.blocks` and
 `admin.blocks.positions` are gone, with no alias (no real site yet). The demo's links and the docs follow.
 
+### Part 4 — drag to reorder, one shared mechanism (added by the owner 2026-12-16)
+
+The owner likes the menu editor's drag and drop and wants the same everywhere items have an order. Today only
+`MenuItems` drags (its own `menu-items.js`, a tree with levels); `Repeater` and `Builder` rows and the block positions
+have only up and down buttons; `HasManyRepeater` rows use Livewire's `x-sort` (a different look, no levels).
+
+- **One shared drag core, built from the menu's code**, not from a simpler library: the handle, the 5 px threshold,
+  the ghost copy of the bar following the pointer, the dashed place of the same height, edge scrolling, Escape to
+  cancel, RTL, and the move done by a server action (the browser never reorders the DOM itself). The menu then runs
+  on that core with levels switched on and must look and behave exactly as today: visually nothing gets worse.
+- **Flat lists:** `Repeater`, `Builder`, `HasManyRepeater` rows and the Positions page's rows drag on the same core
+  with levels off. Filament's name: `->reorderable()` (on by default for these, as Filament; `->reorderable(false)`
+  turns it off) — check the current field API first and keep its existing names where they exist.
+- **Big rows:** only the handle starts a drag; the ghost shows the row's heading (its title, or the start of its
+  rich text, as the collapsed bar already does), never a copy of the editors.
+- **Buttons stay:** up and down (and the menu's move menu) remain for keyboard and phone; the server actions they call
+  are the same ones the drop calls (`moveRow` gains a move-to-index form, or a sibling action; `moveChildRow` already
+  takes from/to; Positions gets a move-to action under the same access rules as its buttons).
+- **Extendable:** the core is one Alpine component in a lazy chunk, loaded only where a reorderable field or list is on
+  the page; a module's own tree (categories, say) uses it with levels on. A read-only form draws no handle.
+- **Cost:** no query added; one small shared script instead of the menu's own.
+
 ### Docs
 
 - Decision 114 "Blocks run on the resource engine: a resource group, resources in clusters" (date, reason, cost),
@@ -301,6 +323,10 @@ ask about merge, push and the v0.26.0 tag.
      old Positions component, the tabs partial and the routes `admin.blocks*`.
    - Tests move per Part 2, with the list cost tests kept: 2 blocks of 1 type and 12 blocks of 4 types make the same
      number of queries. Tests for the Blocks menu, the tabs, access and the Positions page.
+3b. **Task 3b — drag to reorder (Opus), Part 4.** Extract the shared core from `menu-items.js`, move the menu onto
+   it unchanged, then `Repeater`/`Builder`/`HasManyRepeater` rows and the Positions page. Tests: the server move
+   actions (to-index, bounds, read-only refused, access on Positions), the menu's existing tests unchanged; a browser
+   pass in Task 4 drags in each place. `npm run build`, `dist/` committed.
 4. **Task 4 — docs and demo (me, inline).** Decision 114, specs, website, demo links and a browser pass of the demo's
    Blocks screen (both tabs, filters, create, trash, positions) in headless Chrome.
 
