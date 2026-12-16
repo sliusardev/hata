@@ -269,7 +269,8 @@ abstract class ResourceFormPage extends Component
 
         // a resource the component's panel does not list is not there, nor an unavailable one (a switched-off content
         // type): checked on the page and on every update of an open form (the first read of the request)
-        abort_unless($resource !== null && in_array($this->panelId, $resources->panelsOf($resource), true) && $resource->isAvailable(), 404);
+        // a group (`ResourceGroup`) has no form: its records are created and edited on their members' pages
+        abort_unless($resource !== null && ! $resource->isGroup() && in_array($this->panelId, $resources->panelsOf($resource), true) && $resource->isAvailable(), 404);
 
         return $resource;
     }

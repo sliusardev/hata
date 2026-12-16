@@ -166,6 +166,9 @@ class Resources
      * is one definition with one set of permissions. The same class twice for one panel, or another class under a
      * taken key, is refused, as before.
      *
+     * A resource group (`ResourceGroup`) registers no permissions (its members' decide), and is refused
+     * (`InvalidArgumentException`) when its members cannot share one list (`ResourceGroup::checkMembers()`).
+     *
      * @throws ResourceRegistrationException
      */
     public function register(Resource $resource, string $panel = 'admin'): void
@@ -224,6 +227,11 @@ class Resources
 
         if (isset($this->resources[$key]) || ($kind === ResourceKind::Site && array_key_exists($key, $this->permissions->groups()))) {
             throw ResourceRegistrationException::keyTaken($key);
+        }
+
+        // a group lists its members' records: they must share its model and agree on its tabs
+        if ($resource instanceof ResourceGroup) {
+            $resource->checkMembers();
         }
 
         $declaredTable = $resource->table();
@@ -305,7 +313,8 @@ class Resources
             $this->rootOwners = [];
         }
 
-        if ($kind === ResourceKind::Site) {
+        // a group owns no permissions: its members' decide
+        if ($kind === ResourceKind::Site && ! $resource->isGroup()) {
             $this->permissions->register($key, $resource->readOnly() ? ['view'] : self::ACTIONS, 'hata_permissions');
         }
 
@@ -975,7 +984,7 @@ class Resources
     public function searchable(): array
     {
         // a content type's records fill their own index (`Entry::searchIndexSource()`)
-        return array_filter($this->resources, fn (Resource $resource): bool => $resource->kind() !== ResourceKind::Content && in_array(Searchable::class, class_uses_recursive($resource::getModel()), true));
+        return array_filter($this->resources, fn (Resource $resource): bool => $resource->kind() !== ResourceKind::Content && ! $resource->isGroup() && in_array(Searchable::class, class_uses_recursive($resource::getModel()), true));
     }
 
     /**
@@ -1076,8 +1085,8 @@ class Resources
         $class = $model instanceof Model ? $model::class : $model;
 
         foreach ($this->resources as $resource) {
-            // many content types share `Entry`: none of them is the resource of the model
-            if ($resource->kind() !== ResourceKind::Content && $resource::getModel() === $class) {
+            // many content types share `Entry`: none of them is the resource of the model, nor is a group of resources
+            if ($resource->kind() !== ResourceKind::Content && ! $resource->isGroup() && $resource::getModel() === $class) {
                 return $resource;
             }
         }

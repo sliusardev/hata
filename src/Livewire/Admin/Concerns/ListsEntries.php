@@ -6,15 +6,17 @@ use Flux\Flux;
 use Hata\Actions\Content\BulkEntries;
 use Hata\Actions\Content\DeleteEntry;
 use Hata\Actions\Content\EmptyEntryTrash;
-use Hata\Actions\Content\PruneEntryTrash;
 use Hata\Actions\Content\RestoreEntry;
 use Hata\Actions\Content\SetEntryStatus;
 use Hata\Actions\Content\TrashEntry;
+use Hata\Actions\Resources\PruneRecordTrash;
+use Hata\Content\BlockType;
 use Hata\Content\ContentType;
 use Hata\Contracts\HataUser;
 use Hata\Enums\EntryStatus;
 use Hata\Exceptions\ProtectedActionException;
 use Hata\Models\Entry;
+use Hata\Support\Content\ContentTypes;
 use Hata\Support\Content\EntryListQuery;
 use Hata\Support\Localization\ContentLocales;
 use Hata\Support\Localization\Language;
@@ -131,12 +133,16 @@ trait ListsEntries
         $this->locale = $this->validLocale($this->locale !== '' ? $this->locale : (string) session(self::LOCALE_SESSION_KEY));
         session()->put(self::LOCALE_SESSION_KEY, $this->locale);
 
-        // At most once an hour, after the response is sent: block records whose time in the trash is over (block types
-        // only; removed in roadmap item 7).
+        // At most once an hour, after the response is sent: block records whose time in the trash is over, each block
+        // type through the resources' prune (`PruneRecordTrash::forResource()`).
         if (Cache::add('content.prune_trash', true, now()->addHour())) {
             defer(function (): void {
                 try {
-                    app(PruneEntryTrash::class)->handle();
+                    foreach (app(ContentTypes::class)->all() as $type) {
+                        if ($type instanceof BlockType) {
+                            app(PruneRecordTrash::class)->forResource($type);
+                        }
+                    }
                 } catch (Throwable $exception) {
                     report($exception);
                 }

@@ -15,6 +15,7 @@ use Hata\Models\Concerns\HasSearchIndex;
 use Hata\Panels\Concerns\InteractsWithPanel;
 use Hata\Resources\Concerns\Searchable;
 use Hata\Resources\Resource;
+use Hata\Resources\ResourceGroup;
 use Hata\Resources\Resources;
 use Hata\Support\Admin\Lists\BulkAction;
 use Hata\Support\Admin\Lists\ListContext;
@@ -779,15 +780,28 @@ abstract class ResourceListPage extends Component
 
     /**
      * The address the first column links to: the record's edit page, once that page exists and for a user it opens
-     * for (`view` on the record, as the edit page checks), so a user who may only create gets no link to a 403.
+     * for (`view` on the record, as the edit page checks), so a user who may only create gets no link to a 403. On a
+     * group's list, the edit page of the record's member.
      *
      * @return Closure(Model): ?string
      */
     protected function rowUrl(): Closure
     {
         $resource = $this->resource;
-        $exists = $resource->hasPage('edit');
         $user = $this->listUser();
+
+        if ($resource instanceof ResourceGroup) {
+            // a group's row leads to its member's edit page (a method call per row, no query)
+            return function (Model $record) use ($resource, $user): ?string {
+                $member = $resource->memberFor($record);
+
+                return $member !== null && $member->hasPage('edit') && $member->allows('view', $user, $record)
+                    ? $member->getUrl('edit', ['record' => $record->getKey()])
+                    : null;
+            };
+        }
+
+        $exists = $resource->hasPage('edit');
 
         return fn (Model $record): ?string => $exists && $resource->allows('view', $user, $record)
             ? $resource->getUrl('edit', ['record' => $record->getKey()])

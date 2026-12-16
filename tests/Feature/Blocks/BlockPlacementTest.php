@@ -2,7 +2,7 @@
 
 use App\Models\User;
 use Hata\Actions\Blocks\SaveBlockPlacement;
-use Hata\Actions\Content\DeleteEntry;
+use Hata\Actions\Resources\ForceDeleteRecord;
 use Hata\Actions\Resources\UnlinkTranslation;
 use Hata\Content\Types\PostsType;
 use Hata\Exceptions\ProtectedActionException;
@@ -157,9 +157,10 @@ it('removes the placement when the block is deleted for good', function () {
     app(SaveBlockPlacement::class)->handle($actor, $banner->group, ['position' => 'footer', 'visibility' => 'all']);
     app(SaveBlockPlacement::class)->handle($actor, $kept->group, ['position' => 'footer', 'visibility' => 'all']);
 
-    app(DeleteEntry::class)->handle($actor, $banner);
+    app(ForceDeleteRecord::class)->handle($actor, $banner->type(), $banner);
 
-    expect(BlockPlacement::query()->pluck('entry_group_id')->all())->toBe([$kept->entry_group_id]);
+    expect(BlockPlacement::query()->pluck('entry_group_id')->all())->toBe([$kept->entry_group_id])
+        ->and(EntryGroup::query()->whereKey($banner->entry_group_id)->exists())->toBeFalse();
 });
 
 it('keeps the placement with the original group when a translation is unlinked', function () {

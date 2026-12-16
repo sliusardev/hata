@@ -26,8 +26,8 @@ class ReindexResourceSearch extends Command
     public function handle(Resources $resources): int
     {
         $key = $this->argument('resource');
-        // a content type's records fill their own index (`hata:content-reindex-search`)
-        $all = array_filter($resources->all(), fn (Resource $resource): bool => $resource->kind() !== ResourceKind::Content);
+        // a content type's records fill their own index (`hata:content-reindex-search`); a group owns no records
+        $all = array_filter($resources->all(), fn (Resource $resource): bool => $resource->kind() !== ResourceKind::Content && ! $resource->isGroup());
 
         if (is_string($key)) {
             if (! isset($all[$key])) {

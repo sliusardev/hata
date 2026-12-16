@@ -139,7 +139,7 @@ it('moves picked rows to the trash parents first, counting a child that went wit
     expect($second->fresh()->trashed())->toBeTrue()->and($beside->fresh()->trashed())->toBeFalse();
 })->with('trees');
 
-it('prunes the content types with the resources, each with its trashed subtree, and leaves the block types to content\'s prune', function () {
+it('prunes the content types and the block types with the resources, each content type with its trashed subtree', function () {
     app(ContentTypes::class)->register(new BannersBlockType);
     $old = Entry::factory()->create(['slug' => 'old']);
     $below = Entry::factory()->childOf($old)->create(['slug' => 'below']);
@@ -158,12 +158,8 @@ it('prunes the content types with the resources, each with its trashed subtree, 
 
     expect(Entry::withTrashed()->find($old->id))->toBeNull()
         ->and(Entry::withTrashed()->find($below->id))->toBeNull()
-        ->and(Entry::withTrashed()->find($banner->id))->not->toBeNull()
+        ->and(Entry::withTrashed()->find($banner->id))->toBeNull()
         ->and(CatalogSection::withTrashed()->find($section->id))->toBeNull();
-
-    $this->artisan('hata:content-prune-trash')->assertSuccessful();
-
-    expect(Entry::withTrashed()->find($banner->id))->toBeNull();
 });
 
 it('deletes a trashed child for good and leaves its parent in the trash', function () {

@@ -15,7 +15,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 
 /**
- * Blocks list only; removed in roadmap item 7. Its `purge()` is also the block types' prune's (`PruneEntryTrash`).
+ * Blocks list only; removed in roadmap item 7.
  */
 class DeleteEntry
 {
@@ -43,7 +43,7 @@ class DeleteEntry
 
     /**
      * Removes trashed records for good with every trashed record under their paths, without authorization (for
-     * this action and PruneEntryTrash, inside their transaction): their media usages and redirects, the rows, then the
+     * this action and `BulkEntries`, inside their transaction): their media usages and redirects, the rows, then the
      * groups left without any record, trashed ones counted, with their usages. Seven queries whatever the number of
      * records (six for block types' records, which have no redirects).
      *

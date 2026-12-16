@@ -27,6 +27,7 @@ use Hata\Tables\Actions\Action;
 use Hata\Tables\Columns\Column;
 use Hata\Tables\Columns\Layout\Component;
 use Hata\Tables\Filters\Filter;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -673,6 +674,27 @@ abstract class Resource
         }
 
         return $this->can($action, $user, $record);
+    }
+
+    /**
+     * The resource that owns the record's rules (its permissions, title, edit page and hooks): the resource itself; a
+     * group's (`ResourceGroup`) is the record's member. The engine asks it wherever it holds a resource and a record
+     * before acting (the list's row entries, the resource actions). A method call, no query.
+     *
+     * @throws AuthorizationException when no resource owns the record (a group without the record's member)
+     */
+    public function recordResource(Model $record): Resource
+    {
+        return $this;
+    }
+
+    /**
+     * Whether this is a group of resources (`ResourceGroup`), which owns nothing: the consumers that walk the
+     * resources to act on data or to register something (the prune, the reindex, the permissions, the menu) skip it.
+     */
+    final public function isGroup(): bool
+    {
+        return $this instanceof ResourceGroup;
     }
 
     /**

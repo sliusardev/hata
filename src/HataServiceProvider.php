@@ -22,7 +22,6 @@ use Hata\Console\Commands\MakeResource;
 use Hata\Console\Commands\MakeTheme;
 use Hata\Console\Commands\MoveMediaDisk;
 use Hata\Console\Commands\OptimizeMedia;
-use Hata\Console\Commands\PruneContentTrash;
 use Hata\Console\Commands\PruneMediaDeletions;
 use Hata\Console\Commands\ReindexContentSearch;
 use Hata\Console\Commands\ReindexResourceSearch;
@@ -410,7 +409,6 @@ class HataServiceProvider extends ServiceProvider
             MakeTheme::class,
             MoveMediaDisk::class,
             OptimizeMedia::class,
-            PruneContentTrash::class,
             PruneMediaDeletions::class,
             ResourcesPathsCommand::class,
             ResourcesPruneTrashCommand::class,
@@ -419,7 +417,6 @@ class HataServiceProvider extends ServiceProvider
 
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
             $schedule->command('hata:media-prune-deleted')->daily();
-            $schedule->command('hata:content-prune-trash')->daily();
             $schedule->command('hata:resources-prune-trash')->daily();
         });
 

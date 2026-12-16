@@ -16,6 +16,7 @@ use Hata\Pages\Pages;
 use Hata\Panels\Panel;
 use Hata\Panels\Panels;
 use Hata\Resources\Resource;
+use Hata\Resources\ResourceGroup;
 use Hata\Resources\ResourceKind;
 use Hata\Resources\Resources;
 use Hata\Resources\RoleResource;
@@ -32,11 +33,13 @@ use Hata\Support\Localization\ContentLocales;
 use Hata\Support\Permissions\PermissionRegistry;
 use Hata\Support\PublicSite\PublicSources;
 use Hata\Support\Resources\PublicResourceRecords;
+use Hata\Support\Resources\ResourceGroupAccess;
 use Hata\Support\Resources\ResourcePaths;
 use Hata\Support\Resources\ResourceSource;
 use Hata\Support\Resources\ResourceTranslations;
 use Hata\Support\Resources\RootPathLock;
 use Hata\Support\Resources\ViewOnSite;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Schema\Blueprint;
@@ -57,7 +60,7 @@ class ResourcesServiceProvider extends ServiceProvider
      * Binds the registry with the resources listed in `config/hata.php` → `resources`, in that order, and adds its
      * public source (`resources`, ResourceSource, after content's) to `Hata::publicSources()`. A config cache built
      * before the list existed has no such key; the site then has no resources. `ResourcePaths` and
-     * `PublicResourceRecords` are scoped.
+     * `PublicResourceRecords` and `ResourceGroupAccess` are scoped.
      */
     public function register(): void
     {
@@ -95,6 +98,8 @@ class ResourcesServiceProvider extends ServiceProvider
         $this->app->singleton(RootPathLock::class);
         // remembers the lists of `resource_records()` for the request
         $this->app->scoped(PublicResourceRecords::class);
+        // the members of each resource group that allow an action, for the request (`ResourceGroup::allowedMembers()`)
+        $this->app->scoped(ResourceGroupAccess::class);
     }
 
     /**
@@ -232,7 +237,7 @@ class ResourcesServiceProvider extends ServiceProvider
     private function registerTrashEntries(): void
     {
         $inTrash = fn (ListContext $context): bool => $context->isTrash() && ($context->resource?->trashes() ?? false);
-        $allows = fn (string $action): \Closure => fn (HataUser $user, Model $record, ListContext $context): bool => $context->resource?->allows($action, $user, $record) ?? false;
+        $allows = fn (string $action): \Closure => fn (HataUser $user, Model $record, ListContext $context): bool => self::owner($context, $record)?->allows($action, $user, $record) ?? false;
         $mayAll = fn (string $action): \Closure => fn (HataUser $user, ListContext $context): bool => $context->resource?->allows($action, $user) ?? false;
 
         Hata::columns('resources.*')->add(new TableColumn(
@@ -301,7 +306,7 @@ class ResourcesServiceProvider extends ServiceProvider
     private function registerPublishingEntries(): void
     {
         $publishes = fn (ListContext $context): bool => ! $context->isTrash() && $context->resource !== null && $context->resource->publishes() && $context->resource->publishesInForm();
-        $edits = fn (HataUser $user, Model $record, ListContext $context): bool => $context->resource?->allows('edit', $user, $record) ?? false;
+        $edits = fn (HataUser $user, Model $record, ListContext $context): bool => self::owner($context, $record)?->allows('edit', $user, $record) ?? false;
         $state = function (Model $record): ?EntryState {
             $state = method_exists($record, 'state') ? $record->state() : null;
 
@@ -421,8 +426,9 @@ class ResourcesServiceProvider extends ServiceProvider
                 $panel = $this->app->make(Panels::class)->get($id);
 
                 foreach ($this->app->make(Resources::class)->in($id) as $key => $resource) {
-                    // a core resource's item is Hata's own (`HataServiceProvider::registerAdminMenu()`), a content type's content's
-                    if ($resource->kind() !== ResourceKind::Site || ! $resource->isAvailable()) {
+                    // a core resource's item is Hata's own (`HataServiceProvider::registerAdminMenu()`), a content type's content's;
+                    // a group has none (a cluster or a parent item shows it)
+                    if ($resource->kind() !== ResourceKind::Site || $resource->isGroup() || ! $resource->isAvailable()) {
                         continue;
                     }
 
@@ -525,22 +531,31 @@ class ResourcesServiceProvider extends ServiceProvider
      * allows nothing, so a forged row delete is a 403 rather than a 404 (a forged bulk delete is a 404: the bulk bar
      * names only the actions it shows). A site removes or changes them by key under
      * `resources.*` or `resources.<key>` (a content type's: `content.*`, its group or `content.<key>`); the list runs a
-     * Delete whose handler is still `DeleteRecord` itself, so its dialog can name the record.
+     * Delete whose handler is still `DeleteRecord` itself, so its dialog can name the record. Every entry that holds a
+     * record asks the record's own resource (`Resource::recordResource()`): on a group's list (`ResourceGroup`) the
+     * record's member decides, and Edit, Show and View on site lead to its pages.
      */
     private function registerListActions(): void
     {
-        $allows = fn (string $action): \Closure => fn (HataUser $user, Model $record, ListContext $context): bool => $context->resource?->allows($action, $user, $record) ?? false;
+        $allows = fn (string $action): \Closure => fn (HataUser $user, Model $record, ListContext $context): bool => self::owner($context, $record)?->allows($action, $user, $record) ?? false;
+        // a group's rows link to their members' edit pages (a group has none of its own)
+        $hasEditPage = fn (ListContext $context): bool => ! $context->isTrash() && $context->resource !== null && ($context->resource->isGroup() || $context->resource->hasPage('edit'));
+        $editPageOf = function (ListContext $context, Model $record): ?Resource {
+            $owner = self::owner($context, $record);
+
+            return $owner !== null && ($owner === $context->resource || $owner->hasPage('edit')) ? $owner : null;
+        };
 
         Hata::rowActions(self::LIST_TARGETS)
             ->add(RowAction::link(
                 'edit',
                 'hata::resources.actions.edit',
                 'pencil-square',
-                fn (Model $record, ListContext $context): string => (string) $context->resource?->getUrl('edit', ['record' => $record->getKey()]),
-                visibleIn: fn (ListContext $context): bool => ! $context->isTrash() && $context->resource?->hasPage('edit') === true,
-                permission: fn (HataUser $user, Model $record, ListContext $context): bool => $context->resource !== null
-                    && $context->resource->allows('view', $user, $record)
-                    && ($context->resource->readOnly() || $context->resource->allows('edit', $user, $record)),
+                fn (Model $record, ListContext $context): string => (string) self::owner($context, $record)?->getUrl('edit', ['record' => $record->getKey()]),
+                visibleIn: $hasEditPage,
+                permission: fn (HataUser $user, Model $record, ListContext $context): bool => ($owner = $editPageOf($context, $record)) !== null
+                    && $owner->allows('view', $user, $record)
+                    && ($owner->readOnly() || $owner->allows('edit', $user, $record)),
                 order: 10,
             ))
             // a record the user may view but not edit (a stronger user, the super-admin role) opens read-only
@@ -548,22 +563,25 @@ class ResourcesServiceProvider extends ServiceProvider
                 'show',
                 'hata::resources.actions.view',
                 'eye',
-                fn (Model $record, ListContext $context): string => (string) $context->resource?->getUrl('edit', ['record' => $record->getKey()]),
-                visibleIn: fn (ListContext $context): bool => ! $context->isTrash() && $context->resource?->hasPage('edit') === true,
-                permission: fn (HataUser $user, Model $record, ListContext $context): bool => $context->resource !== null
-                    && ! $context->resource->readOnly()
-                    && $context->resource->allows('view', $user, $record)
-                    && ! $context->resource->allows('edit', $user, $record),
+                fn (Model $record, ListContext $context): string => (string) self::owner($context, $record)?->getUrl('edit', ['record' => $record->getKey()]),
+                visibleIn: $hasEditPage,
+                permission: fn (HataUser $user, Model $record, ListContext $context): bool => ($owner = $editPageOf($context, $record)) !== null
+                    && ! $owner->readOnly()
+                    && $owner->allows('view', $user, $record)
+                    && ! $owner->allows('edit', $user, $record),
                 order: 11,
             ))
             ->add(RowAction::link(
                 'view',
                 'hata::content.list.actions.view',
                 'arrow-top-right-on-square',
-                fn (Model $record, ListContext $context): string => (string) $context->resource?->getPublicUrl($record),
-                visibleIn: fn (ListContext $context): bool => ! $context->isTrash() && $context->resource !== null && ViewOnSite::offeredBy($context->resource),
-                permission: fn (HataUser $user, Model $record, ListContext $context): bool => $context->resource !== null
-                    && ViewOnSite::rowAllows($context->resource, $record, $user),
+                fn (Model $record, ListContext $context): string => (string) self::owner($context, $record)?->getPublicUrl($record),
+                visibleIn: fn (ListContext $context): bool => ! $context->isTrash() && $context->resource !== null && ($context->resource instanceof ResourceGroup
+                    ? array_any($context->resource->members(), ViewOnSite::offeredBy(...))
+                    : ViewOnSite::offeredBy($context->resource)),
+                permission: fn (HataUser $user, Model $record, ListContext $context): bool => ($owner = self::owner($context, $record)) !== null
+                    && ($owner === $context->resource || ViewOnSite::offeredBy($owner))
+                    && ViewOnSite::rowAllows($owner, $record, $user),
                 order: 18,
                 newTab: true,
             )->view('hata::partials.admin.resources.view-on-site-item'))
@@ -588,5 +606,18 @@ class ResourcesServiceProvider extends ServiceProvider
             order: 10,
             danger: true,
         ));
+    }
+
+    /**
+     * The resource that owns the row's record (`Resource::recordResource()`: the list's resource, or a group's member),
+     * or null when none does (a group without the record's member). A method call, no query.
+     */
+    private static function owner(ListContext $context, Model $record): ?Resource
+    {
+        try {
+            return $context->resource?->recordResource($record);
+        } catch (AuthorizationException) {
+            return null;
+        }
     }
 }

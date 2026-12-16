@@ -16,6 +16,7 @@ use Hata\Support\Admin\Lists\TableColumns;
 use Hata\Support\Admin\Lists\TableFilter;
 use Hata\Support\Admin\Lists\TableFilters;
 use Hata\Support\Translation\VendorTranslations;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\RedirectResponse;
@@ -625,7 +626,8 @@ trait HasListExtensions
     {
         $record = $this->findListRecord($id);
 
-        if ($record === null) {
+        // on a group's list a record whose member left (a type switched off since the page was drawn) is gone too
+        if ($record === null || ! $this->ownedInList($record)) {
             $this->recordGone();
 
             return null;
@@ -634,6 +636,21 @@ trait HasListExtensions
         abort_unless($action->allows($this->rowActionUser(), $record, $this->listContext(), $this), 403);
 
         return $record;
+    }
+
+    /**
+     * Whether a resource owns the record on this list (`Resource::recordResource()`: always on a resource's own list,
+     * the record's member on a group's); a list without a resource owns its records. A method call, no query.
+     */
+    private function ownedInList(Model $record): bool
+    {
+        try {
+            $this->listContext()->resource?->recordResource($record);
+        } catch (AuthorizationException) {
+            return false;
+        }
+
+        return true;
     }
 
     private function rowActionUser(): HataUser
