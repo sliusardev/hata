@@ -42,6 +42,11 @@ abstract class Filter
     protected ?string $label = null;
 
     /**
+     * Whether Clear filters keeps the filter's value (`persistsOnClear()`).
+     */
+    protected bool $persistsOnClear = false;
+
+    /**
      * How the filter narrows the list: `select`, `toggle`, `relation` or `date`.
      */
     protected string $kind = 'select';
@@ -93,6 +98,17 @@ abstract class Filter
     }
 
     /**
+     * Keeps the filter's value when the list's filters are cleared: the filter says what the list is about (a type of
+     * records), so it does not count as filtering either.
+     */
+    public function persistsOnClear(bool $condition = true): static
+    {
+        $this->persistsOnClear = $condition;
+
+        return $this;
+    }
+
+    /**
      * The filter as the list registries hold it.
      */
     public function toTableFilter(Resource|Page $owner, int $order): TableFilter
@@ -110,6 +126,7 @@ abstract class Filter
             apply: $this->applier($owner),
             order: $order,
             applyToCollection: $this->collectionApplier(),
+            persistsOnClear: $this->persistsOnClear,
         );
     }
 

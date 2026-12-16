@@ -103,12 +103,12 @@ it('prunes the block types when the Blocks list opens, at most once an hour', fu
     $banner = trashedBlock('banners', 31);
     $teaser = trashedBlock('teasers', 31);
 
-    Livewire::test('hata::admin.blocks.index')->assertOk();
+    Livewire::test('hata::admin.resources.index', ['resource' => 'blocks'])->assertOk();
 
     expect(Entry::withTrashed()->whereKey([$banner->id, $teaser->id])->count())->toBe(0);
 
     $again = trashedBlock('banners', 31);
-    Livewire::test('hata::admin.blocks.index');
+    Livewire::test('hata::admin.resources.index', ['resource' => 'blocks']);
 
     expect(Entry::withTrashed()->find($again->id))->not->toBeNull();
 });

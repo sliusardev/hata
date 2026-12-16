@@ -1,42 +1,111 @@
 <?php
 
-namespace Hata\Livewire\Admin;
+namespace Hata\Content\Pages;
 
+use Closure;
 use Flux\Flux;
 use Hata\Actions\Blocks\ReorderBlockPlacements;
 use Hata\Blocks\BlockPositions;
+use Hata\Content\BlockListFilters;
+use Hata\Content\BlocksCluster;
+use Hata\Content\BlocksResource;
 use Hata\Content\BlockType;
 use Hata\Contracts\HataUser;
 use Hata\Exceptions\ProtectedActionException;
 use Hata\Models\BlockPlacement;
 use Hata\Models\Entry;
+use Hata\Pages\Page;
+use Hata\Resources\Resources;
 use Hata\Support\Content\ContentTypes;
 use Hata\Support\Localization\ContentLocales;
 use Hata\Support\Localization\Language;
+use Illuminate\Contracts\View\View;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\Computed;
-use Livewire\Component;
 
 /**
- * The Positions tab of the Blocks page (`/admin/blocks/positions`): what is placed where. One card per position of the
- * theme in use (its manifest only, decision 85), the blocks in each in the public order with up and down buttons, then
- * the blocks whose stored position the theme lacks. Open to a user who may list an active block type, as the All blocks
- * tab; only blocks of the types the user may list are shown (those of a switched-off type greyed); a group whose
- * records are all in the trash and a type no longer registered are inert (not listed, not renumbered). Two queries whatever the number of blocks: the placements with their groups' types, then the records
- * of the placed groups of registered block types. A class rather than logic in the SFC: PHPStan doesn't analyse SFC
- * files (decision 32).
+ * The Positions tab of the Blocks cluster (`<admin>/blocks/positions`, `admin.pages.block-positions`): what is placed
+ * where. One card per position of the theme in use (its manifest only, decision 85), the blocks in each in the public
+ * order with up and down buttons, then the blocks whose stored position the theme lacks. Hata's own page, open to a
+ * user who may open All blocks (`permission()`: any of `view`, `edit`, `create` on an active block type); only
+ * blocks of the types the user may list are shown (those of a switched-off type greyed); a group whose records are all
+ * in the trash and a type no longer registered are inert (not listed, not renumbered). Its up and down buttons are its
+ * own actions, authorized per type by `ReorderBlockPlacements`. Two queries whatever the number of blocks: the
+ * placements with their groups' types, then the records of the placed groups of registered block types.
  *
  * @phpstan-type Row array{group: int, type: string, typeLabel: string, typeActive: bool, title: string, editUrl: string|null, records: Collection<int, Entry>, published: bool, where: string, fallback: bool}
  *
  * @property-read array{positions: list<array{key: string, label: string, rows: list<Row>, reorderable: bool}>, missing: list<array{key: string, rows: list<Row>}>} $overview
  */
-abstract class BlockPositionsPage extends Component
+final class BlockPositionsPage extends Page
 {
-    public function mount(): void
+    public function key(): string
     {
-        $this->authorizePage();
+        return 'block-positions';
+    }
+
+    public function slug(): string
+    {
+        return 'positions';
+    }
+
+    public function cluster(): string
+    {
+        return BlocksCluster::class;
+    }
+
+    public function title(): string
+    {
+        return (string) __('hata::blocks.tabs.positions');
+    }
+
+    public function navigationIcon(): string
+    {
+        return 'squares-2x2';
+    }
+
+    public function navigationSort(): int
+    {
+        return 20;
+    }
+
+    /**
+     * All blocks' rule: open while a block type is active and the user may view, edit or create one of them (the
+     * group's members, asked once per request). A closure, not a gate: without an active block type it is closed to a
+     * super admin too.
+     *
+     * @return Closure(HataUser): bool
+     */
+    public function permission(): Closure
+    {
+        return function (HataUser $user): bool {
+            $blocks = app(Resources::class)->find(BlocksResource::KEY);
+
+            return $blocks !== null && $blocks->isAvailable() && array_any(['view', 'edit', 'create'], fn (string $action): bool => $blocks->allows($action, $user));
+        };
+    }
+
+    public function render(): View
+    {
+        return view('hata::admin.blocks.positions');
+    }
+
+    /**
+     * The cards read best at 5xl, as before the cluster.
+     */
+    protected function naturalContentWidth(): string
+    {
+        return '5xl';
+    }
+
+    /**
+     * All blocks, narrowed to the blocks placed nowhere.
+     */
+    public function unplacedUrl(): string
+    {
+        return BlocksResource::url(['filter' => ['position' => BlockListFilters::POSITION_NONE]]);
     }
 
     public function moveUp(string $position, int $group): void
@@ -203,7 +272,6 @@ abstract class BlockPositionsPage extends Component
 
     private function move(string $position, int $group, string $direction): void
     {
-        $this->authorizePage();
 
         try {
             app(ReorderBlockPlacements::class)->handle($this->actor(), $position, $group, $direction === 'up' ? 'up' : 'down');
@@ -227,16 +295,6 @@ abstract class BlockPositionsPage extends Component
             app(ContentTypes::class)->all(),
             fn (mixed $type): bool => $type instanceof BlockType && Gate::forUser($actor)->allows('viewAny', [Entry::class, $type->key()]),
         );
-    }
-
-    /**
-     * The All blocks tab's rule: an active block type the user may list (a switched-off type alone opens nothing).
-     */
-    private function authorizePage(): void
-    {
-        $types = app(ContentTypes::class);
-
-        abort_unless(array_any($this->viewableTypes(), fn (BlockType $type): bool => $types->isActive($type->key())), 403);
     }
 
     private function actor(): HataUser

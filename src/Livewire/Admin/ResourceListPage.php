@@ -8,6 +8,7 @@ use Hata\Actions\Resources\DeleteRecord;
 use Hata\Actions\Resources\EmptyRecordTrash;
 use Hata\Actions\Resources\ForceDeleteRecord;
 use Hata\Actions\Resources\PruneRecordTrash;
+use Hata\Content\ContentType;
 use Hata\Contracts\HataUser;
 use Hata\Enums\EntryState;
 use Hata\Livewire\Admin\Concerns\HasListExtensions;
@@ -35,6 +36,7 @@ use Illuminate\Database\Query\Expression;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\HtmlString;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\Url;
@@ -75,6 +77,7 @@ use Throwable;
  * @property-read Model|null $deletingRecord
  * @property-read int $deletingDescendants
  * @property-read TableView $table
+ * @property-read list<\Hata\Resources\Resource> $createMembers
  */
 abstract class ResourceListPage extends Component
 {
@@ -183,7 +186,8 @@ abstract class ResourceListPage extends Component
     }
 
     /**
-     * How many records each tab holds, by tab, in the language and filters the list shows, whatever the search: one
+     * How many records each tab holds, by tab, in the language and filters the list shows, whatever the search and the
+     * filters that narrow the rows only (`TableFilter::$rowsOnly`): one
      * query of a scalar subquery per tab, each over the resource's `getEloquentQuery()`. Empty (and no query) for a
      * list without tabs.
      *
@@ -203,7 +207,7 @@ abstract class ResourceListPage extends Component
 
         // `select()` replaces whatever columns the resource's query selects (a `withCount()`), so each is one value.
         foreach ($tabs as $tab) {
-            $counts->selectSub($this->applyFilters($this->inTab($this->listBaseQuery(), $tab))->reorder()->toBase()->select(new Expression('count(*)')), $tab.'_count');
+            $counts->selectSub($this->applyFilters($this->inTab($this->listBaseQuery(), $tab), rows: false)->reorder()->toBase()->select(new Expression('count(*)')), $tab.'_count');
         }
 
         $row = (array) $counts->first();
@@ -453,10 +457,14 @@ abstract class ResourceListPage extends Component
         $this->selected = [];
     }
 
+    /**
+     * Clears the search and the filters, but those that persist on clear (`TableFilter::$persistsOnClear`: the Blocks
+     * list's Type).
+     */
     public function clearFilters(): void
     {
         $this->search = '';
-        $this->filters = [];
+        $this->clearListFilters();
         $this->selected = [];
         $this->resetPage();
     }
@@ -603,7 +611,7 @@ abstract class ResourceListPage extends Component
 
     /**
      * How many records "Empty the trash" deletes: what the Trash tab shows with its filters (the language included),
-     * not the search, which hides the button.
+     * not the search, which hides the button, nor a filter that narrows the rows only.
      */
     public function trashCount(): int
     {
@@ -614,7 +622,7 @@ abstract class ResourceListPage extends Component
         }
 
         // a group's: what `EmptyRecordTrash` empties, the trash of the members the user sees and may delete from
-        return $this->applyFilters(RecordTrash::only($resource instanceof ResourceGroup ? $resource->membersQuery($resource->trashMembers($this->listUser())) : $resource->recordQuery()))->count();
+        return $this->applyFilters(RecordTrash::only($resource instanceof ResourceGroup ? $resource->membersQuery($resource->trashMembers($this->listUser())) : $resource->recordQuery()), rows: false)->count();
     }
 
     /**
@@ -651,7 +659,7 @@ abstract class ResourceListPage extends Component
         abort_unless($this->resource->trashes() && $this->tab === 'trash' && trim($this->search) === '', 404);
         abort_unless($this->resource->allows('delete', $this->listUser()), 403);
 
-        $removed = $emptyTrash->handle($this->listUser(), $this->resource, fn (Builder $query) => $this->applyFilters($query));
+        $removed = $emptyTrash->handle($this->listUser(), $this->resource, fn (Builder $query) => $this->applyFilters($query, rows: false));
 
         $this->showEmptyTrashModal = false;
         $this->selected = [];
@@ -660,12 +668,65 @@ abstract class ResourceListPage extends Component
         Flux::toast(variant: 'success', text: trans_choice('hata::resources.trash.deleted_many', $removed));
     }
 
+    /**
+     * The list as its registered entries see it; a group's names the content types among the members it lists
+     * (`ResourceGroup::listedMembers()`), for the columns and entries that ask what the rows are (`supports()`).
+     */
     protected function listContext(): ListContext
     {
+        $resource = $this->resource;
         $locale = $this->filters['locale'] ?? null;
-        $shown = $this->resource->isTranslatable() && is_string($locale) && in_array($locale, app(ContentLocales::class)->codes(), true);
+        $shown = $resource->isTranslatable() && is_string($locale) && in_array($locale, app(ContentLocales::class)->codes(), true);
+        $types = $resource instanceof ResourceGroup
+            ? array_values(array_filter($resource->listedMembers($this->listUser(), $this->filters), fn (Resource $member): bool => $member instanceof ContentType))
+            : [];
 
-        return new ListContext($this->resource->target(), $this->resource->contentType(), $this->tab, resource: $this->resource, locale: $shown ? $locale : null);
+        return new ListContext($resource->target(), $resource->contentType(), $this->tab, $types, resource: $resource, locale: $shown ? $locale : null);
+    }
+
+    /**
+     * A group's create control (`ResourceGroup::createActions()`): the members the user may create, the one the list
+     * is narrowed to (`listedMembers()`) first; empty for any other resource, whose list has its own create button.
+     *
+     * @return list<\Hata\Resources\Resource>
+     */
+    #[Computed]
+    public function createMembers(): array
+    {
+        $resource = $this->resource;
+
+        if (! $resource instanceof ResourceGroup) {
+            return [];
+        }
+
+        $user = $this->listUser();
+        $members = $resource->createActions($user);
+        $listed = $resource->listedMembers($user, $this->filters);
+
+        if (count($listed) !== 1) {
+            return $members;
+        }
+
+        usort($members, fn (Resource $a, Resource $b): int => ($b === $listed[0]) <=> ($a === $listed[0]));
+
+        return $members;
+    }
+
+    /**
+     * The member a group's list is narrowed to (`listedMembers()` holds one of several), else null.
+     */
+    public function narrowedMember(): ?Resource
+    {
+        $resource = $this->resource;
+
+        if (! $resource instanceof ResourceGroup) {
+            return null;
+        }
+
+        $user = $this->listUser();
+        $listed = $resource->listedMembers($user, $this->filters);
+
+        return count($listed) === 1 && count($resource->allowedMembers('view', $user)) > 1 ? $listed[0] : null;
     }
 
     /**
@@ -796,6 +857,13 @@ abstract class ResourceListPage extends Component
             layout: app(Resources::class)->layout($resource->key()),
             depths: $this->indentsTree() ? RecordTree::for($resource)?->depths($records->getCollection()) : null,
             treeOrder: $resource->treeRelation() !== null && $this->tab !== 'trash' && $this->sortColumn() !== self::TREE_SORT,
+            // a group's list with no record yet offers its create control there too
+            emptyActions: $nothingYet && $this->createMembers !== [] ? new HtmlString(view('hata::partials.admin.resources.group-create', [
+                'members' => $this->createMembers,
+                'group' => $resource,
+                'narrowed' => $this->narrowedMember(),
+                'size' => 'sm',
+            ])->render()) : null,
         );
     }
 

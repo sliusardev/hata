@@ -7,6 +7,7 @@ use Hata\Actions\Resources\ForceDeleteRecord;
 use Hata\Actions\Resources\PublishRecord;
 use Hata\Actions\Resources\RestoreRecord;
 use Hata\Actions\Resources\UnpublishRecord;
+use Hata\Content\BlocksResource;
 use Hata\Contracts\HataUser;
 use Hata\Enums\EntryState;
 use Hata\Enums\EntryStatus;
@@ -88,6 +89,9 @@ class ResourcesServiceProvider extends ServiceProvider
             foreach ($this->app->make(ContentTypes::class)->all() as $type) {
                 $resources->registerContent($type);
             }
+
+            // All blocks, the group of the active block types (unavailable while there is none), in the Blocks cluster
+            $resources->register(new BlocksResource);
 
             return $resources;
         });

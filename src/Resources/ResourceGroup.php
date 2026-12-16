@@ -130,6 +130,31 @@ abstract class ResourceGroup extends Resource
     }
 
     /**
+     * The members the list shows, for the values its filters hold (`$filters`, raw, as the address gives them, so
+     * checked here): `allowedMembers('view')` by default. A group whose filter picks members (the Blocks list's Type)
+     * narrows them, and the list's context (`ListContext::$types`, for the columns and entries that ask) and its create
+     * control follow. The filter itself narrows the rows. No query.
+     *
+     * @param  array<string, mixed>  $filters
+     * @return list<\Hata\Resources\Resource>
+     */
+    public function listedMembers(HataUser $user, array $filters): array
+    {
+        return $this->allowedMembers('view', $user);
+    }
+
+    /**
+     * The members whose create page the list's create control offers: those that allow `create` and have the page,
+     * in `members()`' order (the list puts a narrowed one first).
+     *
+     * @return list<\Hata\Resources\Resource>
+     */
+    public function createActions(HataUser $user): array
+    {
+        return array_values(array_filter($this->allowedMembers('create', $user), fn (Resource $member): bool => $member->hasPage('create')));
+    }
+
+    /**
      * The members whose trash "Empty the trash" empties for the user: those it may view (the Trash tab shows their
      * records) and delete from, so the dialog's count is what goes.
      *

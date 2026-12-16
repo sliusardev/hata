@@ -541,7 +541,8 @@ test('every first segment of the admin\'s own routes is refused as a key', funct
     $segments = [];
 
     foreach (Route::getRoutes()->getRoutes() as $route) {
-        if (str_starts_with((string) $route->getName(), 'admin.') && ! str_starts_with((string) $route->getName(), 'admin.pages.') && ! str_starts_with((string) $route->getName(), 'admin.clusters.')) {
+        // a cluster's pages and resources live under the cluster's key, which the registry holds itself
+        if (str_starts_with((string) $route->getName(), 'admin.') && ! str_starts_with((string) $route->getName(), 'admin.pages.') && ! str_starts_with((string) $route->getName(), 'admin.clusters.') && ! isset($route->defaults['cluster'])) {
             $segments[] = explode('/', Str::after(trim($route->uri(), '/'), 'admin'), 3)[1] ?? '';
         }
     }

@@ -46,7 +46,7 @@ function blocksLinkIsCurrent(string $html, string $path): bool
     return $link instanceof DOMElement && $link->hasAttribute('data-current');
 }
 
-it('shows one Blocks item after the content types, with no submenu, leading to the list of blocks', function () {
+it('shows one Blocks item after the content types, with no submenu, leading to the Blocks cluster', function () {
     $admin = User::factory()->withRole('super-admin')->create();
 
     expect(blockMenuRows($admin))->toBe([
@@ -55,21 +55,23 @@ it('shows one Blocks item after the content types, with no submenu, leading to t
         'media' => [],
     ]);
 
-    $html = $this->actingAs($admin)->get(route('admin.blocks'))->assertOk()->getContent();
+    $this->actingAs($admin)->get(route('admin.clusters.blocks'))->assertRedirect(route('admin.blocks.all.index'));
 
-    expect($html)->toContain('href="'.route('admin.blocks', absolute: false).'"')
-        ->and(blocksLinkIsCurrent($html, route('admin.blocks', absolute: false)))->toBeTrue();
+    $html = $this->get(route('admin.blocks.all.index'))->assertOk()->getContent();
+
+    expect($html)->toContain('href="'.route('admin.clusters.blocks', absolute: false).'"')
+        ->and(blocksLinkIsCurrent($html, route('admin.clusters.blocks', absolute: false)))->toBeTrue();
 });
 
 it('marks Blocks as the current item on both tabs and on the forms of block types only', function () {
     $admin = User::factory()->withRole('super-admin')->create();
     $block = Entry::factory()->published()->create(['type' => 'text', 'title' => 'Note', 'slug' => 'note', 'path' => 'note']);
     $page = Entry::factory()->published()->create();
-    $blocks = route('admin.blocks', absolute: false);
+    $blocks = route('admin.clusters.blocks', absolute: false);
 
     $this->actingAs($admin);
 
-    foreach ([route('admin.blocks.positions'), route('admin.content.create', 'contacts'), route('admin.content.edit', ['resource' => 'text', 'record' => $block->id])] as $url) {
+    foreach ([route('admin.pages.block-positions'), route('admin.content.create', 'contacts'), route('admin.content.edit', ['resource' => 'text', 'record' => $block->id])] as $url) {
         expect(blocksLinkIsCurrent($this->get($url)->assertOk()->getContent(), $blocks))->toBeTrue();
     }
 
@@ -88,6 +90,7 @@ it('shows Blocks only to those who may list an active block type', function () {
     expect(blockMenuRows($none))->toBe(['content.pages' => []]);
 
     app(SiteSettings::class)->put(['content_disabled_types' => ['contacts']]);
+    app()->forgetScopedInstances(); // a new request: the group's permissions are read once per request
 
     expect(blockMenuRows($user))->toBe([]);
 });

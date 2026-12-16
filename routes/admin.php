@@ -41,10 +41,6 @@ Route::middleware($builtInMiddleware)
         Route::livewire('content/{resource}', 'hata::admin.resources.index')->where('resource', $contentTypes)->name('content.index');
         Route::livewire('content/{resource}/create', 'hata::admin.resources.create')->where('resource', $contentTypes)->name('content.create');
         Route::livewire('content/{resource}/{record}/edit', 'hata::admin.resources.edit')->where('resource', $contentTypes)->whereNumber('record')->name('content.edit');
-        // the Blocks page's two tabs (every block, and what is placed where); each page checks that the user may list
-        // an active block type
-        Route::livewire('blocks', 'hata::admin.blocks.index')->name('blocks');
-        Route::livewire('blocks/positions', 'hata::admin.blocks.positions')->name('blocks.positions');
 
         Route::livewire('media', 'hata::admin.media.index')->name('media.index');
         Route::get('media/zip', MediaZipController::class)->middleware('can:media.view')->name('media.zip');

@@ -11,7 +11,6 @@ return [
         'record_gone' => 'This record no longer exists.',
         'continue' => 'Continue',
         'delete' => 'Delete',
-        'edit' => 'Edit',
         'more' => 'Actions',
         'save' => 'Save',
         'view' => 'View',

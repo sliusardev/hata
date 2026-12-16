@@ -2,6 +2,7 @@
 
 use App\Models\User;
 use Hata\Actions\Blocks\ReorderBlockPlacements;
+use Hata\Content\Pages\BlockPositionsPage;
 use Hata\Content\Types\Blocks\ContactsBlock;
 use Hata\Content\Types\Blocks\MenuBlock;
 use Hata\Content\Types\Blocks\SliderBlock;
@@ -57,7 +58,7 @@ function positionedBlock(string $title, ?string $position, int $order = 0, array
 
 function positionsHtml(User $user): string
 {
-    return test()->actingAs($user)->get(route('admin.blocks.positions'))->assertOk()->getContent();
+    return test()->actingAs($user)->get(route('admin.pages.block-positions'))->assertOk()->getContent();
 }
 
 /**
@@ -172,7 +173,7 @@ it('lists blocks whose position the theme lacks under "Not in this theme", and l
         ->and($html)->not->toContain('data-position-block="'.$loose->entry_group_id.'"')
         ->not->toContain('data-test="move-up-'.$hero->entry_group_id.'"')
         ->toContain('data-test="positions-unplaced-hint"')
-        ->toContain('href="'.route('admin.blocks', ['position' => '_none']).'"');
+        ->toContain('href="'.e(route('admin.blocks.all.index', ['filter' => ['position' => '_none']])).'"');
 });
 
 it('explains that the built-in look has no positions, and still lists what is stored', function () {
@@ -201,7 +202,7 @@ it('moves a block up and down, renumbering the whole position', function () {
 
     $this->actingAs($this->admin);
 
-    Livewire::test('hata::admin.blocks.positions')
+    Livewire::test(BlockPositionsPage::class)
         ->call('moveUp', 'footer', $b->entry_group_id)
         ->assertHasNoErrors();
 
@@ -211,13 +212,13 @@ it('moves a block up and down, renumbering the whole position', function () {
         ->and(storedOrders('footer'))->toBe([10, 20, 30])
         ->and(storedOrders('header'))->toBe([7]);
 
-    Livewire::test('hata::admin.blocks.positions')->call('moveDown', 'footer', $c->entry_group_id);
+    Livewire::test(BlockPositionsPage::class)->call('moveDown', 'footer', $c->entry_group_id);
 
     expect(BlockPlacement::query()->where('position', 'footer')->orderBy('order')->pluck('entry_group_id')->all())
         ->toBe([$b->entry_group_id, $c->entry_group_id, $a->entry_group_id]);
 
     // the first moved up stays first
-    Livewire::test('hata::admin.blocks.positions')->call('moveUp', 'footer', $b->entry_group_id);
+    Livewire::test(BlockPositionsPage::class)->call('moveUp', 'footer', $b->entry_group_id);
 
     expect(BlockPlacement::query()->where('position', 'footer')->orderBy('order')->pluck('entry_group_id')->all())
         ->toBe([$b->entry_group_id, $c->entry_group_id, $a->entry_group_id])
@@ -238,7 +239,7 @@ it('refuses an id that is not in the position, and a position the theme lacks', 
 
     $this->actingAs($this->admin);
 
-    Livewire::test('hata::admin.blocks.positions')
+    Livewire::test(BlockPositionsPage::class)
         ->call('moveDown', 'footer', $header->entry_group_id)
         ->assertDispatched('toast-show');
 
@@ -284,7 +285,7 @@ it('leaves a block whose records are all in the trash out of the list and of the
         ->and($html)->toMatch('/data-test="move-up-'.$c->entry_group_id.'"(?![^>]*disabled)/');
 
     $this->actingAs($this->admin);
-    Livewire::test('hata::admin.blocks.positions')->call('moveUp', 'footer', $c->entry_group_id);
+    Livewire::test(BlockPositionsPage::class)->call('moveUp', 'footer', $c->entry_group_id);
 
     // C passed A at once; the trashed block kept its order
     expect(positionRows(positionsHtml($this->admin), 'position-footer'))->toBe([$c->entry_group_id, $a->entry_group_id])
@@ -315,29 +316,38 @@ it('lets a leftover placement of a type no longer registered stand aside', funct
 
 it('opens to a user who may view an active block type, and is forbidden to everyone else', function () {
     $this->actingAs(User::factory()->withPermissions(['admin.access', 'pages.view'])->create())
-        ->get(route('admin.blocks.positions'))
+        ->get(route('admin.pages.block-positions'))
         ->assertForbidden();
 
     $viewer = User::factory()->withPermissions(['admin.access', 'menu.view'])->create();
 
     $this->actingAs($viewer)
-        ->get(route('admin.blocks.positions'))
+        ->get(route('admin.pages.block-positions'))
         ->assertOk()
-        ->assertSee(__('hata::blocks.positions.title'));
+        ->assertSee(__('hata::blocks.positions.description'));
 
     // the only type the user may view is switched off: as on the All blocks tab, nothing to open
     app(SiteSettings::class)->put(['content_disabled_types' => ['menu']]);
 
-    $this->get(route('admin.blocks.positions'))->assertForbidden();
+    $this->get(route('admin.pages.block-positions'))->assertForbidden();
 });
 
-it('is the Positions tab of the Blocks page, beside All blocks', function () {
+it('is the Positions tab of the Blocks cluster, beside All blocks', function () {
     $html = positionsHtml($this->admin);
 
-    expect($html)->toContain('data-test="blocks-tabs"')
-        ->toContain('href="'.route('admin.blocks').'"')
-        ->toMatch('/<flux:heading|<h1[^>]*>\s*'.preg_quote(__('hata::navigation.blocks'), '/').'\s*</')
-        ->toMatch('/data-test="blocks-tab-positions"[^>]*data-current|data-current[^>]*data-test="blocks-tab-positions"/');
+    expect(route('admin.pages.block-positions', absolute: false))->toBe('/admin/blocks/positions')
+        ->and($html)->toContain('data-test="cluster-tab-resources.blocks"')
+        ->toContain('href="'.route('admin.blocks.all.index').'"')
+        ->toContain(e(__('hata::navigation.blocks')))
+        ->toMatch('/data-test="cluster-tab-block-positions"[^>]*data-current|data-current[^>]*data-test="cluster-tab-block-positions"/');
+});
+
+it('is closed to a super admin too while no block type is active', function () {
+    app(SiteSettings::class)->put(['content_disabled_types' => ['text', 'contacts', 'slider', 'menu']]);
+
+    $this->actingAs($this->admin)->get(route('admin.pages.block-positions'))->assertForbidden();
+    // All blocks is not there at all: its group has no member
+    $this->get(route('admin.blocks.all.index'))->assertNotFound();
 });
 
 it('loads with the same number of queries for 2 blocks as for 10', function () {
@@ -350,11 +360,11 @@ it('loads with the same number of queries for 2 blocks as for 10', function () {
             Entry::factory()->translationOf($block, 'uk')->create(['title' => "Блок {$index}", 'slug' => "blok-{$index}", 'path' => "blok-{$index}"]);
         }
 
-        $this->actingAs($this->admin)->get(route('admin.blocks.positions'))->assertOk();
+        $this->actingAs($this->admin)->get(route('admin.pages.block-positions'))->assertOk();
 
         DB::flushQueryLog();
         DB::enableQueryLog();
-        $this->get(route('admin.blocks.positions'))->assertOk();
+        $this->get(route('admin.pages.block-positions'))->assertOk();
         $queries = count(DB::getQueryLog());
         DB::disableQueryLog();
 

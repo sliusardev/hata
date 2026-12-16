@@ -435,11 +435,11 @@ it('narrows posts by a term of their taxonomy', function () {
     entryList()->assertDontSeeHtml('data-test="list-filter-categories"');
 });
 
-it('sends a block type\'s list to the Blocks page', function () {
+it('sends a block type\'s list to All blocks', function () {
     app(ContentTypes::class)->register(new TextBlock);
     $this->actingAs(User::factory()->withPermissions(['admin.access', 'text.view'])->create());
 
-    $this->get(route('admin.content.index', 'text'))->assertRedirect(route('admin.blocks', ['type' => 'text']));
+    $this->get(route('admin.content.index', 'text'))->assertRedirect(route('admin.blocks.all.index', ['filter' => ['type' => 'text']]));
 });
 
 it('prunes the trash when the list opens, at most once an hour', function () {

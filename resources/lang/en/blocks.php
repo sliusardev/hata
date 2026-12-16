@@ -51,12 +51,12 @@ return [
         'target_missing' => 'This page no longer exists or has no public address. Remove it from the list.',
         'type_invalid' => 'This content type has no public pages.',
     ],
+    'model' => 'Block',
     'tabs' => [
         'all' => 'All blocks',
         'positions' => 'Positions',
     ],
     'list' => [
-        'description' => 'Texts, contacts, menus and other pieces the theme draws in its positions.',
         'columns' => [
             'type' => 'Type',
         ],
@@ -64,17 +64,12 @@ return [
         'position_all' => 'All positions',
         'position_none' => 'Not placed',
         'position_other' => 'Not in this theme',
-        'empty_scope_all' => 'It covers everything in the trash of :types, in every language. The search and the position filter do not narrow it.',
-        'empty_scope' => 'It covers everything in the trash of :types in :language. The search and the position filter do not narrow it.',
+        'empty_scope_all' => 'It covers everything in the trash of :types, in every language. The position filter does not narrow it.',
+        'empty_scope' => 'It covers everything in the trash of :types in :language. The position filter does not narrow it.',
         'create' => 'New block',
-        'create_other' => 'Other block types',
-        'empty' => [
-            'title' => 'No blocks yet',
-            'description' => 'A block is a piece of content the theme draws in one of its positions: a footer note, contacts, a menu.',
-        ],
+        'refused' => ':count picked block was left as it was: your role may not change blocks of its type.|:count picked blocks were left as they were: your role may not change blocks of their types.',
     ],
     'positions' => [
-        'title' => 'Block positions',
         'description' => 'What is placed in each place of the theme, in the order visitors see it.',
         'key' => 'Key: :key',
         'count' => ':count block|:count blocks',

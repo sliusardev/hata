@@ -2,7 +2,7 @@
     One block of the Positions page.
 
     Receives:
-    - $row          a row of `BlockPositionsPage::overview()` (group, type, typeLabel, typeActive, title, editUrl,
+    - $row          a row of `Hata\Content\Pages\BlockPositionsPage::overview()` (group, type, typeLabel, typeActive, title, editUrl,
                     records, published, where, fallback);
     - $position     the key of the position the row is in;
     - $reorderable  whether the up and down buttons are drawn;

@@ -15,8 +15,7 @@ use Illuminate\Database\Eloquent\Model;
 use LogicException;
 
 /**
- * Publishes a record of a `Publishable` resource, or takes it off the site, without opening its form, as content's
- * `SetEntryStatus` does: publishing a record with no date, or with a date still ahead, dates it now (it goes live at
+ * Publishes a record of a `Publishable` resource, or takes it off the site, without opening its form: publishing a record with no date, or with a date still ahead, dates it now (it goes live at
  * once); taking it off keeps the date for the next time. Nothing else of the record changes (only the status, the date and
  * `updated_at` are written, through the model's `save()`, so its own events run; the resource's `beforeSave()` and
  * `afterSave()` hooks are the form's, not run here). Needs `edit` on the record.

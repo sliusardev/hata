@@ -3,7 +3,6 @@
 namespace Hata\Content;
 
 use Hata\Panels\Panel;
-use Hata\Panels\Panels;
 
 /**
  * A kind of block: a content type whose records are never pages of their own but are drawn inside the pages, in the
@@ -15,22 +14,27 @@ use Hata\Panels\Panels;
 abstract class BlockType extends ContentType
 {
     /**
-     * A block type has no list of its own: its `index` is the Blocks page, narrowed to the type (its forms lead back
-     * there, and so does a delete); its forms are the content forms.
+     * A block type has no list of its own: its `index` is All blocks (`BlocksResource`) narrowed to the type (its forms
+     * lead back there, and so does a delete); its forms are the content forms. The content list's parameters carry
+     * over (`tab`, `q`, `sort`, `dir`; `locale` as the list's language filter).
      *
      * @param  array<string, mixed>  $parameters
      */
     final public function getUrl(string $name = 'index', array $parameters = [], ?Panel $panel = null): string
     {
-        if ($name === 'index') {
-            return app(Panels::class)->admin()->route('blocks', ['type' => $this->key(), ...$parameters]);
+        if ($name !== 'index') {
+            return parent::getUrl($name, $parameters, $panel);
         }
 
-        return parent::getUrl($name, $parameters, $panel);
+        $filters = is_array($parameters['filter'] ?? null) ? $parameters['filter'] : [];
+        $locale = $parameters['locale'] ?? null;
+        unset($parameters['filter'], $parameters['locale']);
+
+        return BlocksResource::url([...$parameters, 'filter' => [...$filters, 'type' => $this->key(), ...(is_string($locale) && $locale !== '' ? ['locale' => $locale] : [])]]);
     }
 
     /**
-     * The content list's address of a block type sends to the Blocks page, narrowed to the type.
+     * The content list's address of a block type sends to All blocks, narrowed to the type.
      */
     public function getListRedirectUrl(array $query = []): ?string
     {
@@ -47,7 +51,7 @@ abstract class BlockType extends ContentType
     }
 
     /**
-     * Every block type shares the Blocks list: the form's back link names it, and a badge names the type.
+     * Every block type shares All blocks: the form's back link names the Blocks cluster, and a badge names the type.
      */
     public function formBackLabel(): string
     {

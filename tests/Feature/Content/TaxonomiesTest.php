@@ -1,10 +1,10 @@
 <?php
 
 use App\Models\User;
-use Hata\Actions\Content\DeleteEntry;
-use Hata\Actions\Content\RestoreEntry;
-use Hata\Actions\Content\SetEntryStatus;
-use Hata\Actions\Content\TrashEntry;
+use Hata\Actions\Resources\DeleteRecord;
+use Hata\Actions\Resources\ForceDeleteRecord;
+use Hata\Actions\Resources\RestoreRecord;
+use Hata\Actions\Resources\SetRecordStatus;
 use Hata\Actions\Settings\SetContentTypeActive;
 use Hata\Content\TermFilter;
 use Hata\Content\Types\CategoriesType;
@@ -14,6 +14,7 @@ use Hata\Enums\EntryStatus;
 use Hata\Models\Entry;
 use Hata\Support\Content\ContentTypes;
 use Hata\Support\Settings\SiteSettings;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Livewire\Features\SupportTesting\Testable;
@@ -311,13 +312,13 @@ test('a trashed term leaves the record\'s page, and deleting it for good removes
     $filed = post('Open day');
     $filed->terms()->sync([$news->id]);
 
-    app(TrashEntry::class)->handle($this->admin, $news);
+    app(DeleteRecord::class)->handle($this->admin, app(ContentTypes::class)->get($news->type), $news);
 
     $this->get('/posts/open-day')->assertOk()->assertDontSee('data-test="entry-terms"', escape: false);
     $this->get('/categories/news')->assertNotFound();
     expect(DB::table('entry_terms')->count())->toBe(1);
 
-    app(DeleteEntry::class)->handle($this->admin, Entry::onlyTrashed()->findOrFail($news->id));
+    app(ForceDeleteRecord::class)->handle($this->admin, app(ContentTypes::class)->get($news->type), Entry::onlyTrashed()->findOrFail($news->id));
 
     expect(DB::table('entry_terms')->count())->toBe(0)->and(Entry::find($filed->id))->not->toBeNull();
 });
@@ -399,7 +400,7 @@ test('a term in the trash keeps its links when the record is saved, and comes ba
     $filed = post('Open day');
     $filed->terms()->sync([$news->id, $other->id]);
 
-    app(TrashEntry::class)->handle($this->admin, $news);
+    app(DeleteRecord::class)->handle($this->admin, app(ContentTypes::class)->get($news->type), $news);
 
     postForm($filed)
         ->assertSet('data.terms_categories.ids', [(string) $other->id])
@@ -409,7 +410,7 @@ test('a term in the trash keeps its links when the record is saved, and comes ba
 
     expect(DB::table('entry_terms')->where('entry_id', $filed->id)->pluck('term_id')->sort()->values()->all())->toBe([$news->id, $other->id]);
 
-    app(RestoreEntry::class)->handle($this->admin, Entry::onlyTrashed()->findOrFail($news->id));
+    app(RestoreRecord::class)->handle($this->admin, app(ContentTypes::class)->get($news->type), Entry::onlyTrashed()->findOrFail($news->id));
 
     expect($filed->terms()->pluck('entries.id')->sort()->values()->all())->toBe([$news->id, $other->id]);
 });
@@ -447,9 +448,9 @@ test('after a save the typed tag is an ordinary chosen term of the form', functi
 test('a term cannot be made a draft, and a typed tag needs the right to create tags', function () {
     $news = term('categories', 'News');
 
-    app(SetEntryStatus::class)->handle($this->admin, $news, EntryStatus::Draft);
-
-    expect($news->fresh()->status)->toBe(EntryStatus::Published);
+    expect(fn () => app(SetRecordStatus::class)->handle($this->admin, app(ContentTypes::class)->get($news->type), $news, EntryStatus::Draft))
+        ->toThrow(AuthorizationException::class)
+        ->and($news->fresh()->status)->toBe(EntryStatus::Published);
 
     // May edit posts, may not create tags.
     $this->actingAs(User::factory()->withPermissions(['admin.access', 'posts.view', 'posts.create', 'posts.edit'])->create());

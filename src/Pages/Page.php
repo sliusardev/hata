@@ -198,9 +198,12 @@ abstract class Page extends Component
     /**
      * The ability a user needs besides `admin.access`: by default `<key>.view`, which Hata registers as the page's
      * own permission group, labelled by the site's `hata_permissions` lines. Another ability must be registered by its
-     * owner; null opens the page to every user of the admin.
+     * owner; a `Closure(HataUser): bool` decides alone (no gate, so a super admin too: a page that is not there for
+     * anyone, such as Positions without an active block type); null opens the page to every user of the admin.
+     *
+     * @return string|(Closure(HataUser): bool)|null
      */
-    public function permission(): ?string
+    public function permission(): string|Closure|null
     {
         return "{$this->key()}.view";
     }
@@ -486,7 +489,11 @@ abstract class Page extends Component
 
         $permission = $this->permission();
 
-        return $permission === null || Gate::forUser($user)->allows($permission);
+        return match (true) {
+            $permission === null => true,
+            $permission instanceof Closure => (bool) $permission($user),
+            default => Gate::forUser($user)->allows($permission),
+        };
     }
 
     /**
@@ -544,7 +551,7 @@ abstract class Page extends Component
 
     public function clearFilters(): void
     {
-        $this->filters = [];
+        $this->clearListFilters();
         $this->selected = [];
         $this->resetPage();
     }

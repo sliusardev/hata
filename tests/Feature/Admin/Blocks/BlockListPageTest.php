@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\User;
+use Hata\Content\BlocksResource;
 use Hata\Content\Types\Blocks\ContactsBlock;
 use Hata\Content\Types\Blocks\MenuBlock;
 use Hata\Content\Types\Blocks\SliderBlock;
@@ -8,9 +9,9 @@ use Hata\Content\Types\Blocks\TextBlock;
 use Hata\Enums\EntryStatus;
 use Hata\Enums\SystemRole;
 use Hata\Hata;
-use Hata\Livewire\Admin\BlockListPage;
 use Hata\Models\BlockPlacement;
 use Hata\Models\Entry;
+use Hata\Resources\Resources;
 use Hata\Support\Admin\Lists\BulkAction;
 use Hata\Support\Admin\Lists\ListContext;
 use Hata\Support\Admin\Lists\RowAction;
@@ -73,20 +74,38 @@ function blockRows(string $html): array
 }
 
 /**
- * @param  array<string, string>  $query
+ * All blocks (`BlocksResource`), its address's query given (`filter[type]`, `filter[position]`, `filter[locale]`, `tab`, `q`).
+ *
+ * @param  array<string, mixed>  $query
  */
 function blockList(array $query = []): Testable
 {
-    return Livewire::withQueryParams($query)->test('hata::admin.blocks.index');
+    return Livewire::withQueryParams($query)->test('hata::admin.resources.index', ['resource' => BlocksResource::KEY]);
 }
 
-it('lists the blocks of every type with their Type and Position columns', function () {
+/**
+ * The address of All blocks.
+ *
+ * @param  array<string, mixed>  $query
+ */
+function allBlocksUrl(array $query = []): string
+{
+    return route('admin.blocks.all.index', $query);
+}
+
+function blockListToast(string $variant, ?string $text = null): Closure
+{
+    return fn (string $event, array $params): bool => ($params['dataset']['variant'] ?? null) === $variant
+        && ($text === null || $params['slots']['text'] === $text);
+}
+
+it('lists the blocks of every type with their Type and Position columns, in the Blocks cluster', function () {
     $note = blockOf('text', 'Footer note', 'footer');
     $phones = blockOf('contacts', 'Phones', null);
     $nav = blockOf('menu', 'Main menu', 'header');
     $page = Entry::factory()->published()->create(['title' => 'About us', 'slug' => 'about', 'path' => 'about']);
 
-    $html = $this->get(route('admin.blocks'))->assertOk()->getContent();
+    $html = $this->get(allBlocksUrl())->assertOk()->getContent();
 
     expect(blockRows($html))->toEqualCanonicalizing([$note->id, $phones->id, $nav->id])
         ->and($html)->toContain(__('hata::blocks.list.columns.type'))
@@ -94,13 +113,15 @@ it('lists the blocks of every type with their Type and Position columns', functi
         ->toContain('data-test="block-position-'.$note->id.'">Footer<')
         ->toContain('data-test="block-position-'.$phones->id.'">'.e(__('hata::blocks.placement.not_placed')).'<')
         ->toContain('href="'.route('admin.content.edit', ['resource' => 'menu', 'record' => $nav->id]).'"')
-        ->toContain('data-test="blocks-tab-all"')
-        ->toContain('data-test="blocks-tab-positions"')
+        ->toContain('data-test="cluster-tab-resources.blocks"')
+        ->toContain('data-test="cluster-tab-block-positions"')
         ->not->toContain('About us')
         ->not->toContain('href="/'.$note->path.'"')
-        ->not->toContain('data-test="view-entry-'.$note->id.'"');
+        ->not->toContain('data-test="row-action-view-'.$note->id.'"');
 
-    expect($page->exists)->toBeTrue();
+    expect($page->exists)->toBeTrue()
+        ->and(route('admin.blocks.all.index', absolute: false))->toBe('/admin/blocks/all')
+        ->and(route('admin.clusters.blocks', absolute: false))->toBe('/admin/blocks');
 });
 
 it('lists only the active block types the user may view, and is forbidden without one', function () {
@@ -111,13 +132,13 @@ it('lists only the active block types the user may view, and is forbidden withou
     $viewer = User::factory()->withPermissions(['admin.access', 'text.view', 'slider.view'])->create();
     app(SiteSettings::class)->put(['content_disabled_types' => ['slider']]);
 
-    $html = $this->actingAs($viewer)->get(route('admin.blocks'))->assertOk()->getContent();
+    $html = $this->actingAs($viewer)->get(allBlocksUrl())->assertOk()->getContent();
 
     expect(blockRows($html))->toBe([$text->id])
         ->and($contacts->exists && $slider->exists)->toBeTrue();
 
     $this->actingAs(User::factory()->withPermissions(['admin.access', 'pages.view', 'slider.view'])->create())
-        ->get(route('admin.blocks'))
+        ->get(allBlocksUrl())
         ->assertForbidden();
 });
 
@@ -125,27 +146,30 @@ it('narrows the list by type, keeps it in the address and ignores a type it cann
     $text = blockOf('text', 'Note');
     $contacts = blockOf('contacts', 'Phones');
 
-    $page = blockList(['type' => 'contacts']);
+    $page = blockList(['filter' => ['type' => 'contacts']]);
 
     expect(blockRows($page->html()))->toBe([$contacts->id]);
 
-    $page->set('type', 'text')->assertSet('type', 'text');
+    $page->set('filters.type', 'text');
     expect(blockRows($page->html()))->toBe([$text->id]);
 
-    // pages are not blocks, `nope` is not a type, and a viewer of text alone cannot list contacts
-    expect(blockList(['type' => 'pages'])->get('type'))->toBe('')
-        ->and(blockList(['type' => 'nope'])->get('type'))->toBe('');
+    // pages are not blocks and `nope` is not a type: the list is not narrowed
+    expect(blockRows(blockList(['filter' => ['type' => 'pages']])->html()))->toEqualCanonicalizing([$text->id, $contacts->id])
+        ->and(blockRows(blockList(['filter' => ['type' => 'nope']])->html()))->toEqualCanonicalizing([$text->id, $contacts->id]);
 
+    // a viewer of text alone cannot narrow to contacts, and has no type filter to choose from
     $this->actingAs(User::factory()->withPermissions(['admin.access', 'text.view'])->create());
 
-    $narrowed = blockList(['type' => 'contacts']);
+    expect(blockRows(blockList(['filter' => ['type' => 'contacts']])->html()))->toBe([$text->id])
+        ->and($this->get(allBlocksUrl())->assertOk()->getContent())->not->toContain('data-test="list-filter-type"')
+        ->and($this->actingAs($this->admin)->get(allBlocksUrl(['filter' => ['type' => 'text']]))->assertOk()->getContent())->toContain('data-test="list-filter-type"');
+});
 
-    expect($narrowed->get('type'))->toBe('')
-        ->and(blockRows($narrowed->html()))->toBe([$text->id]);
+it('shows the Type column only while the list holds several types', function () {
+    $text = blockOf('text', 'Note');
 
-    // one type to list: no type filter to choose from
-    expect($this->get(route('admin.blocks'))->assertOk()->getContent())->not->toContain('data-test="list-type"')
-        ->and($this->actingAs($this->admin)->get(route('admin.blocks', ['type' => 'text']))->assertOk()->getContent())->toContain('data-test="list-type"');
+    expect(blockList()->html())->toContain('data-test="block-type-'.$text->id.'"')
+        ->and(blockList(['filter' => ['type' => 'text']])->html())->not->toContain('data-test="block-type-'.$text->id.'"');
 });
 
 it('narrows the list by position: one of the theme, not placed, and not in this theme', function () {
@@ -155,36 +179,36 @@ it('narrows the list by position: one of the theme, not placed, and not in this 
     $bare = blockOf('contacts', 'Bare');
     $hero = blockOf('slider', 'Hero', 'hero');
 
-    expect(blockRows(blockList(['position' => 'footer'])->html()))->toBe([$footer->id])
-        ->and(blockRows(blockList(['position' => '_none'])->html()))->toEqualCanonicalizing([$loose->id, $bare->id])
-        ->and(blockRows(blockList(['position' => '_other'])->html()))->toBe([$hero->id])
-        ->and(blockList(['position' => 'nowhere'])->get('position'))->toBe('');
+    expect(blockRows(blockList(['filter' => ['position' => 'footer']])->html()))->toBe([$footer->id])
+        ->and(blockRows(blockList(['filter' => ['position' => '_none']])->html()))->toEqualCanonicalizing([$loose->id, $bare->id])
+        ->and(blockRows(blockList(['filter' => ['position' => '_other']])->html()))->toBe([$hero->id])
+        ->and(blockRows(blockList(['filter' => ['position' => 'nowhere']])->html()))->toHaveCount(5);
 
     $html = blockList()->html();
 
-    expect($html)->toContain('data-test="list-position"')
+    expect($html)->toContain('data-test="list-filter-position"')
         ->toContain(__('hata::blocks.list.position_none'))
         ->toContain(__('hata::blocks.list.position_other'))
         ->and(blockRows($html))->toHaveCount(5)
         ->and($header->exists)->toBeTrue();
 });
 
-it('narrows the list by language and by search, and counts the tabs', function () {
-    $note = blockOf('text', 'Opening note');
+it('narrows the list by language and by search, and counts the tabs by type but not by position', function () {
+    $note = blockOf('text', 'Opening note', 'footer');
     $uk = Entry::factory()->translationOf($note, 'uk')->draft()->create(['title' => 'Примітка', 'slug' => 'prymitka', 'path' => 'prymitka']);
     $phones = blockOf('contacts', 'Phones');
     $draft = blockOf('menu', 'Draft menu', attributes: ['status' => EntryStatus::Draft, 'published_at' => null]);
     $binned = blockOf('slider', 'Old slider');
     $binned->delete();
 
-    $page = blockList();
+    $page = blockList(['filter' => ['locale' => '']]);
 
     expect($page->get('counts'))->toBe(['all' => 4, 'published' => 2, 'drafts' => 2, 'scheduled' => 0, 'trash' => 1]);
 
-    $page->set('locale', 'uk');
+    $page->set('filters.locale', 'uk');
     expect(blockRows($page->html()))->toBe([$uk->id]);
 
-    $page->set('locale', '')->set('search', 'phon');
+    $page->set('filters.locale', '')->set('search', 'phon');
     expect(blockRows($page->html()))->toBe([$phones->id]);
 
     $page->set('search', '')->set('tab', 'drafts');
@@ -193,44 +217,66 @@ it('narrows the list by language and by search, and counts the tabs', function (
     $page->set('tab', 'trash');
     expect(blockRows($page->html()))->toBe([$binned->id]);
 
-    $page->set('tab', 'all')->set('type', 'contacts');
+    $page->set('tab', 'all')->set('filters.type', 'contacts');
     expect($page->get('counts')['all'])->toBe(1);
+
+    // the position narrows the rows, not the counts
+    $page->set('filters.type', '')->set('filters.position', 'footer');
+    expect(blockRows($page->html()))->toEqualCanonicalizing([$note->id, $uk->id])
+        ->and($page->get('counts')['all'])->toBe(4);
+});
+
+it('opens on every language and remembers the language as the other lists do', function () {
+    $note = blockOf('text', 'Opening note');
+    $uk = Entry::factory()->translationOf($note, 'uk')->create(['title' => 'Примітка', 'slug' => 'prymitka', 'path' => 'prymitka']);
+
+    expect(blockRows(blockList()->html()))->toEqualCanonicalizing([$note->id, $uk->id]);
+
+    blockList()->set('filters.locale', 'uk');
+
+    expect(session('content.@blocks.locale'))->toBe('uk')
+        ->and(blockRows(blockList()->html()))->toBe([$uk->id]);
 });
 
 it('clears the search and the position, keeping the type', function () {
     blockOf('text', 'Note', 'footer');
 
-    blockList(['type' => 'text', 'position' => 'header', 'q' => 'zzz'])
+    blockList(['filter' => ['type' => 'text', 'position' => 'header'], 'q' => 'zzz'])
         ->assertSeeHtml('wire:click="clearFilters"')
         ->call('clearFilters')
         ->assertSet('search', '')
-        ->assertSet('position', '')
-        ->assertSet('type', 'text');
+        ->assertSet('filters', ['type' => 'text']);
+
+    // narrowed to a type alone, the list is not "filtered": an empty type is "no blocks yet", with its create control
+    $empty = blockList(['filter' => ['type' => 'contacts']])->html();
+
+    expect($empty)->not->toContain('wire:click="clearFilters"')
+        ->toContain('data-test="create-record"');
 });
 
-it('refuses a row action on a block whose type the user may not change, and a record that is not a listed block', function () {
+it('refuses a row action on a block whose type the user may not change, and finds no record that is not a listed block', function () {
     $text = blockOf('text', 'Note');
     $contacts = blockOf('contacts', 'Phones');
     $page = Entry::factory()->published()->create();
 
     $this->actingAs(User::factory()->withPermissions(['admin.access', 'text.view', 'text.edit', 'text.delete', 'contacts.view'])->create());
 
-    $list = blockList();
-    $html = $list->html();
+    $html = blockList()->html();
 
-    expect($html)->toContain('data-test="unpublish-entry-'.$text->id.'"')
-        ->toContain('data-test="trash-entry-'.$text->id.'"')
-        ->not->toContain('data-test="unpublish-entry-'.$contacts->id.'"')
-        ->not->toContain('data-test="trash-entry-'.$contacts->id.'"');
+    expect($html)->toContain('data-test="row-action-unpublish-'.$text->id.'"')
+        ->toContain('data-test="row-action-delete-'.$text->id.'"')
+        ->not->toContain('data-test="row-action-unpublish-'.$contacts->id.'"')
+        ->not->toContain('data-test="row-action-delete-'.$contacts->id.'"');
 
-    $list->call('setStatus', $contacts->id, 'draft')->assertForbidden();
-    blockList()->call('confirmTrash', $contacts->id)->assertForbidden();
-    blockList()->call('confirmTrash', $page->id)->assertNotFound();
+    blockList()->call('runRowAction', 'unpublish', $contacts->id)->assertForbidden();
+    blockList()->call('confirmRowAction', 'delete', $contacts->id)->assertForbidden();
+    blockList()->call('confirmRowAction', 'delete', $page->id)->assertDispatched('toast-show', blockListToast('danger', __('hata::common.actions.record_gone')));
 
-    blockList()->call('setStatus', $text->id, 'draft');
+    blockList()->call('runRowAction', 'unpublish', $text->id);
 
     expect($text->fresh()->status)->toBe(EntryStatus::Draft)
-        ->and($contacts->fresh()->status)->toBe(EntryStatus::Published);
+        ->and($contacts->fresh()->status)->toBe(EntryStatus::Published)
+        ->and($page->fresh()->status)->toBe(EntryStatus::Published);
 });
 
 it('refuses restoring or deleting for good a trashed block of a type the user may not change', function () {
@@ -241,26 +287,14 @@ it('refuses restoring or deleting for good a trashed block of a type the user ma
 
     $this->actingAs(User::factory()->withPermissions(['admin.access', 'text.view', 'text.edit', 'text.delete', 'contacts.view'])->create());
 
-    blockList(['tab' => 'trash'])->call('restore', $contacts->id)->assertForbidden();
-    blockList(['tab' => 'trash'])->call('confirmDelete', $contacts->id)->assertForbidden();
+    blockList(['tab' => 'trash'])->call('runRowAction', 'restore', $contacts->id)->assertForbidden();
+    blockList(['tab' => 'trash'])->call('confirmRowAction', 'force-delete', $contacts->id)->assertForbidden();
 
     expect($contacts->fresh()->trashed())->toBeTrue();
 
-    blockList(['tab' => 'trash'])->call('restore', $text->id);
+    blockList(['tab' => 'trash'])->call('runRowAction', 'restore', $text->id);
 
     expect($text->fresh()->trashed())->toBeFalse();
-});
-
-it('ignores a type set from the browser that the user may not view', function () {
-    $text = blockOf('text', 'Note');
-    $contacts = blockOf('contacts', 'Phones');
-
-    $this->actingAs(User::factory()->withPermissions(['admin.access', 'text.view', 'menu.view'])->create());
-
-    $page = blockList(['type' => 'text'])->set('type', 'contacts')->assertSet('type', '');
-
-    expect(blockRows($page->html()))->toBe([$text->id])
-        ->and($contacts->exists)->toBeTrue();
 });
 
 it('acts on a mixed selection only where the type allows, and reports the rest', function () {
@@ -272,27 +306,23 @@ it('acts on a mixed selection only where the type allows, and reports the rest',
 
     blockList()
         ->set('selected', [(string) $text->id, (string) $contacts->id, (string) $page->id])
-        ->call('setStatusSelected', 'draft')
-        ->assertDispatched('toast-show', fn (string $event, array $params): bool => ($params['dataset']['variant'] ?? null) === 'danger'
-            && $params['slots']['text'] === trans_choice('hata::content.list.bulk.refused', 1));
+        ->call('runBulkAction', 'unpublish')
+        ->assertDispatched('toast-show', blockListToast('success'))
+        ->assertDispatched('toast-show', fn (string $event, array $params): bool => str_contains($params['slots']['text'], trans_choice('hata::blocks.list.refused', 1)));
 
     expect($text->fresh()->status)->toBe(EntryStatus::Draft)
         ->and($contacts->fresh()->status)->toBe(EntryStatus::Published)
         ->and($page->fresh()->status)->toBe(EntryStatus::Published);
 
-    $list = blockList()
+    blockList()
         ->set('selected', [(string) $text->id, (string) $contacts->id])
-        ->call('confirmBulk', 'trash')
-        ->assertSet('bulkCount', 1)
-        ->call('runBulk');
+        ->call('runBulkAction', 'delete');
 
     expect($text->fresh()->trashed())->toBeTrue()
         ->and($contacts->fresh()->trashed())->toBeFalse();
-
-    $list->assertDispatched('toast-show');
 });
 
-it('empties the trash of the types the user may delete, within the filters', function () {
+it('empties the trash of the types the user may delete, within the type and the language', function () {
     $text = blockOf('text', 'Note');
     $otherText = blockOf('text', 'Other note');
     $contacts = blockOf('contacts', 'Phones');
@@ -303,18 +333,18 @@ it('empties the trash of the types the user may delete, within the filters', fun
 
     $this->actingAs(User::factory()->withPermissions(['admin.access', 'text.view', 'text.delete', 'contacts.view'])->create());
 
-    blockList(['tab' => 'trash', 'locale' => 'en'])
+    blockList(['tab' => 'trash', 'filter' => ['locale' => 'en']])
         ->assertSeeHtml('data-test="empty-trash"')
-        ->call('confirmBulk', 'empty')
-        ->assertSet('bulkCount', 1)
-        ->call('runBulk');
+        ->call('confirmEmptyTrash')
+        ->assertSeeHtml(trans_choice('hata::resources.trash.empty_confirm', 1))
+        ->call('emptyTrash');
 
     expect(Entry::withTrashed()->find($text->id))->toBeNull()
         ->and(Entry::withTrashed()->find($uk->id))->not->toBeNull()
         ->and(Entry::withTrashed()->find($contacts->id))->not->toBeNull();
 });
 
-it('says in the empty-trash dialog what it covers: the trash of the types and the language, not the search or the position', function () {
+it('says in the empty-trash dialog what it covers: the trash of the types and the language, not the position', function () {
     $footer = blockOf('text', 'Footer note', 'footer');
     $loose = blockOf('text', 'Loose note');
     $phones = blockOf('contacts', 'Phones');
@@ -324,14 +354,14 @@ it('says in the empty-trash dialog what it covers: the trash of the types and th
 
     $this->actingAs(User::factory()->withPermissions(['admin.access', 'text.view', 'text.delete', 'contacts.view'])->create());
 
-    $page = blockList(['tab' => 'trash', 'position' => 'footer', 'q' => 'footer', 'locale' => 'en'])
-        ->call('confirmBulk', 'empty')
-        // both trashed text blocks, whatever the position and the search; contacts may not be deleted
-        ->assertSet('bulkCount', 2)
+    $page = blockList(['tab' => 'trash', 'filter' => ['position' => 'footer', 'locale' => 'en']])
+        ->call('confirmEmptyTrash')
+        // both trashed text blocks, whatever the position; contacts may not be deleted
+        ->assertSeeHtml(trans_choice('hata::resources.trash.empty_confirm', 2))
         ->assertSeeHtml('data-test="empty-trash-scope"')
         ->assertSee(__('hata::blocks.list.empty_scope', ['types' => app(ContentTypes::class)->get('text')->pluralModelLabel(), 'language' => 'English']));
 
-    $page->call('runBulk');
+    $page->call('emptyTrash');
 
     expect(Entry::withTrashed()->whereKey([$footer->id, $loose->id])->count())->toBe(0)
         ->and(Entry::withTrashed()->find($phones->id))->not->toBeNull();
@@ -348,47 +378,52 @@ it('says in the empty-trash dialog what it covers: the trash of the types and th
 it('offers to create the types the user may create', function () {
     $this->actingAs(User::factory()->withPermissions(['admin.access', 'text.view', 'contacts.view'])->create());
 
-    expect($this->get(route('admin.blocks'))->getContent())->not->toContain('data-test="create-block');
+    expect($this->get(allBlocksUrl())->getContent())->not->toContain('data-test="create-record');
 
     $this->actingAs(User::factory()->withPermissions(['admin.access', 'text.view', 'text.create', 'contacts.view'])->create());
 
-    $html = $this->get(route('admin.blocks'))->getContent();
+    $html = $this->get(allBlocksUrl())->getContent();
 
-    expect($html)->toContain('data-test="create-block"')
+    expect($html)->toContain('data-test="create-record"')
         ->toContain('href="'.route('admin.content.create', 'text').'"')
-        ->not->toContain('data-test="create-block-menu"');
+        ->not->toContain('data-test="create-record-menu"');
 
     $this->actingAs(User::factory()->withPermissions(['admin.access', 'text.create', 'menu.create', 'slider.view'])->create());
 
-    $html = $this->get(route('admin.blocks'))->getContent();
+    $html = $this->get(allBlocksUrl())->getContent();
 
-    expect($html)->toContain('data-test="create-block-menu"')
+    expect($html)->toContain('data-test="create-record-menu"')
+        ->toContain(e(__('hata::blocks.list.create')))
         ->toContain('href="'.route('admin.content.create', 'text').'"')
         ->toContain('href="'.route('admin.content.create', 'menu').'"')
         ->not->toContain('href="'.route('admin.content.create', 'slider').'"');
 
     // narrowed to a type it may create, that type's button comes first
-    $html = $this->get(route('admin.blocks', ['type' => 'menu']))->getContent();
+    $this->actingAs(User::factory()->withPermissions(['admin.access', 'text.view', 'text.create', 'menu.view', 'menu.create'])->create());
 
-    expect($html)->toMatch('/data-test="create-block".*?href="'.preg_quote(route('admin.content.create', 'menu'), '/').'"/s');
+    $html = $this->get(allBlocksUrl(['filter' => ['type' => 'menu']]))->getContent();
+
+    expect($html)->toMatch('/data-test="create-record".*?href="'.preg_quote(route('admin.content.create', 'menu'), '/').'"/s')
+        ->toContain('data-test="create-record-text"');
 });
 
-it('sends the list address of a block type to the Blocks page, and leads a block form back to it', function () {
-    $this->get(route('admin.content.index', 'text'))->assertRedirect(route('admin.blocks', ['type' => 'text']));
+it('sends the list address of a block type to All blocks, and leads a block form back to it', function () {
+    $this->get(route('admin.content.index', 'text'))->assertRedirect(allBlocksUrl(['filter' => ['type' => 'text']]));
 
-    // an old bookmark keeps its view; what the Blocks list does not know is dropped
+    // an old bookmark keeps its view; what All blocks does not know is dropped
     $this->get(route('admin.content.index', ['resource' => 'text', 'tab' => 'trash', 'q' => 'note', 'filter' => ['locale' => 'uk', 'categories' => '5'], 'sort' => 'title', 'dir' => 'desc', 'other' => 'x']))
-        ->assertRedirect(route('admin.blocks', ['type' => 'text', 'tab' => 'trash', 'q' => 'note', 'locale' => 'uk', 'sort' => 'title', 'dir' => 'desc']));
+        ->assertRedirect(allBlocksUrl(['tab' => 'trash', 'q' => 'note', 'sort' => 'title', 'dir' => 'desc', 'filter' => ['type' => 'text', 'locale' => 'uk']]));
     $this->get(route('admin.content.index', 'pages'))->assertOk();
 
     $block = blockOf('text', 'Note');
 
-    expect(Livewire::test('hata::admin.resources.edit', ['resource' => 'text', 'record' => $block->id])->html())
-        ->toContain('href="'.route('admin.blocks', ['type' => 'text']).'"');
+    expect(app(ContentTypes::class)->get('text')->adminListUrl())->toBe(allBlocksUrl(['filter' => ['type' => 'text']]))
+        ->and(Livewire::test('hata::admin.resources.edit', ['resource' => 'text', 'record' => $block->id])->html())
+        ->toContain('href="'.e(allBlocksUrl(['filter' => ['type' => 'text']])).'"');
 
     Livewire::test('hata::admin.resources.edit', ['resource' => 'text', 'record' => $block->id])
         ->call('delete')
-        ->assertRedirect(route('admin.blocks', ['type' => 'text']));
+        ->assertRedirect(allBlocksUrl(['filter' => ['type' => 'text']]));
 });
 
 it('resolves registered list entries for content.@blocks only, with the listed types in the context', function () {
@@ -396,7 +431,7 @@ it('resolves registered list entries for content.@blocks only, with the listed t
     $seen = [];
 
     Hata::columns('content.@blocks')->add(new TableColumn(key: 'kinds', label: 'Kinds', value: function (Entry $entry, ListContext $context) use (&$seen): string {
-        $seen = [$context->target, $context->type, array_map(fn ($type) => $type->key(), $context->types)];
+        $seen = [$context->target, $context->type, array_map(fn ($type) => $type->key(), $context->types), $context->resource?->key()];
 
         return 'kinds-cell';
     }));
@@ -404,13 +439,13 @@ it('resolves registered list entries for content.@blocks only, with the listed t
     Hata::rowActions('content.*')->add(RowAction::link('everywhere', 'Everywhere', 'eye', fn (): string => 'https://example.test/x'));
     Hata::bulkActions('content.text')->add(new BulkAction('texty-bulk', 'Texty bulk', 'star', ArchiveBulkHandler::class));
 
-    $html = blockList(['type' => 'text'])->html();
+    $html = blockList(['filter' => ['type' => 'text']])->html();
 
     expect($html)->toContain('kinds-cell')
         ->toContain('Everywhere')
         ->not->toContain('Texty only')
         ->not->toContain('Texty bulk')
-        ->and($seen)->toBe(['content.@blocks', null, ['text']])
+        ->and($seen)->toBe(['content.@blocks', null, ['text'], 'blocks'])
         ->and($block->exists)->toBeTrue();
 });
 
@@ -427,15 +462,15 @@ it('costs the same queries for 2 blocks of 1 listed type as for 12 blocks of 4 l
             Entry::factory()->translationOf($block, 'uk')->create(['title' => "Блок {$index}", 'slug' => "blok-{$index}", 'path' => "blok-{$index}"]);
         }
 
-        $html = $this->get(route('admin.blocks'))->assertOk()->getContent();
+        $html = $this->get(allBlocksUrl())->assertOk()->getContent();
         // every block and its translation is listed (one page of them)
-        expect(count(blockRows($html)))->toBe(min($blocks * 2, BlockListPage::PER_PAGE));
+        expect(count(blockRows($html)))->toBe(min($blocks * 2, app(Resources::class)->get(BlocksResource::KEY)->perPage()));
         // and the list holds as many types as the user may list (the type select is drawn only for several)
-        expect(str_contains($html, 'data-test="list-type"'))->toBe(count($types) > 1);
+        expect(str_contains($html, 'data-test="list-filter-type"'))->toBe(count($types) > 1);
 
         DB::flushQueryLog();
         DB::enableQueryLog();
-        $this->get(route('admin.blocks'))->assertOk();
+        $this->get(allBlocksUrl())->assertOk();
         $queries = count(DB::getQueryLog());
         DB::disableQueryLog();
 

@@ -55,7 +55,7 @@ final class Pages extends Registry
      *
      * @var list<string>
      */
-    public const array RESERVED = ['content', 'blocks', 'media', 'users', 'roles', 'resources'];
+    public const array RESERVED = ['content', 'media', 'users', 'roles', 'resources'];
 
     /**
      * The segments the panels' page and cluster routes are named under (`<panel>.pages.<key>`,

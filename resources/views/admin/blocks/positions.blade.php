@@ -1,15 +1,6 @@
-<?php
-
-use Hata\Livewire\Admin\BlockPositionsPage;
-use Livewire\Attributes\Layout;
-
-new #[Layout('hata::layouts.app')] class extends BlockPositionsPage {
-    public function render(): mixed
-    {
-        return $this->view()->title(__('hata::blocks.positions.title'));
-    }
-}; ?>
-
+{{--
+    The Positions tab of the Blocks cluster (Hata\Content\Pages\BlockPositionsPage).
+--}}
 @php
     $overview = $this->overview;
     $languages = $this->languages;
@@ -18,19 +9,8 @@ new #[Layout('hata::layouts.app')] class extends BlockPositionsPage {
     $headerClasses = 'flex items-center justify-between gap-3 border-b border-zinc-200 bg-zinc-50/60 px-5 py-3.5 dark:border-white/10 dark:bg-white/[0.02]';
 @endphp
 
-<x-hata::admin.content section="blocks" natural="5xl" class="space-y-8">
-    <div class="space-y-6">
-        <div class="flex flex-wrap items-start justify-between gap-4">
-            <div>
-                <flux:heading size="xl" level="1">{{ __('hata::navigation.blocks') }}</flux:heading>
-                <flux:subheading>{{ __('hata::blocks.positions.description') }}</flux:subheading>
-            </div>
-
-            <x-hata::admin.content-width-toggle />
-        </div>
-
-        @include('hata::partials.admin.blocks.tabs', ['current' => 'positions'])
-    </div>
+<x-hata::admin.content :width="$this->contentWidth($this->naturalContentWidth())" class="space-y-8">
+    <x-hata::admin.page-header :heading="$this->title()" :description="__('hata::blocks.positions.description')" />
 
     @if (! $this->hasPositions)
         <flux:callout icon="information-circle" variant="secondary" data-test="positions-no-theme">
@@ -126,7 +106,7 @@ new #[Layout('hata::layouts.app')] class extends BlockPositionsPage {
         <flux:icon.information-circle variant="micro" class="mt-0.5 shrink-0" />
         <p>
             {{ __('hata::blocks.positions.unplaced_hint') }}
-            <a href="{{ route('admin.blocks', ['position' => Hata\Livewire\Admin\BlockListPage::POSITION_NONE]) }}" wire:navigate class="font-medium text-zinc-700 underline decoration-zinc-300 underline-offset-2 hover:decoration-zinc-500 dark:text-zinc-200 dark:decoration-zinc-600" data-test="positions-unplaced-link">{{ __('hata::blocks.positions.unplaced_link') }}</a>
+            <a href="{{ $this->unplacedUrl() }}" wire:navigate class="font-medium text-zinc-700 underline decoration-zinc-300 underline-offset-2 hover:decoration-zinc-500 dark:text-zinc-200 dark:decoration-zinc-600" data-test="positions-unplaced-link">{{ __('hata::blocks.positions.unplaced_link') }}</a>
         </p>
     </div>
 </x-hata::admin.content>

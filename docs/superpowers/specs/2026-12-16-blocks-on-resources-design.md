@@ -331,3 +331,32 @@ ask about merge, push and the v0.26.0 tag.
    Blocks screen (both tabs, filters, create, trash, positions) in headless Chrome.
 
 Then the final review (Fable, this is a big one), 3-DB suites, fixes, and the owner's call on merge, push and tag.
+
+## Deviations in Task 3 (the builder, 2026-12-16)
+
+- **The Type filter's address is `?filter[type]=<key>`**, not `?type=<key>`: it is a registered `TableFilter` like
+  every other list filter. `BlockType::getUrl('index')` and the redirect from `content/<type>` write it.
+- **`BlocksResource` is always registered**, available (`isAvailable()`) only while an active block type exists.
+  Block types are registered at runtime by tests and modules, and the cluster's routes must exist when the routes are
+  loaded. Without a member its list is a 404 (as any unavailable resource) and Positions is a 403.
+- **`Page::permission()` may return a `Closure(HataUser): bool`**, which decides alone with no gate, so a super admin
+  is refused too. Positions uses it (an active block type the user may view, edit or create). A gate would let the
+  super admin through `Gate::before` while no block type exists.
+- **Positions stores its own content width** (`hata.content-width.pages.block-positions`), as every page of a cluster
+  does (the Maintenance tabs), and no longer shares All blocks' `blocks` section.
+- **New general list seams:** `TableFilter::$rowsOnly` (Position narrows the rows; the tab counts and Empty the trash
+  ignore it) and `TableFilter::$persistsOnClear` / `Filter::persistsOnClear()` (Type survives Clear filters and does
+  not count as "filtered", so a type with no blocks shows "nothing yet" with its create control).
+  `ResourceGroup::listedMembers()` (the members the filters list: the context's types, the create order) and
+  `createActions()`; `Resource::createLabel()`; `TableView::$emptyActions` (the empty state's create control).
+- **`AdminMenuItem::$current` adds to the route match** (or), instead of replacing it, so a cluster entry lit by
+  `Resource::activatesClusterMenu()` keeps its own routes.
+- **The engine's own wording and hooks replace the Blocks page's:** the list heading is "All blocks" under the
+  cluster title, the empty texts are the resource list's, and the data-test hooks are the shared ones
+  (`create-record*`, `list-filter-type`, `list-filter-position`, `row-action-<key>-<id>`, `cluster-tab-*`).
+- **A term's status refused is an `AuthorizationException`** from `SetRecordStatus`, where the deleted
+  `SetEntryStatus` silently kept it.
+- **The SQLite race test of the deleted `DeleteEntry`** (a child restored between the purge's selection and its
+  delete survives) is dropped with it. `ForceDeleteRecord` locks its rows (`lockForUpdate()`), but its deletes run
+  by the selected keys without checking the row is still trashed, so on SQLite, which has no row locks, the guarantee
+  does not hold. A follow-up for the engine, not part of this task.

@@ -8,6 +8,7 @@ return [
     'list' => [
         'count' => ':count запис|:count записи|:count записів',
         'create' => 'Додати',
+        'create_other' => 'Інші види',
         'search' => 'Пошук',
         'select_all' => 'Вибрати всі записи на сторінці',
         'tree_order' => 'Порядок дерева',

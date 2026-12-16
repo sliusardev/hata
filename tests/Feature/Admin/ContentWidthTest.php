@@ -251,7 +251,7 @@ describe('block pages', function () {
             ->toBe(['max-w-7xl', 'hata.content-width.blocks', 'left'])
             ->and(contentArea(Livewire::test('hata::admin.resources.edit', ['resource' => 'text', 'record' => $block->id])->html()))
             ->toBe(['max-w-7xl', 'hata.content-width.blocks', 'left'])
-            ->and(contentArea((string) $this->get(route('admin.blocks'))->getContent())[1])
+            ->and(contentArea((string) $this->get(route('admin.blocks.all.index'))->getContent())[1])
             ->toBe('hata.content-width.blocks');
 
         $wide = new class extends TextBlock
@@ -330,8 +330,8 @@ describe('Hata\'s own pages', function () {
         'maintenance actions' => [fn () => route('admin.pages.maintenance-actions'), 'pages.maintenance-actions', 'max-w-5xl', 'left'],
         'maintenance journal' => [fn () => route('admin.pages.maintenance-journal'), 'pages.maintenance-journal', 'max-w-5xl', 'left'],
         'maintenance logs' => [fn () => route('admin.pages.maintenance-logs'), 'pages.maintenance-logs', 'max-w-7xl', 'left'],
-        'blocks' => [fn () => route('admin.blocks'), 'blocks', 'max-w-7xl', 'full'],
-        'block positions' => [fn () => route('admin.blocks.positions'), 'blocks', 'max-w-5xl', 'left'],
+        'blocks' => [fn () => route('admin.blocks.all.index'), 'blocks', 'max-w-7xl', 'full'],
+        'block positions' => [fn () => route('admin.pages.block-positions'), 'pages.block-positions', 'max-w-5xl', 'left'],
     ]);
 
     test('a Maintenance tab\'s cluster bar takes the page\'s width, alignment and storage key', function (string $route, string $classes) {
