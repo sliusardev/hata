@@ -2,8 +2,10 @@
     The rows of a resource's relationship Repeater, edited inside the parent's form (Hata\Forms\Components\Relationships\HasManyRepeater). Receives
     $field, $readOnly and $fieldLabel; the rows are the page's `children.<relation>`, not `$model`. Each row is a line
     of its sub-fields (drawn with their own partials at `children.<relation>.<index>.<sub>`, side by side on wide
-    screens) with a drag handle and its actions; a drag is the Alpine sort bundled with Livewire, and every change is
-    one of the page's actions (addChildRow, removeChildRow, moveChildRow), so the rows change only on the server.
+    screens) with a drag handle and its actions; a drag is the shared one (`sortableRows`, levels off; the copy that
+    follows the pointer names the row by its first field's value), and every change is one of the page's actions
+    (addChildRow, removeChildRow, moveChildRow for a drop and for up and down), so the rows change only on the server.
+    A field that is not `reorderable()` draws neither the handle nor up and down.
 --}}
 @php
     $relation = $field->relation;
@@ -12,6 +14,7 @@
     $label = $fieldLabel ?? $field->labelText();
     $resourceForm = $this->form;
     $last = count($rows) - 1;
+    $reorders = ! $readOnly && $field->isReorderable;
 @endphp
 
 <div class="space-y-3" role="group" aria-label="{{ $label }}" data-test="has-many-{{ $relation }}">
@@ -23,35 +26,26 @@
     </div>
 
     @if ($rows !== [])
+        <div @if ($reorders) x-data="sortableRows({ action: 'moveChildRow', args: [@js($relation)] })" @endif>
+        @if ($reorders)
+            @include('hata::partials.admin.sortable.templates', ['leads' => false, 'count' => false, 'tag' => 'div'])
+        @endif
         <div
             class="divide-y divide-zinc-200 rounded-lg border border-zinc-200 dark:divide-zinc-700 dark:border-zinc-700"
-            @unless ($readOnly) x-sort="$wire.moveChildRow(@js($relation), $item, $position)" @endunless
+            @if ($reorders) x-ref="list" @endif
             data-test="has-many-{{ $relation }}-rows"
         >
             @foreach ($rows as $index => $row)
                 @php($rowKey = isset($row['id']) && is_scalar($row['id']) ? 'id-'.$row['id'] : 'new-'.$index)
                 <div
                     wire:key="{{ $model }}-{{ $rowKey }}"
-                    @unless ($readOnly) x-sort:item="{{ $index }}" @endunless
-                    class="flex items-center gap-2 bg-white px-2 py-3 first:rounded-t-lg last:rounded-b-lg sm:px-3 dark:bg-zinc-900"
+                    @if ($reorders) data-sort-row @endif
+                    class="flex items-center gap-2 bg-white px-2 py-3 first:rounded-t-lg last:rounded-b-lg data-[dragging]:hidden sm:px-3 dark:bg-zinc-900"
                     data-test="has-many-{{ $relation }}-row-{{ $index }}"
                 >
-                    @unless ($readOnly)
-                        <button
-                            type="button"
-                            x-sort:handle
-                            class="flex size-8 shrink-0 cursor-grab touch-none items-center justify-center rounded-md text-zinc-400 hover:bg-zinc-100 hover:text-zinc-600 active:cursor-grabbing dark:hover:bg-white/10 dark:hover:text-zinc-200"
-                            aria-label="{{ __('hata::content.form.menu.drag') }}"
-                            title="{{ __('hata::content.form.menu.drag') }}"
-                            data-test="has-many-{{ $relation }}-handle-{{ $index }}"
-                        >
-                            <svg class="size-4" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
-                                <circle cx="5.5" cy="3.5" r="1.25" /><circle cx="10.5" cy="3.5" r="1.25" />
-                                <circle cx="5.5" cy="8" r="1.25" /><circle cx="10.5" cy="8" r="1.25" />
-                                <circle cx="5.5" cy="12.5" r="1.25" /><circle cx="10.5" cy="12.5" r="1.25" />
-                            </svg>
-                        </button>
-                    @endunless
+                    @if ($reorders)
+                        @include('hata::partials.admin.sortable.handle', ['test' => 'has-many-'.$relation.'-handle-'.$index, 'handleLabel' => null])
+                    @endif
 
                     <div class="min-w-0 flex-1 space-y-2">
                         <div class="grid gap-3 md:auto-cols-fr md:grid-flow-col">
@@ -73,13 +67,16 @@
 
                     @unless ($readOnly)
                         <div class="flex shrink-0 items-center gap-0.5">
+                            @if ($reorders)
                             <flux:button size="sm" variant="ghost" icon="chevron-up" class="max-sm:hidden" :disabled="$index === 0" wire:click="moveChildRow('{{ $relation }}', {{ $index }}, {{ $index - 1 }})" :aria-label="__('hata::content.form.rows.move_up')" :tooltip="__('hata::content.form.rows.move_up')" />
                             <flux:button size="sm" variant="ghost" icon="chevron-down" class="max-sm:hidden" :disabled="$index === $last" wire:click="moveChildRow('{{ $relation }}', {{ $index }}, {{ $index + 1 }})" :aria-label="__('hata::content.form.rows.move_down')" :tooltip="__('hata::content.form.rows.move_down')" />
+                            @endif
                             <flux:button size="sm" variant="ghost" icon="trash" class="text-red-600! dark:text-red-400!" wire:click="removeChildRow('{{ $relation }}', {{ $index }})" :aria-label="__('hata::content.form.rows.remove')" :tooltip="__('hata::content.form.rows.remove')" data-test="has-many-{{ $relation }}-remove-{{ $index }}" />
                         </div>
                     @endunless
                 </div>
             @endforeach
+        </div>
         </div>
     @else
         <div class="rounded-lg border border-dashed border-zinc-300 px-4 py-6 text-center dark:border-zinc-600">

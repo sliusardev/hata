@@ -846,7 +846,7 @@ abstract class ResourceFormPage extends Component
     {
         $rows = $this->childRows($field);
 
-        if ($this->editableChildren($field) === null || ! array_key_exists($from, $rows) || ! array_key_exists($to, $rows) || $from === $to) {
+        if (! ($this->editableChildren($field)->isReorderable ?? false) || ! array_key_exists($from, $rows) || ! array_key_exists($to, $rows) || $from === $to) {
             return;
         }
 

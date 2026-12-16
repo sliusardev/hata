@@ -28,12 +28,13 @@ use Livewire\Attributes\Computed;
 /**
  * The Positions tab of the Blocks cluster (`<admin>/blocks/positions`, `admin.pages.block-positions`): what is placed
  * where. One card per position of the theme in use (its manifest only, decision 85), the blocks in each in the public
- * order with up and down buttons, then the blocks whose stored position the theme lacks. Hata's own page, open to a
- * user who may open All blocks (`permission()`: any of `view`, `edit`, `create` on an active block type); only
- * blocks of the types the user may list are shown (those of a switched-off type greyed); a group whose records are all
- * in the trash and a type no longer registered are inert (not listed, not renumbered). Its up and down buttons are its
- * own actions, authorized per type by `ReorderBlockPlacements`. Two queries whatever the number of blocks: the
- * placements with their groups' types, then the records of the placed groups of registered block types.
+ * order with a drag handle and up and down buttons, then the blocks whose stored position the theme lacks. Hata's own
+ * page, open to a user who may open All blocks (`permission()`: any of `view`, `edit`, `create` on an active block
+ * type); only blocks of the types the user may list are shown (those of a switched-off type greyed); a group whose
+ * records are all in the trash and a type no longer registered are inert (not listed, not renumbered). Its up and down
+ * buttons are its own actions (`moveUp`, `moveDown`, and `moveTo` for a drop), authorized per type by
+ * `ReorderBlockPlacements`. Two queries whatever the number of blocks: the placements with their groups' types, then
+ * the records of the placed groups of registered block types.
  *
  * @phpstan-type Row array{group: int, type: string, typeLabel: string, typeActive: bool, title: string, editUrl: string|null, records: Collection<int, Entry>, published: bool, where: string, fallback: bool}
  *
@@ -116,6 +117,15 @@ final class BlockPositionsPage extends Page
     public function moveDown(string $position, int $group): void
     {
         $this->move($position, $group, 'down');
+    }
+
+    /**
+     * Puts the block group at the place `$index` of the position (counted from 0): a drop of a drag. The same rules as
+     * the up and down buttons (`ReorderBlockPlacements`).
+     */
+    public function moveTo(string $position, int $group, int $index): void
+    {
+        $this->move($position, $group, $index);
     }
 
     /**
@@ -270,11 +280,15 @@ final class BlockPositionsPage extends Page
         };
     }
 
-    private function move(string $position, int $group, string $direction): void
+    /**
+     * @param  'up'|'down'|int  $to  a step, or the place a drop chose
+     */
+    private function move(string $position, int $group, string|int $to): void
     {
+        $reorder = app(ReorderBlockPlacements::class);
 
         try {
-            app(ReorderBlockPlacements::class)->handle($this->actor(), $position, $group, $direction === 'up' ? 'up' : 'down');
+            is_int($to) ? $reorder->moveTo($this->actor(), $position, $group, $to) : $reorder->handle($this->actor(), $position, $group, $to);
         } catch (ProtectedActionException $exception) {
             Flux::toast(variant: 'danger', text: $exception->getMessage());
         }

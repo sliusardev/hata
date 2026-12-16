@@ -4,7 +4,7 @@
     is a bar (the drag handle, the item's name and where it leads, its actions) over the editor of its label and link,
     which opens by a click on the bar; a new item and an item with an error are open. Dragging the handle lifts an
     item with its children out of the list (a copy of its bar follows the pointer, a dashed place shows where it will
-    land): up and down for the place, right and left for the level (`menu-items.js`, the page's
+    land): up and down for the place, right and left for the level (`menu-items.js` on the shared `sortable.js`, the page's
     `placeMenuItem`). The same moves are in each row's menu, naming the items they concern. Add, move, indent, outdent
     and remove are the page's HasMenuItemsTree actions, addressed by the field's name and the item's indexes (`0.2`).
     Every row is keyed by its item's id, so inputs stay with their item when items move.
@@ -63,7 +63,6 @@
     aria-label="{{ $label }}"
     x-data="menuItems({ name: @js($name), maxDepth: {{ $maxDepth }} })"
     x-on:menu-item-added.window="added($event.detail)"
-    x-on:keydown.escape.window="cancel()"
     data-test="menu-items-{{ $name }}"
 >
     <div class="flex items-center justify-between gap-3">
@@ -83,23 +82,7 @@
         @endunless
 
         {{-- What a drag shows: the dashed place the item will take, and the copy of its bar that follows the pointer. --}}
-        <template x-ref="placeholder">
-            <div class="rounded-lg border-2 border-dashed border-accent/50 bg-accent/5" aria-hidden="true"></div>
-        </template>
-        <template x-ref="ghost">
-            <div class="pointer-events-none fixed z-50 flex rotate-1 items-center gap-2 rounded-lg border border-accent bg-white py-2 ps-2 pe-3 shadow-xl ring-4 ring-accent/15 dark:bg-zinc-800" aria-hidden="true">
-                <svg class="size-4 shrink-0 text-accent" viewBox="0 0 16 16" fill="currentColor">
-                    <circle cx="5.5" cy="3.5" r="1.25" /><circle cx="10.5" cy="3.5" r="1.25" />
-                    <circle cx="5.5" cy="8" r="1.25" /><circle cx="10.5" cy="8" r="1.25" />
-                    <circle cx="5.5" cy="12.5" r="1.25" /><circle cx="10.5" cy="12.5" r="1.25" />
-                </svg>
-                <div class="min-w-0 flex-1">
-                    <div class="truncate text-sm font-medium text-zinc-900 dark:text-white" data-ghost-title></div>
-                    <div class="truncate text-xs text-zinc-500 dark:text-zinc-400" data-ghost-leads></div>
-                </div>
-                <span class="shrink-0 rounded-full bg-accent px-2 py-0.5 text-xs font-medium text-accent-foreground" data-ghost-count></span>
-            </div>
-        </template>
+        @include('hata::partials.admin.sortable.templates', ['leads' => true, 'count' => true, 'tag' => 'div'])
 
         <div class="space-y-1.5" x-ref="list">
             @foreach ($rows as $path => $row)
@@ -124,20 +107,7 @@
                 >
                     <div class="flex items-center gap-1 py-1.5 ps-1 pe-1.5">
                         @unless ($readOnly)
-                            <button
-                                type="button"
-                                class="flex size-8 shrink-0 cursor-grab touch-none items-center justify-center rounded-md text-zinc-400 hover:bg-zinc-100 hover:text-zinc-600 active:cursor-grabbing dark:hover:bg-white/10 dark:hover:text-zinc-200"
-                                x-on:pointerdown="start($event)"
-                                aria-label="{{ __('hata::content.form.menu.drag') }}"
-                                title="{{ __('hata::content.form.menu.drag') }}"
-                                data-test="menu-item-handle"
-                            >
-                                <svg class="size-4" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
-                                    <circle cx="5.5" cy="3.5" r="1.25" /><circle cx="10.5" cy="3.5" r="1.25" />
-                                    <circle cx="5.5" cy="8" r="1.25" /><circle cx="10.5" cy="8" r="1.25" />
-                                    <circle cx="5.5" cy="12.5" r="1.25" /><circle cx="10.5" cy="12.5" r="1.25" />
-                                </svg>
-                            </button>
+                            @include('hata::partials.admin.sortable.handle', ['test' => 'menu-item-handle'])
                         @endunless
 
                         <button

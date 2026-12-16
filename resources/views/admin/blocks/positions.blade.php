@@ -45,17 +45,23 @@
                             </div>
                         </div>
                     @else
-                        <ul class="divide-y divide-zinc-100 dark:divide-white/5">
-                            @foreach ($position['rows'] as $row)
-                                @include('hata::partials.admin.blocks.position-row', [
-                                    'row' => $row,
-                                    'position' => $position['key'],
-                                    'reorderable' => $position['reorderable'],
-                                    'first' => $loop->first,
-                                    'last' => $loop->last,
-                                ])
-                            @endforeach
-                        </ul>
+                        {{-- a drag by a block's handle ends in moveTo(position, group, place), as its buttons end in moveUp/moveDown --}}
+                        <div @if ($position['reorderable']) x-data="sortableRows({ action: 'moveTo', args: [@js($position['key'])], byId: true })" @endif>
+                            @if ($position['reorderable'])
+                                @include('hata::partials.admin.sortable.templates', ['leads' => false, 'count' => false, 'tag' => 'li'])
+                            @endif
+                            <ul class="divide-y divide-zinc-100 dark:divide-white/5" @if ($position['reorderable']) x-ref="list" @endif data-test="position-rows-{{ $position['key'] }}">
+                                @foreach ($position['rows'] as $row)
+                                    @include('hata::partials.admin.blocks.position-row', [
+                                        'row' => $row,
+                                        'position' => $position['key'],
+                                        'reorderable' => $position['reorderable'],
+                                        'first' => $loop->first,
+                                        'last' => $loop->last,
+                                    ])
+                                @endforeach
+                            </ul>
+                        </div>
 
                         @if (! $position['reorderable'])
                             <div class="flex items-center gap-2 border-t border-zinc-100 px-5 py-2.5 text-xs text-zinc-500 dark:border-white/5 dark:text-zinc-400" data-test="position-readonly-{{ $position['key'] }}">

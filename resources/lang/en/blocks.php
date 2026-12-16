@@ -76,6 +76,7 @@ return [
         'empty' => 'Nothing is placed here yet.',
         'empty_hint' => 'Choose this position in the Placement card of a block\'s form.',
         'readonly' => 'Changing the order here needs the right to edit every block in this position.',
+        'drag' => 'Drag :title to another place',
         'move_up' => 'Move :title up',
         'move_down' => 'Move :title down',
         'draft' => 'Draft',

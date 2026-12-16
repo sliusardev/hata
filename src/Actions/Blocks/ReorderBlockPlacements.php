@@ -2,6 +2,7 @@
 
 namespace Hata\Actions\Blocks;
 
+use Closure;
 use Hata\Blocks\BlockPositions;
 use Hata\Content\BlockType;
 use Hata\Contracts\HataUser;
@@ -46,11 +47,32 @@ class ReorderBlockPlacements
             default => throw new InvalidArgumentException("Unknown direction [{$direction}]."),
         };
 
+        $this->reorder($actor, $position, $groupId, fn (int $index): int => $index + $step);
+    }
+
+    /**
+     * Moves a block group to the place `$index` (counted from 0 among the blocks taking part, those between shifting
+     * by one): a drop of a drag on the Positions page. The rules, the renumbering and the refusals are `handle()`'s; at an
+     * index outside the position the block stays where it is.
+     *
+     * @throws ProtectedActionException when the theme lacks the position, the group is not placed in it, or the
+     *                                  actor may not edit every block of it
+     */
+    public function moveTo(HataUser $actor, string $position, int $groupId, int $index): void
+    {
+        $this->reorder($actor, $position, $groupId, fn (): int => $index);
+    }
+
+    /**
+     * @param  Closure(int): int  $target  the place the block goes to, from its current one
+     */
+    private function reorder(HataUser $actor, string $position, int $groupId, Closure $target): void
+    {
         if (! array_key_exists($position, app(BlockPositions::class)->labels())) {
             throw ProtectedActionException::because('hata::blocks.positions.not_in_theme');
         }
 
-        DB::transaction(function () use ($actor, $position, $groupId, $step): void {
+        DB::transaction(function () use ($actor, $position, $groupId, $target): void {
             $placements = BlockPlacement::query()
                 ->where('position', $position)
                 ->orderBy('order')
@@ -85,10 +107,12 @@ class ReorderBlockPlacements
                 }
             }
 
-            $target = $index + $step;
+            $to = $target($index);
 
-            if (isset($placements[$target])) {
-                [$placements[$index], $placements[$target]] = [$placements[$target], $placements[$index]];
+            // a place outside the position (up from the first, down from the last): the block stays where it is
+            if (isset($placements[$to])) {
+                $moved = array_splice($placements, $index, 1);
+                array_splice($placements, $to, 0, $moved);
             }
 
             foreach ($placements as $place => $placement) {

@@ -225,6 +225,69 @@ it('moves a block up and down, renumbering the whole position', function () {
         ->and($other->exists)->toBeTrue();
 });
 
+it('puts a dropped block at the place it was dropped, under the rules of the buttons', function () {
+    $a = positionedBlock('A', 'footer', 10);
+    $b = positionedBlock('B', 'footer', 20);
+    $c = positionedBlock('C', 'footer', 30);
+    $d = positionedBlock('D', 'footer', 40);
+    $order = fn (): array => BlockPlacement::query()->where('position', 'footer')->orderBy('order')->pluck('entry_group_id')->all();
+
+    $this->actingAs($this->admin);
+
+    // a drag lands D second: the blocks between shift by one, the position is renumbered
+    Livewire::test(BlockPositionsPage::class)->call('moveTo', 'footer', $d->entry_group_id, 1)->assertNotDispatched('toast-show');
+
+    expect($order())->toBe([$a->entry_group_id, $d->entry_group_id, $b->entry_group_id, $c->entry_group_id])
+        ->and(storedOrders('footer'))->toBe([10, 20, 30, 40]);
+
+    app(ReorderBlockPlacements::class)->moveTo($this->admin, 'footer', $a->entry_group_id, 3);
+
+    expect($order())->toBe([$d->entry_group_id, $b->entry_group_id, $c->entry_group_id, $a->entry_group_id]);
+
+    // a place outside the position leaves it as it is
+    app(ReorderBlockPlacements::class)->moveTo($this->admin, 'footer', $b->entry_group_id, 4);
+    app(ReorderBlockPlacements::class)->moveTo($this->admin, 'footer', $b->entry_group_id, -1);
+
+    expect($order())->toBe([$d->entry_group_id, $b->entry_group_id, $c->entry_group_id, $a->entry_group_id]);
+
+    // the same refusals as the buttons
+    $editor = User::factory()->withPermissions(['admin.access', 'text.view'])->create();
+
+    expect(fn () => app(ReorderBlockPlacements::class)->moveTo($editor, 'footer', $a->entry_group_id, 0))
+        ->toThrow(ProtectedActionException::class, __('hata::blocks.positions.reorder_denied'))
+        ->and(fn () => app(ReorderBlockPlacements::class)->moveTo($this->admin, 'hero', $a->entry_group_id, 0))
+        ->toThrow(ProtectedActionException::class, __('hata::blocks.positions.not_in_theme'));
+
+    $this->actingAs($editor);
+
+    Livewire::test(BlockPositionsPage::class)
+        ->call('moveTo', 'footer', $a->entry_group_id, 0)
+        ->assertDispatched('toast-show', fn (string $event, array $params): bool => $params['slots']['text'] === __('hata::blocks.positions.reorder_denied'));
+
+    expect($order())->toBe([$d->entry_group_id, $b->entry_group_id, $c->entry_group_id, $a->entry_group_id]);
+});
+
+it('draws a drag handle on the rows of a position the user may reorder, and none elsewhere', function () {
+    $text = positionedBlock('Text', 'footer');
+    $slider = positionedBlock('Slider', 'footer', 5, attributes: ['type' => 'slider']);
+    $alone = positionedBlock('Alone', 'header');
+    $hero = positionedBlock('Hero', 'hero');
+
+    $html = positionsHtml($this->admin);
+
+    expect($html)->toContain('data-test="position-handle-'.$text->entry_group_id.'"')
+        ->toContain("sortableRows({ action: 'moveTo', args: ['footer'], byId: true })")
+        // a position the theme lacks is not reordered
+        ->not->toContain('data-test="position-handle-'.$hero->entry_group_id.'"');
+
+    $editor = User::factory()->withPermissions(['admin.access', 'text.view', 'text.edit'])->create();
+    $html = positionsHtml($editor);
+
+    expect($html)->not->toContain('data-test="position-handle-'.$text->entry_group_id.'"')
+        ->toContain('data-test="position-handle-'.$alone->entry_group_id.'"')
+        ->and($slider->exists)->toBeTrue();
+});
+
 it('refuses an id that is not in the position, and a position the theme lacks', function () {
     $footer = positionedBlock('Footer', 'footer');
     $header = positionedBlock('Header', 'header');

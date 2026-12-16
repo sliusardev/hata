@@ -5,7 +5,7 @@
     - $row          a row of `Hata\Content\Pages\BlockPositionsPage::overview()` (group, type, typeLabel, typeActive, title, editUrl,
                     records, published, where, fallback);
     - $position     the key of the position the row is in;
-    - $reorderable  whether the up and down buttons are drawn;
+    - $reorderable  whether the drag handle and the up and down buttons are drawn (the list's `sortableRows`);
     - $first, $last the row's place, to disable the button that would go past the end;
     - $languages, $activeCodes  the site's languages and the switched-on codes (from the page).
 --}}
@@ -14,13 +14,24 @@
     $muted = ! $row['published'] || ! $row['typeActive'];
 @endphp
 
-<li class="flex items-center gap-4 px-5 py-3" wire:key="position-block-{{ $position }}-{{ $group }}" data-position-block="{{ $group }}" data-test="position-block-{{ $group }}">
+<li
+    class="flex items-center gap-4 px-5 py-3 data-[dragging]:hidden"
+    wire:key="position-block-{{ $position }}-{{ $group }}"
+    data-position-block="{{ $group }}"
+    @if ($reorderable) data-sort-row data-id="{{ $group }}" @endif
+    data-test="position-block-{{ $group }}"
+>
+    @if ($reorderable)
+        <div class="-ms-3 -me-2 shrink-0">
+            @include('hata::partials.admin.sortable.handle', ['test' => 'position-handle-'.$group, 'handleLabel' => __('hata::blocks.positions.drag', ['title' => $row['title']])])
+        </div>
+    @endif
     <div @class(['min-w-0 flex-1', 'opacity-60' => $muted])>
         <div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
             @if ($row['editUrl'] !== null)
-                <a href="{{ $row['editUrl'] }}" wire:navigate class="truncate font-medium text-zinc-900 hover:underline dark:text-white" data-test="position-block-link-{{ $group }}">{{ $row['title'] }}</a>
+                <a href="{{ $row['editUrl'] }}" wire:navigate class="truncate font-medium text-zinc-900 hover:underline dark:text-white" data-sort-title data-test="position-block-link-{{ $group }}">{{ $row['title'] }}</a>
             @else
-                <span class="truncate font-medium text-zinc-900 dark:text-white">{{ $row['title'] }}</span>
+                <span class="truncate font-medium text-zinc-900 dark:text-white" data-sort-title>{{ $row['title'] }}</span>
             @endif
             <span class="text-xs text-zinc-500 dark:text-zinc-400">{{ $row['typeLabel'] }}</span>
             @if (! $row['typeActive'])
