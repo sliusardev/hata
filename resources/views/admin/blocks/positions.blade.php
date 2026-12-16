@@ -117,4 +117,23 @@
             <a href="{{ $this->unplacedUrl() }}" wire:navigate class="font-medium text-zinc-700 underline decoration-zinc-300 underline-offset-2 hover:decoration-zinc-500 dark:text-zinc-200 dark:decoration-zinc-600" data-test="positions-unplaced-link">{{ __('hata::blocks.positions.unplaced_link') }}</a>
         </p>
     </div>
+
+    {{-- The last move saved at once: a bar offers to undo it for a while (`undoMove()`, refused once the position changed). --}}
+    @if ($this->lastMove !== null)
+        <div
+            wire:key="positions-undo-{{ $this->lastMove['group'] }}-{{ implode('.', $this->lastMove['order']) }}"
+            x-data="{ shown: true }"
+            x-init="setTimeout(() => shown = false, 10000)"
+            x-show="shown"
+            x-transition.opacity
+            class="fixed inset-x-0 bottom-4 z-40 mx-auto flex w-fit max-w-[calc(100%-2rem)] items-center gap-3 rounded-xl border border-zinc-200 bg-white py-2 ps-4 pe-2 shadow-lg dark:border-zinc-700 dark:bg-zinc-800"
+            role="status"
+            data-test="positions-undo"
+        >
+            <flux:icon.check-circle variant="mini" class="shrink-0 text-green-600 dark:text-green-400" />
+            <span class="text-sm text-zinc-700 dark:text-zinc-200">{{ __('hata::blocks.positions.moved') }}</span>
+            <flux:button size="sm" variant="ghost" icon="arrow-uturn-left" wire:click="undoMove" data-test="positions-undo-button">{{ __('hata::blocks.positions.undo') }}</flux:button>
+            <flux:button size="sm" variant="ghost" icon="x-mark" x-on:click="shown = false" :aria-label="__('hata::common.actions.close')" />
+        </div>
+    @endif
 </x-hata::admin.content>

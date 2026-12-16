@@ -15,6 +15,7 @@ use Hata\Models\Entry;
 use Hata\Support\Content\ContentTypes;
 use Hata\Support\Settings\SiteSettings;
 use Illuminate\Support\Facades\DB;
+use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
 use Livewire\Livewire;
 
 beforeEach(function () {
@@ -223,6 +224,67 @@ it('moves a block up and down, renumbering the whole position', function () {
     expect(BlockPlacement::query()->where('position', 'footer')->orderBy('order')->pluck('entry_group_id')->all())
         ->toBe([$b->entry_group_id, $c->entry_group_id, $a->entry_group_id])
         ->and($other->exists)->toBeTrue();
+});
+
+/**
+ * The groups of a position in their stored order.
+ *
+ * @return list<int>
+ */
+function storedGroups(string $position): array
+{
+    return BlockPlacement::query()->where('position', $position)->orderBy('order')->orderBy('id')->pluck('entry_group_id')->map(fn ($id) => (int) $id)->all();
+}
+
+it('offers to undo the last move and puts the block back through the same action', function () {
+    $a = positionedBlock('A', 'footer', 10);
+    $b = positionedBlock('B', 'footer', 20);
+    $c = positionedBlock('C', 'footer', 30);
+    $this->actingAs($this->admin);
+
+    $page = Livewire::test(BlockPositionsPage::class)
+        ->assertDontSeeHtml('data-test="positions-undo"')
+        ->call('moveTo', 'footer', $c->entry_group_id, 0)
+        ->assertSeeHtml('data-test="positions-undo"')
+        ->assertSee('Block moved.')
+        ->assertSet('lastMove', ['position' => 'footer', 'group' => $c->entry_group_id, 'from' => 2, 'order' => [$c->entry_group_id, $a->entry_group_id, $b->entry_group_id]]);
+
+    expect(storedGroups('footer'))->toBe([$c->entry_group_id, $a->entry_group_id, $b->entry_group_id]);
+
+    $page->call('undoMove')
+        ->assertSet('lastMove', null)
+        ->assertDontSeeHtml('data-test="positions-undo"')
+        ->assertDispatched('toast-show', fn (string $event, array $params): bool => ($params['slots']['text'] ?? null) === 'The move is undone.');
+
+    expect(storedGroups('footer'))->toBe([$a->entry_group_id, $b->entry_group_id, $c->entry_group_id]);
+
+    // only the last move: a second undo changes nothing
+    $page->call('undoMove');
+    expect(storedGroups('footer'))->toBe([$a->entry_group_id, $b->entry_group_id, $c->entry_group_id]);
+
+    // a step that does not move (up from the first) offers no undo
+    $page->call('moveUp', 'footer', $a->entry_group_id)->assertSet('lastMove', null);
+});
+
+it('refuses to undo once the position changed since the move, and keeps the browser from writing the move', function () {
+    $a = positionedBlock('A', 'footer', 10);
+    $b = positionedBlock('B', 'footer', 20);
+    $c = positionedBlock('C', 'footer', 30);
+    $this->actingAs($this->admin);
+
+    $page = Livewire::test(BlockPositionsPage::class)->call('moveDown', 'footer', $a->entry_group_id);
+
+    // someone else moves a block of the same position meanwhile
+    Livewire::test(BlockPositionsPage::class)->call('moveUp', 'footer', $c->entry_group_id);
+    $changed = storedGroups('footer');
+
+    $page->call('undoMove')
+        ->assertDispatched('toast-show', fn (string $event, array $params): bool => ($params['slots']['text'] ?? null) === 'The position has changed since this move, so it was not undone.');
+
+    expect(storedGroups('footer'))->toBe($changed);
+
+    expect(fn () => Livewire::test(BlockPositionsPage::class)->set('lastMove', ['position' => 'footer', 'group' => $a->entry_group_id, 'from' => 0, 'order' => []]))
+        ->toThrow(CannotUpdateLockedPropertyException::class);
 });
 
 it('puts a dropped block at the place it was dropped, under the rules of the buttons', function () {

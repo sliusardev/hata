@@ -70,6 +70,10 @@ return [
         'refused' => ':count picked block was left as it was: your role may not change blocks of its type.|:count picked blocks were left as they were: your role may not change blocks of their types.',
     ],
     'positions' => [
+        'moved' => 'Block moved.',
+        'undo' => 'Undo',
+        'undone' => 'The move is undone.',
+        'undo_stale' => 'The position has changed since this move, so it was not undone.',
         'description' => 'What is placed in each place of the theme, in the order visitors see it.',
         'key' => 'Key: :key',
         'count' => ':count block|:count blocks',

@@ -24,6 +24,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\Computed;
+use Livewire\Attributes\Locked;
 
 /**
  * The Positions tab of the Blocks cluster (`<admin>/blocks/positions`, `admin.pages.block-positions`): what is placed
@@ -108,6 +109,16 @@ final class BlockPositionsPage extends Page
     {
         return BlocksResource::url(['filter' => ['position' => BlockListFilters::POSITION_NONE]]);
     }
+
+    /**
+     * The last move this page made, while it may be undone: the position, the block group, its place before the move
+     * and the groups of the position in the order the move left them (`ReorderBlockPlacements::undo()` checks them).
+     * Locked: the browser cannot write it.
+     *
+     * @var array{position: string, group: int, from: int, order: list<int>}|null
+     */
+    #[Locked]
+    public ?array $lastMove = null;
 
     public function moveUp(string $position, int $group): void
     {
@@ -281,14 +292,42 @@ final class BlockPositionsPage extends Page
     }
 
     /**
+     * Puts the last moved block back where it was, through the same action and rules, while its position is as the
+     * move left it; refused with a toast when anyone changed the position since. Only the last move is undone.
+     */
+    public function undoMove(): void
+    {
+        $move = $this->lastMove;
+        $this->lastMove = null;
+
+        if ($move === null) {
+            return;
+        }
+
+        try {
+            app(ReorderBlockPlacements::class)->undo($this->actor(), $move['position'], $move['group'], $move['from'], $move['order']);
+            Flux::toast(variant: 'success', text: __('hata::blocks.positions.undone'));
+        } catch (ProtectedActionException $exception) {
+            Flux::toast(variant: 'danger', text: $exception->getMessage());
+        }
+
+        unset($this->overview);
+    }
+
+    /**
      * @param  'up'|'down'|int  $to  a step, or the place a drop chose
      */
     private function move(string $position, int $group, string|int $to): void
     {
         $reorder = app(ReorderBlockPlacements::class);
+        $this->lastMove = null;
 
         try {
-            is_int($to) ? $reorder->moveTo($this->actor(), $position, $group, $to) : $reorder->handle($this->actor(), $position, $group, $to);
+            $moved = is_int($to) ? $reorder->moveTo($this->actor(), $position, $group, $to) : $reorder->handle($this->actor(), $position, $group, $to);
+
+            if ($moved['from'] !== $moved['to']) {
+                $this->lastMove = ['position' => $position, 'group' => $group, 'from' => $moved['from'], 'order' => $moved['order']];
+            }
         } catch (ProtectedActionException $exception) {
             Flux::toast(variant: 'danger', text: $exception->getMessage());
         }

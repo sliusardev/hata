@@ -523,6 +523,13 @@ cluster: what is placed where. Its width is its own (natural `5xl`, kept under `
   anew, draggable, once a second is placed) and the user may edit the type of every live block in the position, those of a type the user may not list included (a user who may edit a type may
   list it, so then every block taking part is on the page and the ends agree with the action's); otherwise the card
   says why (`position-readonly-<key>`). A refusal of the action is a danger toast.
+- **Undo.** A move is saved at once, so after one that changed a place (drag, buttons or keyboard) a bar at the
+  bottom says "Block moved." with an Undo button (`positions-undo`, `positions-undo-button`; it hides itself after ten
+  seconds, or by its close button). Undo (`undoMove()`) puts the block back at its place before the move through
+  `ReorderBlockPlacements::undo()`, with the same rules and rights, only while the position holds the same blocks in
+  the order the move left them; otherwise it is refused with a danger toast (`hata::blocks.positions.undo_stale`) and
+  nothing changes. Only the last move is kept (`$lastMove`, `#[Locked]`: the browser cannot write it); a step that
+  changed nothing offers no undo.
 - **Cost.** Two queries whatever the number of blocks: the placed placements joined with their groups' types, then
   the live records of the placed groups of registered block types (asserted: 2 blocks and 10 make as many queries). A
   move is the action's queries (below) and the page drawn again; the drag's script is a lazy chunk loaded only by a
@@ -541,7 +548,9 @@ their `order`, so moving a block past a trashed one changes what the page shows.
 runs in a transaction that locks the position's placements (and loads only those), and refuses with
 `ProtectedActionException`: a position the theme in use lacks (`hata::blocks.positions.not_in_theme`), a group not
 placed in the position or inert (`not_in_position`), and an actor without `<type>.edit` for the type of every block
-taking part (`reorder_denied`, decision 25: `Gate::forUser()`).
+taking part (`reorder_denied`, decision 25: `Gate::forUser()`). Both return `{from, to, order}`: the block's index
+before and after and the groups taking part in their new order. `undo(HataUser $actor, string $position, int $groupId,
+int $index, array $order)` is `moveTo()` that first checks the position still holds `$order` (else `undo_stale`).
 
 ## Permissions
 

@@ -120,6 +120,9 @@ reorder"):
   `sortableTree` (drop: `action(id, parent, position)`), with the partials `hata::partials.admin.sortable.templates`
   and `.handle`.
 - **`AdminMenuItem::$current`** adds to the route match (or) instead of replacing it.
+- **Undo on Positions**: after a move a bar offers Undo for the last move, refused once the position changed
+  (`ReorderBlockPlacements::undo()`; `handle()` and `moveTo()` now return `{from, to, order}`). New keys
+  `hata::blocks.positions.moved`, `undo`, `undone`, `undo_stale`.
 - **The keyboard and screen readers in every drag list**: on a focused handle the arrows move the item (right and
   left change a tree item's level), Enter or Space drops it, Escape puts it back; a live region says each step
   ([admin-extensions](admin-extensions.md), "Drag to reorder"). New keys `hata::common.sortable.*` (11).
