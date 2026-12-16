@@ -120,6 +120,11 @@ reorder"):
   `sortableTree` (drop: `action(id, parent, position)`), with the partials `hata::partials.admin.sortable.templates`
   and `.handle`.
 - **`AdminMenuItem::$current`** adds to the route match (or) instead of replacing it.
+- **Empty state of a list**: `emptyStateHeading()`, `emptyStateDescription()`, `emptyStateIcon()` on `Resource` and
+  `Page` (Filament's names; [resources](resources.md), "Empty state"); All blocks says "No blocks yet" with them (new
+  keys `hata::blocks.list.empty_state.heading`, `.description`).
+- **The built-in menu's depth in config**: `hata.content.menu_depth` (3 by default) sets the Menu block's depth; a
+  subclass's `maxDepth()` still wins. Republish or copy the key into a site's `config/hata.php` to change it.
 - **Undo on Positions**: after a move a bar offers Undo for the last move, refused once the position changed
   (`ReorderBlockPlacements::undo()`; `handle()` and `moveTo()` now return `{from, to, order}`). New keys
   `hata::blocks.positions.moved`, `undo`, `undone`, `undo_stale`.

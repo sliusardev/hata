@@ -445,7 +445,9 @@ it('offers the create control in the empty state too, a menu for several types',
     expect(Str::after($html, 'data-test="list-empty"'))->toContain('data-test="create-record-menu"')
         ->toContain('href="'.route('admin.content.create', 'text').'"')
         ->toContain('href="'.route('admin.content.create', 'menu').'"')
-        ->and($html)->toContain(e(__('hata::resources.list.empty.title')));
+        ->and($html)->toContain(e(__('hata::blocks.list.empty_state.heading')))
+        ->and($html)->toContain(e(__('hata::blocks.list.empty_state.description')))
+        ->and($html)->not->toContain(e(__('hata::resources.list.empty.title')));
 });
 
 it('sends the list address of a block type to All blocks, and leads a block form back to it', function () {

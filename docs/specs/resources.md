@@ -540,6 +540,19 @@ registry. Their closures run with the `Resource` as `$this` (it holds no state).
 shown in the trash. A record deleted or moved out of the tab since the list was drawn answers any row action (Hata's
 Delete too) with a danger toast, "This record no longer exists.", never an error page.
 
+**Empty state.** `emptyStateHeading(): ?string`, `emptyStateDescription(): ?string` and `emptyStateIcon(): ?string`
+(Filament's names) give the list's empty state while the resource has no record yet: a text or a translation key
+(passed through `__()`), a Flux icon name; null (the default) for "Nothing here yet", its line and the resource's
+`navigationIcon()`. An empty tab, an empty Trash tab and a search or filter that finds nothing keep Hata's own texts,
+which say why the list is empty. No query of its own: read only when the list is empty.
+
+```php
+public function emptyStateHeading(): ?string
+{
+    return 'hata_resources.machines.empty.heading';
+}
+```
+
 **Row classes.** `recordClasses(): ?Closure` (Filament's name), as on a Hata page: a `Closure(Model): string|array|null`
 whose classes go on the record's row (an array as Blade's `@class` takes it), null (the default) for none. It runs
 with the `Resource` as `$this`, once per row: keep it to the record's own (or eager-loaded) data. A site's classes

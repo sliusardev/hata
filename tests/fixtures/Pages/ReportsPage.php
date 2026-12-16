@@ -19,6 +19,28 @@ class ReportsPage extends Page
 {
     public static string $model = Machine::class;
 
+    /**
+     * The empty state a test gives the page (heading, description, icon); null for Hata's. A test resets it.
+     *
+     * @var array{0: ?string, 1: ?string, 2: ?string}|null
+     */
+    public static ?array $emptyState = null;
+
+    public function emptyStateHeading(): ?string
+    {
+        return self::$emptyState[0] ?? null;
+    }
+
+    public function emptyStateDescription(): ?string
+    {
+        return self::$emptyState[1] ?? null;
+    }
+
+    public function emptyStateIcon(): ?string
+    {
+        return self::$emptyState[2] ?? null;
+    }
+
     public function table(): array
     {
         return [

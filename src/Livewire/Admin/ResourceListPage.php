@@ -843,7 +843,7 @@ abstract class ResourceListPage extends Component
 
         [$emptyIcon, $emptyHeading, $emptyText] = match (true) {
             $emptyTrashTab => ['trash', __('hata::resources.trash.empty_state.title'), trans_choice('hata::resources.trash.empty_state.description', (int) config('hata.content.trash_days'))],
-            $nothingYet => [$resource->navigationIcon(), __('hata::resources.list.empty.title'), __('hata::resources.list.empty.description')],
+            $nothingYet => [$resource->emptyStateIcon() ?? $resource->navigationIcon(), __($resource->emptyStateHeading() ?? 'hata::resources.list.empty.title'), __($resource->emptyStateDescription() ?? 'hata::resources.list.empty.description')],
             $emptyTab => [$resource->navigationIcon(), __('hata::resources.list.empty_tab.title'), __('hata::resources.list.empty_tab.description')],
             default => ['magnifying-glass', __('hata::resources.list.no_results.title'), __('hata::resources.list.no_results.description')],
         };

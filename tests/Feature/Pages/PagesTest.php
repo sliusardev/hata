@@ -1009,6 +1009,24 @@ test('an empty table shows the empty state', function () {
     Livewire::test(ReportsPage::class)->assertSeeHtml('data-test="list-empty"')->assertSee('Nothing to show');
 });
 
+test('a page names its own empty state, a key or a text, and a search that finds nothing keeps Hata\'s', function () {
+    actingAsPageUser(['reports.view']);
+    ReportsPage::$emptyState = ['hata::blocks.list.empty_state.heading', 'Add a machine with a power.', 'cog'];
+
+    try {
+        Livewire::test(ReportsPage::class)
+            ->assertSee('No blocks yet')
+            ->assertSee('Add a machine with a power.')
+            ->assertSeeHtml('data-flux-icon')
+            ->assertDontSee('Nothing to show')
+            ->set('filters.featured', '1')
+            ->assertSee(__('hata::resources.list.no_results.title'))
+            ->assertDontSee('Add a machine with a power.');
+    } finally {
+        ReportsPage::$emptyState = null;
+    }
+});
+
 test('a page with a view of its own draws the shared header and table over any query', function () {
     actingAsPageUser([]);
     $acme = reportedMaker('Acme');

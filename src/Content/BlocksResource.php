@@ -195,6 +195,16 @@ final class BlocksResource extends ResourceGroup
         ];
     }
 
+    public function emptyStateHeading(): string
+    {
+        return 'hata::blocks.list.empty_state.heading';
+    }
+
+    public function emptyStateDescription(): string
+    {
+        return 'hata::blocks.list.empty_state.description';
+    }
+
     /**
      * The light columns a block's row reads: its title and chips, its type (the member and the Type column), status,
      * author and dates; never the body, the fields, the SEO texts or the search index (the Position column is its own

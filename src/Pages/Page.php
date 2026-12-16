@@ -296,6 +296,32 @@ abstract class Page extends Component
     }
 
     /**
+     * The heading of the table's empty state while nothing is searched or filtered (Filament's `emptyStateHeading()`):
+     * a text or a translation key; null (the default) for Hata's "Nothing to show". A search or filter that finds
+     * nothing keeps its own text.
+     */
+    public function emptyStateHeading(): ?string
+    {
+        return null;
+    }
+
+    /**
+     * The text under the empty state's heading (Filament's `emptyStateDescription()`), as `emptyStateHeading()`.
+     */
+    public function emptyStateDescription(): ?string
+    {
+        return null;
+    }
+
+    /**
+     * The empty state's icon, a Flux icon name (Filament's `emptyStateIcon()`); null (the default) for an inbox.
+     */
+    public function emptyStateIcon(): ?string
+    {
+        return null;
+    }
+
+    /**
      * The classes of a row of the table (Filament's `recordClasses()`): a `Closure(Model): string|array|null` (an
      * array as Blade's `@class` takes it), called per row on the live page, so `$this` is the page serving the request;
      * null (the default) adds none. A site's classes must exist in its own CSS.
@@ -709,9 +735,9 @@ abstract class Page extends Component
             context: $this->listContext(),
             sortBy: $sortBy,
             direction: $direction,
-            emptyHeading: (string) ($filtered ? __('hata::resources.list.no_results.title') : __('hata::resources.table.empty.title')),
-            emptyText: (string) ($filtered ? __('hata::resources.list.no_results.description') : __('hata::resources.table.empty.description')),
-            emptyIcon: $filtered ? 'magnifying-glass' : 'inbox',
+            emptyHeading: (string) ($filtered ? __('hata::resources.list.no_results.title') : __($this->emptyStateHeading() ?? 'hata::resources.table.empty.title')),
+            emptyText: (string) ($filtered ? __('hata::resources.list.no_results.description') : __($this->emptyStateDescription() ?? 'hata::resources.table.empty.description')),
+            emptyIcon: $filtered ? 'magnifying-glass' : ($this->emptyStateIcon() ?? 'inbox'),
             filtered: $filtered,
             recordClasses: $this->recordClasses(),
             grid: ContentGrid::for($this),

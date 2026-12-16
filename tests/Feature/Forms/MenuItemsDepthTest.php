@@ -131,6 +131,16 @@ it('is three levels deep unless set, takes an int or a closure, and refuses less
 
     expect((new MenuBlock)->field('items')?->getMaxDepth())->toBe(3)
         ->and($deeper->field('items')?->getMaxDepth())->toBe(6);
+
+    // the site's config sets the built-in menu's depth; a subclass's own maxDepth() still wins
+    config(['hata.content.menu_depth' => 5]);
+
+    expect((new MenuBlock)->field('items')?->getMaxDepth())->toBe(5)
+        ->and($deeper->field('items')?->getMaxDepth())->toBe(6);
+
+    config(['hata.content.menu_depth' => 0]);
+
+    expect(fn () => (new MenuBlock)->field('items'))->toThrow(InvalidArgumentException::class, 'needs a maxDepth() of at least 1');
 });
 
 it('keeps a depth of one flat: no sub-item, no indent, no drop under an item, and a save with children refused', function () {

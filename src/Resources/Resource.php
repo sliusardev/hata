@@ -373,6 +373,33 @@ abstract class Resource
     }
 
     /**
+     * The heading of the list's empty state while the resource has no record yet (Filament's `emptyStateHeading()`):
+     * a text or a translation key; null (the default) for Hata's "Nothing here yet". An empty tab, an empty trash and a
+     * search or filter that finds nothing keep their own texts.
+     */
+    public function emptyStateHeading(): ?string
+    {
+        return null;
+    }
+
+    /**
+     * The text under the empty state's heading (Filament's `emptyStateDescription()`), as `emptyStateHeading()`.
+     */
+    public function emptyStateDescription(): ?string
+    {
+        return null;
+    }
+
+    /**
+     * The empty state's icon, a Flux icon name (Filament's `emptyStateIcon()`); null (the default) for the resource's
+     * `navigationIcon()`.
+     */
+    public function emptyStateIcon(): ?string
+    {
+        return null;
+    }
+
+    /**
      * The classes of a row of the list (Filament's `recordClasses()`): a `Closure(Model): string|array|null` (an array
      * as Blade's `@class` takes it), called per row with the resource as `$this`, so it reads only the record (and
      * what is eager-loaded); null (the default) adds none. A site's classes must exist in its own CSS.

@@ -630,6 +630,10 @@ The demo's `App\Hata\Pages\CompanyProfilePage` (`/admin/company-profile`) is a f
   page's `filters()`, is built on every admin request, so options read eagerly in `filters()` would cost a query on
   requests that are not the page's.
 
+- **Empty state.** `emptyStateHeading()`, `emptyStateDescription()`, `emptyStateIcon()` (Filament's names, each
+  `?string`, a text or a translation key and a Flux icon name) give the table's empty state while nothing is searched
+  or filtered; null (the default) for "Nothing to show", its line and an inbox. A search or filter that finds nothing
+  keeps Hata's text ([resources](resources.md), "Empty state").
 - **Row classes.** `recordClasses(): ?Closure` (Filament's name) returns a `Closure(Model): string|array|null`: the
   classes of a row (an array as Blade's `@class` takes it, `['ring-2' => $record->active]`), null for none. It is
   called on the live page when the table is drawn, so `$this` is the page serving the request (its state, as a

@@ -66,6 +66,10 @@ return [
         'position_other' => 'Not in this theme',
         'empty_scope_all' => 'It covers everything in the trash of :types, in every language. The position filter does not narrow it.',
         'empty_scope' => 'It covers everything in the trash of :types in :language. The position filter does not narrow it.',
+        'empty_state' => [
+            'heading' => 'No blocks yet',
+            'description' => 'A block is a piece of content the theme draws in one of its positions: a footer note, contacts, a menu.',
+        ],
         'create' => 'New block',
         'refused' => ':count picked block was left as it was: your role may not change blocks of its type.|:count picked blocks were left as they were: your role may not change blocks of their types.',
     ],

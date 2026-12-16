@@ -440,7 +440,7 @@ taxonomy, with a base in a language of the site, `ContentType::hasList($locale)`
 in front of it, and a URL with a control character anywhere. Stored trimmed. A link may be a repeater's sub-field (a
 slide's link) and may be shared; it is not a theme setting.
 
-**Menu items.** `MenuItems::make('items')->maxItems(200)` holds a tree of at most `maxDepth()` levels (three unless set; [forms](forms.md), "MenuItems") and
+**Menu items.** `MenuItems::make('items')->maxItems(200)` holds a tree of at most `maxDepth()` levels (three unless set, for the Menu block `config('hata.content.menu_depth')`; [forms](forms.md), "MenuItems") and
 at most `maxItems` items on all levels together (200 by default; `MenuItems::countItems()`), stored as
 `list<array{id: string, label: ?string, link: array{kind, group?, type?, url?, resource?, record?}, children: list<…>}>`. `id` is a short
 random string made on the server when an item is added (`MenuItems::newId()`, 8 lowercase letters and digits), kept on

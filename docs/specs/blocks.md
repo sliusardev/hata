@@ -38,7 +38,7 @@ type shares the content-type registry and everything built on it:
 - **The same fields**, plus the list field for blocks made of repeated parts: a `Repeater`
   ([content](content.md), "Fields") holds rows of sub-fields (the slider's slides: an image, a title, a text, a link).
   Its rows belong to each translation, never shared; a new translation starts from a copy of them.
-  A `MenuItems` field holds a menu's tree (three levels and 200 items by default, `maxDepth()` and `maxItems()`), each item an optional label and a
+  A `MenuItems` field holds a menu's tree (three levels and 200 items by default, `maxDepth()` and `maxItems()`; the Menu block's depth is `hata.content.menu_depth`), each item an optional label and a
   link; a `Link` field holds one link (a slide's). A link (`Hata\Blocks\MenuLink`) leads to a record by its group of
   translations, the home page, a type's list or an allowed URL (`http(s)://`, `mailto:`, `tel:`, a site path; never
   `javascript:`). Both are described in [content](content.md), "Fields"; the menu items, like a repeater's rows, belong
@@ -85,7 +85,7 @@ markup. Text keeps every button:
 | Text (`text`) | `TextBlock` | `bars-3-bottom-left` | the body (the rich text editor) | none of its own |
 | Contacts (`contacts`) | `ContactsBlock` | `phone` | the fields, in two cards | `phones` (`Textarea`, **shared**, one number per line, said by its hint), `email` (`TextInput->email()`, **shared**), `address` (`Textarea`), `hours` (`Textarea`), `map_url` (`TextInput->url()`, **shared**: `http(s)://` only, through the links' allowlist, since a view prints it in an `href`) |
 | Slider (`slider`) | `SliderBlock` | `photo` | the slides | `slides` (`Repeater`, at most `SliderBlock::MAX_SLIDES`, 20 rows of `image` `MediaFile->accept('image')`, `title` `TextInput`, `text` `Textarea`, `link` `Link`; no sub-field required) |
-| Menu (`menu`) | `MenuBlock` | `bars-3` | the menu items | `items` (`MenuItems`, the default 200 items, three levels; a subclass's `maxDepth()` sets another depth) |
+| Menu (`menu`) | `MenuBlock` | `bars-3` | the menu items | `items` (`MenuItems`, the default 200 items, as deep as `config('hata.content.menu_depth')`, 3 by default; a subclass's `maxDepth()` wins over it) |
 
 The shared fields (`phones`, `email`, `map_url`) are the same on every record of a group of translations (`entries.shared`); the
 address and the hours, the slides and the menu items belong to each translation: a new translation starts with them
@@ -523,6 +523,9 @@ cluster: what is placed where. Its width is its own (natural `5xl`, kept under `
   anew, draggable, once a second is placed) and the user may edit the type of every live block in the position, those of a type the user may not list included (a user who may edit a type may
   list it, so then every block taking part is on the page and the ends agree with the action's); otherwise the card
   says why (`position-readonly-<key>`). A refusal of the action is a danger toast.
+- **All blocks' empty state.** While no block exists the list says "No blocks yet" and what a block is
+  (`BlocksResource::emptyStateHeading()`/`emptyStateDescription()`, keys `hata::blocks.list.empty_state.*`), with the
+  create control under it; an empty Trash tab and a search that finds nothing keep Hata's own texts.
 - **Undo.** A move is saved at once, so after one that changed a place (drag, buttons or keyboard) a bar at the
   bottom says "Block moved." with an Undo button (`positions-undo`, `positions-undo-button`; it hides itself after ten
   seconds, or by its close button). Undo (`undoMove()`) puts the block back at its place before the move through
@@ -607,7 +610,7 @@ in either place prints nothing and is logged once a day (the guard, above). A mo
   not built. On the target hosting the cache store is often `database`, so reading a cache would itself be a query, and
   keeping it fresh would span every record save, status change, trash, restore, crop, replace and scheduled
   publication. Revisit only with a measurement from a real site on another cache store, starting with the 404 path.
-- **Menus** go three levels deep by default (any depth through `maxDepth()`; the public partial and `MenuResolver`
+- **Menus** go three levels deep by default (any depth through `hata.content.menu_depth` or a subclass's `maxDepth()`; the public partial and `MenuResolver`
   walk any depth; a theme may draw fewer in a position, `menuDepth`, which the editor then holds to: [Themes](themes.md),
   "A position's menu depth"), 200 items by default; no mega menus or icons. A menu item whose target has no public
   translation in the visitor's language is left out, with its children, for everyone.
