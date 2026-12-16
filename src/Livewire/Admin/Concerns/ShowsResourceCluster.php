@@ -13,7 +13,7 @@ use Hata\Support\Admin\ContentWidth;
  * `ClusterNavigation` as they render. A Livewire trait hook, so a replaced page's own `rendering()` keeps it. Outside
  * a cluster: one method call, nothing else.
  *
- * @property-read resource $resource
+ * @property-read \Hata\Resources\Resource $resource
  */
 trait ShowsResourceCluster
 {

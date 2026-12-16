@@ -6,6 +6,7 @@ use Hata\Contracts\HataUser;
 use Hata\Panels\Panel;
 use Hata\Resources\Resource;
 use Hata\Resources\Resources;
+use Illuminate\Http\Request;
 
 /**
  * A resource as a tab of its cluster (`Resource::cluster()`): its list's address, label (`pluralModelLabel()`), icon
@@ -55,6 +56,15 @@ final readonly class ResourceClusterEntry implements ClusterEntry
     public function panelIds(): array
     {
         return app(Resources::class)->panelsOf($this->resource);
+    }
+
+    /**
+     * Whether the cluster's menu entry is current on the request outside the resource's routes
+     * (`Resource::activatesClusterMenu()`). No query.
+     */
+    public function activatesMenu(Request $request): bool
+    {
+        return $this->resource->activatesClusterMenu($request);
     }
 
     public function routePatterns(Panel $panel): array

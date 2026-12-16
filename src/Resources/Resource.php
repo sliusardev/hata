@@ -34,6 +34,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
@@ -195,6 +196,17 @@ abstract class Resource
         $class = $this->cluster();
 
         return $class === null ? null : app(Pages::class)->clusterInstance($class);
+    }
+
+    /**
+     * Whether the menu entry of the resource's cluster is current on the request beyond the resource's own pages (on
+     * those it always is): for pages a route name cannot tell apart, such as a group's members' forms at their own
+     * addresses (the Blocks entry on the forms of block types). False by default. Asked while the menu is drawn, on
+     * every page its panel serves that none of the cluster's routes match, so it must not query.
+     */
+    public function activatesClusterMenu(Request $request): bool
+    {
+        return false;
     }
 
     /**

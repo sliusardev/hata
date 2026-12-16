@@ -14,8 +14,10 @@ use Hata\Tables\Columns\Layout\Stack;
 use Hata\Tables\ContentGrid;
 use Hata\Tables\Filters\Filter;
 use Hata\Tables\Record;
+use Illuminate\Routing\RouteCollectionInterface;
 use Illuminate\Support\Facades\Route;
 use InvalidArgumentException;
+use WeakMap;
 
 /**
  * The site's and its modules' pages (`Hata\Pages\Page` subclasses), by key: those listed in `config/hata.php` →
@@ -54,6 +56,22 @@ final class Pages extends Registry
      * @var list<string>
      */
     public const array RESERVED = ['content', 'blocks', 'media', 'users', 'roles', 'resources'];
+
+    /**
+     * The segments the panels' page and cluster routes are named under (`<panel>.pages.<key>`,
+     * `<panel>.clusters.<key>`), which a cluster holding a resource may not take as its key.
+     *
+     * @var list<string>
+     */
+    public const array ROUTE_NAME_SEGMENTS = ['pages', 'clusters'];
+
+    /**
+     * `takenSegments()`'s answer, by route collection: the number of routes and the admin path it was read with, and the
+     * segments. A route added since (or another admin path) reads the routes again.
+     *
+     * @var WeakMap<RouteCollectionInterface, array{int, string, list<string>}>|null
+     */
+    private static ?WeakMap $taken = null;
 
     /**
      * Hata's own pages (`addOwn()`), by key: their class and the permission it declares.
@@ -248,6 +266,12 @@ final class Pages extends Registry
 
         if ($cluster->path() !== null) {
             throw new InvalidArgumentException("{$refusal}: its cluster [{$class}] has a path of its own, outside the panels, where a resource has no routes.");
+        }
+
+        // a resource's routes are named `<panel>.<cluster key>.<slug>.*`: under `pages` or `clusters` they would be
+        // named as a page's routes (`<panel>.pages.<key>`) or a cluster's redirect (`<panel>.clusters.<key>`)
+        if (in_array($cluster->key(), self::ROUTE_NAME_SEGMENTS, true)) {
+            throw new InvalidArgumentException("{$refusal}: its cluster's key [{$cluster->key()}] names the routes of the pages and clusters, so a cluster under it cannot hold a resource.");
         }
 
         $this->clusterKeys[$cluster->key()] = $cluster::class;
@@ -641,10 +665,21 @@ final class Pages extends Registry
      */
     public static function takenSegments(): array
     {
-        $segments = self::RESERVED;
+        $routes = Route::getRoutes();
+        $all = $routes->getRoutes();
+        $count = count($all);
         $prefix = trim((string) config('hata.panel.path'), '/').'/';
+        self::$taken ??= new WeakMap;
+        $known = self::$taken[$routes] ?? null;
 
-        foreach (Route::getRoutes()->getRoutes() as $route) {
+        // read once per route list: every page, cluster and clustered resource asks while it registers
+        if ($known !== null && $known[0] === $count && $known[1] === $prefix) {
+            return $known[2];
+        }
+
+        $segments = self::RESERVED;
+
+        foreach ($all as $route) {
             $name = (string) $route->getName();
 
             // a cluster's own routes (its redirect, its resources' pages: the route default `cluster`) sit at its key
@@ -659,6 +694,9 @@ final class Pages extends Registry
             }
         }
 
-        return array_values(array_unique($segments));
+        $segments = array_values(array_unique($segments));
+        self::$taken[$routes] = [$count, $prefix, $segments];
+
+        return $segments;
     }
 }

@@ -13,6 +13,7 @@ use Hata\Enums\EntryStatus;
 use Hata\Hata;
 use Hata\Pages\ClusterEntry;
 use Hata\Pages\Pages;
+use Hata\Pages\ResourceClusterEntry;
 use Hata\Panels\Panel;
 use Hata\Panels\Panels;
 use Hata\Resources\Resource;
@@ -498,9 +499,14 @@ class ResourcesServiceProvider extends ServiceProvider
             $entries = array_values(array_filter($registry->entriesOf($key), fn (ClusterEntry $entry): bool => in_array($id, $entry->panelIds(), true)));
             $clusterRoute = $cluster->routeName($panel);
             $patterns = [$clusterRoute];
+            $resources = [];
 
             foreach ($entries as $entry) {
                 array_push($patterns, ...$entry->routePatterns($panel));
+
+                if ($entry instanceof ResourceClusterEntry) {
+                    $resources[] = $entry;
+                }
             }
 
             $items[] = new AdminMenuItem(
@@ -513,6 +519,8 @@ class ResourcesServiceProvider extends ServiceProvider
                 group: $cluster->navigationGroup(),
                 order: $cluster->navigationSort(),
                 activePattern: implode('|', $patterns),
+                // also current where a resource of it says so (`Resource::activatesClusterMenu()`: a group's members' forms)
+                current: $resources === [] ? null : fn (): bool => array_any($resources, fn (ResourceClusterEntry $entry): bool => $entry->activatesMenu(request())),
             );
         }
 

@@ -3,56 +3,33 @@
 use App\Models\User;
 use Hata\Hata;
 use Hata\Pages\Cluster;
+use Hata\Pages\ClusterNavigation;
 use Hata\Pages\Pages;
 use Hata\Pages\ResourceClusterEntry;
+use Hata\Resources\ResourceKind;
 use Hata\Resources\Resources;
 use Hata\Resources\UserResource;
 use Hata\Support\Admin\AdminMenu;
 use Hata\Support\Admin\AdminMenuItem;
+use Hata\Support\Content\ContentTypes;
 use Hata\Support\Permissions\PermissionRegistry;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\ServiceProvider;
 use Livewire\Livewire;
+use Tests\Fixtures\Content\BannersBlockType;
+use Tests\Fixtures\Content\TeasersBlockType;
 use Tests\Fixtures\Pages\Clusters\ReportsCluster;
 use Tests\Fixtures\Pages\Clusters\SalesReportPage;
 use Tests\Fixtures\Pages\Clusters\StockReportPage;
+use Tests\Fixtures\Resources\FleetResource;
 use Tests\Fixtures\Resources\Machine;
 use Tests\Fixtures\Resources\MachineResource;
+use Tests\Fixtures\Resources\PromoBlocksResource;
 
 beforeEach(function () {
     seedRolesAndPermissions();
 });
-
-/**
- * The machines, as a tab of the reports cluster, between the sales (10) and the stock (20) reports.
- */
-class FleetResource extends MachineResource
-{
-    public function key(): string
-    {
-        return 'fleet';
-    }
-
-    public function cluster(): ?string
-    {
-        return ReportsCluster::class;
-    }
-
-    public function navigationSort(): int
-    {
-        return 15;
-    }
-
-    public function pluralModelLabel(): string
-    {
-        return 'Fleet';
-    }
-
-    public function modelLabel(): string
-    {
-        return 'Machine';
-    }
-}
 
 class ResourceClusterProvider extends ServiceProvider
 {
@@ -92,6 +69,26 @@ class GarageResource extends MachineResource
     }
 }
 
+/**
+ * The fleet, claiming the company page for the cluster's menu entry.
+ */
+class ClaimingFleetResource extends FleetResource
+{
+    public function activatesClusterMenu(Request $request): bool
+    {
+        return $request->is('admin/company');
+    }
+}
+
+class ClaimingFleetProvider extends ServiceProvider
+{
+    public function boot(): void
+    {
+        Hata::pages()->remove('reports')->add(SalesReportPage::class)->add(StockReportPage::class);
+        Hata::resources()->register(new ClaimingFleetResource);
+    }
+}
+
 class ResourceAloneClusterProvider extends ServiceProvider
 {
     public function boot(): void
@@ -115,6 +112,32 @@ class OwnPathToolsCluster extends Cluster
     public function path(): ?string
     {
         return 'tools';
+    }
+}
+
+class PagesKeyCluster extends Cluster
+{
+    public function key(): string
+    {
+        return 'pages';
+    }
+
+    public function title(): string
+    {
+        return 'Pages';
+    }
+}
+
+class ClustersKeyCluster extends Cluster
+{
+    public function key(): string
+    {
+        return 'clusters';
+    }
+
+    public function title(): string
+    {
+        return 'Clusters';
     }
 }
 
@@ -224,7 +247,7 @@ it('gives a cluster of resources alone its redirect and menu entry', function ()
     });
 });
 
-it('refuses a core resource, a cluster with its own path, a bad slug and a slug taken in the cluster', function (Closure $register, string $message) {
+it('refuses a cluster with its own path or a route-name key, a bad slug and a slug taken in the cluster', function (Closure $register, string $message) {
     ClusterResourceProvider::$register = $register;
 
     try {
@@ -254,6 +277,20 @@ it('refuses a core resource, a cluster with its own path, a bad slug and a slug 
             return OwnPathToolsCluster::class;
         }
     }), 'has a path of its own'],
+    'a cluster keyed pages' => [fn () => Hata::resources()->register(new class extends FleetResource
+    {
+        public function cluster(): ?string
+        {
+            return PagesKeyCluster::class;
+        }
+    }), 'its cluster\'s key [pages] names the routes of the pages and clusters'],
+    'a cluster keyed clusters' => [fn () => Hata::resources()->register(new class extends FleetResource
+    {
+        public function cluster(): ?string
+        {
+            return ClustersKeyCluster::class;
+        }
+    }), 'its cluster\'s key [clusters] names the routes of the pages and clusters'],
     'two resources at one slug' => [function () {
         Hata::resources()->register(new FleetResource);
         Hata::resources()->register(new class extends GarageResource
@@ -294,6 +331,110 @@ it('refuses a core resource in a cluster', function () {
     expect(fn () => (new Resources(app(PermissionRegistry::class)))->register($users))->toThrow(InvalidArgumentException::class, 'a core resource and a content type keep their own routes');
 });
 
+it('refuses a content type in a cluster', function () {
+    $type = new class extends BannersBlockType
+    {
+        public function key(): string
+        {
+            return 'garage-banners';
+        }
+
+        public function cluster(): ?string
+        {
+            return GarageCluster::class;
+        }
+    };
+
+    expect(fn () => app(ContentTypes::class)->register($type))->toThrow(InvalidArgumentException::class, 'a core resource and a content type keep their own routes');
+});
+
+it('lets a content group that is no content type join a cluster, with its list under it', function () {
+    app(ContentTypes::class)->register(new BannersBlockType);
+    app(ContentTypes::class)->register(new TeasersBlockType);
+
+    $group = new class extends PromoBlocksResource
+    {
+        public function key(): string
+        {
+            return 'garage-promos';
+        }
+
+        public function kind(): ResourceKind
+        {
+            return ResourceKind::Content;
+        }
+
+        public function cluster(): ?string
+        {
+            return GarageCluster::class;
+        }
+    };
+
+    app(Resources::class)->register($group);
+
+    expect($group->kind())->toBe(ResourceKind::Content)
+        ->and($group->contentType())->toBeNull()
+        ->and($group->clusterInstance()?->key())->toBe('garage')
+        ->and($group->routeName('index'))->toBe('admin.garage.garage-promos.index');
+});
+
+it('sends a user who may open only a page of the cluster to it, with no tab of the resource', function () {
+    withClusterModules($this, [ResourceClusterProvider::class], function () {
+        test()->actingAs(User::factory()->withPermissions(['admin.access', 'stock-report.view'])->create());
+
+        test()->get('/admin/reports')->assertRedirect(url('/admin/reports/stock'));
+        test()->get('/admin/reports/stock')->assertOk()->assertDontSee('data-test="cluster-tab-resources.fleet"', false);
+        test()->get('/admin/reports/fleet')->assertForbidden();
+    });
+});
+
+it('refuses the resource\'s create page under the cluster to a user who may only view, and shows its edit page read-only', function () {
+    withClusterModules($this, [ResourceClusterProvider::class], function () {
+        $machine = Machine::query()->forceCreate(['name' => 'Drill']);
+        fleetUser(['view']);
+
+        test()->get('/admin/reports/fleet')->assertOk();
+        test()->get('/admin/reports/fleet/create')->assertForbidden();
+        // as outside a cluster: a record the user may view but not edit opens read-only
+        test()->get("/admin/reports/fleet/{$machine->id}/edit")->assertOk()->assertSee('data-test="read-only-callout"', false);
+
+        fleetUser([], ['admin.access']);
+        test()->get("/admin/reports/fleet/{$machine->id}/edit")->assertForbidden();
+    });
+});
+
+it('keeps the cluster\'s menu entry and the resource\'s tab current on its create and edit pages', function () {
+    withClusterModules($this, [ResourceClusterProvider::class], function () {
+        $machine = Machine::query()->forceCreate(['name' => 'Drill']);
+        fleetUser(more: ['stock-report.view']);
+
+        foreach (['/admin/reports/fleet/create', "/admin/reports/fleet/{$machine->id}/edit"] as $address) {
+            $html = test()->get($address)->assertOk()->getContent();
+
+            expect(fleetTag($html, 'wire:key="nav-reports"'))->toContain('data-current="')
+                ->and(fleetTag($html, 'data-test="cluster-tab-resources.fleet"'))->toContain('data-current="')
+                ->and(fleetTag($html, 'data-test="cluster-tab-stock-report"'))->not->toContain('data-current="');
+        }
+    });
+});
+
+it('makes the cluster\'s menu entry current where a resource of it says so, beyond its own routes', function () {
+    withClusterModules($this, [ResourceClusterProvider::class], function () {
+        $item = collect(app(AdminMenu::class)->all())->keyBy(fn (AdminMenuItem $item): string => $item->key)->get('reports');
+        fleetUser(more: ['stock-report.view', 'company.view']);
+
+        // the fleet does not claim the company page: not current there
+        expect(fleetTag(test()->get('/admin/company')->assertOk()->getContent(), 'wire:key="nav-reports"'))->not->toContain('data-current="')
+            ->and($item?->current)->not->toBeNull();
+    });
+
+    withClusterModules($this, [ClaimingFleetProvider::class], function () {
+        fleetUser(more: ['stock-report.view', 'company.view']);
+
+        expect(fleetTag(test()->get('/admin/company')->assertOk()->getContent(), 'wire:key="nav-reports"'))->toContain('data-current="');
+    });
+});
+
 it('costs the list no query more than outside a cluster', function () {
     withClusterModules($this, [ResourceClusterProvider::class], function () {
         Machine::query()->forceCreate(['name' => 'Drill']);
@@ -327,7 +468,11 @@ it('is a tab of the cluster as an entry', function () {
             ->and($entry->panelIds())->toBe(['admin'])
             ->and($entry->tabUrl())->toBe(url('/admin/reports/fleet'));
 
-        Livewire::test('hata::admin.resources.index', ['resource' => 'fleet']);
+        fleetUser();
+        Livewire::test('hata::admin.resources.index', ['resource' => 'fleet'])->assertOk();
+
+        // the list handed its tab to the request's cluster navigation as it rendered
+        expect(app(ClusterNavigation::class)->cluster()?->key())->toBe('reports');
     });
 });
 
