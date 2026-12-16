@@ -13,7 +13,7 @@ same as a guide with examples.
   requires `sliusardev/hata:^0.12` with no `repositories` entry, token or SSH key.
 - Versions: semantic versioning from `v0.1.0` (2026-11-24). While Hata is `0.x`, a breaking change raises the minor
   version, so a site's `^0.12` takes only the fixes of `0.12.*`.
-- Requirements: PHP `^8.4` with `intl`, Laravel `^13.46`, GD or Imagick. `livewire/flux` is pinned to `~2.22.0`
+- Requirements: PHP `^8.4` with `intl`, Laravel `^13.48`, GD or Imagick. `livewire/flux` is pinned to `~2.22.0`
   because Flux's CSS is compiled into Hata's assets; a site gets a newer Flux minor only with a Hata release built on
   it. No Flux Pro.
 - Built assets are committed in `dist/` (`npm run build`, `base: /vendor/hata/`), so a site never runs npm for Hata.
@@ -1511,7 +1511,9 @@ A complete worked example, with its tests, is `tests/fixtures/ShopSettingsPage.p
   list inside a block, relationship rows (values follow their row) and Positions (drag, keyboard, undo). It runs the
   committed `dist/`, linked into the process's public folder, so `npm run build` first after a change to
   `resources/js` or `resources/css`. Once: `npm ci && npx playwright install chromium`. Playwright is held at `~1.63`:
-  1.66's `playwright run-server` exits at once when PHP starts it (closed stdin), so the plugin cannot connect.
+  from 1.66 `playwright run-server` exits when its stdin closes, and the plugin starts it through Symfony Process
+  with an empty stdin that is closed at once, so the server is gone before the first test connects. Lift the hold
+  once the plugin keeps that stdin open (pestphp/pest-plugin-browser pull requests 348 and 350, open on 2026-12-16).
   Helpers on the case: `waitUntil($page, $js)`, `dragTo($page, $from, $to, $x, $y)` (a real pointer drag in steps; a
   negative `$y` counts from the target's bottom), `listed()`. A fixture content type the browser opens is listed in
   the case's `defineEnvironment()`, since the admin's content routes take only the keys known at boot. Screenshots of
