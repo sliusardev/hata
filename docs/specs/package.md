@@ -125,6 +125,8 @@ reorder"):
   keys `hata::blocks.list.empty_state.heading`, `.description`).
 - **The built-in menu's depth in config**: `hata.content.menu_depth` (3 by default) sets the Menu block's depth; a
   subclass's `maxDepth()` still wins. Republish or copy the key into a site's `config/hata.php` to change it.
+- **A browser suite** for drag and the keyboard (`tests/Browser`, Pest's browser plugin and Playwright), outside the
+  default run and in CI on PHP 8.5 and SQLite; dev dependencies `pestphp/pest-plugin-browser` and `playwright` (npm).
 - **Undo on Positions**: after a move a bar offers Undo for the last move, refused once the position changed
   (`ReorderBlockPlacements::undo()`; `handle()` and `moveTo()` now return `{from, to, order}`). New keys
   `hata::blocks.positions.moved`, `undo`, `undone`, `undo_stale`.
@@ -1496,7 +1498,20 @@ A complete worked example, with its tests, is `tests/fixtures/ShopSettingsPage.p
   path (`.gitattributes`).
 - `php artisan migrate:fresh --seed` in the demo rebuilds it with the `HATA_*` super admin (the user runs database
   writes there).
-- Tests: `composer test` (Pint, PHPStan level 7, Pest on Testbench). Suites `Unit`, `Feature`, `AdminPath`, `Panels`, `SeoRoutesOff`, `Install`.
+- Tests: `composer test` (Pint, PHPStan level 7, Pest on Testbench). Suites `Unit`, `Feature`, `AdminPath`, `Panels`, `SeoRoutesOff`, `Install`;
+  `Browser` is outside the default run (`defaultTestSuite` in `phpunit.xml`): `vendor/bin/pest --testsuite=Browser`.
+- The browser suite (`tests/Browser`, `Tests\Fixtures\BrowserTestCase`) drives Chromium through Pest's browser plugin
+  (`pestphp/pest-plugin-browser`, Playwright from npm) against the application served in the test's own process, so
+  the test's transaction and in-memory SQLite are the page's. It covers what a Livewire test cannot: the drag and the
+  keyboard moves of the menu editor (indent, outdent, the depth, Escape, right to left), a `Builder`'s blocks and a
+  list inside a block, relationship rows (values follow their row) and Positions (drag, keyboard, undo). It runs the
+  committed `dist/`, linked into the process's public folder, so `npm run build` first after a change to
+  `resources/js` or `resources/css`. Once: `npm ci && npx playwright install chromium`. Playwright is held at `~1.63`:
+  1.66's `playwright run-server` exits at once when PHP starts it (closed stdin), so the plugin cannot connect.
+  Helpers on the case: `waitUntil($page, $js)`, `dragTo($page, $from, $to, $x, $y)` (a real pointer drag in steps; a
+  negative `$y` counts from the target's bottom), `listed()`. A fixture content type the browser opens is listed in
+  the case's `defineEnvironment()`, since the admin's content routes take only the keys known at boot. Screenshots of
+  failed tests go to `tests/Browser/Screenshots` (ignored).
   MySQL: `DB_CONNECTION=mysql DB_HOST=127.0.0.1 DB_DATABASE=hata_testing DB_USERNAME=root vendor/bin/pest`;
   PostgreSQL: `DB_CONNECTION=pgsql DB_HOST=127.0.0.1 DB_PORT=5432 DB_DATABASE=hata_testing DB_USERNAME=root vendor/bin/pest`.
   The suite migrates once per process, not once per test: SQLite stays `:memory:`, and `Tests\TestCase` turns off
@@ -1513,8 +1528,9 @@ A complete worked example, with its tests, is `tests/fixtures/ShopSettingsPage.p
   `hata:permissions-sync` and `RoleSeeder` themselves (`seedRolesAndPermissionsThroughSeeder()`), and
   `tests/Feature/Database/SeedRolesAndPermissionsTest.php` holds the two paths equal.
 - CI (`.github/workflows/tests.yml`, push to `main` and pull requests): Pint and PHPStan; on PHP 8.5 a job that runs
-  `npm ci && npm run build` and fails when `dist/` changes; the suite on PHP 8.4/8.5 × SQLite/MySQL 8/PostgreSQL 18 with
-  `composer install` only.
+  `npm ci && npm run build` and fails when `dist/` changes; the browser suite on PHP 8.5 and SQLite (`npm ci`, Chromium
+  through `npx playwright install --with-deps chromium`, failed tests' screenshots kept as an artifact); the suite on PHP
+  8.4/8.5 × SQLite/MySQL 8/PostgreSQL 18 with `composer install` only.
 - The documentation site: `website/` (Astro Starlight, its own `package.json`; export-ignored), published to
   https://sliusardev.github.io/hata/ by `.github/workflows/docs.yml` on a push to `main` that touches `website/`
   or `docs/`. `website/scripts/sync.mjs` runs before every build and copies `docs/installing.md` (Installing and

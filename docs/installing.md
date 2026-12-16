@@ -543,6 +543,15 @@ composer lint           # format with Pint
 npm ci && npm run build # rebuild dist/ after changing resources/css or resources/js; commit dist/ with the change
 ```
 
+The drag and keyboard moves are tested in a real browser, a suite of its own outside `composer test`. Install
+Playwright's Chromium once, build the assets, then run it:
+
+```bash
+npm ci && npx playwright install chromium
+npm run build
+vendor/bin/pest --testsuite=Browser
+```
+
 After a build, run `php artisan vendor:publish --tag=hata-assets --force` in the demo. To run the suite against MySQL,
 create an empty database and override the connection (never at the same time as the SQLite run; `pest --parallel`
 does not work in this setup):
@@ -551,8 +560,9 @@ does not work in this setup):
 DB_CONNECTION=mysql DB_HOST=127.0.0.1 DB_DATABASE=hata_testing DB_USERNAME=root DB_PASSWORD= vendor/bin/pest
 ```
 
-GitHub Actions runs Pint and PHPStan, checks that `npm run build` leaves `dist/` unchanged (PHP 8.5), and runs the
-suite on PHP 8.4 and 8.5 against SQLite, MySQL 8 and PostgreSQL 18, on pushes to `main` and on pull requests.
+GitHub Actions runs Pint and PHPStan, checks that `npm run build` leaves `dist/` unchanged (PHP 8.5), runs the browser
+suite (PHP 8.5, SQLite, Chromium), and runs the suite on PHP 8.4 and 8.5 against SQLite, MySQL 8 and PostgreSQL 18, on
+pushes to `main` and on pull requests.
 
 ## License
 

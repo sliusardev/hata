@@ -37,3 +37,4 @@ yarn-error.log
 .DS_Store
 /hot
 /fonts-manifest.dev.json
+/tests/Browser/Screenshots
