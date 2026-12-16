@@ -201,7 +201,7 @@ abstract class ResourceListPage extends Component
 
         // `select()` replaces whatever columns the resource's query selects (a `withCount()`), so each is one value.
         foreach ($tabs as $tab) {
-            $counts->selectSub($this->applyFilters($this->inTab($this->resource->recordQuery(), $tab))->reorder()->toBase()->select(new Expression('count(*)')), $tab.'_count');
+            $counts->selectSub($this->applyFilters($this->inTab($this->listBaseQuery(), $tab))->reorder()->toBase()->select(new Expression('count(*)')), $tab.'_count');
         }
 
         $row = (array) $counts->first();
@@ -510,7 +510,7 @@ abstract class ResourceListPage extends Component
         $this->authorizeList();
         $record = $this->findListRecord($id);
 
-        if ($record === null) {
+        if ($record === null || ! $this->ownedInList($record)) {
             $this->recordGone();
 
             return;
@@ -605,7 +605,14 @@ abstract class ResourceListPage extends Component
      */
     public function trashCount(): int
     {
-        return $this->resource->trashes() ? $this->applyFilters(RecordTrash::of($this->resource))->count() : 0;
+        $resource = $this->resource;
+
+        if (! $resource->trashes()) {
+            return 0;
+        }
+
+        // a group's: what `EmptyRecordTrash` empties, the trash of the members the user sees and may delete from
+        return $this->applyFilters(RecordTrash::only($resource instanceof ResourceGroup ? $resource->membersQuery($resource->trashMembers($this->listUser())) : $resource->recordQuery()))->count();
     }
 
     /**
@@ -666,9 +673,21 @@ abstract class ResourceListPage extends Component
      */
     protected function recordQuery(): Builder
     {
+        return $this->inTab($this->listBaseQuery(), $this->tab);
+    }
+
+    /**
+     * The resource's base query (`recordQuery()`); a group's only over the members the user may view
+     * (`allowedMembers('view')`, asked once per request), so its rows, counts, actions and bulk scope never reach the
+     * records of a member the user may not see. No query of its own.
+     *
+     * @return Builder<Model>
+     */
+    private function listBaseQuery(): Builder
+    {
         $resource = $this->resource;
 
-        return $this->inTab($resource->recordQuery(), $this->tab);
+        return $resource instanceof ResourceGroup ? $resource->membersQuery($resource->allowedMembers('view', $this->listUser())) : $resource->recordQuery();
     }
 
     /**

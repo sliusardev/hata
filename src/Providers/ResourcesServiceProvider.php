@@ -306,7 +306,10 @@ class ResourcesServiceProvider extends ServiceProvider
     private function registerPublishingEntries(): void
     {
         $publishes = fn (ListContext $context): bool => ! $context->isTrash() && $context->resource !== null && $context->resource->publishes() && $context->resource->publishesInForm();
-        $edits = fn (HataUser $user, Model $record, ListContext $context): bool => self::owner($context, $record)?->allows('edit', $user, $record) ?? false;
+        // the record's own resource sets the publication (a group's member without it offers neither)
+        $edits = fn (HataUser $user, Model $record, ListContext $context): bool => ($owner = self::owner($context, $record)) !== null
+            && $owner->publishesInForm()
+            && $owner->allows('edit', $user, $record);
         $state = function (Model $record): ?EntryState {
             $state = method_exists($record, 'state') ? $record->state() : null;
 
@@ -553,9 +556,11 @@ class ResourcesServiceProvider extends ServiceProvider
                 'pencil-square',
                 fn (Model $record, ListContext $context): string => (string) self::owner($context, $record)?->getUrl('edit', ['record' => $record->getKey()]),
                 visibleIn: $hasEditPage,
+                // a read-only resource's Edit is its View (relabelled on its own list); a group's read-only member
+                // shows Show ("View") instead
                 permission: fn (HataUser $user, Model $record, ListContext $context): bool => ($owner = $editPageOf($context, $record)) !== null
                     && $owner->allows('view', $user, $record)
-                    && ($owner->readOnly() || $owner->allows('edit', $user, $record)),
+                    && (($owner === $context->resource && $owner->readOnly()) || $owner->allows('edit', $user, $record)),
                 order: 10,
             ))
             // a record the user may view but not edit (a stronger user, the super-admin role) opens read-only
@@ -566,7 +571,7 @@ class ResourcesServiceProvider extends ServiceProvider
                 fn (Model $record, ListContext $context): string => (string) self::owner($context, $record)?->getUrl('edit', ['record' => $record->getKey()]),
                 visibleIn: $hasEditPage,
                 permission: fn (HataUser $user, Model $record, ListContext $context): bool => ($owner = $editPageOf($context, $record)) !== null
-                    && ! $owner->readOnly()
+                    && ! ($owner === $context->resource && $owner->readOnly())
                     && $owner->allows('view', $user, $record)
                     && ! $owner->allows('edit', $user, $record),
                 order: 11,

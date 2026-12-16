@@ -6,6 +6,7 @@ use Hata\Content\ContentType;
 use Hata\Contracts\HataUser;
 use Hata\Panels\CurrentPanel;
 use Hata\Resources\Resource;
+use Hata\Resources\ResourceGroup;
 use Hata\Support\Admin\Translations\TranslationSlot;
 use Hata\Support\Localization\ContentLocales;
 use Illuminate\Database\Eloquent\Model;
@@ -56,7 +57,8 @@ final class ResourceTranslations
                 $model->getKeyName(),
                 $column,
                 'locale',
-                $resource->recordTitleAttribute(),
+                // a group's rows are titled by their members (`slots()` is given the record's member)
+                ...($resource instanceof ResourceGroup ? array_map(fn (Resource $member): ?string => $member->recordTitleAttribute(), $resource->members()) : [$resource->recordTitleAttribute()]),
                 ...($resource->publishes() ? ['status', 'published_at'] : []),
                 ...($resource->trashes() && method_exists($model, 'getDeletedAtColumn') ? [$model->getDeletedAtColumn()] : []),
             ]));

@@ -50,11 +50,9 @@ class PromoBlocksResource extends ResourceGroup
         return null;
     }
 
-    public function getEloquentQuery(): Builder
+    public function scopeToMembers(Builder $query, array $members): void
     {
-        $query = $this->newModel()->newQuery();
-
-        return $query->whereIn($query->qualifyColumn('type'), array_map(fn (Resource $member): string => $member->key(), $this->members()));
+        $query->whereIn($query->qualifyColumn('type'), array_map(fn (Resource $member): string => $member->key(), $members));
     }
 
     public function table(): array

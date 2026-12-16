@@ -642,7 +642,7 @@ trait HasListExtensions
      * Whether a resource owns the record on this list (`Resource::recordResource()`: always on a resource's own list,
      * the record's member on a group's); a list without a resource owns its records. A method call, no query.
      */
-    private function ownedInList(Model $record): bool
+    protected function ownedInList(Model $record): bool
     {
         try {
             $this->listContext()->resource?->recordResource($record);

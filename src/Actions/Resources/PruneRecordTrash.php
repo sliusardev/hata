@@ -21,7 +21,7 @@ use Illuminate\Database\Eloquent\Model;
  * and a block's placement with its group). A group (`ResourceGroup`) owns no rows and is skipped: its members are
  * pruned as themselves. A `trash_days` below 1 prunes nothing (a misconfiguration must not empty every trash). No
  * actor (decision 16): it runs from `hata:resources-prune-trash`, scheduled daily, and a resource's list prunes its
- * own at most once an hour (`forResource()`; a group's list prunes each member).
+ * own at most once an hour (`forResource()`; a group's list prunes each of its `prunableMembers()`).
  */
 class PruneRecordTrash
 {
@@ -67,14 +67,15 @@ class PruneRecordTrash
     }
 
     /**
-     * Prunes one resource's model (a list's own prune; a content type's own rows); a group's prunes each member.
+     * Prunes one resource's model (a list's own prune; a content type's own rows); a group's prunes each of its
+     * `prunableMembers()`.
      *
      * @return int How many records were deleted.
      */
     public function forResource(Resource $resource): int
     {
         if ($resource instanceof ResourceGroup) {
-            return array_sum(array_map($this->forResource(...), $resource->members()));
+            return array_sum(array_map($this->forResource(...), $resource->prunableMembers()));
         }
 
         return $resource->trashes() && self::days() >= 1 ? $this->prune($resource->newModel(), $resource) : 0;

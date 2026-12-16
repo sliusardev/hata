@@ -10,7 +10,6 @@ use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use InvalidArgumentException;
-use LogicException;
 
 /**
  * One list of the records of several resources over one model (its members): Hata's Blocks list holds every active
@@ -47,17 +46,49 @@ abstract class ResourceGroup extends Resource
     abstract public function memberFor(Model $record): ?Resource;
 
     /**
-     * The records of every member: the members' own scopes combined. For one model with a column that tells the
-     * members apart that is one `whereIn`, which the subclass writes; there is no generic union, and the model's whole
-     * table is never a group's by default.
+     * Narrows a query of the group's model to the records of these members (some of `members()`): for one model with
+     * a column that tells the members apart, one `whereIn` (blocks: `type`). No query of its own.
+     *
+     * @param  Builder<Model>  $query
+     * @param  list<\Hata\Resources\Resource>  $members
+     */
+    abstract public function scopeToMembers(Builder $query, array $members): void;
+
+    /**
+     * The records of every member (`scopeToMembers()` over `members()`); a group adds conditions or eager loads with
+     * `parent::getEloquentQuery()->…`, as any resource.
      *
      * @return Builder<Model>
-     *
-     * @throws LogicException when the group does not write it
      */
     public function getEloquentQuery(): Builder
     {
-        throw new LogicException('The resource group ['.static::class.'] must write its getEloquentQuery(): its members\' scopes combined.');
+        $query = $this->newModel()->newQuery();
+        $this->scopeToMembers($query, $this->members());
+
+        return $query;
+    }
+
+    /**
+     * The group's records (`recordQuery()`, the panel's narrowing included) of these members only: the list's rows,
+     * counts and bulk scope over the members the user may view (`allowedMembers('view')`). No query of its own.
+     *
+     * @param  list<\Hata\Resources\Resource>  $members
+     * @return Builder<Model>
+     */
+    final public function membersQuery(array $members): Builder
+    {
+        return $this->recordQuery()->where(fn (Builder $query) => $this->scopeToMembers($query, $members));
+    }
+
+    /**
+     * The members the trash prune reaches through the group's list (`PruneRecordTrash::forResource()`): `members()` by
+     * default; a group whose members can be switched off returns those too, so their trash is still pruned.
+     *
+     * @return list<\Hata\Resources\Resource>
+     */
+    public function prunableMembers(): array
+    {
+        return $this->members();
     }
 
     /**
@@ -96,6 +127,19 @@ abstract class ResourceGroup extends Resource
             $this->members(),
             fn (Resource $member): bool => $member->allows($action, $user),
         )));
+    }
+
+    /**
+     * The members whose trash "Empty the trash" empties for the user: those it may view (the Trash tab shows their
+     * records) and delete from, so the dialog's count is what goes.
+     *
+     * @return list<\Hata\Resources\Resource>
+     */
+    public function trashMembers(HataUser $user): array
+    {
+        $viewed = $this->allowedMembers('view', $user);
+
+        return array_values(array_filter($this->allowedMembers('delete', $user), fn (Resource $member): bool => in_array($member, $viewed, true)));
     }
 
     /**
@@ -139,7 +183,8 @@ abstract class ResourceGroup extends Resource
     }
 
     /**
-     * Whether the list shows the Publication tabs and actions: when any member's form sets the publication.
+     * Whether the list draws the Publication tabs and the status column: when any member's form sets the publication.
+     * Publish and Unpublish ask the record's own member (`SetRecordStatus`, the row actions).
      */
     public function publishesInForm(): bool
     {
@@ -175,7 +220,7 @@ abstract class ResourceGroup extends Resource
 
     /**
      * Refuses members that cannot share one list: a member that is itself a group, of another model than the group's,
-     * or one that disagrees with the others on publishing, trash or translation. In memory.
+     * one that disagrees with the others on publishing, trash or translation, or a tree. In memory.
      *
      * @throws InvalidArgumentException
      */
@@ -194,6 +239,11 @@ abstract class ResourceGroup extends Resource
 
             if ($member->publishes() !== $this->publishes() || $member->trashes() !== $this->trashes() || $member->isTranslatable() !== $this->isTranslatable()) {
                 throw new InvalidArgumentException('The resource group ['.static::class.'] cannot hold ['.$member::class.']: its members must agree on publishing, trash and translation.');
+            }
+
+            // KISS: a tree's subtree rules (trash and restore together, parents first) are not carried over a group
+            if ($member->treeRelation() !== null) {
+                throw new InvalidArgumentException('The resource group ['.static::class.'] cannot hold ['.$member::class.']: a member may not be a tree (treeRelation()).');
             }
         }
     }

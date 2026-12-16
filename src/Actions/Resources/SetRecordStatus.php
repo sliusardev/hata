@@ -75,14 +75,14 @@ class SetRecordStatus
     }
 
     /**
-     * @throws AuthorizationException when the resource does not publish, the user may not edit the record (none may on a read-only resource), the record is in the trash, or no member of a group owns it
+     * @throws AuthorizationException when the resource does not publish or its form does not set the publication (`publishesInForm()`), the user may not edit the record (none may on a read-only resource), the record is in the trash, or no member of a group owns it
      */
     public function handle(HataUser $actor, Resource $resource, Model $record, EntryStatus $status): void
     {
         // a group's record is changed through its member, with the member's rules
         $resource = $resource->recordResource($record);
 
-        if (! $resource->publishes() || ! $record instanceof ($resource::getModel()) || ! $resource->allows('edit', $actor, $record)) {
+        if (! $resource->publishes() || ! $resource->publishesInForm() || ! $record instanceof ($resource::getModel()) || ! $resource->allows('edit', $actor, $record)) {
             throw new AuthorizationException;
         }
 

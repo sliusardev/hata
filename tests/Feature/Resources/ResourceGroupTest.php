@@ -5,24 +5,31 @@ use Hata\Actions\Resources\DeleteRecord;
 use Hata\Actions\Resources\EmptyRecordTrash;
 use Hata\Actions\Resources\ForceDeleteRecord;
 use Hata\Actions\Resources\PruneRecordTrash;
+use Hata\Actions\Resources\PublishRecord;
 use Hata\Actions\Resources\RestoreRecord;
+use Hata\Actions\Resources\SetRecordStatus;
 use Hata\Actions\Resources\UnpublishRecord;
+use Hata\Enums\EntryStatus;
 use Hata\Exceptions\ProtectedActionException;
 use Hata\Models\Entry;
 use Hata\Resources\Resource;
 use Hata\Resources\ResourceGroup;
+use Hata\Resources\ResourceKind;
 use Hata\Resources\Resources;
 use Hata\Support\Admin\AdminMenu;
 use Hata\Support\Admin\Lists\ListContext;
 use Hata\Support\Content\ContentTypes;
 use Hata\Support\Permissions\PermissionRegistry;
+use Hata\Support\Settings\SiteSettings;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
+use Spatie\Permission\Models\Permission;
 use Tests\Fixtures\Content\BannersBlockType;
 use Tests\Fixtures\Content\TeasersBlockType;
 use Tests\Fixtures\Resources\PromoBlocksResource;
@@ -125,7 +132,7 @@ it('owns nothing: no permissions, no form, no menu item, not the resource of its
     $this->artisan('hata:resources-reindex-search')->doesntExpectOutputToContain('promo-blocks')->assertSuccessful();
 });
 
-it('refuses members of another model, or a group as a member', function () {
+it('refuses members of another model', function () {
     $mixed = new class extends ResourceGroup
     {
         public static string $model = Entry::class;
@@ -145,10 +152,7 @@ it('refuses members of another model, or a group as a member', function () {
             return null;
         }
 
-        public function getEloquentQuery(): Builder
-        {
-            return $this->newModel()->newQuery();
-        }
+        public function scopeToMembers(Builder $query, array $members): void {}
 
         public function table(): array
         {
@@ -306,4 +310,244 @@ it('prunes each member once: through the group\'s list, and as themselves in the
 
     // the group is skipped, so the banner is counted once
     expect(app(PruneRecordTrash::class)->handle())->toBe(1);
+});
+
+afterEach(function () {
+    PromoBlocksResource::$types = ['banners', 'teasers'];
+});
+
+/**
+ * Registers a block type of the key beside banners and teasers, with what the closure changes, and puts it in the
+ * fixture group.
+ *
+ * @param  array<string, mixed>  $overrides  `readOnly`, `without`
+ */
+function promoMember(string $key, array $overrides = []): Resource
+{
+    $type = new class($key, $overrides) extends BannersBlockType
+    {
+        /**
+         * @param  array<string, mixed>  $overrides
+         */
+        public function __construct(private string $typeKey, private array $overrides) {}
+
+        public function key(): string
+        {
+            return $this->typeKey;
+        }
+
+        public function readOnly(): bool
+        {
+            return (bool) ($this->overrides['readOnly'] ?? false);
+        }
+
+        protected function without(): array
+        {
+            return [...parent::without(), ...($this->overrides['without'] ?? [])];
+        }
+    };
+
+    app(ContentTypes::class)->register($type);
+    PromoBlocksResource::$types = [...PromoBlocksResource::$types, $key];
+
+    return app(Resources::class)->get($key);
+}
+
+it('lists only the records of the members the user may view, in its rows, counts and actions', function () {
+    // no permission of the teasers at all (content's `view` also comes with `create` or `edit`)
+    $user = promoEditor();
+    $banner = Entry::factory()->create(['type' => 'banners', 'title' => 'Spring sale']);
+    $teaser = Entry::factory()->create(['type' => 'teasers', 'title' => 'Secret teaser']);
+    $trashedTeaser = Entry::factory()->create(['type' => 'teasers', 'title' => 'Old teaser']);
+    $trashedTeaser->delete();
+
+    $list = promoList()->assertOk()->assertSee('Spring sale')->assertDontSee('Secret teaser');
+
+    expect($list->instance()->counts['all'])->toBe(1)
+        ->and($list->instance()->counts['trash'])->toBe(0);
+
+    // a forged id of a record outside the user's members is gone, never acted on
+    promoList()->call('runRowAction', 'unpublish', $teaser->id)->assertDispatched('toast-show', recordGoneToast());
+    promoList()->call('deleteRecord', $teaser->id)->assertDispatched('toast-show', recordGoneToast());
+    promoList()->call('confirmRowAction', 'delete', $teaser->id)->assertDispatched('toast-show', recordGoneToast());
+    promoList()->set('selected', [(string) $banner->id, (string) $teaser->id])->call('runBulkAction', 'delete');
+    promoList(['tab' => 'trash'])->call('runRowAction', 'force-delete', $trashedTeaser->id)->assertDispatched('toast-show', recordGoneToast());
+
+    expect($banner->fresh()->trashed())->toBeTrue()
+        ->and($teaser->fresh()->trashed())->toBeFalse()
+        ->and(Entry::withTrashed()->find($trashedTeaser->id))->not->toBeNull()
+        ->and($user->can('teasers.view'))->toBeFalse();
+});
+
+it('treats a record whose member left the group as gone, from its dialog and in a bulk action', function () {
+    promoEditor(['view', 'edit', 'delete']);
+    $teaser = Entry::factory()->create(['type' => 'teasers']);
+    $banner = Entry::factory()->create(['type' => 'banners']);
+    $list = promoList();
+    $bulk = promoList()->set('selected', [(string) $teaser->id, (string) $banner->id]);
+
+    PromoBlocksResource::$types = ['banners'];
+
+    $list->call('confirmRowAction', 'delete', $teaser->id)->assertSet('showDeleteModal', false)->assertDispatched('toast-show', recordGoneToast());
+    $bulk->call('runBulkAction', 'delete');
+
+    expect($teaser->fresh()->trashed())->toBeFalse()
+        ->and($banner->fresh()->trashed())->toBeTrue();
+});
+
+it('offers Publish only for a record whose member sets the publication, and refuses it otherwise', function () {
+    $quiet = promoMember('quiet', ['without' => ['publication']]);
+    $user = promoEditor(['view']);
+    $user->givePermissionTo(Permission::findOrCreate('quiet.view', 'web'), Permission::findOrCreate('quiet.edit', 'web'));
+    $draft = Entry::factory()->create(['type' => 'quiet', 'status' => EntryStatus::Draft]);
+    $banner = Entry::factory()->create(['type' => 'banners', 'status' => EntryStatus::Draft]);
+
+    $list = promoList();
+    $context = promoContext();
+    $offers = fn (Model $record, string $key): bool => collect($list->instance()->listRowActions)
+        ->contains(fn ($action) => $action->key === $key && $action->allows($user, $record, $context, $list->instance()));
+
+    expect(promoGroup()->publishesInForm())->toBeTrue()
+        ->and($quiet->publishesInForm())->toBeFalse()
+        ->and($offers($banner, 'publish'))->toBeTrue()
+        ->and($offers($draft, 'publish'))->toBeFalse();
+
+    expect(fn () => app(SetRecordStatus::class)->handle($user, promoGroup(), $draft, EntryStatus::Published))->toThrow(AuthorizationException::class);
+    expect(app(PublishRecord::class)(Entry::query()->whereKey([$draft->id, $banner->id])->get(), $user, $context))
+        ->toBe(trans_choice('hata::resources.messages.published_many', 1).' '.trans_choice('hata::resources.messages.status_refused_many', 1))
+        ->and($draft->fresh()->status)->toBe(EntryStatus::Draft);
+});
+
+it('shows a read-only member\'s rows with View, never Edit or Delete', function () {
+    promoMember('notices', ['readOnly' => true]);
+    $user = promoEditor();
+    $user->givePermissionTo(Permission::findOrCreate('notices.view', 'web'));
+    $notice = Entry::factory()->create(['type' => 'notices']);
+
+    $list = promoList();
+    $context = promoContext();
+    $keys = collect($list->instance()->listRowActions)
+        ->filter(fn ($action) => $action->allows($user, $notice, $context, $list->instance()))
+        ->map(fn ($action) => $action->key)->values()->all();
+
+    expect($keys)->toContain('show')->not->toContain('edit', 'delete', 'publish', 'unpublish');
+});
+
+it('draws the translation chips of each row with its member\'s links and titles', function () {
+    app(SiteSettings::class)->put([
+        'content_locales' => [['code' => 'en', 'active' => true], ['code' => 'uk', 'active' => true]],
+        'content_default_locale' => 'en',
+    ]);
+    promoEditor(['view', 'create', 'edit']);
+    $banner = Entry::factory()->create(['type' => 'banners', 'locale' => 'en', 'title' => 'Spring sale']);
+    $ukrainian = Entry::factory()->translationOf($banner, 'uk')->create(['title' => 'Весняний розпродаж']);
+    $teaser = Entry::factory()->create(['type' => 'teasers', 'locale' => 'en']);
+    $teasers = app(Resources::class)->get('teasers');
+
+    promoList()
+        ->assertSeeHtml('data-test="translations-'.$banner->id.'"')
+        ->assertSeeHtml('href="'.app(Resources::class)->get('banners')->getUrl('edit', ['record' => $ukrainian->id]).'"')
+        ->assertSeeHtml('— Весняний розпродаж"')
+        ->assertSeeHtml('href="'.e($teasers->getUrl('create', ['from' => $teaser->id, 'locale' => 'uk'])).'"');
+});
+
+it('refuses a group as a member, a member that disagrees on the trash, and a tree', function (Closure $member, string $message) {
+    $group = new class($member) extends PromoBlocksResource
+    {
+        public function __construct(private Closure $member) {}
+
+        public function key(): string
+        {
+            return 'odd-group';
+        }
+
+        public function members(): array
+        {
+            return [app(Resources::class)->get('banners'), ($this->member)()];
+        }
+    };
+
+    expect(fn () => app(Resources::class)->register($group))->toThrow(InvalidArgumentException::class, $message);
+})->with([
+    'a group' => [fn () => promoGroup(), 'cannot hold the group'],
+    'no trash' => [fn () => new class extends BannersBlockType
+    {
+        public function kind(): ResourceKind
+        {
+            return ResourceKind::Core;
+        }
+    }, 'must agree on publishing, trash and translation'],
+    'a tree' => [fn () => app(Resources::class)->get('pages'), 'may not be a tree'],
+]);
+
+it('asks each member\'s access once per action and user in a request', function () {
+    $user = promoEditor(['view']);
+    $group = new class extends PromoBlocksResource
+    {
+        public int $asked = 0;
+
+        public function key(): string
+        {
+            return 'counted-group';
+        }
+
+        public function members(): array
+        {
+            $this->asked++;
+
+            return parent::members();
+        }
+    };
+
+    $group->allowedMembers('view', $user);
+    $group->allowedMembers('view', $user);
+    $group->can('view', $user);
+    $group->trashMembers($user);
+
+    // `view` once, `delete` once
+    expect($group->asked)->toBe(2);
+});
+
+it('prunes the switched-off members a group names through its list', function () {
+    $old = Entry::factory()->create(['type' => 'teasers']);
+    $old->delete();
+    Entry::withTrashed()->whereKey($old->id)->update(['deleted_at' => now()->subDays(31)]);
+    config(['hata.content.disabled_types' => ['teasers']]);
+
+    $group = new class extends PromoBlocksResource
+    {
+        public function prunableMembers(): array
+        {
+            return [app(Resources::class)->get('banners'), app(Resources::class)->get('teasers')];
+        }
+    };
+
+    expect(promoGroup()->members())->toHaveCount(1)
+        ->and(app(PruneRecordTrash::class)->forResource($group))->toBe(1)
+        ->and(Entry::withTrashed()->find($old->id))->toBeNull();
+});
+
+it('reads the group list in the same number of queries whatever its records and members', function () {
+    promoEditor(['view', 'edit', 'delete']);
+    $queries = function (): int {
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        promoList()->assertOk();
+        $count = count(DB::getQueryLog());
+        DB::disableQueryLog();
+
+        return $count;
+    };
+
+    PromoBlocksResource::$types = ['banners'];
+    Entry::factory()->count(2)->create(['type' => 'banners']);
+    // the first list of the test also reads what a request reads once (the user's permissions)
+    $queries();
+    $few = $queries();
+
+    PromoBlocksResource::$types = ['banners', 'teasers'];
+    Entry::factory()->count(5)->create(['type' => 'banners']);
+    Entry::factory()->count(5)->create(['type' => 'teasers']);
+
+    expect($queries())->toBe($few);
 });

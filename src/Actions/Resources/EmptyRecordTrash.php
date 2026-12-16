@@ -16,9 +16,9 @@ use Illuminate\Database\Eloquent\Model;
  * chunk in its own transaction (`ForceDeleteRecord::purge()`: media usages and rows, a public resource's children detached to the base first; one a
  * foreign key still refers to stays). Needs `delete`. The list's "Empty the trash", which hands over its filters (`$narrow`), so only what the
  * Trash tab shows is emptied (a tree resource's trashed records below them go too, and the resource's `purging()`
- * hook runs: a content type's list empties its trash here). On a group (`ResourceGroup`) it empties each member the
- * user may delete from (`allowedMembers('delete')`), each over its own query, with the list's filters, and through its
- * own `purging()` hook: no query per member beyond its own chunks.
+ * hook runs: a content type's list empties its trash here). On a group (`ResourceGroup`) it empties each member whose
+ * trash the user sees and may delete from (`trashMembers()`), each over its own query, with the list's filters, and
+ * through its own `purging()` hook: no query per member beyond its own chunks.
  */
 class EmptyRecordTrash
 {
@@ -38,8 +38,9 @@ class EmptyRecordTrash
             throw new AuthorizationException;
         }
 
-        // a group empties each member the user may delete from, through the member's own query and hook
-        $members = $resource instanceof ResourceGroup ? $resource->allowedMembers('delete', $actor) : [$resource];
+        // a group empties each member whose trash the user sees and may delete from, through the member's own query
+        // and hook
+        $members = $resource instanceof ResourceGroup ? $resource->trashMembers($actor) : [$resource];
         $removed = 0;
 
         foreach ($members as $member) {
