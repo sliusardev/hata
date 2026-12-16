@@ -24,9 +24,20 @@ class ContentWidget extends Widget
         return array_any(self::visibleTypesFor($user), fn (ContentType $type): bool => $type->routable());
     }
 
-    public function title(): string
+    protected ?string $heading = 'hata::dashboard.widgets.content.title';
+
+    protected int|string|array $columnSpan = 'full';
+
+    protected static ?int $sort = 10;
+
+    /**
+     * Its own requests are refused for a user who may list no active routable type (`mayViewAnyRoutableType()`).
+     */
+    public static function canView(): bool
     {
-        return __('hata::dashboard.widgets.content.title');
+        $user = auth()->user();
+
+        return $user instanceof HataUser && self::mayViewAnyRoutableType($user);
     }
 
     public function icon(): string

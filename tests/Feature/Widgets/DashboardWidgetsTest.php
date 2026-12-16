@@ -9,34 +9,38 @@ use Livewire\Livewire;
 use Tests\Fixtures\Widgets\BrokenTitleWidget;
 use Tests\Fixtures\Widgets\BrokenWidget;
 use Tests\Fixtures\Widgets\HelloWidget;
+use Tests\Fixtures\Widgets\HiddenWidget;
+use Tests\Fixtures\Widgets\PollingWidget;
+use Tests\Fixtures\Widgets\WideWidget;
 
 beforeEach(function () {
     seedRolesAndPermissions();
     HelloWidget::register();
 });
 
-it('renders the widgets the user may see, in order and width', function () {
+it('renders the widgets the user may see, in order and column span', function () {
     Hata::dashboard()
-        ->add(new DashboardWidget('late', 'test-hello-widget', 'users.view', 'third', 50))
-        ->add(new DashboardWidget('hello', 'test-hello-widget', width: 'half', order: 5));
+        ->add(new DashboardWidget('late', 'test-hello-widget', 'users.view', 3, 50))
+        ->add(new DashboardWidget('hello', 'test-hello-widget', columnSpan: 2, order: 5));
     $this->actingAs(User::factory()->withPermissions(['admin.access'])->create());
 
     $html = $this->get(route('admin.dashboard'))->assertOk()->getContent();
 
-    expect($html)->toContain('md:col-span-3')
-        ->and(substr_count($html, 'data-test="dashboard-widget"'))->toBe(1)
-        ->and($html)->not->toContain('md:col-span-2');
+    expect($html)->toContain('--hata-span:2;')
+        ->and(substr_count($html, 'data-test="widget"'))->toBe(1)
+        ->and($html)->not->toContain('--hata-span:3;');
 });
 
 it('orders the widgets by their order', function () {
     Hata::dashboard()
-        ->add(new DashboardWidget('b', 'test-hello-widget', order: 20, width: 'full'))
-        ->add(new DashboardWidget('a', 'test-hello-widget', order: 10, width: 'third'));
+        ->add(new DashboardWidget('b', 'test-hello-widget', order: 20, columnSpan: 'full'))
+        ->add(new DashboardWidget('a', 'test-hello-widget', order: 10, columnSpan: 2));
     $this->actingAs(User::factory()->withPermissions(['admin.access'])->create());
 
     $html = $this->get(route('admin.dashboard'))->getContent();
 
-    expect(strpos($html, 'md:col-span-2'))->toBeLessThan(strpos($html, 'md:col-span-6'));
+    expect(strpos($html, 'data-widget="a"'))->toBeLessThan(strpos($html, 'data-widget="b"'))
+        ->and($html)->toContain('--hata-span:12;');
 });
 
 it('shows the empty state when no widget is visible', function () {
@@ -44,7 +48,7 @@ it('shows the empty state when no widget is visible', function () {
 
     $this->get(route('admin.dashboard'))->assertOk()
         ->assertSee(__('hata::dashboard.empty.heading'))
-        ->assertDontSee('data-test="dashboard-grid"', false);
+        ->assertDontSee('data-test="widget-grid"', false);
 });
 
 it('loads a widget lazily and bundles all of them in one request', function () {
@@ -58,10 +62,10 @@ it('loads a widget lazily and bundles all of them in one request', function () {
     expect($html)->not->toContain('Hello-Body')->toContain('Hello-Title')
         ->and($html)->toContain('animate-pulse')
         ->and(substr_count($html, 'lazyIsolated&quot;:false'))->toBe(2)
-        ->and(substr_count($html, 'data-test="dashboard-widget"'))->toBe(2);
+        ->and(substr_count($html, 'data-test="widget"'))->toBe(2);
 });
 
-it('renders the title and the body of a widget', function () {
+it('renders the heading and the body of a widget', function () {
     Livewire::test(HelloWidget::class)->assertSee('Hello-Title')->assertSee('Hello-Body FROM-THE-COMPONENT');
 });
 
@@ -94,13 +98,18 @@ it('treats a widget whose component does not exist as a registration mistake', f
     app(DashboardWidgets::class)->all();
 })->throws(LogicException::class, 'ghost');
 
-it('rejects an unknown width', function () {
-    Hata::dashboard()->add(new DashboardWidget('wide', 'test-hello-widget', width: 'huge'));
+it('rejects a column span that is not 1 to 12, full or per breakpoint', function (mixed $span, string $message) {
+    Hata::dashboard()->add(new DashboardWidget('wide', 'test-hello-widget', columnSpan: $span));
 
-    app(DashboardWidgets::class)->all();
-})->throws(LogicException::class, 'width');
+    expect(fn () => app(DashboardWidgets::class)->all())->toThrow(LogicException::class, $message);
+})->with([
+    'a word' => ['huge', 'column span [huge]'],
+    'too many' => [13, 'column span [13]'],
+    'a bad breakpoint' => [['tv' => 2], 'breakpoint [tv]'],
+    'a bad span at a breakpoint' => [['md' => 0], 'column span [0] at md'],
+]);
 
-it('keeps the dashboard when a widget title throws in production', function () {
+it('keeps the dashboard when a widget heading throws in production', function () {
     $this->app['env'] = 'production';
     Log::spy();
     Hata::dashboard()->add(new DashboardWidget('bad-title', BrokenTitleWidget::class));
@@ -112,10 +121,84 @@ it('keeps the dashboard when a widget title throws in production', function () {
 });
 
 it('renders a widget registered by its class name', function () {
-    Hata::dashboard()->add(new DashboardWidget('orders', HelloWidget::class, width: 'third'));
+    Hata::dashboard()->add(new DashboardWidget('orders', HelloWidget::class));
     $this->actingAs(User::factory()->withPermissions(['admin.access'])->create());
 
     $html = $this->get(route('admin.dashboard'))->assertOk()->getContent();
 
-    expect($html)->toContain('Hello-Title')->and(substr_count($html, 'data-test="dashboard-widget"'))->toBe(1);
+    expect($html)->toContain('Hello-Title')->and(substr_count($html, 'data-test="widget"'))->toBe(1);
+});
+
+it('lists a widget registered by its class with its sort, span and canView', function () {
+    Hata::dashboard()->add(WideWidget::class)->add(new DashboardWidget('hello', HelloWidget::class, order: 10));
+    $entry = app(DashboardWidgets::class)->find('wide');
+
+    expect($entry)->not->toBeNull()
+        ->and($entry->key)->toBe('wide')
+        ->and($entry->component)->toBe(WideWidget::class)
+        ->and($entry->order)->toBe(5)
+        ->and($entry->columnSpan)->toBe(['md' => 1, 'xl' => 2]);
+
+    $editor = User::factory()->withPermissions(['admin.access', 'users.view'])->create();
+    $other = User::factory()->withPermissions(['admin.access'])->create();
+
+    // canView() is asked as the user the registry is read for, whoever is signed in
+    $this->actingAs($other);
+    expect(array_map(fn (DashboardWidget $widget): string => $widget->key, Hata::dashboard()->for($editor)))->toBe(['wide', 'hello'])
+        ->and(array_map(fn (DashboardWidget $widget): string => $widget->key, Hata::dashboard()->for($other)))->toBe(['hello'])
+        ->and(auth()->user()?->is($other))->toBeTrue();
+
+    $this->actingAs($editor);
+    $html = $this->get(route('admin.dashboard'))->assertOk()->getContent();
+
+    expect(strpos($html, 'data-widget="wide"'))->toBeLessThan(strpos($html, 'data-widget="hello"'))
+        ->and($html)->toContain('Wide-Description');
+});
+
+it('refuses a Livewire request to a widget whose canView is false', function () {
+    $this->actingAs(User::factory()->withPermissions(['admin.access'])->create());
+
+    Livewire::test(HiddenWidget::class)->assertForbidden();
+
+    // drawn for a user who may see it, then updated by one who may not
+    $this->actingAs(User::factory()->withPermissions(['admin.access', 'users.view'])->create());
+    $widget = Livewire::test(WideWidget::class)->assertOk()->assertSee('Wide-Body');
+
+    $this->actingAs(User::factory()->withPermissions(['admin.access'])->create());
+    $widget->call('$refresh')->assertForbidden();
+});
+
+it('leaves out of the grid a widget whose class hides it, whatever its entry says', function () {
+    Hata::dashboard()->add(new DashboardWidget('hidden', HiddenWidget::class))->add(new DashboardWidget('hello', HelloWidget::class));
+    $this->actingAs(User::factory()->withPermissions(['admin.access'])->create());
+
+    $html = $this->get(route('admin.dashboard'))->assertOk()->getContent();
+
+    expect($html)->not->toContain('Hidden-Title')->toContain('Hello-Title');
+});
+
+it('draws the grid columns and spans as CSS variables', function () {
+    Hata::dashboard()->add(new DashboardWidget('wide', HelloWidget::class, columnSpan: ['md' => 1, 'xl' => 2]));
+    $this->actingAs(User::factory()->withPermissions(['admin.access'])->create());
+
+    $html = $this->get(route('admin.dashboard'))->assertOk()->getContent();
+
+    expect($html)->toContain('class="hata-widget-grid" style="--hata-cols-md:2;--hata-cols-xl:3;"')
+        ->and($html)->toContain('style="--hata-span-md:1;--hata-span-xl:2;"');
+});
+
+it('polls only when the widget sets a polling interval', function () {
+    $this->actingAs(User::factory()->withPermissions(['admin.access'])->create());
+
+    Livewire::test(PollingWidget::class)->assertSeeHtml('wire:poll.10s');
+    Livewire::test(HelloWidget::class)->assertDontSeeHtml('wire:poll');
+});
+
+it('never polls from the placeholder', function () {
+    Hata::dashboard()->add(new DashboardWidget('polling', PollingWidget::class));
+    $this->actingAs(User::factory()->withPermissions(['admin.access'])->create());
+
+    $html = $this->get(route('admin.dashboard'))->assertOk()->getContent();
+
+    expect($html)->toContain('Polling-Title')->not->toContain('wire:poll');
 });

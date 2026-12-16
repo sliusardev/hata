@@ -4,6 +4,7 @@ namespace Hata\Pages;
 
 use Closure;
 use Hata\Contracts\HataUser;
+use Hata\Panels\CurrentPanel;
 use Hata\Panels\Panel;
 use Hata\Panels\Panels;
 use Hata\Support\Admin\Registry\Entry;
@@ -41,6 +42,11 @@ final readonly class PageEntry implements ClusterEntry, Entry
             return $this->cluster->key().'.'.$this->page->slug();
         }
 
+        // the dashboard is at every panel's root: the given panel's, else the current one's, else the admin's
+        if ($this->key === Dashboard::KEY) {
+            return ($panel ?? app(CurrentPanel::class)->get())?->routeName('dashboard') ?? 'admin.dashboard';
+        }
+
         $id = $panel?->getId() ?? app(Panels::class)->resolveId(app(Pages::class)->panelsOf($this->key)) ?? 'admin';
 
         return "{$id}.pages.{$this->key}";
@@ -60,6 +66,11 @@ final readonly class PageEntry implements ClusterEntry, Entry
         }
 
         $panels = app(Panels::class);
+
+        if ($this->key === Dashboard::KEY) {
+            return ($panel ?? app(CurrentPanel::class)->get() ?? $panels->admin())->route('dashboard', $parameters);
+        }
+
         $panel ??= $panels->resolve(app(Pages::class)->panelsOf($this->key)) ?? $panels->admin();
 
         return $panel->route("pages.{$this->key}", $parameters);

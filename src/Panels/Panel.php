@@ -10,6 +10,7 @@ use Hata\Support\Admin\AdminMenu;
 use Hata\Support\Admin\AdminTopbar;
 use Hata\Support\Admin\DashboardWidgets;
 use Hata\Widgets\DashboardWidget;
+use Hata\Widgets\Widget;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use LogicException;
@@ -57,7 +58,7 @@ final class Panel
     private array $pages = [];
 
     /**
-     * @var list<DashboardWidget>
+     * @var list<DashboardWidget|class-string<Widget>>
      */
     private array $widgets = [];
 
@@ -188,9 +189,9 @@ final class Panel
     }
 
     /**
-     * The widgets of the panel's dashboard.
+     * The widgets of the panel's dashboard: entries, or widget classes (`DashboardWidget::make()` reads them).
      *
-     * @param  list<DashboardWidget>  $widgets
+     * @param  list<DashboardWidget|class-string<Widget>>  $widgets
      */
     public function widgets(array $widgets): static
     {
@@ -313,7 +314,7 @@ final class Panel
     }
 
     /**
-     * @return list<DashboardWidget>
+     * @return list<DashboardWidget|class-string<Widget>>
      */
     public function getWidgets(): array
     {

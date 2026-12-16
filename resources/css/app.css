@@ -492,3 +492,72 @@ html[data-hata-content='full'] [data-content-width-state='full'] {
     outline: 2px solid var(--color-accent);
     outline-offset: 2px;
 }
+
+/*
+ * A widget grid (Hata\Widgets\WidgetGrid, partials/admin/widgets/grid): its columns per breakpoint and each cell's
+ * span are inline custom properties (`--hata-cols-md: 2`, `--hata-span-xl: 2`, `--hata-span: 2` for every
+ * breakpoint), so any number from 1 to 12 works with no class list. A breakpoint without a value takes the one below
+ * it; below the grid's first breakpoint it has one column, so every widget takes the whole row. A span is capped by
+ * the columns (`'full'` is 12), so a wide widget never adds a column.
+ */
+.hata-widget-grid {
+    --hata-grid-cols: 1;
+    display: grid;
+    gap: 1rem;
+    grid-template-columns: repeat(var(--hata-grid-cols), minmax(0, 1fr));
+}
+
+.hata-widget-cell {
+    --hata-cell-span: 1;
+    grid-column: span min(var(--hata-cell-span), var(--hata-grid-cols));
+}
+
+@variant sm {
+    .hata-widget-grid {
+        --hata-grid-cols: var(--hata-cols-sm, 1);
+    }
+
+    .hata-widget-cell {
+        --hata-cell-span: var(--hata-span-sm, var(--hata-span, 1));
+    }
+}
+
+@variant md {
+    .hata-widget-grid {
+        --hata-grid-cols: var(--hata-cols-md, var(--hata-cols-sm, 1));
+    }
+
+    .hata-widget-cell {
+        --hata-cell-span: var(--hata-span-md, var(--hata-span-sm, var(--hata-span, 1)));
+    }
+}
+
+@variant lg {
+    .hata-widget-grid {
+        --hata-grid-cols: var(--hata-cols-lg, var(--hata-cols-md, var(--hata-cols-sm, 1)));
+    }
+
+    .hata-widget-cell {
+        --hata-cell-span: var(--hata-span-lg, var(--hata-span-md, var(--hata-span-sm, var(--hata-span, 1))));
+    }
+}
+
+@variant xl {
+    .hata-widget-grid {
+        --hata-grid-cols: var(--hata-cols-xl, var(--hata-cols-lg, var(--hata-cols-md, var(--hata-cols-sm, 1))));
+    }
+
+    .hata-widget-cell {
+        --hata-cell-span: var(--hata-span-xl, var(--hata-span-lg, var(--hata-span-md, var(--hata-span-sm, var(--hata-span, 1)))));
+    }
+}
+
+@variant 2xl {
+    .hata-widget-grid {
+        --hata-grid-cols: var(--hata-cols-2xl, var(--hata-cols-xl, var(--hata-cols-lg, var(--hata-cols-md, var(--hata-cols-sm, 1)))));
+    }
+
+    .hata-widget-cell {
+        --hata-cell-span: var(--hata-span-2xl, var(--hata-span-xl, var(--hata-span-lg, var(--hata-span-md, var(--hata-span-sm, var(--hata-span, 1))))));
+    }
+}

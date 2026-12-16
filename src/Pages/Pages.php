@@ -42,8 +42,9 @@ use WeakMap;
  * resource's, a content type's) exists already. `remove()` and `modify()` work as in `Registry` (a removed page has no
  * route and no menu item; its permission stays registered).
  *
- * Hata's own pages (the Themes and Maintenance pages) are added with `addOwn()` by HataServiceProvider when the
- * singleton is built, before the config's, so a site's page cannot take their keys. A site or a module may remove them
+ * Hata's own pages (the dashboard, the Themes and Maintenance pages) are added with `addOwn()` by HataServiceProvider
+ * when the singleton is built, before the config's, so a site's page cannot take their keys; a subclass of one that
+ * keeps its key, its permission and its cluster takes its place (a site's dashboard). A site or a module may remove them
  * or change their menu entry, never their permission (`modify()` refuses a change of it at once, and so does `add()`
  * of an entry of their class with another one), and their keys stay theirs after a `remove()`, since the routes under
  * them (`admin.pages.<key>.*`) stay.
@@ -484,6 +485,9 @@ final class Pages extends Registry
         }
 
         $taken = $this->find($key);
+        $owner = $this->own[$key] ?? null;
+        // a site's subclass of one of Hata's own pages, under its key, takes its place (a site's dashboard)
+        $replacesOwn = ! $own && $owner !== null && $taken !== null && $taken->class === $owner['class'] && is_subclass_of($class, $owner['class']);
 
         if ($taken !== null && $taken->class === $class && ! $own) {
             // the same class for the same panel twice is refused, as another class under the key is
@@ -496,13 +500,11 @@ final class Pages extends Registry
             return $this;
         }
 
-        if ($taken !== null) {
+        if ($taken !== null && ! $replacesOwn) {
             throw new InvalidArgumentException("The page [{$class}] cannot be registered: its key [{$key}] is already the page {$taken->class}.");
         }
 
-        $owner = $this->own[$key] ?? null;
-
-        if ($owner !== null && $class !== $owner['class']) {
+        if ($owner !== null && $class !== $owner['class'] && ! $replacesOwn) {
             throw new InvalidArgumentException("The page [{$class}] cannot be registered: its key [{$key}] is Hata's own page {$owner['class']}.");
         }
 
@@ -553,7 +555,11 @@ final class Pages extends Registry
         $permission = $instance->permission();
         $ownsPermission = $permission === "{$key}.view";
 
-        if ($ownsPermission && array_key_exists($key, $this->permissions->groups())) {
+        if ($replacesOwn && ($permission !== $owner['permission'] || $clusterClass !== $owner['cluster'])) {
+            throw new InvalidArgumentException("The page [{$class}] cannot replace Hata's own page {$owner['class']}: it must keep its permission and its cluster.");
+        }
+
+        if ($ownsPermission && ! $replacesOwn && array_key_exists($key, $this->permissions->groups())) {
             throw new InvalidArgumentException("The page [{$class}] cannot be registered: its permission [{$permission}] belongs to the permission group [{$key}] of another part of the admin. Give the page another key.");
         }
 
@@ -589,13 +595,13 @@ final class Pages extends Registry
 
         parent::add($page instanceof PageEntry ? $page : new PageEntry($key, $class, $instance, $permission, $instance->navigationSort(), $cluster));
 
-        $this->panels[$key] = [$panel];
+        $this->panels[$key] = $replacesOwn ? array_values(array_unique([...$this->panels[$key] ?? [], $panel])) : [$panel];
 
         if ($cluster !== null) {
             $this->clusterKeys[$cluster->key()] = $cluster::class;
         }
 
-        if ($own) {
+        if ($own || $replacesOwn) {
             $this->own[$key] = ['class' => $class, 'permission' => $permission, 'cluster' => $clusterClass];
         }
 

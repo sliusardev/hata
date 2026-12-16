@@ -83,7 +83,7 @@ it('a user who may view no type sees neither widget', function () {
 
     $this->get(route('admin.dashboard'))->assertOk()
         ->assertSee(__('hata::dashboard.empty.heading'))
-        ->assertDontSee('data-test="dashboard-grid"', false);
+        ->assertDontSee('data-test="widget-grid"', false);
 });
 
 it('a user who may view a type sees both widgets on the dashboard', function () {

@@ -30,6 +30,14 @@ class RichEditor extends Field
     protected bool $wordCount = true;
 
     /**
+     * A dashboard's filters bar takes no formatted text.
+     */
+    protected function problemInFilters(): ?string
+    {
+        return "is formatted text (RichEditor): a dashboard's filters narrow what its widgets show. Use a TextInput.";
+    }
+
+    /**
      * Only these buttons, placed by the editor's fixed layout (`['bold', 'italic', 'link', 'h2']`); Filament 4's
      * groups (`[['bold', 'italic'], ['h2']]`) are accepted and read as one list.
      *

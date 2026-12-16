@@ -318,7 +318,7 @@ describe('Hata\'s own pages', function () {
 
         expect(contentArea($this->get($url)->assertOk()->getContent()))->toBe(['max-w-7xl', "hata.content-width.{$section}", 'center']);
     })->with([
-        'dashboard' => [fn () => route('admin.dashboard'), 'dashboard', 'max-w-7xl', 'full'],
+        'dashboard' => [fn () => route('admin.dashboard'), 'pages.dashboard', 'max-w-7xl', 'full'],
         'users' => [fn () => route('admin.users.index'), 'users', 'max-w-7xl', 'full'],
         'new user' => [fn () => route('admin.users.create'), 'users', 'max-w-3xl', 'left'],
         'roles' => [fn () => route('admin.roles.index'), 'roles', 'max-w-7xl', 'full'],

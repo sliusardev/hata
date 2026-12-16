@@ -63,6 +63,7 @@ use Hata\Models\Setting;
 use Hata\Pages\AccountCluster;
 use Hata\Pages\BrowserCalls;
 use Hata\Pages\ClusterNavigation;
+use Hata\Pages\Dashboard;
 use Hata\Pages\Page;
 use Hata\Pages\Pages;
 use Hata\Pages\SettingsCluster;
@@ -162,7 +163,7 @@ class HataServiceProvider extends ServiceProvider
      *
      * @var list<class-string<Page>>
      */
-    private const array OWN_PAGES = [ThemesPage::class, BlockPositionsPage::class, MaintenanceActionsPage::class, MaintenanceJournalPage::class, MaintenanceLogsPage::class, SiteSettingsPage::class, AccessSettingsPage::class, MailSettingsPage::class, LanguagesSettingsPage::class, ContentTypesSettingsPage::class, AppearanceSettingsPage::class, MediaSettingsPage::class, LanguagePage::class, SecurityPage::class, AppearancePage::class];
+    private const array OWN_PAGES = [Dashboard::class, ThemesPage::class, BlockPositionsPage::class, MaintenanceActionsPage::class, MaintenanceJournalPage::class, MaintenanceLogsPage::class, SiteSettingsPage::class, AccessSettingsPage::class, MailSettingsPage::class, LanguagesSettingsPage::class, ContentTypesSettingsPage::class, AppearanceSettingsPage::class, MediaSettingsPage::class, LanguagePage::class, SecurityPage::class, AppearancePage::class];
 
     /**
      * The account's Profile page class from `hata.account.profile_page` (default `ProfilePage`), refused unless it is
@@ -484,8 +485,8 @@ class HataServiceProvider extends ServiceProvider
         Livewire::resolveMissingComponent(fn (string $name): ?string => $classes[$name] ?? null);
 
         $this->app->make(DashboardWidgets::class)
-            ->add(new DashboardWidget('content', 'hata::admin.widgets.content', ContentWidget::mayViewAnyRoutableType(...), 'full', 10))
-            ->add(new DashboardWidget('recent-changes', 'hata::admin.widgets.recent-changes', ContentWidget::mayViewAnyType(...), 'full', 20));
+            ->add(new DashboardWidget('content', 'hata::admin.widgets.content', ContentWidget::mayViewAnyRoutableType(...), 'full', ContentWidget::getSort()))
+            ->add(new DashboardWidget('recent-changes', 'hata::admin.widgets.recent-changes', ContentWidget::mayViewAnyType(...), 'full', RecentChangesWidget::getSort()));
     }
 
     /**

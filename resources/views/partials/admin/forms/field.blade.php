@@ -5,7 +5,7 @@
     $field and what partials/admin/forms/fields holds ($form, $images, $locale, $record, $context, $optionLabel,
     $afterField); `$shown` true when the caller has already left out a `hidden()` field, else it is checked here. A
     field with a `required()` closure is drawn as resolved for the form (`Field::resolvedFor()`). A translatable()
-    field draws one view per content language, with `data.<name>.<locale>`, that language's code as $locale and
+    field draws one view per content language, with `<state path>.<name>.<locale>` (`data` but in a second form),, that language's code as $locale and
     "<label> · <language>" as $fieldLabel, switched by a row of language tabs. A list's view gets the field's label key
     (`Form::labelKeyFor()`) as $labelKey, under which its items' fields are named. `$afterField`
     (`['name' => …, 'view' => …, 'data' => [...]]`) draws a view right after the field of that name, full width (a
@@ -20,12 +20,12 @@
              opens first); with one, the plain field. --}}
         @php($fieldLanguages = $form->languages())
         @php($tabbed = count($fieldLanguages) > 1)
-        @php($languageModels = array_map(fn ($language): string => Hata\Forms\Form::STATE_PATH.'.'.$field->name.'.'.$language->code, $fieldLanguages))
+        @php($languageModels = array_map(fn ($language): string => $form->getStatePath().'.'.$field->name.'.'.$language->code, $fieldLanguages))
         @php($firstWithError = collect($fieldLanguages)->first(fn ($language, $index): bool => $errors->has($languageModels[$index])))
         @php($panelField = $tabbed ? (clone $field)->label(false) : $field)
         {{-- more than three languages are named by their address prefix (UA, PL, EN), the full name on hover --}}
         @php($shortTabs = count($fieldLanguages) > 3)
-        <div @class(['space-y-2', $field->columnSpanClasses()]) wire:key="field-{{ $field->name }}" data-test="field-{{ $field->name }}" @if ($tabbed) x-data="{ language: @js(($firstWithError ?? $fieldLanguages[0])->code) }" @endif @if ($field->xShow() !== null) x-show="{{ $field->xShow() }}" x-cloak @endif @if (($fieldInit = $field->xInit('data.'.$field->name)) !== null) x-init="{{ $fieldInit }}" @endif>
+        <div @class(['space-y-2', $field->columnSpanClasses()]) wire:key="field-{{ $field->name }}" data-test="field-{{ $field->name }}" @if ($tabbed) x-data="{ language: @js(($firstWithError ?? $fieldLanguages[0])->code) }" @endif @if ($field->xShow() !== null) x-show="{{ $field->xShow() }}" x-cloak @endif @if (($fieldInit = $field->xInit($form->getStatePath().'.'.$field->name)) !== null) x-init="{{ $fieldInit }}" @endif>
             @if ($tabbed)
                 <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
                     @unless ($field->isLabelHidden)
@@ -69,10 +69,10 @@
             @endforeach
         </div>
     @else
-        <div @if ($field->columnSpanClasses() !== '') class="{{ $field->columnSpanClasses() }}" @endif wire:key="field-{{ $field->name }}" data-test="field-{{ $field->name }}" @if ($field->xShow() !== null) x-show="{{ $field->xShow() }}" x-cloak @endif @if (($fieldInit = $field->xInit('data.'.$field->name)) !== null) x-init="{{ $fieldInit }}" @endif>
+        <div @if ($field->columnSpanClasses() !== '') class="{{ $field->columnSpanClasses() }}" @endif wire:key="field-{{ $field->name }}" data-test="field-{{ $field->name }}" @if ($field->xShow() !== null) x-show="{{ $field->xShow() }}" x-cloak @endif @if (($fieldInit = $field->xInit($form->getStatePath().'.'.$field->name)) !== null) x-init="{{ $fieldInit }}" @endif>
             @include($field->viewName(), [
                 'field' => $field,
-                'model' => Hata\Forms\Form::STATE_PATH.'.'.$field->name,
+                'model' => $form->getStatePath().'.'.$field->name,
                 'readOnly' => $this->fieldReadOnly($field),
                 'images' => $images,
                 'locale' => $locale,

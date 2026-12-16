@@ -279,7 +279,7 @@ class OwnPathNamedCluster extends Cluster
 {
     public function key(): string
     {
-        return 'dashboard';
+        return 'home';
     }
 
     public function title(): string
@@ -401,5 +401,5 @@ it('refuses a path whose first segment another route has, and a route name anoth
     expect(fn () => withClusterModules($this, [OwnPathTakenProvider::class], fn () => null))
         ->toThrow(InvalidArgumentException::class, 'The cluster ['.OwnPathTakenCluster::class.'] cannot have its routes: the first segment [login] of its path [login/extra] is already the route [login].')
         ->and(fn () => withClusterModules($this, [OwnPathNamedProvider::class], fn () => null))
-        ->toThrow(InvalidArgumentException::class, 'The cluster ['.OwnPathNamedCluster::class.'] cannot have its routes: the route name [dashboard] is already taken.');
+        ->toThrow(InvalidArgumentException::class, 'The cluster ['.OwnPathNamedCluster::class.'] cannot have its routes: the route name [home] is already taken.');
 });

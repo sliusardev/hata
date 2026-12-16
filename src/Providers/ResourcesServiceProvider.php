@@ -13,6 +13,7 @@ use Hata\Enums\EntryState;
 use Hata\Enums\EntryStatus;
 use Hata\Hata;
 use Hata\Pages\ClusterEntry;
+use Hata\Pages\Dashboard;
 use Hata\Pages\Pages;
 use Hata\Pages\ResourceClusterEntry;
 use Hata\Panels\Panel;
@@ -482,7 +483,8 @@ class ResourcesServiceProvider extends ServiceProvider
         $items = [];
 
         foreach ($registry->in($id) as $page) {
-            if ($page->cluster !== null) {
+            // a page of a cluster is the cluster's tab; the dashboard is the menu's own `dashboard` item
+            if ($page->cluster !== null || $page->key === Dashboard::KEY) {
                 continue;
             }
 

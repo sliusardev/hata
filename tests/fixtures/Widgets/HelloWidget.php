@@ -18,10 +18,7 @@ class HelloWidget extends Widget
         view()->addNamespace('widget-fixtures', dirname(__DIR__, 3).'/workbench/resources/views/widgets');
     }
 
-    public function title(): string
-    {
-        return 'Hello-Title';
-    }
+    protected ?string $heading = 'Hello-Title';
 
     protected function body(): View
     {

@@ -14,9 +14,20 @@ class RecentChangesWidget extends Widget
 {
     use VisibleContentTypes;
 
-    public function title(): string
+    protected ?string $heading = 'hata::dashboard.widgets.recent_changes.title';
+
+    protected int|string|array $columnSpan = 'full';
+
+    protected static ?int $sort = 20;
+
+    /**
+     * Its own requests are refused for a user who may list no active content type (`mayViewAnyType()`).
+     */
+    public static function canView(): bool
     {
-        return __('hata::dashboard.widgets.recent_changes.title');
+        $user = auth()->user();
+
+        return $user instanceof HataUser && self::mayViewAnyType($user);
     }
 
     public function icon(): string

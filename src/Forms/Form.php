@@ -50,9 +50,15 @@ use WeakMap;
 class Form implements Htmlable
 {
     /**
-     * The component property that holds the form's state.
+     * The component property that holds a form's state by default.
      */
     public const string STATE_PATH = 'data';
+
+    /**
+     * The component property that holds this form's state (`statePath()`): `data`, or a second form's own (a
+     * dashboard's filters form keeps its state in `filters`).
+     */
+    private string $statePath = self::STATE_PATH;
 
     /**
      * @var list<Field|Container>
@@ -331,12 +337,12 @@ class Form implements Htmlable
         $counts = [];
 
         foreach ($errors->keys() as $key) {
-            if (! str_starts_with($key, self::STATE_PATH.'.')) {
+            if (! str_starts_with($key, $this->statePath.'.')) {
                 continue;
             }
 
             // the field whose name the key starts with (`data.specs.color.0` is `specs.color`'s, a dotted name too)
-            $rest = Str::after($key, self::STATE_PATH.'.');
+            $rest = Str::after($key, $this->statePath.'.');
             $name = explode('.', $rest, 2)[0];
 
             while (! isset($paths[$name]) && strlen($name) < strlen($rest)) {
@@ -494,7 +500,7 @@ class Form implements Htmlable
         $context = $this->contextOr($context);
 
         foreach ($this->enabledValueFields($record, $context) as $field) {
-            $path = self::STATE_PATH.".{$field->name}";
+            $path = "{$this->statePath}.{$field->name}";
             $field = $field->resolvedFor($record, $context);
 
             if ($field instanceof Builder) {
@@ -579,17 +585,17 @@ class Form implements Htmlable
 
         foreach ($this->valueFields() as $field) {
             if (! $field->isTranslatable) {
-                $labels[self::STATE_PATH.".{$field->name}"] = $this->labelFor($field);
+                $labels["{$this->statePath}.{$field->name}"] = $this->labelFor($field);
 
                 if ($field instanceof RowsField && $state !== []) {
-                    $labels = [...$labels, ...$field->attributeLabelsAt(self::STATE_PATH.".{$field->name}", array_key_exists($field->name, $state) ? $state[$field->name] : data_get($state, $field->name), $this->labelKeyFor($field))];
+                    $labels = [...$labels, ...$field->attributeLabelsAt("{$this->statePath}.{$field->name}", array_key_exists($field->name, $state) ? $state[$field->name] : data_get($state, $field->name), $this->labelKeyFor($field))];
                 }
 
                 continue;
             }
 
             foreach ($this->languages() as $language) {
-                $labels[self::STATE_PATH.".{$field->name}.{$language->code}"] = __('hata::forms.in_language_attribute', ['label' => $this->labelFor($field), 'language' => $language->native]);
+                $labels["{$this->statePath}.{$field->name}.{$language->code}"] = __('hata::forms.in_language_attribute', ['label' => $this->labelFor($field), 'language' => $language->native]);
             }
         }
 
@@ -868,8 +874,8 @@ class Form implements Htmlable
      */
     public function validateState(array $state, ?Model $record = null): array
     {
-        $validated = Validator::make([self::STATE_PATH => $state], $this->rules($record), [], $this->attributeLabels($state))->validate();
-        $values = $validated[self::STATE_PATH] ?? null;
+        $validated = Validator::make([$this->statePath => $state], $this->rules($record), [], $this->attributeLabels($state))->validate();
+        $values = $validated[$this->statePath] ?? null;
 
         return $this->dehydrate(is_array($values) ? $values : [], $record);
     }
@@ -961,7 +967,24 @@ class Form implements Htmlable
     }
 
     /**
-     * A copy of the form bound to the component whose `data` it fills, and what its `Placeholder` views are told.
+     * The component property the form's state is kept in (Filament's `statePath()`): `data` by default; a second form
+     * of a component keeps its own (a dashboard's filters form, `filters`). Its rules, labels and errors are keyed
+     * under it (`filters.<name>`), and the field views bind their inputs to it.
+     */
+    public function statePath(string $path): static
+    {
+        $this->statePath = $path;
+
+        return $this;
+    }
+
+    public function getStatePath(): string
+    {
+        return $this->statePath;
+    }
+
+    /**
+     * A copy of the form bound to the component whose state (`getStatePath()`) it fills, and what its `Placeholder` views are told.
      *
      * @param  (Closure(): ?FormContext)|null  $context
      */
@@ -995,10 +1018,10 @@ class Form implements Htmlable
     {
         $component = $this->getLivewire();
         $filled = $this->stateFor($state, $mutate);
-        $component->fill([self::STATE_PATH => $filled]);
+        $component->fill([$this->statePath => $filled]);
 
         // What a disabled option keeps on the next save of a page form (`keptOptions()`, `keptSelectValue()`), out of the browser's reach.
-        if (property_exists($component, 'formStored')) {
+        if ($this->statePath === self::STATE_PATH && property_exists($component, 'formStored')) {
             $kept = [];
 
             foreach ($this->valueFields() as $field) {
@@ -1206,7 +1229,7 @@ class Form implements Htmlable
     public function getState(): array
     {
         $component = $this->getLivewire();
-        $state = data_get($component, self::STATE_PATH);
+        $state = data_get($component, $this->statePath);
 
         if (is_array($state) && property_exists($component, 'keptRows')) {
             $state = $this->withKeptRows($state, $component->keptRows);

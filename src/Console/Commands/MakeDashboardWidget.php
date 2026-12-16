@@ -9,23 +9,12 @@ use Illuminate\Console\Command;
 use Illuminate\Support\Str;
 
 #[Signature('hata:dashboard-widget
-    {name : The name of the widget, such as Orders or RecentOrders}
-    {--width=third : The width on the dashboard: third, half or full}')]
+    {name : The name of the widget, such as Orders or RecentOrders}')]
 #[Description('Create a dashboard widget: its Livewire class and its view')]
 class MakeDashboardWidget extends Command
 {
-    private const WIDTHS = ['third', 'half', 'full'];
-
     public function handle(): int
     {
-        $width = (string) $this->option('width');
-
-        if (! in_array($width, self::WIDTHS, true)) {
-            $this->components->error('The width must be one of: '.implode(', ', self::WIDTHS).'.');
-
-            return self::FAILURE;
-        }
-
         $name = Str::studly((string) $this->argument('name'));
         $name = Str::endsWith($name, 'Widget') ? Str::beforeLast($name, 'Widget') : $name;
 
@@ -62,8 +51,8 @@ class MakeDashboardWidget extends Command
         $this->components->twoColumnDetail($this->relative($viewFile), 'created');
 
         $this->components->warn('Hata did not edit your provider. Add this to HataProvider::boot():');
-        $this->line("    Hata::dashboard()->add(new DashboardWidget('{$kebab}', \\App\\Hata\\Widgets\\{$class}::class, width: '{$width}'));");
-        $this->line('    use Hata\Hata;  use Hata\Widgets\DashboardWidget;');
+        $this->line("    Hata::dashboard()->add(\\App\\Hata\\Widgets\\{$class}::class);");
+        $this->line('    use Hata\Hata;');
 
         return self::SUCCESS;
     }

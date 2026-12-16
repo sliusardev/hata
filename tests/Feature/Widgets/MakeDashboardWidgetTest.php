@@ -3,7 +3,6 @@
 use App\Hata\Widgets\SalesWidget;
 use App\Models\User;
 use Hata\Hata;
-use Hata\Widgets\DashboardWidget;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\Str;
@@ -27,7 +26,7 @@ afterEach(function () {
 
 test('it writes the widget class and its view and prints the line to register', function () {
     $this->artisan('hata:dashboard-widget', ['name' => 'RecentOrders'])
-        ->expectsOutputToContain("Hata::dashboard()->add(new DashboardWidget('recent-orders', \\App\\Hata\\Widgets\\RecentOrdersWidget::class, width: 'third'));")
+        ->expectsOutputToContain('Hata::dashboard()->add(\\App\\Hata\\Widgets\\RecentOrdersWidget::class);')
         ->expectsOutputToContain('did not edit')
         ->assertSuccessful();
 
@@ -41,22 +40,22 @@ test('it writes the widget class and its view and prints the line to register', 
 
     expect($code)->toContain('namespace App\Hata\Widgets;')
         ->and($code)->toContain('class RecentOrdersWidget extends Widget')
-        ->and($code)->toContain("__('Recent orders')")
+        ->and($code)->toContain("protected ?string \$heading = 'Recent orders';")
         ->and($code)->toContain("view('hata.widgets.recent-orders')");
 
     exec('php -l '.escapeshellarg($class).' 2>&1', $output, $status);
     expect($status)->toBe(0);
 });
 
-test('it does not double the Widget suffix and takes the width', function () {
-    $this->artisan('hata:dashboard-widget', ['name' => 'OrdersWidget', '--width' => 'full'])
-        ->expectsOutputToContain("new DashboardWidget('orders', \\App\\Hata\\Widgets\\OrdersWidget::class, width: 'full')")
+test('it does not double the Widget suffix', function () {
+    $this->artisan('hata:dashboard-widget', ['name' => 'OrdersWidget'])
+        ->expectsOutputToContain('Hata::dashboard()->add(\\App\\Hata\\Widgets\\OrdersWidget::class);')
         ->assertSuccessful();
 
     expect($this->root.'/app/Hata/Widgets/OrdersWidget.php')->toBeFile();
 });
 
-test('it refuses to overwrite and rejects a bad width', function () {
+test('it refuses to overwrite and rejects a bad name', function () {
     $this->artisan('hata:dashboard-widget', ['name' => 'Orders'])->assertSuccessful();
     $path = $this->root.'/app/Hata/Widgets/OrdersWidget.php';
     file_put_contents($path, 'mine');
@@ -64,8 +63,8 @@ test('it refuses to overwrite and rejects a bad width', function () {
     $this->artisan('hata:dashboard-widget', ['name' => 'Orders'])->assertFailed();
     expect(file_get_contents($path))->toBe('mine');
 
-    $this->artisan('hata:dashboard-widget', ['name' => 'Other', '--width' => 'huge'])->assertFailed();
-    expect($this->root.'/app/Hata/Widgets/OtherWidget.php')->not->toBeFile();
+    $this->artisan('hata:dashboard-widget', ['name' => '9lives'])->assertFailed();
+    expect($this->root.'/app/Hata/Widgets/9livesWidget.php')->not->toBeFile();
 });
 
 test('the widget it writes renders from app/Hata/Widgets, by its class name on the dashboard', function () {
@@ -79,7 +78,7 @@ test('the widget it writes renders from app/Hata/Widgets, by its class name on t
     $this->app->setBasePath($this->originalBase);
     $this->app->useAppPath($this->originalApp);
     seedRolesAndPermissions();
-    Hata::dashboard()->add(new DashboardWidget('sales', SalesWidget::class));
+    Hata::dashboard()->add(SalesWidget::class);
     $this->actingAs(User::factory()->withPermissions(['admin.access'])->create());
 
     expect($this->get(route('admin.dashboard'))->assertOk()->getContent())->toContain('data-widget="sales"', 'Sales');

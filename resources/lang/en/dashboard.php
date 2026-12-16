@@ -3,6 +3,7 @@
 return [
 
     'greeting' => 'Welcome, :name! Here is what is happening on the site.',
+    'filters' => 'Dashboard filters',
 
     'empty' => [
         'heading' => 'Nothing to show yet',

@@ -11,10 +11,7 @@ use RuntimeException;
  */
 class BrokenWidget extends Widget
 {
-    public function title(): string
-    {
-        return 'Broken-Title';
-    }
+    protected ?string $heading = 'Broken-Title';
 
     protected function body(): View
     {
