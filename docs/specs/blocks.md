@@ -8,7 +8,7 @@ data: switching or deleting a theme loses no block. Design: `docs/superpowers/sp
 decision 87.
 
 Contents: block types and their fields, placements and their rules, blocks in a theme (positions, views, the variables
-contract, helpers), the cost per request, the admin (menu, the Blocks page with All blocks and Positions, form card), permissions,
+contract, helpers), the cost per request, the admin (the Blocks cluster with All blocks and Positions, its menu entry, the form card), permissions,
 making a block type, known limits, tests.
 
 ## Block types
@@ -63,8 +63,8 @@ A block type is never part of the public site or of the site's content counts:
   one: a user who may list only block types sees the recent changes alone. The recent changes widget keeps block
   records: editing a footer is a change.
 - The Content group of the admin menu has no item of its own for a block type (`ContentServiceProvider::menuItems()`):
-  block types are the children of the Blocks entry (below, "Admin"); their admin pages are the content pages
-  (`admin.content.index` with its key).
+  block types are listed together on All blocks, the Blocks cluster's entry (below, "Admin"); their forms are the
+  content forms (`admin.content.create`, `admin.content.edit` with the type's key).
 
 ### Block types shipped with Hata
 
@@ -336,97 +336,121 @@ positions in its layout is still drawn by the theme.
 
 ## Admin
 
-### The Blocks menu entry
+The Blocks screen is a cluster of two tabs on Hata's shared API (decision 114): **All blocks**, a resource list of
+every block type (a resource group), and **Positions**, a Hata page with a view of its own. Both run on the engine
+every other admin screen uses; no list or action code is the blocks' own.
 
-A block type is never an item of the menu of its own. `ContentServiceProvider` adds to the Content group one item
-`blocks` ("Blocks", icon `rectangle-group`, order 800: after the content types, before the media library) with no
-submenu, leading to the Blocks page (`admin.blocks`). It shows to a user who may list at least one active block type
-(asked once per type and user for each build of the menu) and is left out while every block type is off. It is the
-current item on both tabs of the page and on the create and edit forms of block types (its `current` closure: the
-route name, and for a form the `type` parameter's type, no query), never on the forms of other types. Until
-2026-12-01 the item had a submenu with "Positions" and an item per block type, each leading to a list of its own; after
-seeing the build the user asked for one page listing every block with a filter by type (a site may have many kinds of
-blocks with one to five records each), so the per-type items and lists are gone.
+### The Blocks cluster and its menu entry
 
-### The Blocks page
+`Hata\Content\BlocksCluster` is Hata's own cluster (locked like the settings cluster, `Pages::addOwnCluster()`): key
+`blocks`, title "Blocks" (`hata::navigation.blocks`), icon `rectangle-group`, group `content`, order 800 (after the
+content types, before the media library).
 
-One page with two tabs, each a route of its own: **All blocks** (`/admin/blocks`, route `admin.blocks`, the page
-`hata::admin.blocks.index`, its logic in `Hata\Livewire\Admin\BlockListPage`) and **Positions**
-(`/admin/blocks/positions`, below). Both are headed "Blocks" and draw the same tab bar
-(`hata::partials.admin.blocks.tabs`, drawn with the shared `<x-hata::admin.tabs>` of decision 102: links with
-`wire:navigate`, the bar `data-test="blocks-tabs"`, the tabs `"blocks-tab-all"` and `"blocks-tab-positions"`, All
-blocks first). The tabs are not Hata pages (that moves with roadmap item 6), but no tab markup of their own is left.
+| Address | Route | What |
+|---|---|---|
+| `/admin/blocks` | `admin.clusters.blocks` | the cluster's redirect (`ClusterController`) to the first tab the user may open; 403 when none |
+| `/admin/blocks/all` | `admin.blocks.all.index` | All blocks: `BlocksResource` (key `blocks`, slug `all`, order 10), `hata::admin.resources.index` (`ResourceListPage`) |
+| `/admin/blocks/positions` | `admin.pages.block-positions` | Positions: `Hata\Content\Pages\BlockPositionsPage` (key `block-positions`, slug `positions`, order 20) |
 
-**Access.** Each tab opens for a user who may list (`viewAny` of `EntryPolicy`: the type's `view`, `edit` or `create`)
-at least one **active** block type, else 403, checked on mount and before every registered action. A switched-off
-type leaves the list (as a switched-off content type leaves the admin); the Positions tab still shows its placed
-blocks, greyed.
+The tab bar is the cluster's (`cluster-tabs`, the tabs `cluster-tab-resources.blocks` and
+`cluster-tab-block-positions`), drawn by the shared cluster code; the header shows "Blocks" above the tab's own title.
+The block forms stay at `content/<type>/create` and `content/<type>/{entry}/edit` (resource forms of the block types,
+which are not in the cluster) and draw no tab bar.
 
-**A block type's own list address.** `content/{type}` of a block type (`admin.content.index`) answers a redirect (302)
-to `admin.blocks?type=<key>`, keeping the address parameters both lists have (`tab`, `q`, `locale`, `sort`, `dir`;
-anything else, such as `term`, is dropped), so an old bookmark such as `content/text?tab=trash` opens the same view; the
-permission checks and the values' checks are the Blocks page's. The type's create and edit forms
-(`content/{type}/create`, `content/{type}/{entry}/edit`) stay where they were. Every link to a type's list goes
-through `ContentType::adminListUrl()` (`admin.content.index`; for a `BlockType`, final, the Blocks page narrowed to
-the type): the form's back link, the redirect after moving a record to the trash from its form, the dashboard's
+The menu has one entry for the cluster, key `blocks` (`Hata::menu()->modify('blocks', …)`), with no submenu: a block
+type is never an item of its own. It shows to a user with `admin.access` who may open one of the tabs (asked from the
+registries and the user already loaded, no query), and is left out while every block type is off. It is current on
+both tabs and their routes, and on the create and edit forms of block types through
+`BlocksResource::activatesClusterMenu()` (the form's route and the `resource` parameter's type, from the registry, no
+query), never on the forms of other types. Until 2026-12-01 the entry had a submenu with "Positions" and an item per
+block type; after seeing the build the user asked for one page listing every block with a filter by type (a site may
+have many kinds of blocks with one to five records each).
+
+The old addresses are gone with no alias (decision 114): the routes `admin.blocks` and `admin.blocks.positions`, and
+`/admin/blocks` as the list itself.
+
+**The reserved key.** `BlocksResource` is always registered (`ResourcesServiceProvider`), whether or not a block type
+exists, because the cluster's routes must exist when the routes load and block types register at runtime (tests,
+modules). So `blocks` is Hata's own key on every site: `Resources::register()`, `ContentTypes::register()`,
+`hata:resource`, `hata:content-type` and `hata:cluster` refuse it (`BlocksResource::keyRefusal()`: "The key [blocks]
+is Hata's own: All blocks, the list of every block type (…, at /<admin>/blocks/all). Give the … another key."), and
+the locked cluster key refuses a page or another cluster keyed `blocks`. Without an active block type All blocks is
+unavailable (`ResourceGroup::isAvailable()`: its list answers 404, its tab is not drawn) and Positions is a 403, so
+the cluster's address is a 403 and the menu has no entry.
+
+**A block type's own list address.** `content/{type}` of a block type (`admin.content.index`) answers a redirect
+(302) to All blocks narrowed to the type, `/admin/blocks/all?filter[type]=<key>`, keeping `tab`, `q`, `sort`, `dir`
+and the language (`filter[locale]`); anything else is dropped. The list's own authorization runs first, so a user who
+may not open the list gets 403, never a redirect. Every link to a type's list goes through
+`ContentType::getUrl('index')`, final on a `BlockType`, which writes the same address: the form's back link (which
+reads "Blocks", `formBackLabel()`), the redirect after moving a record to the trash from its form, the dashboard's
 content widget.
 
 ### All blocks
 
-The records of every active block type the user may list, in one flat list (no tree), built from content's own list
-code, kept for this list only until roadmap item 7 moves it onto the resource list (a content type's list already is
-the resource list): the trait `Hata\Livewire\Admin\Concerns\ListsEntries` (tabs, search, language, sort, row and
-bulk actions, trash), the partials `hata::partials.admin.content.list-tabs`, `list-table` and `list-dialogs`, over
-`EntryListQuery::forTypes()`, all marked "Blocks list only". A row has no address line, no thumbnail, no "View".
+`Hata\Content\BlocksResource` is a `ResourceGroup` ([resources](resources.md), "Resource groups"): one resource list
+over `entries` whose members are the active block types, in the registry's order. The list engine treats it as one
+resource; wherever it holds a record it asks `recordResource($record)`, the record's own block type (by its `type`
+attribute, no query), so edit links, row permissions, the status column and every action work through that type's
+permissions, fields and hooks. The group owns nothing: no permissions, rows, public pages, search index, form or menu
+item of its own.
 
 | Part | |
 |---|---|
-| Columns | the title (a link to the record's form, with the language code and the translations' codes as on the content list), **Type** (`type`, Hata's own column on `content.@blocks`, order 3, hidden below `md`: the type's label, from the registry; drawn while the list's context has no single type, that is always on this page), **Position** (`position`, order 5: the position's label in the theme in use, "<key> — not in this theme" when the theme lacks it, or "Not placed"; read with the rows through a subquery on `block_placements`), the status and the date (the content list's, `content.*`), and the "⋮" menu |
-| Tabs | the content list's, with their counts in one query: All, Published, Drafts, Scheduled, Trash (the status tabs while one listed type has a status) |
-| Type filter | a native select (`type`, kept in the address as `?type=<key>`, `data-test="list-type"`): "All types" and the active block types the user may list, drawn while there are two or more. An unknown key, a type that is not a block type, is off or that the user may not list is ignored (the list shows every type). The tabs' counts follow it |
-| Position filter | a native select (`position`, `?position=`, `data-test="list-position"`): "All positions", each position of the theme in use by its label, "Not placed" (`_none`: no placement with a position) and "Not in this theme" (`_other`: a stored position the theme lacks; a theme position key never starts with `_`). A subquery on `block_placements`, no query of its own; the counts ignore it, as they ignore the search |
-| Language | a select of the site's languages, remembered in the session (`content.list_locale`, the Blocks list's own) |
-| Search | the content list's (`search_index`, `?q=`) |
-| Clear filters | clears the search, the position and the registered filters, keeping the type (what the list is about, as a type is on its own list) |
-| Create | the types the user may create (`<key>.create`): one type is a plain button with its "create" label (`data-test="create-block"`); several are a `flux:dropdown` "New block" with a menu item per type (its icon and label, `create-block-<key>`); while the list is narrowed to a type the user may create, that type's button comes first with the others in a menu beside it (`flux:button.group`). No button when none. The empty state ("No blocks yet") carries the same control |
+| Rows | the records of the active block types the user may view (`allowedMembers('view')`), one flat list, newest first (`date`, published on, else made on), 20 a page. A row has no address line, no thumbnail and no "View on site" |
+| Columns | the title (`EntryTitleColumn`, the content title cell: a link to the record's form, the language chips), **Type** (`type`, order 12, on `content.@blocks`, from `md`: the type's label from the registry, drawn while the list holds two or more types), **Position** (`position`, order 14: the position's label in the theme in use, "<key> — not in this theme" when the theme lacks it, or "Not placed"; read with the rows through a subquery on `block_placements`), the status (`content.*`, order 18), the author (a type with authors, order 40), the date (order 50, sortable, not in the trash), the removal date in the trash (`content.*`, order 60), and the "⋮" menu |
+| Tabs | the resource list's: All, Published, Drafts, Scheduled, Trash, their counts in one query |
+| Type filter | `BlockListFilters::type()`, a registered `TableFilter` on `content.@blocks` (`?filter[type]=<key>`, `data-test="list-filter-type"`, "All types"): the types the user may view, drawn while there are two or more. It narrows the rows, the tabs' counts, the members the list holds (`BlocksResource::listedMembers()`, and with them `ListContext::$types`, the Type column, the create control and "Empty the trash"). `persistsOnClear`: Clear filters keeps it, and it does not make the list count as filtered, so a type with no blocks shows the empty state with its create control. An unknown key, or a type the user may not view, is ignored (every type is listed) |
+| Position filter | `BlockListFilters::position()` (`?filter[position]=`, `data-test="list-filter-position"`, "All positions"): each position of the theme in use by its label, "Not placed" (`_none`, `POSITION_NONE`: no placement with a position) and "Not in this theme" (`_other`, `POSITION_OTHER`: a stored position the theme lacks; a theme position key never starts with `_`). A subquery on `block_placements`, no query of its own. `rowsOnly`: the tabs' counts and "Empty the trash" ignore it |
+| Language | the resource list's language filter (`filter[locale]`), opening on "All languages" and remembered in the session under `content.@blocks.locale`, as every translatable list (decision 114: until v0.26.0 the Blocks list kept `content.list_locale`) |
+| Search | the resource list's (`search_index`, `?q=`) |
+| Create | the group's create control (`hata::partials.admin.resources.group-create`, from `ResourceGroup::createActions()`: the types the list holds that the user may create and that have a create page). One type is a plain button with its `createLabel()` (`data-test="create-record"`); several are a `flux:dropdown` "New block" (`BlocksResource::createLabel()`, `create-record-menu`) with an item per type (its icon and `modelLabel()`, `create-record-<key>`); while the list is narrowed to a type the user may create, that type's button comes first with the others in a menu beside it (`flux:button.group`, the chevron labelled "Other kinds", `hata::resources.list.create_other`). No control when none. The empty state carries the same control (`TableView::$emptyActions`) |
+| Width | the toggle's choice is kept under `blocks`, shared with the block forms |
 
-**Actions.** The content list's row actions (edit, publish, unpublish, trash; restore and delete for good in the trash)
-and bulk actions (publish, unpublish, trash; restore, delete, "Empty the trash"), each drawn and authorized **per
-record by its own type**: the row's menu follows the type's `edit` and `delete` (the abilities of each listed type
-are asked once per request, `ListsEntries::typeAbilities`, never per row), and on the server every row action loads
-its record among the listed types (a record of another type is 404) and is authorized by the policy and the actions
-(`<type>.edit`, `<type>.delete`; refused with 403 as on the content list). A bulk action calls the same actions
-(`BulkEntries`, `EmptyEntryTrash`) once per listed type the user may change, each taking only its own type's records
-from the picked ids, and reports the picked records of the other types in a danger toast ("N picked records were left
-as they were: your role may not change records of their types", `hata::content.list.bulk.refused`); its dialog counts
-only what it will act on. "Empty the trash" empties the trash of the listed types the user may delete, in the listed
-languages: the type and language filters narrow it, the search and the position filter do not (as the content list's
-ignores its search and its filters), and its dialog says so plainly (`data-test="empty-trash-scope"`, "It covers
-everything in the trash of Texts in English. The search and the position filter do not narrow it."), next to a count
-of exactly what it deletes.
+**Actions.** The resources' row and bulk actions (Edit, Delete, Publish, Unpublish; in the trash Restore and Delete
+for good; "Empty the trash"), each through its resource action (`DeleteRecord`, `SetRecordStatus`, `RestoreRecord`,
+`ForceDeleteRecord`, `EmptyRecordTrash`) and **per record by its own type** (`recordResource()`): the row's menu follows
+the type's `edit` and `delete`, a row action loads its record through the list's query (the listed types, languages
+and tab; anything else is the shared "record gone" toast) and is authorized by the type (a 403 otherwise). A bulk action
+runs per picked record through its type; records of types the user may not change are kept and reported in one danger
+toast ("N picked blocks were left as they were: your role may not change blocks of their types",
+`hata::blocks.list.refused`, `BlocksResource::refusedMessage()`).
+
+**Empty the trash** empties the trash of the listed types the user may view and delete
+(`ResourceGroup::emptiedMembers()`, from `trashMembers()` among `listedMembers()`), in the list's language: the Type and
+language filters narrow it, the Position filter does not, and it is hidden while searching (the resource list's rule).
+Its dialog says so (`emptyTrashScope()`: "It covers everything in the trash of Texts in English. The position filter does
+not narrow it.", `hata::blocks.list.empty_scope(_all)`), next to a count of exactly what it deletes. With no type to
+empty the list offers no button, and a forged call is a 403.
+
+**Trash.** Opening All blocks prunes the trash of every block type, switched-off ones included
+(`PruneRecordTrash::forResource()` over `prunableMembers()`), after the response, at most once an hour (cache key
+`resources.prune_trash.blocks`); `hata:resources-prune-trash` prunes them daily with every other resource. A block
+deleted for good goes through `ForceDeleteRecord::purge()` with `ContentType::purging()`: its group is removed when it
+is left with no record, and the group's placement with it through the foreign key.
 
 **Registered entries.** The list resolves columns, filters, row actions and bulk actions for the target
-`content.@blocks` only (the chain `content.*`, `content.@blocks`): what a site registers for one block type
-(`content.<key>`) applies to that type's form, never to this list. The `ListContext` an entry receives has the target
-`content.@blocks`, `type` null (the list holds several types) and `types` the listed block types (the narrowed one
-alone while `?type=` is set); `ListContext::supports($part)` answers whether one of them has a form part. A registered
-row or bulk action loads its records through the list's own query (the listed types, languages and tab): an id
-outside it is 404 for a row action and dropped from a bulk action (decision 83).
+`content.@blocks` (the chain `content.*`, `content.@blocks`), never `resources.*`: what a site registers for one block
+type (`content.<key>`) applies to that type's form, never to this list. The `ListContext` an entry receives has the
+target `content.@blocks`, `resource` the group, `type` null (the list holds several types) and `types` the listed
+block types (the narrowed one alone while the Type filter holds one); `ListContext::supports($part)` answers whether
+one of them has a form part. A registered row or bulk action loads its records through the list's own query: an id
+outside it is the "record gone" toast for a row action and dropped from a bulk action (decision 83).
 
-**Cost.** Constant whatever the number of blocks and block types: the rows with their position subquery and the
-eager loads (image, author, the group's records), the counts in one query, the permissions of each type once per
-request and the type labels from the registry. Asserted: 2 blocks of 1 type and 12 blocks of 4 types (each with a
-translation), each for a user who is not a super admin and may list exactly those types, make the same number of
-queries: four (the tabs' counts, the
-paginator's count, the rows with their positions, the group's records; the image and author loads run only when a row
-has one), and `AssertsListQueries` holds for 1 and 20 blocks.
+**Cost.** Four queries whatever the number of blocks and block types: the paginator's row count, the page of rows with
+their position subquery, the translations of the listed groups (the language chips; the group's `memberColumns()`,
+`type`, selected so rows are told apart in memory) and the tabs' counts. The members' permissions are asked once per
+action and user in a request (`ResourceGroupAccess`, scoped), the type labels come from the registry. Asserted
+(`BlockListPageTest`, `BlockListTest`): 2 blocks of 1 type and 12 blocks of 4 types (each with a translation), for a
+user who is not a super admin and may list exactly those types, make the same four queries; `AssertsListQueries` holds
+for 1 and 20 blocks. The image and author loads run only when a row has one.
 
 ### The form of a block
 
 The form is the content form, the resource form ([content](content.md), "Admin form"), without what a page has: no
 "View on site" or "Preview", no Address card (a block's slug is made from its title on Save and never shown) and no
 Template select. Its header names the kind of block: a badge with the type's icon and label beside the title
-(`data-test="block-type-badge"`), and the link back reads "Blocks" (the Blocks page narrowed to the type), not the
+(`data-test="block-type-badge"`), and the link back reads "Blocks" (All blocks narrowed to the type), not the
 type's name (`formBackLabel()`, `showsFormBadge()`). In the right column, right after "Publication" and before the
 language card (the side order is Publication → Placement → Language), the **Placement** card (area `side-top`)
 (`Hata\Content\Cards\BlockPlacementCard`, a form card on `content.@blocks` registered by `ContentServiceProvider`,
@@ -455,15 +479,18 @@ changes the placement: for a user who may only view it the card is drawn disable
 creator without `edit` sees it disabled too, and their new block is stored without a placement. The form's
 leave-page warning counts the card's changes.
 
-### The Positions tab
+### Positions
 
-`/admin/blocks/positions` (route `admin.blocks.positions`, the page `hata::admin.blocks.positions`, its logic in
-`Hata\Livewire\Admin\BlockPositionsPage`, a row in `hata::partials.admin.blocks.position-row`): what is placed where,
-the second tab of the Blocks page.
+`/admin/blocks/positions` (route `admin.pages.block-positions`): `Hata\Content\Pages\BlockPositionsPage`, a Hata page
+with a view of its own ([hata-pages](hata-pages.md), "A page with a view of its own"; the view
+`hata::admin.blocks.positions`, a row `hata::partials.admin.blocks.position-row`), the second tab of the Blocks
+cluster: what is placed where. Its width is its own (natural `5xl`, kept under `pages.block-positions`).
 
-- **Access.** As All blocks: a user who may list at least one active block type, else 403, checked on mount and
-  before every action (until 2026-12-01 a switched-off type counted; the tabs now agree). Only blocks of the types the
-  user may list are shown, those of a switched-off type among them greyed.
+- **Access.** Its `permission()` is a closure (decision 114, [hata-pages](hata-pages.md), "`Hata\Pages\Page`"): the
+  page opens while All blocks is available and the user may view, edit or create one of its types (the group's
+  members, asked once per request), else 403, checked by `GuardsPage` on the first load and every Livewire call. A
+  closure decides alone, with no gate, so without an active block type a super admin is refused too. Only blocks of
+  the types the user may list are shown, those of a switched-off type among them greyed.
 - **The positions.** One card per position of the theme in use (`BlockPositions`, the manifest only, decision 85), in
   the manifest's order, titled by its label with the key beside it (`data-test="position-<key>"`). Inside, the blocks
   placed there in the public order (`order`, then the placement's id; rows `data-position-block="<group id>"`). A
@@ -479,31 +506,39 @@ the second tab of the Blocks page.
 - **Not in this theme.** After the positions (`positions-missing`), the blocks whose stored position the theme lacks,
   one card per stored key (`missing-position-<key>`), with no reordering. A deleted theme's placements land here.
 - **Not placed.** Blocks with no position are not listed; a hint links to All blocks filtered to "Not placed"
-  (`admin.blocks?position=_none`, `positions-unplaced-hint`).
+  (`/admin/blocks/all?filter[position]=_none`, `unplacedUrl()`, `positions-unplaced-hint`).
 - **No theme**, or a theme without positions: no position cards; a callout says the built-in look draws no blocks and
   that a theme declares the positions (`positions-no-theme`), with a link to the Themes page for `themes.manage`. "Not
   in this theme" still lists what is stored.
-- **Reordering.** Up and down buttons per row (`move-up-<group>`, `move-down-<group>`, the first's up and the last's
-  down disabled), calling `moveUp(position, group)` / `moveDown(position, group)`. They are drawn only when the user
-  may edit the type of every live block in the position, those of a type the user may not list included (a user who
-  may edit a type may list it, so then every block taking part is on the page and the ends agree with the action's);
-  otherwise the card says why
-  (`position-readonly-<key>`). A refusal of the action is a danger toast.
-- **Cost.** Two queries whatever the number of blocks: the placed placements joined with their groups' types, then the
-  live records of the placed groups of registered block types (asserted: 2 blocks and 10 make as many queries).
+- **Reordering.** Each row has a drag handle (`position-handle-<group>`, labelled "Drag “<title>” to another place",
+  `hata::blocks.positions.drag`) and up and down buttons (`move-up-<group>`, `move-down-<group>`, the first's up and
+  the last's down disabled). A drag is the shared one ([admin-extensions](admin-extensions.md), "Drag to reorder"),
+  levels off: only the handle starts it, a copy of the row's title follows the pointer and a dashed place shows where it
+  lands; Escape cancels. The drop calls `moveTo(position, group, index)` (the list is `sortableRows` with `byId`: the
+  row's group id and its index after the drop), the buttons `moveUp(position, group)` / `moveDown(position, group)`;
+  the three are the page's own Livewire methods. Handle and buttons are drawn only when the user may edit the type of
+  every live block in the position, those of a type the user may not list included (a user who may edit a type may
+  list it, so then every block taking part is on the page and the ends agree with the action's); otherwise the card
+  says why (`position-readonly-<key>`). A refusal of the action is a danger toast.
+- **Cost.** Two queries whatever the number of blocks: the placed placements joined with their groups' types, then
+  the live records of the placed groups of registered block types (asserted: 2 blocks and 10 make as many queries). A
+  move is the action's queries (below) and the page drawn again; the drag's script is a lazy chunk loaded only by a
+  page with a reorderable list.
 
 #### Reordering: `ReorderBlockPlacements`
 
 `Hata\Actions\Blocks\ReorderBlockPlacements::handle(HataUser $actor, string $position, int $groupId, string
-$direction)` (`up` or `down`) moves the group's block one place in the position and renumbers the whole position to
-`STEP`, `2 × STEP`, … (`STEP` = 10, so a block can still be put between two others by its form's number) in the public
-order, so equal orders stop being ambiguous; at the first or last place the block stays and the position is still
-renumbered. Only the blocks the page lists take part (groups of a registered block type with a record out of the
-trash); the others are inert and keep their `order`, so moving a block past a trashed one changes what the page shows.
-Only changed rows are written. It runs in a transaction that locks the position's placements (and loads
-only those), and refuses with `ProtectedActionException`: a position the theme in use lacks
-(`hata::blocks.positions.not_in_theme`), a group not placed in the position or inert (`not_in_position`), and an actor
-without `<type>.edit` for the type of every block taking part (`reorder_denied`, decision 25: `Gate::forUser()`).
+$direction)` (`up` or `down`) moves the group's block one place in the position, and `moveTo(HataUser $actor, string
+$position, int $groupId, int $index)` puts it at the place `$index` (counted from 0, the others shifting by one; at an
+index outside the position it stays). Both renumber the whole position to `STEP`, `2 × STEP`, … (`STEP` = 10, so a
+block can still be put between two others by its form's number) in the public order, so equal orders stop being
+ambiguous; at the first or last place the block stays and the position is still renumbered. Only the blocks the page
+lists take part (groups of a registered block type with a record out of the trash); the others are inert and keep
+their `order`, so moving a block past a trashed one changes what the page shows. Only changed rows are written. It
+runs in a transaction that locks the position's placements (and loads only those), and refuses with
+`ProtectedActionException`: a position the theme in use lacks (`hata::blocks.positions.not_in_theme`), a group not
+placed in the position or inert (`not_in_position`), and an actor without `<type>.edit` for the type of every block
+taking part (`reorder_denied`, decision 25: `Gate::forUser()`).
 
 ## Permissions
 
@@ -518,8 +553,9 @@ without `<type>.edit` for the type of every block taking part (`reorder_denied`,
   run, or when an administrator grants them in Roles; until then only a super admin sees the Blocks entry.
 - **Placement.** Changing a block's placement needs the type's `edit` (`SaveBlockPlacement`); a user who may only
   view the block sees the Placement card disabled, and a creator without `edit` stores a new block unplaced.
-- **The Blocks page** (both tabs) opens for a user who may list at least one active block type; its row and bulk
-  actions need the record's own type's `edit` or `delete`; reordering a position needs
+- **The Blocks cluster** (both tabs) opens for a user who may list at least one active block type (All blocks through
+  the group's `can()`, Positions through its `permission()` closure); the group has no permission of its own, and its
+  row and bulk actions need the record's own type's `edit` or `delete`; reordering a position needs
   `edit` on the type of every block taking part (`ReorderBlockPlacements`).
 - **Public pages** check nothing: a published block is public content; drafts and scheduled blocks never print, for
   anyone.
@@ -565,8 +601,8 @@ in either place prints nothing and is logged once a day (the guard, above). A mo
 - **A form opened before a reorder puts the old order back.** Every save of a block's form writes its whole placement
   from the form's state, Order included, so reordering on the Positions page and then saving a form opened earlier
   restores the order that form showed (the placement is saved with the record, not merged field by field).
-- **Reordering** moves a block one place per click on the Positions page (or by its form's Order); no drag and drop.
-  Placing a block is done in its form, not on the Positions page.
+- **Reordering** on the Positions page is within a position (a drag or up and down), never into another one: placing
+  a block is done in its form, not on the Positions page.
 - **Rules** target records of registered routable types, up to 500 targets; a target whose group is gone or no longer
   routable is dropped on the next save.
 - Not in this release (design, "Non-goals"): a page builder, blocks inside a body, per-block CSS or custom HTML,
@@ -600,22 +636,29 @@ type with no view, Hata's view throwing too after the theme's, the page around i
 `tests/Feature/Blocks/BlockViewTest.php` guards `BlockView` against a Laravel upgrade: every name in its `STATE` is a
 property of `Illuminate\View\Factory`, and every property `Factory::flushState()` empties (found by putting a sentinel
 into each array and integer property) is in `STATE`.
-`tests/Feature/Admin/Blocks/BlocksMenuTest.php`: the one Blocks item (no submenu, order, permissions asked once, the
-switch), where it leads, and the current item on both tabs and on block forms only.
+`tests/Feature/Admin/Blocks/BlocksMenuTest.php`: the one Blocks entry, the cluster's (no submenu, order, permissions
+asked once, the switch), where it leads (the cluster's redirect to the first tab the user may open), and the current
+item on both tabs and on block forms only.
 `tests/Feature/Admin/Blocks/BlockListPageTest.php`: All blocks (several types with the Type and Position columns, only
 active types the user may list, 403 without one, the type filter in the address and an unusable type ignored, the
 position filter, language, search and the tabs' counts, clearing the filters, a row action refused by the record's
-type and a record of another type 404, a mixed bulk selection acting where allowed and reporting the rest, emptying the
+type and a record of another type the "record gone" toast, a mixed bulk selection acting where allowed and reporting the rest, emptying the
 trash per type and language and its dialog's scope, restore and delete for good refused by the record's type, a type
 set from the browser that the user may not list ignored, Create, the redirect of a block type's list address with its
 view kept and the form's back link and
-after-trash redirect, registered entries of `content.@blocks` only with the context's types, and the query bound).
+after-trash redirect, registered entries of `content.@blocks` only with the context's types, the reserved key
+`blocks`, "Empty the trash" with no type it reaches refused, and the query bound of four).
+`tests/Feature/Actions/Content/EntryTrashTest.php`: trash, restore, delete for good and the prune of block records
+through the resource actions (`ForceDeleteRecord` purging the emptied group and its placement, a record restored
+during the purge kept alive).
 `tests/Feature/Admin/Blocks/PositionsPageTest.php`: the Positions page (the
 theme's positions in order with their blocks in the public order and their languages, the first language's link, where
 it shows and the fallback, drafts and switched-off types dimmed, "Not in this theme" and unplaced blocks left out, no
 theme), reordering (renumbering, the ends, a trashed block and a placement of an unregistered type left inert, an id from
 another position and a position the theme lacks refused, `edit`
-needed on every block of the position), access, the tab bar and the query bound. `tests/Feature/Admin/Blocks/BlockFormTest.php`: the Placement card on block forms only, the
+needed on every block of the position, `moveTo` to an index and out of bounds), the handle drawn only where the
+buttons are, access through the `permission()` closure (a super admin refused without an active block type, a fresh
+call refused when the right is lost), the cluster's tab bar and the query bound of two. `tests/Feature/Admin/Blocks/BlockFormTest.php`: the Placement card on block forms only, the
 theme's positions, saving with a new record and with an edited one, an invalid placement rolling the record back,
 content types as targets, the tree-only "with the pages under it", the titles in one query, a missing page dropped, a
 position the theme lacks kept, no positions without a theme, a translation editing the same row, a read-only user and

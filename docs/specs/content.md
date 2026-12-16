@@ -141,7 +141,7 @@ path, redirects and the trash like any record, so it has the same list and form 
   address, the description (`excerpt`), the parent (a tree taxonomy), the language card and the SEO card; the list has
   no status tabs and columns and shows how many records are filed under each term (`withCount('termRecords')`).
 - A term is always published: `SaveRecord` saves a record of any type without `supports('publication')` as
-  published (`ContentType::beforeCreate()`), `SetEntryStatus` leaves such a record alone, and creating one needs only `create`.
+  published (`ContentType::beforeCreate()`), Publish and Unpublish refuse it (`SetRecordStatus`, an `AuthorizationException`), and creating one needs only `create`.
 - It has no switch of its own: `ContentTypes::isActive()` is true while a type it belongs to is on. The sidebar lists it
   after that type, and Site settings → Content types names it under the type's row.
 - A record of such a type is filed under terms **of its own language** (as in Polylang; the user's choice):
@@ -221,7 +221,7 @@ other failure midway (a file that cannot be written) puts every changed file bac
 lines, run `hata:permissions-sync`, give the permissions to roles, and rebuild the config and route caches if they are
 cached. The command only writes files; it runs no migration and writes nothing to the database.
 
-`config/hata.php` → `hata.content.trash_days` (30): how long a trashed record is kept (the resources' `PruneRecordTrash`; `PruneEntryTrash` for block types).
+`config/hata.php` → `hata.content.trash_days` (30): how long a trashed record is kept (the resources' `PruneRecordTrash`, block types included).
 
 ## Fields
 
@@ -352,7 +352,8 @@ In the form each row carries `_key` (`RowsField::ROW_KEY`, a random key given by
 stored: the validated data holds only the sub-fields' keys and `toStorage()` builds rows from the sub-fields), so a
 row keeps its inputs when rows move. The partial `fields/repeater.blade.php` includes `fields/rows.blade.php`, the view
 of every list of a form: the rows as cards, each with a header (the fold chevron, "Row n · <first text value>" or the
-field's `itemLabel()`, up, down and a "⋮" menu with Duplicate when `cloneable()` and Remove), then the sub-fields; an
+field's `itemLabel()`, a drag handle, up, down and a "⋮" menu with Duplicate when `cloneable()` and Remove; the
+handle and up and down only while the list is `reorderable()`, [forms](forms.md), "Reordering rows"), then the sub-fields; an
 empty state, the count against the maximum and "Add a row" while there is room. Each sub-field is drawn with its own
 partial at `<model>.<index>.<sub-field>`, labelled under the list's label key (`RowsField::subFieldLabel()`, [forms](forms.md), "Labels") and with `fieldKey` set to that path plus the row key
 (the media-file and gallery partials key their picker with `fieldKey ?? model`), inside a wrapper keyed by the row key
@@ -381,13 +382,13 @@ folded rows (those whose key is gone are dropped): an open block stays open and 
 form (or a disabled list) folds and unfolds like an editable one, with the same rows folded at first; every other
 action is refused there.
 
-The actions are `addRow($path, ?string $type = null)` (`$type`: a builder's block kind), `moveRow($path, $index, -1|1)`, `removeRow($path, $index)`, `cloneRow($path,
+The actions are `addRow($path, ?string $type = null)` (`$type`: a builder's block kind), `moveRow($path, $index, -1|1)`, `moveRowTo($path, $from, $to)` (a drop of a drag; `moveRow` is one step of it), `removeRow($path, $index)`, `cloneRow($path,
 $index)` and `toggleRow($path, $index)` of `Hata\Livewire\Admin\Concerns\HasRows` (used through `InteractsWithForm`,
 so by `ResourceFormPage`, Hata pages and the account pages). `$path` names a list of the form from its state
 (`Hata\Forms\RowsPath`): a list field's name (`fields.slides`), or `<name>.<index>.<sub-field>` for a list inside an
 item (a `Builder`'s block); the browser never sends a property path. A path that is no list of the form at its state,
 an index outside the rows, a full list (`maxItems()`, a block kind's `Block::maxItems()`), a kind the builder does
-not declare (or none), a duplicate of a list that is not `cloneable()` or of a block of an unknown kind, a fold of one
+not declare (or none), a move in a list that is not `reorderable()`, a duplicate of a list that is not `cloneable()` or of a block of an unknown kind, a fold of one
 that is not `collapsible()` or is hidden, or any other action in a read-only form, a disabled or hidden field, changes
 nothing. Nothing is stored
 before Save.
@@ -936,26 +937,16 @@ brings its trashed parents back first, then the pages trashed with it; a page de
 under it). `ContentType::purging()` removes the groups left with no record. The home page type has no trash ("The
 home page type").
 
-| Action | Permission | Meaning |
-|---|---|---|
-| `PruneEntryTrash::handle(): int` | none (decision 16) | Block types only; removed in roadmap item 7: deletes for good the block records trashed more than `hata.content.trash_days` days ago, 200 records per chunk, a transaction per chunk; a `trash_days` below 1 prunes nothing; no query without a block type. The routable types are pruned by the resources' `PruneRecordTrash` (`hata:resources-prune-trash`, each type narrowed by its `addressScope()`, with every trashed record under a pruned one) |
-
-The Blocks list (until roadmap item 7) keeps content's own list code, an allowed duplicate marked "Blocks list only;
-removed in roadmap item 7.": `ListsEntries`, `EntryListQuery` (its flat query), `TrashEntry`, `RestoreEntry`,
-`DeleteEntry`, `EmptyEntryTrash`, `BulkEntries`, `SetEntryStatus` and the partials `content/list-*`, with the same tree rules except
-that `RestoreEntry` only takes a record out of the trash (blocks are flat).
-
-`DeleteEntry::purge($records)` (trashed records loaded with `id`, `type`, `locale` and `path`) is the removal both
-share, without authorization: it loads the records with every trashed record under their paths with
-`lockForUpdate()`, then removes the media usages of those still in the trash (a subquery), their redirects in
-`resource_redirects`, the rows still in the trash (`onlyTrashed()`), then every group left with no record (trashed ones
-counted) with its usages. A record another request restored meanwhile is therefore left alive with its usages and
-redirects (on MySQL the lock makes such a restore wait; SQLite has no row locks, and the trash filter covers a restore
-until the transaction's first write, after which SQLite lets no other writer in). Seven queries whatever the number of
-records. A group that still has a record in another language stays.
-
-`hata:content-prune-trash` (block types only; removed in roadmap item 7) prints "Removed N trashed record(s)." and runs `daily()` from `HataServiceProvider` (the schedule) next to
-`hata:media-prune-deleted`. The admin list prunes too, so no cron is required.
+Block types are trashed, restored, deleted for good and pruned by the same resource actions (All blocks, a resource
+group, acts on each record through its own type: [blocks](blocks.md), "All blocks"). `PruneRecordTrash` prunes every
+content type, block types included (`hata:resources-prune-trash`, daily, each type narrowed by its `addressScope()`,
+with every trashed record under a pruned one); a list prunes its own (`forResource()`, at most once an hour), so no cron
+is required. A purge (`ForceDeleteRecord::purge()`) locks the trashed rows and every trashed record under their paths,
+then removes the media usages, the redirects in `resource_redirects`, the rows still in the trash, and through
+`ContentType::purging()` every group left with no record (trashed ones counted) with its usages and its block
+placement; a record another request restored meanwhile is left alive. A group that still has a record in another
+language stays. Until v0.26.0 the Blocks list kept content's own list code and Entry actions (`TrashEntry`,
+`DeleteEntry`, `PruneEntryTrash` and the rest, `hata:content-prune-trash`); they are gone (decision 114).
 
 A content language that has records, trashed ones included, cannot be removed (`RemoveContentLocale`, see the
 languages spec).
@@ -967,7 +958,7 @@ Routes in `routes/admin.php` (prefix `admin`, `auth`, `verified`, `can:admin.acc
 
 | Route | Name | Page |
 |---|---|---|
-| `admin/content/{type}` | `admin.content.index` | `hata::admin.resources.index` (`ResourceListPage`), the list, with the parameter `resource` (the type's key); authorizes `viewAny` (`view`, `edit` or `create`); a switched-off type is 404. For a block type it redirects (302) to the Blocks page narrowed to the type, `admin.blocks?type=<key>` (keeping `tab`, `q`, `filter[locale]` as `locale`, `sort` and `dir`; `BlockType::getListRedirectUrl()`), which checks the permissions ([blocks](blocks.md), "The Blocks page"); for the home page's type it redirects to its form ("The home page type"); the list's own authorization runs first, so a user who may not open the list gets 403, never a redirect or a toast; a link to a type's list is built with `ContentType::getUrl()` |
+| `admin/content/{type}` | `admin.content.index` | `hata::admin.resources.index` (`ResourceListPage`), the list, with the parameter `resource` (the type's key); authorizes `viewAny` (`view`, `edit` or `create`); a switched-off type is 404. For a block type it redirects (302) to All blocks narrowed to the type, `/admin/blocks/all?filter[type]=<key>` (`admin.blocks.all.index`, keeping `tab`, `q`, `filter[locale]`, `sort` and `dir`; `BlockType::getListRedirectUrl()`), which checks the permissions ([blocks](blocks.md), "The Blocks cluster and its menu entry"); for the home page's type it redirects to its form ("The home page type"); the list's own authorization runs first, so a user who may not open the list gets 403, never a redirect or a toast; a link to a type's list is built with `ContentType::getUrl()` |
 | `admin/content/{type}/create` | `admin.content.create` | `hata::admin.content.create`, the form for a new record; authorizes `create`, and `view` of the `from` record. Takes `locale`, `from` and `copy` (`1`: a copy of the `from` record instead of an empty form) |
 | `admin/content/{type}/{entry}/edit` | `admin.content.edit` | `hata::admin.content.edit`, the form of a saved record: a record of another type is 404, authorizes `view`; trashed records resolve (`withTrashed()`) and open read-only |
 
@@ -1001,8 +992,8 @@ shows, else of every language with their codes; at most 300; a taxonomy whose
   trash Restore and Delete for good; "Empty the trash"), each through its resource action, plus what a site registers
   on `content.*`, a group or the type.
 - Opening the list prunes the type's trash (`PruneRecordTrash::forResource()`) after the response at most once an
-  hour (cache key `resources.prune_trash.<key>`); the Blocks list prunes the block types (`PruneEntryTrash`, cache key
-  `content.prune_trash`).
+  hour (cache key `resources.prune_trash.<key>`); All blocks prunes every block type the same way (cache key
+  `resources.prune_trash.blocks`).
 - Rows read only what they draw (`ContentType::getTableSelect()`): the keys, type, language, parent, author and image
   ids, title, slug, path, template, status, the dates and the `fields`/`shared` JSON (a site's column may read them);
   never the body, the excerpt, the SEO texts or the search index (pinned by `ContentListTest`).

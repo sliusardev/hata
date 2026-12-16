@@ -95,6 +95,65 @@ listed by `php artisan hata:content-check`. `content.prefix_default` (default fa
 (`content_prefix_default`): whether the default language's addresses carry its prefix. Which variant a language uses
 is chosen in Site settings → Languages and stored in `content.locales`. See `docs/specs/languages.md`.
 
+### What changed for v0.26.0 (blocks on the resource engine, drag to reorder)
+
+Nothing to migrate and nothing stored changes shape. Republish the assets (`php artisan vendor:publish
+--tag=hata-assets --force`): the drag is a new lazy chunk. Decision 114.
+
+New, for any site ([resources](resources.md), "Resources in clusters" and "Resource groups";
+[hata-pages](hata-pages.md); [forms](forms.md), "Reordering rows"; [admin-extensions](admin-extensions.md), "Drag to
+reorder"):
+
+- **Resources in clusters**: `Resource::cluster()` and `slug()` put a resource's list and forms under a cluster of
+  Hata pages (`<admin>/<cluster>/<slug>`, `admin.<cluster>.<slug>.index|create|edit`), a tab beside its pages;
+  `activatesClusterMenu()` lights the cluster's entry elsewhere; a replaced page shows the tab bar with
+  `ShowsResourceCluster`.
+- **Resource groups**: `Hata\Resources\ResourceGroup`, one list over several resources of one model, each record acted
+  on through its member (`Resource::recordResource()`); `Resource::createLabel()`, `isGroup()`.
+- **Filters**: `persistsOnClear()` and `rowsOnly()` on a resource's filter (`TableFilter::$persistsOnClear`,
+  `$rowsOnly`).
+- **`Page::permission()` may return a `Closure(HataUser): bool`**, which decides alone (a super admin too).
+- **Drag to reorder** everywhere an order is kept: `Repeater`, `Builder` and relationship `Repeater` rows drag by a
+  handle (`reorderable()`, on by default, Filament's name; `reorderable(false)` draws neither the handle nor up and
+  down), the Positions page drags its blocks, the menu editor runs on the same core. `HasRows::moveRowTo()`,
+  `ReorderBlockPlacements::moveTo()`. A module's flat list uses the Alpine data `sortableRows` and the partials
+  `hata::partials.admin.sortable.templates` and `.handle`.
+- **`AdminMenuItem::$current`** adds to the route match (or) instead of replacing it.
+
+**Breaking**, with no alias (no site depends on them yet):
+
+- **Addresses.** The Blocks screen is a cluster: `/admin/blocks` redirects (`admin.clusters.blocks`) to All blocks at
+  `/admin/blocks/all` (`admin.blocks.all.index`) or to Positions at `/admin/blocks/positions` (now
+  `admin.pages.block-positions`). The routes `admin.blocks` and `admin.blocks.positions` are gone. The Type filter is
+  `?filter[type]=<key>` (was `?type=<key>`), the Position filter `?filter[position]=` (was `?position=`). A block
+  type's `content/<type>` still redirects there.
+- **All blocks remembers its language like every list** (`content.@blocks.locale`, opening on "All languages"; was
+  `content.list_locale`). Its data-test hooks are the shared list's (`create-record*`, `list-filter-type`,
+  `list-filter-position`, `row-action-<key>-<id>`, `cluster-tab-*`).
+- **Removed classes and views**: `Hata\Livewire\Admin\BlockListPage` (and `livewire/admin/blocks/index`),
+  `Hata\Livewire\Admin\BlockPositionsPage` (now `Hata\Content\Pages\BlockPositionsPage`, view
+  `hata::admin.blocks.positions`), `Hata\Livewire\Admin\Concerns\ListsEntries`, `Hata\Support\Content\EntryListQuery`,
+  the actions `Hata\Actions\Content\TrashEntry`, `RestoreEntry`, `DeleteEntry`, `EmptyEntryTrash`, `BulkEntries`,
+  `SetEntryStatus` and `PruneEntryTrash` (use `DeleteRecord`, `RestoreRecord`, `ForceDeleteRecord`,
+  `EmptyRecordTrash`, `SetRecordStatus`, `PruneRecordTrash`), the partials `content/list-tabs`, `list-table`,
+  `list-dialogs`, `blocks/tabs` and `blocks/create`, `ContentServiceProvider::BLOCKS_ORDER`.
+- **Removed command**: `hata:content-prune-trash` and its schedule line: `hata:resources-prune-trash` prunes block
+  types too. Remove it from a site's own schedule or cron if it was named there.
+- **Removed translation keys** (51 per language), the old list's: in `hata::content.list` the lines of the search,
+  the language select, the row actions, the bulk bar, the trash and delete dialogs, the status toasts and the empty
+  states (`search`, `locale`, `locale_all`, `off`, `actions.*`, `bulk.*`, `trash.*`, `delete.*`, `status.*`,
+  `restored`, `empty_tab.*`, `no_results.*`, `empty_trash.*`), the old trash refusal `trashed`,
+  `hata::blocks.list.description`, `.create_other`, `.empty.*`, `hata::blocks.positions.title` and
+  `hata::common.actions.edit`. New: `hata::blocks.model`, `hata::blocks.list.refused`, `hata::blocks.positions.drag`,
+  `hata::resources.list.create_other`; `hata::blocks.list.empty_scope*` now name the Position filter only. A site's
+  override of a removed line in `lang/vendor/hata` is unused.
+- **Reserved keys**: `blocks` is Hata's own (All blocks): a content type, a resource or a cluster keyed `blocks` is
+  refused by `ContentTypes::register()`, `Resources::register()`, `hata:content-type`, `hata:resource` and
+  `hata:cluster`. A cluster holding a resource may not be keyed `pages` or `clusters`, and `hata:cluster` refuses
+  both. `Pages::RESERVED` no longer lists `blocks` (it is the locked cluster's key).
+- **Behaviour**: a term's Publish and Unpublish are refused (`SetRecordStatus`), where `SetEntryStatus` kept the term
+  quietly; "Empty the trash" on All blocks is hidden while searching, as on every list.
+
 ### What changed for v0.25.0 (the `Builder` field, rows with rich text)
 
 Nothing to migrate and nothing stored changes shape. New: `Hata\Forms\Components\Builder` with
@@ -149,7 +208,7 @@ alias: `Hata\Support\Content\EntryPaths`, `Hata\Rules\EntrySlug` (use `ResourceS
 (use `ResourceRedirect`), `Hata\Resources\RecordAddress`, `Resource::addressWriter()` (use `hasPublicPages()` and
 `ResourcePaths`) and the `hata::content.slug.*` messages (now `hata::resources.form.slug.*`) are gone. Content types'
 trash is pruned by `hata:resources-prune-trash`; `hata:content-prune-trash` prunes block types only (until roadmap
-item 7). A reserved name is refused at the first level below a type's base too, and a page and a root record share
+item 7; removed in v0.26.0, which prunes them with the resources). A reserved name is refused at the first level below a type's base too, and a page and a root record share
 one address space at the root. **After upgrading, run `php artisan hata:content-check`**: before v0.23.0 two content
 types at the root could each hold `/about`; the command lists every address at the root held by more than one root
 owner in a language (and fails then), and only the earliest registered answers it now, so change the slug of every
@@ -201,7 +260,7 @@ and rename the media usage field of a record's image (`image` → `image_id`). B
   the actor a new one's, a translation through `NewTranslation`), `DeleteRecord`, `RestoreRecord`,
   `ForceDeleteRecord`, `SetRecordStatus`, `LinkTranslation` and `UnlinkTranslation` of `Hata\Actions\Resources`.
   `CreateEntry`, `UpdateEntry`, `EntryWriter`, `LinkTranslations` and content's `UnlinkTranslation` are gone; the
-  Entry trash actions serve the Blocks list only until roadmap item 7.
+  Entry trash actions serve the Blocks list only until roadmap item 7 (removed in v0.26.0).
 - **The admin pages**: the addresses and route names are unchanged; the route parameters are `{resource}` and
   `{record}` (were `{type}` and `{entry}`), so build links with `getUrl()`. `EntryListPage`, `EntryFormPage` and
   `EntryEditPage` are gone. Validation errors are keyed `data.*`, `publication.*`, `address.slug` and `locale`;
@@ -955,7 +1014,7 @@ Every command Hata ships is `hata:<thing>` (decision 91; no aliases).
 | `hata:home` | writes the site's home page type, `app/Hata/HomeType.php` (a `HomeType` subclass with example sectioned fields), and names it in `config/hata.php` → `content.home` ([content](content.md), "The home page type") |
 | `hata:resource {name} [--model=] [--migration]` | writes a resource ([resources](resources.md)) |
 | `hata:page {name} [--cluster=]` | writes a Hata page, with `--cluster` a tab of that cluster ([hata-pages](hata-pages.md)) |
-| `hata:cluster {name}` | writes a cluster of Hata pages into `app/Hata/Clusters` ([hata-pages](hata-pages.md)) |
+| `hata:cluster {name}` | writes a cluster of Hata pages (and resources) into `app/Hata/Clusters`; refuses the keys `pages`, `clusters` and `blocks` ([hata-pages](hata-pages.md)) |
 | `hata:dashboard-widget {name} [--width=]` | writes a dashboard widget ([admin-extensions](admin-extensions.md)) |
 | `hata:theme {key} [--name=]` | writes a starter theme ([themes](themes.md)) |
 | `hata:themes-link [--remove]` | links the themes' `assets/` into `public/themes` |
@@ -963,8 +1022,7 @@ Every command Hata ships is `hata:<thing>` (decision 91; no aliases).
 | `hata:content-reindex-search` | rebuilds the content records' search index |
 | `hata:resources-reindex-search {resource?}` | rebuilds the resources' search index |
 | `hata:resources-paths {resource?}` | builds the slugs and paths of the records of resources with public pages (content types included) written around the model (an `insert()`, an import, a table that just got `sluggable()`), roots first, without redirects; like a save it normalises existing slugs and suffixes them on a clash, skips (and names) a row whose path would pass 255 characters, and counts the rows no root leads to; safe to run again ([resources](resources.md), "Public pages: slugs, paths and redirects") |
-| `hata:content-prune-trash` | deletes block records in the trash for longer than `content.trash_days` (scheduled daily; block types only, removed in roadmap item 7) |
-| `hata:resources-prune-trash` | deletes for good the resources' records, content types' included, in the trash for longer than `content.trash_days` (scheduled daily) |
+| `hata:resources-prune-trash` | deletes for good the resources' records, content and block types' included, in the trash for longer than `content.trash_days` (scheduled daily) |
 | `hata:media-optimize [--restart]` | optimizes the existing images ([media](media.md)) |
 | `hata:media-move-disk {public\|s3} [--restart]` | moves the media files to another disk |
 | `hata:media-prune-deleted` | deletes the replaced and deleted media objects when due (scheduled daily) |
@@ -1013,7 +1071,7 @@ These are Hata features, not defaults a site can opt out of:
   it (`App\Policies\UserPolicy`) and the model's `#[UsePolicy]`. A site that needs its own user policy extends
   `Hata\Policies\UserPolicy` (Hata's admin calls its abilities) and registers it with `Gate::policy()` in its own
   `AppServiceProvider::boot()`, which runs after Hata's.
-- The schedule entries `hata:media-prune-deleted`, `hata:content-prune-trash` and `hata:resources-prune-trash` (daily).
+- The schedule entries `hata:media-prune-deleted` and `hata:resources-prune-trash` (daily).
 - A renderer on the exception handler (`Hata\Themes\ThemeErrorPages`): on a public address, while the theme in use
   has an `errors/<status>` view, that view draws the error page, ahead of a site's own `resources/views/errors/…`; on
   every other address, and without such a view, Laravel's page is drawn as before.
@@ -1326,10 +1384,10 @@ and `$position`, and runs no query:
 ```
 
 A block of a type with no view in either place prints nothing and is logged once a day. Editors then find the type on
-Admin → Blocks (All blocks: its records among the other blocks, narrowed with the Type filter, `/admin/blocks?type=notices`,
+Admin → Blocks (All blocks: its records among the other blocks, narrowed with the Type filter, `/admin/blocks/all?filter[type]=notices`,
 and "New block" → Notices to write one; the type gets no menu item or list page of its own), choose its position and
-where it shows in the Placement card, and order it on the Positions tab. Columns, filters and actions for the Blocks
-list are registered on `content.@blocks` (a `visibleIn` or a check on the row's `type` keeps one to the notices); what is
+where it shows in the Placement card, and order it on the Positions tab (a drag or up and down). Columns, filters and actions for All
+blocks are registered on `content.@blocks` (a `visibleIn` or a check on the row's `type` keeps one to the notices); what is
 registered on `content.notices` reaches the notices' form only.
 
 ## Adding a settings section

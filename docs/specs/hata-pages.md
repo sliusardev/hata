@@ -82,7 +82,7 @@ home; both use Filament's names (decision 94). Where a resource names one record
 | `navigationGroup()` = `data` | `navigationGroup()` = `data` |
 | `navigationSort()` = 100 | `navigationSort()` = 100 |
 | `navigationParentItem()` = null | `navigationParentItem()` = null |
-| `permission(string $action)`: `<key>.<action>` | `permission()`: `<key>.view` by default, or null for every user of the admin |
+| `permission(string $action)`: `<key>.<action>` | `permission()`: `<key>.view` by default, another ability, a `Closure(HataUser): bool`, or null for every user of the admin |
 | `static string $model` | `static string $model` (only for a table of a query; with `records()`, unset or a `Hata\Tables\Record` subclass) |
 | `table(): list<Column>` (`TextColumn`, `IconColumn`, …; with `contentGrid()`, `Stack`/`Split` too) | `table(): list<Column>` (none: no table; with `contentGrid()`, `Stack`/`Split` too) |
 | `contentGrid()`, `cardWidth()` = null (a table) | `contentGrid()`, `cardWidth()` = null (a table; "Card grid") |
@@ -113,6 +113,15 @@ found in `getEloquentQuery()`, a 404 outside it, the page's guard checked again)
 require it, see "Clusters with their own path") and the page's permission as registered (a `modify()` of its entry
 applies).
 
+**A closure permission** (decision 114; `PageEntry::$permission` is `string|Closure|null`): `permission()` may return a
+`Closure(HataUser): bool`, which decides alone, with no gate, so `Gate::before` does not let a super admin through:
+for a page that is not there for anyone while some condition holds. Hata's Positions page
+([blocks](blocks.md), "Positions") opens while a block type is active and the user may view, edit or create one: a
+gate would open it to a super admin with no block type at all. The closure is called on every check (the menu, the
+cluster's tabs and redirect, `GuardsPage` on every request), so it must not query beyond what the request already
+remembers. No permission is registered for it (as for another ability), and an own page's closure is locked like a
+string (`modify()` may not replace it).
+
 `routeMiddleware(): array` (Filament's name) is middleware for the page's route besides the admin's (or its cluster's)
 own, such as `['password.confirm']`; `[]` by default, read once when the routes register.
 
@@ -129,8 +138,7 @@ own, such as `['password.confirm']`; `[]` by default, read once when the routes 
 - Unlike the other registries, a page that cannot be registered is refused **at once** with an
   `InvalidArgumentException`, since its route and permission would otherwise be half made: a class that is not a
   `Page`; a key that is not lowercase letters, digits and hyphens; a key another page has; a key that is a first
-  segment of the admin's own pages (`Pages::RESERVED`: `content`, `blocks`, `media`, `users`, `roles`, `settings`,
-  `resources`, and those of every admin route registered so far, a module's too, the routes named
+  segment of the admin's own pages (`Pages::RESERVED`: `content`, `media`, `users`, `roles`, `resources`, and those of every admin route registered so far, a module's too, the routes named
   `admin.pages.*` left out); and a
   default permission whose group already exists (a resource's, a content type's). The route's segment is checked
   once more when the routes register.
@@ -198,7 +206,12 @@ admin.
 ## Clusters
 
 A cluster groups pages shown as one menu entry and a bar of tabs, each tab its own page with its own permission
-(Filament's cluster).
+(Filament's cluster). A resource may be a tab too, beside the pages (`Resource::cluster()`, `slug()`; its routes, tab
+and refusals: [resources](resources.md), "Resources in clusters"); everything below that says "page" holds for such a
+tab through the `Hata\Pages\ClusterEntry` interface (`PageEntry` and `ResourceClusterEntry`: tab id, label, icon,
+order, address, `opensFor()`, route patterns), which the redirect, the tab bar and the menu entry read. Hata's own
+clusters: Site settings, Maintenance, the account's, and Blocks (All blocks, a resource group, and Positions, a page;
+[blocks](blocks.md), "Admin").
 
 - **Declaring.** A cluster is a class extending `Hata\Pages\Cluster`: `key()` (by default from the class name,
   `ReportsCluster` → `reports`), `title()` (abstract; a translation key or plain text), `navigationIcon()`
@@ -215,7 +228,7 @@ A cluster groups pages shown as one menu entry and a bar of tabs, each tab its o
 - **Routes.** A page of a cluster is at `<admin path>/<cluster key>/<slug>` (`PageEntry::path()`), its route name still
   `admin.pages.<key>`. Each cluster gets one route `admin.clusters.<key>` at `<admin path>/<cluster key>`
   (`Hata\Http\Controllers\Admin\ClusterController`): a redirect to the first page of `pagesOf()` the user may open
-  (`Pages::allows()`), 403 when none. A forbidden tab hit directly is a 403 from the page's own guard. Cluster keys,
+  (`Pages::allows()`, a resource's list access), 403 when none. A forbidden tab hit directly is a 403 from the page's own guard. Cluster keys,
   page keys and the admin's own first segments share one space: the route check covers the cluster's segment, and
   `takenSegments()` leaves the `admin.clusters.*` routes out as it does `admin.pages.*`.
 - **Refusals** (at once, `InvalidArgumentException`): a cluster class that is not a `Cluster`; a cluster key that is not
@@ -236,12 +249,13 @@ A cluster groups pages shown as one menu entry and a bar of tabs, each tab its o
   (`Hata::menu()->modify('reports', …)` reaches it), label `title()`, icon, group and order the cluster's, route
   `admin.clusters.<key>` (the redirect above), shown to a user with `admin.access` who may open at least one of its
   pages (none: no item, and the address is 403), current on every page of the cluster and the routes named under them
-  (`admin.pages.<key>` and `admin.pages.<key>.*`). A page in a cluster takes its place in the menu from the cluster:
+  (`admin.pages.<key>` and `admin.pages.<key>.*`, a resource's `admin.<cluster key>.<slug>.*`), and where a resource of
+  it says so (`Resource::activatesClusterMenu()`, the item's `current` closure, or'ed with the route match). A page in a cluster takes its place in the menu from the cluster:
   its own `navigationGroup()`, `navigationIcon()` and `navigationParentItem()` are not read; its `navigationSort()`
   orders the tabs.
 - **The tab bar.** The page's `GuardsPage` hands its entry to the request's `Hata\Pages\ClusterNavigation` (scoped)
   when it renders; the app layout (`resources/views/layouts/app.blade.php`) draws `<x-hata::admin.tabs>` (name
-  `cluster-tab`: the bar `data-test="cluster-tabs"`, each tab `cluster-tab-<page key>`) from it: the cluster's pages
+  `cluster-tab`: the bar `data-test="cluster-tabs"`, each tab `cluster-tab-<page key>`, a resource's `cluster-tab-resources.<key>`) from it: the cluster's pages
   the user may open (`Pages::allows()`), in the menu's order, each a `wire:navigate` link to its page showing the page's `navigationIcon()` (when Flux has that icon), the page shown
   current. With `SubNavigationPosition::Top` the bar stands above the page at the page's width and alignment
   (`data-cluster-position="top"`); with `Start` it is a side list beside the page from `md` up and a scrolling row
@@ -257,7 +271,7 @@ A cluster groups pages shown as one menu entry and a bar of tabs, each tab its o
   `stubs/cluster.stub`; a trailing `Cluster` is dropped from the name) with `title()` the name as plain text (to be
   replaced by a translation key, such as `hata_pages.<key>.label`, on a site with several interface languages). It
   refuses a name that is no class name, an existing file, and a key that is a page's, a cluster's or a first segment
-  of the admin's own pages; it edits no other file (a cluster is reached through its pages' `cluster()`).
+  of the admin's own pages, `pages` or `clusters` (the route names' segments) or `blocks` (All blocks', decision 114); it edits no other file (a cluster is reached through its pages' `cluster()`).
   `hata:page {name} --cluster=Reports` writes the page with `cluster()` returning `ReportsCluster::class`
   (`App\Hata\Clusters\ReportsCluster`, or the class named with its namespace) and prints its address under the
   cluster; a class that does not exist ("Write it first: php artisan hata:cluster Reports.") or is not a `Cluster` is

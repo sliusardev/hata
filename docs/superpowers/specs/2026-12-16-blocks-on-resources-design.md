@@ -1,6 +1,6 @@
 # Blocks on the resource engine (roadmap item 7) — design and plan
 
-Date: 2026-12-16. Status: draft, waiting for the owner's approval. Branch `blocks-on-resources`.
+Date: 2026-12-16. Status: approved by the owner and built (decision 114, v0.26.0). Branch `blocks-on-resources`.
 
 ## Intent
 

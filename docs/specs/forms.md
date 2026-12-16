@@ -811,6 +811,7 @@ a FAQ). It stands on the row core `Hata\Forms\Components\RowsField`, which it sh
 | `collapsible(bool $on = true)` | a row folds to its header; **on by default** (Filament: off), since a folded row mounts none of its inputs |
 | `collapsed(bool $on = true)` | the rows start folded when the form opens (a new row opens) |
 | `cloneable(bool $on = true)` | a row's menu offers Duplicate: a copy right after it |
+| `reorderable(bool $on = true)` | the rows change places (Filament's name): **on by default**, a drag by the row's handle and its up and down buttons; `false` draws neither and the page moves nothing ("Reordering rows" below) |
 | `itemLabel(string\|Closure $label)` | the row's header: a text, or a closure given the row's state (`fn (?array $state): string`; a closure that gives no text, `''`, `false` or `null`, is passed over); without it "Row n" and the row's first non-empty `TextInput`/`Textarea` value ("Row 2 · Roofs"), else its first non-empty `RichEditor` value without its tags |
 | `relationship(?string $name = null)` | resource only: the rows of a `hasMany` relation (below) |
 
@@ -848,7 +849,7 @@ Repeater::make('faq')->schema([
 ])->maxItems(20)->collapsed()->cloneable();
 ```
 
-The rows' editor (add, move, fold, duplicate, remove) and its actions: [content](content.md), "Fields" → "Repeater".
+The rows' editor (add, drag or move, fold, duplicate, remove) and its actions: [content](content.md), "Fields" → "Repeater".
 
 ### Builder
 
@@ -881,6 +882,7 @@ Builder::make('content')->blocks([
 | `collapsible(bool = true)` | blocks fold; **on by default** (Filament: off), a folded block mounts no input |
 | `collapsed(bool = true)` | the blocks start folded when the form opens (a new block opens) |
 | `cloneable(bool = true)` | a block's menu offers Duplicate |
+| `reorderable(bool = true)` | the blocks change places: on by default, by a drag or up and down ("Reordering rows" below) |
 | `addActionLabel(string $label)` | the Add button's text (a key or a text; "Add a block" by default) |
 | `searchable()` | the blocks' text (`TextInput`, `Textarea`, `RichEditor` values, their rows' too) goes into the record's search index |
 
@@ -934,7 +936,7 @@ Builder::make('content')->blocks([
   line ("Hero · Welcome"), else its first non-empty `RichEditor` value without its tags ("Text · Why us…"), or for a
   block with neither the rows of its list ("FAQ · 3 rows"; just "FAQ" when the list is empty).
 
-The blocks' editor (picker, fold, move, duplicate, remove, the nested rows): [content](content.md), "Fields" →
+The blocks' editor (picker, fold, drag or move, duplicate, remove, the nested rows): [content](content.md), "Fields" →
 "Builder". Hata's own screens do not use it.
 
 #### The row core
@@ -953,6 +955,31 @@ every item; a field with a set per kind overrides it), `holdsMedia()`/`mediaIds(
 not validated, searched or walked for media or links; the form keeps only the ones it was filled with
 (`Form::withKeptRows()`, above).
 
+#### Reordering rows
+
+Every list of a form drags the same way, on the shared drag core built from the menu editor's
+([admin-extensions](admin-extensions.md), "Drag to reorder"; decision 114): a `Repeater`'s rows, a `Builder`'s
+blocks and the rows of a list inside a block, a relationship `Repeater`'s rows. Filament's name: `reorderable()`, on by
+default for all of them (`RowsField::$isReorderable`, `HasManyRepeater::$isReorderable`); Filament's
+`reorderableWithDragAndDrop()` and `reorderableWithButtons()` are not split out: one switch draws both.
+
+- **The handle.** Only a press on the row's handle (at the start of its header) starts a drag, so a row full of inputs and
+  editors stays usable; the pointer has to travel 5 px first. The row is lifted out of the list, a copy of its header
+  follows the pointer (its heading only, the same text as the folded header: "Row 2 · Roofs", "Hero · Welcome", or
+  for a relationship row its first field's value; never a copy of its editors) and a dashed place of the row's height
+  shows where it lands. Near the window's edge the page scrolls; Escape puts it back. Right to left works.
+- **The move is the server's.** The browser never reorders the rows: the drop calls the same action the up and down
+  buttons call, `moveRowTo($path, $from, $to)` of `HasRows` (a plain list or a builder, by the list's path, also inside
+  a block: `content.2.items`; `moveRow($path, $index, -1|1)` is one step of it) or
+  `ResourceFormPage::moveChildRow($field, $from, $to)` (a relationship `Repeater`), the rows between shifting by one.
+  Nothing is stored before Save. A Hata page's form allows `moveRowTo` among its browser calls (`BrowserCalls`).
+- **Refused quietly.** `reorderable(false)` draws no handle and no up and down buttons, and its list's moves change
+  nothing, a forged call included (as Filament refuses the action); so does a read-only form, a disabled or hidden
+  field, an index outside the list, or the same place. Each list decides for itself: a block's list may move while the
+  builder does not, and the reverse.
+- **Cost.** No query: the move is a change of the page's state. The script is a lazy chunk (`sortable-core.js`),
+  imported by the first reorderable list on the page; a page without one never loads it.
+
 #### A relationship `Repeater`: rows
 
 `Repeater::make('specs')->relationship()->schema([...])` edits the rows of the model's `hasMany` relation `specs`
@@ -963,6 +990,7 @@ parent in one transaction. It returns the internal `Relationships\HasManyRepeate
 |---|---|
 | `schema(array $fields)` | the row fields: `TextInput`, `Textarea`, `DatePicker`, `Toggle`, `Select` (not a relationship one) and `ColorPicker` only (`HasManyRepeater::SUB_FIELDS`); none named `id` or like the order column |
 | `orderColumn(string $column = 'sort')` | the child's column that keeps the rows' order; a drag rewrites it |
+| `reorderable(bool $condition = true)` | the rows change places by a drag or up and down (on by default); `false` draws neither and `moveChildRow()` moves nothing |
 | `maxItems(int $rows)` | the most rows (100 unless set, or the value given before `relationship()`) |
 | `asList()` | instead of rows: a read-only card of the related records on the edit page, with an Add button (needs a resource for the related model; no `schema()`) |
 
@@ -1322,8 +1350,8 @@ details are not fixed yet.
 | `DateTimePicker`, `TimePicker` | planned; no date-time field today ([resources](resources.md), "Known limits") |
 | `Hidden` | planned |
 | `MarkdownEditor` | `RichEditor` (with its HTML mode) |
-| `Builder`, `Builder\Block` | the same names (`collapsible()` on by default; no `blockPreviews()`, `blockPickerColumns()`, `addBetweenAction()`, drag and drop or per-block `columns()`) |
-| `Repeater::minItems()`, `maxItems()`, `collapsible()`, `collapsed()`, `cloneable()`, `itemLabel()` | the same names (`collapsible()` on by default); rows move with up and down, no `reorderableWithDragAndDrop()`, `addActionLabel()` or `grid()` |
+| `Builder`, `Builder\Block` | the same names (`collapsible()` on by default; `reorderable()` drags and moves with buttons; no `blockPreviews()`, `blockPickerColumns()`, `addBetweenAction()` or per-block `columns()`) |
+| `Repeater::minItems()`, `maxItems()`, `collapsible()`, `collapsed()`, `cloneable()`, `itemLabel()` | the same names (`collapsible()` on by default); `reorderable()` (a drag and up and down together), no `reorderableWithDragAndDrop()`, `addActionLabel()` or `grid()` |
 | `Slider` | the same name (`range()`, `step()`; no `tooltips()` or `pips()`) |
 | `CodeEditor` | not in Hata |
 | `Tabs` | the same name (resources and Hata pages; not in a content type) |
@@ -1408,7 +1436,7 @@ Declaring fields is code only: no query, no file read. What a form costs when it
 - `disabled()`, `disableOptionWhen()` and `hidden()`/`visible()` are for resources and page forms only, and not for a repeater's sub-fields.
 - A theme setting with a `default()` that the user empties goes back to its default (an empty value is not stored).
 - One level of rows: a repeater holds no repeater (a `Builder`'s block may hold one, whose rows hold no list).
-- Rows are ordered with up and down, not by dragging.
+- Rows move within their own list: a drag never carries a row into another list (another block's, the builder's).
 - No date-time or time field; no multiple `Select` yet (a `CheckboxList` holds several; see "Not yet in Hata").
 - A content record's form keeps Flux's own "Select all" for a `CheckboxList` (no server toggle there), which may tick a
   disabled option in the browser. A `Select`'s dropdown search filters

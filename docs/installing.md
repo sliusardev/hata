@@ -232,7 +232,7 @@ Saved slugs never change; only new ones follow the rule.
 - **Blocks:** Admin → Blocks holds pieces of content drawn inside the public pages rather than at an address of their
   own (texts, contacts, sliders, menus, and your own kinds), written and translated like pages. Each block's form
   places it in a position of the theme in use (a header, a footer) and says where it shows: every page, only some,
-  all but some, or the pages of chosen content types. The Positions page shows what is placed where and reorders it.
+  all but some, or the pages of chosen content types. The Positions tab shows what is placed where; drag a block by its handle (or use up and down) to reorder it.
   See "Blocks" below.
 - **Data:** your own models (resources) and your own admin pages (Hata pages), in the Data group of the menu. See
   "Your own data: resources and Hata pages" below.
@@ -242,7 +242,7 @@ Saved slugs never change; only new ones follow the rule.
 
 Commands, all named `hata:<thing>`: `hata:install`, `hata:admin-create`, `hata:admin`, `hata:permissions-sync [--prune]`,
 `hata:content-type`, `hata:resource`, `hata:page`, `hata:dashboard-widget`, `hata:theme`, `hata:themes-link`,
-`hata:content-check`, `hata:content-reindex-search`, `hata:resources-reindex-search`, `hata:content-prune-trash`,
+`hata:content-check`, `hata:content-reindex-search`, `hata:resources-reindex-search`, `hata:resources-prune-trash`,
 `hata:media-optimize`, `hata:media-move-disk`, `hata:media-prune-deleted` (the list with what each does:
 `docs/specs/package.md`, "Commands"). Upgrading from 0.8? Many names changed in 0.9.0: see "Renamed in 0.9.0" in
 `docs/specs/package.md`.
