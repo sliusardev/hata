@@ -42,9 +42,15 @@ use WeakMap;
  * resource's, a content type's) exists already. `remove()` and `modify()` work as in `Registry` (a removed page has no
  * route and no menu item; its permission stays registered).
  *
- * Hata's own pages (the dashboard, the Themes and Maintenance pages) are added with `addOwn()` by HataServiceProvider
- * when the singleton is built, before the config's, so a site's page cannot take their keys; a subclass of one that
- * keeps its key, its permission and its cluster takes its place (a site's dashboard). A site or a module may remove them
+ * Hata's own pages (the Themes and Maintenance pages) are added with `addOwn()` by HataServiceProvider when the
+ * singleton is built, before the config's, so a site's page cannot take their keys.
+ *
+ * The panels' dashboards are not entries: a `Dashboard` subclass that keeps the key `dashboard`, added for a panel
+ * (`config/hata.php` → `pages` for the admin, a panel's `pages()`), is that panel's dashboard (`dashboardFor()`), served
+ * at its root; a panel without one serves Hata's `Dashboard`. One panel's dashboard never touches another's. No other
+ * page may take the key `dashboard`. A `Dashboard` subclass with a key of its own is a page as any other (a second
+ * dashboard). A dashboard that declares `table()` columns or `filters()` is refused: its `$filters` are its filters
+ * form's state. A site or a module may remove them
  * or change their menu entry, never their permission (`modify()` refuses a change of it at once, and so does `add()`
  * of an entry of their class with another one), and their keys stay theirs after a `remove()`, since the routes under
  * them (`admin.pages.<key>.*`) stay.
@@ -118,6 +124,13 @@ final class Pages extends Registry
      * @var array<string, list<string>>
      */
     private array $panels = [];
+
+    /**
+     * Each panel's own dashboard (a `Dashboard` subclass keyed `dashboard`), by panel id.
+     *
+     * @var array<string, class-string<Dashboard>>
+     */
+    private array $dashboards = [];
 
     public function __construct(private readonly PermissionRegistry $permissions) {}
 
@@ -438,6 +451,10 @@ final class Pages extends Registry
      */
     public function appearsIn(string $class, string $panel): bool
     {
+        if (($this->dashboards[$panel] ?? null) === $class) {
+            return true;
+        }
+
         foreach ($this->panels as $key => $panels) {
             if (in_array($panel, $panels, true) && $this->find($key)?->class === $class) {
                 return true;
@@ -445,6 +462,17 @@ final class Pages extends Registry
         }
 
         return false;
+    }
+
+    /**
+     * The dashboard served at the panel's root: the `Dashboard` subclass keyed `dashboard` added for that panel, else
+     * Hata's `Dashboard`. In memory.
+     *
+     * @return class-string<Dashboard>
+     */
+    public function dashboardFor(string $panel): string
+    {
+        return $this->dashboards[$panel] ?? Dashboard::class;
     }
 
     /**
@@ -480,14 +508,31 @@ final class Pages extends Registry
             throw new InvalidArgumentException("The page [{$class}] cannot be registered: its key [{$key}] is not lowercase letters, digits and hyphens.");
         }
 
+        if ($instance instanceof Dashboard && ($instance->table() !== [] || $instance->filters() !== [])) {
+            throw new InvalidArgumentException("The dashboard [{$class}] cannot be registered: it declares table() columns or filters(), but a dashboard's \$filters hold its filters form (filtersForm()). Show a table in a widget.");
+        }
+
+        if ($key === Dashboard::KEY) {
+            if (! $instance instanceof Dashboard) {
+                throw new InvalidArgumentException("The page [{$class}] cannot be registered: its key [{$key}] is the panels' dashboard. Extend ".Dashboard::class.' to replace a panel\'s dashboard, or give the page another key.');
+            }
+
+            $current = $this->dashboards[$panel] ?? null;
+
+            if ($current !== null && $current !== $class) {
+                throw new InvalidArgumentException("The dashboard [{$class}] cannot be registered in the panel [{$panel}]: its dashboard is already {$current}.");
+            }
+
+            $this->dashboards[$panel] = $instance::class;
+
+            return $this;
+        }
+
         if ($page instanceof PageEntry && $page->key !== $key) {
             throw new InvalidArgumentException("The page [{$class}] cannot be registered: its entry's key [{$page->key}] is not the page's key [{$key}].");
         }
 
         $taken = $this->find($key);
-        $owner = $this->own[$key] ?? null;
-        // a site's subclass of one of Hata's own pages, under its key, takes its place (a site's dashboard)
-        $replacesOwn = ! $own && $owner !== null && $taken !== null && $taken->class === $owner['class'] && is_subclass_of($class, $owner['class']);
 
         if ($taken !== null && $taken->class === $class && ! $own) {
             // the same class for the same panel twice is refused, as another class under the key is
@@ -500,11 +545,13 @@ final class Pages extends Registry
             return $this;
         }
 
-        if ($taken !== null && ! $replacesOwn) {
+        if ($taken !== null) {
             throw new InvalidArgumentException("The page [{$class}] cannot be registered: its key [{$key}] is already the page {$taken->class}.");
         }
 
-        if ($owner !== null && $class !== $owner['class'] && ! $replacesOwn) {
+        $owner = $this->own[$key] ?? null;
+
+        if ($owner !== null && $class !== $owner['class']) {
             throw new InvalidArgumentException("The page [{$class}] cannot be registered: its key [{$key}] is Hata's own page {$owner['class']}.");
         }
 
@@ -555,11 +602,7 @@ final class Pages extends Registry
         $permission = $instance->permission();
         $ownsPermission = $permission === "{$key}.view";
 
-        if ($replacesOwn && ($permission !== $owner['permission'] || $clusterClass !== $owner['cluster'])) {
-            throw new InvalidArgumentException("The page [{$class}] cannot replace Hata's own page {$owner['class']}: it must keep its permission and its cluster.");
-        }
-
-        if ($ownsPermission && ! $replacesOwn && array_key_exists($key, $this->permissions->groups())) {
+        if ($ownsPermission && array_key_exists($key, $this->permissions->groups())) {
             throw new InvalidArgumentException("The page [{$class}] cannot be registered: its permission [{$permission}] belongs to the permission group [{$key}] of another part of the admin. Give the page another key.");
         }
 
@@ -595,13 +638,13 @@ final class Pages extends Registry
 
         parent::add($page instanceof PageEntry ? $page : new PageEntry($key, $class, $instance, $permission, $instance->navigationSort(), $cluster));
 
-        $this->panels[$key] = $replacesOwn ? array_values(array_unique([...$this->panels[$key] ?? [], $panel])) : [$panel];
+        $this->panels[$key] = [$panel];
 
         if ($cluster !== null) {
             $this->clusterKeys[$cluster->key()] = $cluster::class;
         }
 
-        if ($own || $replacesOwn) {
+        if ($own) {
             $this->own[$key] = ['class' => $class, 'permission' => $permission, 'cluster' => $clusterClass];
         }
 

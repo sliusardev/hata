@@ -2,6 +2,7 @@
 
 namespace Hata\Widgets;
 
+use Closure;
 use Hata\Support\Translation\VendorTranslations;
 use Hata\Widgets\Concerns\AuthorizesWidget;
 use Illuminate\Contracts\View\View;
@@ -165,12 +166,12 @@ abstract class Widget extends Component
         }
 
         return view('hata::components.admin.widget-card', [
-            'heading' => $this->safeHeading(),
-            'description' => $this->getDescription(),
+            'heading' => $this->safely($this->getHeading(...), 'heading'),
+            'description' => $this->safely($this->getDescription(...), 'description'),
             'icon' => $this->icon(),
             'content' => $content,
             'failed' => $failed,
-            'poll' => $this->pollModifier(),
+            'poll' => $this->safely($this->pollModifier(...), 'polling interval'),
         ]);
     }
 
@@ -180,8 +181,8 @@ abstract class Widget extends Component
     public function placeholder(): string
     {
         return view('hata::components.admin.widget-card', [
-            'heading' => $this->safeHeading(),
-            'description' => $this->getDescription(),
+            'heading' => $this->safely($this->getHeading(...), 'heading'),
+            'description' => $this->safely($this->getDescription(...), 'description'),
             'icon' => $this->icon(),
             'loading' => true,
         ])->render();
@@ -208,19 +209,22 @@ abstract class Widget extends Component
     }
 
     /**
-     * The heading for the card; a throwing `getHeading()` must not blank the whole dashboard (the placeholders of
-     * every widget are rendered in the dashboard's own request), so outside local and testing it is empty and logged.
+     * A line of the card (its heading, its description, its polling interval): one that throws must not blank the whole
+     * dashboard (the placeholders of every widget are rendered in the dashboard's own request), so outside local and
+     * testing it is left out and logged.
+     *
+     * @param  Closure(): ?string  $read
      */
-    private function safeHeading(): ?string
+    private function safely(Closure $read, string $what): ?string
     {
         try {
-            return $this->getHeading();
+            return $read();
         } catch (Throwable $exception) {
             if (app()->environment('local', 'testing')) {
                 throw $exception;
             }
 
-            Log::warning('The widget ['.static::class.'] heading failed: '.$exception->getMessage(), ['exception' => $exception]);
+            Log::warning('The widget ['.static::class."] {$what} failed: ".$exception->getMessage(), ['exception' => $exception]);
 
             return null;
         }

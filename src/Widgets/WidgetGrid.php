@@ -16,8 +16,8 @@ use Livewire\Component;
  * `$columns` is a number (from `lg`, as Filament's) or columns per breakpoint (`['md' => 2, 'xl' => 3]`). A cell's
  * span is its entry's `columnSpan` (1 to 12, `'full'`, or per breakpoint), capped by the columns; null takes one.
  * `$props` are given to every widget (`pageFilters`, `record`, `tableFilters`). A widget whose class says no in
- * `canView()` is left out (its own requests would be refused), a lazy one (`Widget::isLazy()`) loads after the page
- * in the grid's one bundled request. No query.
+ * `canView()` is left out (its own requests would be refused), a lazy one (`Widget::isLazy()`) loads right after the
+ * page in the grid's one bundled request (`cell()`). No query.
  */
 final readonly class WidgetGrid
 {
@@ -27,9 +27,35 @@ final readonly class WidgetGrid
     private const int FULL = 12;
 
     /**
+     * The widgets' reactive props (`Widget::$pageFilters`, `Widget::$tableFilters`) with their empty values.
+     */
+    private const array REACTIVE_PROPS = ['pageFilters' => [], 'tableFilters' => []];
+
+    /**
      * @var array<string, int>
      */
     public array $breakpoints;
+
+    /**
+     * What every widget mounts with: the reactive props, empty unless given, and the rest given.
+     *
+     * @var array<string, mixed>
+     */
+    public array $props;
+
+    /**
+     * The widgets the grid draws: those given, less those whose class hides them (`canView()`).
+     *
+     * @var list<DashboardWidget>
+     */
+    public array $widgets;
+
+    /**
+     * Each drawn widget's cell (`cell()`), by key.
+     *
+     * @var array<string, array{component: string, params: array<string, mixed>, key: string}>
+     */
+    private array $cells;
 
     /**
      * @param  int|array<string, int>  $columns
@@ -40,10 +66,17 @@ final readonly class WidgetGrid
      */
     public function __construct(
         public int|array $columns,
-        public array $widgets,
-        public array $props = [],
+        array $widgets,
+        array $props = [],
     ) {
         $this->breakpoints = self::checkedColumns($columns);
+        // every reactive prop is handed down: Livewire sets one its parent leaves out to null on the parent's next render
+        $props = [...self::REACTIVE_PROPS, ...$props];
+        $this->props = $props;
+        $drawn = [];
+        $cells = [];
+        // a lazy widget is keyed by the state it is told: see `cell()`
+        $stateKey = substr(md5((string) json_encode([$props['pageFilters'], $props['tableFilters']])), 0, 12);
 
         foreach ($widgets as $widget) {
             $problem = self::spanProblem($widget->columnSpan);
@@ -51,7 +84,25 @@ final readonly class WidgetGrid
             if ($problem !== null) {
                 throw new InvalidArgumentException("The widget [{$widget->key}] {$problem}");
             }
+
+            $class = self::classOf($widget->component);
+            $isWidget = $class !== null && is_subclass_of($class, Widget::class);
+
+            if ($isWidget && ! $class::canView()) {
+                continue;
+            }
+
+            $lazy = ! $isWidget || $class::isLazy();
+            $drawn[] = $widget;
+            $cells[$widget->key] = [
+                'component' => $widget->component,
+                'params' => $lazy ? [...$props, 'lazy.bundle' => 'on-load'] : $props,
+                'key' => 'widget-'.$widget->key.($lazy ? '-'.$stateKey : ''),
+            ];
         }
+
+        $this->widgets = $drawn;
+        $this->cells = $cells;
     }
 
     /**
@@ -100,26 +151,20 @@ final readonly class WidgetGrid
     }
 
     /**
-     * What the grid draws for a widget: its component, whether it loads lazily, and the parameters it mounts with
-     * (the grid's props, and Livewire's `lazy.bundle` for a lazy one); null for a widget its class hides.
+     * What the grid draws for a widget: its component, the parameters it mounts with (the grid's props) and its key.
      *
-     * @return array{component: string, params: array<string, mixed>}|null
+     * A lazy widget loads right after the page, all of the grid's in one bundled request (Livewire's `lazy.bundle`
+     * on load), and its key carries a hash of the state it is told (`pageFilters`, `tableFilters`): a placeholder
+     * keeps the parameters it was drawn with until it loads, and Livewire hands no reactive change to a component
+     * that has not loaded, so a changed filter draws every lazy widget anew, with the new state, whether it had loaded
+     * or not (its placeholder, then the one bundled load). A widget rendered with the page (`$isLazy` false) keeps its
+     * key and takes the change through its reactive props.
+     *
+     * @return array{component: string, params: array<string, mixed>, key: string}
      */
-    public function cell(DashboardWidget $widget): ?array
+    public function cell(DashboardWidget $widget): array
     {
-        $class = self::classOf($widget->component);
-        $isWidget = $class !== null && is_subclass_of($class, Widget::class);
-
-        if ($isWidget && ! $class::canView()) {
-            return null;
-        }
-
-        $lazy = ! $isWidget || $class::isLazy();
-
-        return [
-            'component' => $widget->component,
-            'params' => $lazy ? [...$this->props, 'lazy.bundle' => true] : $this->props,
-        ];
+        return $this->cells[$widget->key];
     }
 
     /**

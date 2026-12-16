@@ -1,10 +1,20 @@
 <?php
 
 use App\Models\User;
+use Hata\Forms\Components\Builder;
+use Hata\Forms\Components\Builder\Block;
+use Hata\Forms\Components\Gallery;
+use Hata\Forms\Components\MediaFile;
+use Hata\Forms\Components\MenuItems;
+use Hata\Forms\Components\Repeater;
 use Hata\Forms\Components\RichEditor;
+use Hata\Forms\Components\TextInput;
 use Hata\Hata;
 use Hata\Pages\Dashboard;
+use Hata\Pages\Page;
 use Hata\Pages\Pages;
+use Hata\Tables\Columns\TextColumn;
+use Hata\Tables\Filters\SelectFilter;
 use Hata\Widgets\DashboardWidget;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
@@ -16,6 +26,7 @@ use Tests\Fixtures\Pages\SalesDashboard;
 use Tests\Fixtures\Pages\SiteDashboard;
 use Tests\Fixtures\Widgets\FiltersWidget;
 use Tests\Fixtures\Widgets\HelloWidget;
+use Tests\Fixtures\Widgets\HiddenWidget;
 use Tests\TestCase;
 
 use function Livewire\on;
@@ -50,7 +61,8 @@ it('serves the dashboard page at the panel root with no query', function () {
         ->and($html)->toContain('Hello-Title')
         ->and(route('admin.dashboard'))->toEndWith('/admin')
         ->and(Route::has('admin.pages.dashboard'))->toBeFalse()
-        ->and(app(Pages::class)->find('dashboard')?->class)->toBe(Dashboard::class);
+        ->and(app(Pages::class)->find('dashboard'))->toBeNull()
+        ->and(app(Pages::class)->dashboardFor('admin'))->toBe(Dashboard::class);
 });
 
 it('keeps one dashboard item in the menu', function () {
@@ -71,7 +83,7 @@ it('lets a site replace the dashboard by registering its own page with the key d
     withSitePages($this, [SiteDashboard::class], function (): void {
         $this->actingAs(User::factory()->withPermissions(['admin.access'])->create());
 
-        expect(app(Pages::class)->find('dashboard')?->class)->toBe(SiteDashboard::class);
+        expect(app(Pages::class)->dashboardFor('admin'))->toBe(SiteDashboard::class);
 
         $this->get(route('admin.dashboard'))->assertOk()
             ->assertSee('data-test="dashboard-filters"', false)
@@ -93,7 +105,7 @@ it('serves a second dashboard as a Hata page with its own widgets', function () 
             ->and($html)->toContain('data-test="page-sales"')
             ->and($html)->toContain('data-widget="hello"')
             ->and($html)->toContain('Hello-Title')
-            ->and(app(Pages::class)->find('dashboard')?->class)->toBe(Dashboard::class);
+            ->and(app(Pages::class)->dashboardFor('admin'))->toBe(Dashboard::class);
     });
 });
 
@@ -104,20 +116,29 @@ it('passes the filters form state to every widget and updates them when a filter
         ->assertSet('filters', ['period' => '7d'])
         ->assertSee('Filters:{"period":"7d"}');
 
-    // each widget drawn already is handed the new state for its reactive `pageFilters` when the page re-renders
-    // (Livewire then updates it in the same round trip, without a reload)
-    $passed = [];
-    $off = on('mount.stub', function ($tag, $id, array $params) use (&$passed): void {
-        $passed[] = $params['pageFilters'] ?? null;
+    // the widget rendered with the page is handed the new state for its reactive `pageFilters` (Livewire updates it in
+    // the same round trip, without a reload); the lazy one is drawn anew under a key of the new state, so it mounts with
+    // it whether it had loaded or not
+    $stubbed = [];
+    $mounted = [];
+    $offStub = on('mount.stub', function ($tag, $id, array $params) use (&$stubbed): void {
+        $stubbed[] = $params['pageFilters'] ?? null;
+    });
+    $offMount = on('mount', function ($component, array $params, $key) use (&$mounted): void {
+        $mounted[$component::class] = [$params['pageFilters'] ?? null, $key];
     });
 
     try {
         $page->set('filters.period', '30d')->assertSet('filters', ['period' => '30d'])->assertHasNoErrors();
     } finally {
-        $off();
+        $offStub();
+        $offMount();
     }
 
-    expect($passed)->toBe([['period' => '30d'], ['period' => '30d']]);
+    expect($stubbed)->toBe([['period' => '30d']])
+        ->and(array_keys($mounted))->toBe([HelloWidget::class])
+        ->and($mounted[HelloWidget::class][0])->toBe(['period' => '30d'])
+        ->and($mounted[HelloWidget::class][1])->toStartWith('widget-hello-');
 
     Livewire::test(FiltersWidget::class, ['pageFilters' => ['period' => '30d']])->assertSee('Filters:{"period":"30d"}');
 });
@@ -160,16 +181,82 @@ it('draws no filters bar when filtersForm is empty', function () {
     Livewire::test(Dashboard::class)->assertSet('filters', []);
 });
 
-it('refuses a filter field a filters bar cannot hold', function () {
+it('refuses a filter field a filters bar cannot hold', function (Closure $field, string $message) {
     $this->actingAs(User::factory()->withPermissions(['admin.access'])->create());
 
     $page = new class extends Dashboard
     {
+        public static ?Closure $field = null;
+
         public function filtersForm(): array
         {
-            return [RichEditor::make('note')];
+            return [(self::$field)()];
         }
     };
+    $page::$field = $field;
 
-    expect(fn () => $page->getFiltersForm())->toThrow(InvalidArgumentException::class, 'The field [note] of the filters of the dashboard [dashboard] is formatted text');
+    expect(fn () => $page->getFiltersForm())->toThrow(InvalidArgumentException::class, 'The field [note] of the filters of the dashboard [dashboard] '.$message);
+})->with([
+    'rich text' => [fn () => RichEditor::make('note'), 'is formatted text'],
+    'a media file' => [fn () => MediaFile::make('note'), 'holds media files'],
+    'a gallery' => [fn () => Gallery::make('note'), 'holds media files'],
+    'a repeater' => [fn () => Repeater::make('note')->schema([TextInput::make('city')]), 'holds rows (Repeater)'],
+    'a builder' => [fn () => Builder::make('note')->blocks([Block::make('hero')->schema([TextInput::make('title')])]), 'holds rows (Builder)'],
+    'menu items' => [fn () => MenuItems::make('note'), 'holds rows (MenuItems)'],
+]);
+
+it('shows the empty state when every listed widget is hidden by its class', function () {
+    Hata::dashboard()->add(new DashboardWidget('hidden', HiddenWidget::class));
+    $this->actingAs(User::factory()->withPermissions(['admin.access'])->create());
+
+    $this->get(route('admin.dashboard'))->assertOk()
+        ->assertSee(__('hata::dashboard.empty.heading'))
+        ->assertDontSee('data-test="widget-grid"', false);
 });
+
+it('lists only the widgets the user may see by default', function () {
+    Hata::dashboard()->add(new DashboardWidget('hello', HelloWidget::class))->add(new DashboardWidget('users', HelloWidget::class, 'users.view'));
+    $this->actingAs(User::factory()->withPermissions(['admin.access'])->create());
+
+    expect(array_map(fn (DashboardWidget $widget): string => $widget->key, (new Dashboard)->getWidgets()))->toBe(['hello']);
+});
+
+it('refuses a dashboard that declares a table or table filters', function (string $class) {
+    expect(fn () => Hata::pages()->add($class))->toThrow(InvalidArgumentException::class, "The dashboard [{$class}] cannot be registered: it declares table() columns or filters()");
+})->with([
+    'table columns' => [TableDashboard::class],
+    'table filters' => [TableFiltersDashboard::class],
+]);
+
+it('refuses a page that takes the key dashboard without being a dashboard', function () {
+    expect(fn () => Hata::pages()->add(NotADashboardPage::class))->toThrow(InvalidArgumentException::class, "its key [dashboard] is the panels' dashboard");
+});
+
+class TableDashboard extends Dashboard
+{
+    public function key(): string
+    {
+        return 'table-board';
+    }
+
+    public function table(): array
+    {
+        return [TextColumn::make('name')];
+    }
+}
+
+class TableFiltersDashboard extends Dashboard
+{
+    public function filters(): array
+    {
+        return [SelectFilter::make('state')->options(['a' => 'A'])];
+    }
+}
+
+class NotADashboardPage extends Page
+{
+    public function key(): string
+    {
+        return 'dashboard';
+    }
+}

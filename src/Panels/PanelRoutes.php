@@ -5,7 +5,6 @@ namespace Hata\Panels;
 use Hata\Http\Controllers\Admin\ClusterController;
 use Hata\Http\Middleware\AuthorizeResourcePage;
 use Hata\Http\Middleware\ServePanel;
-use Hata\Pages\Dashboard;
 use Hata\Pages\PageEntry;
 use Hata\Pages\Pages;
 use Hata\Resources\Resource;
@@ -25,8 +24,8 @@ use InvalidArgumentException;
  * `auth`, `verified` (and the admin's `can:admin.access`), `ServePanel:<id>`, the panel's `authMiddleware()`; and the
  * route default `panel` (its id), which the panel's Livewire components read when they mount.
  *
- * - Every panel, the admin too, gets its dashboard at `/` (`<id>.dashboard`): the page registered under the key
- *   `dashboard` (`Hata\Pages\Dashboard`, or a site's subclass that replaced it), never at `<path>/dashboard`.
+ * - Every panel, the admin too, gets its dashboard at `/` (`<id>.dashboard`): the `Dashboard` subclass keyed
+ *   `dashboard` its pages list (`Pages::dashboardFor()`), else Hata's `Hata\Pages\Dashboard`.
  * - Each page at `<path>/<key>` (in a cluster `<path>/<cluster key>/<slug>`), named `<id>.pages.<key>`, with its
  *   `routeMiddleware()`; each cluster at `<path>/<cluster key>` (`<id>.clusters.<key>`), the redirect to the first of
  *   its pages the user may open in the panel. A first segment another route of the panel takes (in the admin, Hata's
@@ -151,14 +150,14 @@ final class PanelRoutes
 
     private function registerDashboard(Panel $panel): void
     {
-        $page = app(Pages::class)->find(Dashboard::KEY);
-        $class = $page !== null ? $page->class : Dashboard::class;
+        $class = app(Pages::class)->dashboardFor($panel->getId());
+        $middleware = app()->make($class)->routeMiddleware();
 
-        $this->group($panel, function () use ($panel, $page, $class): void {
+        $this->group($panel, function () use ($panel, $class, $middleware): void {
             Route::livewire('/', $class)
-                ->middleware($page?->page->routeMiddleware() ?? [])
                 ->defaults('panel', $panel->getId())
-                ->name($panel->routeName('dashboard'));
+                ->name($panel->routeName('dashboard'))
+                ->middleware($middleware);
         });
     }
 
@@ -185,11 +184,6 @@ final class PanelRoutes
             $clusters = [];
 
             foreach ($pages as $page) {
-                // the dashboard is at the panel's root (`registerDashboard()`)
-                if ($page->key === Dashboard::KEY) {
-                    continue;
-                }
-
                 $path = $page->path();
                 $segment = explode('/', $path)[0];
 

@@ -62,6 +62,9 @@ it('loads a widget lazily and bundles all of them in one request', function () {
     expect($html)->not->toContain('Hello-Body')->toContain('Hello-Title')
         ->and($html)->toContain('animate-pulse')
         ->and(substr_count($html, 'lazyIsolated&quot;:false'))->toBe(2)
+        // loaded right after the page, not when scrolled into view
+        ->and(substr_count($html, 'x-init="$wire.__lazyLoad('))->toBe(2)
+        ->and($html)->not->toContain('x-intersect="$wire.__lazyLoad(')
         ->and(substr_count($html, 'data-test="widget"'))->toBe(2);
 });
 
@@ -201,4 +204,24 @@ it('never polls from the placeholder', function () {
     $html = $this->get(route('admin.dashboard'))->assertOk()->getContent();
 
     expect($html)->toContain('Polling-Title')->not->toContain('wire:poll');
+});
+
+it('keeps the card when a widget description or polling interval throws in production', function () {
+    $this->app['env'] = 'production';
+    Log::spy();
+
+    $widget = new class extends HelloWidget
+    {
+        protected ?string $pollingInterval = 'often';
+
+        public function getDescription(): ?string
+        {
+            throw new RuntimeException('no description today');
+        }
+    };
+
+    Livewire::test($widget::class)->assertSee('Hello-Title')->assertSee('Hello-Body')->assertDontSeeHtml('wire:poll');
+    expect($widget->placeholder())->toContain('Hello-Title');
+
+    Log::shouldHaveReceived('warning')->atLeast()->times(3);
 });

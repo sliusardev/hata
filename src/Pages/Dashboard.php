@@ -19,11 +19,13 @@ use Illuminate\Support\Facades\Auth;
  * A dashboard (Filament's `Dashboard` page): the page header, a filters bar when `filtersForm()` has fields
  * (`HasFiltersForm`), and its widgets in one grid (`WidgetGrid`), each told the filters as `$pageFilters`.
  *
- * Hata registers it as its own page with the key `dashboard`, served at the root of every panel (`<panel>.dashboard`,
- * `admin.dashboard` for the admin) with no permission of its own besides the panel's; its menu item is the panel
- * menu's own. A site replaces it by registering a subclass that keeps the key (`config/hata.php` → `pages`, or a
- * panel's `pages()`). Any other subclass with a key of its own (`key()`) is a second dashboard: a Hata page at
- * `<admin>/<key>` with its menu item and its permission `<key>.view`, listing the widgets its `getWidgets()` gives.
+ * It is served at the root of every panel (`<panel>.dashboard`, `admin.dashboard` for the admin) with no permission of
+ * its own besides the panel's; its menu item is the panel menu's own. A panel replaces it with a subclass that keeps
+ * the key `dashboard`, listed among that panel's pages (`config/hata.php` → `pages` for the admin, a panel's
+ * `pages()`): one panel's dashboard never touches another's (`Pages::dashboardFor()`). Any other subclass with a key of
+ * its own (`key()`) is a second dashboard: a Hata page at `<admin>/<key>` with its menu item and its permission
+ * `<key>.view`, listing the widgets its `getWidgets()` gives. A dashboard declares no `table()` and no `filters()` (its
+ * `$filters` are its filters form's): the registry refuses one that does.
  *
  * The page's own request makes no query: the widgets are listed from code and their permissions, and each loads
  * lazily in the grid's one bundled request.
@@ -76,15 +78,17 @@ class Dashboard extends Page
     }
 
     /**
-     * The widgets, in order: by default every widget of the current panel's dashboard (`Hata::dashboard()`, a panel's
-     * `widgets()`); a second dashboard returns its own widget classes or entries. Only those the signed-in user may see
-     * are drawn.
+     * The widgets, in order: by default those of the current panel's dashboard (`Hata::dashboard()`, a panel's
+     * `widgets()`) the signed-in user may see; a second dashboard returns its own widget classes or entries, of which
+     * only those the user may see are drawn.
      *
      * @return list<class-string<Widget>|DashboardWidget>
      */
     public function getWidgets(): array
     {
-        return $this->pagePanel()->dashboard()->all();
+        $user = Auth::user();
+
+        return $user instanceof HataUser ? $this->pagePanel()->dashboard()->for($user) : [];
     }
 
     /**
@@ -99,7 +103,8 @@ class Dashboard extends Page
 
     /**
      * The widgets the signed-in user sees, as entries (a class read by `DashboardWidget::make()`), in `getWidgets()`'s
-     * order. Their permissions are code: no query.
+     * order: each entry's permission is asked here (a registry entry's a second time, `for()` asked it already; code,
+     * no query), and the grid leaves out those whose class hides them.
      *
      * @return list<DashboardWidget>
      */

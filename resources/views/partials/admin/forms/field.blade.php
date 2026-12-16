@@ -5,7 +5,7 @@
     $field and what partials/admin/forms/fields holds ($form, $images, $locale, $record, $context, $optionLabel,
     $afterField); `$shown` true when the caller has already left out a `hidden()` field, else it is checked here. A
     field with a `required()` closure is drawn as resolved for the form (`Field::resolvedFor()`). A translatable()
-    field draws one view per content language, with `<state path>.<name>.<locale>` (`data` but in a second form),, that language's code as $locale and
+    field draws one view per content language, with `<state path>.<name>.<locale>` (`data` but in a second form), that language's code as $locale and
     "<label> · <language>" as $fieldLabel, switched by a row of language tabs. A list's view gets the field's label key
     (`Form::labelKeyFor()`) as $labelKey, under which its items' fields are named. `$afterField`
     (`['name' => …, 'view' => …, 'data' => [...]]`) draws a view right after the field of that name, full width (a

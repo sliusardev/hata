@@ -1,0 +1,31 @@
+<?php
+
+namespace Tests\Fixtures\Pages;
+
+use Hata\Forms\Components\Select;
+use Hata\Pages\Dashboard;
+use Tests\Fixtures\Widgets\FiltersWidget;
+use Tests\Fixtures\Widgets\LazyFiltersWidget;
+
+/**
+ * A second dashboard for the browser suite: a period filter, a lazy widget and one rendered with the page, each printing it.
+ */
+class LiveFiltersDashboard extends Dashboard
+{
+    public function key(): string
+    {
+        return 'live-board';
+    }
+
+    public function filtersForm(): array
+    {
+        return [
+            Select::make('period')->options(['7d' => 'Last 7 days', '30d' => 'Last 30 days', '90d' => 'Last 90 days'])->default('7d')->required(),
+        ];
+    }
+
+    public function getWidgets(): array
+    {
+        return [LazyFiltersWidget::class, FiltersWidget::class];
+    }
+}
