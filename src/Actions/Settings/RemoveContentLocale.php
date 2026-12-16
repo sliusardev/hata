@@ -35,7 +35,8 @@ class RemoveContentLocale extends ContentLocaleAction
         }
 
         foreach (app(Resources::class)->all() as $resource) {
-            if (! $resource->isTranslatable()) {
+            // a group's records are its members'
+            if (! $resource->isTranslatable() || $resource->isGroup()) {
                 continue;
             }
 

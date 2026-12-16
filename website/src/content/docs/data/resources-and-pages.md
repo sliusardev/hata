@@ -134,6 +134,10 @@ class EquipmentResource extends Resource
 - `aside()` puts a field in the side column; `Section::make(...)->schema([...])` groups fields in a card.
 - The list's query count does not grow with its rows: `category.name` is loaded once for the page.
 
+While the list has no records yet it says "Nothing here yet"; a resource or a page names its own empty state with
+`emptyStateHeading()` and `emptyStateDescription()` (a text or a translation key) and `emptyStateIcon()`, as in
+Filament: `return 'hata_resources.equipment.empty.heading';`.
+
 On the category's form, list its equipment with an Add button: `Repeater::make('equipment')->relationship()->asList()`,
 and count it in the list with `TextColumn::make('equipment_count')->counts('equipment')->sortable()`.
 
@@ -226,6 +230,31 @@ Hata::formCards('resources.equipment')->add(FormCard::info('stock', 'admin.cards
 
 An information card draws a view of your own beside the form's fields, given the record (`$record`, null on a new
 one). Inside the form itself, `Placeholder::make('hint')->content('...')` shows a note among the fields.
+
+### Resources in clusters
+
+A cluster (`php artisan hata:cluster Catalogue`) is one menu entry with a bar of tabs. Pages join it with `cluster()`,
+and so can a resource, as in Filament:
+
+```php
+public function cluster(): ?string
+{
+    return \App\Hata\Clusters\CatalogueCluster::class;
+}
+```
+
+The resource's list and forms then live under the cluster (`/admin/catalogue/equipment`, the route
+`admin.catalogue.equipment.index`), its list is a tab beside the cluster's pages, and the cluster's menu entry stands
+for it. `slug()` changes its segment. Hata's own Blocks screen is built this way: All blocks is a resource, Positions a
+page.
+
+### One list of several resources
+
+When several resources share one table (kinds of records told apart by a column), a `ResourceGroup` lists them all in
+one list, each record still edited, authorized and deleted through its own resource. Hata's All blocks is one: every
+block type in one list, with a Type filter. A group declares its `members()`, `memberFor($record)` (from the record's
+column, no query) and `scopeToMembers()` (one `whereIn`); it owns no permissions or form of its own. The details are
+in the [resources reference](/hata/reference/resources/#resource-groups).
 
 ## 6. Public pages, also at the site's root
 

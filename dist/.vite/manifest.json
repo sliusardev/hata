@@ -36,7 +36,7 @@
     "src": "node_modules/cropperjs/dist/cropper.css"
   },
   "node_modules/cropperjs/dist/cropper.js": {
-    "file": "assets/cropper-rOTQIUqA.js",
+    "file": "assets/cropper-ZAg_ryym.js",
     "name": "cropper",
     "src": "node_modules/cropperjs/dist/cropper.js",
     "isDynamicEntry": true,
@@ -45,7 +45,7 @@
     ]
   },
   "resources/css/app.css": {
-    "file": "assets/app-D4MZMHUn.css",
+    "file": "assets/app-TVcr9JFX.css",
     "name": "app",
     "names": [
       "app.css"
@@ -63,12 +63,13 @@
     "isEntry": true
   },
   "resources/js/app.js": {
-    "file": "assets/app-CQv6cd_l.js",
+    "file": "assets/app-esrqcx5a.js",
     "name": "app",
     "src": "resources/js/app.js",
     "isEntry": true,
     "dynamicImports": [
       "node_modules/cropperjs/dist/cropper.js",
+      "resources/js/sortable-core.js",
       "resources/js/rich-text.js",
       "resources/js/rich-text-source.js"
     ]
@@ -96,5 +97,11 @@
     "imports": [
       "_w3c-keyname-BOAvb0qz.js"
     ]
+  },
+  "resources/js/sortable-core.js": {
+    "file": "assets/sortable-core-IYTeqL3M.js",
+    "name": "sortable-core",
+    "src": "resources/js/sortable-core.js",
+    "isDynamicEntry": true
   }
 }

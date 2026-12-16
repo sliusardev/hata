@@ -7,6 +7,7 @@ use Hata\Contracts\HataUser;
 use Hata\Enums\EntryStatus;
 use Hata\Exceptions\ProtectedActionException;
 use Hata\Resources\Resource;
+use Hata\Resources\ResourceGroup;
 use Hata\Support\Admin\Lists\ListContext;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Collection;
@@ -14,8 +15,7 @@ use Illuminate\Database\Eloquent\Model;
 use LogicException;
 
 /**
- * Publishes a record of a `Publishable` resource, or takes it off the site, without opening its form, as content's
- * `SetEntryStatus` does: publishing a record with no date, or with a date still ahead, dates it now (it goes live at
+ * Publishes a record of a `Publishable` resource, or takes it off the site, without opening its form: publishing a record with no date, or with a date still ahead, dates it now (it goes live at
  * once); taking it off keeps the date for the next time. Nothing else of the record changes (only the status, the date and
  * `updated_at` are written, through the model's `save()`, so its own events run; the resource's `beforeSave()` and
  * `afterSave()` hooks are the form's, not run here). Needs `edit` on the record.
@@ -32,7 +32,8 @@ class SetRecordStatus
 
     /**
      * As a list's handler: sets the status of the record, or of each of the selected records, and says what it did.
-     * A selected record the user may not edit is kept and counted, and the message names both counts.
+     * A selected record the user may not edit is kept and counted, and the message names both counts. On a group's
+     * list each goes through its member (`recordResource()`), and the group words the refusal (`refusedMessage()`).
      *
      * @param  Model|Collection<int, Model>  $records
      *
@@ -64,20 +65,23 @@ class SetRecordStatus
         }
 
         if ($changed === 0 && $refused > 0) {
-            throw new ProtectedActionException(trans_choice('hata::resources.messages.status_refused_many', $refused));
+            throw new ProtectedActionException(ResourceGroup::refusal($resource, 'hata::resources.messages.status_refused_many', $refused));
         }
 
         $message = trans_choice("hata::resources.messages.{$verb}_many", $changed);
 
-        return $refused === 0 ? $message : $message.' '.trans_choice('hata::resources.messages.status_refused_many', $refused);
+        return $refused === 0 ? $message : $message.' '.ResourceGroup::refusal($resource, 'hata::resources.messages.status_refused_many', $refused);
     }
 
     /**
-     * @throws AuthorizationException when the resource does not publish, the user may not edit the record (none may on a read-only resource), or the record is in the trash
+     * @throws AuthorizationException when the resource does not publish or its form does not set the publication (`publishesInForm()`), the user may not edit the record (none may on a read-only resource), the record is in the trash, or no member of a group owns it
      */
     public function handle(HataUser $actor, Resource $resource, Model $record, EntryStatus $status): void
     {
-        if (! $resource->publishes() || ! $record instanceof ($resource::getModel()) || ! $resource->allows('edit', $actor, $record)) {
+        // a group's record is changed through its member, with the member's rules
+        $resource = $resource->recordResource($record);
+
+        if (! $resource->publishes() || ! $resource->publishesInForm() || ! $record instanceof ($resource::getModel()) || ! $resource->allows('edit', $actor, $record)) {
             throw new AuthorizationException;
         }
 

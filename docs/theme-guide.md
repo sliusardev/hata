@@ -396,6 +396,16 @@ To add a position (a sidebar, say), add it to `positions` in `theme.php` and pri
 A position's key is lowercase letters and digits, with single hyphens or underscores between them (`sidebar`,
 `home-top`, `home_text`). The label is plain text, or a key of the strings file (`'theme::trans.positions.sidebar'`).
 
+If your view draws a menu in a position only so many levels deep (step 5 below draws two), say so, and the menu
+editor offers no deeper items there:
+
+```php
+'positions' => [
+    'header' => ['label' => 'Header', 'menuDepth' => 2],
+    'footer' => 'Footer',
+],
+```
+
 ## Step 5. The menu's own markup (optional)
 
 Without a view of its own, a menu is printed with Hata's markup, which carries no Tailwind classes:
@@ -412,7 +422,9 @@ Without a view of its own, a menu is printed with Hata's markup, which carries n
 
 So a theme draws its menu itself: create `blocks/menu.blade.php` in the theme. It receives
 `$fields['items']`; each item has `label`, `url`, `current` (this page), `active` (this page or one under it) and
-`children` (a list of items of the same shape, up to three levels):
+`children` (a list of items of the same shape, as deep as the menu's field allows: three levels unless the site
+sets another in `hata.content.menu_depth`). This view draws two levels; to draw every level, include a partial of the theme for the
+children from itself, as Hata's `partials/site/menu-items.blade.php` does:
 
 ```blade
 <ul class="nav">
@@ -966,7 +978,7 @@ Rules for a component of the theme:
 | `errors/404` | `$status`, `$message` |
 | `resources/<key>/show`, its templates | `$record`, `$resource`, `$fields`, `$breadcrumbs`, `$ancestors`, `$children`, `$records` (or null), `$recordsResource`, `$image`, `$preview`, `$editUrl` |
 | `resources/<key>/list` | `$resource`, `$records` |
-| `blocks/<type>` | `$block`, `$fields`, `$body`, `$position` |
+| `blocks/<type>` | `$block`, `$fields`, `$body`, `$position`, `$menuDepth` (the levels the position draws a menu, null for no limit) |
 
 On a record (`$entry`, `$record`): `title`, `excerpt`, `url()`, `publishedOn()`, `image` (null or a file),
 `breadcrumbs()`, `subpages()` (the pages under it), `parentPage()` (the page above it, or null).

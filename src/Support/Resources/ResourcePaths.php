@@ -18,6 +18,7 @@ use Hata\Support\PublicSite\Slugs;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
@@ -303,9 +304,13 @@ class ResourcePaths
      * (`detachChildrenOf()`; a child deleted in the same batch stays) and removes the redirects to them. Nothing for a
      * model without a registered public resource.
      *
-     * @param  list<int|string>  $keys
+     * `$keys` are the rows' keys, or the purge's query of its rows still in the trash: then the statements read the
+     * rows themselves (subqueries, no query of their own), so a row another request restored since its selection
+     * keeps its children and its redirects.
+     *
+     * @param  list<int|string>|Builder<Model>  $keys
      */
-    public function purging(Model $model, array $keys): void
+    public function purging(Model $model, array|Builder $keys): void
     {
         $resource = $this->publicResourceOf($model);
 
@@ -314,7 +319,10 @@ class ResourcePaths
         }
 
         $this->detachChildrenOf($resource, $keys);
-        ResourceRedirect::query()->where('resource', $resource->key())->whereIn('record_key', $keys)->delete();
+        ResourceRedirect::query()
+            ->where('resource', $resource->key())
+            ->whereIn('record_key', is_array($keys) ? $keys : (clone $keys)->select($model->getQualifiedKeyName()))
+            ->delete();
     }
 
     /**
@@ -756,10 +764,18 @@ class ResourcePaths
      * cascade deletes the children with the parent, a restriction refuses the delete. One Eloquent save per child
      * (about five queries, plus its own move): paid only by a delete for good.
      *
-     * @param  list<int|string>  $keys
+     * `$keys` may be the purge's query of its rows still in the trash (`purging()`): read as a derived table, so the
+     * select of a child of the same table never names that table in its own subquery (MySQL refuses that, 1093, once
+     * a statement writes the table).
+     *
+     * @param  list<int|string>|Builder<Model>  $keys
      */
-    private function detachChildrenOf(Resource $resource, array $keys): void
+    private function detachChildrenOf(Resource $resource, array|Builder $keys): void
     {
+        $parents = is_array($keys) ? $keys : DB::query()
+            ->fromSub((clone $keys)->select($keys->getModel()->getQualifiedKeyName().' as purged_key'), 'purged')
+            ->select('purged.purged_key');
+
         foreach ($this->childRelations($resource) as [$child, $relation]) {
             $model = $child->newModel();
             $foreignKey = $this->belongsTo($model, $relation)->getForeignKeyName();
@@ -769,8 +785,8 @@ class ResourcePaths
             }
 
             $model->newQueryWithoutScopes()
-                ->whereIn($model->qualifyColumn($foreignKey), $keys)
-                ->when($child->key() === $resource->key(), fn (Builder $query) => $query->whereKeyNot($keys))
+                ->whereIn($model->qualifyColumn($foreignKey), $parents)
+                ->when($child->key() === $resource->key(), fn (Builder $query) => $query->whereNotIn($model->getQualifiedKeyName(), $parents))
                 ->get()
                 ->each(function (Model $record) use ($foreignKey, $relation): void {
                     $record->setAttribute($foreignKey, null);

@@ -355,6 +355,11 @@ Builder::make('content')->blocks([
 A plain `Repeater` gained the same row tools: `collapsible()`, `collapsed()`, `cloneable()`, `itemLabel()`, and a
 `RichEditor` among its row fields.
 
+Rows and blocks are reordered by dragging their handle (or with up and down, for the keyboard), in every list: a
+`Repeater`, a `Builder` and the lists inside its blocks, and a relationship `Repeater`. It is on by default;
+`->reorderable(false)` (Filament's name) keeps a list in the order it was written. The drag is the menu editor's,
+shared, and its script loads only on a page that has such a list.
+
 ### From the fields to the page
 
 Nothing ties a block to its look except two names: the block's name is its view's file name, and a field's name is a

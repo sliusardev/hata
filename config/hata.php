@@ -242,6 +242,20 @@ return [
 
         /*
         |--------------------------------------------------------------------------
+        | Menu depth
+        |--------------------------------------------------------------------------
+        |
+        | How many levels deep the built-in Menu block's items may go: 1 is a
+        | flat list, 3 by default, no upper limit. A theme may draw fewer in a
+        | position (`menuDepth` in its manifest), and the editor then holds to
+        | that. A subclass of MenuBlock with its own `maxDepth()` wins over this.
+        |
+        */
+
+        'menu_depth' => 3,
+
+        /*
+        |--------------------------------------------------------------------------
         | Content languages
         |--------------------------------------------------------------------------
         |

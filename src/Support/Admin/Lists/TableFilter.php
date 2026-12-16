@@ -15,7 +15,10 @@ use Hata\Support\Admin\Registry\HasChanges;
  * `Closure(HataUser, ListContext): bool`. `$placeholder` names the choice of no value (a translation key or plain
  * text; by default "<label>: all"). `$applyToCollection` narrows a table of array records (`Page::records()`): a
  * `Closure(array<string, mixed> $row, string $value): bool` that keeps a row, called only for a value that is one of
- * the options; a filter without one cannot narrow such a table.
+ * the options; a filter without one cannot narrow such a table. `$persistsOnClear` keeps the filter's value when the
+ * list's filters are cleared (what the list is about, as the Blocks list's Type): it does not make the list
+ * "filtered". `$rowsOnly` narrows the rows shown only, as the search does: not the tabs' counts, nor what "Empty the
+ * trash" empties.
  *
  * The options after `apply` are best given as named arguments.
  */
@@ -39,5 +42,7 @@ final readonly class TableFilter implements Entry
         public int $order = 100,
         public ?string $placeholder = null,
         public ?Closure $applyToCollection = null,
+        public bool $persistsOnClear = false,
+        public bool $rowsOnly = false,
     ) {}
 }

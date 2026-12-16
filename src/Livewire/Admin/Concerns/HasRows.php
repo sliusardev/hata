@@ -109,19 +109,34 @@ trait HasRows
     }
 
     /**
-     * Swaps the item with its neighbour above (-1) or below (1).
+     * Swaps the item with its neighbour above (-1) or below (1): the up and down buttons.
      */
     public function moveRow(string $path, int $index, int $direction): void
     {
+        $this->moveRowTo($path, $index, $index + ($direction < 0 ? -1 : 1));
+    }
+
+    /**
+     * Moves the item `$from` to the place `$to`, the items between shifting by one: a drop of a drag. `$from` is the
+     * item's key (`RowsField::ROW_KEY`, what a drag sends: an item another action moved since the list was drawn is
+     * still the one moved) or its index (the up and down buttons). Nothing for a list that is read-only or not
+     * `reorderable()`, an unknown key, or an index outside the list.
+     */
+    public function moveRowTo(string $path, int|string $from, int $to): void
+    {
         $list = $this->editableRows($path);
         $items = $list === null ? [] : $this->rowItems($list);
-        $target = $index + ($direction < 0 ? -1 : 1);
 
-        if ($list === null || ! array_key_exists($index, $items) || ! array_key_exists($target, $items)) {
+        if (is_string($from)) {
+            $from = array_find_key($items, fn (array $item): bool => ($item[RowsField::ROW_KEY] ?? null) === $from) ?? -1;
+        }
+
+        if ($list === null || ! $list->field->isReorderable || $from === $to || ! array_key_exists($from, $items) || ! array_key_exists($to, $items)) {
             return;
         }
 
-        [$items[$index], $items[$target]] = [$items[$target], $items[$index]];
+        $moved = array_splice($items, $from, 1);
+        array_splice($items, $to, 0, $moved);
 
         $this->putRows($list, $items);
     }

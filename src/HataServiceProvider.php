@@ -22,13 +22,14 @@ use Hata\Console\Commands\MakeResource;
 use Hata\Console\Commands\MakeTheme;
 use Hata\Console\Commands\MoveMediaDisk;
 use Hata\Console\Commands\OptimizeMedia;
-use Hata\Console\Commands\PruneContentTrash;
 use Hata\Console\Commands\PruneMediaDeletions;
 use Hata\Console\Commands\ReindexContentSearch;
 use Hata\Console\Commands\ReindexResourceSearch;
 use Hata\Console\Commands\ResourcesPathsCommand;
 use Hata\Console\Commands\ResourcesPruneTrashCommand;
 use Hata\Console\Commands\SyncPermissions;
+use Hata\Content\BlocksCluster;
+use Hata\Content\Pages\BlockPositionsPage;
 use Hata\Contracts\HataUser;
 use Hata\Http\Middleware\AuthorizeResourcePage;
 use Hata\Http\Middleware\EnsureRegistrationIsEnabled;
@@ -161,7 +162,7 @@ class HataServiceProvider extends ServiceProvider
      *
      * @var list<class-string<Page>>
      */
-    private const array OWN_PAGES = [ThemesPage::class, MaintenanceActionsPage::class, MaintenanceJournalPage::class, MaintenanceLogsPage::class, SiteSettingsPage::class, AccessSettingsPage::class, MailSettingsPage::class, LanguagesSettingsPage::class, ContentTypesSettingsPage::class, AppearanceSettingsPage::class, MediaSettingsPage::class, LanguagePage::class, SecurityPage::class, AppearancePage::class];
+    private const array OWN_PAGES = [ThemesPage::class, BlockPositionsPage::class, MaintenanceActionsPage::class, MaintenanceJournalPage::class, MaintenanceLogsPage::class, SiteSettingsPage::class, AccessSettingsPage::class, MailSettingsPage::class, LanguagesSettingsPage::class, ContentTypesSettingsPage::class, AppearanceSettingsPage::class, MediaSettingsPage::class, LanguagePage::class, SecurityPage::class, AppearancePage::class];
 
     /**
      * The account's Profile page class from `hata.account.profile_page` (default `ProfilePage`), refused unless it is
@@ -241,6 +242,12 @@ class HataServiceProvider extends ServiceProvider
             $pages->addOwnCluster(MaintenanceCluster::class);
             $pages->addOwnCluster(SettingsCluster::class);
             $pages->addOwnCluster(AccountCluster::class);
+            $pages->addOwnCluster(BlocksCluster::class);
+
+            // Bound before any page is made: a page that reads the resources while it registers (its table(),
+            // filters(), recordActions() or permission()) builds them, and a resource in a cluster (All blocks, always
+            // registered) asks for this registry, which then is this one, not a second build that recurses forever.
+            $this->app->instance(Pages::class, $pages);
 
             foreach (self::OWN_PAGES as $class) {
                 $pages->addOwn($class);
@@ -410,7 +417,6 @@ class HataServiceProvider extends ServiceProvider
             MakeTheme::class,
             MoveMediaDisk::class,
             OptimizeMedia::class,
-            PruneContentTrash::class,
             PruneMediaDeletions::class,
             ResourcesPathsCommand::class,
             ResourcesPruneTrashCommand::class,
@@ -419,7 +425,6 @@ class HataServiceProvider extends ServiceProvider
 
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
             $schedule->command('hata:media-prune-deleted')->daily();
-            $schedule->command('hata:content-prune-trash')->daily();
             $schedule->command('hata:resources-prune-trash')->daily();
         });
 
@@ -487,7 +492,7 @@ class HataServiceProvider extends ServiceProvider
      * Hata's own list columns of the content lists (the users list's are `UserResource::table()`, a content type's own
      * are `ContentType::table()`, its terms' and records' `ContentServiceProvider`'s): the state (order 18, a type
      * with the `publication` part, outside the trash) and the day a trashed record goes for good (order 60), read
-     * from the row; the Blocks list adds the author and the date.
+     * from the row; All blocks adds the type, the position, the author and the date.
      */
     private function registerListColumns(): void
     {
@@ -497,10 +502,10 @@ class HataServiceProvider extends ServiceProvider
             ->add(new TableColumn('status', 'hata::content.list.columns.status', $views.'status', visibleIn: fn (ListContext $context): bool => ! $context->isTrash() && $context->supports('publication'), order: 18, visibleFrom: 'md'))
             ->add(new TableColumn('removal', 'hata::content.list.columns.removal', $views.'removal', visibleIn: fn (ListContext $context): bool => $context->isTrash(), order: 60, visibleFrom: 'lg'));
 
-        // The Blocks list: a block's type (its label from the registry, no query) while the list holds several types,
-        // and its position, read with the rows (a subquery, no query of its own).
+        // All blocks (`BlocksResource`), after the title: a block's type (its label from the registry, no query) while
+        // the list holds several types, and its position, read with the rows (a subquery, no query of its own).
         $this->app->make(TableColumns::class)->on('content.@blocks')
-            ->add(new TableColumn('type', 'hata::blocks.list.columns.type', $views.'type', visibleIn: fn (ListContext $context): bool => $context->type === null, order: 3, visibleFrom: 'md'))
+            ->add(new TableColumn('type', 'hata::blocks.list.columns.type', $views.'type', visibleIn: fn (ListContext $context): bool => count($context->types) > 1, order: 12, visibleFrom: 'md'))
             ->add(new TableColumn('author', 'hata::content.list.columns.author', $views.'author', visibleIn: fn (ListContext $context): bool => $context->supports('author'), order: 40, visibleFrom: 'lg'))
             ->add(new TableColumn(
                 'date',
@@ -519,7 +524,7 @@ class HataServiceProvider extends ServiceProvider
                     ->select('position')
                     ->whereColumn('block_placements.entry_group_id', 'entries.entry_group_id')
                     ->limit(1)]),
-                order: 5,
+                order: 14,
             ));
     }
 

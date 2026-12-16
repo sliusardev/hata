@@ -51,6 +51,11 @@ abstract class RowsField extends Field
     public bool $isCloneable = false;
 
     /**
+     * Whether the items change places: a drag by the handle and the up and down buttons (on by default, as Filament's).
+     */
+    public bool $isReorderable = true;
+
+    /**
      * The fields an item holds, or null when the item's kind is unknown.
      *
      * @param  array<array-key, mixed>  $item
@@ -148,6 +153,17 @@ abstract class RowsField extends Field
     public function collapsed(bool $on = true): static
     {
         $this->startsCollapsed = $on;
+
+        return $this;
+    }
+
+    /**
+     * Whether the items change places (Filament's name): `false` draws no drag handle and no up and down buttons, and
+     * the page refuses a move. A read-only form draws neither anyway.
+     */
+    public function reorderable(bool $condition = true): static
+    {
+        $this->isReorderable = $condition;
 
         return $this;
     }

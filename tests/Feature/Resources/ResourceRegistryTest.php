@@ -1,6 +1,8 @@
 <?php
 
 use App\Models\User;
+use Hata\Content\BlocksResource;
+use Hata\Content\ContentType;
 use Hata\Exceptions\ResourceRegistrationException;
 use Hata\Forms\Components\TextInput;
 use Hata\Hata;
@@ -8,6 +10,7 @@ use Hata\Resources\Resource;
 use Hata\Resources\Resources;
 use Hata\Resources\UserResource;
 use Hata\Support\Admin\AdminMenu;
+use Hata\Support\Content\ContentTypes;
 use Hata\Support\Permissions\PermissionRegistry;
 use Illuminate\Container\Container;
 use Illuminate\Database\Eloquent\Model;
@@ -60,8 +63,8 @@ test('the resources listed in the config are registered by their keys', function
     $resources = app(Resources::class);
 
     // Hata's own users and roles resources first (core: their own routes, outside the generic pattern)
-    // the content types are resources too (kind `Content`), at their own addresses
-    expect(array_keys($resources->all()))->toBe(['users', 'roles', 'makers', 'machines', 'offices', 'pages'])
+    // the content types are resources too (kind `Content`), at their own addresses, and All blocks, the group of the block types
+    expect(array_keys($resources->all()))->toBe(['users', 'roles', 'makers', 'machines', 'offices', 'blocks', 'pages'])
         ->and($resources->get('machines'))->toBeInstanceOf(MachineResource::class)
         ->and($resources->find('nothing'))->toBeNull()
         ->and($resources->pattern())->toBe('makers|machines|offices')
@@ -191,4 +194,40 @@ test('a module that adds a resource through Hata::resources() in its boot() gets
         Facade::setFacadeApplication($this->app);
         Container::setInstance($this->app);
     }
+});
+
+it('keeps the key blocks for Hata\'s All blocks: no site content type or resource takes it', function () {
+    $type = new class extends ContentType
+    {
+        public function key(): string
+        {
+            return 'blocks';
+        }
+
+        public function modelLabel(): string
+        {
+            return 'Block';
+        }
+
+        public function navigationIcon(): string
+        {
+            return 'cube';
+        }
+
+        public function hierarchical(): bool
+        {
+            return false;
+        }
+
+        public function base(string $locale): ?string
+        {
+            return 'blocks';
+        }
+    };
+
+    expect(fn () => app(ContentTypes::class)->register($type))
+        ->toThrow(InvalidArgumentException::class, "The key [blocks] is Hata's own: All blocks")
+        ->and(fn () => app(Resources::class)->register($type))
+        ->toThrow(ResourceRegistrationException::class, "The key [blocks] is Hata's own: All blocks")
+        ->and(app(Resources::class)->get('blocks'))->toBeInstanceOf(BlocksResource::class);
 });

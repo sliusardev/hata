@@ -104,6 +104,11 @@ on the model (below).
 | `can(string $action, HataUser $user, ?Model $record = null)` | whether the user may `view`, `create`, `edit` or `delete`: the permission `<key>.<action>` by default; a site narrows it here |
 | `allows(...)` (final) | what Hata asks before it shows or takes an action: `can()`, and only `view` on a read-only resource, even for a super admin |
 | `getPages()` | Livewire components that replace Hata's `index`, `create` or `edit` page (below) |
+| `cluster()`, `slug()` | the cluster the resource is a tab of (a `Cluster` class, null by default) and its segment there (`key()` by default): "Resources in clusters" |
+| `activatesClusterMenu(Request $request)` | whether its cluster's menu entry is current on a page beyond its own routes (false; must not query): "Resources in clusters" |
+| `createLabel()` | the label of a control that leads to its create page beside others (a group's create control): "Add" by default |
+| `recordResource(Model $record)` | the resource that owns the record's rules: `$this`; a group's member ("Resource groups") |
+| `isGroup()` (final) | whether it is a `ResourceGroup`, which the consumers acting on data skip |
 | `maxContentWidth()`, `contentAlignment()` | the width (`'full'`, `'3xl'` … `'7xl'`, `'screen-2xl'`) and the alignment (`'left'`, `'center'`) of the resource's list and forms, replaced ones too; null (the default) takes the panel's `hata.panel.max_content_width`/`content_alignment`, else the page's own: the list full, a form with a side column `7xl`, one without `3xl` ([admin-extensions](admin-extensions.md), "Content width and alignment") |
 | `contentWidth(string $natural = 'full')` (final) | the resolved width for `<x-hata::admin.content :width>`; a replaced page passes its own width (`'7xl'`) |
 | `isTranslatable()`, `publishes()`, `trashes()` (final) | whether the model uses `Translatable`, `Publishable`, `SoftDeletes` (read once per resource instance; "Translations, publishing and trash") |
@@ -328,7 +333,16 @@ removed ones deleted.
   one), `ColorPicker` (`HasManyRepeater::SUB_FIELDS`).
 - `orderColumn('position')`: the child's column that keeps the rows' order (`sort` when none is named); a drag
   rewrites it.
+- `reorderable(bool $condition = true)` (Filament's name, on by default): the rows drag by their handle (the shared
+  drag, [admin-extensions](admin-extensions.md), "Drag to reorder") and move with up and down, all through
+  `ResourceFormPage::moveChildRow($field, $from, $to)`; `reorderable(false)` draws neither, and the page then moves
+  nothing (a forged call changes nothing). A read-only form draws neither either. Nothing is stored before Save.
 - `maxItems(n)`: the most rows the form takes (100 unless set).
+- A row's sub-fields sit side by side when the row itself is wide enough (about 11rem a field, a container query),
+  and one under another below that, in a narrow main column as on a phone.
+- A row keeps its element across a move (keyed by its id), and its sub-fields are keyed by its place too: their
+  inputs bind to the row's index, so a moved or shifted row's inputs are made anew at its new place and show its own
+  values.
 - A row's id only finds a child of the record being saved; the foreign key and the order column are set by Hata.
 - A removed row that other rows still point at (a foreign key refuses the delete) is kept, and the save stops with
   the error `rows_in_use` under the rows. Nothing is saved.
@@ -352,7 +366,7 @@ with any of `view`, `edit` and `create`, and answers 404 for a resource that is 
 switched-off content type). The address keeps the search (`q`), the sort (`sort`, `dir`), the filters
 (`filter[...]`) and the page. A content type's list is this page at `<admin>/content/<key>` (`admin.content.index`,
 [content](content.md), "Admin"); a resource whose `getListRedirectUrl($query)` answers an address sends the user there
-instead, with the list's view (`tab`, `q`, `locale`, `sort`, `dir`; a block type's list is the Blocks page), once the
+instead, with the list's view (`tab`, `q`, `locale`, `sort`, `dir`; a block type's list is All blocks, `?filter[type]=<key>`), once the
 list's own authorization passed (a user without `view`, `edit` or `create` gets 403, not the redirect).
 
 **A tree** (`treeRelation()`: a resource whose public address is `nestedIn()` a parent, and the hierarchical content
@@ -467,6 +481,16 @@ The first column links to the record's edit page, for a user that page opens for
 
 Only a value that is one of a filter's options narrows the list; anything else in the address is ignored.
 
+Two flags on every filter (Hata's own, general seams; `TableFilter::$persistsOnClear`, `$rowsOnly` for a filter
+registered directly):
+
+| Method | Meaning |
+|---|---|
+| `persistsOnClear(bool $condition = true)` | Clear filters keeps the filter's value, and the value does not make the list count as filtered (the empty state stays "nothing yet" with its create control, not "nothing matches"): a filter that says what the list is about rather than narrowing it (All blocks' Type) |
+| `rowsOnly(bool $condition = true)` | the filter narrows the rows shown only: the Publication tabs' counts and "Empty the trash" ignore it, as they ignore the search: a filter about where a record sits rather than which records the list is about (All blocks' Position) |
+
+Both are read from the compiled entry, no query.
+
 **Search.** The search box shows when the model uses `Searchable` (or, for a core resource's model, `HasSearchIndex`). The match is one `LIKE` on the `search_index`
 column, which holds the lowercased text of the fields and columns marked `searchable()` (a `Select`: `searchableInList()`). So it ignores case the same
 way on SQLite, MySQL and PostgreSQL, Cyrillic included (decisions 20 and 84). See "The search index" below.
@@ -476,8 +500,9 @@ The default order is the visible sortable column of that key when the table has 
 `Resource::applyDefaultSort($query, $direction)` (by default the model's column of that name; a content type orders by
 `coalesce(published_at, created_at)`, so a `table()` without its `date` column still opens).
 
-**Actions.** Hata's own, registered on `resources.*` and `content.*` (so a site removes or changes them by key; on
-`content.*` each needs the list's resource, so the Blocks list keeps its own):
+**Actions.** Hata's own, registered on `resources.*` and `content.*` (so a site removes or changes them by key; each
+acts on a record through `recordResource($record)`, so a group's list, All blocks, runs them per record through its
+member):
 
 | Registry | Key | Order | What |
 |---|---|---|---|
@@ -514,6 +539,19 @@ of Hata's own row actions (`Resources::OWN_ROW_ACTIONS`: `edit`, `show`, `view`,
 registry. Their closures run with the `Resource` as `$this` (it holds no state). Like every row action they are not
 shown in the trash. A record deleted or moved out of the tab since the list was drawn answers any row action (Hata's
 Delete too) with a danger toast, "This record no longer exists.", never an error page.
+
+**Empty state.** `emptyStateHeading(): ?string`, `emptyStateDescription(): ?string` and `emptyStateIcon(): ?string`
+(Filament's names) give the list's empty state while the resource has no record yet: a text or a translation key
+(passed through `__()`), a Flux icon name; null (the default) for "Nothing here yet", its line and the resource's
+`navigationIcon()`. An empty tab, an empty Trash tab and a search or filter that finds nothing keep Hata's own texts,
+which say why the list is empty. No query of its own: read only when the list is empty.
+
+```php
+public function emptyStateHeading(): ?string
+{
+    return 'hata_resources.machines.empty.heading';
+}
+```
 
 **Row classes.** `recordClasses(): ?Closure` (Filament's name), as on a Hata page: a `Closure(Model): string|array|null`
 whose classes go on the record's row (an array as Blade's `@class` takes it), null (the default) for none. It runs
@@ -766,7 +804,8 @@ go through `recordQuery()` (`getEloquentQuery()`, then the panel's scope, [panel
   the admin and the list. No query: the labels and permissions come from code.
 - **Routes** (`routes/admin.php`, registered once every provider has booted): `resources/{resource}`,
   `resources/{resource}/create` and `resources/{resource}/{record}/edit`, named `admin.resources.index|create|edit`,
-  `{resource}` constrained by `Resources::pattern()`. `resources` is one of the admin's own first segments.
+  `{resource}` constrained by `Resources::pattern()`. `resources` is one of the admin's own first segments. A resource
+  in a cluster has the cluster's routes instead ("Resources in clusters").
 - **Replacing a page.** `getPages()` names a Livewire component for `index`, `create` or `edit`:
 
   ```php
@@ -785,6 +824,108 @@ go through `recordQuery()` (`getEloquentQuery()`, then the panel's scope, [panel
   `ResourceFormPage` reads the record twice.
 - **A host route can shadow them.** A site's own catch-all route with several segments under the admin path,
   registered before the resource routes, answers their addresses first.
+
+## Resources in clusters
+
+A resource may be a tab of a cluster of Hata pages ([hata-pages](hata-pages.md), "Clusters"), as in Filament
+(`Resource::$cluster`). Hata's own All blocks is one (decision 114).
+
+```php
+public function cluster(): ?string
+{
+    return CatalogueCluster::class;
+}
+
+public function slug(): string
+{
+    return 'items'; // its segment in the cluster; key() by default
+}
+```
+
+- **Routes.** In the admin its pages are at `<admin>/<cluster key>/<slug>` (the list), `…/<slug>/create` and
+  `…/<slug>/{record}/edit` (those it has: a group has its list only), named `admin.<cluster key>.<slug>.index|create|edit`
+  (`<panel id>.…` in another panel), with the route defaults `resource` and `cluster`; they are registered with the
+  cluster's pages (`PanelRoutes`), never by its kind's routes, so `resources/{resource}` and `content/{resource}` do
+  not answer it. `getUrl()` and `Panel::route()` know the names. A page replaced by `getPages()` takes the same
+  address and name.
+- **Tabs, redirect and menu.** It is a tab of the cluster (`Hata\Pages\ResourceClusterEntry`, the `ClusterEntry`
+  interface the cluster's redirect, tab bar and menu entry read for pages and resources alike: tab id
+  `resources.<key>`, so the hook `cluster-tab-resources.<key>`; label `pluralModelLabel()`, icon, order
+  `navigationSort()`, the list's address). It opens for a user the list opens for (`view`, `edit` or `create`) while
+  the resource `isAvailable()`. It has no menu item of its own: the cluster's entry stands for it, current on its
+  routes (`admin.<cluster key>.<slug>.*`). `activatesClusterMenu(Request $request): bool` (false by default) lights the
+  cluster's entry on pages a route name cannot tell apart, such as a group's members' forms at their own addresses
+  (All blocks: the forms of block types); it is asked on every page of the panel that none of the cluster's routes
+  match, so it must not query. The entry's `current` closure is added to the route match (`AdminMenuItem::$current`
+  is or'ed with it).
+- **The tab bar** is drawn on its list and forms by the trait `Hata\Livewire\Admin\Concerns\ShowsResourceCluster`
+  (a Livewire `rendering` hook, so a page's own `rendering()` keeps it), which `ResourceListPage` and
+  `ResourceFormPage` use. A page replaced by `getPages()` that does not extend them adds the trait to show the bar
+  (an opt-in: without it the page works, with no bar). The width follows the cluster's rules ([hata-pages](hata-pages.md),
+  "Clusters").
+- **Refusals** at registration (`InvalidArgumentException`, code only): a core resource or a content type in a cluster
+  (their routes are Hata's own); a cluster that is not a `Cluster`, or has a path of its own (outside the panels a
+  resource has no routes); a cluster keyed `pages` or `clusters` (`Pages::ROUTE_NAME_SEGMENTS`: its resource's route
+  names would read as a page's or a cluster's); a slug that is not lowercase letters, digits and hyphens; a slug a
+  page or another resource of the cluster already has (a page added later at a resource's slug is refused while the
+  routes register). `hata:cluster` refuses the keys `pages`, `clusters` and `blocks` too.
+- **Cost.** Code only: the cluster is made once per class, the tabs and the menu entry are read from the registries
+  and the user already loaded.
+
+## Resource groups
+
+A resource group lists the records of several resources over one model in one list (decision 114). Filament has no
+such thing; Hata needs it for All blocks, the one list of every block type the owner asked for on 2026-12-01, and a
+site may use it for its own resources of one table. `Hata\Resources\ResourceGroup` (abstract) extends `Resource`:
+
+| Method | |
+|---|---|
+| `members(): list<Resource>` (abstract) | the resources it lists, in the order their kinds are offered; read often, so built from the registries, no query |
+| `memberFor(Model $record): ?Resource` (abstract) | a record's member from its own attributes (blocks: `type`), never by query; null when none owns it (a kind switched off since the page was drawn) |
+| `scopeToMembers(Builder $query, array $members): void` (abstract) | narrows a query to these members' records: for one table with a column telling them apart, one `whereIn` |
+| `recordResource(Model $record): Resource` (final) | the record's member, `AuthorizationException` when none; on a plain resource `$this` |
+| `memberColumns(): list<string>` | the attributes `memberFor()` reads, selected where the group reads bare rows (the list's translations, `ResourceTranslations::load()`, which then tells rows apart in memory: a row no member owns, or of a member the user may not view, is hidden, no query); none by default, and then the translations go through `membersQuery()` over the members the user may view (one query more) |
+| `getEloquentQuery()` | the members' scope over every member; a group adds conditions with `parent::getEloquentQuery()->…` |
+| `membersQuery(array $members)` (final) | `recordQuery()` narrowed to these members (those that are not the group's own are left out, in memory), the members' scope applied once: the list's rows, counts and bulk scope over the members the user may view |
+| `can($action, $user, ?$record)` | with a record its member decides through its own `allows()` (its `readOnly()` included); without one, yes when any member allows the action ("may list", "may create") |
+| `allowedMembers(string $action, HataUser $user)` | the members allowing the action, in `members()`' order; asked once per action and user in a request (`Hata\Support\Resources\ResourceGroupAccess`, scoped) |
+| `listedMembers(HataUser $user, array $filters)` | the members the list holds for the filters' raw values: `allowedMembers('view')` by default; a group whose filter picks members narrows them (All blocks' Type), and `ListContext::$types`, the create control and "Empty the trash" follow. No query |
+| `createActions(HataUser $user)` | the members the list's create control offers: allowing `create` and having a create page |
+| `trashMembers(HataUser $user)` | the members whose trash "Empty the trash" may empty: those the user may view and delete from |
+| `emptiedMembers(HataUser $user, array $filters)` | `trashMembers()` among `listedMembers()`: what "Empty the trash" empties with the list's filters; none hides the button, and a forged call is a 403 |
+| `prunableMembers()` | the members the list's prune reaches (`PruneRecordTrash::forResource()`): `members()` by default; a group whose members can be switched off returns them too |
+| `refusedMessage(int $count, string $line)` | the text of a bulk action's refusal for records the user may not change through their members; the action's own line by default |
+| `emptyTrashScope(ListContext $context): ?string` | what the "Empty the trash" dialog adds about its scope; null for the plain dialog |
+| `isAvailable()` | while it has a member: without one its list is a 404 |
+
+What a group is:
+
+- **One list, several resources.** The list engine stays single-resource and asks the group what it asks any
+  resource; wherever it holds a record it asks `recordResource()`: the core list entries (Edit, View, View on site,
+  the status column), `HasListExtensions` where a row action is authorized, the resource actions `DeleteRecord`,
+  `RestoreRecord`, `ForceDeleteRecord`, `SetRecordStatus` (per record, bulk too), `EmptyRecordTrash` (per member) and
+  `PruneRecordTrash`. Each record is acted on with its member's permissions, title, edit page, `purging()` and hooks.
+  A bulk action counts the records a member refuses and reports them with `refusedMessage()`.
+- **It owns nothing.** No rows of its own, no permissions, no public pages (`publicAddress()` final null), no search
+  index, no form (`form()` final `[]`, `hasPage()` true for `index` only: a row's edit link and the create control lead
+  to the member's pages), no menu item (a cluster or a parent item shows it), never `readOnly()` (final false: its
+  members decide). It is registered in `Resources` so the list, its routes and the list context find it, and every
+  consumer that walks the resources to act on data or register something skips it (`Resource::isGroup()`): the
+  prune, the reindex commands, the permission registration, the menu, the sitemap, `Resources::forModel()`.
+- **Refused at registration** (`checkMembers()`, in memory): a member that is itself a group, of another model than
+  the group's, that disagrees with the others on publishing, trash or translation (one list has one set of tabs), or
+  a tree (`treeRelation()`: the subtree rules are not carried over a group). A member registered after its group is
+  checked by the same rules one at a time (`checkMember()`): `ContentTypes::register()` checks every block type
+  against All blocks, whenever a module registers it.
+- **The list.** Publication tabs and the status column while any member `publishesInForm()`; the language filter, the
+  search and registered entries as on any list of the group's model and target. The header's create control is the
+  group's (`hata::partials.admin.resources.group-create`): one member a button labelled by its `createLabel()`
+  ("Add", `hata::resources.list.create`, by default; a content type names its own), several a dropdown labelled by the
+  group's `createLabel()` with an item per member, the narrowed member first with the others beside it ("Other kinds",
+  `hata::resources.list.create_other`). The empty state carries the same control.
+- **Cost.** A method call per record (`memberFor()` reads attributes); the members' access asked once per action and
+  user in a request; no query of its own. All blocks lists every block type in four queries whatever their number
+  ([blocks](blocks.md), "All blocks").
 
 ## Core resources
 
@@ -1249,17 +1390,21 @@ parents first, so a picked parent brings back (or takes) the records that went w
   trash locked, their media usages and the rows, three queries, no model events; when a foreign key refuses the
   chunk, each row is tried alone and the ones in use stay).
 - **`Resource::purging(array $keys): ?Closure`**: a hook run in a purge's transaction before trashed rows are
-  deleted for good (`ForceDeleteRecord`, Empty trash, the prune), with their keys (the records under them included);
-  the closure it returns runs after the delete. Null by default; a content type removes the translation groups left
+  deleted for good (`ForceDeleteRecord`, Empty trash, the prune), with their keys (the records under them included),
+  final under the purge's row locks (on SQLite, which has none, a row restored meanwhile stays: the hook checks what
+  it removes is left behind); the closure it returns runs after the delete. The purge's own statements (the
+  children detached for the base, the redirects, the media usages, the rows) read the rows still in the trash
+  themselves, as subqueries (`ResourcePaths::purging()` takes that query; a derived table where a child is of the
+  same table), so a row restored meanwhile keeps its children, redirects and usages. Null by default; a content type removes the translation groups left
   empty.
 - **`PruneRecordTrash::handle(): int`**: the same purge of what was trashed more than `trash_days` ago in every
   resource with a trash, the routable content types included, each narrowed by its `addressScope()` (6b), the block
-  types left to content's `PruneEntryTrash` and `hata:content-prune-trash` (`forResource()` of a block type runs it;
-  both removed in roadmap item 7) (whatever `getEloquentQuery()` narrows; a table shared by two admin-only resources once), the cutoff
+  types included (v0.26.0; until then content's own prune held them) (whatever `getEloquentQuery()` narrows; a table shared by two admin-only resources once), the cutoff
   checked again under the purge's lock (a record restored and trashed again since the select keeps its new days); a
-  `trash_days` below 1 prunes nothing (content's `PruneEntryTrash` too), run by
-  `php artisan hata:resources-prune-trash` ("Removed N trashed record(s).") scheduled `daily()` beside
-  `hata:content-prune-trash`; a resource's list also prunes its own (`forResource()`) at most once an hour
+  `trash_days` below 1 prunes nothing, run by
+  `php artisan hata:resources-prune-trash` ("Removed N trashed record(s).") scheduled `daily()`; a group is skipped
+  there (its members are pruned as resources), and `forResource()` of a group prunes each of its
+  `prunableMembers()`; a resource's list also prunes its own (`forResource()`) at most once an hour
   (`Cache::add('resources.prune_trash.<key>', …)`, a content type's list too), after the response is sent, so no cron is required.
 - `RestoreRecord` and `ForceDeleteRecord` are the list handlers of `restore` and `force-delete`
   (`__invoke(Model|Collection $records, $actor, ListContext $context): string`, like `DeleteRecord`'s: a bulk run
@@ -1508,7 +1653,7 @@ against the resources' bases the same way). The router (`ContentRouter`), `LookU
   across every root owner of the language and one for the record it points to. When every resource asked shares one
   table and narrows it with `addressScope()` (content types of `entries`), the redirect and its record come back in
   one query (`sharedRedirectAt()`); that path does not delete a redirect whose record is gone (a content record's
-  redirects are deleted with it, `DeleteEntry`). `ResourceSource::holds()` answers the
+  redirects are deleted with it, `ForceDeleteRecord`). `ResourceSource::holds()` answers the
   other root sources (`ResourcePaths::holdsAtRoot()`).
 - **Lookup** (no viewer): the bare base is the base owner's list (no query yet; none, a 404, when `hasPublicList()`
   is false); below it, one query per resource

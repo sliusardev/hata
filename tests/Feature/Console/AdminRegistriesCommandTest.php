@@ -89,3 +89,14 @@ test('it lists the public hooks under a resource with public pages only', functi
         ->toMatch('/Public view data \[resources\.dealers\]\.\s*\n\n\+[-+]+\n\| Key\s.*\n\+[-+]+\n\| nearby\s+\| 100\s+\| everyone\s+\| closure, order 100 \|$/m')
         ->not->toContain('Public view data [resources.machines]');
 });
+
+test('it lists a page guarded by a closure as such', function () {
+    $output = (function (): string {
+        Artisan::call('hata:admin');
+
+        return Artisan::output();
+    })();
+
+    // Positions decides by its own closure (an active block type the user may view, edit or create)
+    expect($output)->toMatch('/\| block-positions\s+\| 20\s+\| closure\s+\|/');
+});

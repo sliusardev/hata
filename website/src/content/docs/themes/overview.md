@@ -57,7 +57,9 @@ element, and Livewire components kept in the theme.
 A theme writes markup and leaves the data to Hata:
 
 - `@hataHead` prints the title, description, canonical link and sharing tags.
-- `@hataBlocks('header')` prints the blocks an editor placed in a position.
+- `@hataBlocks('header')` prints the blocks an editor placed in a position. A position that draws a menu fewer levels
+  deep than the editor allows says so in `theme.php` (`'header' => ['label' => 'Header', 'menuDepth' => 2]`): the menu
+  editor then holds to it, and a block view gets it as `$menuDepth`.
 - `@hataBuilder($entry, 'content')` draws a page an editor assembled from blocks (a `Builder` field): each block
   through the theme's `builder/<type>.blade.php`, its values ready to print.
 - `@hataLanguages([...])` prints the language switcher, with your classes on each part.

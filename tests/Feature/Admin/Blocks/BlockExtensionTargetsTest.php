@@ -38,13 +38,13 @@ function extendTarget(string $target, string $key): void
 }
 
 /**
- * The list a type's records are on: the content list, or the Blocks page for a block type.
+ * The list a type's records are on: the content list, or All blocks narrowed to it for a block type.
  */
 function listHtml(string $type): string
 {
     return $type === 'pages'
         ? Livewire::test('hata::admin.resources.index', ['resource' => $type])->html()
-        : Livewire::withQueryParams(['type' => $type])->test('hata::admin.blocks.index')->html();
+        : Livewire::withQueryParams(['filter' => ['type' => $type]])->test('hata::admin.resources.index', ['resource' => 'blocks'])->html();
 }
 
 function formHtml(Entry $entry): string

@@ -27,7 +27,7 @@ PHP `^8.4` (local 8.5; CI 8.4 and 8.5), Laravel `^13.46`, Livewire `^4.4` (SFC, 
 
 ## Tests
 
-Pest on Testbench (`Tests\TestCase`, `testbench.yaml`, `workbench/`), SQLite `:memory:` by default. Suites `Unit`, `Feature`, `AdminPath`, `Panels` (a second workbench panel), `SeoRoutesOff`, `Install` (no `RefreshDatabase`). `composer test` = pint --test + phpstan + pest. The suite migrates once per process (each test a rolled-back transaction) and each process has its own storage and public folders (`<system temp>/hata-tests-<pid>`), so the SQLite, MySQL and PostgreSQL suites may run at the same time; a test's own temp folders go under `storage_path()` or carry a random part. Don't use `pest --parallel`. Helpers: `seedRolesAndPermissions()` (batched over empty tables, held equal to the seeder by a test), `User::factory()->withRole('editor')` / `->withPermissions([...])`; `TestCase` pins content types to pages (decision 68) and `call()` resets scoped instances per request. CI: Pint, PHPStan, `dist/` freshness, the suite on PHP 8.4/8.5 × SQLite/MySQL/PostgreSQL.
+Pest on Testbench (`Tests\TestCase`, `testbench.yaml`, `workbench/`), SQLite `:memory:` by default. Suites `Unit`, `Feature`, `AdminPath`, `Panels` (a second workbench panel), `SeoRoutesOff`, `Install` (no `RefreshDatabase`), and `Browser` outside the default run: drag and keyboard in Chromium through Pest's browser plugin (`vendor/bin/pest --testsuite=Browser`; once `npm ci && npx playwright install chromium`; it runs the committed `dist/`, so build first; Playwright held at `~1.63`, spec package → "The browser suite"). `composer test` = pint --test + phpstan + pest. The suite migrates once per process (each test a rolled-back transaction) and each process has its own storage and public folders (`<system temp>/hata-tests-<pid>`), so the SQLite, MySQL and PostgreSQL suites may run at the same time; a test's own temp folders go under `storage_path()` or carry a random part. Don't use `pest --parallel`. Helpers: `seedRolesAndPermissions()` (batched over empty tables, held equal to the seeder by a test), `User::factory()->withRole('editor')` / `->withPermissions([...])`; `TestCase` pins content types to pages (decision 68) and `call()` resets scoped instances per request. CI: Pint, PHPStan, `dist/` freshness, the browser suite (PHP 8.5, SQLite), the suite on PHP 8.4/8.5 × SQLite/MySQL/PostgreSQL.
 
 ## Decisions
 
@@ -148,6 +148,8 @@ name to this index, in the same commit.
 111. Every public address is written and answered by the resource engine; any resource may own the root
 112. The home page is its own content type, `HomeType`; content types lay their fields out as resources do
 113. `Builder` is a field of blocks on the row core shared with `Repeater`; rows take rich text; blocks are drawn by theme views
+114. Blocks run on the resource engine: a resource group, resources in clusters, and one shared drag
+115. Drag and keyboard moves are tested in a real browser, in a suite of their own
 
 ## Conventions
 

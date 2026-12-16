@@ -73,6 +73,11 @@ class HasManyRepeater extends Field
      */
     public ?string $orderColumn = null;
 
+    /**
+     * Whether the rows change places: a drag by the handle and the up and down buttons (on by default, as Filament's).
+     */
+    public bool $isReorderable = true;
+
     public int $maxRows = 100;
 
     /**
@@ -124,6 +129,17 @@ class HasManyRepeater extends Field
     public function schema(array $fields): static
     {
         $this->subFields = $fields;
+
+        return $this;
+    }
+
+    /**
+     * Whether the rows change places (Filament's name): `false` draws no drag handle and no up and down buttons, and the
+     * page refuses a move. A read-only form draws neither anyway.
+     */
+    public function reorderable(bool $condition = true): static
+    {
+        $this->isReorderable = $condition;
 
         return $this;
     }

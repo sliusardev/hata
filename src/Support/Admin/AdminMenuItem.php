@@ -18,9 +18,9 @@ use WeakMap;
  * `$parent` is the key of the item it is nested under: it follows its parent in the list, whatever its own order.
  * `$routeParameters` are passed to `route()`, and the item counts as the current one only while the current route
  * carries the same values for them (one `admin.content.index` route serves every content type).
- * `$current`, when given, decides alone whether the item is the current one (`activePattern` and `routeParameters` are
- * then not read): for an item whose pages a route name cannot tell apart, such as Blocks on the forms of block types.
- * It runs on every admin page, so it must not query.
+ * `$current`, when given, makes the item current also where it returns true (asked only where `activePattern` and
+ * `routeParameters` do not): for pages a route name cannot tell apart, such as the Blocks entry on the forms of block
+ * types. It runs on every admin page, so it must not query.
  */
 final readonly class AdminMenuItem implements Entry
 {
@@ -73,10 +73,11 @@ final readonly class AdminMenuItem implements Entry
 
     public function isCurrent(): bool
     {
-        if ($this->current !== null) {
-            return ($this->current)();
-        }
+        return $this->matchesRoute() || ($this->current !== null && ($this->current)());
+    }
 
+    private function matchesRoute(): bool
+    {
         $request = request();
 
         if (! $request->routeIs(...explode('|', $this->activePattern ?? $this->route))) {

@@ -10,7 +10,8 @@ use Hata\Forms\Components\MenuItems;
  * in the tree (what a drag ends with), remove it with its children. They change only the form's state; nothing is stored before the form is saved. The browser names a
  * field and an item by its indexes (`0.2.1`: the second child's first child of the first item), never a property
  * path: a name that is not an editable menu items field of the form, or an item that is not there, changes nothing,
- * and no action makes the tree deeper than three levels or larger than the field's maximum.
+ * and no action makes the tree deeper than `menuDepth()` (the field's depth, or the page's lower limit) or larger than
+ * the field's `maxItems`.
  */
 trait HasMenuItemsTree
 {
@@ -25,14 +26,41 @@ trait HasMenuItemsTree
     abstract protected function menuItemsModel(string $name): string;
 
     /**
-     * Adds an empty item at the end of the top level, or of an item's children (`$parent`, not on the third level).
+     * Where the page draws the field's items fewer levels deep than the field allows, the limit and why: a menu block
+     * whose position the theme draws `menuDepth` levels deep. Null (the default) when nothing limits the field.
+     *
+     * @return array{depth: int, position: string}|null
+     */
+    public function menuDepthLimit(MenuItems $field): ?array
+    {
+        return null;
+    }
+
+    /**
+     * The deepest level the field's items may reach in this form: the field's depth, or the page's limit when lower.
+     * Every action that deepens the tree (add, indent, place) and the save hold to it; items already deeper are kept,
+     * shown flagged, and can be moved up or removed.
+     */
+    public function menuDepth(MenuItems $field): int
+    {
+        $limit = $this->menuDepthLimit($field);
+
+        return $limit === null ? $field->getMaxDepth() : min($field->getMaxDepth(), $limit['depth']);
+    }
+
+    /**
+     * Adds an empty item at the end of the top level, or of an item's children (`$parent`, not on the deepest level).
      */
     public function addMenuItem(string $name, string $parent = ''): void
     {
         $field = $this->editableMenuItems($name);
-        $path = $this->menuItemPath($parent, allowTop: true);
+        if ($field === null) {
+            return;
+        }
 
-        if ($field === null || $path === null || count($path) >= MenuItems::MAX_DEPTH) {
+        $path = $this->menuItemPath($parent, $field->getMaxDepth(), allowTop: true);
+
+        if ($path === null || count($path) >= $this->menuDepth($field)) {
             return;
         }
 
@@ -56,9 +84,9 @@ trait HasMenuItemsTree
 
     public function removeMenuItem(string $name, string $item): void
     {
-        $path = $this->menuItemPath($item);
+        $path = $this->menuItemPathIn($name, $item);
 
-        if ($this->editableMenuItems($name) === null || $path === null) {
+        if ($path === null) {
             return;
         }
 
@@ -80,9 +108,9 @@ trait HasMenuItemsTree
      */
     public function moveMenuItem(string $name, string $item, int $direction): void
     {
-        $path = $this->menuItemPath($item);
+        $path = $this->menuItemPathIn($name, $item);
 
-        if ($this->editableMenuItems($name) === null || $path === null) {
+        if ($path === null) {
             return;
         }
 
@@ -101,13 +129,14 @@ trait HasMenuItemsTree
     }
 
     /**
-     * Makes the item the last child of its sibling above, when the item and its children still fit in three levels.
+     * Makes the item the last child of its sibling above, when the item and its children still fit in the field's depth.
      */
     public function indentMenuItem(string $name, string $item): void
     {
-        $path = $this->menuItemPath($item);
+        $field = $this->editableMenuItems($name);
+        $path = $field === null ? null : $this->menuItemPath($item, $field->getMaxDepth());
 
-        if ($this->editableMenuItems($name) === null || $path === null) {
+        if ($field === null || $path === null) {
             return;
         }
 
@@ -119,7 +148,7 @@ trait HasMenuItemsTree
             return;
         }
 
-        if (count($path) + MenuItems::height($list[$index]) > MenuItems::MAX_DEPTH) {
+        if (count($path) + MenuItems::height($list[$index]) > $this->menuDepth($field)) {
             return;
         }
 
@@ -135,9 +164,9 @@ trait HasMenuItemsTree
      */
     public function outdentMenuItem(string $name, string $item): void
     {
-        $path = $this->menuItemPath($item);
+        $path = $this->menuItemPathIn($name, $item);
 
-        if ($this->editableMenuItems($name) === null || $path === null || count($path) < 2) {
+        if ($path === null || count($path) < 2) {
             return;
         }
 
@@ -164,11 +193,13 @@ trait HasMenuItemsTree
      * Puts the item of that id, with its children, among the children of the item `$parent` (the top level when
      * empty) at `$position`, counted without the moved item. What a drag ends with, so the items are named by their
      * ids: the rows the browser saw may have other indexes by now. Nothing changes when either is not there, when the
-     * parent is the item or sits under it, or when the item and its children would go deeper than three levels.
+     * parent is the item or sits under it, or when the item and its children would go deeper than the field allows.
      */
     public function placeMenuItem(string $name, string $item, string $parent, int $position): void
     {
-        if ($this->editableMenuItems($name) === null || $item === '' || $item === $parent) {
+        $field = $this->editableMenuItems($name);
+
+        if ($field === null || $item === '' || $item === $parent) {
             return;
         }
 
@@ -182,7 +213,7 @@ trait HasMenuItemsTree
         // a parent inside the moved item left the tree with it, so it has no level
         $level = $parent === '' ? 0 : $this->menuItemLevel($tree, $parent);
 
-        if ($level === null || $level + MenuItems::height($moved) > MenuItems::MAX_DEPTH) {
+        if ($level === null || $level + MenuItems::height($moved) > $this->menuDepth($field)) {
             return;
         }
 
@@ -286,18 +317,30 @@ trait HasMenuItemsTree
     }
 
     /**
-     * The indexes of an item path such as `0.2.1` (at most three), or null when it is not one. An empty path is the
-     * top level, where `$allowTop` allows it.
+     * The indexes of an item of that editable field, or null when there is no such field or the path is not one.
      *
      * @return list<int>|null
      */
-    private function menuItemPath(string $path, bool $allowTop = false): ?array
+    private function menuItemPathIn(string $name, string $item): ?array
+    {
+        $field = $this->editableMenuItems($name);
+
+        return $field === null ? null : $this->menuItemPath($item, $field->getMaxDepth());
+    }
+
+    /**
+     * The indexes of an item path such as `0.2.1` (at most `$maxDepth` of them), or null when it is not one. An empty
+     * path is the top level, where `$allowTop` allows it.
+     *
+     * @return list<int>|null
+     */
+    private function menuItemPath(string $path, int $maxDepth, bool $allowTop = false): ?array
     {
         if ($path === '') {
             return $allowTop ? [] : null;
         }
 
-        if (preg_match('/^\d{1,4}(\.\d{1,4}){0,'.(MenuItems::MAX_DEPTH - 1).'}$/', $path) !== 1) {
+        if (preg_match('/^\d{1,4}(\.\d{1,4}){0,'.($maxDepth - 1).'}$/', $path) !== 1) {
             return null;
         }
 

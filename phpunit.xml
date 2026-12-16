@@ -3,6 +3,7 @@
          xsi:noNamespaceSchemaLocation="vendor/phpunit/phpunit/phpunit.xsd"
          bootstrap="vendor/autoload.php"
          colors="true"
+         defaultTestSuite="Unit,Feature,AdminPath,SeoRoutesOff,Panels,Install"
 >
     <testsuites>
         <testsuite name="Unit">
@@ -22,6 +23,9 @@
         </testsuite>
         <testsuite name="Install">
             <directory>tests/Install</directory>
+        </testsuite>
+        <testsuite name="Browser">
+            <directory>tests/Browser</directory>
         </testsuite>
     </testsuites>
     <source>

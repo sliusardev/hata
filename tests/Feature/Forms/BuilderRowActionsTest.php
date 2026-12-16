@@ -157,3 +157,68 @@ it('moves and removes a block of an unknown kind, and never duplicates it', func
 
     expect(array_column($page->get('data.content'), 'type'))->toBe(['hero', 'text', 'faq']);
 });
+
+/**
+ * The builder page with the FAQ's rows, its list inside a block, reorderable or not on each level.
+ */
+function reorderBuilderPage(bool $outer, bool $inner): Testable
+{
+    TabbedFormPage::$components = [
+        Builder::make('content')->blocks([
+            Block::make('hero')->schema([TextInput::make('title')]),
+            Block::make('faq')->schema([
+                Repeater::make('items')->schema([TextInput::make('question')])->reorderable($inner),
+            ]),
+        ])->reorderable($outer),
+    ];
+    BuilderRowActionsPage::$state = ['content' => [
+        ['type' => 'hero', 'data' => ['title' => 'Welcome']],
+        ['type' => 'faq', 'data' => ['items' => [['question' => 'One?'], ['question' => 'Two?'], ['question' => 'Three?']]]],
+    ]];
+
+    if (! Hata::pages()->has('tabbed-form')) {
+        Hata::pages()->add(BuilderRowActionsPage::class);
+    }
+
+    return Livewire::test(BuilderRowActionsPage::class);
+}
+
+it('moves a block to the place it was dropped, by its key or its index, on a Hata page\'s form', function () {
+    $page = builderPage();
+    $faqKey = $page->get('data.content.2._key');
+
+    $page->call('moveRowTo', 'content', $faqKey, 0);
+
+    expect(array_column($page->get('data.content'), 'type'))->toBe(['faq', 'hero', 'text']);
+
+    $page->call('moveRowTo', 'content', 0, 2);
+
+    expect(array_column($page->get('data.content'), 'type'))->toBe(['hero', 'text', 'faq']);
+});
+
+it('moves a row of a list inside a block by the list\'s path', function () {
+    $page = builderPage()->call('moveRowTo', 'content.2.items', 1, 0);
+
+    expect(array_column($page->get('data.content.2.data.items'), 'question'))->toBe(['Two?', 'One?']);
+
+    $key = $page->get('data.content.2.data.items.1._key');
+    $page->call('moveRowTo', 'content.2.items', $key, 0);
+
+    expect(array_column($page->get('data.content.2.data.items'), 'question'))->toBe(['One?', 'Two?']);
+});
+
+it('lets each level reorder on its own: a block\'s rows move while the builder does not, and the reverse', function () {
+    $page = reorderBuilderPage(outer: false, inner: true)
+        ->call('moveRowTo', 'content', 1, 0)
+        ->call('moveRowTo', 'content.1.items', 2, 0);
+
+    expect(array_column($page->get('data.content'), 'type'))->toBe(['hero', 'faq'])
+        ->and(array_column($page->get('data.content.1.data.items'), 'question'))->toBe(['Three?', 'One?', 'Two?']);
+
+    $page = reorderBuilderPage(outer: true, inner: false)
+        ->call('moveRowTo', 'content.1.items', 2, 0)
+        ->call('moveRowTo', 'content', 1, 0);
+
+    expect(array_column($page->get('data.content'), 'type'))->toBe(['faq', 'hero'])
+        ->and(array_column($page->get('data.content.0.data.items'), 'question'))->toBe(['One?', 'Two?', 'Three?']);
+});

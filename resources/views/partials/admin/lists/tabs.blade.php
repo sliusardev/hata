@@ -1,10 +1,10 @@
 {{--
     The tabs of a list of records, each with its count, the current one underlined; a click sets the page's `tab`.
-    Shared by the content and Blocks lists (partials/admin/content/list-tabs) and a publishing resource's list.
+    Drawn by a resource's list with tabs (publishing, a trash), content's and All blocks' included.
 
     Needs `tabs` (the tab keys, in order; `trash` is set apart at the end, with its icon), `counts` (tab => count),
     `tab` (the current one), `label` (the nav's accessible name) and `labelPrefix` (the translation group of the
-    tabs' names, e.g. `hata::content.list.tabs.`).
+    tabs' names, e.g. `hata::resources.list.tabs.`).
 --}}
 {{-- The border is on a wrapper: a negative margin on the nav itself would replace the section's `space-y` gap
      (Tailwind 4 sets it as the bottom margin), and one on the buttons overflows the scrolling nav by a pixel,

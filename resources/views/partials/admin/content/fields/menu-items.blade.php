@@ -1,19 +1,27 @@
 {{--
-    A tree of menu items (`MenuItems`), up to three levels. Receives $field, $model (the form property), $readOnly and
+    A tree of menu items (`MenuItems`), up to the field's `getMaxDepth()` levels. Receives $field, $model (the form property), $readOnly and
     $locale. The items are one flat list of rows, each indented by its level with its children right after it. A row
     is a bar (the drag handle, the item's name and where it leads, its actions) over the editor of its label and link,
     which opens by a click on the bar; a new item and an item with an error are open. Dragging the handle lifts an
     item with its children out of the list (a copy of its bar follows the pointer, a dashed place shows where it will
-    land): up and down for the place, right and left for the level (`menu-items.js`, the page's
+    land): up and down for the place, right and left for the level (`menu-items.js` on the shared `sortable.js`, the page's
     `placeMenuItem`). The same moves are in each row's menu, naming the items they concern. Add, move, indent, outdent
     and remove are the page's HasMenuItemsTree actions, addressed by the field's name and the item's indexes (`0.2`).
     Every row is keyed by its item's id, so inputs stay with their item when items move.
+
+    A level is indented by `--sort-indent`, set on the list (a size container): 1.75rem while the list is wide enough
+    for its deepest row to keep about 14rem, then less, down to 0.75rem, so a deep tree fits a narrow column. The drag
+    measures the same step, so the pointer's shift per level is what is drawn.
 --}}
 @php
     $items = array_values(array_filter((array) data_get($this, $model), is_array(...)));
     $label = $fieldLabel ?? $field->labelText();
     $count = Hata\Forms\Components\MenuItems::countItems($items);
-    $maxDepth = Hata\Forms\Components\MenuItems::MAX_DEPTH;
+    // the field's depth draws the rows (nothing stored is hidden); the page's limit (a theme's `menuDepth` for a menu
+    // block's position) bounds what can be added, indented or dropped, and deeper items are flagged
+    $fieldDepth = $field->getMaxDepth();
+    $limit = method_exists($this, 'menuDepthLimit') ? $this->menuDepthLimit($field) : null;
+    $maxDepth = $limit === null ? $fieldDepth : min($fieldDepth, $limit['depth']);
     $canAdd = ! $readOnly && $count < $field->maxItems;
     $locale ??= app(Hata\Support\Localization\ContentLocales::class)->defaultCode();
     $listTypes = Hata\Forms\Components\Link::listTypes($locale);
@@ -22,7 +30,7 @@
 
     // What each bar says: the item's name (its label, else what it leads to), where it leads, and whether its link
     // still lacks something.
-    foreach (Hata\Forms\Components\MenuItems::rows($items, $model) as $row) {
+    foreach (Hata\Forms\Components\MenuItems::rows($items, $model, $fieldDepth) as $row) {
         $link = (array) ($row['item']['link'] ?? []);
         $kind = is_string($link['kind'] ?? null) ? $link['kind'] : '';
         $own = is_string($row['item']['label'] ?? null) ? trim($row['item']['label']) : '';
@@ -61,9 +69,8 @@
     class="space-y-3"
     role="group"
     aria-label="{{ $label }}"
-    x-data="menuItems({ name: @js($name), maxDepth: {{ $maxDepth }} })"
+    x-data="menuItems({ name: @js($name), maxDepth: {{ $maxDepth }}, reorders: @js(! $readOnly) })"
     x-on:menu-item-added.window="added($event.detail)"
-    x-on:keydown.escape.window="cancel()"
     data-test="menu-items-{{ $name }}"
 >
     <div class="flex items-center justify-between gap-3">
@@ -78,30 +85,20 @@
             <flux:text class="text-sm">{{ __('hata::content.form.menu.empty') }}</flux:text>
         </div>
     @else
+        @if ($limit !== null)
+            <flux:callout icon="information-circle" variant="secondary" class="text-sm" data-test="menu-items-theme-depth">
+                <flux:callout.text>{{ trans_choice('hata::content.form.menu.theme_depth', $limit['depth'], ['depth' => $limit['depth'], 'position' => $limit['position']]) }}</flux:callout.text>
+            </flux:callout>
+        @endif
+
         @unless ($readOnly)
-            <flux:text class="text-xs" data-test="menu-items-hint">{{ __('hata::content.form.menu.hint') }}</flux:text>
+            <flux:text class="text-xs" data-test="menu-items-hint">{{ __($maxDepth > 1 ? 'hata::content.form.menu.hint' : 'hata::content.form.menu.hint_flat') }}</flux:text>
         @endunless
 
         {{-- What a drag shows: the dashed place the item will take, and the copy of its bar that follows the pointer. --}}
-        <template x-ref="placeholder">
-            <div class="rounded-lg border-2 border-dashed border-accent/50 bg-accent/5" aria-hidden="true"></div>
-        </template>
-        <template x-ref="ghost">
-            <div class="pointer-events-none fixed z-50 flex rotate-1 items-center gap-2 rounded-lg border border-accent bg-white py-2 ps-2 pe-3 shadow-xl ring-4 ring-accent/15 dark:bg-zinc-800" aria-hidden="true">
-                <svg class="size-4 shrink-0 text-accent" viewBox="0 0 16 16" fill="currentColor">
-                    <circle cx="5.5" cy="3.5" r="1.25" /><circle cx="10.5" cy="3.5" r="1.25" />
-                    <circle cx="5.5" cy="8" r="1.25" /><circle cx="10.5" cy="8" r="1.25" />
-                    <circle cx="5.5" cy="12.5" r="1.25" /><circle cx="10.5" cy="12.5" r="1.25" />
-                </svg>
-                <div class="min-w-0 flex-1">
-                    <div class="truncate text-sm font-medium text-zinc-900 dark:text-white" data-ghost-title></div>
-                    <div class="truncate text-xs text-zinc-500 dark:text-zinc-400" data-ghost-leads></div>
-                </div>
-                <span class="shrink-0 rounded-full bg-accent px-2 py-0.5 text-xs font-medium text-accent-foreground" data-ghost-count></span>
-            </div>
-        </template>
+        @include('hata::partials.admin.sortable.templates', ['leads' => true, 'count' => true, 'tag' => 'div'])
 
-        <div class="space-y-1.5" x-ref="list">
+        <div class="@container space-y-1.5" x-ref="list" @if ($fieldDepth > 1) style="--sort-indent: clamp(0.75rem, calc((100cqi - 14rem) / {{ $fieldDepth - 1 }}), 1.75rem)" @endif>
             @foreach ($rows as $path => $row)
                 @php
                     $item = $row['item'];
@@ -119,25 +116,12 @@
                     data-id="{{ $id }}"
                     data-level="{{ $level }}"
                     class="rounded-lg border border-zinc-200 bg-white data-[dragging]:hidden dark:border-zinc-700 dark:bg-zinc-900"
-                    style="margin-inline-start: {{ ($level - 1) * 1.75 }}rem"
+                    style="margin-inline-start: calc({{ $level - 1 }} * var(--sort-indent, 1.75rem))"
                     data-test="menu-item-{{ $name }}-{{ $path }}"
                 >
                     <div class="flex items-center gap-1 py-1.5 ps-1 pe-1.5">
                         @unless ($readOnly)
-                            <button
-                                type="button"
-                                class="flex size-8 shrink-0 cursor-grab touch-none items-center justify-center rounded-md text-zinc-400 hover:bg-zinc-100 hover:text-zinc-600 active:cursor-grabbing dark:hover:bg-white/10 dark:hover:text-zinc-200"
-                                x-on:pointerdown="start($event)"
-                                aria-label="{{ __('hata::content.form.menu.drag') }}"
-                                title="{{ __('hata::content.form.menu.drag') }}"
-                                data-test="menu-item-handle"
-                            >
-                                <svg class="size-4" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
-                                    <circle cx="5.5" cy="3.5" r="1.25" /><circle cx="10.5" cy="3.5" r="1.25" />
-                                    <circle cx="5.5" cy="8" r="1.25" /><circle cx="10.5" cy="8" r="1.25" />
-                                    <circle cx="5.5" cy="12.5" r="1.25" /><circle cx="10.5" cy="12.5" r="1.25" />
-                                </svg>
-                            </button>
+                            @include('hata::partials.admin.sortable.handle', ['test' => 'menu-item-handle'])
                         @endunless
 
                         <button
@@ -150,6 +134,10 @@
                             <span class="block truncate text-sm font-medium text-zinc-900 dark:text-white" data-menu-title data-fallback="{{ $row['fallback'] }}">{{ $row['title'] }}</span>
                             <span @class(['block truncate text-xs', 'text-zinc-500 dark:text-zinc-400' => ! $row['incomplete'], 'text-amber-700 dark:text-amber-400' => $row['incomplete']]) data-menu-leads data-test="menu-item-leads">{{ $row['leads'] }}</span>
                         </button>
+
+                        @if ($level > $maxDepth)
+                            <flux:badge size="sm" color="amber" class="shrink-0" data-test="menu-item-too-deep">{{ __('hata::content.form.menu.too_deep_item') }}</flux:badge>
+                        @endif
 
                         @if ($hasError)
                             <flux:badge size="sm" color="red" class="shrink-0">{{ __('hata::content.form.menu.has_error') }}</flux:badge>

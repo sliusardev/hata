@@ -62,7 +62,7 @@ classes, since it may be read more than once in one process (put them in `functi
 | `class` | string, a class extending `Hata\Themes\Theme` | null (only stored here; not checked, since the theme's autoloader is registered only for the theme in use) |
 | `templates` | `key => ['label' => string, 'types' => list<string>?]`; keys match `KEY_PATTERN`; no `types` = every type | none |
 | `settings` | a list of `Hata\Forms\Components\Field` with unique names, or a map of tabs (below) | none |
-| `positions` | `key => label`: the places where blocks may go (below) | none (`[]`) |
+| `positions` | `key => label`, or `key => ['label' => …, 'menuDepth' => n]`: the places where blocks may go (below) | none (`[]`) |
 
 **Settings in tabs.** `settings` may instead be a map `tabKey => ['label' => string, 'icon' => ?string, 'fields' =>
 list<Field>]`, drawn as tabs on the settings page:
@@ -99,6 +99,27 @@ make the theme broken with a one-line reason: `"positions" must be a map of key 
 Header" is not a key (lowercase letters, digits, hyphens and underscores).`, `positions: "<key>" is longer than 64 characters.`,
 `positions: "header" needs a label string.`. Positions are read with the manifest, so they cost no file read or query
 of their own.
+
+**A position's menu depth.** A position may be an array, `'header' => ['label' => 'Header', 'menuDepth' => 2]`: the
+theme draws a menu block placed there only that many levels deep (its `blocks/menu` view, say, prints two). The menu
+editor of a block in that position then holds to the lower of the field's `maxDepth()` and the position's depth: add,
+"Add a sub-item", indent and drop go no deeper, a note above the items says why ("This theme shows 2 levels of a menu
+in Header: deeper items are not shown"), and the server holds to the same in every action and on save
+(`HasMenuItemsTree::menuDepth()`, `ResourceFormPage::menuDepthLimit()`). Items already deeper are never deleted: they
+are drawn with a "Too deep for this position" badge and the save is refused under the items
+(`hata::content.form.menu.too_deep_for_position`) until they are moved up or another position is chosen, so nothing an
+editor wrote vanishes from the site unnoticed. The save checks again inside its transaction against the position stored
+once the cards are saved, so a form left open while someone else moved the block is refused too
+(`ResourceFormPage::saveCardsHoldingMenuDepth()`); and a position change is refused while another language's menu of
+the group is deeper, naming it ("The English menu has 3 levels, and Footer shows 1: …",
+`hata::content.form.menu.too_deep_translation`; one query on the group's records). The editor follows the Placement
+card's position select (a change draws the form again). Every block view gets the depth as `$menuDepth`, and Hata's
+own `blocks/menu` view draws no deeper. No position, a position without `menuDepth` or one the theme lacks: the field's depth alone. A move
+on the Positions page is not checked (it changes no items); the form flags the block when it is opened. The array takes
+`label` (required) and `menuDepth` (a whole number of 1 or more); anything else makes the theme broken:
+`positions: the "menuDepth" of "header" must be a whole number of 1 or more.`, `positions: "header" has an unknown entry
+"depth" (it takes "label" and "menuDepth").`. `ThemeManifest::$positionMenuDepths` holds the depths declared and
+`menuDepthOf($key)` reads one; `BlockPositions::menuDepth($key)` reads the theme in use's.
 
 `Hata\Themes\ThemeManifest` (readonly) holds what was read: the entries above plus `key`, `path` and `broken`;
 `templatesFor($typeKey)` gives the templates offered for one content type (`key => label`), `setting($name)` one
@@ -559,8 +580,8 @@ A theme's layout prints its positions (manifest `positions`, above) where blocks
 directive compiled to `app(Hata\Blocks\Blocks::class)->render('footer')`, so cached views work) or
 `{{ blocks('footer') }}`. Each block placed there that shows on the page is drawn through `theme::blocks.<type>`
 (`blocks/<type>.blade.php` in the theme) when the theme has it, else Hata's `hata::blocks.<type>`; never another
-theme's. A block view receives `block` (the record), `fields` (its values ready to print), `body` (an `HtmlString`)
-and `position`, and runs no query; a theme that wants full control loops `blocks_in('header')` and asks
+theme's. A block view receives `block` (the record), `fields` (its values ready to print), `body` (an `HtmlString`),
+`position` and `menuDepth` (the position's, null for none), and runs no query; a theme that wants full control loops `blocks_in('header')` and asks
 `app(Hata\Blocks\Blocks::class)->fields($block)` / `->body($block)`. Nothing is printed for a position the theme
 does not declare, or where nothing shows: no wrapper of Hata's own. A block view that throws is logged once and the
 block is drawn with Hata's view; the page is never harmed. What shows where, the fields by kind, Hata's default views

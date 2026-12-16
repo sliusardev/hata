@@ -22,6 +22,7 @@ use Illuminate\Support\Facades\Facade;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
 use Spatie\Permission\PermissionRegistrar;
+use Tests\Fixtures\BrowserTestCase;
 use Tests\Fixtures\CustomAdminPathTestCase;
 use Tests\Fixtures\PanelsTestCase;
 use Tests\Fixtures\RecordingDisk;
@@ -36,6 +37,7 @@ require_once __DIR__.'/fixtures/CustomAdminPathTestCase.php';
 require_once __DIR__.'/fixtures/ShopSettingsPage.php';
 require_once __DIR__.'/fixtures/SeoRoutesOffTestCase.php';
 require_once __DIR__.'/fixtures/PanelsTestCase.php';
+require_once __DIR__.'/fixtures/BrowserTestCase.php';
 require_once __DIR__.'/fixtures/Registry/FakeEntry.php';
 require_once __DIR__.'/fixtures/Registry/FakeRegistry.php';
 require_once __DIR__.'/fixtures/Widgets/BrokenWidget.php';
@@ -71,6 +73,12 @@ pest()->extend(SeoRoutesOffTestCase::class)
 pest()->extend(PanelsTestCase::class)
     ->use(RefreshDatabase::class)
     ->in('Panels');
+
+// A real browser against the application served in this process (Pest's browser plugin, Playwright); a suite of its
+// own, outside the default run: `vendor/bin/pest --testsuite=Browser`.
+pest()->extend(BrowserTestCase::class)
+    ->use(RefreshDatabase::class)
+    ->in('Browser');
 
 // Install tests build the schema themselves (as a host's `migrate` would), so they run without RefreshDatabase.
 pest()->extend(TestCase::class)

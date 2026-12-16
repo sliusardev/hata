@@ -6,6 +6,7 @@ use Hata\Content\ContentType;
 use Hata\Contracts\HataUser;
 use Hata\Panels\CurrentPanel;
 use Hata\Resources\Resource;
+use Hata\Resources\ResourceGroup;
 use Hata\Support\Admin\Translations\TranslationSlot;
 use Hata\Support\Localization\ContentLocales;
 use Illuminate\Database\Eloquent\Model;
@@ -38,11 +39,15 @@ final class ResourceTranslations
      * Reads the groups of the records, every row of them (trashed ones and those the resource's scope hides too):
      * the key, the group, the language, the title column, and the state and trash columns where the model has them.
      * One query for every record together; one more, for the rows `recordQuery()` shows, when the resource
-     * overrides it or the model has a global scope of its own (`scoped()`). Sets the `RELATION` relation on each record.
+     * overrides it or the model has a global scope of its own (`scoped()`). A group that names the attributes its
+     * `memberFor()` reads (`memberColumns()`) has its rows told apart in memory instead: a row no member owns is
+     * hidden, and with `$user` a row of a member the user may not view (`allowedMembers('view')`, remembered for the
+     * request) too; a group without `memberColumns()` asks its query over those members (`membersQuery()`). Sets the
+     * `RELATION` relation on each record.
      *
      * @param  iterable<Model>  $records
      */
-    public static function load(Resource $resource, iterable $records): void
+    public static function load(Resource $resource, iterable $records, ?HataUser $user = null): void
     {
         $model = $resource->newModel();
         $column = TranslationGroup::column($model);
@@ -56,7 +61,8 @@ final class ResourceTranslations
                 $model->getKeyName(),
                 $column,
                 'locale',
-                $resource->recordTitleAttribute(),
+                // a group's rows are titled by their members (`slots()` is given the record's member)
+                ...($resource instanceof ResourceGroup ? [...array_map(fn (Resource $member): ?string => $member->recordTitleAttribute(), $resource->members()), ...$resource->memberColumns()] : [$resource->recordTitleAttribute()]),
                 ...($resource->publishes() ? ['status', 'published_at'] : []),
                 ...($resource->trashes() && method_exists($model, 'getDeletedAtColumn') ? [$model->getDeletedAtColumn()] : []),
             ]));
@@ -66,8 +72,24 @@ final class ResourceTranslations
                 ->orderBy($model->getQualifiedKeyName())
                 ->get(array_map($model->qualifyColumn(...), array_unique($columns)));
 
+            // the members the user may view, by class (null: every member)
+            $viewable = $resource instanceof ResourceGroup && $user !== null
+                ? array_map(fn (Resource $member): string => $member::class, $resource->allowedMembers('view', $user))
+                : null;
+
+            if ($resource instanceof ResourceGroup && $resource->memberColumns() !== []) {
+                foreach ($rows as $row) {
+                    $member = $resource->memberFor($row);
+
+                    if ($member === null || ($viewable !== null && ! in_array($member::class, $viewable, true))) {
+                        $hidden[(string) $row->getKey()] = true;
+                    }
+                }
+            }
+
             if (self::scoped($resource, $model) && $rows->isNotEmpty()) {
-                $query = $resource->recordQuery()->withoutGlobalScope(SoftDeletingScope::class);
+                $query = ($resource instanceof ResourceGroup && $user !== null ? $resource->membersQuery($resource->allowedMembers('view', $user)) : $resource->recordQuery())
+                    ->withoutGlobalScope(SoftDeletingScope::class);
                 $visible = array_flip(array_map(strval(...), $query->whereKey($rows->modelKeys())->pluck($model->getQualifiedKeyName())->all()));
 
                 foreach ($rows as $row) {
@@ -175,8 +197,12 @@ final class ResourceTranslations
             return true;
         }
 
-        // a content type's query only names its type, which every record of its groups has
-        if (! in_array(new ReflectionMethod($resource, 'getEloquentQuery')->getDeclaringClass()->getName(), [Resource::class, ContentType::class], true)) {
+        // a content type's query only names its type, which every record of its groups has; a group's names its
+        // members, which `load()` tells apart in memory when the group says what `memberFor()` reads
+        $declaring = new ReflectionMethod($resource, 'getEloquentQuery')->getDeclaringClass()->getName();
+        $known = $declaring === ResourceGroup::class ? $resource instanceof ResourceGroup && $resource->memberColumns() !== [] : in_array($declaring, [Resource::class, ContentType::class], true);
+
+        if (! $known) {
             return true;
         }
 

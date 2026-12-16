@@ -16,6 +16,7 @@ use Hata\Support\Admin\Lists\TableColumns;
 use Hata\Support\Admin\Lists\TableFilter;
 use Hata\Support\Admin\Lists\TableFilters;
 use Hata\Support\Translation\VendorTranslations;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\RedirectResponse;
@@ -190,12 +191,13 @@ trait HasListExtensions
     }
 
     /**
-     * Narrows the page's query by every visible filter whose value is one of its options.
+     * Narrows the page's query by every visible filter whose value is one of its options; with `$rows` false, not by
+     * those that narrow the rows shown only (`TableFilter::$rowsOnly`: for the tabs' counts and "Empty the trash").
      *
      * @param  Builder<*>  $query
      * @return Builder<*>
      */
-    protected function applyFilters(Builder $query): Builder
+    protected function applyFilters(Builder $query, bool $rows = true): Builder
     {
         $filters = [];
 
@@ -204,18 +206,40 @@ trait HasListExtensions
         }
 
         foreach ($this->activeListFilters() as $key => $value) {
-            ($filters[$key]->apply)($query, $value);
+            if ($rows || ! $filters[$key]->rowsOnly) {
+                ($filters[$key]->apply)($query, $value);
+            }
         }
 
         return $query;
     }
 
     /**
-     * Whether a registered filter narrows the list (see `activeListFilters()`).
+     * Whether a registered filter narrows the list (see `activeListFilters()`); one that persists on clear
+     * (`TableFilter::$persistsOnClear`) says what the list is about, so it does not count.
      */
     protected function hasListFilterValue(): bool
     {
-        return $this->activeListFilters() !== [];
+        $active = $this->activeListFilters();
+
+        return array_any($this->listFilters, fn (TableFilter $filter): bool => ! $filter->persistsOnClear && isset($active[$filter->key]));
+    }
+
+    /**
+     * Clears the registered filters' values, but those of the filters that persist on clear
+     * (`TableFilter::$persistsOnClear`).
+     */
+    protected function clearListFilters(): void
+    {
+        $kept = [];
+
+        foreach ($this->listFilters as $filter) {
+            if ($filter->persistsOnClear && array_key_exists($filter->key, $this->filters)) {
+                $kept[$filter->key] = $this->filters[$filter->key];
+            }
+        }
+
+        $this->filters = $kept;
     }
 
     public function updatedFilters(): void
@@ -625,7 +649,8 @@ trait HasListExtensions
     {
         $record = $this->findListRecord($id);
 
-        if ($record === null) {
+        // on a group's list a record whose member left (a type switched off since the page was drawn) is gone too
+        if ($record === null || ! $this->ownedInList($record)) {
             $this->recordGone();
 
             return null;
@@ -634,6 +659,21 @@ trait HasListExtensions
         abort_unless($action->allows($this->rowActionUser(), $record, $this->listContext(), $this), 403);
 
         return $record;
+    }
+
+    /**
+     * Whether a resource owns the record on this list (`Resource::recordResource()`: always on a resource's own list,
+     * the record's member on a group's); a list without a resource owns its records. A method call, no query.
+     */
+    protected function ownedInList(Model $record): bool
+    {
+        try {
+            $this->listContext()->resource?->recordResource($record);
+        } catch (AuthorizationException) {
+            return false;
+        }
+
+        return true;
     }
 
     private function rowActionUser(): HataUser

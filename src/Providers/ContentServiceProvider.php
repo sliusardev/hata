@@ -2,7 +2,7 @@
 
 namespace Hata\Providers;
 
-use Hata\Content\BlockType;
+use Hata\Content\BlockListFilters;
 use Hata\Content\Cards\BlockPlacementCard;
 use Hata\Content\ContentType;
 use Hata\Content\Types\HomeType;
@@ -25,12 +25,6 @@ use InvalidArgumentException;
 
 class ContentServiceProvider extends ServiceProvider
 {
-    /**
-     * The order of the "Blocks" menu entry in the Content group: after the content types (100 on), before the media
-     * library (900).
-     */
-    public const int BLOCKS_ORDER = 800;
-
     /**
      * Binds the registry with the types listed in `config/hata.php` → `types`, in that order, then the home page's type
      * (`home`: `HomeType` or a subclass; null for none). A config cache built before the list existed has no such key;
@@ -76,6 +70,9 @@ class ContentServiceProvider extends ServiceProvider
 
         // a block's Placement card on the block types' forms
         Hata::formCards('content.@blocks')->add(BlockPlacementCard::card());
+
+        // All blocks' Type and Position filters (`BlocksResource`)
+        Hata::filters('content.@blocks')->add(BlockListFilters::type())->add(BlockListFilters::position());
 
         $this->registerListColumns();
     }
@@ -191,52 +188,6 @@ class ContentServiceProvider extends ServiceProvider
             );
         }
 
-        return [...$items, ...$this->blockMenuItems($registry)];
-    }
-
-    /**
-     * The "Blocks" entry, after the content types: one item with no submenu, leading to the list of every block
-     * (`admin.blocks`, its tabs All blocks and Positions), shown to those who may list at least one active block type,
-     * and the current item on both tabs and on the forms of block types. None while every block type is off.
-     *
-     * @return list<AdminMenuItem>
-     */
-    private function blockMenuItems(ContentTypes $registry): array
-    {
-        $blockTypes = $registry->blocks();
-
-        if ($blockTypes === []) {
-            return [];
-        }
-
-        // Remembered per user for this build of the menu only (the closure is made anew each time the menu is built,
-        // so nothing outlives the request).
-        $listsOne = [];
-        $mayListOne = function (HataUser $user) use (&$listsOne, $blockTypes): bool {
-            return $listsOne[$user->id] ??= Gate::forUser($user)->allows('admin.access')
-                && array_any($blockTypes, fn (ContentType $type): bool => Gate::forUser($user)->allows('viewAny', [Entry::class, $type->key()]));
-        };
-
-        return [
-            new AdminMenuItem(
-                key: 'blocks',
-                label: 'hata::navigation.blocks',
-                icon: 'rectangle-group',
-                route: 'admin.blocks',
-                permission: $mayListOne,
-                group: 'content',
-                order: self::BLOCKS_ORDER,
-                current: function () use ($registry): bool {
-                    $request = request();
-
-                    if ($request->routeIs('admin.blocks', 'admin.blocks.positions')) {
-                        return true;
-                    }
-
-                    return $request->routeIs('admin.content.create', 'admin.content.edit')
-                        && $registry->find((string) $request->route('resource')) instanceof BlockType;
-                },
-            ),
-        ];
+        return $items;
     }
 }

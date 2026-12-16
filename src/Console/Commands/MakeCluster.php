@@ -2,6 +2,7 @@
 
 namespace Hata\Console\Commands;
 
+use Hata\Content\BlocksResource;
 use Hata\Hata;
 use Hata\Pages\Pages;
 use Illuminate\Console\Attributes\Description;
@@ -30,6 +31,8 @@ class MakeCluster extends Command
 
         $problem = match (true) {
             file_exists($classFile) => "The file [{$this->relative($classFile)}] already exists.",
+            BlocksResource::keyRefusal($key, 'cluster') !== null => BlocksResource::keyRefusal($key, 'cluster').' Choose another name.',
+            in_array($key, Pages::ROUTE_NAME_SEGMENTS, true) => "The key [{$key}] names the routes of the admin's pages and clusters (`admin.{$key}.…`). Choose another name.",
             $pages->has($key) => "The key [{$key}] is already the page {$pages->find($key)?->class}. Choose another name.",
             isset($pages->clusters()[$key]) => "The key [{$key}] is already the cluster ".$pages->clusters()[$key]::class.'. Choose another name.',
             in_array($key, Pages::takenSegments(), true) => "The key [{$key}] is the first segment of the admin's own pages. Choose another name.",

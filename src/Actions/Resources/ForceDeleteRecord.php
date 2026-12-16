@@ -7,6 +7,7 @@ use Hata\Contracts\HataUser;
 use Hata\Exceptions\ProtectedActionException;
 use Hata\Models\MediaUsage;
 use Hata\Resources\Resource;
+use Hata\Resources\ResourceGroup;
 use Hata\Support\Admin\Lists\ListContext;
 use Hata\Support\Resources\RecordTrash;
 use Hata\Support\Resources\RecordTree;
@@ -39,7 +40,8 @@ class ForceDeleteRecord
 
     /**
      * As a list's handler: deletes for good the record, or each of the selected records, and says what it did. A
-     * selected record the user may not delete or that is in use is kept and counted.
+     * selected record the user may not delete or that is in use is kept and counted; on a group's list each goes
+     * through its member (`recordResource()`), and the group words the refusal (`refusedMessage()`).
      *
      * @param  Model|Collection<int, Model>  $records
      *
@@ -82,23 +84,26 @@ class ForceDeleteRecord
         }
 
         if ($deleted === 0 && $refused > 0) {
-            throw new ProtectedActionException(trans_choice('hata::resources.messages.refused_many', $refused));
+            throw new ProtectedActionException(ResourceGroup::refusal($resource, 'hata::resources.messages.refused_many', $refused));
         }
 
         $message = trans_choice('hata::resources.trash.deleted_many', $deleted);
 
-        return $refused === 0 ? $message : $message.' '.trans_choice('hata::resources.messages.refused_many', $refused);
+        return $refused === 0 ? $message : $message.' '.ResourceGroup::refusal($resource, 'hata::resources.messages.refused_many', $refused);
     }
 
     /**
      * @return list<int|string> the keys of the trashed records below it that went for good with it (a tree's)
      *
-     * @throws AuthorizationException when the resource has no trash, the record is not its model, or the user may not delete it
+     * @throws AuthorizationException when the resource has no trash, the record is not its model, the user may not delete it, or no member of a group owns it
      * @throws ProtectedActionException when the record is not in the trash, the resource's `deletionDenial()` gives a
      *                                  reason, or other records still refer to it
      */
     public function handle(HataUser $actor, Resource $resource, Model $record): array
     {
+        // a group's record goes through its member, with the member's rules and `purging()` hook
+        $resource = $resource->recordResource($record);
+
         if (! $resource->trashes() || ! $record instanceof ($resource::getModel()) || ! $resource->allows('delete', $actor, $record)) {
             throw new AuthorizationException;
         }
@@ -215,14 +220,21 @@ class ForceDeleteRecord
 
         $after = $resource?->purging($trashed);
 
-        $this->paths->purging($model, $trashed);
+        // Only rows still in the trash, read by every statement below itself (no query of its own): the rows and those
+        // below them are locked above, so on MySQL and PostgreSQL none can be restored meanwhile; SQLite has no row
+        // locks, and there a row another request restored since its selection stays, with its usages, its children and
+        // its redirects.
+        $column = RecordTrash::column($model);
+        $stillTrashed = $model->newQueryWithoutScopes()->whereKey($trashed)->whereNotNull($column);
+
+        $this->paths->purging($model, $stillTrashed);
 
         MediaUsage::query()
             ->where('usable_type', $model->getMorphClass())
-            ->whereIn('usable_id', $trashed)
+            ->whereIn('usable_id', (clone $stillTrashed)->select($model->getQualifiedKeyName()))
             ->delete();
 
-        $removed = $model->newQueryWithoutScopes()->whereKey($trashed)->toBase()->delete();
+        $removed = $stillTrashed->toBase()->delete();
 
         if ($after !== null) {
             $after();

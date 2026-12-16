@@ -98,7 +98,7 @@ it('never makes a block type an item of the menu: its records are on the Blocks 
 
     expect($items->keys()->all())->toContain('content.pages', 'blocks')
         ->not->toContain('content.banners')
-        ->and(app(ContentTypes::class)->get('banners')->adminListUrl())->toBe(route('admin.blocks', ['type' => 'banners']));
+        ->and(app(ContentTypes::class)->get('banners')->adminListUrl())->toBe(route('admin.blocks.all.index', ['filter' => ['type' => 'banners']]));
 });
 
 it('reserves no slug for a block: its slug is an internal name, never an address', function () {

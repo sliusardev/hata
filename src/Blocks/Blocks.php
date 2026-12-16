@@ -159,7 +159,8 @@ final class Blocks
     /**
      * The blocks of a position drawn one after another, each through the first view that exists of
      * `theme::blocks.<type>.<position>` (the theme's look of the type in this position), `theme::blocks.<type>` (its
-     * look anywhere else) and `hata::blocks.<type>`, with `block`, `fields`, `body` and `position`. Empty when nothing shows: no
+     * look anywhere else) and `hata::blocks.<type>`, with `block`, `fields`, `body`, `position` and `menuDepth` (the
+     * levels the theme draws a menu in the position, its manifest's `menuDepth`, null for no limit). Empty when nothing shows: no
      * wrapper of its own. A theme view that throws is logged once a day and the block is drawn with Hata's view; a
      * block that Hata cannot draw either (no view, or its view throws) prints nothing and is logged once a day. The
      * page around it is never harmed.
@@ -167,9 +168,15 @@ final class Blocks
     public function render(string $position): HtmlString
     {
         $html = '';
+        $menuDepth = null;
+        $blocks = $this->in($position);
 
-        foreach ($this->in($position) as $block) {
-            $html .= $this->draw($block, $position);
+        if ($blocks !== []) {
+            $menuDepth = $this->themes->inUse()?->manifest()->menuDepthOf($position);
+        }
+
+        foreach ($blocks as $block) {
+            $html .= $this->draw($block, $position, $menuDepth);
         }
 
         return new HtmlString($html);
@@ -191,13 +198,13 @@ final class Blocks
      * One block drawn, trimmed: a view that prints nothing (a menu whose items all lead nowhere, a slider without
      * slides) leaves an empty string, so a theme's `:empty` rule matches its wrapper.
      */
-    private function draw(Entry $block, string $position): string
+    private function draw(Entry $block, string $position, ?int $menuDepth): string
     {
         $themeView = 'theme::blocks.'.$block->type;
         $hataView = 'hata::blocks.'.$block->type;
 
         try {
-            $data = ['block' => $block, 'fields' => $this->fields($block), 'body' => $this->body($block), 'position' => $position];
+            $data = ['block' => $block, 'fields' => $this->fields($block), 'body' => $this->body($block), 'position' => $position, 'menuDepth' => $menuDepth];
 
             // the theme's view of the type in this position, then its view of the type anywhere
             foreach ([$themeView.'.'.$position, $themeView] as $view) {

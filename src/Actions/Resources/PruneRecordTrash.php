@@ -2,9 +2,8 @@
 
 namespace Hata\Actions\Resources;
 
-use Hata\Actions\Content\PruneEntryTrash;
-use Hata\Content\BlockType;
 use Hata\Resources\Resource;
+use Hata\Resources\ResourceGroup;
 use Hata\Resources\ResourceKind;
 use Hata\Resources\Resources;
 use Hata\Support\Resources\RecordTrash;
@@ -17,9 +16,12 @@ use Illuminate\Database\Eloquent\Model;
  * transaction (`ForceDeleteRecord::purge()`: media usages and rows, a public resource's children detached to the base
  * first and its redirects removed, the resource's `purging()` hook; no model event; one a foreign key still refers to
  * stays). A tree resource's trashed records below a pruned one go with it, whenever they were trashed. A table is
- * pruned once, whichever resources share it, except content's `entries`: each routable type prunes its own rows
- * (`addressScope()`), with its own subtree and hook, and the block types' rows are `PruneEntryTrash`'s (until item 7). A `trash_days` below 1 prunes nothing (a misconfiguration must not empty every trash). No actor (decision 16): it runs from `hata:resources-prune-trash`, scheduled daily, and a
- * resource's list prunes its own at most once an hour (`forResource()`).
+ * pruned once, whichever resources share it, except content's `entries`: each content type (block types too) prunes
+ * its own rows (`addressScope()`), with its own subtree and `purging()` hook (the groups of translations left empty go,
+ * and a block's placement with its group). A group (`ResourceGroup`) owns no rows and is skipped: its members are
+ * pruned as themselves. A `trash_days` below 1 prunes nothing (a misconfiguration must not empty every trash). No
+ * actor (decision 16): it runs from `hata:resources-prune-trash`, scheduled daily, and a resource's list prunes its
+ * own at most once an hour (`forResource()`; a group's list prunes each of its `prunableMembers()`).
  */
 class PruneRecordTrash
 {
@@ -47,12 +49,13 @@ class PruneRecordTrash
             // Two resources over one table prune it once.
             $table = $model->getConnectionName().'|'.$model->getTable();
 
-            // each content type its own rows of `entries`; the block types' are content's own prune's (`PruneEntryTrash`)
+            // each content type its own rows of `entries`
             if ($resource->kind() === ResourceKind::Content) {
                 $table .= '|'.$resource->key();
             }
 
-            if (! $resource->trashes() || $resource instanceof BlockType || isset($done[$table])) {
+            // a group's rows are its members', pruned as themselves
+            if (! $resource->trashes() || $resource->isGroup() || isset($done[$table])) {
                 continue;
             }
 
@@ -64,15 +67,15 @@ class PruneRecordTrash
     }
 
     /**
-     * Prunes one resource's model (a list's own prune; a content type's own rows); a block type's prunes the block
-     * types' trash (`PruneEntryTrash`, until item 7).
+     * Prunes one resource's model (a list's own prune; a content type's own rows); a group's prunes each of its
+     * `prunableMembers()`.
      *
      * @return int How many records were deleted.
      */
     public function forResource(Resource $resource): int
     {
-        if ($resource instanceof BlockType) {
-            return app(PruneEntryTrash::class)->handle();
+        if ($resource instanceof ResourceGroup) {
+            return array_sum(array_map($this->forResource(...), $resource->prunableMembers()));
         }
 
         return $resource->trashes() && self::days() >= 1 ? $this->prune($resource->newModel(), $resource) : 0;

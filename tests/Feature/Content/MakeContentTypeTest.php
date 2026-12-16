@@ -167,6 +167,19 @@ test('a block record is no address a new base would hide', function () {
     $this->artisan('hata:content-type', ['name' => 'Reviews'])->assertSuccessful();
 });
 
+test('it refuses the key of Hata\'s All blocks and changes nothing', function (array $arguments) {
+    $before = generatedFiles($this->root);
+
+    $this->artisan('hata:content-type', $arguments)
+        ->expectsOutputToContain('The key [blocks] is Hata\'s own: All blocks')
+        ->assertFailed();
+
+    expect(generatedFiles($this->root))->toBe($before);
+})->with([
+    'a content type' => [['name' => 'Blocks']],
+    'a block type' => [['name' => 'Notices', '--key' => 'blocks', '--block' => true]],
+]);
+
 test('it refuses a block type with a base or a tree and changes nothing', function (array $options) {
     $before = generatedFiles($this->root);
 

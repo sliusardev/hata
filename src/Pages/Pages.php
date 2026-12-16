@@ -3,7 +3,9 @@
 namespace Hata\Pages;
 
 use Closure;
+use Countable;
 use Hata\Hata;
+use Hata\Resources\Resources;
 use Hata\Support\Admin\Registry\Entry;
 use Hata\Support\Admin\Registry\Registry;
 use Hata\Support\Permissions\PermissionRegistry;
@@ -13,8 +15,11 @@ use Hata\Tables\Columns\Layout\Stack;
 use Hata\Tables\ContentGrid;
 use Hata\Tables\Filters\Filter;
 use Hata\Tables\Record;
+use Illuminate\Routing\CompiledRouteCollection;
+use Illuminate\Routing\RouteCollectionInterface;
 use Illuminate\Support\Facades\Route;
 use InvalidArgumentException;
+use WeakMap;
 
 /**
  * The site's and its modules' pages (`Hata\Pages\Page` subclasses), by key: those listed in `config/hata.php` →
@@ -52,12 +57,28 @@ final class Pages extends Registry
      *
      * @var list<string>
      */
-    public const array RESERVED = ['content', 'blocks', 'media', 'users', 'roles', 'resources'];
+    public const array RESERVED = ['content', 'media', 'users', 'roles', 'resources'];
+
+    /**
+     * The segments the panels' page and cluster routes are named under (`<panel>.pages.<key>`,
+     * `<panel>.clusters.<key>`), which a cluster holding a resource may not take as its key.
+     *
+     * @var list<string>
+     */
+    public const array ROUTE_NAME_SEGMENTS = ['pages', 'clusters'];
+
+    /**
+     * `takenSegments()`'s answer, by route collection: the number of routes (0 for a cached list, never counted) and the
+     * admin path it was read with, and the segments. A route added since (or another admin path) reads the routes again.
+     *
+     * @var WeakMap<RouteCollectionInterface, array{int, string, list<string>}>|null
+     */
+    private static ?WeakMap $taken = null;
 
     /**
      * Hata's own pages (`addOwn()`), by key: their class and the permission it declares.
      *
-     * @var array<string, array{class: class-string<Page>, permission: string|null, cluster: class-string<Cluster>|null}>
+     * @var array<string, array{class: class-string<Page>, permission: string|Closure|null, cluster: class-string<Cluster>|null}>
      */
     private array $own = [];
 
@@ -170,6 +191,94 @@ final class Pages extends Registry
     public function pagesOf(string $clusterKey): array
     {
         return array_values(array_filter($this->all(), fn (PageEntry $entry): bool => $entry->cluster?->key() === $clusterKey));
+    }
+
+    /**
+     * The entries of a cluster, pages and resources (`Resource::cluster()`) together, in the menu's order (the pages'
+     * `navigationSort()` or a `modify()`'s order, the resources' `navigationSort()`; a page before a resource of the
+     * same order): its tabs, its redirect's candidates, its menu entry's. No query.
+     *
+     * @return list<ClusterEntry>
+     */
+    public function entriesOf(string $clusterKey): array
+    {
+        $entries = $this->pagesOf($clusterKey);
+
+        foreach (app(Resources::class)->inCluster($clusterKey) as $resource) {
+            $entries[] = new ResourceClusterEntry($resource);
+        }
+
+        // stable: equal orders keep pages first, each kind in its registry's order
+        usort($entries, fn (ClusterEntry $a, ClusterEntry $b): int => $a->order() <=> $b->order());
+
+        return $entries;
+    }
+
+    /**
+     * The clusters of the pages and resources in the panel, by key, in the order of their first page, then those
+     * that hold only resources. No query.
+     *
+     * @return array<string, Cluster>
+     */
+    public function clustersIn(string $panel): array
+    {
+        $clusters = [];
+
+        foreach ($this->in($panel) as $entry) {
+            if ($entry->cluster !== null) {
+                $clusters[$entry->cluster->key()] ??= $entry->cluster;
+            }
+        }
+
+        foreach (app(Resources::class)->in($panel) as $resource) {
+            $cluster = $resource->clusterInstance();
+
+            if ($cluster !== null) {
+                $clusters[$cluster->key()] ??= $cluster;
+            }
+        }
+
+        return $clusters;
+    }
+
+    /**
+     * The cluster made for the class (by a page's or a resource's registration), or null. In memory.
+     *
+     * @param  class-string<Cluster>  $class
+     */
+    public function clusterInstance(string $class): ?Cluster
+    {
+        return $this->clusterInstances[$class] ?? null;
+    }
+
+    /**
+     * The cluster of a resource (`Resource::cluster()`), made once per class and checked as a page's is
+     * (`clusterOf()`); its key is then held as a page's cluster's is. A cluster with a path of its own is outside
+     * every panel and holds pages only. For `Resources::register()`.
+     *
+     * @internal
+     *
+     * @param  string  $refusal  the start of a refusal's message ("The resource [X] cannot be registered")
+     *
+     * @throws InvalidArgumentException when the cluster cannot be used, or has a path of its own
+     */
+    public function clusterForResource(string $class, string $refusal): Cluster
+    {
+        $cluster = $this->clusterOf($class, $refusal);
+
+        if ($cluster->path() !== null) {
+            throw new InvalidArgumentException("{$refusal}: its cluster [{$class}] has a path of its own, outside the panels, where a resource has no routes.");
+        }
+
+        // a resource's routes are named `<panel>.<cluster key>.<slug>.*`: under `pages` or `clusters` they would be
+        // named as a page's routes (`<panel>.pages.<key>`) or a cluster's redirect (`<panel>.clusters.<key>`)
+        if (in_array($cluster->key(), self::ROUTE_NAME_SEGMENTS, true)) {
+            throw new InvalidArgumentException("{$refusal}: its cluster's key [{$cluster->key()}] names the routes of the pages and clusters, so a cluster under it cannot hold a resource.");
+        }
+
+        $this->clusterKeys[$cluster->key()] = $cluster::class;
+
+        return $cluster;
     }
 
     /**
@@ -558,13 +667,34 @@ final class Pages extends Registry
      */
     public static function takenSegments(): array
     {
-        $segments = self::RESERVED;
-        $prefix = trim((string) config('hata.panel.path'), '/').'/';
+        $routes = Route::getRoutes();
 
-        foreach (Route::getRoutes()->getRoutes() as $route) {
+        // A cached route list (`route:cache`) is the list a build already checked: every page, cluster and resource
+        // registered against it while `route:cache` ran, so a clash failed there. Reading it would make every Route
+        // anew on each `getRoutes()` for nothing; Hata's own sections are all a registry needs to refuse now.
+        if ($routes instanceof CompiledRouteCollection) {
+            return self::RESERVED;
+        }
+
+        $prefix = trim((string) config('hata.panel.path'), '/').'/';
+        self::$taken ??= new WeakMap;
+        $known = self::$taken[$routes] ?? null;
+
+        // Read once per route list: every page, cluster and clustered resource asks while it registers (some 30 times
+        // a request); a list being built is read again when it has grown or the admin path changed.
+        $count = $routes instanceof Countable ? count($routes) : count($routes->getRoutes());
+
+        if ($known !== null && $known[0] === $count && $known[1] === $prefix) {
+            return $known[2];
+        }
+
+        $segments = self::RESERVED;
+
+        foreach ($routes->getRoutes() as $route) {
             $name = (string) $route->getName();
 
-            if (! str_starts_with($name, 'admin.') || str_starts_with($name, 'admin.pages.') || str_starts_with($name, 'admin.clusters.')) {
+            // a cluster's own routes (its redirect, its resources' pages: the route default `cluster`) sit at its key
+            if (! str_starts_with($name, 'admin.') || str_starts_with($name, 'admin.pages.') || str_starts_with($name, 'admin.clusters.') || isset($route->defaults['cluster'])) {
                 continue;
             }
 
@@ -575,6 +705,9 @@ final class Pages extends Registry
             }
         }
 
-        return array_values(array_unique($segments));
+        $segments = array_values(array_unique($segments));
+        self::$taken[$routes] = [$count, $prefix, $segments];
+
+        return $segments;
     }
 }

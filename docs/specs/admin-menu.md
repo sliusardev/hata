@@ -49,8 +49,9 @@ routeParameters = [], current = null)`:
   them (one `admin.content.index` route serves every content type).
 - `parent`: the key of an item in the same group it is nested under; it is listed right after its parent whatever its
   own order (taxonomies under their type).
-- `current`: a `Closure(): bool` that alone decides whether the item is the current page (`activePattern` and
-  `routeParameters` are then not read), for pages a route name cannot tell apart: Blocks is current on the forms of
+- `current`: a `Closure(): bool` that makes the item current **besides** the route match (or'ed with `activePattern`
+  and `routeParameters`, asked only where they do not match; until v0.26.0 it replaced them), for pages a route name
+  cannot tell apart: Blocks is current on the forms of
   block types, which share `admin.content.create|edit` with every type. It runs on every admin page, so it must not
   query.
 
@@ -73,21 +74,26 @@ the cluster's key (`reports`; reach it with `Hata::menu()->modify('reports', …
 icon, group and order the cluster's `title()`, `navigationIcon()`, `navigationGroup()` and `navigationSort()`, its
 route `admin.clusters.<key>` (a redirect to the first tab the user may open). It is shown to a user with
 `admin.access` who may open at least one of the cluster's pages, and is current on all of them and on the routes
-named under them (`activePattern` `admin.clusters.<key>|admin.pages.<page key>|admin.pages.<page key>.*|…`). The pages'
+named under them (`activePattern` `admin.clusters.<key>|admin.pages.<page key>|admin.pages.<page key>.*|…`, a
+resource of the cluster's `admin.<cluster key>.<slug>.*`), and wherever a resource of it says so
+(`Resource::activatesClusterMenu()`, as the item's `current`). The pages'
 own `navigationGroup()`, `navigationIcon()` and `navigationParentItem()` are not read; a page outside a cluster keeps
 its item `pages.<key>`. No query: the checks run on the user already loaded.
 
 ## The Blocks item
 
-The block types ([blocks](blocks.md)) are never items of the menu of their own: `ContentServiceProvider` adds one item
-`blocks` ("Blocks", icon `rectangle-group`, order `ContentServiceProvider::BLOCKS_ORDER`, 800: after the content types,
-before the media library) with **no submenu**, to the Blocks page (`admin.blocks`, its tabs All blocks and Positions,
-[blocks](blocks.md), "The Blocks page"). It is shown to a user with `admin.access` who may list at least one active
-block type (asked once per type and user for each build of the menu) and left out while every block type is off. Its
-`current` closure makes it the current item on `admin.blocks`, `admin.blocks.positions` and the create and edit forms
-of block types (by the route's `type`, from the registry: no query), never on another type's pages. Until 2026-12-01 it
-was a parent with Positions and an item per block type as its children; the taxonomies' submenus under their types are
-unchanged.
+The block types ([blocks](blocks.md)) are never items of the menu of their own. The item `blocks` is the entry of
+Hata's own Blocks cluster (`Hata\Content\BlocksCluster`, made like every cluster's entry, "Clusters of pages" above):
+"Blocks", icon `rectangle-group`, group `content`, order 800 (after the content types, before the media library),
+**no submenu**, route `admin.clusters.blocks` (the redirect to the first of its tabs the user may open: All blocks at
+`admin.blocks.all.index`, Positions at `admin.pages.block-positions`; [blocks](blocks.md), "The Blocks cluster and its
+menu entry"). It is shown to a user with `admin.access` who may open one of the tabs (a user who may list at least one
+active block type, from the registries: no query) and left out while every block type is off. It is current on both
+tabs' routes and, through its `current` closure (`BlocksResource::activatesClusterMenu()`: the route's `resource`
+parameter, from the registry, no query), on the create and edit forms of block types, never on another type's pages.
+Until 2026-12-01 it was a parent with Positions and an item per block type as its children; until v0.26.0 it was an
+item of `ContentServiceProvider` leading to `admin.blocks` (decision 114). The taxonomies' submenus under their types
+are unchanged.
 
 ## The Home page item
 

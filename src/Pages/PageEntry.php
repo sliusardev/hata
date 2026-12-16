@@ -3,6 +3,7 @@
 namespace Hata\Pages;
 
 use Closure;
+use Hata\Contracts\HataUser;
 use Hata\Panels\Panel;
 use Hata\Panels\Panels;
 use Hata\Support\Admin\Registry\Entry;
@@ -13,7 +14,7 @@ use Hata\Support\Admin\Registry\HasChanges;
  * `navigationIcon()`, …, as `Resources` keeps a resource), its permission (`permission()`, null for every user of the admin)
  * its menu order and its cluster (`Page::cluster()`, made once per class by the registry), if any.
  */
-final readonly class PageEntry implements Entry
+final readonly class PageEntry implements ClusterEntry, Entry
 {
     use HasChanges;
 
@@ -83,5 +84,52 @@ final readonly class PageEntry implements Entry
     public function underAdmin(): bool
     {
         return $this->cluster?->path() === null;
+    }
+
+    public function tabId(): string
+    {
+        return $this->key;
+    }
+
+    public function clusterOf(): ?Cluster
+    {
+        return $this->cluster;
+    }
+
+    public function order(): int
+    {
+        return $this->order;
+    }
+
+    public function label(): string
+    {
+        return $this->page->title();
+    }
+
+    public function icon(): string
+    {
+        return $this->page->navigationIcon();
+    }
+
+    public function tabUrl(?Panel $panel = null): string
+    {
+        return $this->url($panel);
+    }
+
+    public function opensFor(HataUser $user): bool
+    {
+        return app(Pages::class)->allows($user, $this);
+    }
+
+    public function panelIds(): array
+    {
+        return app(Pages::class)->panelsOf($this->key);
+    }
+
+    public function routePatterns(Panel $panel): array
+    {
+        $route = $this->route($panel);
+
+        return [$route, $route.'.*'];
     }
 }

@@ -95,6 +95,109 @@ listed by `php artisan hata:content-check`. `content.prefix_default` (default fa
 (`content_prefix_default`): whether the default language's addresses carry its prefix. Which variant a language uses
 is chosen in Site settings → Languages and stored in `content.locales`. See `docs/specs/languages.md`.
 
+### What changed for v0.26.0 (blocks on the resource engine, drag to reorder)
+
+Nothing to migrate and nothing stored changes shape. Republish the assets (`php artisan vendor:publish
+--tag=hata-assets --force`): the drag is a new lazy chunk. Decision 114.
+
+New, for any site ([resources](resources.md), "Resources in clusters" and "Resource groups";
+[hata-pages](hata-pages.md); [forms](forms.md), "Reordering rows"; [admin-extensions](admin-extensions.md), "Drag to
+reorder"):
+
+- **Resources in clusters**: `Resource::cluster()` and `slug()` put a resource's list and forms under a cluster of
+  Hata pages (`<admin>/<cluster>/<slug>`, `admin.<cluster>.<slug>.index|create|edit`), a tab beside its pages;
+  `activatesClusterMenu()` lights the cluster's entry elsewhere; a replaced page shows the tab bar with
+  `ShowsResourceCluster`.
+- **Resource groups**: `Hata\Resources\ResourceGroup`, one list over several resources of one model, each record acted
+  on through its member (`Resource::recordResource()`); `Resource::createLabel()`, `isGroup()`.
+- **Filters**: `persistsOnClear()` and `rowsOnly()` on a resource's filter (`TableFilter::$persistsOnClear`,
+  `$rowsOnly`).
+- **`Page::permission()` may return a `Closure(HataUser): bool`**, which decides alone (a super admin too).
+- **Drag to reorder** everywhere an order is kept: `Repeater`, `Builder` and relationship `Repeater` rows drag by a
+  handle (`reorderable()`, on by default, Filament's name; `reorderable(false)` draws neither the handle nor up and
+  down), the Positions page drags its blocks, the menu editor runs on the same core. `HasRows::moveRowTo()`,
+  `ReorderBlockPlacements::moveTo()`. A module's flat list uses the Alpine data `sortableRows`, its tree
+  `sortableTree` (drop: `action(id, parent, position)`), with the partials `hata::partials.admin.sortable.templates`
+  and `.handle`.
+- **`AdminMenuItem::$current`** adds to the route match (or) instead of replacing it.
+- **Empty state of a list**: `emptyStateHeading()`, `emptyStateDescription()`, `emptyStateIcon()` on `Resource` and
+  `Page` (Filament's names; [resources](resources.md), "Empty state"); All blocks says "No blocks yet" with them (new
+  keys `hata::blocks.list.empty_state.heading`, `.description`).
+- **The built-in menu's depth in config**: `hata.content.menu_depth` (3 by default) sets the Menu block's depth; a
+  subclass's `maxDepth()` still wins. Republish or copy the key into a site's `config/hata.php` to change it.
+- **A browser suite** for drag and the keyboard (`tests/Browser`, Pest's browser plugin and Playwright), outside the
+  default run and in CI on PHP 8.5 and SQLite; dev dependencies `pestphp/pest-plugin-browser` and `playwright` (npm).
+- **Undo on Positions**: after a move a bar offers Undo for the last move, refused once the position changed
+  (`ReorderBlockPlacements::undo()`; `handle()` and `moveTo()` now return `{from, to, order}`). New keys
+  `hata::blocks.positions.moved`, `undo`, `undone`, `undo_stale`.
+- **The keyboard and screen readers in every drag list**: on a focused handle the arrows move the item (right and
+  left change a tree item's level), Enter or Space drops it, Escape puts it back; a live region says each step
+  ([admin-extensions](admin-extensions.md), "Drag to reorder"); Enter or Space on a handle takes the item up. New keys
+  `hata::common.sortable.*` (11).
+- **A menu too deep for its position in another language** refuses the position change, naming the language; a form
+  left open is checked against the position stored at save. Block views get `$menuDepth`, and Hata's menu view draws no
+  deeper. New key `hata::content.form.menu.too_deep_translation`.
+- **A theme's menu depth per position**: `positions.<key>` may be `['label' => …, 'menuDepth' => n]`; a menu block's
+  editor and save hold to the lower of the field's and the position's depth, flagging deeper items
+  ([themes](themes.md), "A position's menu depth"). New keys `hata::content.form.menu.theme_depth`,
+  `too_deep_for_position`, `too_deep_item`.
+- **Menu depth per field**: `MenuItems::maxDepth(int|Closure)`, 1 (a flat list) or more, three unless set, no upper
+  limit ([forms](forms.md), "MenuItems"); the shipped Menu block takes it from a subclass's `maxDepth()`. The editor
+  indents by `--sort-indent`, which shrinks for a deep tree or a narrow column; a module's tree may set it too.
+
+**Breaking**, with no alias (no site depends on them yet):
+
+- **Addresses.** The Blocks screen is a cluster: `/admin/blocks` redirects (`admin.clusters.blocks`) to All blocks at
+  `/admin/blocks/all` (`admin.blocks.all.index`) or to Positions at `/admin/blocks/positions` (now
+  `admin.pages.block-positions`). The routes `admin.blocks` and `admin.blocks.positions` are gone. The Type filter is
+  `?filter[type]=<key>` (was `?type=<key>`), the Position filter `?filter[position]=` (was `?position=`). A block
+  type's `content/<type>` still redirects there.
+- **All blocks remembers its language like every list** (`content.@blocks.locale`, opening on "All languages"; was
+  `content.list_locale`). Its data-test hooks are the shared list's (`create-record*`, `list-filter-type`,
+  `list-filter-position`, `row-action-<key>-<id>`, `cluster-tab-*`).
+- **Removed classes and views**: `Hata\Livewire\Admin\BlockListPage` (and `livewire/admin/blocks/index`),
+  `Hata\Livewire\Admin\BlockPositionsPage` (now `Hata\Content\Pages\BlockPositionsPage`, view
+  `hata::admin.blocks.positions`), `Hata\Livewire\Admin\Concerns\ListsEntries`, `Hata\Support\Content\EntryListQuery`,
+  the actions `Hata\Actions\Content\TrashEntry`, `RestoreEntry`, `DeleteEntry`, `EmptyEntryTrash`, `BulkEntries`,
+  `SetEntryStatus` and `PruneEntryTrash` (use `DeleteRecord`, `RestoreRecord`, `ForceDeleteRecord`,
+  `EmptyRecordTrash`, `SetRecordStatus`, `PruneRecordTrash`), the partials `content/list-tabs`, `list-table`,
+  `list-dialogs`, `blocks/tabs` and `blocks/create`, `ContentServiceProvider::BLOCKS_ORDER`.
+- **Removed command**: `hata:content-prune-trash` and its schedule line: `hata:resources-prune-trash` prunes block
+  types too. Remove it from a site's own schedule or cron if it was named there.
+- **Removed translation keys** (58 per language), the old list's: in `hata::content.list` the lines of the search,
+  the language select, the row actions, the bulk bar, the trash and delete dialogs, the status toasts and the empty
+  states (`search`, `locale`, `locale_all`, `off`, `actions.*`, `bulk.*`, `trash.*`, `delete.*`, `status.*`,
+  `restored`, `empty_tab.*`, `no_results.*`, `empty_trash.*`), the old trash refusal `hata::content.entry.trashed`,
+  the unused `hata::content.list.tabs.*` (5), `hata::content.list.columns.actions` and `hata::common.bulk.select_all`,
+  `hata::blocks.list.description`, `.create_other`, `.empty.*`, `hata::blocks.positions.title` and
+  `hata::common.actions.edit`. New: `hata::blocks.model`, `hata::blocks.list.refused`, `hata::blocks.positions.drag`,
+  `hata::resources.list.create_other`, `hata::content.form.menu.hint_flat`; `hata::blocks.list.empty_scope*` now name the Position filter only. A site's
+  override of a removed line in `lang/vendor/hata` is unused.
+- **`MenuItems::MAX_DEPTH` is `MenuItems::DEFAULT_MAX_DEPTH`**, and the field's own depth is `getMaxDepth()`;
+  `MenuItems::rows()` takes the depth as its third argument. `hata::content.form.menu.too_deep` is a plural line
+  (`one level only|at most :depth levels`; Ukrainian in three forms): a site's override in `lang/vendor/hata` needs
+  the same forms.
+- **Reserved keys**: `blocks` is Hata's own (All blocks): a content type, a resource or a cluster keyed `blocks` is
+  refused by `ContentTypes::register()`, `Resources::register()`, `hata:content-type`, `hata:resource` and
+  `hata:cluster`. A cluster holding a resource may not be keyed `pages` or `clusters`, and `hata:cluster` refuses
+  both. `Pages::RESERVED` no longer lists `blocks` (it is the locked cluster's key).
+- **The menu editor's Alpine API and the drag's templates.** `menuItems()` runs on the shared drag: `start()` is
+  `dragStart()`, `cancel()` is `dragCancel()`, and the dashed place and the ghost are
+  `hata::partials.admin.sortable.templates` (the handle `hata::partials.admin.sortable.handle`). A site's override of
+  the views `partials/admin/content/fields/menu-items`, `partials/admin/content/fields/rows`,
+  `partials/admin/resources/fields/has-many-rows` or `partials/admin/blocks/position-row` must be copied anew.
+- **Livewire names** `hata::admin.blocks.index` and `hata::admin.blocks.positions` are gone (All blocks is
+  `hata::admin.resources.index`, Positions a Hata page).
+- **All blocks' columns** on `content.@blocks`: `type` moved to order 12 (was 3) and shows while the list holds more
+  than one type (was: while no type is chosen); `position` moved to order 14 (was 5). A site's column ordered between
+  them moves relative to them.
+- **Positions' content width** is remembered under `pages.block-positions` (was `blocks`): a width chosen before
+  resets once.
+- **`AdminMenuItem::$current` is additive**: it is or'ed with the route match, so an item that used it to narrow its
+  highlight now lights on its route as well.
+- **Behaviour**: Publish and Unpublish (`SetRecordStatus`) are refused for every resource whose `publishesInForm()` is
+  false (a term among them), where `SetEntryStatus` kept a term quietly; "Empty the trash" on All blocks is hidden while searching, as on every list.
+
 ### What changed for v0.25.0 (the `Builder` field, rows with rich text)
 
 Nothing to migrate and nothing stored changes shape. New: `Hata\Forms\Components\Builder` with
@@ -149,7 +252,7 @@ alias: `Hata\Support\Content\EntryPaths`, `Hata\Rules\EntrySlug` (use `ResourceS
 (use `ResourceRedirect`), `Hata\Resources\RecordAddress`, `Resource::addressWriter()` (use `hasPublicPages()` and
 `ResourcePaths`) and the `hata::content.slug.*` messages (now `hata::resources.form.slug.*`) are gone. Content types'
 trash is pruned by `hata:resources-prune-trash`; `hata:content-prune-trash` prunes block types only (until roadmap
-item 7). A reserved name is refused at the first level below a type's base too, and a page and a root record share
+item 7; removed in v0.26.0, which prunes them with the resources). A reserved name is refused at the first level below a type's base too, and a page and a root record share
 one address space at the root. **After upgrading, run `php artisan hata:content-check`**: before v0.23.0 two content
 types at the root could each hold `/about`; the command lists every address at the root held by more than one root
 owner in a language (and fails then), and only the earliest registered answers it now, so change the slug of every
@@ -201,7 +304,7 @@ and rename the media usage field of a record's image (`image` → `image_id`). B
   the actor a new one's, a translation through `NewTranslation`), `DeleteRecord`, `RestoreRecord`,
   `ForceDeleteRecord`, `SetRecordStatus`, `LinkTranslation` and `UnlinkTranslation` of `Hata\Actions\Resources`.
   `CreateEntry`, `UpdateEntry`, `EntryWriter`, `LinkTranslations` and content's `UnlinkTranslation` are gone; the
-  Entry trash actions serve the Blocks list only until roadmap item 7.
+  Entry trash actions serve the Blocks list only until roadmap item 7 (removed in v0.26.0).
 - **The admin pages**: the addresses and route names are unchanged; the route parameters are `{resource}` and
   `{record}` (were `{type}` and `{entry}`), so build links with `getUrl()`. `EntryListPage`, `EntryFormPage` and
   `EntryEditPage` are gone. Validation errors are keyed `data.*`, `publication.*`, `address.slug` and `locale`;
@@ -955,7 +1058,7 @@ Every command Hata ships is `hata:<thing>` (decision 91; no aliases).
 | `hata:home` | writes the site's home page type, `app/Hata/HomeType.php` (a `HomeType` subclass with example sectioned fields), and names it in `config/hata.php` → `content.home` ([content](content.md), "The home page type") |
 | `hata:resource {name} [--model=] [--migration]` | writes a resource ([resources](resources.md)) |
 | `hata:page {name} [--cluster=]` | writes a Hata page, with `--cluster` a tab of that cluster ([hata-pages](hata-pages.md)) |
-| `hata:cluster {name}` | writes a cluster of Hata pages into `app/Hata/Clusters` ([hata-pages](hata-pages.md)) |
+| `hata:cluster {name}` | writes a cluster of Hata pages (and resources) into `app/Hata/Clusters`; refuses the keys `pages`, `clusters` and `blocks` ([hata-pages](hata-pages.md)) |
 | `hata:dashboard-widget {name} [--width=]` | writes a dashboard widget ([admin-extensions](admin-extensions.md)) |
 | `hata:theme {key} [--name=]` | writes a starter theme ([themes](themes.md)) |
 | `hata:themes-link [--remove]` | links the themes' `assets/` into `public/themes` |
@@ -963,8 +1066,7 @@ Every command Hata ships is `hata:<thing>` (decision 91; no aliases).
 | `hata:content-reindex-search` | rebuilds the content records' search index |
 | `hata:resources-reindex-search {resource?}` | rebuilds the resources' search index |
 | `hata:resources-paths {resource?}` | builds the slugs and paths of the records of resources with public pages (content types included) written around the model (an `insert()`, an import, a table that just got `sluggable()`), roots first, without redirects; like a save it normalises existing slugs and suffixes them on a clash, skips (and names) a row whose path would pass 255 characters, and counts the rows no root leads to; safe to run again ([resources](resources.md), "Public pages: slugs, paths and redirects") |
-| `hata:content-prune-trash` | deletes block records in the trash for longer than `content.trash_days` (scheduled daily; block types only, removed in roadmap item 7) |
-| `hata:resources-prune-trash` | deletes for good the resources' records, content types' included, in the trash for longer than `content.trash_days` (scheduled daily) |
+| `hata:resources-prune-trash` | deletes for good the resources' records, content and block types' included, in the trash for longer than `content.trash_days` (scheduled daily) |
 | `hata:media-optimize [--restart]` | optimizes the existing images ([media](media.md)) |
 | `hata:media-move-disk {public\|s3} [--restart]` | moves the media files to another disk |
 | `hata:media-prune-deleted` | deletes the replaced and deleted media objects when due (scheduled daily) |
@@ -1013,7 +1115,7 @@ These are Hata features, not defaults a site can opt out of:
   it (`App\Policies\UserPolicy`) and the model's `#[UsePolicy]`. A site that needs its own user policy extends
   `Hata\Policies\UserPolicy` (Hata's admin calls its abilities) and registers it with `Gate::policy()` in its own
   `AppServiceProvider::boot()`, which runs after Hata's.
-- The schedule entries `hata:media-prune-deleted`, `hata:content-prune-trash` and `hata:resources-prune-trash` (daily).
+- The schedule entries `hata:media-prune-deleted` and `hata:resources-prune-trash` (daily).
 - A renderer on the exception handler (`Hata\Themes\ThemeErrorPages`): on a public address, while the theme in use
   has an `errors/<status>` view, that view draws the error page, ahead of a site's own `resources/views/errors/…`; on
   every other address, and without such a view, Laravel's page is drawn as before.
@@ -1326,10 +1428,10 @@ and `$position`, and runs no query:
 ```
 
 A block of a type with no view in either place prints nothing and is logged once a day. Editors then find the type on
-Admin → Blocks (All blocks: its records among the other blocks, narrowed with the Type filter, `/admin/blocks?type=notices`,
+Admin → Blocks (All blocks: its records among the other blocks, narrowed with the Type filter, `/admin/blocks/all?filter[type]=notices`,
 and "New block" → Notices to write one; the type gets no menu item or list page of its own), choose its position and
-where it shows in the Placement card, and order it on the Positions tab. Columns, filters and actions for the Blocks
-list are registered on `content.@blocks` (a `visibleIn` or a check on the row's `type` keeps one to the notices); what is
+where it shows in the Placement card, and order it on the Positions tab (a drag or up and down). Columns, filters and actions for All
+blocks are registered on `content.@blocks` (a `visibleIn` or a check on the row's `type` keeps one to the notices); what is
 registered on `content.notices` reaches the notices' form only.
 
 ## Adding a settings section
@@ -1400,7 +1502,25 @@ A complete worked example, with its tests, is `tests/fixtures/ShopSettingsPage.p
   path (`.gitattributes`).
 - `php artisan migrate:fresh --seed` in the demo rebuilds it with the `HATA_*` super admin (the user runs database
   writes there).
-- Tests: `composer test` (Pint, PHPStan level 7, Pest on Testbench). Suites `Unit`, `Feature`, `AdminPath`, `Panels`, `SeoRoutesOff`, `Install`.
+- Tests: `composer test` (Pint, PHPStan level 7, Pest on Testbench). Suites `Unit`, `Feature`, `AdminPath`, `Panels`, `SeoRoutesOff`, `Install`;
+  `Browser` is outside the default run (`defaultTestSuite` in `phpunit.xml`): `vendor/bin/pest --testsuite=Browser`.
+- The browser suite (`tests/Browser`, `Tests\Fixtures\BrowserTestCase`) drives Chromium through Pest's browser plugin
+  (`pestphp/pest-plugin-browser`, Playwright from npm) against the application served in the test's own process, so
+  the test's transaction and in-memory SQLite are the page's. It covers what a Livewire test cannot: the drag and the
+  keyboard moves of the menu editor (indent, outdent, the depth, Escape, right to left), a `Builder`'s blocks and a
+  list inside a block, relationship rows (values follow their row) and Positions (drag, keyboard, undo). It runs the
+  committed `dist/`, linked into the process's public folder, so `npm run build` first after a change to
+  `resources/js` or `resources/css`. Once: `npm ci && npx playwright install chromium`. Playwright is held at `~1.63`:
+  1.66's `playwright run-server` exits at once when PHP starts it (closed stdin), so the plugin cannot connect.
+  Helpers on the case: `waitUntil($page, $js)`, `dragTo($page, $from, $to, $x, $y)` (a real pointer drag in steps; a
+  negative `$y` counts from the target's bottom), `listed()`. A fixture content type the browser opens is listed in
+  the case's `defineEnvironment()`, since the admin's content routes take only the keys known at boot. Screenshots of
+  failed tests go to `tests/Browser/Screenshots` (ignored). Never `usleep()` or `sleep()` in a browser test: the
+  application is served in the test's own process, so a sleep blocks the server too; wait on the page instead
+  (`waitUntil()`, Playwright's `waitForFunction`). `pestphp/pest-plugin-browser` is held at `~5.3.0` because
+  `BrowserTestCase::pageOf()` reads the plugin's private `$page`; check it when updating the plugin. CI caches
+  Chromium (`~/.cache/ms-playwright`, keyed on `package-lock.json`; a hit installs only its system libraries) and the
+  job stops after 15 minutes.
   MySQL: `DB_CONNECTION=mysql DB_HOST=127.0.0.1 DB_DATABASE=hata_testing DB_USERNAME=root vendor/bin/pest`;
   PostgreSQL: `DB_CONNECTION=pgsql DB_HOST=127.0.0.1 DB_PORT=5432 DB_DATABASE=hata_testing DB_USERNAME=root vendor/bin/pest`.
   The suite migrates once per process, not once per test: SQLite stays `:memory:`, and `Tests\TestCase` turns off
@@ -1417,8 +1537,9 @@ A complete worked example, with its tests, is `tests/fixtures/ShopSettingsPage.p
   `hata:permissions-sync` and `RoleSeeder` themselves (`seedRolesAndPermissionsThroughSeeder()`), and
   `tests/Feature/Database/SeedRolesAndPermissionsTest.php` holds the two paths equal.
 - CI (`.github/workflows/tests.yml`, push to `main` and pull requests): Pint and PHPStan; on PHP 8.5 a job that runs
-  `npm ci && npm run build` and fails when `dist/` changes; the suite on PHP 8.4/8.5 × SQLite/MySQL 8/PostgreSQL 18 with
-  `composer install` only.
+  `npm ci && npm run build` and fails when `dist/` changes; the browser suite on PHP 8.5 and SQLite (`npm ci`, Chromium
+  through `npx playwright install --with-deps chromium`, failed tests' screenshots kept as an artifact); the suite on PHP
+  8.4/8.5 × SQLite/MySQL 8/PostgreSQL 18 with `composer install` only.
 - The documentation site: `website/` (Astro Starlight, its own `package.json`; export-ignored), published to
   https://sliusardev.github.io/hata/ by `.github/workflows/docs.yml` on a push to `main` that touches `website/`
   or `docs/`. `website/scripts/sync.mjs` runs before every build and copies `docs/installing.md` (Installing and

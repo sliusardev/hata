@@ -37,7 +37,7 @@ it('shows each block\'s position by the theme\'s label', function () {
     $loose = listedBlock('Loose', null);
     $new = Entry::factory()->published()->create(['type' => 'text', 'title' => 'Fresh', 'slug' => 'fresh', 'path' => 'fresh']);
 
-    Livewire::test('hata::admin.blocks.index')
+    Livewire::test('hata::admin.resources.index', ['resource' => 'blocks'])
         ->assertSee(__('hata::blocks.placement.position'))
         ->assertSeeHtml('data-test="block-position-'.$footer->id.'">Footer<')
         ->assertSeeHtml('data-test="block-position-'.$hero->id.'">'.e(__('hata::blocks.placement.position_missing', ['key' => 'hero'])).'<')
@@ -56,9 +56,9 @@ it('has no Position or Type column on a routable type\'s list', function () {
 it('offers no View action and no address on a block\'s row', function () {
     $block = listedBlock('Footer note', 'footer');
 
-    Livewire::test('hata::admin.blocks.index')
-        ->assertSeeHtml('data-test="edit-entry-link-'.$block->id.'"')
-        ->assertDontSeeHtml('data-test="view-entry-'.$block->id.'"')
+    Livewire::test('hata::admin.resources.index', ['resource' => 'blocks'])
+        ->assertSeeHtml('href="'.route('admin.content.edit', ['resource' => 'text', 'record' => $block->id]).'"')
+        ->assertDontSeeHtml('data-test="row-action-view-'.$block->id.'"')
         ->assertDontSeeHtml('href="/'.$block->path.'"');
 
     // a block has no public address at all
@@ -72,6 +72,6 @@ it('costs the same queries whatever the number of blocks', function () {
                 listedBlock('Block '.Str::random(8), 'footer');
             }
         },
-        fn () => Livewire::test('hata::admin.blocks.index')->html(),
+        fn () => Livewire::test('hata::admin.resources.index', ['resource' => 'blocks'])->html(),
     );
 });

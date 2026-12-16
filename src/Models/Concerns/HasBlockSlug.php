@@ -11,8 +11,9 @@ use Illuminate\Database\Eloquent\Builder;
 use InvalidArgumentException;
 
 /**
- * Block types only; removed in roadmap item 7. A block type's record has no public address (no public resource, so
- * `HasPublicAddress` leaves it alone), but its `slug` and `path` are still stored: internal names, unique per type
+ * Block types only, for good: a block is never a public page, yet it still needs an internal name. A block type's
+ * record has no public address (no public resource, so `HasPublicAddress` leaves it alone), but its `slug` and
+ * `path` are still stored: internal names, unique per type
  * and language (`(type, locale, path)`), made on every Eloquent save that needs one: a new record, a new slug or a
  * new language. The slug made from the typed one, else the title, else the type's key, with `-2`, `-3`… while taken
  * (trashed records count); the path is the slug (a block type is flat). One query then; none for any other save.

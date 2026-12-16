@@ -41,6 +41,7 @@ final class BrowserCalls
         'addRow',
         'removeRow',
         'moveRow',
+        'moveRowTo',
         'cloneRow',
         'toggleRow',
         'toggleCheckboxListOptions',

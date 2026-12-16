@@ -92,7 +92,7 @@ Details, `AdminMenuItem` and the group API: `docs/specs/admin-menu.md`. Hata's o
 | Group | `data` | 700 | collapsible, label "Data"; shown only when it has items (registered by `ResourcesServiceProvider`) |
 | Item | `dashboard` | 100 (default) | group `platform` |
 | Item | `content.<type>` | 100, 101, … by registry order | group `content`, lazy; taxonomies are nested under their type; never a block type |
-| Item | `blocks` | 800 (`ContentServiceProvider::BLOCKS_ORDER`) | group `content`, lazy, no children; shown to those who may list an active block type; route `admin.blocks` (the Blocks page); current on its two tabs and on block forms (`current` closure) |
+| Item | `blocks` | 800 (`BlocksCluster::navigationSort()`) | group `content`, lazy, no children: the entry of Hata's own Blocks cluster ([blocks](blocks.md), "Admin"); shown to those who may open one of its tabs; route `admin.clusters.blocks` (the redirect to All blocks or Positions); current on both tabs and on block forms (`BlocksResource::activatesClusterMenu()`) |
 | Item | `media` | 900 | group `content` |
 | Item | `users` / `roles` / `settings` | 10 / 20 / 30 | group `administration` |
 | Item | `pages.themes` / `maintenance` | 35 / 40 | group `administration`, lazy: the Themes page is Hata's own Hata page, current on `admin.pages.themes.*`; `maintenance` is the menu entry of Hata's own Maintenance cluster (its three pages, [hata-pages](hata-pages.md)), current on its pages |
@@ -145,7 +145,7 @@ has a width and an alignment (decision 93). Two settings, the more specific one 
   would be morphed back by a Livewire update). The choice is kept in the browser's `localStorage` under
   `hata.content-width.<section>`, one per section: `resources.<key>`, `content.<type>`, `pages.<key>`, and Hata's own
   `dashboard`, `users`, `roles`, `settings`, `media`, `themes`, `maintenance`, `blocks` (a section's list and forms
-  share it; a block type's create and edit forms use `blocks`, the Blocks list's, while still taking the block type's
+  share it; a block type's create and edit forms use `blocks`, All blocks', while still taking the block type's
   own `maxContentWidth()` and `contentAlignment()`). With nothing stored the page starts in the state its settings
   give: `full` when the resolved width is `'full'`, else the resolved alignment.
 - **What each state draws:** the area always carries one bound class, `max-w-<size>`. The size is the resolved width
@@ -230,6 +230,104 @@ Rules:
 - A widget's cost is its own: state it (queries per render) and keep it constant, never per row.
 - Use Flux and the Tailwind classes Hata's build already contains, or your own assets through `Hata::assets()`; a site never runs Hata's build.
 
+## Drag to reorder
+
+One drag for every list whose order the server keeps (decision 114): the menu editor's tree (with levels), the rows of
+a `Repeater`, a `Builder` and a relationship `Repeater` ([forms](forms.md), "Reordering rows") and the blocks of a
+position ([blocks](blocks.md), "Positions"). It was built from the menu editor's drag, which now runs on it unchanged.
+
+- **The core** is `resources/js/sortable-core.js`, a chunk of its own, imported by the first such list that starts on
+  the page: a page without one never loads it. A press on a row's handle becomes a drag after 5 px; the row (with
+  levels, the item with its children) is lifted out, a copy of its bar follows the pointer (`[data-ghost-title]`, and
+  optionally `[data-ghost-leads]`, `[data-ghost-count]`) and a dashed place of its height shows where it lands; with
+  levels the pointer's shift right or left picks the level within the neighbours and the depth limit; the page scrolls
+  near the window's edge; Escape puts everything back; right to left is followed. The browser never reorders the list:
+  the drop is handed to the component (`sorted({id, from, to, parent, position})`), which asks the server, and the list
+  is put back as drawn, so the answer finds its own markup. A drop is dropped when Livewire redrew the list during the
+  drag (its row, its place or another row is no longer in the page): the indexes counted are no longer the ones on
+  screen. A failed import of the chunk is forgotten, so the next press loads it again.
+- **`resources/js/sortable.js`** exports `sortable(options)`, the part a component spreads into its own data
+  (`sortOptions`, `sorting`, `sorter`, `sortPending`, `sortInit()` that loads the core and `sortDestroy()`, which the
+  component's own `init()` and `destroy()` call, named apart so a component with its own `init()` keeps both,
+  `dragStart($event)`, `dragCancel()`, `sortSent(request)`, which holds every new drag until the drop's `$wire`
+  request is answered, and `sorted()`; options `row` (`[data-sort-row]`), `title` (`[data-sort-title]`), `leads`, `levels` (false), `maxDepth`),
+  and `sortableRows({action, args = [], byId = false, ...options})`, the component of a flat list, registered as
+  Alpine data `sortableRows` (`app.js`, with its `init()` and `destroy()`): the drop calls
+  `$wire[action](...args, from, to)`, or with `byId` `$wire[action](...args, id, to)` (the row's `data-id`), through
+  `sortSent()`. Hata's lists: `sortableRows({action: 'moveRowTo', args: [path], byId: true})` (the row's `_key`), `sortableRows({action: 'moveChildRow', args: [relation]})`, `sortableRows({action: 'moveTo', args:
+  [position], byId: true})`; the menu editor spreads `sortable({row: '[data-menu-row]', title: '[data-menu-title]',
+  leads: '[data-menu-leads]', levels: true, maxDepth})` and loads the core only for an editable tree (`reorders`).
+- **The markup.** Inside the component: the list `x-ref="list"` with the rows as its direct children (`data-sort-row`,
+  `data-sort-title` on the row's heading, `data-id` for `byId`, `data-level` with levels, and the class
+  `data-[dragging]:hidden`), the templates `@include('hata::partials.admin.sortable.templates', ['leads' => false,
+  'count' => false, 'tag' => 'div'])` (the dashed place and the ghost; every parameter given, since an include sees its
+  parent's variables) and on each row's handle `@include('hata::partials.admin.sortable.handle', ['test' => …,
+  'handleLabel' => …])` (a button with `x-on:pointerdown="dragStart($event)"`, `touch-none`, its accessible name
+  `handleLabel` or "Drag to move", `hata::content.form.menu.drag`; the keyboard below). Keep up and down buttons beside it for phones, calling the
+  same server action. Draw the component and the handles only where something can move (two rows or more, an
+  editable form), and key the list's element by that (`wire:key="…-{{ $reorders ? 'sortable' : 'still' }}"`), so a
+  second row added makes the list anew and its component starts.
+- **The keyboard and screen readers**, in every drag list (the menu editor, rows, relationship rows, Positions,
+  `sortableTree`). On the focused handle (`x-on:keydown="dragKey($event)"`, `x-on:blur="dragBlur()"`, thin stubs in
+  the main bundle that hand the key to the lazy chunk's `keyPress()` / `keyBlur()`; before the chunk is loaded a key
+  only loads it) Enter or Space takes the item up (what a screen reader's browse mode sends), and so does the first
+  arrow, which also moves it (`keyGrab()`: the item stays in sight, ringed by `[data-sort-grabbed]`, so the focus
+  stays; during a pointer drag the keys do nothing). The arrows move a thin marked place by a row (`keyStep()`,
+  scrolled into view), in a tree right and left change its level (mirrored right to left) within the same rules as a
+  drag; Enter or Space drops it (`keyDrop()`, which hands the move to `sorted()` as a drop does), Escape or leaving the
+  handle puts it back, and so does a Livewire morph of the component (its `morphed` hook: the rows the move was
+  counted on are gone). Once the server answers any drop, by the keyboard or the pointer, the focus returns to the
+  moved item's handle (`sortRefocus({id, to})`: by its `data-id`, else its new index; a page that moves an item itself
+  calls it too, as Positions' undo does). The handle carries `aria-roledescription`
+  (`hata::common.sortable.handle`) and `aria-describedby` = the list's `sortHelpId`, and the templates partial draws
+  the list's instructions (`hata::common.sortable.help`, `help_tree` for a tree) and its live region
+  (`x-ref="sortLive"`, `role="status"`, `aria-live="polite"`), whose lines (`grabbed`, `position*`, `moved*`,
+  `cancelled` of `hata::common.sortable`) are its `data-*`, filled in by `sortable.js`. No query and no request until
+  the drop; a module's list gets it from the two partials.
+- **A module's list.** A module's own Livewire page orders a flat list with `x-data="sortableRows({action: 'moveItem'})"`
+  (or `byId: true`) and the two partials above; its server action moves the row and checks access as any action does.
+- **A module's tree.** `sortableTree({action, args = [], maxDepth = 3, ...options})`, registered as Alpine data
+  `sortableTree` (`app.js`), is the menu editor's drag with levels on, as a component of its own (the menu editor is
+  unchanged: it spreads `sortable()` itself). Options: `action`, the page's method; `args`, the values passed before
+  the drop's own; `maxDepth`, the deepest level (1 is the top); `row`, `title`, `leads` as for `sortable()`. The rows
+  are one flat list in tree order, each with its level and its children right after it; a row is lifted with its
+  children, the pointer's shift picks its level, and the drop calls `$wire[action](...args, id, parent, position)`:
+  `id` the row's `data-id`, `parent` the `data-id` of its new parent (`''` for the top level), `position` its index
+  among that parent's children, counted without the item (the menu editor's `placeMenuItem()`). The server moves the
+  item with its children, refuses a move under itself or its own descendants (a forged request) and checks the depth
+  and access; the list is then redrawn from the answer.
+
+  ```blade
+  <div x-data="sortableTree({ action: 'placeCategory', maxDepth: 3 })">
+      @include('hata::partials.admin.sortable.templates', ['leads' => false, 'count' => true, 'tag' => 'div'])
+      <div x-ref="list">
+          @foreach ($rows as $row) {{-- the tree flattened in order: id, title, level --}}
+              <div wire:key="category-{{ $row['id'] }}" data-sort-row data-id="{{ $row['id'] }}"
+                   data-level="{{ $row['level'] }}" class="flex items-center data-[dragging]:hidden"
+                   style="margin-inline-start: calc({{ $row['level'] - 1 }} * var(--sort-indent, 1.75rem))">
+                  @include('hata::partials.admin.sortable.handle', ['test' => 'category-handle', 'handleLabel' => null])
+                  <span data-sort-title>{{ $row['title'] }}</span>
+              </div>
+          @endforeach
+      </div>
+  </div>
+  ```
+
+  ```php
+  public function placeCategory(string $id, string $parent, int $position): void
+  {
+      // authorize; refuse $parent === $id or a descendant of $id; check the depth;
+      // then set the parent and renumber the parent's children with $id at $position
+  }
+  ```
+
+  With `count => true` the ghost shows how many items travel with the row. The indent per level is
+  `var(--sort-indent, 1.75rem)`: a deep tree sets `--sort-indent` on the list (any length; with `class="@container"`
+  on the list a `cqi` formula such as the menu editor's `clamp(0.75rem, calc((100cqi - 14rem) / (depth - 1)),
+  1.75rem)`), and the drag measures that step when it lifts a row, so the pointer's shift per level is the step drawn. The fixture in
+  `tests/Feature/Admin/SortableTreeTest.php` is a working example.
+- **Cost.** No query and no request of its own: one small script, lazy, and the server action the buttons already call.
+
 ## Settings pages
 
 Site settings are a cluster of pages (`Hata\Pages\SettingsCluster`, decision 105), so there is no registry of their own and no `Hata::settings()`: a settings tab is a page on the pages registry (`Hata::pages()`, [hata-pages](hata-pages.md)). A site or module adds a tab with a `Hata\Pages\SettingsPage` listed in `config/hata.php` -> `pages` or added with `Hata::pages()->add()`; the page contract and a worked example (the fixture `tests/fixtures/ShopSettingsPage.php`) are in [package](package.md#adding-a-settings-section), the saving rules in [site-settings](site-settings.md). Hata's own tabs are changed as any page: `Hata::pages()->remove('mail-settings')`, or `modify()` for the entry's order (their permission and cluster are locked).
@@ -265,7 +363,7 @@ A **targeted** registry (`Hata\Support\Admin\Registry\TargetedRegistry`) holds e
 | `content.*` | every content list and entry form |
 | `content.@records` | the lists and forms of ordinary types (records with addresses: pages, posts, a site's own types) |
 | `content.@taxonomies` | the lists and forms of taxonomies |
-| `content.@blocks` | the Blocks list (All blocks: every block type in one list) and the forms of block types (since v0.7.0; [blocks](blocks.md)). The list resolves `content.*` and `content.@blocks` only, so **an entry aimed at one block type (`content.<key>`) reaches that type's form, never the list**. A block has no address, so an entry built on `Entry::url()` belongs on `content.@records`, which blocks never read |
+| `content.@blocks` | All blocks (`BlocksResource`, every block type in one list, a resource group) and the forms of block types (since v0.7.0; [blocks](blocks.md)). The list resolves `content.*` and `content.@blocks` only, so **an entry aimed at one block type (`content.<key>`) reaches that type's form, never the list**. A block has no address, so an entry built on `Entry::url()` belongs on `content.@records`, which blocks never read |
 | `content.<type key>` | one type (`content.posts`), key `[a-z0-9_-]+` |
 | `resources.*` | every resource's list and form ([resources](resources.md)) |
 | `resources.<key>` | one resource's list and form (`resources.equipment`), key `[a-z0-9-]+`; Hata's users list and user form (create and edit) are `resources.users` (a core resource, [users](users.md)), the roles list and role form `resources.roles` ([roles](roles.md)) |
@@ -289,7 +387,7 @@ Any other target is a registration mistake (`LogicException` in `local` and `tes
 
 ## Lists (release 2)
 
-Every content list, the Blocks list and every resource's list, the users list included (a content type's list and a resource's are `hata::admin.resources.index`; the Blocks list `hata::admin.blocks.index`) take the four list registries through the trait `Hata\Livewire\Admin\Concerns\HasListExtensions` (the Blocks list through `ListsEntries`, which uses it). A page names its target in `listContext()` (a `ListContext`: `target`; `type`, the one content type, null for users and for the Blocks list, which holds several; `types`, the content types the list holds in its current view: `[type]` on a content list, the listed block types on the Blocks list (the one narrowed to with `?type=`, else every active block type the user may list), none for users; the open `tab`; `resource`, the `Resource` on a resource's list, else null; `locale`, the one language a translatable resource's list shows, else null; `isTrash()`, `isTaxonomy()`, and `supports($part)`, whether one of `types` has a form part, which Hata's status and author columns read) and supplies `recordQuery()` and `forgetList()`. A column or filter written for one type (`$context->type->…`) should allow `type` to be null on `content.@blocks`. The first column of each list (the name or title with its link, the tree indent, the language chips and badges) and the "⋮" column are fixed and cannot be registered or removed.
+Every content list, All blocks and every resource's list, the users list included (all are `hata::admin.resources.index`, `ResourceListPage`) take the four list registries through the trait `Hata\Livewire\Admin\Concerns\HasListExtensions`. A page names its target in `listContext()` (a `ListContext`: `target`; `type`, the one content type, null for users and for All blocks, which holds several; `types`, the content types the list holds in its current view: `[type]` on a content list, the listed block types on All blocks (the one narrowed to with `?filter[type]=`, else every active block type the user may view: `ResourceGroup::listedMembers()`), none for users; the open `tab`; `resource`, the `Resource` on a resource's list (the group on All blocks; a record's own is `resource->recordResource($record)`), else null; `locale`, the one language a translatable resource's list shows, else null; `isTrash()`, `isTaxonomy()`, and `supports($part)`, whether one of `types` has a form part, which Hata's status and author columns read) and supplies `recordQuery()` and `forgetList()`. A column or filter written for one type (`$context->type->…`) should allow `type` to be null on `content.@blocks`. The first column of each list (the name or title with its link, the tree indent, the language chips and badges) and the "⋮" column are fixed and cannot be registered or removed.
 
 **Building entries.** The four list entries take their required arguments first and then the same tail in the same order: `visibleIn`, `permission`, `order`, then each entry's own options. Give the tail as **named arguments** (`permission: 'posts.edit', order: 45`), as every example here does. A `permission` closure receives the user and, as its last argument, the list's `ListContext` (a row action's closure the record in between): `fn (HataUser $user, ListContext $context): bool`; a closure that takes fewer arguments ignores the rest.
 
@@ -320,16 +418,16 @@ A content type's own columns are its `ContentType::table()`, compiled under `con
 | `content.@taxonomies` | `records` | 20 | how many records use the term |
 | `content.*` | `status` | 18 | not in the trash and the type publishes |
 | `content.*` | `removal` | 60 | the trash tab |
-| `content.@blocks` | `type` | 3 | while the list has no single type (always on the Blocks list), hidden below `md`: the block's type label, from the registry |
-| `content.@blocks` | `position` | 5 | always (block types only): the block's position (a subquery on `block_placements`, no query of its own) |
-| `content.@blocks` | `author` | 40 | a block type with authors |
-| `content.@blocks` | `date` | 50 | not in the trash; sortable |
+| `content.@blocks` | `type` | 12 | while the list holds two or more types, from `md`: the block's type label, from the registry |
+| `content.@blocks` | `position` | 14 | always (block types only): the block's position (a subquery on `block_placements`, no query of its own) |
+| `content.@blocks` | `author` | 40 | a block type with authors, from `lg` |
+| `content.@blocks` | `date` | 50 | not in the trash; sortable, from `lg` |
 
-Hata's resource row and bulk actions (Edit, View, View on site, Delete, Publish, Unpublish, Restore, Delete for good) and the language filter are registered on `resources.*` and `content.*` alike ([resources](resources.md), "The list"); on `content.*` each needs the list's resource, so the Blocks list (no single resource) keeps its own.
+Hata's resource row and bulk actions (Edit, View, View on site, Delete, Publish, Unpublish, Restore, Delete for good) and the language filter are registered on `resources.*` and `content.*` alike ([resources](resources.md), "The list"); each acts on a record through `recordResource($record)`, so on All blocks (a resource group) through the record's own block type. All blocks' Type and Position filters are registered on `content.@blocks` (`Hata\Content\BlockListFilters`, [blocks](blocks.md), "All blocks").
 
 ### Filters
 
-`Hata::filters(…)` (`TableFilters`). A `TableFilter(key, label, options, apply, visibleIn = null, permission = null, order = 100, placeholder = null)`: `options` is a `Closure(ListContext): array<string, string>` (value => label), called once per render; `apply` is a `Closure(Builder, string)`. A filter is drawn as a native `flux:select` whose empty option names it ("Stock: all", as the taxonomy filters do; `placeholder`, a translation key or plain text, names it otherwise, as Hata's "All languages"), after the list's own filters; a change resets the page and the selection. `permission` is a string ability or a `Closure(HataUser, ListContext): bool`. Each taxonomy adds a filter keyed by its own key to `content.@records` when it registers (`Hata\Content\TermFilter`, `?filter[categories]=<term id>`, order 20): shown on the list of a type it classifies while it is on and `hasListFilter()`; its options are the live terms of the language the list shows (`ListContext::$locale`, the list's valid language filter, null for every language), else of every language of the site with a language code after each on a site of several, in tree order, at most `TermFilter::OPTIONS` (300), one query per render; several narrow to the records filed under all their terms. One rule decides what a registered filter does: **a visible filter holding a value that is one of its options** (`activeListFilters()`). Only such a value reaches `apply`, and only such a value makes the list filtered (the "Clear filters" button of the empty state and, on a content list, the tree indent, which goes flat as with the search, because a filter can hide a row's parent); a forged `?filter[key]=` value, a key no visible filter has, an array or a scalar `?filter=` is ignored, and a filter the user may not see is neither drawn nor applied. On the content and Blocks lists the tab counts ignore registered filters, as they ignore the search; a publishing resource's list counts with them (its language is the registered filter `locale`), never with the search. The page's `filters` property, `listFilters`, `listFilterOptions` and `applyFilters()` come from the trait.
+`Hata::filters(…)` (`TableFilters`). A `TableFilter(key, label, options, apply, visibleIn = null, permission = null, order = 100, placeholder = null, applyToCollection = null, persistsOnClear = false, rowsOnly = false)`: `options` is a `Closure(ListContext): array<string, string>` (value => label), called once per render; `apply` is a `Closure(Builder, string)`. A filter is drawn as a native `flux:select` whose empty option names it ("Stock: all", as the taxonomy filters do; `placeholder`, a translation key or plain text, names it otherwise, as Hata's "All languages"), after the list's own filters; a change resets the page and the selection. `permission` is a string ability or a `Closure(HataUser, ListContext): bool`. Each taxonomy adds a filter keyed by its own key to `content.@records` when it registers (`Hata\Content\TermFilter`, `?filter[categories]=<term id>`, order 20): shown on the list of a type it classifies while it is on and `hasListFilter()`; its options are the live terms of the language the list shows (`ListContext::$locale`, the list's valid language filter, null for every language), else of every language of the site with a language code after each on a site of several, in tree order, at most `TermFilter::OPTIONS` (300), one query per render; several narrow to the records filed under all their terms. One rule decides what a registered filter does: **a visible filter holding a value that is one of its options** (`activeListFilters()`). Only such a value reaches `apply`, and only such a value makes the list filtered (the "Clear filters" button of the empty state and, on a content list, the tree indent, which goes flat as with the search, because a filter can hide a row's parent); a forged `?filter[key]=` value, a key no visible filter has, an array or a scalar `?filter=` is ignored, and a filter the user may not see is neither drawn nor applied. Two flags (decision 114; a resource's `Filter::persistsOnClear()` and `rowsOnly()`, [resources](resources.md), "The list"): `persistsOnClear` keeps the value through Clear filters and does not count as filtering (All blocks' Type); `rowsOnly` narrows the rows only, so the tabs' counts and "Empty the trash" ignore it (All blocks' Position). A publishing list's tab counts follow its registered filters but a `rowsOnly` one (its language is the registered filter `locale`), never the search. The page's `filters` property, `listFilters`, `listFilterOptions` and `applyFilters()` come from the trait.
 
 ### Row actions
 

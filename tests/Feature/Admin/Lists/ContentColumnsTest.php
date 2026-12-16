@@ -1,7 +1,7 @@
 <?php
 
 use App\Models\User;
-use Hata\Actions\Content\TrashEntry;
+use Hata\Actions\Resources\DeleteRecord;
 use Hata\Content\Types\CategoriesType;
 use Hata\Content\Types\PostsType;
 use Hata\Content\Types\TagsType;
@@ -61,7 +61,7 @@ test('the content list renders Hata columns from the registry', function () {
         __('hata::content.list.columns.author'),
         __('hata::content.list.columns.date'),
         __('hata::content.list.columns.updated'),
-        __('hata::content.list.columns.actions'),
+        __('hata::common.actions.more'),
     ]);
 
     $categories = contentColumnHeaders(contentList('categories')->html());
@@ -99,7 +99,7 @@ test('a site removes one taxonomy column by its key', function () {
 
 test('the trash shows the removal column instead of status', function () {
     $entry = Entry::factory()->published()->create(['title' => 'Gone']);
-    app(TrashEntry::class)->handle(auth()->user(), $entry);
+    app(DeleteRecord::class)->handle(auth()->user(), app(ContentTypes::class)->get('pages'), $entry);
 
     $html = contentList('pages', 'trash')->html();
 
@@ -109,7 +109,7 @@ test('the trash shows the removal column instead of status', function () {
         __('hata::content.list.columns.date'),
         __('hata::content.list.columns.updated'),
         __('hata::content.list.columns.removal'),
-        __('hata::content.list.columns.actions'),
+        __('hata::common.actions.more'),
     ]);
 });
 

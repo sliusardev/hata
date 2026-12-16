@@ -8,6 +8,7 @@ return [
     'list' => [
         'count' => ':count record|:count records',
         'create' => 'Add',
+        'create_other' => 'Other kinds',
         'search' => 'Search',
         'select_all' => 'Select every record on the page',
         'tree_order' => 'Tree order',

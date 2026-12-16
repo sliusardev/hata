@@ -6,7 +6,9 @@ use Closure;
 use Flux\Flux;
 use Hata\Actions\Resources\SaveRecord;
 use Hata\Actions\Resources\UnlinkTranslation;
+use Hata\Blocks\BlockPositions;
 use Hata\Blocks\MenuLink;
+use Hata\Content\Cards\BlockPlacementCard;
 use Hata\Contracts\HataUser;
 use Hata\Enums\EntryState;
 use Hata\Enums\EntryStatus;
@@ -23,6 +25,9 @@ use Hata\Forms\Form;
 use Hata\Hata;
 use Hata\Livewire\Admin\Concerns\HasFormExtensions;
 use Hata\Livewire\Admin\Concerns\HasMenuItemsTree;
+use Hata\Livewire\Admin\Concerns\ShowsResourceCluster;
+use Hata\Models\BlockPlacement;
+use Hata\Models\Entry;
 use Hata\Panels\Concerns\InteractsWithPanel;
 use Hata\Panels\CurrentPanel;
 use Hata\Resources\NewTranslation;
@@ -122,6 +127,7 @@ abstract class ResourceFormPage extends Component
         fieldReadOnly as formFieldReadOnly;
     }
     use InteractsWithPanel;
+    use ShowsResourceCluster;
     use WithPagination;
 
     #[Locked]
@@ -269,7 +275,8 @@ abstract class ResourceFormPage extends Component
 
         // a resource the component's panel does not list is not there, nor an unavailable one (a switched-off content
         // type): checked on the page and on every update of an open form (the first read of the request)
-        abort_unless($resource !== null && in_array($this->panelId, $resources->panelsOf($resource), true) && $resource->isAvailable(), 404);
+        // a group (`ResourceGroup`) has no form: its records are created and edited on their members' pages
+        abort_unless($resource !== null && ! $resource->isGroup() && in_array($this->panelId, $resources->panelsOf($resource), true) && $resource->isAvailable(), 404);
 
         return $resource;
     }
@@ -843,7 +850,7 @@ abstract class ResourceFormPage extends Component
     {
         $rows = $this->childRows($field);
 
-        if ($this->editableChildren($field) === null || ! array_key_exists($from, $rows) || ! array_key_exists($to, $rows) || $from === $to) {
+        if (! ($this->editableChildren($field)->isReorderable ?? false) || ! array_key_exists($from, $rows) || ! array_key_exists($to, $rows) || $from === $to) {
             return;
         }
 
@@ -1264,7 +1271,7 @@ abstract class ResourceFormPage extends Component
         // a block of an unknown kind is saved only as it was stored (`HasRows::$keptRows`)
         $this->data = $this->form->withKeptRows($this->data, $this->keptRows);
 
-        $cardErrors = $this->extensionErrors();
+        $cardErrors = [...$this->extensionErrors(), ...$this->menuDepthErrors()];
 
         if ($cardErrors !== []) {
             $this->showErrors([...$this->formErrors($record), ...$cardErrors]);
@@ -1273,7 +1280,7 @@ abstract class ResourceFormPage extends Component
         }
 
         try {
-            return app(SaveRecord::class)->handle($user, $this->resource, $record, $this->data, fn (Model $saved) => $this->saveExtensions($saved), $this->children, $this->newTranslation($record), $this->resource->publishesInForm() ? $this->publication : null, $this->addressForSave($record));
+            return app(SaveRecord::class)->handle($user, $this->resource, $record, $this->data, fn (Model $saved) => $this->saveCardsHoldingMenuDepth($saved), $this->children, $this->newTranslation($record), $this->resource->publishesInForm() ? $this->publication : null, $this->addressForSave($record));
         } catch (ValidationException $exception) {
             // a refused save may have left values (a new language) on the loaded record: load the stored one again
             unset($this->record);
@@ -1661,6 +1668,139 @@ abstract class ResourceFormPage extends Component
     protected function menuItemsModel(string $name): string
     {
         return Form::STATE_PATH.'.'.$name;
+    }
+
+    /**
+     * A menu block's limit: the levels the theme in use draws in the position chosen in the form's Placement card
+     * (`menuDepth` in its manifest), when fewer than the field allows. Read from the manifest, no query.
+     *
+     * @return array{depth: int, position: string}|null
+     */
+    public function menuDepthLimit(MenuItems $field): ?array
+    {
+        $position = $this->extensions[BlockPlacementCard::KEY]['position'] ?? null;
+
+        if (! is_string($position) || $position === '') {
+            return null;
+        }
+
+        $positions = app(BlockPositions::class);
+        $depth = $positions->menuDepth($position);
+
+        return $depth !== null && $depth < $field->getMaxDepth() ? ['depth' => $depth, 'position' => $positions->label($position)] : null;
+    }
+
+    /**
+     * The menus deeper than their limit (`menuDepthLimit()`), each refused under its field: the items are never cut,
+     * so the editor moves them up (or picks another position) before the save.
+     *
+     * @return array<string, list<string>>
+     */
+    private function menuDepthErrors(): array
+    {
+        $errors = [];
+
+        foreach ($this->form->fields() as $field) {
+            $limit = $field instanceof MenuItems ? $this->menuDepthLimit($field) : null;
+
+            if ($limit === null) {
+                continue;
+            }
+
+            $model = $this->menuItemsModel($field->name);
+
+            if (self::menuHeight(data_get($this, $model)) > $limit['depth']) {
+                $errors[$model] = [trans_choice('hata::content.form.menu.too_deep_for_position', $limit['depth'], ['depth' => $limit['depth'], 'position' => $limit['position']])];
+            }
+        }
+
+        return $errors;
+    }
+
+    /**
+     * Saves the cards (inside the save's transaction) and, for a menu block, checks the menus against the position the
+     * group is stored in once they are saved: the form's own menu (a form left open while someone else moved the
+     * block keeps the stored position, which the check before the save could not see) and, when the position changed,
+     * the group's other translations, each with menus of their own. A menu too deep refuses the save, rolled back,
+     * naming its language. Two reads of the placement (locked) and one of the group's records, for a form with a menu.
+     *
+     * @throws ValidationException under the menu field
+     */
+    private function saveCardsHoldingMenuDepth(Model $saved): void
+    {
+        $menus = array_values(array_filter($this->form->fields(), fn (Field $field): bool => $field instanceof MenuItems));
+        $group = $menus !== [] && $saved instanceof Entry ? (int) $saved->entry_group_id : null;
+        $stored = fn (): ?string => BlockPlacement::query()->where('entry_group_id', $group)->lockForUpdate()->value('position');
+        $before = $group !== null ? $stored() : null;
+
+        $this->saveExtensions($saved);
+
+        if ($group === null) {
+            return;
+        }
+
+        $position = $stored();
+        $depth = is_string($position) ? app(BlockPositions::class)->menuDepth($position) : null;
+
+        if ($depth === null) {
+            return;
+        }
+
+        $label = app(BlockPositions::class)->label((string) $position);
+        $translations = null;
+        $errors = [];
+
+        foreach ($menus as $field) {
+            if ($depth >= $field->getMaxDepth()) {
+                continue;
+            }
+
+            $model = $this->menuItemsModel($field->name);
+            $messages = [];
+
+            if (self::menuHeight(data_get($this, $model)) > $depth) {
+                $messages[] = trans_choice('hata::content.form.menu.too_deep_for_position', $depth, ['depth' => $depth, 'position' => $label]);
+            }
+
+            if ($position !== $before) {
+                $translations ??= Entry::query()->where('entry_group_id', $group)->whereKeyNot($saved->getKey())->orderBy('locale')->get(['id', 'locale', 'fields']);
+
+                foreach ($translations as $translation) {
+                    $levels = self::menuHeight(data_get(['fields' => $translation->fields], $field->name));
+
+                    if ($levels > $depth) {
+                        $messages[] = trans_choice('hata::content.form.menu.too_deep_translation', $levels, [
+                            'language' => app(ContentLocales::class)->language((string) $translation->locale)->name,
+                            'levels' => $levels,
+                            'depth' => $depth,
+                            'position' => $label,
+                        ]);
+                    }
+                }
+            }
+
+            if ($messages !== []) {
+                $errors[$model] = $messages;
+            }
+        }
+
+        if ($errors !== []) {
+            throw ValidationException::withMessages($errors);
+        }
+    }
+
+    /**
+     * The levels of a menu's items (0 for none).
+     */
+    private static function menuHeight(mixed $items): int
+    {
+        $height = 0;
+
+        foreach (is_array($items) ? $items : [] as $item) {
+            $height = is_array($item) ? max($height, MenuItems::height($item)) : $height;
+        }
+
+        return $height;
     }
 
     /**

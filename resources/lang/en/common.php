@@ -11,7 +11,6 @@ return [
         'record_gone' => 'This record no longer exists.',
         'continue' => 'Continue',
         'delete' => 'Delete',
-        'edit' => 'Edit',
         'more' => 'Actions',
         'save' => 'Save',
         'view' => 'View',
@@ -20,7 +19,6 @@ return [
     'bulk' => [
         'selected' => 'Selected:',
         'clear' => 'Clear selection',
-        'select_all' => 'Select every user on the page',
         'select' => 'Select ":title"',
         'confirm' => 'Run this on the selected record?|Run this on the :count selected records?',
     ],
@@ -72,4 +70,17 @@ return [
         'toggle_sidebar' => 'Toggle sidebar',
     ],
 
+    'sortable' => [
+        'handle' => 'movable item',
+        'help' => 'Press Enter or Space to pick the item up, an arrow key up or down to move it, Enter or Space again to drop it there, Escape to cancel.',
+        'help_tree' => 'Press Enter or Space to pick the item up, an arrow key up or down to move it, right or left to change its level, Enter or Space again to drop it there, Escape to cancel.',
+        'grabbed' => 'Moving “:title”.',
+        'position' => 'Position :position of :count.',
+        'position_top' => 'Position :position of :count at the top level.',
+        'position_under' => 'Position :position of :count under “:parent”.',
+        'moved' => 'Moved to position :position of :count.',
+        'moved_top' => 'Moved to the top level, position :position of :count.',
+        'moved_under' => 'Now a sub-item of “:parent”, position :position of :count.',
+        'cancelled' => 'Move cancelled.',
+    ],
 ];

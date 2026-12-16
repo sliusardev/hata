@@ -483,3 +483,12 @@ html[data-hata-content='full'] [data-content-width-state='full'] {
 .rich-text-fullscreen > .rich-text-source .cm-editor {
     height: 100%;
 }
+
+/*
+ * A row taken up by the keyboard (`sortable-core.js`'s `keyGrab()`): it stays in sight, so the focus stays on its
+ * handle, ringed until it is dropped or put back.
+ */
+[data-sort-grabbed] {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+}

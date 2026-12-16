@@ -198,9 +198,12 @@ abstract class Page extends Component
     /**
      * The ability a user needs besides `admin.access`: by default `<key>.view`, which Hata registers as the page's
      * own permission group, labelled by the site's `hata_permissions` lines. Another ability must be registered by its
-     * owner; null opens the page to every user of the admin.
+     * owner; a `Closure(HataUser): bool` decides alone (no gate, so a super admin too: a page that is not there for
+     * anyone, such as Positions without an active block type); null opens the page to every user of the admin.
+     *
+     * @return string|(Closure(HataUser): bool)|null
      */
-    public function permission(): ?string
+    public function permission(): string|Closure|null
     {
         return "{$this->key()}.view";
     }
@@ -290,6 +293,32 @@ abstract class Page extends Component
     public function recordActions(): array
     {
         return [];
+    }
+
+    /**
+     * The heading of the table's empty state while nothing is searched or filtered (Filament's `emptyStateHeading()`):
+     * a text or a translation key; null (the default) for Hata's "Nothing to show". A search or filter that finds
+     * nothing keeps its own text.
+     */
+    public function emptyStateHeading(): ?string
+    {
+        return null;
+    }
+
+    /**
+     * The text under the empty state's heading (Filament's `emptyStateDescription()`), as `emptyStateHeading()`.
+     */
+    public function emptyStateDescription(): ?string
+    {
+        return null;
+    }
+
+    /**
+     * The empty state's icon, a Flux icon name (Filament's `emptyStateIcon()`); null (the default) for an inbox.
+     */
+    public function emptyStateIcon(): ?string
+    {
+        return null;
     }
 
     /**
@@ -486,7 +515,11 @@ abstract class Page extends Component
 
         $permission = $this->permission();
 
-        return $permission === null || Gate::forUser($user)->allows($permission);
+        return match (true) {
+            $permission === null => true,
+            $permission instanceof Closure => (bool) $permission($user),
+            default => Gate::forUser($user)->allows($permission),
+        };
     }
 
     /**
@@ -544,7 +577,7 @@ abstract class Page extends Component
 
     public function clearFilters(): void
     {
-        $this->filters = [];
+        $this->clearListFilters();
         $this->selected = [];
         $this->resetPage();
     }
@@ -702,9 +735,9 @@ abstract class Page extends Component
             context: $this->listContext(),
             sortBy: $sortBy,
             direction: $direction,
-            emptyHeading: (string) ($filtered ? __('hata::resources.list.no_results.title') : __('hata::resources.table.empty.title')),
-            emptyText: (string) ($filtered ? __('hata::resources.list.no_results.description') : __('hata::resources.table.empty.description')),
-            emptyIcon: $filtered ? 'magnifying-glass' : 'inbox',
+            emptyHeading: (string) ($filtered ? __('hata::resources.list.no_results.title') : VendorTranslations::label($this->emptyStateHeading() ?? 'hata::resources.table.empty.title')),
+            emptyText: (string) ($filtered ? __('hata::resources.list.no_results.description') : VendorTranslations::label($this->emptyStateDescription() ?? 'hata::resources.table.empty.description')),
+            emptyIcon: $filtered ? 'magnifying-glass' : ($this->emptyStateIcon() ?? 'inbox'),
             filtered: $filtered,
             recordClasses: $this->recordClasses(),
             grid: ContentGrid::for($this),

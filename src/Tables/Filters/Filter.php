@@ -42,6 +42,16 @@ abstract class Filter
     protected ?string $label = null;
 
     /**
+     * Whether Clear filters keeps the filter's value (`persistsOnClear()`).
+     */
+    protected bool $persistsOnClear = false;
+
+    /**
+     * Whether the filter narrows the rows only, not the tab counts or "Empty the trash" (`rowsOnly()`).
+     */
+    protected bool $rowsOnly = false;
+
+    /**
      * How the filter narrows the list: `select`, `toggle`, `relation` or `date`.
      */
     protected string $kind = 'select';
@@ -93,6 +103,28 @@ abstract class Filter
     }
 
     /**
+     * Keeps the filter's value when the list's filters are cleared: the filter says what the list is about (a type of
+     * records), so it does not count as filtering either.
+     */
+    public function persistsOnClear(bool $condition = true): static
+    {
+        $this->persistsOnClear = $condition;
+
+        return $this;
+    }
+
+    /**
+     * Narrows the rows shown only: the Publication tabs' counts and "Empty the trash" ignore it (a filter about where
+     * a record sits rather than which records the list is about).
+     */
+    public function rowsOnly(bool $condition = true): static
+    {
+        $this->rowsOnly = $condition;
+
+        return $this;
+    }
+
+    /**
      * The filter as the list registries hold it.
      */
     public function toTableFilter(Resource|Page $owner, int $order): TableFilter
@@ -110,6 +142,8 @@ abstract class Filter
             apply: $this->applier($owner),
             order: $order,
             applyToCollection: $this->collectionApplier(),
+            persistsOnClear: $this->persistsOnClear,
+            rowsOnly: $this->rowsOnly,
         );
     }
 

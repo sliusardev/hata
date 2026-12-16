@@ -10,7 +10,8 @@
     `rowUrl` (Closure(Model): ?string or null), `emptyHeading`, `emptyText`; optional `emptyIcon`, `filtered`,
     `rowLabel`, `rowBelow` (a view drawn under the first column's value with `record` and `context`: a translatable
     resource's chips), `recordClasses` (Closure(Model): string|array|null, a row's own classes: `recordClasses()`),
-    `depths` (a tree's depth per record key: the first column indented, `data-depth` on it). The checkboxes, the inline row actions (`partials/admin/lists/inline-actions`, before the "⋮") and
+    `depths` (a tree's depth per record key: the first column indented, `data-depth` on it), `emptyActions` (an
+    Htmlable drawn in the empty state: a group's create control). The checkboxes, the inline row actions (`partials/admin/lists/inline-actions`, before the "⋮") and
     the "⋮" menu read the Livewire page (`$this`), so they are drawn only in a list.
 --}}
 @php
@@ -21,6 +22,8 @@
     <x-hata::admin.empty-state :icon="$emptyIcon ?? 'inbox'" :heading="$emptyHeading" :description="$emptyText" data-test="list-empty">
         @if ($filtered ?? false)
             <flux:button size="sm" class="mt-4" wire:click="clearFilters">{{ __('hata::resources.list.no_results.clear') }}</flux:button>
+        @elseif (($emptyActions ?? null) !== null)
+            <div class="mt-4">{{ $emptyActions }}</div>
         @endif
     </x-hata::admin.empty-state>
 @else

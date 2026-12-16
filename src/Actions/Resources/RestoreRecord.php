@@ -5,6 +5,7 @@ namespace Hata\Actions\Resources;
 use Hata\Contracts\HataUser;
 use Hata\Exceptions\ProtectedActionException;
 use Hata\Resources\Resource;
+use Hata\Resources\ResourceGroup;
 use Hata\Support\Admin\Lists\ListContext;
 use Hata\Support\Resources\RecordTrash;
 use Hata\Support\Resources\RecordTree;
@@ -30,7 +31,8 @@ class RestoreRecord
 {
     /**
      * As a list's handler: restores the record, or each of the selected records, and says what it did. A selected
-     * record the user may not edit, or whose language is taken, is kept and counted.
+     * record the user may not edit, or whose language is taken, is kept and counted; on a group's list each goes
+     * through its member (`recordResource()`), and the group words the refusal (`refusedMessage()`).
      *
      * @param  Model|Collection<int, Model>  $records
      *
@@ -74,23 +76,26 @@ class RestoreRecord
         }
 
         if ($restored === 0 && $refused > 0) {
-            throw new ProtectedActionException(trans_choice('hata::resources.trash.restore_refused_many', $refused));
+            throw new ProtectedActionException(ResourceGroup::refusal($resource, 'hata::resources.trash.restore_refused_many', $refused));
         }
 
         $message = trans_choice('hata::resources.trash.restored_many', $restored);
 
-        return $refused === 0 ? $message : $message.' '.trans_choice('hata::resources.trash.restore_refused_many', $refused);
+        return $refused === 0 ? $message : $message.' '.ResourceGroup::refusal($resource, 'hata::resources.trash.restore_refused_many', $refused);
     }
 
     /**
      * @return list<int|string> the keys of the other records it brought back (a tree's trashed ancestors and the
      *                          records trashed with it)
      *
-     * @throws AuthorizationException when the resource has no trash, the record is not its model, or the user may not edit it
+     * @throws AuthorizationException when the resource has no trash, the record is not its model, the user may not edit it, or no member of a group owns it
      * @throws ProtectedActionException when a live record of the group holds the record's language
      */
     public function handle(HataUser $actor, Resource $resource, Model $record): array
     {
+        // a group's record is restored by its member, with the member's rules
+        $resource = $resource->recordResource($record);
+
         if (! $resource->trashes() || ! $record instanceof ($resource::getModel()) || ! $resource->allows('edit', $actor, $record)) {
             throw new AuthorizationException;
         }

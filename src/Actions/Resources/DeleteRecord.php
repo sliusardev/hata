@@ -6,6 +6,7 @@ use Hata\Contracts\HataUser;
 use Hata\Exceptions\ProtectedActionException;
 use Hata\Models\MediaUsage;
 use Hata\Resources\Resource;
+use Hata\Resources\ResourceGroup;
 use Hata\Support\Admin\Lists\ListContext;
 use Hata\Support\Resources\RecordTrash;
 use Hata\Support\Resources\RecordTree;
@@ -30,7 +31,8 @@ class DeleteRecord
     /**
      * As a list's handler: deletes the record, or each of the selected records, of the list's resource, and says
      * what it did. A bulk delete goes through every selected record: one the user may not delete or that is in use
-     * is kept and counted, and the message names both counts ("N deleted, M kept").
+     * is kept and counted, and the message names both counts ("N deleted, M kept"). On a group's list each record is
+     * deleted through its member (`recordResource()`), and the refusal is worded by the group (`refusedMessage()`).
      *
      * @param  Model|Collection<int, Model>  $records
      *
@@ -78,12 +80,12 @@ class DeleteRecord
         }
 
         if ($deleted === 0 && $refused > 0) {
-            throw new ProtectedActionException(trans_choice('hata::resources.messages.refused_many', $refused));
+            throw new ProtectedActionException(ResourceGroup::refusal($resource, 'hata::resources.messages.refused_many', $refused));
         }
 
         $message = trans_choice($resource->trashes() ? 'hata::resources.messages.trashed_many' : 'hata::resources.messages.deleted_many', $deleted);
 
-        return $refused === 0 ? $message : $message.' '.trans_choice('hata::resources.messages.refused_many', $refused);
+        return $refused === 0 ? $message : $message.' '.ResourceGroup::refusal($resource, 'hata::resources.messages.refused_many', $refused);
     }
 
     /**
@@ -92,6 +94,7 @@ class DeleteRecord
      */
     public function denial(HataUser $actor, Resource $resource, Model $record): ?string
     {
+        $resource = $resource->recordResource($record);
         $denial = $resource->deletionDenial($record, $actor);
 
         if ($denial !== null || ! $resource->trashes() || RecordTrash::isTrashed($record)) {
@@ -106,12 +109,15 @@ class DeleteRecord
     /**
      * @return list<int|string> the keys of the records below it that went to the trash with it (a tree resource's)
      *
-     * @throws AuthorizationException when the user may not delete the record, or the resource is read-only
+     * @throws AuthorizationException when the user may not delete the record, the resource is read-only, or no member of a group owns it
      * @throws ProtectedActionException with the resource's `deletionDenial()` or `subtreeDenial()`, or when other records still refer to it
      *                                  (a resource without a trash)
      */
     public function handle(HataUser $actor, Resource $resource, Model $record): array
     {
+        // a group's record is deleted by its member, with the member's rules and hooks
+        $resource = $resource->recordResource($record);
+
         if (! $resource->allows('delete', $actor, $record)) {
             throw new AuthorizationException;
         }

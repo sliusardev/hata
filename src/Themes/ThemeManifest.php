@@ -21,6 +21,8 @@ final readonly class ThemeManifest
      * @param  string|null  $broken  why the theme cannot be used, null when it can
      * @param  array<string, string>  $positions  the places where blocks may go, key => label as written (a literal or a
      *                                            `theme::group.key`; `positionLabels()` gives them for display)
+     * @param  array<string, int>  $positionMenuDepths  how many levels of a menu block the theme draws in a position,
+     *                                                  for the positions that declare it (`menuDepth`)
      */
     public function __construct(
         public string $key,
@@ -36,7 +38,17 @@ final readonly class ThemeManifest
         public ?string $broken = null,
         public array $settingTabs = [],
         public array $positions = [],
+        public array $positionMenuDepths = [],
     ) {}
+
+    /**
+     * How many levels of a menu block the theme draws in the position, or null when it declares none (or has no such
+     * position): the menu field's own depth applies.
+     */
+    public function menuDepthOf(string $position): ?int
+    {
+        return $this->positionMenuDepths[$position] ?? null;
+    }
 
     public static function broken(string $key, string $path, string $reason, ?string $name = null): self
     {

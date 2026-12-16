@@ -93,7 +93,7 @@ abstract class Cluster
 
     /**
      * The name of the cluster's own route, the redirect to its first page: `<key>` for a cluster with its own path;
-     * else `<panel id>.clusters.<key>` in the panel given, else in the current panel when one of its pages appears in
+     * else `<panel id>.clusters.<key>` in the panel given, else in the current panel when one of its pages or resources appears in
      * it, else in the first panel, in config order, one of them appears in (`admin.clusters.<key>` when none does).
      */
     final public function routeName(?Panel $panel = null): string
@@ -108,8 +108,8 @@ abstract class Cluster
             $pages = app(Pages::class);
             $ids = [];
 
-            foreach ($pages->pagesOf($this->key()) as $entry) {
-                array_push($ids, ...$pages->panelsOf($entry->key));
+            foreach ($pages->entriesOf($this->key()) as $entry) {
+                array_push($ids, ...$entry->panelIds());
             }
 
             $id = app(Panels::class)->resolveId(array_values(array_unique($ids))) ?? 'admin';

@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\User;
+use Hata\Content\BlocksResource;
 use Hata\Hata;
 use Hata\Livewire\Admin\Concerns\WithRecordTable;
 use Hata\Livewire\Admin\Maintenance\MaintenanceActionsPage;
@@ -8,6 +9,7 @@ use Hata\Livewire\Admin\ThemesPage;
 use Hata\Pages\Page;
 use Hata\Pages\PageEntry;
 use Hata\Pages\Pages;
+use Hata\Resources\Resources;
 use Hata\Support\Admin\AdminMenu;
 use Hata\Support\Admin\Lists\SortColumn;
 use Hata\Support\Admin\Lists\TableColumn;
@@ -33,6 +35,7 @@ use Livewire\Component;
 use Livewire\Livewire;
 use Spatie\Permission\PermissionRegistrar;
 use Tests\Fixtures\Pages\ReportsPage;
+use Tests\Fixtures\Pages\ResourcesReadingPage;
 use Tests\Fixtures\Resources\Machine;
 use Tests\Fixtures\Resources\Maker;
 use Tests\TestCase;
@@ -470,6 +473,17 @@ test('the permission of Hata\'s own page cannot be changed, its other parts can'
         ->and(Hata::pages()->find('themes')?->permission)->toBe('themes.manage');
 });
 
+test('a change of Positions that keeps its closure is accepted, another closure is refused', function () {
+    $permission = Hata::pages()->find('block-positions')?->permission;
+
+    Hata::pages()->modify('block-positions', fn ($entry) => $entry->with(order: 40));
+
+    expect(Hata::pages()->find('block-positions')?->order)->toBe(40)
+        ->and(Hata::pages()->find('block-positions')?->permission)->toBe($permission)->toBeInstanceOf(Closure::class)
+        ->and(fn () => Hata::pages()->modify('block-positions', fn ($entry) => $entry->with(permission: fn (): bool => true)))
+        ->toThrow(InvalidArgumentException::class, 'The permission of Hata\'s own page [block-positions] cannot be changed.');
+});
+
 test('a module may remove Hata\'s own page: its route goes, the preview\'s Stop stays for the public strip', function () {
     seedRolesAndPermissions();
     $manager = User::factory()->withPermissions(['admin.access', 'themes.manage'])->create();
@@ -525,6 +539,24 @@ test('a page whose default permission is another part\'s group is refused', func
         ->toThrow(InvalidArgumentException::class, 'its permission [makers.view] belongs to the permission group [makers]');
 });
 
+test('a page that reads the resources while it registers meets the registries being built, in either order', function (string $first) {
+    config(['hata.pages' => [ResourcesReadingPage::class]]);
+
+    // A fresh boot: All blocks (a resource in a cluster) asks for the pages while they are built, and the page asks
+    // for the resources while they are built; each meets the other's registry, never a second build of its own.
+    app()->forgetInstance(PermissionRegistry::class);
+    app()->forgetInstance(ContentTypes::class);
+    app()->forgetInstance(Pages::class);
+    app()->forgetInstance(Resources::class);
+
+    app($first);
+
+    expect(Hata::pages()->find('resources-reading')?->class)->toBe(ResourcesReadingPage::class)
+        ->and(Hata::resources()->get('blocks'))->toBeInstanceOf(BlocksResource::class)
+        ->and(Hata::pages())->toBe(app(Pages::class))
+        ->and(Hata::resources())->toBe(app(Resources::class));
+})->with(['the pages first' => [Pages::class], 'the resources first' => [Resources::class]]);
+
 test('a page listed in the config under a content type\'s key is refused when the registry is built', function () {
     config(['hata.pages' => [PagesTestContentKeyPage::class]]);
 
@@ -541,7 +573,8 @@ test('every first segment of the admin\'s own routes is refused as a key', funct
     $segments = [];
 
     foreach (Route::getRoutes()->getRoutes() as $route) {
-        if (str_starts_with((string) $route->getName(), 'admin.') && ! str_starts_with((string) $route->getName(), 'admin.pages.') && ! str_starts_with((string) $route->getName(), 'admin.clusters.')) {
+        // a cluster's pages and resources live under the cluster's key, which the registry holds itself
+        if (str_starts_with((string) $route->getName(), 'admin.') && ! str_starts_with((string) $route->getName(), 'admin.pages.') && ! str_starts_with((string) $route->getName(), 'admin.clusters.') && ! isset($route->defaults['cluster'])) {
             $segments[] = explode('/', Str::after(trim($route->uri(), '/'), 'admin'), 3)[1] ?? '';
         }
     }
@@ -974,6 +1007,35 @@ test('an empty table shows the empty state', function () {
     actingAsPageUser(['reports.view']);
 
     Livewire::test(ReportsPage::class)->assertSeeHtml('data-test="list-empty"')->assertSee('Nothing to show');
+});
+
+test('a page names its own empty state, a key or a text, and a search that finds nothing keeps Hata\'s', function () {
+    actingAsPageUser(['reports.view']);
+    ReportsPage::$emptyState = ['hata::blocks.list.empty_state.heading', 'Add a machine with a power.', 'cog'];
+
+    try {
+        Livewire::test(ReportsPage::class)
+            ->assertSee('No blocks yet')
+            ->assertSee('Add a machine with a power.')
+            ->assertSeeHtml('data-flux-icon')
+            ->assertDontSee('Nothing to show')
+            ->set('filters.featured', '1')
+            ->assertSee(__('hata::resources.list.no_results.title'))
+            ->assertDontSee('Add a machine with a power.');
+    } finally {
+        ReportsPage::$emptyState = null;
+    }
+});
+
+test('an empty state whose text names a group of lines is printed as written', function () {
+    actingAsPageUser(['reports.view']);
+    ReportsPage::$emptyState = ['hata::blocks.positions.where', null, null];
+
+    try {
+        Livewire::test(ReportsPage::class)->assertSee('hata::blocks.positions.where')->assertSee('There are no rows here yet.');
+    } finally {
+        ReportsPage::$emptyState = null;
+    }
 });
 
 test('a page with a view of its own draws the shared header and table over any query', function () {

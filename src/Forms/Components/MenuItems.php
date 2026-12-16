@@ -6,9 +6,10 @@ use Closure;
 use Hata\Blocks\MenuLink;
 use Hata\Rules\LinkTargets;
 use Illuminate\Support\Str;
+use InvalidArgumentException;
 
 /**
- * A tree of menu items, at most three levels deep: each an optional label (empty: the public side shows the target's
+ * A tree of menu items, at most `maxDepth()` levels deep (three unless set): each an optional label (empty: the public side shows the target's
  * title) and a link (`MenuLink`: a record by its group, the home page, a type's list, a URL or a resource's record).
  * Stored as `list<array{id: string, label: ?string, link: array{kind, group?, type?, url?, resource?, record?},
  * children: list<…>}>`; `id` is a short random string made on the server when an item is added, for the admin's keys.
@@ -18,9 +19,9 @@ use Illuminate\Support\Str;
 class MenuItems extends Field
 {
     /**
-     * The deepest level an item may sit at (1 is the top).
+     * The deepest level an item may sit at (1 is the top) when the field sets none.
      */
-    public const int MAX_DEPTH = 3;
+    public const int DEFAULT_MAX_DEPTH = 3;
 
     /**
      * An item id as stored: letters, digits, `-` and `_`.
@@ -28,6 +29,11 @@ class MenuItems extends Field
     private const string ID_FORMAT = '/^[A-Za-z0-9_-]{1,32}$/';
 
     public int $maxItems = 200;
+
+    /**
+     * @var int|(Closure(): int)
+     */
+    public int|Closure $maxDepth = self::DEFAULT_MAX_DEPTH;
 
     /**
      * The most items the tree holds on all its levels together (200 unless set).
@@ -40,26 +46,56 @@ class MenuItems extends Field
     }
 
     /**
-     * The tree's own rules and the number of its items, then on each of the three levels: an item is an array with an
-     * id, a label and a required link, and its children are a list; an item on the third level has no children.
+     * The deepest level an item may sit at, 1 being the top (a flat list); three unless set, with no upper limit. A
+     * `Closure` is called with nothing (`Field::evaluate()`) each time the depth is read: by the editor, its actions
+     * and the save, so they always agree.
+     *
+     * @param  int|(Closure(): int)  $depth
+     */
+    public function maxDepth(int|Closure $depth): static
+    {
+        $this->maxDepth = $depth instanceof Closure ? $depth : self::checkedDepth($depth, $this->name);
+
+        return $this;
+    }
+
+    public function getMaxDepth(): int
+    {
+        if (! $this->maxDepth instanceof Closure) {
+            return $this->maxDepth;
+        }
+
+        $depth = self::evaluate($this->maxDepth, []);
+
+        if (! is_int($depth)) {
+            throw new InvalidArgumentException("The maxDepth() closure of the menu items field [{$this->name}] must return an integer.");
+        }
+
+        return self::checkedDepth($depth, $this->name);
+    }
+
+    /**
+     * The tree's own rules and the number of its items, then on each level: an item is an array with an id, a label
+     * and a required link, and its children are a list; an item on the deepest level has no children.
      */
     public function rulesAt(string $attribute): array
     {
+        $maxDepth = $this->getMaxDepth();
         $targets = new LinkTargets;
         $rules = [$attribute => [...$this->validationRules(), $this->countRule()]];
         $prefix = "{$attribute}.*";
 
-        for ($level = 1; $level <= self::MAX_DEPTH; $level++) {
+        for ($level = 1; $level <= $maxDepth; $level++) {
             $rules[$prefix] = ['array'];
             $rules["{$prefix}.id"] = ['nullable', 'string', 'max:32'];
             $rules["{$prefix}.label"] = ['nullable', 'string', 'max:255'];
             $rules = [...$rules, ...Link::linkRules("{$prefix}.link", true, $targets)];
 
-            if ($level < self::MAX_DEPTH) {
+            if ($level < $maxDepth) {
                 $rules["{$prefix}.children"] = ['nullable', 'array', 'list'];
                 $prefix .= '.children.*';
             } else {
-                $rules["{$prefix}.children"] = [$this->tooDeepRule()];
+                $rules["{$prefix}.children"] = [$this->tooDeepRule($maxDepth)];
             }
         }
 
@@ -78,7 +114,7 @@ class MenuItems extends Field
     {
         $ids = [];
 
-        return $this->storedItems($formValue, 1, $ids);
+        return $this->storedItems($formValue, 1, $this->getMaxDepth(), $ids);
     }
 
     /**
@@ -89,7 +125,7 @@ class MenuItems extends Field
      */
     public function toForm(mixed $stored): mixed
     {
-        return $this->formItems($stored, 1);
+        return $this->formItems($stored, 1, $this->getMaxDepth());
     }
 
     /**
@@ -135,11 +171,11 @@ class MenuItems extends Field
     /**
      * The tree as the rows the editor draws, one after another with each item's children right after it: the item,
      * its indexes (`0.2`), its level, its form path, whether it is the first or the last of its siblings, and the
-     * indexes of its parent and of the sibling above (null when there is none).
+     * indexes of its parent and of the sibling above (null when there is none). Items below `$maxDepth` are left out.
      *
      * @return list<array{item: array<array-key, mixed>, path: string, level: int, model: string, first: bool, last: bool, parent: string|null, above: string|null}>
      */
-    public static function rows(mixed $items, string $model, ?string $parent = null, int $level = 1): array
+    public static function rows(mixed $items, string $model, int $maxDepth = self::DEFAULT_MAX_DEPTH, ?string $parent = null, int $level = 1): array
     {
         $rows = [];
         $items = self::items($items);
@@ -159,8 +195,8 @@ class MenuItems extends Field
                 'above' => $index === 0 ? null : ($parent === null ? (string) ($index - 1) : $parent.'.'.($index - 1)),
             ];
 
-            if ($level < self::MAX_DEPTH) {
-                $rows = [...$rows, ...self::rows($item['children'] ?? null, $itemModel, $path, $level + 1)];
+            if ($level < $maxDepth) {
+                $rows = [...$rows, ...self::rows($item['children'] ?? null, $itemModel, $maxDepth, $path, $level + 1)];
             }
         }
 
@@ -235,7 +271,7 @@ class MenuItems extends Field
      * @param  array<string, true>  $ids  the ids taken so far, so a repeated or malformed id gets a new one
      * @return list<array{id: string, label: string|null, link: array{kind: string, group?: int, type?: string, url?: string, resource?: string, record?: int|string}, children: list<mixed>}>
      */
-    private function storedItems(mixed $items, int $level, array &$ids): array
+    private function storedItems(mixed $items, int $level, int $maxDepth, array &$ids): array
     {
         $stored = [];
 
@@ -259,7 +295,7 @@ class MenuItems extends Field
                 'id' => $id,
                 'label' => is_string($label) && trim($label) !== '' ? trim($label) : null,
                 'link' => $link->toArray(),
-                'children' => $level < self::MAX_DEPTH ? $this->storedItems($item['children'] ?? null, $level + 1, $ids) : [],
+                'children' => $level < $maxDepth ? $this->storedItems($item['children'] ?? null, $level + 1, $maxDepth, $ids) : [],
             ];
         }
 
@@ -269,7 +305,7 @@ class MenuItems extends Field
     /**
      * @return list<array<string, mixed>>
      */
-    private function formItems(mixed $items, int $level): array
+    private function formItems(mixed $items, int $level, int $maxDepth): array
     {
         $form = [];
 
@@ -281,7 +317,7 @@ class MenuItems extends Field
                 'id' => is_string($id) && preg_match(self::ID_FORMAT, $id) === 1 ? $id : self::newId(),
                 'label' => is_string($label) ? $label : '',
                 'link' => MenuLink::formValue(MenuLink::from($item['link'] ?? null), MenuLink::KIND_ENTRY),
-                'children' => $level < self::MAX_DEPTH ? $this->formItems($item['children'] ?? null, $level + 1) : [],
+                'children' => $level < $maxDepth ? $this->formItems($item['children'] ?? null, $level + 1, $maxDepth) : [],
             ];
         }
 
@@ -307,12 +343,21 @@ class MenuItems extends Field
         };
     }
 
-    private function tooDeepRule(): Closure
+    private function tooDeepRule(int $maxDepth): Closure
     {
-        return function (string $attribute, mixed $value, Closure $fail): void {
+        return function (string $attribute, mixed $value, Closure $fail) use ($maxDepth): void {
             if ($value !== null && $value !== []) {
-                $fail('hata::content.form.menu.too_deep')->translate(['depth' => self::MAX_DEPTH]);
+                $fail('hata::content.form.menu.too_deep')->translateChoice($maxDepth, ['depth' => $maxDepth]);
             }
         };
+    }
+
+    private static function checkedDepth(int $depth, string $name): int
+    {
+        if ($depth < 1) {
+            throw new InvalidArgumentException("The menu items field [{$name}] needs a maxDepth() of at least 1 (a flat list), {$depth} given.");
+        }
+
+        return $depth;
     }
 }
