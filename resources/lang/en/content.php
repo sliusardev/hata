@@ -203,6 +203,7 @@ return [
             'no_url' => 'No address yet.',
             'no_list' => 'No list chosen yet.',
             'has_error' => 'Needs a fix',
+            'hint_flat' => 'Drag an item by its handle to change the order.',
             'hint' => 'Drag an item by its handle to change the order. Pull it to the right to make it a sub-item, to the left to move it a level up.',
             'drag' => 'Drag to move',
             'edit' => 'Edit the item',
@@ -218,7 +219,7 @@ return [
             'empty' => 'No menu items yet.',
             'count' => ':count of :max',
             'too_many' => 'A menu holds at most :max items.',
-            'too_deep' => 'A menu has at most :depth levels.',
+            'too_deep' => 'A menu has one level only.|A menu has at most :depth levels.',
         ],
         'link' => [
             'kind' => 'Where the link leads',

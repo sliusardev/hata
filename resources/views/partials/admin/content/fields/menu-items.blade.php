@@ -1,5 +1,5 @@
 {{--
-    A tree of menu items (`MenuItems`), up to three levels. Receives $field, $model (the form property), $readOnly and
+    A tree of menu items (`MenuItems`), up to the field's `getMaxDepth()` levels. Receives $field, $model (the form property), $readOnly and
     $locale. The items are one flat list of rows, each indented by its level with its children right after it. A row
     is a bar (the drag handle, the item's name and where it leads, its actions) over the editor of its label and link,
     which opens by a click on the bar; a new item and an item with an error are open. Dragging the handle lifts an
@@ -8,12 +8,16 @@
     `placeMenuItem`). The same moves are in each row's menu, naming the items they concern. Add, move, indent, outdent
     and remove are the page's HasMenuItemsTree actions, addressed by the field's name and the item's indexes (`0.2`).
     Every row is keyed by its item's id, so inputs stay with their item when items move.
+
+    A level is indented by `--sort-indent`, set on the list (a size container): 1.75rem while the list is wide enough
+    for its deepest row to keep about 14rem, then less, down to 0.75rem, so a deep tree fits a narrow column. The drag
+    measures the same step, so the pointer's shift per level is what is drawn.
 --}}
 @php
     $items = array_values(array_filter((array) data_get($this, $model), is_array(...)));
     $label = $fieldLabel ?? $field->labelText();
     $count = Hata\Forms\Components\MenuItems::countItems($items);
-    $maxDepth = Hata\Forms\Components\MenuItems::MAX_DEPTH;
+    $maxDepth = $field->getMaxDepth();
     $canAdd = ! $readOnly && $count < $field->maxItems;
     $locale ??= app(Hata\Support\Localization\ContentLocales::class)->defaultCode();
     $listTypes = Hata\Forms\Components\Link::listTypes($locale);
@@ -22,7 +26,7 @@
 
     // What each bar says: the item's name (its label, else what it leads to), where it leads, and whether its link
     // still lacks something.
-    foreach (Hata\Forms\Components\MenuItems::rows($items, $model) as $row) {
+    foreach (Hata\Forms\Components\MenuItems::rows($items, $model, $maxDepth) as $row) {
         $link = (array) ($row['item']['link'] ?? []);
         $kind = is_string($link['kind'] ?? null) ? $link['kind'] : '';
         $own = is_string($row['item']['label'] ?? null) ? trim($row['item']['label']) : '';
@@ -78,13 +82,13 @@
         </div>
     @else
         @unless ($readOnly)
-            <flux:text class="text-xs" data-test="menu-items-hint">{{ __('hata::content.form.menu.hint') }}</flux:text>
+            <flux:text class="text-xs" data-test="menu-items-hint">{{ __($maxDepth > 1 ? 'hata::content.form.menu.hint' : 'hata::content.form.menu.hint_flat') }}</flux:text>
         @endunless
 
         {{-- What a drag shows: the dashed place the item will take, and the copy of its bar that follows the pointer. --}}
         @include('hata::partials.admin.sortable.templates', ['leads' => true, 'count' => true, 'tag' => 'div'])
 
-        <div class="space-y-1.5" x-ref="list">
+        <div class="@container space-y-1.5" x-ref="list" @if ($maxDepth > 1) style="--sort-indent: clamp(0.75rem, calc((100cqi - 14rem) / {{ $maxDepth - 1 }}), 1.75rem)" @endif>
             @foreach ($rows as $path => $row)
                 @php
                     $item = $row['item'];
@@ -102,7 +106,7 @@
                     data-id="{{ $id }}"
                     data-level="{{ $level }}"
                     class="rounded-lg border border-zinc-200 bg-white data-[dragging]:hidden dark:border-zinc-700 dark:bg-zinc-900"
-                    style="margin-inline-start: {{ ($level - 1) * 1.75 }}rem"
+                    style="margin-inline-start: calc({{ $level - 1 }} * var(--sort-indent, 1.75rem))"
                     data-test="menu-item-{{ $name }}-{{ $path }}"
                 >
                     <div class="flex items-center gap-1 py-1.5 ps-1 pe-1.5">

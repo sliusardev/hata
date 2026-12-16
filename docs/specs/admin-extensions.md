@@ -287,7 +287,7 @@ position ([blocks](blocks.md), "Positions"). It was built from the menu editor's
           @foreach ($rows as $row) {{-- the tree flattened in order: id, title, level --}}
               <div wire:key="category-{{ $row['id'] }}" data-sort-row data-id="{{ $row['id'] }}"
                    data-level="{{ $row['level'] }}" class="flex items-center data-[dragging]:hidden"
-                   style="margin-inline-start: {{ ($row['level'] - 1) * 1.75 }}rem">
+                   style="margin-inline-start: calc({{ $row['level'] - 1 }} * var(--sort-indent, 1.75rem))">
                   @include('hata::partials.admin.sortable.handle', ['test' => 'category-handle', 'handleLabel' => null])
                   <span data-sort-title>{{ $row['title'] }}</span>
               </div>
@@ -304,7 +304,10 @@ position ([blocks](blocks.md), "Positions"). It was built from the menu editor's
   }
   ```
 
-  With `count => true` the ghost shows how many items travel with the row. The fixture in
+  With `count => true` the ghost shows how many items travel with the row. The indent per level is
+  `var(--sort-indent, 1.75rem)`: a deep tree sets `--sort-indent` on the list (any length; with `class="@container"`
+  on the list a `cqi` formula such as the menu editor's `clamp(0.75rem, calc((100cqi - 14rem) / (depth - 1)),
+  1.75rem)`), and the drag measures that step when it lifts a row, so the pointer's shift per level is the step drawn. The fixture in
   `tests/Feature/Admin/SortableTreeTest.php` is a working example.
 - **Cost.** No query and no request of its own: one small script, lazy, and the server action the buttons already call.
 

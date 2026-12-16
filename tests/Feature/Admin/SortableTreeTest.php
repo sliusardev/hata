@@ -83,7 +83,7 @@ class SortableTreeFixture extends Component
                 <div class="space-y-1.5" x-ref="list">
                     @foreach ($this->rows() as $row)
                         <div wire:key="node-{{ $row['id'] }}" data-sort-row data-id="{{ $row['id'] }}" data-level="{{ $row['level'] }}"
-                            class="flex items-center gap-1 rounded-lg border data-[dragging]:hidden" style="margin-inline-start: {{ ($row['level'] - 1) * 1.75 }}rem">
+                            class="flex items-center gap-1 rounded-lg border data-[dragging]:hidden" style="margin-inline-start: calc({{ $row['level'] - 1 }} * var(--sort-indent, 1.75rem))">
                             @include('hata::partials.admin.sortable.handle', ['test' => 'node-handle-'.$row['id'], 'handleLabel' => null])
                             <span data-sort-title>{{ $row['title'] }}</span>
                         </div>

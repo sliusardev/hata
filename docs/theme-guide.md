@@ -412,7 +412,9 @@ Without a view of its own, a menu is printed with Hata's markup, which carries n
 
 So a theme draws its menu itself: create `blocks/menu.blade.php` in the theme. It receives
 `$fields['items']`; each item has `label`, `url`, `current` (this page), `active` (this page or one under it) and
-`children` (a list of items of the same shape, up to three levels):
+`children` (a list of items of the same shape, as deep as the menu's field allows: three levels unless the site
+set another `maxDepth()`). This view draws two levels; to draw every level, include a partial of the theme for the
+children from itself, as Hata's `partials/site/menu-items.blade.php` does:
 
 ```blade
 <ul class="nav">

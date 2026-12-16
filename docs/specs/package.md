@@ -120,6 +120,10 @@ reorder"):
   `sortableTree` (drop: `action(id, parent, position)`), with the partials `hata::partials.admin.sortable.templates`
   and `.handle`.
 - **`AdminMenuItem::$current`** adds to the route match (or) instead of replacing it.
+- **Menu depth per field**: `MenuItems::maxDepth(int|Closure)`, 1 (a flat list) or more, three unless set, no upper
+  limit ([forms](forms.md), "MenuItems"); the shipped Menu block takes it from a subclass's `maxDepth()`. The editor
+  indents by `--sort-indent`, which shrinks for a deep tree or a narrow column; a module's tree may set it too.
+  New key `hata::content.form.menu.hint_flat`.
 
 **Breaking**, with no alias (no site depends on them yet):
 
@@ -148,6 +152,10 @@ reorder"):
   `hata::common.actions.edit`. New: `hata::blocks.model`, `hata::blocks.list.refused`, `hata::blocks.positions.drag`,
   `hata::resources.list.create_other`; `hata::blocks.list.empty_scope*` now name the Position filter only. A site's
   override of a removed line in `lang/vendor/hata` is unused.
+- **`MenuItems::MAX_DEPTH` is `MenuItems::DEFAULT_MAX_DEPTH`**, and the field's own depth is `getMaxDepth()`;
+  `MenuItems::rows()` takes the depth as its third argument. `hata::content.form.menu.too_deep` is a plural line
+  (`one level only|at most :depth levels`; Ukrainian in three forms): a site's override in `lang/vendor/hata` needs
+  the same forms.
 - **Reserved keys**: `blocks` is Hata's own (All blocks): a content type, a resource or a cluster keyed `blocks` is
   refused by `ContentTypes::register()`, `Resources::register()`, `hata:content-type`, `hata:resource` and
   `hata:cluster`. A cluster holding a resource may not be keyed `pages` or `clusters`, and `hata:cluster` refuses

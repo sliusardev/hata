@@ -440,7 +440,7 @@ taxonomy, with a base in a language of the site, `ContentType::hasList($locale)`
 in front of it, and a URL with a control character anywhere. Stored trimmed. A link may be a repeater's sub-field (a
 slide's link) and may be shared; it is not a theme setting.
 
-**Menu items.** `MenuItems::make('items')->maxItems(200)` holds a tree of at most three levels (`MenuItems::MAX_DEPTH`) and
+**Menu items.** `MenuItems::make('items')->maxItems(200)` holds a tree of at most `maxDepth()` levels (three unless set; [forms](forms.md), "MenuItems") and
 at most `maxItems` items on all levels together (200 by default; `MenuItems::countItems()`), stored as
 `list<array{id: string, label: ?string, link: array{kind, group?, type?, url?, resource?, record?}, children: list<…>}>`. `id` is a short
 random string made on the server when an item is added (`MenuItems::newId()`, 8 lowercase letters and digits), kept on
@@ -469,14 +469,15 @@ a hint about dragging, an empty state and "Add an item". A row is a bar over an 
   "Where it leads" (the link editor).
 - **Dragging** the handle moves an item with its children: the pointer's height chooses the place and its shift to
   the right or left the level, limited by the neighbours (never deeper than one level under the row above, never
-  shallower than the row below) and by the three levels. While it is dragged the item is lifted out of the list: a
+  shallower than the row below) and by the field's depth; the indent per level shrinks for a deep tree or a narrow
+  column, and the drag reads the same step. While it is dragged the item is lifted out of the list: a
   copy of its bar follows the pointer (with the number of its sub-items) and a dashed place of its size shows where
   it will land; Escape cancels. The drop
   calls `placeMenuItem($name, $item, $parent, $position)` with the items' ids (the parent's empty for the top level,
   the position counted without the moved item).
-- **The "⋮" menu** does the same without a mouse: "Add a sub-item" (not on the third level, nor when the tree is
+- **The "⋮" menu** does the same without a mouse: "Add a sub-item" (not on the deepest level, nor when the tree is
   full), "Move up", "Move down", "Make it a sub-item of “…”" (naming the item above, when the item with its children
-  still fits in three levels), "Move out of “…”" (naming its parent, from the second level) and remove (with its
+  still fits in the field's depth), "Move out of “…”" (naming its parent, from the second level) and remove (with its
   sub-items).
 
 The actions are `addMenuItem($name, $parent = '')`, `moveMenuItem($name, $item, -1|1)`, `indentMenuItem($name, $item)`,

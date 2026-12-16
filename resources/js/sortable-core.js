@@ -15,8 +15,12 @@
  * `[data-ghost-count]`), and its state `sorting`.
  */
 
-/** How far a level is indented, in px: the rows' `margin-inline-start` per level (1.75rem). */
-const INDENT = 28;
+/**
+ * How far a level is indented when the list sets nothing: 1.75rem. A list with levels may set `--sort-indent` (any
+ * length, `cqi` too), its rows indented by `calc((level - 1) * var(--sort-indent))`: the drag measures it once, when
+ * it lifts a row, so the dashed place and the pointer's shift per level are the step the rows are drawn with.
+ */
+const INDENT = 'var(--sort-indent, 1.75rem)';
 
 /** How far the pointer travels before a press on the handle becomes a drag, in px. */
 const THRESHOLD = 5;
@@ -94,6 +98,7 @@ export function start(host, event) {
         active: false,
         slot: index,
         depth: level,
+        step: 28,
         ghost: null,
         placeholder: null,
         onMove: (moved) => move(host, moved),
@@ -141,6 +146,12 @@ function lift(host) {
     }
 
     drag.row.before(drag.placeholder);
+
+    if (options.levels) {
+        drag.placeholder.style.marginInlineStart = INDENT;
+        drag.step = parseFloat(getComputedStyle(drag.placeholder).marginInlineStart) || 28;
+        drag.placeholder.style.marginInlineStart = `${(drag.level - 1) * drag.step}px`;
+    }
     drag.block.forEach((row) => row.setAttribute('data-dragging', ''));
     document.body.append(drag.ghost);
     document.body.style.userSelect = 'none';
@@ -200,10 +211,10 @@ function move(host, event) {
         }
 
         const direction = getComputedStyle(host.$refs.list).direction === 'rtl' ? -1 : 1;
-        const wanted = drag.level + Math.round(((event.clientX - drag.startX) * direction) / INDENT);
+        const wanted = drag.level + Math.round(((event.clientX - drag.startX) * direction) / drag.step);
 
         drag.depth = Math.min(Math.max(wanted, shallowest), deepest);
-        drag.placeholder.style.marginInlineStart = `${(drag.depth - 1) * INDENT}px`;
+        drag.placeholder.style.marginInlineStart = `${(drag.depth - 1) * drag.step}px`;
     }
 
     drag.slot = slot;

@@ -38,7 +38,7 @@ type shares the content-type registry and everything built on it:
 - **The same fields**, plus the list field for blocks made of repeated parts: a `Repeater`
   ([content](content.md), "Fields") holds rows of sub-fields (the slider's slides: an image, a title, a text, a link).
   Its rows belong to each translation, never shared; a new translation starts from a copy of them.
-  A `MenuItems` field holds a menu's tree (up to three levels, 200 items by default), each item an optional label and a
+  A `MenuItems` field holds a menu's tree (three levels and 200 items by default, `maxDepth()` and `maxItems()`), each item an optional label and a
   link; a `Link` field holds one link (a slide's). A link (`Hata\Blocks\MenuLink`) leads to a record by its group of
   translations, the home page, a type's list or an allowed URL (`http(s)://`, `mailto:`, `tel:`, a site path; never
   `javascript:`). Both are described in [content](content.md), "Fields"; the menu items, like a repeater's rows, belong
@@ -85,7 +85,7 @@ markup. Text keeps every button:
 | Text (`text`) | `TextBlock` | `bars-3-bottom-left` | the body (the rich text editor) | none of its own |
 | Contacts (`contacts`) | `ContactsBlock` | `phone` | the fields, in two cards | `phones` (`Textarea`, **shared**, one number per line, said by its hint), `email` (`TextInput->email()`, **shared**), `address` (`Textarea`), `hours` (`Textarea`), `map_url` (`TextInput->url()`, **shared**: `http(s)://` only, through the links' allowlist, since a view prints it in an `href`) |
 | Slider (`slider`) | `SliderBlock` | `photo` | the slides | `slides` (`Repeater`, at most `SliderBlock::MAX_SLIDES`, 20 rows of `image` `MediaFile->accept('image')`, `title` `TextInput`, `text` `Textarea`, `link` `Link`; no sub-field required) |
-| Menu (`menu`) | `MenuBlock` | `bars-3` | the menu items | `items` (`MenuItems`, the default 200 items, three levels) |
+| Menu (`menu`) | `MenuBlock` | `bars-3` | the menu items | `items` (`MenuItems`, the default 200 items, three levels; a subclass's `maxDepth()` sets another depth) |
 
 The shared fields (`phones`, `email`, `map_url`) are the same on every record of a group of translations (`entries.shared`); the
 address and the hours, the slides and the menu items belong to each translation: a new translation starts with them
@@ -596,7 +596,8 @@ in either place prints nothing and is logged once a day (the guard, above). A mo
   not built. On the target hosting the cache store is often `database`, so reading a cache would itself be a query, and
   keeping it fresh would span every record save, status change, trash, restore, crop, replace and scheduled
   publication. Revisit only with a measurement from a real site on another cache store, starting with the 404 path.
-- **Menus** go three levels deep, 200 items by default; no mega menus or icons. A menu item whose target has no public
+- **Menus** go three levels deep by default (any depth through `maxDepth()`; the public partial and `MenuResolver`
+  walk any depth), 200 items by default; no mega menus or icons. A menu item whose target has no public
   translation in the visitor's language is left out, with its children, for everyone.
 - **The slider's default view is a plain list** with no script; a theme brings the sliding.
 - **A form opened before a reorder puts the old order back.** Every save of a block's form writes its whole placement

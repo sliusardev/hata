@@ -778,22 +778,35 @@ The link editor, the record picker and every rule: [content](content.md), "Field
 
 ### MenuItems
 
-A tree of menu items, at most three levels (`MenuItems::MAX_DEPTH`), each an optional label and a link.
+A tree of menu items, at most `maxDepth()` levels (three unless set, `MenuItems::DEFAULT_MAX_DEPTH`), each an optional
+label and a link.
 
 | Method | Meaning |
 |---|---|
 | `maxItems(int $max)` | the most items on all levels together (200 unless set) |
+| `maxDepth(int\|Closure $depth)` | the deepest level, 1 being the top: 1 is a flat list; 3 unless set; no upper limit. Less than 1 throws `InvalidArgumentException` naming the field. A `Closure` is called with nothing each time the depth is read (`getMaxDepth()`), so the editor, its actions and the save always agree; it must return an integer of 1 or more |
 
 - **Stores** `list<array{id: string, label: ?string, link: array{…}, children: list<…>}>`; `id` is a short random
   string made on the server.
 - **Validates** every level's items and links, the count (`content.form.menu.too_many`) and the depth
-  (`content.form.menu.too_deep`).
+  (`content.form.menu.too_deep`, a plural line carrying the field's depth: "A menu has at most 5 levels."). The
+  server checks the depth on every tree action (add, indent, drop) and on save; the browser's `maxDepth` only shapes
+  the drag.
 - **Places**: content and block types only (the shipped Menu block). Never shared, never in a repeater's row, never a
   resource field or a theme setting.
 
 ```php
-MenuItems::make('items')->maxItems(100);
+MenuItems::make('items')->maxItems(100)->maxDepth(5);
+MenuItems::make('footer')->maxDepth(1); // a flat list: no sub-items, no indent
 ```
+
+The shipped Menu block (`MenuBlock`) is three levels deep; a site lists a subclass in its place in
+`hata.content.types` whose `maxDepth(): int` returns another depth.
+
+- **Deep trees in the editor.** A level is indented by `--sort-indent`, set on the list (a size container):
+  `clamp(0.75rem, (100cqi - 14rem) / (depth - 1), 1.75rem)`, so the step stays 1.75rem while the deepest row keeps
+  about 14rem and shrinks down to 0.75rem in a narrow column or a deep tree. The drag measures the same step, so the
+  pointer's shift per level is what is drawn, right to left too.
 
 The tree editor (drag, keyboard menu) and its actions: [content](content.md), "Fields" → "Menu items"; menus on the
 public side: [blocks](blocks.md), "Menus and links".
