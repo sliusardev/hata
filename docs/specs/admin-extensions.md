@@ -243,16 +243,20 @@ position ([blocks](blocks.md), "Positions"). It was built from the menu editor's
   levels the pointer's shift right or left picks the level within the neighbours and the depth limit; the page scrolls
   near the window's edge; Escape puts everything back; right to left is followed. The browser never reorders the list:
   the drop is handed to the component (`sorted({id, from, to, parent, position})`), which asks the server, and the list
-  is put back as drawn, so the answer finds its own markup.
+  is put back as drawn, so the answer finds its own markup. A drop is dropped when Livewire redrew the list during the
+  drag (its row, its place or another row is no longer in the page): the indexes counted are no longer the ones on
+  screen. A failed import of the chunk is forgotten, so the next press loads it again.
 - **`resources/js/sortable.js`** exports `sortable(options)`, the part a component spreads into its own data
-  (`sortOptions`, `sorting`, `sorter`, `init()` that loads the core, `destroy()`, `dragStart($event)`, `dragCancel()`,
-  `sorted()`; options `row` (`[data-sort-row]`), `title` (`[data-sort-title]`), `leads`, `levels` (false), `maxDepth`),
+  (`sortOptions`, `sorting`, `sorter`, `sortPending`, `sortInit()` that loads the core and `sortDestroy()`, which the
+  component's own `init()` and `destroy()` call, named apart so a component with its own `init()` keeps both,
+  `dragStart($event)`, `dragCancel()`, `sortSent(request)`, which holds every new drag until the drop's `$wire`
+  request is answered, and `sorted()`; options `row` (`[data-sort-row]`), `title` (`[data-sort-title]`), `leads`, `levels` (false), `maxDepth`),
   and `sortableRows({action, args = [], byId = false, ...options})`, the component of a flat list, registered as
-  Alpine data `sortableRows` (`app.js`): the drop calls `$wire[action](...args, from, to)`, or with `byId`
-  `$wire[action](...args, id, to)` (the row's `data-id`). Hata's lists: `sortableRows({action: 'moveRowTo', args:
-  [path]})`, `sortableRows({action: 'moveChildRow', args: [relation]})`, `sortableRows({action: 'moveTo', args:
+  Alpine data `sortableRows` (`app.js`, with its `init()` and `destroy()`): the drop calls
+  `$wire[action](...args, from, to)`, or with `byId` `$wire[action](...args, id, to)` (the row's `data-id`), through
+  `sortSent()`. Hata's lists: `sortableRows({action: 'moveRowTo', args: [path], byId: true})` (the row's `_key`), `sortableRows({action: 'moveChildRow', args: [relation]})`, `sortableRows({action: 'moveTo', args:
   [position], byId: true})`; the menu editor spreads `sortable({row: '[data-menu-row]', title: '[data-menu-title]',
-  leads: '[data-menu-leads]', levels: true, maxDepth})`.
+  leads: '[data-menu-leads]', levels: true, maxDepth})` and loads the core only for an editable tree (`reorders`).
 - **The markup.** Inside the component: the list `x-ref="list"` with the rows as its direct children (`data-sort-row`,
   `data-sort-title` on the row's heading, `data-id` for `byId`, `data-level` with levels, and the class
   `data-[dragging]:hidden`), the templates `@include('hata::partials.admin.sortable.templates', ['leads' => false,
@@ -260,7 +264,9 @@ position ([blocks](blocks.md), "Positions"). It was built from the menu editor's
   parent's variables) and on each row's handle `@include('hata::partials.admin.sortable.handle', ['test' => …,
   'handleLabel' => …])` (a button with `x-on:pointerdown="dragStart($event)"`, `touch-none`, its accessible name
   `handleLabel` or "Drag to move", `hata::content.form.menu.drag`). Keep up and down buttons beside it for the keyboard and phones, calling the
-  same server action.
+  same server action. Draw the component and the handles only where something can move (two rows or more, an
+  editable form), and key the list's element by that (`wire:key="…-{{ $reorders ? 'sortable' : 'still' }}"`), so a
+  second row added makes the list anew and its component starts.
 - **A module's list.** A module's own Livewire page orders its rows with `x-data="sortableRows({action: 'moveItem'})"`
   and the two partials above, its server action moving the row and checking access as any action. `sortable()` itself
   (a tree with levels, the drop's `parent` and `position`) is part of Hata's bundle, not a global: a module's tree

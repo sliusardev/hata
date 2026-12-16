@@ -271,6 +271,7 @@ it('draws a drag handle on the rows of a position the user may reorder, and none
     $text = positionedBlock('Text', 'footer');
     $slider = positionedBlock('Slider', 'footer', 5, attributes: ['type' => 'slider']);
     $alone = positionedBlock('Alone', 'header');
+    positionedBlock('Second', 'header', 10);
     $hero = positionedBlock('Hero', 'hero');
 
     $html = positionsHtml($this->admin);
@@ -324,7 +325,9 @@ it('reorders a position only with edit on the type of every block in it', functi
     // the slider is not listed to a user who may not view it, and the footer is shown without the arrows
     expect(positionRows($html, 'position-footer'))->toBe([$text->entry_group_id])
         ->and($html)->not->toContain('data-test="move-up-'.$text->entry_group_id.'"')
-        ->toContain('data-test="move-up-'.$alone->entry_group_id.'"');
+        // the header's one block cannot move: no arrows, and no lock either, since the user may edit it
+        ->not->toContain('data-test="move-up-'.$alone->entry_group_id.'"')
+        ->not->toContain('data-test="position-readonly-header"');
 
     app(ReorderBlockPlacements::class)->handle($editor, 'header', $alone->entry_group_id, 'down');
 
@@ -469,4 +472,41 @@ it('loads with the same number of queries for 2 blocks as for 10', function () {
     // the placements with their groups' types, then the records of the placed groups
     expect($count(10))->toBe($two)
         ->and($two)->toBe(2);
+});
+
+it('draws no handle, no arrows and no drag for a position of one block, until a second is placed there', function () {
+    $alone = positionedBlock('Alone', 'header');
+
+    $html = positionsHtml($this->admin);
+
+    expect($html)->not->toContain('data-test="position-handle-'.$alone->entry_group_id.'"')
+        ->not->toContain('data-test="move-up-'.$alone->entry_group_id.'"')
+        ->not->toContain("sortableRows({ action: 'moveTo', args: ['header']")
+        ->not->toContain('data-test="position-readonly-header"');
+
+    positionedBlock('Second', 'header', 10);
+
+    expect(positionsHtml($this->admin))->toContain('data-test="position-handle-'.$alone->entry_group_id.'"')
+        ->toContain("sortableRows({ action: 'moveTo', args: ['header'], byId: true })");
+});
+
+it('drops a block at an index counted among the listed blocks, inert placements between them left out', function () {
+    $a = positionedBlock('A', 'footer', 10);
+    $binned = positionedBlock('Binned', 'footer', 20);
+    $b = positionedBlock('B', 'footer', 30);
+    $gone = positionedBlock('Gone', 'footer', 40, attributes: ['type' => 'removed-module']);
+    $c = positionedBlock('C', 'footer', 50);
+    $binned->delete();
+
+    $this->actingAs($this->admin);
+
+    // the page lists A, B, C: C dropped at place 0 goes first, the binned and unregistered blocks keep their orders
+    Livewire::test(BlockPositionsPage::class)->call('moveTo', 'footer', $c->entry_group_id, 0);
+
+    $orders = BlockPlacement::query()->whereIn('entry_group_id', [$a->entry_group_id, $b->entry_group_id, $c->entry_group_id])
+        ->orderBy('order')->pluck('entry_group_id')->all();
+
+    expect($orders)->toBe([$c->entry_group_id, $a->entry_group_id, $b->entry_group_id])
+        ->and(BlockPlacement::query()->where('entry_group_id', $binned->entry_group_id)->value('order'))->toBe(20)
+        ->and(BlockPlacement::query()->where('entry_group_id', $gone->entry_group_id)->value('order'))->toBe(40);
 });

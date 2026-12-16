@@ -866,9 +866,9 @@ site may use it for its own resources of one table. `Hata\Resources\ResourceGrou
 | `memberFor(Model $record): ?Resource` (abstract) | a record's member from its own attributes (blocks: `type`), never by query; null when none owns it (a kind switched off since the page was drawn) |
 | `scopeToMembers(Builder $query, array $members): void` (abstract) | narrows a query to these members' records: for one table with a column telling them apart, one `whereIn` |
 | `recordResource(Model $record): Resource` (final) | the record's member, `AuthorizationException` when none; on a plain resource `$this` |
-| `memberColumns(): list<string>` | the attributes `memberFor()` reads, selected where the group reads bare rows (the list's translations, `ResourceTranslations::load()`, which then tells rows apart in memory); none by default, and then the translations go through the members' query |
+| `memberColumns(): list<string>` | the attributes `memberFor()` reads, selected where the group reads bare rows (the list's translations, `ResourceTranslations::load()`, which then tells rows apart in memory: a row no member owns, or of a member the user may not view, is hidden, no query); none by default, and then the translations go through `membersQuery()` over the members the user may view (one query more) |
 | `getEloquentQuery()` | the members' scope over every member; a group adds conditions with `parent::getEloquentQuery()->…` |
-| `membersQuery(array $members)` (final) | `recordQuery()` narrowed to these members, the members' scope applied once: the list's rows, counts and bulk scope over the members the user may view |
+| `membersQuery(array $members)` (final) | `recordQuery()` narrowed to these members (those that are not the group's own are left out, in memory), the members' scope applied once: the list's rows, counts and bulk scope over the members the user may view |
 | `can($action, $user, ?$record)` | with a record its member decides through its own `allows()` (its `readOnly()` included); without one, yes when any member allows the action ("may list", "may create") |
 | `allowedMembers(string $action, HataUser $user)` | the members allowing the action, in `members()`' order; asked once per action and user in a request (`Hata\Support\Resources\ResourceGroupAccess`, scoped) |
 | `listedMembers(HataUser $user, array $filters)` | the members the list holds for the filters' raw values: `allowedMembers('view')` by default; a group whose filter picks members narrows them (All blocks' Type), and `ListContext::$types`, the create control and "Empty the trash" follow. No query |
@@ -1370,8 +1370,12 @@ parents first, so a picked parent brings back (or takes) the records that went w
   trash locked, their media usages and the rows, three queries, no model events; when a foreign key refuses the
   chunk, each row is tried alone and the ones in use stay).
 - **`Resource::purging(array $keys): ?Closure`**: a hook run in a purge's transaction before trashed rows are
-  deleted for good (`ForceDeleteRecord`, Empty trash, the prune), with their keys (the records under them included);
-  the closure it returns runs after the delete. Null by default; a content type removes the translation groups left
+  deleted for good (`ForceDeleteRecord`, Empty trash, the prune), with their keys (the records under them included),
+  final under the purge's row locks (on SQLite, which has none, a row restored meanwhile stays: the hook checks what
+  it removes is left behind); the closure it returns runs after the delete. The purge's own statements (the
+  children detached for the base, the redirects, the media usages, the rows) read the rows still in the trash
+  themselves, as subqueries (`ResourcePaths::purging()` takes that query; a derived table where a child is of the
+  same table), so a row restored meanwhile keeps its children, redirects and usages. Null by default; a content type removes the translation groups left
   empty.
 - **`PruneRecordTrash::handle(): int`**: the same purge of what was trashed more than `trash_days` ago in every
   resource with a trash, the routable content types included, each narrowed by its `addressScope()` (6b), the block

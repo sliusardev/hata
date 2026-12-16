@@ -96,7 +96,7 @@ it('moves a row to the place it was dropped, the rows between shifting, and igno
 
     $form = threeRowsForm('carousels')
         ->assertSeeHtml('data-test="repeater-fields.slides-handle-0"')
-        ->assertSeeHtml("sortableRows({ action: 'moveRowTo', args: ['fields.slides'] })")
+        ->assertSeeHtml("sortableRows({ action: 'moveRowTo', args: ['fields.slides'], byId: true })")
         ->call('moveRowTo', 'fields.slides', 2, 0);
 
     expect(rowTitles($form))->toBe(['C', 'A', 'B']);
@@ -198,4 +198,39 @@ it('reorders nothing in a relationship Repeater that is not reorderable(), and d
     Livewire::test('hata::admin.resources.edit', ['resource' => 'machines', 'record' => $machine->id])
         ->assertSeeHtml('data-test="has-many-specs-handle-0"')
         ->assertSeeHtml("sortableRows({ action: 'moveChildRow', args: ['specs'] })");
+});
+
+it('moves the row a drag names by its key, wherever it is now, and nothing for an unknown key', function () {
+    $this->actingAs($this->admin);
+
+    $form = threeRowsForm('carousels');
+    $keyOfC = $form->get('data.fields.slides.2._key');
+
+    $form->assertSeeHtml('data-id="'.$keyOfC.'"');
+
+    // another action moved C before the drop arrived: the drop still moves C, not the row now at its old index
+    $form->call('moveRow', 'fields.slides', 2, -1)
+        ->call('moveRowTo', 'fields.slides', $keyOfC, 0);
+
+    expect(rowTitles($form))->toBe(['C', 'A', 'B']);
+
+    $form->call('moveRowTo', 'fields.slides', 'no-such-key', 2);
+
+    expect(rowTitles($form))->toBe(['C', 'A', 'B']);
+});
+
+it('draws no handle, no up and down and no drag for a single row, and makes the list draggable once a second is added', function () {
+    $this->actingAs($this->admin);
+
+    $form = Livewire::withQueryParams(['locale' => 'en'])->test('hata::admin.resources.create', ['resource' => 'carousels'])
+        ->call('addRow', 'fields.slides')
+        ->assertDontSeeHtml('data-test="repeater-fields.slides-handle-0"')
+        ->assertDontSeeHtml('data-test="repeater-fields.slides-up-0"')
+        ->assertDontSeeHtml('sortableRows(')
+        ->assertSeeHtml('fields.slides-rows-still');
+
+    $form->call('addRow', 'fields.slides')
+        ->assertSeeHtml('data-test="repeater-fields.slides-handle-0"')
+        ->assertSeeHtml('sortableRows(')
+        ->assertSeeHtml('fields.slides-rows-sortable');
 });

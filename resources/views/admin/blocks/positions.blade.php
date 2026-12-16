@@ -45,17 +45,19 @@
                             </div>
                         </div>
                     @else
-                        {{-- a drag by a block's handle ends in moveTo(position, group, place), as its buttons end in moveUp/moveDown --}}
-                        <div @if ($position['reorderable']) x-data="sortableRows({ action: 'moveTo', args: [@js($position['key'])], byId: true })" @endif>
-                            @if ($position['reorderable'])
+                        {{-- a drag by a block's handle ends in moveTo(position, group, place), as its buttons end in moveUp/moveDown; a
+                             single block has neither, and the card is keyed by it so a second block makes it anew --}}
+                        @php($draggable = $position['reorderable'] && count($position['rows']) > 1)
+                        <div wire:key="position-list-{{ $position['key'] }}-{{ $draggable ? 'sortable' : 'still' }}" @if ($draggable) x-data="sortableRows({ action: 'moveTo', args: [@js($position['key'])], byId: true })" @endif>
+                            @if ($draggable)
                                 @include('hata::partials.admin.sortable.templates', ['leads' => false, 'count' => false, 'tag' => 'li'])
                             @endif
-                            <ul class="divide-y divide-zinc-100 dark:divide-white/5" @if ($position['reorderable']) x-ref="list" @endif data-test="position-rows-{{ $position['key'] }}">
+                            <ul class="divide-y divide-zinc-100 dark:divide-white/5" @if ($draggable) x-ref="list" @endif data-test="position-rows-{{ $position['key'] }}">
                                 @foreach ($position['rows'] as $row)
                                     @include('hata::partials.admin.blocks.position-row', [
                                         'row' => $row,
                                         'position' => $position['key'],
-                                        'reorderable' => $position['reorderable'],
+                                        'reorderable' => $draggable,
                                         'first' => $loop->first,
                                         'last' => $loop->last,
                                     ])

@@ -529,3 +529,20 @@ it('costs the same queries for 2 blocks of 1 listed type as for 12 blocks of 4 l
         fn () => blockList()->html(),
     );
 });
+
+it('ignores a Type filter naming a type the user may not view when it empties the trash', function () {
+    $text = blockOf('text', 'Note');
+    $phones = blockOf('contacts', 'Phones');
+    $text->delete();
+    $phones->delete();
+
+    $this->actingAs(User::factory()->withPermissions(['admin.access', 'text.view', 'text.delete'])->create());
+
+    // a forged type the user may not view lists every type the user may: the texts, never the contacts
+    blockList(['tab' => 'trash', 'filter' => ['type' => 'contacts']])
+        ->assertSeeHtml('data-test="empty-trash"')
+        ->call('emptyTrash');
+
+    expect(Entry::withTrashed()->find($text->id))->toBeNull()
+        ->and(Entry::withTrashed()->find($phones->id))->not->toBeNull();
+});

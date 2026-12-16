@@ -15,8 +15,10 @@
     longer declares is a muted card with only up, down and Remove. A builder adds a block through a picker of its
     kinds, a kind at its `maxItems()` disabled. A read-only form folds and unfolds its items as an editable one does
     (the same items start folded), without the other actions. A drag by the handle (`sortableRows`, levels off; the
-    copy that follows the pointer shows the item's header, never its editors) ends in the page's `moveRowTo`, as up and
-    down end in `moveRow`; a list that is not `reorderable()` has neither.
+    copy that follows the pointer shows the item's header, never its editors) ends in the page's `moveRowTo` with the
+    item's key (`data-id`, so a drop counted against a list that changed since moves the item it named), as up and
+    down end in `moveRow`; a list that is not `reorderable()`, or holds a single item, has neither, and loads no drag.
+    The list is keyed by whether it reorders, so the second item added makes it anew, draggable.
 --}}
 @php
     $rowsPath ??= $field->name;
@@ -29,7 +31,7 @@
     $last = count($items) - 1;
     $folds = $field->isCollapsible;
     $canAdd = ! $readOnly && count($items) < $field->maxRows;
-    $reorders = ! $readOnly && $field->isReorderable;
+    $reorders = ! $readOnly && $field->isReorderable && count($items) > 1;
     $kind = Illuminate\Support\Str::lower(class_basename($field));
     $test = $kind.'-'.$field->name;
 @endphp
@@ -44,10 +46,11 @@
 
     <div
         class="space-y-3"
-        @if ($reorders) x-data="sortableRows({ action: 'moveRowTo', args: [@js($rowsPath)] })" @endif
+        wire:key="{{ $model }}-rows-{{ $reorders ? 'sortable' : 'still' }}"
+        @if ($reorders) x-data="sortableRows({ action: 'moveRowTo', args: [@js($rowsPath)], byId: true })" @endif
         @if ($reorders) x-ref="list" @endif
     >
-    @if ($reorders && $items !== [])
+    @if ($reorders)
         @include('hata::partials.admin.sortable.templates', ['leads' => false, 'count' => false, 'tag' => 'div'])
     @endif
     @forelse ($items as $index => $item)
@@ -62,7 +65,7 @@
         @endphp
         <div
             wire:key="{{ $model }}-row-{{ $rowKey }}"
-            @if ($reorders) data-sort-row @endif
+            @if ($reorders) data-sort-row data-id="{{ $rowKey }}" @endif
             @class([
                 'overflow-hidden border data-[dragging]:hidden',
                 'rounded-lg bg-white dark:bg-white/[2%]' => ! $nestedRows && ! $unknown,

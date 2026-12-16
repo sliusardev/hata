@@ -224,10 +224,13 @@ function move(host, event) {
  */
 function drop(host) {
     const drag = host.sorting;
+    // a Livewire answer that came during the drag (a poll, another field's update) may have morphed the list: its
+    // rows, and so the indexes counted, are no longer the ones on screen, and the drop is dropped
+    const intact = drag?.active && drag.row.isConnected && drag.placeholder?.isConnected && drag.rest.every((row) => row.isConnected);
 
     cancel(host);
 
-    if (!drag?.active || (drag.slot === drag.from && drag.depth === drag.level)) {
+    if (!intact || (drag.slot === drag.from && drag.depth === drag.level)) {
         return;
     }
 

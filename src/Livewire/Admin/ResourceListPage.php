@@ -341,7 +341,7 @@ abstract class ResourceListPage extends Component
     private function withTranslations(LengthAwarePaginator $records): LengthAwarePaginator
     {
         if ($this->showsTranslations()) {
-            ResourceTranslations::load($this->resource, $records->getCollection());
+            ResourceTranslations::load($this->resource, $records->getCollection(), $this->listUser());
         }
 
         return $records;

@@ -382,7 +382,7 @@ folded rows (those whose key is gone are dropped): an open block stays open and 
 form (or a disabled list) folds and unfolds like an editable one, with the same rows folded at first; every other
 action is refused there.
 
-The actions are `addRow($path, ?string $type = null)` (`$type`: a builder's block kind), `moveRow($path, $index, -1|1)`, `moveRowTo($path, $from, $to)` (a drop of a drag; `moveRow` is one step of it), `removeRow($path, $index)`, `cloneRow($path,
+The actions are `addRow($path, ?string $type = null)` (`$type`: a builder's block kind), `moveRow($path, $index, -1|1)`, `moveRowTo($path, $from, $to)` (a drop of a drag, `$from` the item's `_key` or its index; `moveRow` is one step of it), `removeRow($path, $index)`, `cloneRow($path,
 $index)` and `toggleRow($path, $index)` of `Hata\Livewire\Admin\Concerns\HasRows` (used through `InteractsWithForm`,
 so by `ResourceFormPage`, Hata pages and the account pages). `$path` names a list of the form from its state
 (`Hata\Forms\RowsPath`): a list field's name (`fields.slides`), or `<name>.<index>.<sub-field>` for a list inside an

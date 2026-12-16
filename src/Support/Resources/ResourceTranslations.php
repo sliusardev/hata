@@ -40,12 +40,14 @@ final class ResourceTranslations
      * the key, the group, the language, the title column, and the state and trash columns where the model has them.
      * One query for every record together; one more, for the rows `recordQuery()` shows, when the resource
      * overrides it or the model has a global scope of its own (`scoped()`). A group that names the attributes its
-     * `memberFor()` reads (`memberColumns()`) has its rows told apart in memory instead: a row no member owns is hidden. Sets the `RELATION` relation on each
-     * record.
+     * `memberFor()` reads (`memberColumns()`) has its rows told apart in memory instead: a row no member owns is
+     * hidden, and with `$user` a row of a member the user may not view (`allowedMembers('view')`, remembered for the
+     * request) too; a group without `memberColumns()` asks its query over those members (`membersQuery()`). Sets the
+     * `RELATION` relation on each record.
      *
      * @param  iterable<Model>  $records
      */
-    public static function load(Resource $resource, iterable $records): void
+    public static function load(Resource $resource, iterable $records, ?HataUser $user = null): void
     {
         $model = $resource->newModel();
         $column = TranslationGroup::column($model);
@@ -70,16 +72,24 @@ final class ResourceTranslations
                 ->orderBy($model->getQualifiedKeyName())
                 ->get(array_map($model->qualifyColumn(...), array_unique($columns)));
 
+            // the members the user may view, by class (null: every member)
+            $viewable = $resource instanceof ResourceGroup && $user !== null
+                ? array_map(fn (Resource $member): string => $member::class, $resource->allowedMembers('view', $user))
+                : null;
+
             if ($resource instanceof ResourceGroup && $resource->memberColumns() !== []) {
                 foreach ($rows as $row) {
-                    if ($resource->memberFor($row) === null) {
+                    $member = $resource->memberFor($row);
+
+                    if ($member === null || ($viewable !== null && ! in_array($member::class, $viewable, true))) {
                         $hidden[(string) $row->getKey()] = true;
                     }
                 }
             }
 
             if (self::scoped($resource, $model) && $rows->isNotEmpty()) {
-                $query = $resource->recordQuery()->withoutGlobalScope(SoftDeletingScope::class);
+                $query = ($resource instanceof ResourceGroup && $user !== null ? $resource->membersQuery($resource->allowedMembers('view', $user)) : $resource->recordQuery())
+                    ->withoutGlobalScope(SoftDeletingScope::class);
                 $visible = array_flip(array_map(strval(...), $query->whereKey($rows->modelKeys())->pluck($model->getQualifiedKeyName())->all()));
 
                 foreach ($rows as $row) {

@@ -972,10 +972,15 @@ default for all of them (`RowsField::$isReorderable`, `HasManyRepeater::$isReord
   buttons call, `moveRowTo($path, $from, $to)` of `HasRows` (a plain list or a builder, by the list's path, also inside
   a block: `content.2.items`; `moveRow($path, $index, -1|1)` is one step of it) or
   `ResourceFormPage::moveChildRow($field, $from, $to)` (a relationship `Repeater`), the rows between shifting by one.
-  Nothing is stored before Save. A Hata page's form allows `moveRowTo` among its browser calls (`BrowserCalls`).
+  A drag of a `Repeater` or `Builder` sends the row's key (`_key`, the row's `data-id`) as `$from`, so the row it
+  names moves even when another action moved it since the list was drawn; the buttons send its index. Until the
+  server answers a drop, the list starts no new drag (`sortSent()`), and a drop on a list that Livewire redrew during
+  the drag is dropped. Nothing is stored before Save. A Hata page's form allows `moveRowTo` among its browser calls
+  (`BrowserCalls`).
 - **Refused quietly.** `reorderable(false)` draws no handle and no up and down buttons, and its list's moves change
   nothing, a forged call included (as Filament refuses the action); so does a read-only form, a disabled or hidden
-  field, an index outside the list, or the same place. Each list decides for itself: a block's list may move while the
+  field, an index outside the list, an unknown key, or the same place. A list of a single row draws neither and loads
+  no drag; it is keyed by whether it reorders, so adding a second row draws it anew, draggable. Each list decides for itself: a block's list may move while the
   builder does not, and the reverse.
 - **Cost.** No query: the move is a change of the page's state. The script is a lazy chunk (`sortable-core.js`),
   imported by the first reorderable list on the page; a page without one never loads it.

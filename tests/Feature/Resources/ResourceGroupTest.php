@@ -20,6 +20,7 @@ use Hata\Support\Admin\AdminMenu;
 use Hata\Support\Admin\Lists\ListContext;
 use Hata\Support\Content\ContentTypes;
 use Hata\Support\Permissions\PermissionRegistry;
+use Hata\Support\Resources\ResourceTranslations;
 use Hata\Support\Settings\SiteSettings;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Builder;
@@ -550,4 +551,130 @@ it('reads the group list in the same number of queries whatever its records and 
     Entry::factory()->count(5)->create(['type' => 'teasers']);
 
     expect($queries())->toBe($few);
+});
+
+/**
+ * The promo group telling its rows apart in memory by their `type` (`memberColumns()`).
+ */
+function promoGroupWithColumns(): PromoBlocksResource
+{
+    return new class extends PromoBlocksResource
+    {
+        public function memberColumns(): array
+        {
+            return ['type'];
+        }
+    };
+}
+
+/**
+ * A banner in English with a row of its group in Ukrainian of the type given (written straight to the table, as an
+ * import or a type changed by hand would leave it).
+ */
+function promoGroupRows(string $otherType): array
+{
+    app(SiteSettings::class)->put([
+        'content_locales' => [['code' => 'en', 'active' => true], ['code' => 'uk', 'active' => true]],
+        'content_default_locale' => 'en',
+    ]);
+    $banner = Entry::factory()->create(['type' => 'banners', 'locale' => 'en', 'title' => 'Spring sale']);
+    $other = Entry::factory()->translationOf($banner, 'uk')->create(['title' => 'Інший']);
+    Entry::withTrashed()->whereKey($other->id)->update(['type' => $otherType]);
+
+    return [$banner, $other->fresh()];
+}
+
+it('hides, in memory, a translation row no member owns, and one of a member the user may not view', function (string $otherType, array $teasers) {
+    [$banner, $other] = promoGroupRows($otherType);
+    $user = promoEditor($teasers);
+    // the user's permissions are read once a request, before the list asks
+    promoGroup()->allowedMembers('view', $user);
+    $queries = 0;
+    DB::listen(function () use (&$queries): void {
+        $queries++;
+    });
+
+    ResourceTranslations::load(promoGroupWithColumns(), [$banner], $user);
+    $group = $banner->getRelation(ResourceTranslations::RELATION);
+
+    expect($queries)->toBe(1)
+        ->and($group->hides($other))->toBeTrue()
+        ->and($group->hides($banner))->toBeFalse();
+})->with([
+    'a type that is no member' => ['ghosts', ['view']],
+    'a member the user may not view' => ['teasers', []],
+]);
+
+it('keeps the row of a member the user may view, and a group without memberColumns() asks its query', function () {
+    [$banner, $other] = promoGroupRows('teasers');
+    $user = promoEditor(['view']);
+
+    ResourceTranslations::load(promoGroupWithColumns(), [$banner], $user);
+
+    expect($banner->getRelation(ResourceTranslations::RELATION)->hides($other))->toBeFalse();
+
+    // without memberColumns() the rows are checked by the members' query: one query more, the unviewable left out
+    $viewer = promoEditor();
+    promoGroup()->allowedMembers('view', $viewer);
+    $queries = 0;
+    DB::listen(function () use (&$queries): void {
+        $queries++;
+    });
+
+    ResourceTranslations::load(promoGroup(), [$banner], $viewer);
+
+    expect($queries)->toBe(2)
+        ->and($banner->getRelation(ResourceTranslations::RELATION)->hides($other))->toBeTrue();
+});
+
+it('names the members once in its query, and narrows only to its own members', function () {
+    $group = promoGroup();
+    $banners = app(Resources::class)->get('banners');
+    $teasers = app(Resources::class)->get('teasers');
+    $outsider = app(ContentTypes::class)->get('pages');
+
+    $sql = $group->membersQuery([$banners, $teasers])->toSql();
+
+    expect(preg_match_all('/type[`"]? in \(/', $sql))->toBe(1)
+        ->and($group->membersQuery([$banners, $outsider])->getBindings())->toBe(['banners']);
+});
+
+it('drops its narrowing flag when the query it reads throws', function () {
+    $group = new class extends PromoBlocksResource
+    {
+        public static bool $throws = true;
+
+        public function getEloquentQuery(): Builder
+        {
+            if (self::$throws) {
+                throw new RuntimeException('broken');
+            }
+
+            return parent::getEloquentQuery();
+        }
+    };
+
+    expect(fn () => $group->membersQuery($group->members()))->toThrow(RuntimeException::class);
+
+    $group::$throws = false;
+
+    // the group's own query names its members again: the flag did not stay set
+    expect(preg_match('/type[`"]? in \(/', $group->getEloquentQuery()->toSql()))->toBe(1);
+});
+
+it('empties no trash for a Type filter naming a member the user may not view', function () {
+    promoEditor();
+    $teaser = Entry::factory()->create(['type' => 'teasers', 'locale' => 'en']);
+    $teaser->delete();
+    $banner = Entry::factory()->create(['type' => 'banners', 'locale' => 'en']);
+    $banner->delete();
+    $user = auth()->user();
+
+    // the promo group has no Type filter: its listed members are every viewable one, which a forged value cannot widen
+    expect(array_map(fn (Resource $member): string => $member->key(), promoGroup()->emptiedMembers($user, ['type' => 'teasers'])))->toBe(['banners']);
+
+    promoList(['tab' => 'trash', 'filter' => ['type' => 'teasers']])->call('emptyTrash');
+
+    expect(Entry::withTrashed()->find($teaser->id))->not->toBeNull()
+        ->and(Entry::withTrashed()->find($banner->id))->toBeNull();
 });

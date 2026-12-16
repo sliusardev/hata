@@ -220,13 +220,14 @@ class ForceDeleteRecord
 
         $after = $resource?->purging($trashed);
 
-        $this->paths->purging($model, $trashed);
-
-        // Only rows still in the trash, read by the deletes themselves (no query of their own): one restored by another
-        // request since its selection (a row below, which the lock may not have covered, or any row on SQLite, which
-        // has no row locks) stays, with its usages.
+        // Only rows still in the trash, read by every statement below itself (no query of its own): the rows and those
+        // below them are locked above, so on MySQL and PostgreSQL none can be restored meanwhile; SQLite has no row
+        // locks, and there a row another request restored since its selection stays, with its usages, its children and
+        // its redirects.
         $column = RecordTrash::column($model);
         $stillTrashed = $model->newQueryWithoutScopes()->whereKey($trashed)->whereNotNull($column);
+
+        $this->paths->purging($model, $stillTrashed);
 
         MediaUsage::query()
             ->where('usable_type', $model->getMorphClass())

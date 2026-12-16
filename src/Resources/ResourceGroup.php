@@ -97,6 +97,11 @@ abstract class ResourceGroup extends Resource
      */
     final public function membersQuery(array $members): Builder
     {
+        // only the group's own members: a resource given that is not one of them (another group's, a stale list) is
+        // left out, in memory, so the query can never reach records the group does not hold
+        $own = array_map(fn (Resource $member): string => $member::class, $this->members());
+        $members = array_values(array_filter($members, fn (Resource $member): bool => in_array($member::class, $own, true)));
+
         // `getEloquentQuery()` leaves out its scope over every member meanwhile (an override that skips the parent still
         // gets this narrowing): the members appear once in the query
         $this->narrowing = true;

@@ -658,6 +658,10 @@ abstract class Resource
      * still inside it. The purge runs no model event, so what a record leaves behind goes here: a content type clears
      * the home page setting and removes the groups of translations left empty. Nothing by default.
      *
+     * The keys are final: the purge has locked their rows (a tree's rows below them too), so on MySQL and PostgreSQL
+     * every one of them goes. SQLite has no row locks: there a row another request restored meanwhile stays, so what
+     * the hook removes must check that it is left behind (a content type removes only groups with no record left).
+     *
      * @param  list<int|string>  $keys
      * @return (Closure(): void)|null
      */

@@ -4,7 +4,7 @@ use Hata\Pages\Pages;
 use Illuminate\Routing\CompiledRouteCollection;
 use Illuminate\Support\Facades\Route;
 
-it('reads a cached route list once, however often it is asked', function () {
+it('does not read a cached route list: the build that cached it already refused every clash', function () {
     $original = Route::getRoutes();
     $compiled = $original->compile();
 
@@ -26,20 +26,11 @@ it('reads a cached route list once, however often it is asked', function () {
     $swap($routes);
 
     try {
-        $first = Pages::takenSegments();
-
-        foreach (range(1, 19) as $ignored) {
-            expect(Pages::takenSegments())->toBe($first);
+        foreach (range(1, 20) as $ignored) {
+            expect(Pages::takenSegments())->toBe(Pages::RESERVED);
         }
 
-        expect($routes->reads)->toBe(1)
-            ->and($first)->toContain('content', 'media', 'users');
-
-        // another admin path is read again
-        config(['hata.panel.path' => 'office']);
-
-        expect(Pages::takenSegments())->toBe(Pages::RESERVED)
-            ->and($routes->reads)->toBe(2);
+        expect($routes->reads)->toBe(0);
     } finally {
         $swap($original);
     }

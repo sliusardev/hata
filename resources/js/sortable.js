@@ -3,7 +3,8 @@
  * Repeater, the blocks of a position, the menu editor's tree (with levels). The drag itself is `sortable-core.js`, a
  * chunk of its own, imported when the first such list on the page starts, so a page without one never loads it.
  *
- * `sortable(options)` is the part a component spreads into its own data (the menu editor does, with levels on);
+ * `sortable(options)` is the part a component spreads into its own data (the menu editor does, with levels on); its
+ * `sortInit()` and `sortDestroy()` are called from the component's own `init()` and `destroy()`;
  * `sortableRows()` is the component of a flat list, whose drop calls one of the page's actions with the row's index
  * before and after (`moveRowTo`, `moveChildRow`, `moveTo`), the same actions its up and down buttons call.
  *
@@ -15,7 +16,12 @@
 
 let core = null;
 
-const loadCore = () => (core ??= import('./sortable-core.js'));
+// a failed import (a deploy replaced the chunk, the network dropped) is forgotten, so the next press tries again
+const loadCore = () =>
+    (core ??= import('./sortable-core.js').catch((error) => {
+        core = null;
+        throw error;
+    }));
 
 /**
  * @param {{row?: string, title?: string, leads?: string, levels?: boolean, maxDepth?: number}} options the rows' selector,
@@ -26,14 +32,21 @@ export function sortable(options = {}) {
         sortOptions: { row: '[data-sort-row]', title: '[data-sort-title]', leads: null, levels: false, maxDepth: 1, ...options },
         sorting: null,
         sorter: null,
+        sortPending: false,
 
-        init() {
-            loadCore().then((module) => {
-                this.sorter = module;
-            });
+        /**
+         * Loads the drag. Named apart from Alpine's `init()` so a component with its own keeps both: its `init()` (or
+         * `sortableRows`') calls this one.
+         */
+        sortInit() {
+            loadCore()
+                .then((module) => {
+                    this.sorter = module;
+                })
+                .catch(() => {});
         },
 
-        destroy() {
+        sortDestroy() {
             this.sorter?.cancel(this);
         },
 
@@ -41,7 +54,18 @@ export function sortable(options = {}) {
          * @param {PointerEvent} event a press on a row's handle
          */
         dragStart(event) {
-            this.sorter?.start(this, event);
+            // the list the page drew is the one the last drop was counted against: no new drag until its answer came
+            if (this.sortPending) {
+                return;
+            }
+
+            if (!this.sorter) {
+                this.sortInit();
+
+                return;
+            }
+
+            this.sorter.start(this, event);
         },
 
         dragCancel() {
@@ -49,7 +73,20 @@ export function sortable(options = {}) {
         },
 
         /**
-         * The drop: `{id, from, to, parent, position}` (see `sortable-core.js`). The component says what it does.
+         * Hands a drop's request on and holds the next drag until it is answered (`$wire` calls return a promise).
+         *
+         * @param {Promise<unknown>|unknown} request
+         */
+        sortSent(request) {
+            this.sortPending = true;
+            Promise.resolve(request).finally(() => {
+                this.sortPending = false;
+            });
+        },
+
+        /**
+         * The drop: `{id, from, to, parent, position}` (see `sortable-core.js`). The component says what it does, and
+         * passes the server's request to `sortSent()`.
          */
         sorted() {},
     };
@@ -65,8 +102,16 @@ export function sortableRows({ action, args = [], byId = false, ...options }) {
     return {
         ...sortable(options),
 
+        init() {
+            this.sortInit();
+        },
+
+        destroy() {
+            this.sortDestroy();
+        },
+
         sorted({ id, from, to }) {
-            this.$wire[action](...args, byId ? id : from, to);
+            this.sortSent(this.$wire[action](...args, byId ? id : from, to));
         },
     };
 }

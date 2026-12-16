@@ -668,15 +668,21 @@ final class Pages extends Registry
     public static function takenSegments(): array
     {
         $routes = Route::getRoutes();
+
+        // A cached route list (`route:cache`) is the list a build already checked: every page, cluster and resource
+        // registered against it while `route:cache` ran, so a clash failed there. Reading it would make every Route
+        // anew on each `getRoutes()` for nothing; Hata's own sections are all a registry needs to refuse now.
+        if ($routes instanceof CompiledRouteCollection) {
+            return self::RESERVED;
+        }
+
         $prefix = trim((string) config('hata.panel.path'), '/').'/';
         self::$taken ??= new WeakMap;
         $known = self::$taken[$routes] ?? null;
 
         // Read once per route list: every page, cluster and clustered resource asks while it registers (some 30 times
-        // a request). A cached route list (`route:cache`) is complete when it is loaded and makes every Route anew on
-        // each `getRoutes()`, so it is read once whatever; a list being built is read again when it has grown.
-        $compiled = $routes instanceof CompiledRouteCollection;
-        $count = $compiled ? 0 : ($routes instanceof Countable ? count($routes) : count($routes->getRoutes()));
+        // a request); a list being built is read again when it has grown or the admin path changed.
+        $count = $routes instanceof Countable ? count($routes) : count($routes->getRoutes());
 
         if ($known !== null && $known[0] === $count && $known[1] === $prefix) {
             return $known[2];

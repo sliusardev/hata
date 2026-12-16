@@ -5,7 +5,9 @@
     screens) with a drag handle and its actions; a drag is the shared one (`sortableRows`, levels off; the copy that
     follows the pointer names the row by its first field's value), and every change is one of the page's actions
     (addChildRow, removeChildRow, moveChildRow for a drop and for up and down), so the rows change only on the server.
-    A field that is not `reorderable()` draws neither the handle nor up and down.
+    A field that is not `reorderable()`, or holds a single row, draws neither the handle nor up and down and loads no
+    drag; the list is keyed by whether it reorders, so the second row added makes it anew, draggable. A new row has no
+    id, so a drop sends its index, and the next drag waits for the drop's answer (`sortSent()`).
 --}}
 @php
     $relation = $field->relation;
@@ -14,7 +16,7 @@
     $label = $fieldLabel ?? $field->labelText();
     $resourceForm = $this->form;
     $last = count($rows) - 1;
-    $reorders = ! $readOnly && $field->isReorderable;
+    $reorders = ! $readOnly && $field->isReorderable && count($rows) > 1;
 @endphp
 
 <div class="space-y-3" role="group" aria-label="{{ $label }}" data-test="has-many-{{ $relation }}">
@@ -26,7 +28,7 @@
     </div>
 
     @if ($rows !== [])
-        <div @if ($reorders) x-data="sortableRows({ action: 'moveChildRow', args: [@js($relation)] })" @endif>
+        <div wire:key="{{ $model }}-rows-{{ $reorders ? 'sortable' : 'still' }}" @if ($reorders) x-data="sortableRows({ action: 'moveChildRow', args: [@js($relation)] })" @endif>
         @if ($reorders)
             @include('hata::partials.admin.sortable.templates', ['leads' => false, 'count' => false, 'tag' => 'div'])
         @endif

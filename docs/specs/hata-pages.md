@@ -139,7 +139,9 @@ own, such as `['password.confirm']`; `[]` by default, read once when the routes 
   `InvalidArgumentException`, since its route and permission would otherwise be half made: a class that is not a
   `Page`; a key that is not lowercase letters, digits and hyphens; a key another page has; a key that is a first
   segment of the admin's own pages (`Pages::RESERVED`: `content`, `media`, `users`, `roles`, `resources`, and those of every admin route registered so far, a module's too, the routes named
-  `admin.pages.*` left out); and a
+  `admin.pages.*` left out; `Pages::takenSegments()`, read once per route list being built and again when it grew;
+  with a cached route list, `route:cache`, only `RESERVED`, since the build that cached it already refused every
+  clash and reading it would make every route anew); and a
   default permission whose group already exists (a resource's, a content type's). The route's segment is checked
   once more when the routes register.
 - **Hata's own pages** (`themes`, the Themes page, [themes](themes.md); `maintenance`, the Maintenance page,

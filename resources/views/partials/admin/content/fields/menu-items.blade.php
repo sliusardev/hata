@@ -61,7 +61,7 @@
     class="space-y-3"
     role="group"
     aria-label="{{ $label }}"
-    x-data="menuItems({ name: @js($name), maxDepth: {{ $maxDepth }} })"
+    x-data="menuItems({ name: @js($name), maxDepth: {{ $maxDepth }}, reorders: @js(! $readOnly) })"
     x-on:menu-item-added.window="added($event.detail)"
     data-test="menu-items-{{ $name }}"
 >

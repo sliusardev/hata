@@ -134,10 +134,6 @@ class HasManyRepeater extends Field
     }
 
     /**
-     * The child's column that keeps the rows in the order the form shows them (`sort` unless named); a drag rewrites
-     * it.
-     */
-    /**
      * Whether the rows change places (Filament's name): `false` draws no drag handle and no up and down buttons, and the
      * page refuses a move. A read-only form draws neither anyway.
      */
@@ -148,6 +144,10 @@ class HasManyRepeater extends Field
         return $this;
     }
 
+    /**
+     * The child's column that keeps the rows in the order the form shows them (`sort` unless named); a drag rewrites
+     * it.
+     */
     public function orderColumn(string $column = 'sort'): static
     {
         $this->orderColumn = $column;

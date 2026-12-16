@@ -516,8 +516,9 @@ cluster: what is placed where. Its width is its own (natural `5xl`, kept under `
   levels off: only the handle starts it, a copy of the row's title follows the pointer and a dashed place shows where it
   lands; Escape cancels. The drop calls `moveTo(position, group, index)` (the list is `sortableRows` with `byId`: the
   row's group id and its index after the drop), the buttons `moveUp(position, group)` / `moveDown(position, group)`;
-  the three are the page's own Livewire methods. Handle and buttons are drawn only when the user may edit the type of
-  every live block in the position, those of a type the user may not list included (a user who may edit a type may
+  the three are the page's own Livewire methods. Until a drop is answered the list starts no new drag. Handle and
+  buttons are drawn only when the position holds two blocks or more (a card of one block loads no drag, and is drawn
+  anew, draggable, once a second is placed) and the user may edit the type of every live block in the position, those of a type the user may not list included (a user who may edit a type may
   list it, so then every block taking part is on the page and the ends agree with the action's); otherwise the card
   says why (`position-readonly-<key>`). A refusal of the action is a danger toast.
 - **Cost.** Two queries whatever the number of blocks: the placed placements joined with their groups' types, then

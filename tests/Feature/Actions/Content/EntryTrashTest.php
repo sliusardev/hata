@@ -356,3 +356,37 @@ test('a record restored by another request between the purge\'s selection and it
         ->and($child->fresh())->not->toBeNull()
         ->and(MediaUsage::query()->where('usable_id', $child->id)->where('field', 'image')->exists())->toBeTrue();
 });
+
+test('a child restored under its parent during the purge keeps its redirects and leaves the purged parent for the base', function () {
+    [$root, $child, $grandchild] = trashTree();
+    trashRecord($this->editor, $root);
+    ResourceRedirect::query()->insert([
+        'resource' => 'pages', 'locale' => 'en', 'path' => 'old-team', 'record_key' => $child->id, 'created_at' => now(), 'updated_at' => now(),
+    ]);
+
+    $restored = false;
+
+    // right after the purge has read the trashed records below the root: the child comes back where it was, under the
+    // root (SQLite has no row locks to stop this)
+    DB::listen(function (QueryExecuted $query) use (&$restored, $child, $grandchild): void {
+        $sql = strtolower($query->sql);
+
+        if (! $restored && str_starts_with($sql, 'select') && str_contains($sql, ' like ')) {
+            $restored = true;
+            Entry::withTrashed()->whereKey([$child->id, $grandchild->id])->update(['deleted_at' => null]);
+        }
+    });
+
+    $pages = app(ContentTypes::class)->get('pages');
+    $removed = app(ForceDeleteRecord::class)->purge($pages->newModel(), [$root->id], null, $pages);
+    $child = Entry::query()->find($child->id);
+
+    expect($restored)->toBeTrue()
+        ->and($removed)->toBe(1)
+        ->and(trashedEntry($root->id))->toBeNull()
+        ->and($child)->not->toBeNull()
+        ->and($child?->parent_id)->toBeNull()
+        ->and($child?->path)->toBe('team')
+        ->and(Entry::query()->find($grandchild->id)?->path)->toBe('team/lead')
+        ->and(ResourceRedirect::query()->where('record_key', $child?->id)->where('path', 'old-team')->exists())->toBeTrue();
+});
