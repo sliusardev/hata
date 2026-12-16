@@ -5,8 +5,10 @@
  *
  * `sortable(options)` is the part a component spreads into its own data (the menu editor does, with levels on); its
  * `sortInit()` and `sortDestroy()` are called from the component's own `init()` and `destroy()`;
- * `sortableRows()` is the component of a flat list, whose drop calls one of the page's actions with the row's index
- * before and after (`moveRowTo`, `moveChildRow`, `moveTo`), the same actions its up and down buttons call.
+ * `sortableRows()` is the component of a flat list, whose drop calls one of the page's actions with the row (its index
+ * or its id) and its index after (`moveRowTo`, `moveChildRow`, `moveTo`), the same actions its up and down buttons
+ * call; `sortableTree()` is the component of a module's tree, levels on, whose drop calls the page's action with the
+ * item's id, its new parent's and its place among that parent's children.
  *
  * In the markup: the list `x-ref="list"` holding the rows (`options.row`, its direct children, hidden while dragged by
  * `data-[dragging]:hidden`), the templates `x-ref="placeholder"` and `x-ref="ghost"`
@@ -112,6 +114,33 @@ export function sortableRows({ action, args = [], byId = false, ...options }) {
 
         sorted({ id, from, to }) {
             this.sortSent(this.$wire[action](...args, byId ? id : from, to));
+        },
+    };
+}
+
+/**
+ * A tree, for a module's own nested list (categories, a page tree): the menu editor's drag with levels on, as a
+ * component of its own. The rows are one flat list in tree order, each with its level (`data-level`, 1 to `maxDepth`)
+ * and its children right after it; an item is lifted with its children, and the drop calls
+ * `$wire[action](...args, id, parent, position)`: the item's `data-id`, the id of its new parent (`''` for the top)
+ * and its index among that parent's children, counted without the item (the menu editor's `placeMenuItem`).
+ *
+ * @param {{action: string, args?: Array, maxDepth?: number, row?: string, title?: string, leads?: string}} options
+ */
+export function sortableTree({ action, args = [], maxDepth = 3, ...options }) {
+    return {
+        ...sortable({ ...options, levels: true, maxDepth }),
+
+        init() {
+            this.sortInit();
+        },
+
+        destroy() {
+            this.sortDestroy();
+        },
+
+        sorted({ id, parent, position }) {
+            this.sortSent(this.$wire[action](...args, id, parent, position));
         },
     };
 }

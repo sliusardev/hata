@@ -13,7 +13,7 @@ import menuItems from './menu-items.js';
 import { adminForm } from './record-form.js';
 import richText from './rich-text-field.js';
 import searchableSelect from './searchable-select.js';
-import { sortableRows } from './sortable.js';
+import { sortableRows, sortableTree } from './sortable.js';
 
 window.copyText = copyText;
 window.mediaDragStart = mediaDragStart;
@@ -35,4 +35,5 @@ document.addEventListener('alpine:init', () => {
     window.Alpine.data('richText', richText);
     window.Alpine.data('searchableSelect', searchableSelect);
     window.Alpine.data('sortableRows', sortableRows);
+    window.Alpine.data('sortableTree', sortableTree);
 });

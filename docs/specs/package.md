@@ -116,8 +116,9 @@ reorder"):
 - **Drag to reorder** everywhere an order is kept: `Repeater`, `Builder` and relationship `Repeater` rows drag by a
   handle (`reorderable()`, on by default, Filament's name; `reorderable(false)` draws neither the handle nor up and
   down), the Positions page drags its blocks, the menu editor runs on the same core. `HasRows::moveRowTo()`,
-  `ReorderBlockPlacements::moveTo()`. A module's flat list uses the Alpine data `sortableRows` and the partials
-  `hata::partials.admin.sortable.templates` and `.handle`.
+  `ReorderBlockPlacements::moveTo()`. A module's flat list uses the Alpine data `sortableRows`, its tree
+  `sortableTree` (drop: `action(id, parent, position)`), with the partials `hata::partials.admin.sortable.templates`
+  and `.handle`.
 - **`AdminMenuItem::$current`** adds to the route match (or) instead of replacing it.
 
 **Breaking**, with no alias (no site depends on them yet):

@@ -267,10 +267,45 @@ position ([blocks](blocks.md), "Positions"). It was built from the menu editor's
   same server action. Draw the component and the handles only where something can move (two rows or more, an
   editable form), and key the list's element by that (`wire:key="…-{{ $reorders ? 'sortable' : 'still' }}"`), so a
   second row added makes the list anew and its component starts.
-- **A module's list.** A module's own Livewire page orders its rows with `x-data="sortableRows({action: 'moveItem'})"`
-  and the two partials above, its server action moving the row and checking access as any action. `sortable()` itself
-  (a tree with levels, the drop's `parent` and `position`) is part of Hata's bundle, not a global: a module's tree
-  imports it from its own build or uses a flat list per level.
+- **A module's list.** A module's own Livewire page orders a flat list with `x-data="sortableRows({action: 'moveItem'})"`
+  (or `byId: true`) and the two partials above; its server action moves the row and checks access as any action does.
+- **A module's tree.** `sortableTree({action, args = [], maxDepth = 3, ...options})`, registered as Alpine data
+  `sortableTree` (`app.js`), is the menu editor's drag with levels on, as a component of its own (the menu editor is
+  unchanged: it spreads `sortable()` itself). Options: `action`, the page's method; `args`, the values passed before
+  the drop's own; `maxDepth`, the deepest level (1 is the top); `row`, `title`, `leads` as for `sortable()`. The rows
+  are one flat list in tree order, each with its level and its children right after it; a row is lifted with its
+  children, the pointer's shift picks its level, and the drop calls `$wire[action](...args, id, parent, position)`:
+  `id` the row's `data-id`, `parent` the `data-id` of its new parent (`''` for the top level), `position` its index
+  among that parent's children, counted without the item (the menu editor's `placeMenuItem()`). The server moves the
+  item with its children, refuses a move under itself or its own descendants (a forged request) and checks the depth
+  and access; the list is then redrawn from the answer.
+
+  ```blade
+  <div x-data="sortableTree({ action: 'placeCategory', maxDepth: 3 })">
+      @include('hata::partials.admin.sortable.templates', ['leads' => false, 'count' => true, 'tag' => 'div'])
+      <div x-ref="list">
+          @foreach ($rows as $row) {{-- the tree flattened in order: id, title, level --}}
+              <div wire:key="category-{{ $row['id'] }}" data-sort-row data-id="{{ $row['id'] }}"
+                   data-level="{{ $row['level'] }}" class="flex items-center data-[dragging]:hidden"
+                   style="margin-inline-start: {{ ($row['level'] - 1) * 1.75 }}rem">
+                  @include('hata::partials.admin.sortable.handle', ['test' => 'category-handle', 'handleLabel' => null])
+                  <span data-sort-title>{{ $row['title'] }}</span>
+              </div>
+          @endforeach
+      </div>
+  </div>
+  ```
+
+  ```php
+  public function placeCategory(string $id, string $parent, int $position): void
+  {
+      // authorize; refuse $parent === $id or a descendant of $id; check the depth;
+      // then set the parent and renumber the parent's children with $id at $position
+  }
+  ```
+
+  With `count => true` the ghost shows how many items travel with the row. The fixture in
+  `tests/Feature/Admin/SortableTreeTest.php` is a working example.
 - **Cost.** No query and no request of its own: one small script, lazy, and the server action the buttons already call.
 
 ## Settings pages
