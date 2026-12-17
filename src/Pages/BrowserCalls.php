@@ -18,7 +18,7 @@ use ReflectionMethod;
 
 /**
  * Which methods of Hata's own Livewire components the browser may call: one rule for every engine base (`BASES`: the
- * pages, the resource list and form, the theme settings, the media batch page and every widget base). A base's public
+ * pages, the dashboard, the resource list and form, the theme settings, the media batch page and every widget base). A base's public
  * API is for its code and its views (`records()`, `getTableRecords()`, `getEloquentQuery()`, `table()`, `title()`…);
  * a Livewire call to one of them would hand the browser what no column shows, so the browser may call only the
  * actions its views call (`ACTIONS`): the table's sort, filters, pages and record actions, the form's, the dialogs'.
@@ -39,6 +39,7 @@ final class BrowserCalls
      */
     public const array BASES = [
         Page::class,
+        Dashboard::class,
         ResourceListPage::class,
         ResourceFormPage::class,
         ThemeSettingsPage::class,

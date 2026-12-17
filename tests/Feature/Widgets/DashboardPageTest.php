@@ -19,6 +19,7 @@ use Hata\Widgets\DashboardWidget;
 use Hata\Widgets\WidgetEntry;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
+use Livewire\Exceptions\MethodNotFoundException;
 use Livewire\Livewire;
 use Tests\Fixtures\Pages\Clusters\ReportsCluster;
 use Tests\Fixtures\Pages\CompanyPage;
@@ -314,3 +315,10 @@ it('refuses a dashboard replacement that would not open to every user at the pan
     'remove' => [fn () => app(Pages::class)->remove('dashboard'), 'The dashboard cannot be removed'],
     'modify' => [fn () => app(Pages::class)->modify('dashboard', fn ($entry) => $entry), 'The dashboard cannot be modified'],
 ]);
+
+it('refuses the browser the dashboard\'s own public methods, as for every engine base', function (string $method) {
+    $this->actingAs(User::factory()->withPermissions(['admin.access'])->create());
+
+    expect(fn () => Livewire::test(SiteDashboard::class)->call($method))
+        ->toThrow(MethodNotFoundException::class);
+})->with(['getWidgets', 'visibleWidgets', 'getColumns', 'filtersSessionKey']);

@@ -364,7 +364,10 @@ class Dashboard extends HataDashboard
 
 Every widget on it reads the filters as `$this->pageFilters` (the stats in section 2 read `period`). A change
 redraws the widgets at once; the choice is kept in the session, and a kept value that is no longer an option falls
-back to the field's default. Filters are plain fields (`Select`, `DatePicker`, `TextInput`, `CheckboxList`); files,
+back to the field's default. A lazy widget is re-mounted on a change and loses its own state (a chart's own filter,
+a table widget's sort and page); a widget that reads no filters sets `protected static bool $reactsToFilters = false`
+and is left alone (notices do this already; a notice of yours that reads `$pageFilters` sets it back to `true`).
+Filters are plain fields (`Select`, `DatePicker`, `TextInput`, `CheckboxList`); files,
 rows and rich text are refused.
 
 A **second dashboard** is a subclass with a key of its own: a page with its own address (`/admin/sales`), menu item

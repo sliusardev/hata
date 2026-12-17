@@ -599,7 +599,8 @@ hot file it follows Laravel's default `public/hot`, which is right for the site'
   and so loses its own state (a chart's `$filter`, a table widget's sort and page); a non-lazy one updates in place. A
   widget that reads no filters sets `protected static bool $reactsToFilters = false`: it is told none (empty
   `$pageFilters` and `$tableFilters`) and keeps its key, so a filter change neither re-mounts nor re-renders it and costs
-  it no request. Hata's `content`, `recent-changes` and every `NoticeWidget` do.
+  it no request. Hata's `content`, `recent-changes` and every `NoticeWidget` do (a notice of a site's that reads `$pageFilters` sets
+  it back to `true`).
 - `Widget::icon()` is not guarded: keep it a constant.
 - A page with a bare view gets fallback grids only when its markup has one closed root element.
 - The media library draws no header or footer widgets until it moves to the shared API (item 8).
